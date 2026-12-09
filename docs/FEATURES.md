@@ -838,6 +838,7 @@ are not updated until scrolled into view.
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
    | `disk_full` | "{volume} is full. Needs {n} more." | **Resume** |
+   | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
 
 2. **Progress**: 6 pt bar; "1.2 GB of 4.7 GB · 26%"; speed and ETA;
@@ -1082,7 +1083,101 @@ sheet with name, extensions, folder.
 | Share usage statistics | Switch, "What's sent" link | Off | `telemetry.usage` |
 | Send crash reports | Switch, "What's sent" link | Off | `telemetry.crash_reports` |
 
-**Plugins** (v0.2): per [PLUGINS §8](PLUGINS.md).
+**Plugins** (v0.2; Browse v0.3)
+
+List of installed plugins: icon, name, version, publisher with **Verified**
+badge, status, enable switch. Above it, **Install from file…** (hidden when
+`plugins.allow_sideload` is false) and, from v0.3, **Installed** and
+**Browse** tabs.
+
+| Status | Row | Switch |
+| --- | --- | --- |
+| Enabled | Normal | On |
+| Disabled | Normal | Off |
+| Update needs approval | Info: "Update needs approval" | Unchanged |
+| Disabled by faults | Error: "Turned off after repeated errors" | Off |
+| Blocklisted | Error: "Removed by Bitwire: {reason}" | Off, disabled |
+
+**Plugin page**, a drill-in with Back: icon, name, version, publisher and
+badge, homepage link, enable switch; tabs **Settings** (the ui-schema form),
+**Permissions** (granted capabilities with scope and risk, **Revoke** each),
+**Activity** (plugin log, call count, faults in the last 10 minutes, peak
+memory), **About** (description, README rendered as text, license);
+footer **Update** when available and **Uninstall…** (confirmation with
+"Keep saved credentials", off).
+
+| ui-schema type | Control |
+| --- | --- |
+| `string` | Text field |
+| `number` | Stepper within `min`/`max` |
+| `bool` | Switch |
+| `select` | Select |
+| `multiselect` | Checkbox list up to 6 options, multi-select combobox above |
+| `secret` | Password field reading "Saved" once set |
+| `path` | Path and **Choose…**; the choice is the `files.fs` grant |
+| `info` | Read-only text |
+
+A setting the plugin rejects shows its message in an inline alert, error,
+atop the Settings tab; the value reverts. Plugin columns appear in the job
+list column picker under the plugin's name.
+
+**Install review** (sheet): title "Install {name}?"; publisher line with
+the Verified badge, or for sideloads an inline alert, warning,
+"Unverified plugin. Bitwire can't confirm who made it."; one row per
+capability with icon, sentence, and risk chip (PLUGINS §4):
+
+| Capability | Sentence |
+| --- | --- |
+| `network` (hosts) | "Connect to {hosts}" |
+| `network` (`*`) | "Connect to any website" |
+| `sockets` | "Open direct connections to {hosts}:{ports}, bypassing your proxy" |
+| `credentials` | "Store secrets ({keys}): {purpose}" |
+| `storage` | "Store up to {quota} of its own data" |
+| `files.read`, `files.write` | "Read / change the files of downloads it processes" |
+| `files.fs` | "Access folders you choose" |
+| `exec` | "Run programs on this computer: {programs}" |
+| `engine.jobs` | "See your downloads" (`read`), "See and add downloads" (`write`) |
+| `notify` | "Show notifications" |
+
+High-risk capabilities add an inline alert, warning, listing them, and
+**Install** stays disabled until "I understand this plugin can {…}" is
+checked. Buttons: **Cancel**, **Install**.
+
+An update adding capabilities posts an OS notification "{plugin} update
+needs your approval"; its sheet lists only the new capabilities with **Keep
+current version** and **Approve and update**. Auto-disable after 5 faults
+in 10 minutes posts an OS notification; the plugin page shows an inline
+alert with **Turn on again** and **View activity**.
+
+**Browse** (v0.3): search field; filter chips Link resolvers, Protocols,
+Post-processing, Notifications; cards with icon, name, publisher and
+badge, one-line description (no install counts: the registry collects no
+identifiers). A card opens the plugin page with **Install**, leading to the
+install review, and **Report plugin** (opens the registry's report form).
+Index fetch failure: inline alert, error, "Couldn't load plugins." with
+**Retry**; index older than 7 days: inline alert, info, "The plugin list is
+out of date."
+
+**Remote access** (v0.4)
+
+| Setting | Control | Default | Key |
+| --- | --- | --- | --- |
+| Allow remote access | Switch; turning on asks: "Allow other devices to control Bitwire?" / "Bitwire will accept connections on {address}. Each device needs a pairing code." / **Keep off**, **Turn on** | Off | `remote.enabled` |
+| Listen on | Select: **This computer only** (`127.0.0.1`), **Local network** (all interfaces), **Custom…** (address and port) | This computer only, port 8617 | `remote.listen` |
+| Web address | Read-only URL with **Copy**, **Open** | — | — |
+| Certificate | "Self-signed · fingerprint {fp}", **Use my certificate…** (certificate and key files), **Regenerate** (confirms: "Paired apps will need to pair again.") | Self-signed | — |
+| Paired devices | Table: name, access level, created, last used, **Revoke** (confirms); **Pair a device…** below | Empty | `tokens` |
+
+**Pair a device** (sheet): step 1, device name and access level as a
+segmented control, each with a description: **View only** (`read`, see
+downloads), **Control** (`control`, add, pause, remove), **Full**
+(`admin`, also settings and pairing); default Control; **Create**. Step 2:
+QR code (address, certificate fingerprint, token), the web address with
+**Copy**, the access code in monospace with **Copy**, and a field message,
+warning, "This code is shown only once."; **Done**.
+
+**This browser** (web UI only): device name, access level, **Sign out**.
+
 
 **Advanced**
 
@@ -1357,7 +1452,33 @@ within a major version. See [ARCHITECTURE §9](ARCHITECTURE.md#9-api-layer).
 
 - Engine listens on a configured address with TLS (self-signed with pinning or user cert).
 - Scoped tokens: `read`, `control`, `admin`; QR pairing from desktop app.
-- Web UI is the desktop front end built for the browser.
+- Web UI is the desktop front end built for the browser. Pairing and
+  devices are managed in Settings → Remote access.
+- **Sign-in page:** after the browser's own warning for a self-signed
+  certificate, a centered 400 px card: logo, "Connect to Bitwire on
+  {hostname}", **Access code** field (masked, paste allowed), **Remember this
+  browser** checkbox, **Connect**. The code is exchanged for an `HttpOnly`,
+  `Secure`, `SameSite=Strict` session cookie (browser session, or 30 days
+  when remembered); the code itself is never stored by the browser.
+
+  | Situation | Component | Text |
+  | --- | --- | --- |
+  | Invalid code | Field message, error | "This code isn't valid. Pair again from Bitwire on {host}." |
+  | Throttled | Inline alert, error | "Too many attempts. Try again in {s} s." |
+  | Incompatible engine | Inline alert, error | "This Bitwire version can't be controlled from here. Update Bitwire on {host}." |
+  | Token revoked mid-session | Sign-in page with inline alert, warning | "This device was removed. Pair it again." |
+
+- **Differences from the desktop app:**
+
+  | Area | Web behavior |
+  | --- | --- |
+  | Absent | Welcome flow, tray, Dock, launch at login, Restart engine, Open, Reveal (files are on the engine host) |
+  | Notifications | Off until **Allow browser notifications** in Settings → Notifications requests permission |
+  | Folder fields | Text field; with `admin`, server-side autocomplete via `fs.listDirs` |
+  | `read` token | All mutating controls hidden; "View only" badge beside the view title; Settings read-only |
+  | `control` token | `admin` settings read-only, with an inline alert, info, "Changing settings needs full access." |
+  | Connection lost | Banner "Connection lost. Reconnecting…", retrying at 1, 2, 4… s, capped at 30 s |
+
 - **Accept:** a `read` token is refused every mutating method with `forbidden`; a request with a foreign `Origin` is refused; the web UI passes the desktop front-end E2E suite.
 
 ### F-5.5 aria2 RPC shim — `v0.4` · FR-U5

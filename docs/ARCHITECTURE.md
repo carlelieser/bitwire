@@ -609,6 +609,7 @@ the connection's scope, or fails with `version_unsupported`.
 | `plugin`   | `plugin.install`, `plugin.uninstall`, `plugin.update`, `plugin.enable`, `plugin.disable`, `plugin.grant`, `plugin.revoke`, `plugin.getSettings`, `plugin.setSettings` | `admin` | v0.2 |
 | `registry` | `registry.search` (`read`), `registry.refresh` (`admin`)                                     | —         | v0.3  |
 | `token`    | `token.create`, `token.list`, `token.revoke`                                                 | `admin`   | v0.4  |
+| `fs`       | `fs.listDirs` (directory names under a path, for folder autocomplete in remote clients)     | `admin`   | v0.4  |
 | `data`     | `data.export`, `data.import`                                                                 | `admin`   | v1.0  |
 
 Conventions:
@@ -678,6 +679,10 @@ deltas rather than full snapshots:
 - Pairing: `token.create` returns a token and a QR payload (address,
   certificate fingerprint, token). Tokens are stored hashed; five failed
   authentications per minute per address are throttled.
+- The web UI signs in at `POST /session` with a token; the engine answers
+  with an `HttpOnly`, `Secure`, `SameSite=Strict` cookie bound to that token
+  (browser session, or 30 days when remembered) and the WebSocket
+  authenticates with it. Revoking the token ends its sessions.
 - Requests must carry an allowlisted `Origin` and `Host` (blocks cross-site
   and DNS-rebinding use).
 - The shim maps `aria2.addUri`, `addTorrent`, `addMetalink`, `remove`,
