@@ -67,3 +67,17 @@ async fn a_target_open_twice_is_refused() {
 
     assert_eq!(error.kind, StorageErrorKind::AlreadyExists);
 }
+
+#[tokio::test]
+async fn prepare_creates_a_missing_folder() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let target = TargetPath::new(dir.path().join("new/nested/file.bin")).expect("absolute");
+    let storage = FsStorage::new();
+
+    let part = storage.prepare(&target, Some(1)).await.expect("prepare");
+
+    storage
+        .write_at(&part, 0, Bytes::from_static(b"x"))
+        .await
+        .expect("write into the new folder");
+}

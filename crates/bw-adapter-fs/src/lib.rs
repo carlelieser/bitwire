@@ -73,10 +73,13 @@ fn part_path(target: &Path) -> PathBuf {
 }
 
 /// Opens or creates the part file without truncating it, so a resumed job
-/// keeps the bytes it already has.
+/// keeps the bytes it already has. Creates a missing download folder.
 fn open_part(target: &Path, size: Option<u64>) -> Result<OpenPart, StorageError> {
     let path = part_path(target);
     let failed = |error: std::io::Error| storage_error("prepare", &path, &error);
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder).map_err(failed)?;
+    }
     let file = OpenOptions::new()
         .read(true)
         .write(true)
