@@ -40,7 +40,7 @@ refer to [SPEC.md](SPEC.md), feature IDs to [FEATURES.md](FEATURES.md).
         │ JSON-RPC       │ JSON-RPC         │ native messaging │ JSON-RPC over
         │ (local IPC)    │ (local IPC)      ▼                  │ WSS + token
         │                │          ┌──────────────┐           │  (v0.4)
-        │                │          │ bw-nmhost    │           │
+        │                │          │ bitwire-nmhost    │           │
         │                │          │ (stdio relay)│           │
         ▼                ▼          └──────┬───────┘           ▼
  ┌─────────────────────────────────────────────────────────────────────┐
@@ -116,8 +116,8 @@ bitwire/
 ├── bins/
 │   ├── bitwired/             engine daemon
 │   ├── bitwire/              CLI
-│   ├── bw-nmhost/            browser native-messaging relay
-│   └── bw-plugin/            plugin author CLI (v0.2)
+│   ├── bitwire-nmhost/       browser native-messaging relay
+│   └── bitwire-plugin/       plugin author CLI (v0.2)
 ├── apps/
 │   ├── ui/                   shared TypeScript front end (SolidJS + Vite)
 │   ├── desktop/              Tauri 2 shell
@@ -571,7 +571,7 @@ In portable mode (F-7.2) every path above is `<binary dir>/data`.
 | WebSocket over TLS (opt-in, v0.4)      | Remote clients, web UI      | Bearer token (scoped), optional mTLS   |
 
 The session token is written to `<data_dir>/rpc.token` (owner-only) and rotated
-on engine start. Local clients have `admin` scope, except `bw-nmhost`, which
+on engine start. Local clients have `admin` scope, except `bitwire-nmhost`, which
 connects with the `capture` scope.
 
 | Scope     | Allows                                                             |
@@ -727,10 +727,10 @@ deltas rather than full snapshots:
   permissions, requested at onboarding), referrer, user agent, and — with the
   optional `webRequest` permission — the headers observed on the triggering
   request. Without host permissions capture still works, without cookies.
-- `bw-nmhost` also handles one local message, `open(route)`, launching or
+- `bitwire-nmhost` also handles one local message, `open(route)`, launching or
   focusing the desktop app at a route (main window, a job, the add dialog
   with URLs) without a `bitwire://` navigation and its browser prompt.
-- Sends captures over a persistent native-messaging port to `bw-nmhost`,
+- Sends captures over a persistent native-messaging port to `bitwire-nmhost`,
   which forwards them to the engine over local RPC with the `capture` scope.
   Host replies stay under the 1 MB native-messaging limit. The first message
   negotiates a relay protocol version, so a store-updated extension keeps
@@ -781,7 +781,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Malicious filename (`../../.bashrc`)    | Sanitizer: strip separators, control and bidi-override characters, reserved names (`CON`, `NUL`, `COM1`…), trailing dots/spaces; NFC-normalize; cap at 255 bytes |
 | Other local user controls engine        | Socket/pipe ACL + peer credential check + token                            |
 | Web page drives engine                  | No HTTP listener by default; remote mode requires TLS, token, and `Origin`/`Host` allowlist; deep links only prefill the add dialog |
-| Compromised browser extension           | `bw-nmhost` holds only the `capture` scope and accepts only the published extension IDs |
+| Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope and accepts only the published extension IDs |
 | Hostile plugin                          | WASM sandbox, capability grants, resource limits, signed packages          |
 | Cookie leakage                          | Request contexts encrypted at rest; sent only to the host they were captured for and its redirects on the same site; deleted with job |
 | TLS downgrade / MITM                    | `rustls` with platform verifier; insecure opt-out per host only            |
@@ -900,7 +900,7 @@ through libtorrent; builds without it stay pure Rust.
   support not included in this build") and the UI says so.
 
 **Updates.** The desktop bundle contains the app, `bitwired`, `bitwire`, and
-`bw-nmhost`, and updates as one unit through the Tauri updater; artifacts are
+`bitwire-nmhost`, and updates as one unit through the Tauri updater; artifacts are
 signed with the project's Ed25519 (minisign-format) key and unsigned or
 mis-signed updates are refused. An update is applied on the next app start or
 after the user confirms: the shell calls `engine.shutdown`, the engine

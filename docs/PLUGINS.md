@@ -555,7 +555,7 @@ The registry is a signed static index reviewed in Git and served from a CDN
 | `plugins/<id>.json`               | Versions: package digest, size, `api`, `min-engine`, capabilities, publisher identity, yanked flag |
 | `blobs/sha256/<digest>.bwx`       | Immutable packages                                                    |
 
-- **Publishing**: `bw-plugin publish` signs the package and opens a pull
+- **Publishing**: `bitwire-plugin publish` signs the package and opens a pull
   request against the index repository naming the release URL and package
   digest. Registry CI fetches the package, validates the manifest, runs the
   conformance suite, checks imports against declared capabilities, and applies
@@ -621,8 +621,8 @@ requested capability.
 | `bitwire-plugin` (Rust crate) | `wit-bindgen` bindings, typed helpers, `#[resolver]` / `#[post_processor]` macros; targets `wasm32-wasip2` |
 | `@bitwire/plugin` (TS) | Types + `jco componentize` build; same interfaces                         |
 | `bitwire-plugin-go` | TinyGo (`wasip2`) bindings via `wit-bindgen-go` (v0.3)                       |
-| `bw-plugin` CLI     | `new` (templates), `build`, `test` (runs against an in-process engine), `pack`, `publish` |
-| Conformance suite   | Port contract tests from `bw-testkit` exposed as `bw-plugin test --conformance` |
+| `bitwire-plugin` CLI     | `new` (templates), `build`, `test` (runs against an in-process engine), `pack`, `publish` |
+| Conformance suite   | Port contract tests from `bw-testkit` exposed as `bitwire-plugin test --conformance` |
 | Dev mode            | `bitwire plugin dev ./my-plugin` hot-reloads on rebuild, streams logs            |
 
 ### 11.1 Example: resolver in Rust

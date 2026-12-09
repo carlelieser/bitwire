@@ -95,7 +95,7 @@ stands on the adapter architecture. Scope is fixed by [SPEC §7](SPEC.md#7-minim
 | ----- | ---------------------------------------------- | ----------------------------------------- | --------------------------------- |
 | 1–3   | HTTP adapter (h1/h2), probe, single-stream     | Job list (virtualized), add dialog        | Installers, signing, notarization |
 | 4–6   | Segmentation, work stealing, disk writer, checkpointer | Detail pane, settings, tray        | Auto-update, crash test in CI     |
-| 7–8   | Limiter, retries, per-host limits, proxies     | Extension (Chromium + Firefox), `bw-nmhost` | Store submissions                 |
+| 7–8   | Limiter, retries, per-host limits, proxies     | Extension (Chromium + Firefox), `bitwire-nmhost` | Store submissions                 |
 | 9–10  | Checksums, finalize, sanitizer, quarantine     | CLI, completions, `bitwire watch`              | Perf runners, regression gate     |
 | 11–12 | Hardening, perf tuning                         | Accessibility pass, i18n scaffolding      | Beta program, docs site           |
 
@@ -123,7 +123,7 @@ open the platform to plugins (sideloaded; registry follows in v0.3).
 | Adding        | F-1.5 batch/pattern/Metalink import, F-1.6 link resolvers                   |
 | Transfer      | F-2.8 mirrors and multi-source                                              |
 | Integrity     | F-4.4 post-processing pipeline (move, extract incl. RAR, exec, notify, scan, plugin)  |
-| Plugins       | F-6.2: `bw-plugin-host`, WIT `bitwire:plugin@1.0.0-rc.1` (resolver, post-processor, notifier, ui, lifecycle), capability broker, declarative UI renderer, `bw-plugin` CLI, Rust + TS SDKs |
+| Plugins       | F-6.2: `bw-plugin-host`, WIT `bitwire:plugin@1.0.0-rc.1` (resolver, post-processor, notifier, ui, lifecycle), capability broker, declarative UI renderer, `bitwire-plugin` CLI, Rust + TS SDKs |
 | First-party   | `bitwire.github-releases`, `bitwire.ntfy`, distributed as signed release assets until the registry ships |
 | De-risking    | libtorrent build and `cxx` bridge spike on every target (ADR-0007)          |
 
@@ -147,7 +147,7 @@ open the platform to plugins (sideloaded; registry follows in v0.3).
 | Area       | Features                                                                     |
 | ---------- | ---------------------------------------------------------------------------- |
 | Transfer   | F-2.9 FTP/FTPS/SFTP, F-2.10 BitTorrent, F-2.11 HLS/DASH                      |
-| Plugins    | `protocol` extension kind (WIT `1.0.0-rc.2`); F-6.3 registry (index, signing, blocklist, in-app browse); Go SDK; conformance suite in `bw-plugin test` |
+| Plugins    | `protocol` extension kind (WIT `1.0.0-rc.2`); F-6.3 registry (index, signing, blocklist, in-app browse); Go SDK; conformance suite in `bitwire-plugin test` |
 | First-party| `bitwire.ffmpeg-remux`, `bitwire.par2`                                       |
 
 Built on ADR-0004 (`SwarmPort`), ADR-0007 (libtorrent-rasterbar backend,
