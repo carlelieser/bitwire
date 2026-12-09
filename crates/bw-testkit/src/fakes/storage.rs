@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath, numbered};
-use bw_core::ports::{StorageError, StorageErrorKind, StoragePort};
+use bw_core::ports::{Preallocate, StorageError, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
 /// Part files and finalized files held in memory.
@@ -79,7 +79,12 @@ impl State {
 
 #[async_trait]
 impl StoragePort for MemoryStorage {
-    async fn prepare(&self, target: &TargetPath, _size: Option<u64>) -> Result<PartHandle, StorageError> {
+    async fn prepare(
+        &self,
+        target: &TargetPath,
+        _size: Option<u64>,
+        _preallocate: Preallocate,
+    ) -> Result<PartHandle, StorageError> {
         let mut state = self.lock();
         state.next_part += 1;
         let id = state.next_part;

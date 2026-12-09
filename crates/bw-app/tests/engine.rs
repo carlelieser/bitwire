@@ -7,7 +7,8 @@ use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
 use bw_core::ports::{
-    AdapterFailure, DomainEvent, JobRecord, QueueRecord, Retry, StatePort, StateWrite, StoragePort,
+    AdapterFailure, DomainEvent, JobRecord, Preallocate, QueueRecord, Retry, StatePort, StateWrite,
+    StoragePort,
 };
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
@@ -94,7 +95,11 @@ async fn removing_a_running_job_deletes_it_and_its_part() {
 
     assert!(fixture.engine.jobs().await.expect("jobs").is_empty());
     let target = TargetPath::new(folder().join("file.bin")).expect("absolute");
-    let fresh = fixture.storage.prepare(&target, None).await.expect("prepare");
+    let fresh = fixture
+        .storage
+        .prepare(&target, None, Preallocate::Auto)
+        .await
+        .expect("prepare");
     let leftover = fixture.storage.read_at(&fresh, 0..1).await;
     assert!(leftover.is_err(), "the removed job's part kept its bytes");
 }

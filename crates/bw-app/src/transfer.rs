@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bw_core::ids::JobId;
 use bw_core::job::{Event, JobErrorKind};
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{AdapterFailure, ProtocolPort, ResourceRecord, Retry};
+use bw_core::ports::{AdapterFailure, Preallocate, ProtocolPort, ResourceRecord, Retry};
 use bw_core::request::{RangeRequest, RequestContext, SourceRef};
 use bw_core::segment::initial;
 use tokio::sync::watch;
@@ -62,11 +62,14 @@ impl Attempt<'_> {
         let storage = &self.shared.storage;
         let initial_bytes = plan.coverage.completed_bytes();
         if initial_bytes == 0 {
-            let stale = storage.prepare(&plan.target, None).await.map_err(storage_halt)?;
+            let stale = storage
+                .prepare(&plan.target, None, Preallocate::None)
+                .await
+                .map_err(storage_halt)?;
             storage.discard(stale).await.map_err(storage_halt)?;
         }
         let part = storage
-            .prepare(&plan.target, plan.resource.size)
+            .prepare(&plan.target, plan.resource.size, self.shared.settings.preallocate)
             .await
             .map_err(storage_halt)?;
         let now = self.shared.jobs.clock.now();

@@ -20,10 +20,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
-use bw_core::ports::{StorageError, StorageErrorKind, StoragePort};
+use bw_core::ports::{Preallocate, StorageError, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
-pub use crate::allocate::Preallocate;
 use crate::io::{storage_error, unknown_part};
 use crate::writer::{Pool, Queue};
 
@@ -35,23 +34,18 @@ pub struct FsStorage {
     next_part: AtomicU64,
     parts: Mutex<HashMap<u64, Arc<OpenPart>>>,
     writers: Pool,
-    preallocate: Preallocate,
 }
 
 /// How [`FsStorage`] writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FsOptions {
-    pub preallocate: Preallocate,
     /// Writer threads shared by every part.
     pub writer_threads: usize,
 }
 
 impl Default for FsOptions {
     fn default() -> Self {
-        Self {
-            preallocate: Preallocate::Auto,
-            writer_threads: 2,
-        }
+        Self { writer_threads: 2 }
     }
 }
 
@@ -77,7 +71,6 @@ impl FsStorage {
             next_part: AtomicU64::new(0),
             parts: Mutex::default(),
             writers: Pool::new(options.writer_threads),
-            preallocate: options.preallocate,
         }
     }
 
@@ -166,7 +159,12 @@ where
 
 #[async_trait]
 impl StoragePort for FsStorage {
-    async fn prepare(&self, target: &TargetPath, size: Option<u64>) -> Result<PartHandle, StorageError> {
+    async fn prepare(
+        &self,
+        target: &TargetPath,
+        size: Option<u64>,
+        preallocate: Preallocate,
+    ) -> Result<PartHandle, StorageError> {
         let target = target.as_path().to_owned();
         if self.is_open(&target) {
             return Err(StorageError {
@@ -176,7 +174,6 @@ impl StoragePort for FsStorage {
                 message: "another open part already writes to this target".to_owned(),
             });
         }
-        let preallocate = self.preallocate;
         let part = blocking("prepare", move || open_part(&target, size, preallocate)).await?;
         let id = self.next_part.fetch_add(1, Ordering::Relaxed) + 1;
         self.lock().insert(id, Arc::new(part));

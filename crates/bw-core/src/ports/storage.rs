@@ -11,7 +11,14 @@ use crate::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
 /// atomic rename (FR-I3).
 #[async_trait]
 pub trait StoragePort: Send + Sync {
-    async fn prepare(&self, target: &TargetPath, size: Option<u64>) -> Result<PartHandle, StorageError>;
+    /// Opens the part for `target`, creating it if missing; `size`, when
+    /// known, is reserved as `preallocate` says.
+    async fn prepare(
+        &self,
+        target: &TargetPath,
+        size: Option<u64>,
+        preallocate: Preallocate,
+    ) -> Result<PartHandle, StorageError>;
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError>;
     async fn read_at(&self, part: &PartHandle, range: Range<u64>) -> Result<Bytes, StorageError>;
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError>;
@@ -20,6 +27,19 @@ pub trait StoragePort: Send + Sync {
     async fn close(&self, part: PartHandle) -> Result<(), StorageError>;
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError>;
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError>;
+}
+
+/// How much a part reserves up front (`storage.preallocate`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Preallocate {
+    /// Reserves the blocks where that is cheap; a sparse file on Windows,
+    /// where reserving would zero-fill ahead of out-of-order writes.
+    #[default]
+    Auto,
+    /// Reserves the blocks everywhere.
+    Full,
+    /// Lets the file grow as bytes arrive.
+    None,
 }
 
 /// What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.

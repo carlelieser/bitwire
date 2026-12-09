@@ -9,7 +9,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope, State};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
-use bw_core::ports::{DomainEvent, JobRecord, ProtocolPort, StateWrite, StoragePort};
+use bw_core::ports::{DomainEvent, JobRecord, Preallocate, ProtocolPort, StateWrite, StoragePort};
 use bw_core::scheduler::admit;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -180,7 +180,11 @@ impl Engine {
         };
         let target = shared.target(job, &resource.name)?;
         let failed = AppError::Storage;
-        let part = shared.storage.prepare(&target, None).await.map_err(failed)?;
+        let part = shared
+            .storage
+            .prepare(&target, None, Preallocate::Auto)
+            .await
+            .map_err(failed)?;
         shared.storage.discard(part).await.map_err(failed)
     }
 }

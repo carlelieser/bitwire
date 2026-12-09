@@ -1,6 +1,6 @@
 use bw_adapter_fs::FsStorage;
 use bw_core::path::{ConflictPolicy, TargetPath};
-use bw_core::ports::{StorageErrorKind, StoragePort};
+use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
 #[tokio::test]
@@ -14,7 +14,10 @@ async fn a_reopened_part_keeps_its_bytes() {
     let dir = tempfile::tempdir().expect("temp dir");
     let target = TargetPath::new(dir.path().join("resume.bin")).expect("absolute");
     let first = FsStorage::new();
-    let part = first.prepare(&target, Some(8)).await.expect("prepare");
+    let part = first
+        .prepare(&target, Some(8), Preallocate::Auto)
+        .await
+        .expect("prepare");
     first
         .write_at(&part, 0, Bytes::from_static(b"KEEP"))
         .await
@@ -23,7 +26,10 @@ async fn a_reopened_part_keeps_its_bytes() {
     drop(first);
 
     let restarted = FsStorage::new();
-    let part = restarted.prepare(&target, Some(8)).await.expect("reopen");
+    let part = restarted
+        .prepare(&target, Some(8), Preallocate::Auto)
+        .await
+        .expect("reopen");
     let kept = restarted.read_at(&part, 0..4).await.expect("read");
 
     assert_eq!(&kept[..], b"KEEP", "a reopened part lost its bytes");
@@ -34,7 +40,10 @@ async fn finalize_removes_the_part_file() {
     let dir = tempfile::tempdir().expect("temp dir");
     let target = TargetPath::new(dir.path().join("done.bin")).expect("absolute");
     let storage = FsStorage::new();
-    let part = storage.prepare(&target, Some(4)).await.expect("prepare");
+    let part = storage
+        .prepare(&target, Some(4), Preallocate::Auto)
+        .await
+        .expect("prepare");
     storage
         .write_at(&part, 0, Bytes::from_static(b"done"))
         .await
@@ -58,10 +67,13 @@ async fn a_target_open_twice_is_refused() {
     let dir = tempfile::tempdir().expect("temp dir");
     let target = TargetPath::new(dir.path().join("twice.bin")).expect("absolute");
     let storage = FsStorage::new();
-    storage.prepare(&target, None).await.expect("first prepare");
+    storage
+        .prepare(&target, None, Preallocate::Auto)
+        .await
+        .expect("first prepare");
 
     let error = storage
-        .prepare(&target, None)
+        .prepare(&target, None, Preallocate::Auto)
         .await
         .expect_err("second prepare of an open target");
 
@@ -74,7 +86,10 @@ async fn prepare_creates_a_missing_folder() {
     let target = TargetPath::new(dir.path().join("new/nested/file.bin")).expect("absolute");
     let storage = FsStorage::new();
 
-    let part = storage.prepare(&target, Some(1)).await.expect("prepare");
+    let part = storage
+        .prepare(&target, Some(1), Preallocate::Auto)
+        .await
+        .expect("prepare");
 
     storage
         .write_at(&part, 0, Bytes::from_static(b"x"))

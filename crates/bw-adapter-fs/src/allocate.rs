@@ -5,20 +5,8 @@
 use std::fs::File;
 use std::io;
 
+use bw_core::ports::Preallocate;
 use fs4::FileExt;
-
-/// How much a part reserves up front.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Preallocate {
-    /// Reserves the blocks on Linux and macOS; a sparse file on Windows,
-    /// where reserving would zero-fill ahead of out-of-order writes.
-    #[default]
-    Auto,
-    /// Reserves the blocks everywhere.
-    Full,
-    /// Lets the file grow as bytes arrive.
-    None,
-}
 
 /// Sizes `file` to `size` as `mode` says; a filesystem that cannot reserve
 /// space gets a plain size change instead.

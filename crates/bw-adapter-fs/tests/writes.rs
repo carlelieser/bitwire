@@ -1,19 +1,12 @@
 use std::path::Path;
 
-use bw_adapter_fs::{FsOptions, FsStorage, Preallocate};
+use bw_adapter_fs::FsStorage;
 use bw_core::path::TargetPath;
-use bw_core::ports::StoragePort;
+use bw_core::ports::{Preallocate, StoragePort};
 use bytes::Bytes;
 
 fn target(dir: &Path, name: &str) -> TargetPath {
     TargetPath::new(dir.join(name)).expect("absolute")
-}
-
-fn storage(preallocate: Preallocate) -> FsStorage {
-    FsStorage::with_options(FsOptions {
-        preallocate,
-        writer_threads: 2,
-    })
 }
 
 #[tokio::test]
@@ -22,7 +15,7 @@ async fn many_tasks_writing_at_once_produce_the_whole_file() {
     let storage = std::sync::Arc::new(FsStorage::new());
     let size = 8 * 1024 * 1024u64;
     let part = storage
-        .prepare(&target(dir.path(), "big.bin"), Some(size))
+        .prepare(&target(dir.path(), "big.bin"), Some(size), Preallocate::Auto)
         .await
         .expect("prepare");
     let chunk = 64 * 1024u64;
@@ -61,7 +54,7 @@ async fn a_failed_background_write_is_reported_and_stops_the_part() {
     let dir = tempfile::tempdir().expect("temp dir");
     let storage = FsStorage::new();
     let part = storage
-        .prepare(&target(dir.path(), "bad.bin"), Some(4))
+        .prepare(&target(dir.path(), "bad.bin"), Some(4), Preallocate::Auto)
         .await
         .expect("prepare");
 
@@ -84,7 +77,7 @@ async fn a_finalized_part_holds_every_queued_write() {
     let dir = tempfile::tempdir().expect("temp dir");
     let storage = FsStorage::new();
     let part = storage
-        .prepare(&target(dir.path(), "done.bin"), Some(6))
+        .prepare(&target(dir.path(), "done.bin"), Some(6), Preallocate::Auto)
         .await
         .expect("prepare");
     storage
@@ -116,9 +109,9 @@ async fn auto_and_full_reserve_the_whole_size_up_front() {
     let dir = tempfile::tempdir().expect("temp dir");
     let size = 4 * 1024 * 1024;
     for (mode, name) in [(Preallocate::Auto, "auto.bin"), (Preallocate::Full, "full.bin")] {
-        let storage = storage(mode);
+        let storage = FsStorage::new();
         let part = storage
-            .prepare(&target(dir.path(), name), Some(size))
+            .prepare(&target(dir.path(), name), Some(size), mode)
             .await
             .expect("prepare");
 
@@ -136,10 +129,14 @@ async fn auto_and_full_reserve_the_whole_size_up_front() {
 #[tokio::test]
 async fn none_lets_the_file_grow_as_bytes_arrive() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let storage = storage(Preallocate::None);
+    let storage = FsStorage::new();
 
     let part = storage
-        .prepare(&target(dir.path(), "grow.bin"), Some(1024 * 1024))
+        .prepare(
+            &target(dir.path(), "grow.bin"),
+            Some(1024 * 1024),
+            Preallocate::None,
+        )
         .await
         .expect("prepare");
 

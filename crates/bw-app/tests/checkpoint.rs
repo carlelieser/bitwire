@@ -10,7 +10,9 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, QueueRecord, ResourceRecord, StatePort, StateWrite, StoragePort};
+use bw_core::ports::{
+    JobRecord, Preallocate, QueueRecord, ResourceRecord, StatePort, StateWrite, StoragePort,
+};
 use bw_core::segment::SegmentMap;
 use bw_core::time::Timestamp;
 use bw_core::validator::Validator;
@@ -101,7 +103,7 @@ fn interrupted_records(map: &SegmentMap) -> (JobId, Vec<StateWrite>) {
 async fn seed_interrupted(state: &MemoryState, storage: &MemoryStorage) -> JobId {
     let mut map = SegmentMap::new(4 * BLOCK).expect("map");
     let part = storage
-        .prepare(&target(), Some(4 * BLOCK))
+        .prepare(&target(), Some(4 * BLOCK), Preallocate::Auto)
         .await
         .expect("prepare");
     for block in [0, 2] {

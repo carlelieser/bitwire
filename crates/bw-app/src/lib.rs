@@ -23,7 +23,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_core::ports::{ClockPort, EventSink, ProtocolPort, StatePort, StoragePort};
+use bw_core::ports::{ClockPort, EventSink, Preallocate, ProtocolPort, StatePort, StoragePort};
 
 pub use engine::{AddJob, Engine};
 pub use error::AppError;
@@ -54,6 +54,8 @@ pub struct Settings {
     pub connections_per_job: usize,
     /// `connections.min_segment`: the smallest range worth a connection.
     pub min_segment: u64,
+    /// `storage.preallocate`.
+    pub preallocate: Preallocate,
     pub tuning: Tuning,
 }
 
@@ -95,6 +97,7 @@ impl Settings {
             checkpoint_interval: Duration::from_secs(1),
             connections_per_job: 8,
             min_segment: 1024 * 1024,
+            preallocate: Preallocate::Auto,
             tuning: Tuning::default(),
         }
     }

@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use bw_core::path::{ConflictPolicy, PartHandle, TargetPath};
-use bw_core::ports::{StorageErrorKind, StoragePort};
+use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
 /// Runs the suite with targets under `root`, an existing empty directory.
@@ -22,7 +22,7 @@ fn target(root: &Path, name: &str) -> TargetPath {
 
 async fn part_with(storage: &dyn StoragePort, target: &TargetPath, data: &'static [u8]) -> PartHandle {
     let part = storage
-        .prepare(target, Some(data.len() as u64))
+        .prepare(target, Some(data.len() as u64), Preallocate::Auto)
         .await
         .expect("prepare");
     storage
@@ -35,7 +35,10 @@ async fn part_with(storage: &dyn StoragePort, target: &TargetPath, data: &'stati
 
 async fn out_of_order_writes_read_back(storage: &dyn StoragePort, root: &Path) {
     let target = target(root, "segments.bin");
-    let part = storage.prepare(&target, Some(12)).await.expect("prepare");
+    let part = storage
+        .prepare(&target, Some(12), Preallocate::Auto)
+        .await
+        .expect("prepare");
     storage
         .write_at(&part, 8, Bytes::from_static(b"IJKL"))
         .await
@@ -64,7 +67,10 @@ async fn a_closed_part_reopens_with_its_bytes(storage: &dyn StoragePort, root: &
     let part = part_with(storage, &target, b"KEEP").await;
     storage.close(part).await.expect("close");
 
-    let reopened = storage.prepare(&target, Some(4)).await.expect("reopen");
+    let reopened = storage
+        .prepare(&target, Some(4), Preallocate::Auto)
+        .await
+        .expect("reopen");
     let kept = storage.read_at(&reopened, 0..4).await.expect("read_at");
 
     assert_eq!(&kept[..], b"KEEP", "a reopened part lost its bytes");
