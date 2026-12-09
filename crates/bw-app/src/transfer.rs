@@ -1,14 +1,14 @@
 //! One attempt at a job: probe, find what is still missing, fetch it while
 //! the checkpointer records progress, finalize (ARCHITECTURE §7.3, §7.5).
 
-use std::ops::Range;
 use std::sync::Arc;
 
 use bw_core::ids::JobId;
 use bw_core::job::{Event, JobErrorKind};
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{AdapterFailure, ByteStream, ProtocolPort, ResourceRecord, Retry};
+use bw_core::ports::{AdapterFailure, ProtocolPort, ResourceRecord, Retry};
 use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::segment::initial;
 use tokio::sync::watch;
 
 use crate::actor::{Halt, Stop};
@@ -16,6 +16,7 @@ use crate::engine::Shared;
 use crate::halt::{app_failure, no_adapter, protocol_failure, storage_halt};
 use crate::plan::Plan;
 use crate::progress::{Coverage, Progress};
+use crate::segmented::{Connections, Fetch};
 
 /// A plan with its part file open and its progress tracked.
 struct Prepared {
@@ -23,6 +24,9 @@ struct Prepared {
     progress: Arc<Progress>,
     /// Bytes on disk when the attempt began, to tell whether it progressed.
     initial_bytes: u64,
+    /// Whether the source serves ranges of a known size, so several
+    /// connections can share the work.
+    can_split: bool,
 }
 
 pub(crate) struct Attempt<'a> {
@@ -48,7 +52,7 @@ impl Attempt<'_> {
             .await
             .map_err(|_| Halt::Gone)?;
         let prepared = self.prepare(plan).await?;
-        self.transfer(&*protocol, &source, &prepared).await?;
+        self.transfer(protocol, source, &prepared).await?;
         self.finish(&prepared).await
     }
 
@@ -71,74 +75,62 @@ impl Attempt<'_> {
             resource: plan.resource,
             progress,
             initial_bytes,
+            can_split: plan.can_split,
         })
     }
 
-    /// Fetches every missing range in turn; on a halt, releases the part.
+    /// Fetches every missing range over up to `connections.per_job`
+    /// connections; on a halt, releases the part.
     async fn transfer(
         &mut self,
-        protocol: &dyn ProtocolPort,
-        source: &SourceRef,
+        protocol: Arc<dyn ProtocolPort>,
+        source: SourceRef,
         prepared: &Prepared,
     ) -> Result<(), Halt> {
+        let settings = &self.shared.settings;
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
-        for range in prepared.progress.coverage().missing(open_end) {
-            if let Err(halt) = self.fetch(protocol, source, prepared, range).await {
-                return Err(self.release(prepared, halt).await);
-            }
-        }
-        Ok(())
-    }
-
-    async fn fetch(
-        &mut self,
-        protocol: &dyn ProtocolPort,
-        source: &SourceRef,
-        prepared: &Prepared,
-        range: Range<u64>,
-    ) -> Result<(), Halt> {
-        let request = RangeRequest {
-            source: source.clone(),
-            context: RequestContext::default(),
-            range: range.clone(),
-            validator: (range.start > 0)
-                .then(|| prepared.resource.validator.clone())
-                .flatten(),
+        let missing = prepared.progress.coverage().missing(open_end);
+        let connections = if prepared.can_split {
+            settings.connections_per_job
+        } else {
+            1
         };
-        let stream = self.until_stopped(protocol.open(request)).await?;
-        let stream = stream.map_err(protocol_failure)?;
-        self.copy(&prepared.progress, stream, range.start).await
+        let ranges = initial(&missing, connections, settings.min_segment);
+        let fetch = Fetch {
+            protocol,
+            storage: Arc::clone(&self.shared.storage),
+            progress: Arc::clone(&prepared.progress),
+            source,
+            validator: prepared.resource.validator.clone(),
+            is_sized: prepared.resource.size.is_some(),
+        };
+        let mut connections = Connections::new(fetch, settings.min_segment);
+        for range in ranges {
+            connections.open(range);
+        }
+        match self.run_connections(connections).await {
+            Ok(()) => Ok(()),
+            Err(halt) => Err(self.release(prepared, halt).await),
+        }
     }
 
-    /// Writes the stream from `start` until it ends, a stop, or a failure.
-    async fn copy(
-        &mut self,
-        progress: &Progress,
-        mut stream: Box<dyn ByteStream>,
-        start: u64,
-    ) -> Result<(), Halt> {
-        let mut position = start;
-        loop {
-            let chunk = tokio::select! {
+    /// Waits for the connections, giving each one that finishes a share of
+    /// the remaining work, until all are done, one fails, or a stop comes.
+    async fn run_connections(&mut self, mut connections: Connections) -> Result<(), Halt> {
+        let outcome = loop {
+            let ended = tokio::select! {
                 biased;
-                stop = stopped(self.stop) => return Err(Halt::Stopped(stop)),
-                chunk = stream.next_chunk() => chunk,
+                stop = stopped(self.stop) => break Err(Halt::Stopped(stop)),
+                ended = connections.next() => ended,
             };
-            let Some(bytes) = chunk.map_err(protocol_failure)? else {
-                return Ok(());
-            };
-            let length = bytes.len() as u64;
-            self.shared
-                .storage
-                .write_at(&progress.part, position, bytes)
-                .await
-                .map_err(storage_halt)?;
-            position += length;
-            progress.wrote(start..position);
-            if let Some(error) = progress.failure() {
-                return Err(storage_halt(error));
+            match ended {
+                None => break Ok(()),
+                Some(Err(halt)) => break Err(halt),
+                Some(Ok(())) => connections.steal(),
             }
-        }
+        };
+        connections.close().await;
+        outcome
     }
 
     /// Checkpoints what was written, then lets go of the part. Removal

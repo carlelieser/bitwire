@@ -20,6 +20,7 @@ pub(crate) struct Plan {
     pub target: TargetPath,
     /// The bytes already on disk.
     pub coverage: Coverage,
+    pub can_split: bool,
 }
 
 /// What a previous attempt left: the resource as stored, and its id.
@@ -79,6 +80,7 @@ impl Attempt<'_> {
             resource,
             target,
             coverage,
+            can_split: probe.has_ranges && probe.size.is_some(),
         })
     }
 

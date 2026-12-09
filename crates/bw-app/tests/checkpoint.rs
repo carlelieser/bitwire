@@ -15,7 +15,7 @@ use bw_core::segment::SegmentMap;
 use bw_core::time::Timestamp;
 use bw_core::validator::Validator;
 use bw_testkit::fakes::{MemoryState, MemoryStorage};
-use support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
+use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
 
 const RESOURCE: ResourceId = ResourceId::from_parts(1, 3);
 
@@ -125,7 +125,12 @@ async fn a_restarted_engine_fetches_only_the_blocks_its_map_is_missing() {
     );
     let job = seed_interrupted(&state, &storage).await;
 
-    let fixture = Fixture::start_with(state, storage, GatedProtocol::open()).await;
+    let setup = Setup {
+        state,
+        storage,
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
 
     fixture.wait_for_state(job, State::Complete).await;
     assert_eq!(

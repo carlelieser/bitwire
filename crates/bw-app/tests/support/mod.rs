@@ -55,10 +55,12 @@ impl ClockPort for RealClock {
     }
 }
 
-/// Serves [`body`] in 16 KiB chunks. Bytes from `gate_at` on wait until
+/// Serves [`body`] in 16 KiB chunks. A stream that starts at or before
+/// `gate_at` waits there until
 /// [`GatedProtocol::release`]; queued failures answer the next opens.
 pub struct GatedProtocol {
     gate_at: u64,
+    has_ranges: bool,
     gate: watch::Sender<bool>,
     opens: Mutex<Vec<Range<u64>>>,
     failures: Mutex<VecDeque<AdapterFailure>>,
@@ -68,6 +70,7 @@ impl GatedProtocol {
     pub fn gated_at(gate_at: u64) -> Self {
         Self {
             gate_at,
+            has_ranges: true,
             gate: watch::Sender::new(false),
             opens: Mutex::new(Vec::new()),
             failures: Mutex::new(VecDeque::new()),
@@ -78,6 +81,14 @@ impl GatedProtocol {
         let protocol = Self::gated_at(0);
         protocol.release();
         protocol
+    }
+
+    /// Reports that the source ignores range requests.
+    pub fn without_ranges(self) -> Self {
+        Self {
+            has_ranges: false,
+            ..self
+        }
     }
 
     pub fn release(&self) {
@@ -98,6 +109,7 @@ struct GatedStream {
     position: u64,
     end: u64,
     gate_at: u64,
+    started_at: u64,
     gate: watch::Receiver<bool>,
 }
 
@@ -107,7 +119,7 @@ impl ByteStream for GatedStream {
         if self.position >= self.end {
             return Ok(None);
         }
-        if self.position >= self.gate_at {
+        if self.started_at <= self.gate_at && self.position >= self.gate_at {
             self.gate
                 .wait_for(|is_open| *is_open)
                 .await
@@ -136,7 +148,7 @@ impl ProtocolPort for GatedProtocol {
     async fn probe(&self, _source: &SourceRef, _context: &RequestContext) -> Result<Probe, ProtocolError> {
         Ok(Probe {
             size: Some(body().len() as u64),
-            has_ranges: true,
+            has_ranges: self.has_ranges,
             validator: Some(Validator::StrongEtag("\"v1\"".to_owned())),
             suggested_name: Some("file.bin".to_owned()),
             ..Probe::default()
@@ -154,6 +166,7 @@ impl ProtocolPort for GatedProtocol {
             position: request.range.start,
             end: request.range.end.min(len),
             gate_at: self.gate_at,
+            started_at: request.range.start,
             gate: self.gate.subscribe(),
         }))
     }
@@ -178,20 +191,45 @@ pub fn settings() -> Settings {
     }
 }
 
+/// What an engine starts on, besides its protocol.
+pub struct Setup {
+    pub state: Arc<MemoryState>,
+    pub storage: Arc<MemoryStorage>,
+    pub settings: Settings,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            state: Arc::default(),
+            storage: Arc::default(),
+            settings: settings(),
+        }
+    }
+}
+
 impl Fixture {
     pub async fn start(protocol: GatedProtocol) -> Self {
         Self::start_on(Arc::new(MemoryState::default()), protocol).await
     }
 
     pub async fn start_on(state: Arc<MemoryState>, protocol: GatedProtocol) -> Self {
-        Self::start_with(state, Arc::new(MemoryStorage::default()), protocol).await
+        Self::start_with(
+            Setup {
+                state,
+                ..Setup::default()
+            },
+            protocol,
+        )
+        .await
     }
 
-    pub async fn start_with(
-        state: Arc<MemoryState>,
-        storage: Arc<MemoryStorage>,
-        protocol: GatedProtocol,
-    ) -> Self {
+    pub async fn start_with(setup: Setup, protocol: GatedProtocol) -> Self {
+        let Setup {
+            state,
+            storage,
+            settings,
+        } = setup;
         let events = Arc::new(RecordingSink::default());
         let protocol = Arc::new(protocol);
         let ports = Ports {
@@ -201,7 +239,7 @@ impl Fixture {
             clock: Arc::new(RealClock),
             events: events.clone(),
         };
-        let engine = Engine::start(ports, settings()).await.expect("engine starts");
+        let engine = Engine::start(ports, settings).await.expect("engine starts");
         Self {
             engine,
             storage,

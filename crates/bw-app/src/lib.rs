@@ -1,8 +1,7 @@
 //! Application use cases that orchestrate the domain through ports.
 //!
-//! Each job runs as one stream over the ranges its segment map is missing:
-//! probe, transfer, finalize. The segmented transfer replaces `transfer`
-//! without changing the engine's interface.
+//! Each job probes its source, fetches the ranges its segment map is
+//! missing over several connections, and finalizes.
 
 mod actor;
 mod checkpoint;
@@ -15,6 +14,7 @@ mod jobs;
 mod name;
 mod plan;
 mod progress;
+mod segmented;
 mod startup;
 mod transfer;
 
@@ -49,6 +49,10 @@ pub struct Settings {
     pub retry_cap: Duration,
     /// How often progress is checkpointed and published.
     pub checkpoint_interval: Duration,
+    /// `connections.per_job`: concurrent range requests per job.
+    pub connections_per_job: usize,
+    /// `connections.min_segment`: the smallest range worth a connection.
+    pub min_segment: u64,
 }
 
 impl Settings {
@@ -59,6 +63,8 @@ impl Settings {
             retry_base: Duration::from_secs(1),
             retry_cap: Duration::from_secs(300),
             checkpoint_interval: Duration::from_secs(1),
+            connections_per_job: 8,
+            min_segment: 1024 * 1024,
         }
     }
 }
