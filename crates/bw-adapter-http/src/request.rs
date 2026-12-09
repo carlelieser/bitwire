@@ -1,0 +1,99 @@
+//! Building one HTTP request from a job's request context.
+
+use std::ops::Range;
+use std::time::{Duration, UNIX_EPOCH};
+
+use bytes::Bytes;
+use http::{HeaderName, HeaderValue, Request, header};
+use http_body_util::Empty;
+use url::Url;
+
+use bw_core::job::JobErrorKind;
+use bw_core::ports::{AdapterFailure, Retry};
+use bw_core::request::{RangeRequest, RequestContext};
+use bw_core::validator::Validator;
+
+const USER_AGENT: &str = concat!("Bitwire/", env!("CARGO_PKG_VERSION"));
+/// Asks for whole-file digests (RFC 9530), SHA-256 preferred.
+const WANT_REPR_DIGEST: &str = "sha-256=10, sha-512=5";
+
+/// What to ask a source for.
+pub(crate) struct RequestPlan<'a> {
+    pub url: &'a Url,
+    pub context: &'a RequestContext,
+    pub range: Range<u64>,
+    pub validator: Option<&'a Validator>,
+}
+
+/// The request for `plan` sent to `url`, a redirect target or the original.
+/// Cookies and extra headers go only to the original host, so a redirect
+/// cannot carry them to a third party.
+pub(crate) fn build(plan: &RequestPlan<'_>, url: &Url) -> Result<Request<Empty<Bytes>>, AdapterFailure> {
+    let mut builder = Request::get(url.as_str())
+        .header(header::ACCEPT_ENCODING, "identity")
+        .header("want-repr-digest", WANT_REPR_DIGEST)
+        .header(header::RANGE, range_header(&plan.range))
+        .header(
+            header::USER_AGENT,
+            plan.context.user_agent.as_deref().unwrap_or(USER_AGENT),
+        );
+    if let Some(validator) = plan.validator.and_then(if_range) {
+        builder = builder.header(header::IF_RANGE, validator);
+    }
+    if let Some(referrer) = &plan.context.referrer {
+        builder = builder.header(header::REFERER, referrer.as_str());
+    }
+    let headers = builder.headers_mut().expect("static headers are valid");
+    if url.host_str() == plan.url.host_str() {
+        add_secrets(headers, plan.context).map_err(|name| invalid_header(url, &name))?;
+    }
+    builder
+        .body(Empty::new())
+        .map_err(|_| invalid_header(url, "request"))
+}
+
+fn range_header(range: &Range<u64>) -> String {
+    if range.end == RangeRequest::OPEN_END {
+        format!("bytes={}-", range.start)
+    } else {
+        format!("bytes={}-{}", range.start, range.end.saturating_sub(1))
+    }
+}
+
+fn if_range(validator: &Validator) -> Option<String> {
+    match validator {
+        Validator::StrongEtag(tag) => Some(tag.clone()),
+        Validator::LastModified(timestamp) => {
+            let seconds = u64::try_from(timestamp.0).ok()?;
+            Some(httpdate::fmt_http_date(UNIX_EPOCH + Duration::from_secs(seconds)))
+        }
+        Validator::InfoHash(_) | Validator::Opaque(_) => None,
+    }
+}
+
+/// Adds the cookie and extra headers; on failure returns the header's name.
+fn add_secrets(headers: &mut http::HeaderMap, context: &RequestContext) -> Result<(), String> {
+    if let Some(cookies) = &context.cookies {
+        let mut value = HeaderValue::from_str(cookies.expose()).map_err(|_| "cookie".to_owned())?;
+        value.set_sensitive(true);
+        headers.insert(header::COOKIE, value);
+    }
+    for (name, value) in &context.headers {
+        let header_name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| name.clone())?;
+        let mut header_value = HeaderValue::from_str(value.expose()).map_err(|_| name.clone())?;
+        header_value.set_sensitive(true);
+        headers.append(header_name, header_value);
+    }
+    Ok(())
+}
+
+fn invalid_header(url: &Url, name: &str) -> AdapterFailure {
+    AdapterFailure::new(
+        JobErrorKind::HttpStatus,
+        Retry::Fatal,
+        format!(
+            "request to {} has an invalid `{name}` header",
+            url.host_str().unwrap_or("")
+        ),
+    )
+}

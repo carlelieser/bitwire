@@ -1,0 +1,155 @@
+use std::ops::Range;
+use std::time::Duration;
+
+use bw_adapter_http::HttpProtocol;
+use bw_core::ids::{ResourceId, SourceId};
+use bw_core::job::JobErrorKind;
+use bw_core::locator::Locator;
+use bw_core::ports::{AdapterFailure, ByteStream, ProtocolError, ProtocolPort, Retry};
+use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::validator::Validator;
+use bw_testkit::contract;
+use bw_testkit::server::{Fault, FaultServer, Resource};
+use bytes::Bytes;
+
+const BODY: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+const PATH: &str = "/files/alphabet.txt";
+
+async fn serving() -> (FaultServer, SourceRef) {
+    let server = FaultServer::start().await;
+    server.serve(PATH, Resource::new(Bytes::from_static(BODY)));
+    let source = SourceRef {
+        id: SourceId::from_parts(1, 1),
+        resource: ResourceId::from_parts(1, 2),
+        locator: Locator::Url(server.url(PATH)),
+        state: None,
+    };
+    (server, source)
+}
+
+fn http() -> HttpProtocol {
+    HttpProtocol::new().expect("client builds")
+}
+
+fn request(source: &SourceRef, range: Range<u64>, validator: Option<Validator>) -> RangeRequest {
+    RangeRequest {
+        source: source.clone(),
+        context: RequestContext::default(),
+        range,
+        validator,
+    }
+}
+
+fn failure(error: ProtocolError) -> AdapterFailure {
+    match error {
+        ProtocolError::Failed(failure) => failure,
+        ProtocolError::NeedsInput(_) => panic!("http never asks for input"),
+    }
+}
+
+async fn open_failure(port: &HttpProtocol, request: RangeRequest) -> AdapterFailure {
+    match port.open(request).await {
+        Ok(stream) => failure(drain(stream).await.expect_err("the range must fail")),
+        Err(error) => failure(error),
+    }
+}
+
+async fn drain(mut stream: Box<dyn ByteStream>) -> Result<Vec<u8>, ProtocolError> {
+    let mut body = Vec::new();
+    while let Some(chunk) = stream.next_chunk().await? {
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+#[tokio::test]
+async fn http_meets_the_protocol_contract() {
+    let (_server, source) = serving().await;
+    let fixture = contract::protocol::Fixture {
+        source,
+        body: Bytes::from_static(BODY),
+    };
+    contract::protocol::run(&http(), &fixture).await;
+}
+
+#[tokio::test]
+async fn probe_reads_ranges_validator_and_name() {
+    let (_server, source) = serving().await;
+
+    let probe = http()
+        .probe(&source, &RequestContext::default())
+        .await
+        .expect("probe");
+
+    assert!(probe.has_ranges, "a 206 reply must count as range support");
+    assert_eq!(probe.size, Some(BODY.len() as u64));
+    assert_eq!(probe.validator, Some(Validator::StrongEtag("\"v1\"".to_owned())));
+    assert_eq!(probe.suggested_name.as_deref(), Some("alphabet.txt"));
+}
+
+#[tokio::test]
+async fn a_changed_etag_fails_a_resumed_range() {
+    let (server, source) = serving().await;
+    server.inject(PATH, Fault::ChangeEtag("\"v2\"".to_owned()));
+    let stored = Some(Validator::StrongEtag("\"v1\"".to_owned()));
+
+    let failure = open_failure(&http(), request(&source, 10..20, stored)).await;
+
+    assert_eq!(failure.kind, JobErrorKind::RemoteChanged);
+    let sent = server.requests().pop().expect("a request");
+    assert_eq!(sent.if_range.as_deref(), Some("\"v1\""), "If-Range was not sent");
+}
+
+#[tokio::test]
+async fn a_forbidden_link_counts_as_expired() {
+    let (server, source) = serving().await;
+    server.inject(PATH, Fault::Status(403));
+
+    let failure = open_failure(&http(), request(&source, 0..10, None)).await;
+
+    assert_eq!(failure.kind, JobErrorKind::LinkExpired);
+}
+
+#[tokio::test]
+async fn too_many_requests_waits_for_retry_after() {
+    let (server, source) = serving().await;
+    let retry_after = Duration::from_secs(7);
+    server.inject(PATH, Fault::TooManyRequests { retry_after });
+
+    let failure = open_failure(&http(), request(&source, 0..10, None)).await;
+
+    assert_eq!(failure.retry, Retry::TransientAfter(retry_after));
+}
+
+#[tokio::test]
+async fn a_shifted_range_is_refused() {
+    let (server, source) = serving().await;
+    server.inject(PATH, Fault::WrongRange { shift: 3 });
+
+    let failure = open_failure(&http(), request(&source, 4..12, None)).await;
+
+    assert_eq!(failure.retry, Retry::ChangeSource);
+}
+
+#[tokio::test]
+async fn an_ignored_range_past_the_start_is_refused() {
+    let (server, source) = serving().await;
+    server.inject(PATH, Fault::IgnoreRange);
+
+    let failure = open_failure(&http(), request(&source, 4..12, None)).await;
+
+    assert_eq!(failure.kind, JobErrorKind::HttpStatus);
+}
+
+#[tokio::test]
+async fn a_dropped_connection_is_a_transient_failure() {
+    let (server, source) = serving().await;
+    server.inject(PATH, Fault::DropAfter(5));
+
+    let failure = open_failure(&http(), request(&source, 0..20, None)).await;
+
+    assert_eq!(
+        (failure.kind, failure.retry),
+        (JobErrorKind::Network, Retry::Transient)
+    );
+}

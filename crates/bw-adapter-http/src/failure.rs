@@ -1,0 +1,107 @@
+//! Classifying HTTP statuses and transport errors for retry decisions
+//! (ARCHITECTURE §7.3, §12.1).
+
+use std::error::Error;
+use std::time::{Duration, SystemTime};
+
+use http::{HeaderMap, StatusCode, header};
+use url::Url;
+
+use bw_core::job::JobErrorKind;
+use bw_core::ports::{AdapterFailure, Retry};
+
+/// The failure for a non-success status from `url`.
+pub(crate) fn from_status(url: &Url, status: StatusCode, headers: &HeaderMap) -> AdapterFailure {
+    let (kind, retry) = match status {
+        StatusCode::UNAUTHORIZED | StatusCode::PROXY_AUTHENTICATION_REQUIRED => {
+            (JobErrorKind::AuthRequired, Retry::Fatal)
+        }
+        StatusCode::FORBIDDEN | StatusCode::GONE => (JobErrorKind::LinkExpired, Retry::Fatal),
+        StatusCode::NOT_FOUND => (JobErrorKind::NoSource, Retry::ChangeSource),
+        StatusCode::RANGE_NOT_SATISFIABLE => (JobErrorKind::RemoteChanged, Retry::Fatal),
+        StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE => {
+            (JobErrorKind::HttpStatus, retry_after(headers))
+        }
+        status if status.is_server_error() => (JobErrorKind::HttpStatus, Retry::Transient),
+        _ => (JobErrorKind::HttpStatus, Retry::Fatal),
+    };
+    AdapterFailure::new(kind, retry, format!("{} answered {status}", host(url)))
+}
+
+/// `Retry-After` as seconds or an HTTP date; plain backoff without it.
+fn retry_after(headers: &HeaderMap) -> Retry {
+    let Some(value) = headers
+        .get(header::RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+    else {
+        return Retry::Transient;
+    };
+    let delay = value
+        .trim()
+        .parse::<u64>()
+        .map(Duration::from_secs)
+        .ok()
+        .or_else(|| {
+            let at = httpdate::parse_http_date(value).ok()?;
+            Some(at.duration_since(SystemTime::now()).unwrap_or_default())
+        });
+    delay.map_or(Retry::Transient, Retry::TransientAfter)
+}
+
+/// The failure for a request to `url` that got no response.
+pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> AdapterFailure {
+    if is_tls(error) {
+        return AdapterFailure::new(
+            JobErrorKind::Tls,
+            Retry::Fatal,
+            format!("TLS with {} failed: {}", host(url), chain(error)),
+        );
+    }
+    AdapterFailure::new(
+        JobErrorKind::Network,
+        Retry::Transient,
+        format!("request to {} failed: {}", host(url), chain(error)),
+    )
+}
+
+pub(crate) fn too_many_redirects(url: &Url) -> AdapterFailure {
+    AdapterFailure::new(
+        JobErrorKind::HttpStatus,
+        Retry::Fatal,
+        format!("{} redirected more than ten times", host(url)),
+    )
+}
+
+/// A response that does not carry the bytes that were asked for.
+pub(crate) fn wrong_response(url: &Url, kind: JobErrorKind, reason: &str) -> AdapterFailure {
+    let retry = match kind {
+        JobErrorKind::RemoteChanged => Retry::Fatal,
+        _ => Retry::ChangeSource,
+    };
+    AdapterFailure::new(kind, retry, format!("{} {reason}", host(url)))
+}
+
+fn host(url: &Url) -> &str {
+    url.host_str().unwrap_or("the server")
+}
+
+fn is_tls(error: &(dyn Error + 'static)) -> bool {
+    causes(error).any(|cause| {
+        let inner = cause
+            .downcast_ref::<std::io::Error>()
+            .and_then(|io| io.get_ref())
+            .map(|inner| inner as &(dyn Error + 'static));
+        cause.is::<rustls::Error>() || inner.is_some_and(|inner| inner.is::<rustls::Error>())
+    })
+}
+
+fn causes<'a>(error: &'a (dyn Error + 'static)) -> impl Iterator<Item = &'a (dyn Error + 'static)> {
+    std::iter::successors(Some(error), |cause: &&'a (dyn Error + 'static)| (*cause).source())
+}
+
+fn chain(error: &(dyn Error + 'static)) -> String {
+    causes(error)
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(": ")
+}
