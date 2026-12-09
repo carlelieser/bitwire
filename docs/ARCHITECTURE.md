@@ -987,20 +987,20 @@ below the SPEC §8 target.
 
 ## 16. Architecture decision records
 
-All records below are accepted unless marked superseded. Long-form records, where one exists, live in
-`docs/adr/`.
+All records below are accepted unless marked superseded. Every ADR has a long-form record in
+`docs/adr/` ([index](adr/README.md)).
 
 | ADR  | Decision                                                      | Rationale                                                                 |
 | ---- | ------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| 0001 | Rust engine + Tauri desktop, single engine per user           | Memory safety and performance; one owner of state for every client        |
-| 0002 | Hexagonal core; built-ins implement the same ports as plugins | Keeps the roadmap additive and the plugin contract honest                 |
-| 0003 | JSON-RPC 2.0 over local IPC as the only client interface      | One documented surface for desktop, CLI, extension, and remote            |
-| 0004 | Swarm protocols implement `ProtocolPort` + `SwarmPort`        | Keeps storage, scheduling, and budgets core-owned without forcing peer swarms into single-source byte ranges |
-| 0005 | WASM Component Model for plugins; no native plugins           | Sandboxing and one portable package for every platform                    |
-| 0006 | SQLite + Roaring bitmaps for segment state                    | Transactional checkpoints in one file; compact maps for large files       |
-| 0007 | BitTorrent on `libtorrent-rasterbar` 2.0 via `cxx`            | No Rust crate covers v2/hybrid, uTP, and LSD; its pluggable disk interface fits `StoragePort`. Cost: C++ toolchain, confined to one feature-gated crate |
-| 0008 | Web UI is the desktop front end with a WebSocket transport    | One UI to build, test, and translate; parity by construction              |
-| 0009 | Plugin registry is a Git-reviewed, signed static index on a CDN | Auditable history, no service to run or secure, mirrors are plain file copies; an OCI registry adds a client and an operated service for no benefit at this scale |
-| 0010 | Mobile clients are Tauri 2 mobile shells over the shared front end | A four-person team cannot maintain a second native UI; the engine links in-process on Android |
-| 0011 | UI components come from `shadcn-solid`; TanStack Virtual for long lists. **Superseded by 0012** | Accessible Solid components for WCAG 2.2 AA (NFR-C3); copied components stay ours to fix; CSS-variable tokens carry themes and densities across desktop, web, and mobile |
-| 0012 | UI components are Bitwire's own layer on Kobalte primitives; TanStack Virtual for long lists | `shadcn-solid` and other Solid ports of shadcn are outdated and unmaintained; Kobalte is actively maintained, provides WAI-ARIA behavior for WCAG 2.2 AA (NFR-C3), and is unstyled, so the look is fully ours. Wrapping it keeps screens independent of the library |
+| [0001](adr/0001-rust-engine-tauri-desktop-single-engine.md) | Rust engine + Tauri desktop, single engine per user           | Memory safety and performance; one owner of state for every client        |
+| [0002](adr/0002-hexagonal-core-shared-ports.md) | Hexagonal core; built-ins implement the same ports as plugins | Keeps the roadmap additive and the plugin contract honest                 |
+| [0003](adr/0003-json-rpc-only-client-interface.md) | JSON-RPC 2.0 over local IPC as the only client interface      | One documented surface for desktop, CLI, extension, and remote            |
+| [0004](adr/0004-swarm-protocols-swarmport.md) | Swarm protocols implement `ProtocolPort` + `SwarmPort`        | Keeps storage, scheduling, and budgets core-owned without forcing peer swarms into single-source byte ranges |
+| [0005](adr/0005-wasm-component-plugins.md) | WASM Component Model for plugins; no native plugins           | Sandboxing and one portable package for every platform                    |
+| [0006](adr/0006-sqlite-roaring-segment-state.md) | SQLite + Roaring bitmaps for segment state                    | Transactional checkpoints in one file; compact maps for large files       |
+| [0007](adr/0007-bittorrent-libtorrent-rasterbar.md) | BitTorrent on `libtorrent-rasterbar` 2.0 via `cxx`            | No Rust crate covers v2/hybrid, uTP, and LSD; its pluggable disk interface fits `StoragePort`. Cost: C++ toolchain, confined to one feature-gated crate |
+| [0008](adr/0008-web-ui-shares-desktop-front-end.md) | Web UI is the desktop front end with a WebSocket transport    | One UI to build, test, and translate; parity by construction              |
+| [0009](adr/0009-static-signed-plugin-registry.md) | Plugin registry is a Git-reviewed, signed static index on a CDN | Auditable history, no service to run or secure, mirrors are plain file copies; an OCI registry adds a client and an operated service for no benefit at this scale |
+| [0010](adr/0010-mobile-tauri-shells.md) | Mobile clients are Tauri 2 mobile shells over the shared front end | A four-person team cannot maintain a second native UI; the engine links in-process on Android |
+| [0011](adr/0011-shadcn-solid-components.md) | UI components come from `shadcn-solid`; TanStack Virtual for long lists. **Superseded by 0012** | Accessible Solid components for WCAG 2.2 AA (NFR-C3); copied components stay ours to fix; CSS-variable tokens carry themes and densities across desktop, web, and mobile |
+| [0012](adr/0012-own-component-layer-on-kobalte.md) | UI components are Bitwire's own layer on Kobalte primitives; TanStack Virtual for long lists | `shadcn-solid` and other Solid ports of shadcn are outdated and unmaintained; Kobalte is actively maintained, provides WAI-ARIA behavior for WCAG 2.2 AA (NFR-C3), and is unstyled, so the look is fully ours. Wrapping it keeps screens independent of the library |
