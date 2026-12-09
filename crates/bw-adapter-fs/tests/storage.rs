@@ -1,0 +1,69 @@
+use bw_adapter_fs::FsStorage;
+use bw_core::path::{ConflictPolicy, TargetPath};
+use bw_core::ports::{StorageErrorKind, StoragePort};
+use bytes::Bytes;
+
+#[tokio::test]
+async fn fs_storage_meets_the_contract() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    bw_testkit::contract::storage::run(&FsStorage::new(), dir.path()).await;
+}
+
+#[tokio::test]
+async fn a_reopened_part_keeps_its_bytes() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let target = TargetPath::new(dir.path().join("resume.bin")).expect("absolute");
+    let first = FsStorage::new();
+    let part = first.prepare(&target, Some(8)).await.expect("prepare");
+    first
+        .write_at(&part, 0, Bytes::from_static(b"KEEP"))
+        .await
+        .expect("write");
+    first.flush(&part).await.expect("flush");
+    drop(first);
+
+    let restarted = FsStorage::new();
+    let part = restarted.prepare(&target, Some(8)).await.expect("reopen");
+    let kept = restarted.read_at(&part, 0..4).await.expect("read");
+
+    assert_eq!(&kept[..], b"KEEP", "a reopened part lost its bytes");
+}
+
+#[tokio::test]
+async fn finalize_removes_the_part_file() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let target = TargetPath::new(dir.path().join("done.bin")).expect("absolute");
+    let storage = FsStorage::new();
+    let part = storage.prepare(&target, Some(4)).await.expect("prepare");
+    storage
+        .write_at(&part, 0, Bytes::from_static(b"done"))
+        .await
+        .expect("write");
+
+    let placed = storage
+        .finalize(part, ConflictPolicy::Fail)
+        .await
+        .expect("finalize");
+
+    let names: Vec<_> = std::fs::read_dir(dir.path())
+        .expect("list")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert_eq!(names, vec!["done.bin"], "a part file was left behind");
+    assert_eq!(std::fs::read(placed.as_path()).expect("read"), b"done");
+}
+
+#[tokio::test]
+async fn a_target_open_twice_is_refused() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let target = TargetPath::new(dir.path().join("twice.bin")).expect("absolute");
+    let storage = FsStorage::new();
+    storage.prepare(&target, None).await.expect("first prepare");
+
+    let error = storage
+        .prepare(&target, None)
+        .await
+        .expect_err("second prepare of an open target");
+
+    assert_eq!(error.kind, StorageErrorKind::AlreadyExists);
+}

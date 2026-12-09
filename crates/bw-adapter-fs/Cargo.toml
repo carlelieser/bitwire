@@ -9,8 +9,16 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+async-trait = "0.1"
 bw-core.workspace = true
 bw-runtime.workspace = true
+bytes = "1"
+tokio = { version = "1", features = ["rt"] }
+
+[dev-dependencies]
+bw-testkit.workspace = true
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true
