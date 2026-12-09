@@ -13,7 +13,11 @@ async-trait = "0.1"
 bw-core.workspace = true
 bw-runtime.workspace = true
 bytes = "1"
-tokio = { version = "1", features = ["rt"] }
+fs4 = "1.1"
+tokio = { version = "1", features = ["rt", "sync"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_IO", "Win32_System_Ioctl"] }
 
 [dev-dependencies]
 bw-testkit.workspace = true

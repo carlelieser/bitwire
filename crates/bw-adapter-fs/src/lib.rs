@@ -2,13 +2,17 @@
 //!
 //! A part file lives beside its target as `<name>.bwpart`, so finalize is a
 //! same-filesystem move and a restarted engine reopens the same part.
+//! Writes are queued to a pool of writer threads; every other operation on
+//! a part waits for its queue to drain first.
 
+mod allocate;
 mod finalize;
 mod io;
+mod writer;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::fs::{File, OpenOptions};
+use std::fs::OpenOptions;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -19,27 +23,62 @@ use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
 use bw_core::ports::{StorageError, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
+pub use crate::allocate::Preallocate;
 use crate::io::{storage_error, unknown_part};
+use crate::writer::{Pool, Queue};
 
 const PART_EXTENSION: &str = "bwpart";
 
 /// Part files on the local filesystem.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct FsStorage {
     next_part: AtomicU64,
     parts: Mutex<HashMap<u64, Arc<OpenPart>>>,
+    writers: Pool,
+    preallocate: Preallocate,
+}
+
+/// How [`FsStorage`] writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FsOptions {
+    pub preallocate: Preallocate,
+    /// Writer threads shared by every part.
+    pub writer_threads: usize,
+}
+
+impl Default for FsOptions {
+    fn default() -> Self {
+        Self {
+            preallocate: Preallocate::Auto,
+            writer_threads: 2,
+        }
+    }
 }
 
 #[derive(Debug)]
 struct OpenPart {
     target: PathBuf,
-    path: PathBuf,
-    file: File,
+    queue: Arc<Queue>,
+}
+
+impl Default for FsStorage {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl FsStorage {
     pub fn new() -> Self {
-        Self::default()
+        Self::with_options(FsOptions::default())
+    }
+
+    pub fn with_options(options: FsOptions) -> Self {
+        Self {
+            next_part: AtomicU64::new(0),
+            parts: Mutex::default(),
+            writers: Pool::new(options.writer_threads),
+            preallocate: options.preallocate,
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, HashMap<u64, Arc<OpenPart>>> {
@@ -74,7 +113,7 @@ fn part_path(target: &Path) -> PathBuf {
 
 /// Opens or creates the part file without truncating it, so a resumed job
 /// keeps the bytes it already has. Creates a missing download folder.
-fn open_part(target: &Path, size: Option<u64>) -> Result<OpenPart, StorageError> {
+fn open_part(target: &Path, size: Option<u64>, preallocate: Preallocate) -> Result<OpenPart, StorageError> {
     let path = part_path(target);
     let failed = |error: std::io::Error| storage_error("prepare", &path, &error);
     if let Some(folder) = path.parent() {
@@ -88,16 +127,15 @@ fn open_part(target: &Path, size: Option<u64>) -> Result<OpenPart, StorageError>
         .open(&path)
         .map_err(failed)?;
     if let Some(size) = size {
-        file.set_len(size).map_err(failed)?;
+        allocate::reserve(&file, size, preallocate).map_err(failed)?;
     }
     Ok(OpenPart {
         target: target.to_owned(),
-        path,
-        file,
+        queue: Arc::new(Queue::new(path, file)),
     })
 }
 
-fn read_range(part: &OpenPart, range: Range<u64>) -> Result<Bytes, StorageError> {
+fn read_range(part: &Queue, range: Range<u64>) -> Result<Bytes, StorageError> {
     let length = usize::try_from(range.end.saturating_sub(range.start)).map_err(|_| StorageError {
         kind: StorageErrorKind::Other,
         operation: "read_at",
@@ -138,7 +176,8 @@ impl StoragePort for FsStorage {
                 message: "another open part already writes to this target".to_owned(),
             });
         }
-        let part = blocking("prepare", move || open_part(&target, size)).await?;
+        let preallocate = self.preallocate;
+        let part = blocking("prepare", move || open_part(&target, size, preallocate)).await?;
         let id = self.next_part.fetch_add(1, Ordering::Relaxed) + 1;
         self.lock().insert(id, Arc::new(part));
         Ok(PartHandle::new(id))
@@ -146,38 +185,39 @@ impl StoragePort for FsStorage {
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
         let part = self.get(part, "write_at")?;
-        blocking("write_at", move || {
-            io::write_at(&part.file, offset, &data)
-                .map_err(|error| storage_error("write_at", &part.path, &error))
-        })
-        .await
+        self.writers.write(&part.queue, offset, data).await
     }
 
     async fn read_at(&self, part: &PartHandle, range: Range<u64>) -> Result<Bytes, StorageError> {
-        let part = self.get(part, "read_at")?;
-        blocking("read_at", move || read_range(&part, range)).await
+        let queue = Arc::clone(&self.get(part, "read_at")?.queue);
+        queue.drain().await?;
+        blocking("read_at", move || read_range(&queue, range)).await
     }
 
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError> {
-        let part = self.get(part, "flush")?;
+        let queue = Arc::clone(&self.get(part, "flush")?.queue);
+        queue.drain().await?;
         blocking("flush", move || {
-            part.file
+            queue
+                .file
                 .sync_data()
-                .map_err(|error| storage_error("flush", &part.path, &error))
+                .map_err(|error| storage_error("flush", &queue.path, &error))
         })
         .await
     }
 
+    /// Writes what is queued, then lets go of the part.
     async fn close(&self, handle: PartHandle) -> Result<(), StorageError> {
-        self.take(handle, "close").map(drop)
+        self.take(handle, "close")?.queue.drain().await
     }
 
     /// Releases the handle either way; a part that could not be placed stays
     /// on disk, and `prepare` reopens it.
     async fn finalize(&self, handle: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
         let part = self.take(handle, "finalize")?;
+        part.queue.drain().await?;
         let placed = blocking("finalize", move || {
-            finalize::place(&part.path, &part.target, policy)
+            finalize::place(&part.queue.path, &part.target, policy)
                 .map_err(|error| storage_error("finalize", &part.target, &error))
         })
         .await?;
@@ -185,9 +225,12 @@ impl StoragePort for FsStorage {
     }
 
     async fn discard(&self, handle: PartHandle) -> Result<(), StorageError> {
-        let part = self.take(handle, "discard")?;
+        let queue = Arc::clone(&self.take(handle, "discard")?.queue);
+        queue.forget();
+        // A write already underway may fail as the file goes; that is moot.
+        let _ = queue.drain().await;
         blocking("discard", move || {
-            std::fs::remove_file(&part.path).map_err(|error| storage_error("discard", &part.path, &error))
+            std::fs::remove_file(&queue.path).map_err(|error| storage_error("discard", &queue.path, &error))
         })
         .await
     }
