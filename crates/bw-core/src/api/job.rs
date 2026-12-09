@@ -1,0 +1,208 @@
+//! Parameters and results of the `job.*` and `engine.status` methods.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::job::{Failure, State};
+use crate::locator::Locator;
+use crate::ports::{JobRecord, Probe};
+
+/// The most jobs one `job.list` page holds.
+pub const MAX_PAGE: u32 = 1_000;
+pub const DEFAULT_PAGE: u32 = 100;
+
+/// A job as clients see it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobView {
+    /// ULID.
+    pub id: String,
+    pub queue: String,
+    pub name: String,
+    /// The URL, magnet link, or file the job was added with.
+    pub input: String,
+    /// `queued`, `starting`, `resolving`, `active`, `waiting`, `verifying`,
+    /// `post_processing`, `complete`, `failed`, or `paused`.
+    pub state: String,
+    /// Set when `state` is `paused`: `user`, `all`, `queue`, `disk_full`,
+    /// `adapter_disabled`, or `input_required`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused_reason: Option<String>,
+    /// Set when `state` is `failed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<JobErrorView>,
+    /// Absent when the job uses `storage.default_dir`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_bytes: Option<u64>,
+    pub completed_bytes: u64,
+    /// Unix seconds.
+    pub created_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct JobErrorView {
+    /// A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).
+    pub kind: String,
+}
+
+/// The wire name of a state, as in [`JobView::state`].
+pub fn state_name(state: State) -> &'static str {
+    match state {
+        State::Queued => "queued",
+        State::Starting => "starting",
+        State::Resolving => "resolving",
+        State::Active => "active",
+        State::Waiting => "waiting",
+        State::Verifying => "verifying",
+        State::PostProcessing { .. } => "post_processing",
+        State::Complete => "complete",
+        State::Failed(_) => "failed",
+        State::Paused { .. } => "paused",
+    }
+}
+
+impl From<&JobRecord> for JobView {
+    fn from(job: &JobRecord) -> Self {
+        let (paused_reason, error) = match job.state {
+            State::Paused { reason, .. } => (Some(reason.name().to_owned()), None),
+            State::Failed(Failure { kind, .. }) => (
+                None,
+                Some(JobErrorView {
+                    kind: kind.name().to_owned(),
+                }),
+            ),
+            _ => (None, None),
+        };
+        Self {
+            id: job.id.to_string(),
+            queue: job.queue.to_string(),
+            name: job.name.clone(),
+            input: locator_text(&job.input),
+            state: state_name(job.state).to_owned(),
+            paused_reason,
+            error,
+            directory: job.directory.as_ref().map(|folder| folder.display().to_string()),
+            total_bytes: job.total_bytes,
+            completed_bytes: job.completed_bytes,
+            created_at: job.created_at.0,
+            completed_at: job.completed_at.map(|at| at.0),
+        }
+    }
+}
+
+fn locator_text(locator: &Locator) -> String {
+    match locator {
+        Locator::Url(url) => url.to_string(),
+        Locator::Magnet(magnet) => magnet.as_str().to_owned(),
+        Locator::File(path) => path.display().to_string(),
+    }
+}
+
+/// `job.add`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AddParams {
+    /// URLs, magnet links, or absolute file paths; one job each.
+    pub inputs: Vec<String>,
+    #[serde(default)]
+    pub options: AddOptions,
+}
+
+/// Options shared by every input of one `job.add`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AddOptions {
+    /// Absolute folder for the files; defaults to `storage.default_dir`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
+}
+
+/// Results that list jobs: `job.add`, `job.pause`, `job.resume`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct JobsResult {
+    pub jobs: Vec<JobView>,
+}
+
+/// `job.get`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct IdParams {
+    pub id: String,
+}
+
+/// `job.pause`, `job.resume`, `job.remove`. Fails without changing any job
+/// when an id is unknown.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct IdsParams {
+    pub ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RemoveResult {
+    pub removed: Vec<String>,
+}
+
+/// `job.list`: jobs oldest first, a page at a time.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ListParams {
+    /// At most [`MAX_PAGE`]; defaults to [`DEFAULT_PAGE`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// `nextCursor` from the previous page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    /// Only jobs whose name or URL has a word starting with every word of this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ListResult {
+    pub jobs: Vec<JobView>,
+    /// Absent on the last page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+/// `job.probe`: what a download of `input` would be, without adding it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ProbeParams {
+    pub input: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProbeResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// Whether the download can resume and run segmented.
+    pub has_ranges: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+}
+
+impl From<&Probe> for ProbeResult {
+    fn from(probe: &Probe) -> Self {
+        Self {
+            size: probe.size,
+            has_ranges: probe.has_ranges,
+            suggested_name: probe.suggested_name.clone(),
+            mime: probe.mime.as_ref().map(ToString::to_string),
+        }
+    }
+}
+
+/// `engine.status`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineStatus {
+    pub version: String,
+    /// Jobs holding a queue slot: starting, active, waiting, and finishing.
+    pub running_jobs: u32,
+    pub queued_jobs: u32,
+    pub paused_jobs: u32,
+}

@@ -12,6 +12,7 @@ publish.workspace = true
 async-trait = "0.1"
 bytes = "1"
 mime = "0.3"
+schemars = "1"
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: numbers in RPC params must survive decode and re-encode exactly.
 serde_json = { version = "1", features = ["float_roundtrip"] }

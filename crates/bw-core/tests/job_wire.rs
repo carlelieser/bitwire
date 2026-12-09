@@ -1,0 +1,57 @@
+use bw_core::api::job::{JobView, ListParams};
+use bw_core::ids::{JobId, QueueId};
+use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
+use bw_core::locator::Locator;
+use bw_core::ports::JobRecord;
+use bw_core::time::Timestamp;
+use serde_json::json;
+
+fn record(state: State) -> JobRecord {
+    JobRecord {
+        id: JobId::from_parts(1, 1),
+        queue: QueueId::from_parts(1, 2),
+        name: "file.iso".to_owned(),
+        input: Locator::parse("https://example.com/file.iso").expect("fixture URL"),
+        state,
+        directory: None,
+        total_bytes: Some(10),
+        completed_bytes: 4,
+        created_at: Timestamp(1_700_000_000),
+        completed_at: None,
+    }
+}
+
+#[test]
+fn a_paused_job_names_its_reason_in_camel_case() {
+    let paused = State::Paused {
+        reason: PauseReason::DiskFull,
+        resume_step: None,
+    };
+
+    let wire = serde_json::to_value(JobView::from(&record(paused))).expect("serializes");
+
+    assert_eq!(wire["state"], "paused");
+    assert_eq!(wire["pausedReason"], "disk_full");
+    assert_eq!(wire["completedBytes"], 4);
+    assert!(wire.get("error").is_none(), "a paused job has no error");
+}
+
+#[test]
+fn a_failed_job_carries_its_error_kind() {
+    let failed = State::Failed(Failure {
+        kind: JobErrorKind::LinkExpired,
+        failed_step: None,
+    });
+
+    let wire = serde_json::to_value(JobView::from(&record(failed))).expect("serializes");
+
+    assert_eq!(wire["state"], "failed");
+    assert_eq!(wire["error"], json!({ "kind": "link_expired" }));
+}
+
+#[test]
+fn list_params_may_be_empty() {
+    let params: ListParams = serde_json::from_value(json!({})).expect("deserializes");
+
+    assert_eq!(params, ListParams::default());
+}

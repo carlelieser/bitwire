@@ -4,8 +4,10 @@
 
 mod envelope;
 mod error;
+pub mod events;
 mod frame;
 mod hello;
+pub mod job;
 
 pub use envelope::{Id, Request, Response, RpcError};
 pub use error::ErrorKind;
