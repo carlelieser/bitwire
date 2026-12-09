@@ -1,6 +1,6 @@
 [package]
 name = "bw-rpc-client"
-description = "Typed JSON-RPC client used by the CLI, desktop shell, and tests."
+description = "JSON-RPC client for the engine's local IPC."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,8 @@ publish.workspace = true
 
 [dependencies]
 bw-core.workspace = true
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "net", "time"] }
 
 [lints]
 workspace = true

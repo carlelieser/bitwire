@@ -1,3 +1,66 @@
 //! Bitwire engine daemon.
+//!
+//! `bitwired [--data-dir <path>]` starts the engine, prints where it
+//! listens, and runs until interrupted or terminated.
 
-fn main() {}
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use bw_core::paths::Endpoint;
+use bw_engine::{Engine, EngineConfig, StartError};
+
+fn config_from_args() -> Result<EngineConfig, String> {
+    let mut args = std::env::args().skip(1);
+    match (args.next().as_deref(), args.next(), args.next()) {
+        (None, _, _) => EngineConfig::default_location()
+            .ok_or_else(|| "no per-user data folder on this system; pass --data-dir".into()),
+        (Some("--data-dir"), Some(dir), None) => Ok(EngineConfig::for_data_dir(PathBuf::from(dir))),
+        _ => Err("usage: bitwired [--data-dir <path>]".into()),
+    }
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let config = match config_from_args() {
+        Ok(config) => config,
+        Err(message) => {
+            eprintln!("bitwired: {message}");
+            return ExitCode::from(2);
+        }
+    };
+    let engine = match Engine::start(config).await {
+        Ok(engine) => engine,
+        Err(error @ StartError::AlreadyRunning(_)) => {
+            eprintln!("bitwired: {error}");
+            return ExitCode::from(3);
+        }
+        Err(error) => {
+            eprintln!("bitwired: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let endpoint = match engine.endpoint() {
+        Endpoint::Socket(path) => path.display().to_string(),
+        Endpoint::Pipe(name) => name.clone(),
+    };
+    eprintln!("bitwired: listening on {endpoint}");
+    wait_for_stop_signal().await;
+    engine.shutdown().await;
+    ExitCode::SUCCESS
+}
+
+async fn wait_for_stop_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut terminate = signal(SignalKind::terminate()).expect("install SIGTERM handler");
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = terminate.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}

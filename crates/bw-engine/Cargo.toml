@@ -17,6 +17,13 @@ bw-store-sqlite.workspace = true
 bw-adapter-http.workspace = true
 bw-adapter-fs.workspace = true
 bw-adapter-os.workspace = true
+dirs = "7"
+getrandom = "0.4"
+tokio = { version = "1", features = ["fs", "macros", "rt", "sync"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true

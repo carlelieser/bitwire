@@ -1,1 +1,164 @@
 //! Composition root that wires adapters into the application and RPC layers.
+//!
+//! Boot order matters: the data-folder lock is taken before anything else
+//! is touched, so a second engine fails without rotating the token or
+//! opening the database.
+
+mod token;
+
+use std::fs::{self, File, TryLockError};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use bw_core::paths::{self, Endpoint};
+use bw_core::ports::StateError;
+use bw_rpc::{Listener, ServerConfig};
+use bw_store_sqlite::SqliteStore;
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
+
+/// Where an engine keeps its files and listens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EngineConfig {
+    pub data_dir: PathBuf,
+    pub endpoint: Endpoint,
+}
+
+impl EngineConfig {
+    /// An engine using `data_dir`, listening where clients look for it.
+    pub fn for_data_dir(data_dir: PathBuf) -> Self {
+        let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+        let endpoint = paths::endpoint(&data_dir, runtime_dir.as_deref());
+        Self { data_dir, endpoint }
+    }
+
+    /// The platform's per-user location (ARCHITECTURE §8.2).
+    pub fn default_location() -> Option<Self> {
+        dirs::data_local_dir().map(|base| Self::for_data_dir(paths::data_dir(&base)))
+    }
+}
+
+#[derive(Debug)]
+pub enum StartError {
+    /// Another engine holds the data folder's lock.
+    AlreadyRunning(PathBuf),
+    Io {
+        action: &'static str,
+        path: PathBuf,
+        source: io::Error,
+    },
+    State(StateError),
+}
+
+impl std::fmt::Display for StartError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::AlreadyRunning(dir) => write!(
+                formatter,
+                "another engine is already running with {}",
+                dir.display()
+            ),
+            Self::Io { action, path, source } => {
+                write!(formatter, "could not {action} {}: {source}", path.display())
+            }
+            Self::State(error) => write!(formatter, "could not open engine state: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for StartError {}
+
+fn io_error(action: &'static str, path: &Path) -> impl FnOnce(io::Error) -> StartError {
+    let path = path.to_owned();
+    move |source| StartError::Io { action, path, source }
+}
+
+/// A running engine. Dropping it without [`Engine::shutdown`] stops
+/// serving abruptly; state is still consistent.
+pub struct Engine {
+    endpoint: Endpoint,
+    shutdown: watch::Sender<bool>,
+    server: JoinHandle<()>,
+    _store: SqliteStore,
+    _lock: File,
+}
+
+impl Engine {
+    pub async fn start(config: EngineConfig) -> Result<Self, StartError> {
+        let data_dir = &config.data_dir;
+        create_private_dir(data_dir).map_err(io_error("create", data_dir))?;
+        let lock = lock_data_dir(data_dir)?;
+        let database = paths::database(data_dir);
+        let store = tokio::task::spawn_blocking(move || SqliteStore::open(&database))
+            .await
+            .map_err(|error| StartError::Io {
+                action: "open",
+                path: paths::database(data_dir),
+                source: io::Error::other(error),
+            })?
+            .map_err(StartError::State)?;
+        let token = token::rotate(data_dir).map_err(io_error("write", &paths::token(data_dir)))?;
+        let listener = Listener::bind(&config.endpoint)
+            .map_err(io_error("listen on", &endpoint_path(&config.endpoint)))?;
+        let server_config = Arc::new(ServerConfig {
+            token,
+            engine_version: env!("CARGO_PKG_VERSION").to_owned(),
+        });
+        let (shutdown, stop) = watch::channel(false);
+        let server = tokio::spawn(bw_rpc::serve(listener, server_config, stop));
+        Ok(Self {
+            endpoint: config.endpoint,
+            shutdown,
+            server,
+            _store: store,
+            _lock: lock,
+        })
+    }
+
+    pub fn endpoint(&self) -> &Endpoint {
+        &self.endpoint
+    }
+
+    /// Stops accepting connections and releases the data folder.
+    pub async fn shutdown(self) {
+        let _ = self.shutdown.send(true);
+        let _ = self.server.await;
+    }
+}
+
+fn endpoint_path(endpoint: &Endpoint) -> PathBuf {
+    match endpoint {
+        Endpoint::Socket(path) => path.clone(),
+        Endpoint::Pipe(name) => PathBuf::from(name),
+    }
+}
+
+fn lock_data_dir(data_dir: &Path) -> Result<File, StartError> {
+    let path = paths::lock(data_dir);
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .map_err(io_error("open", &path))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(StartError::AlreadyRunning(data_dir.to_owned())),
+        Err(TryLockError::Error(source)) => Err(StartError::Io {
+            action: "lock",
+            path,
+            source,
+        }),
+    }
+}
+
+fn create_private_dir(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
