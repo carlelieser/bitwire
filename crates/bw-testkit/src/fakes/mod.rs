@@ -4,6 +4,7 @@ mod clock;
 mod events;
 mod protocol;
 mod resolver;
+mod state;
 mod storage;
 mod verify;
 
@@ -11,5 +12,6 @@ pub use clock::FakeClock;
 pub use events::RecordingSink;
 pub use protocol::MemoryProtocol;
 pub use resolver::StaticResolver;
+pub use state::MemoryState;
 pub use storage::MemoryStorage;
 pub use verify::{FNV1A_64, FnvVerifier};

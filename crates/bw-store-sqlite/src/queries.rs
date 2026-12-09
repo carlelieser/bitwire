@@ -1,0 +1,172 @@
+use bw_core::ids::{JobId, QueueId, ResourceId};
+use bw_core::locator::Locator;
+use bw_core::ports::{JobRecord, QueueRecord, ResourceRecord, StateWrite};
+use bw_core::time::Timestamp;
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+
+use crate::codec::{corrupt, decode_state, encode_locator, encode_state, from_sql_int, to_sql_int};
+
+pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
+    let transaction = connection.transaction()?;
+    for write in writes {
+        apply(&transaction, write)?;
+    }
+    transaction.commit()
+}
+
+fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
+    match write {
+        StateWrite::PutQueue(queue) => transaction.execute(
+            "INSERT INTO queues (id, name, max_active) VALUES (?1, ?2, ?3)
+             ON CONFLICT (id) DO UPDATE SET name = excluded.name, max_active = excluded.max_active",
+            params![queue.id.to_string(), queue.name, queue.max_active],
+        ),
+        StateWrite::PutJob(job) => put_job(transaction, &job),
+        StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
+        StateWrite::PutResource(resource) => transaction.execute(
+            "INSERT INTO resources (id, job_id, name, size) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (id) DO UPDATE SET job_id = excluded.job_id, name = excluded.name, size = excluded.size",
+            params![resource.id.to_string(), resource.job.to_string(), resource.name, resource.size.map(to_sql_int)],
+        ),
+        StateWrite::PutSegmentMap { resource, map } => transaction.execute(
+            "INSERT INTO segment_maps (resource_id, map) VALUES (?1, ?2)
+             ON CONFLICT (resource_id) DO UPDATE SET map = excluded.map",
+            params![resource.to_string(), map],
+        ),
+        StateWrite::PutSetting { key, value } => transaction.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        ),
+    }
+    .map(|_| ())
+}
+
+fn put_job(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+         ON CONFLICT (id) DO UPDATE SET
+             queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
+             state = excluded.state, total_bytes = excluded.total_bytes,
+             completed_bytes = excluded.completed_bytes, created_at = excluded.created_at,
+             completed_at = excluded.completed_at",
+        params![
+            job.id.to_string(),
+            job.queue.to_string(),
+            job.name,
+            encode_locator(&job.input),
+            encode_state(job.state),
+            job.total_bytes.map(to_sql_int),
+            to_sql_int(job.completed_bytes),
+            job.created_at.0,
+            job.completed_at.map(|at| at.0),
+        ],
+    )
+}
+
+/// Parses a text column with `parse`, reporting what failed to decode.
+fn parsed<T>(
+    row: &Row<'_>,
+    column: usize,
+    what: &str,
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> rusqlite::Result<T> {
+    let text: String = row.get(column)?;
+    parse(&text).ok_or_else(|| corrupt(column, what, &text))
+}
+
+const JOB_COLUMNS: &str =
+    "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at";
+
+fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
+    Ok(JobRecord {
+        id: parsed(row, 0, "job id", |text| text.parse().ok())?,
+        queue: parsed(row, 1, "queue id", |text| text.parse().ok())?,
+        name: row.get(2)?,
+        input: parsed(row, 3, "locator", |text| Locator::parse(text).ok())?,
+        state: parsed(row, 4, "state", decode_state)?,
+        total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
+        completed_bytes: from_sql_int(row.get(6)?),
+        created_at: Timestamp(row.get(7)?),
+        completed_at: row.get::<_, Option<i64>>(8)?.map(Timestamp),
+    })
+}
+
+pub fn queues(connection: &mut Connection) -> rusqlite::Result<Vec<QueueRecord>> {
+    let mut statement = connection.prepare("SELECT id, name, max_active FROM queues ORDER BY name")?;
+    let rows = statement.query_map([], |row| {
+        Ok(QueueRecord {
+            id: parsed(row, 0, "queue id", |text| text.parse().ok())?,
+            name: row.get(1)?,
+            max_active: row.get(2)?,
+        })
+    })?;
+    rows.collect()
+}
+
+pub fn job(connection: &mut Connection, id: JobId) -> rusqlite::Result<Option<JobRecord>> {
+    let sql = format!("SELECT {JOB_COLUMNS} FROM jobs WHERE id = ?1");
+    connection
+        .query_row(&sql, [id.to_string()], job_from_row)
+        .optional()
+}
+
+pub fn jobs(connection: &mut Connection, queue: Option<QueueId>) -> rusqlite::Result<Vec<JobRecord>> {
+    let sql =
+        format!("SELECT {JOB_COLUMNS} FROM jobs WHERE ?1 IS NULL OR queue_id = ?1 ORDER BY created_at, id");
+    let mut statement = connection.prepare(&sql)?;
+    let rows = statement.query_map([queue.map(|queue| queue.to_string())], job_from_row)?;
+    rows.collect()
+}
+
+pub fn resources(connection: &mut Connection, job: JobId) -> rusqlite::Result<Vec<ResourceRecord>> {
+    let mut statement =
+        connection.prepare("SELECT id, job_id, name, size FROM resources WHERE job_id = ?1 ORDER BY id")?;
+    let rows = statement.query_map([job.to_string()], |row| {
+        Ok(ResourceRecord {
+            id: parsed(row, 0, "resource id", |text| text.parse().ok())?,
+            job: parsed(row, 1, "job id", |text| text.parse().ok())?,
+            name: row.get(2)?,
+            size: row.get::<_, Option<i64>>(3)?.map(from_sql_int),
+        })
+    })?;
+    rows.collect()
+}
+
+pub fn segment_map(connection: &mut Connection, resource: ResourceId) -> rusqlite::Result<Option<Vec<u8>>> {
+    connection
+        .query_row(
+            "SELECT map FROM segment_maps WHERE resource_id = ?1",
+            [resource.to_string()],
+            |row| row.get(0),
+        )
+        .optional()
+}
+
+pub fn setting(connection: &mut Connection, key: &str) -> rusqlite::Result<Option<String>> {
+    connection
+        .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+            row.get(0)
+        })
+        .optional()
+}
+
+/// Every word of `query` must prefix a word of the job's name or URL.
+pub fn search(connection: &mut Connection, query: &str) -> rusqlite::Result<Vec<JobId>> {
+    let terms: Vec<String> = query
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(|word| format!("\"{}\"*", word.to_lowercase()))
+        .collect();
+    if terms.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut statement = connection.prepare(
+        "SELECT jobs.id FROM jobs_fts JOIN jobs ON jobs.rowid = jobs_fts.rowid
+         WHERE jobs_fts MATCH ?1 ORDER BY jobs.created_at DESC, jobs.id DESC",
+    )?;
+    let rows = statement.query_map([terms.join(" ")], |row| {
+        parsed(row, 0, "job id", |text| text.parse().ok())
+    })?;
+    rows.collect()
+}

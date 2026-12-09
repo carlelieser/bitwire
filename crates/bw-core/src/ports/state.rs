@@ -1,0 +1,115 @@
+use std::fmt;
+
+use async_trait::async_trait;
+
+use crate::ids::{JobId, QueueId, ResourceId};
+use crate::job::State;
+use crate::locator::Locator;
+use crate::time::Timestamp;
+
+/// Engine state: queues, jobs, resources, segment maps, settings
+/// (ARCHITECTURE §8.1). Writes go through [`StatePort::commit`], which
+/// applies a batch atomically, so a checkpoint is never half written.
+#[async_trait]
+pub trait StatePort: Send + Sync {
+    async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError>;
+
+    async fn queues(&self) -> Result<Vec<QueueRecord>, StateError>;
+
+    async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError>;
+
+    /// Jobs oldest first, optionally in one queue.
+    async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError>;
+
+    async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError>;
+
+    /// The serialized segment map of a resource, as the checkpointer wrote it.
+    async fn segment_map(&self, resource: ResourceId) -> Result<Option<Vec<u8>>, StateError>;
+
+    async fn setting(&self, key: &str) -> Result<Option<String>, StateError>;
+
+    /// Jobs whose name or URL matches every word of `query`, newest first.
+    async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError>;
+}
+
+/// One change in a [`StatePort::commit`] batch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StateWrite {
+    PutQueue(QueueRecord),
+    /// Inserts or replaces a job; its queue must exist.
+    PutJob(JobRecord),
+    /// Removes a job with its resources and segment maps.
+    DeleteJob(JobId),
+    /// Inserts or replaces a resource; its job must exist.
+    PutResource(ResourceRecord),
+    PutSegmentMap {
+        resource: ResourceId,
+        map: Vec<u8>,
+    },
+    PutSetting {
+        key: String,
+        value: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QueueRecord {
+    pub id: QueueId,
+    pub name: String,
+    pub max_active: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobRecord {
+    pub id: JobId,
+    pub queue: QueueId,
+    pub name: String,
+    pub input: Locator,
+    pub state: State,
+    pub total_bytes: Option<u64>,
+    pub completed_bytes: u64,
+    pub created_at: Timestamp,
+    pub completed_at: Option<Timestamp>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResourceRecord {
+    pub id: ResourceId,
+    pub job: JobId,
+    pub name: String,
+    pub size: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StateErrorKind {
+    /// A write refers to a queue, job, or resource that does not exist.
+    MissingParent,
+    /// The database was written by a newer engine.
+    NewerSchema,
+    /// A stored value no longer decodes; the store is damaged.
+    Corrupt,
+    Io,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StateError {
+    pub kind: StateErrorKind,
+    pub message: String,
+}
+
+impl StateError {
+    pub fn new(kind: StateErrorKind, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for StateError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "state store error ({:?}): {}", self.kind, self.message)
+    }
+}
+
+impl std::error::Error for StateError {}
