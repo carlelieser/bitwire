@@ -10,5 +10,6 @@ pub mod paths;
 pub mod ports;
 pub mod request;
 pub mod scheduler;
+pub mod segment;
 pub mod time;
 pub mod validator;
