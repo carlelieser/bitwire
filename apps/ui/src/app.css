@@ -1,0 +1,89 @@
+/* Screen layout (DESIGN §2 "Spacing, density, layout"). Values come from tokens. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--surface-0);
+  color: var(--ink);
+  font: var(--type-body-weight) var(--type-body-size) / var(--type-body-line) var(--type-body-family);
+  -webkit-font-smoothing: antialiased;
+}
+
+.numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+.window {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) 1fr;
+  grid-template-rows: 1fr var(--status-bar-height);
+  height: 100%;
+}
+
+.sidebar {
+  padding: var(--space-4);
+  border-right: 1px solid var(--border);
+  background: var(--surface-0);
+}
+
+.wordmark {
+  font-family: var(--sans);
+  font-weight: 600;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface-1);
+}
+
+.job-list {
+  flex: 1;
+}
+
+.status-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-3);
+  border-top: 1px solid var(--border);
+  background: var(--surface-0);
+  color: var(--ink-muted);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+}
+
+.start-failed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  padding: var(--space-6);
+  background: var(--surface-1);
+}
+
+.start-failed p {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.title {
+  margin: 0;
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line) var(--type-title-family);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}

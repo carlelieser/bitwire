@@ -1,0 +1,112 @@
+/* Component styles. Every value comes from a token (DESIGN §3). */
+
+.bw-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--ink);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line) var(--type-label-family);
+  cursor: pointer;
+  transition: background var(--motion-hover);
+}
+
+.bw-button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.bw-button[data-variant="primary"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.bw-button[data-variant="primary"]:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.bw-button:disabled {
+  border-color: var(--border);
+  color: var(--ink-disabled);
+  cursor: default;
+}
+
+.bw-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.bw-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-subtle);
+  color: var(--accent-ink);
+}
+
+.bw-banner[data-severity="warning"] {
+  background: var(--warning-subtle);
+  color: var(--warning);
+}
+
+.bw-banner[data-severity="danger"] {
+  background: var(--danger-subtle);
+  color: var(--danger);
+}
+
+.bw-banner-message {
+  flex: 1;
+}
+
+.bw-progress {
+  width: var(--sidebar-width);
+}
+
+.bw-progress-track {
+  position: relative;
+  height: var(--space-1);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--progress-track);
+}
+
+.bw-progress-fill {
+  height: 100%;
+  width: var(--kb-progress-fill-width);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  transition: width var(--motion-progress);
+}
+
+.bw-progress[data-indeterminate] .bw-progress-fill {
+  width: 30%;
+  animation: bw-indeterminate 1.2s linear infinite;
+}
+
+@keyframes bw-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-progress[data-indeterminate] .bw-progress-fill {
+    width: 100%;
+    animation: none;
+    background: repeating-linear-gradient(-45deg, var(--accent) 0 var(--space-1), var(--progress-track) var(--space-1) var(--space-2));
+  }
+
+  .bw-button,
+  .bw-progress-fill {
+    transition: none;
+  }
+}
