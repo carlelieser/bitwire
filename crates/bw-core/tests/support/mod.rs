@@ -2,15 +2,21 @@
 
 use bw_core::job::{Event, Failure, JobErrorKind, PauseReason, ResumeScope, State, StepIndex};
 
-pub const REASONS: [PauseReason; 5] = [
+pub const REASONS: [PauseReason; 6] = [
     PauseReason::User,
     PauseReason::All,
     PauseReason::Queue,
     PauseReason::DiskFull,
     PauseReason::AdapterDisabled,
+    PauseReason::InputRequired,
 ];
 
-pub const SCOPES: [ResumeScope; 3] = [ResumeScope::Job, ResumeScope::All, ResumeScope::Queue];
+pub const SCOPES: [ResumeScope; 4] = [
+    ResumeScope::Job,
+    ResumeScope::All,
+    ResumeScope::Queue,
+    ResumeScope::Answer,
+];
 
 pub const LATER_STEP: StepIndex = StepIndex(2);
 
@@ -24,7 +30,16 @@ pub const STEP_FAILURE: State = State::Failed(Failure {
     failed_step: Some(LATER_STEP),
 });
 
-/// One representative of every state, with every pause reason.
+pub fn post_processing(step: StepIndex) -> State {
+    State::PostProcessing { step }
+}
+
+pub fn paused(reason: PauseReason, resume_step: Option<StepIndex>) -> State {
+    State::Paused { reason, resume_step }
+}
+
+/// One representative of every state, with every pause reason, paused both
+/// before and during post-processing.
 pub fn all_states() -> Vec<State> {
     let mut states = vec![
         State::Queued,
@@ -33,17 +48,16 @@ pub fn all_states() -> Vec<State> {
         State::Active,
         State::Waiting,
         State::Verifying,
-        State::PostProcessing {
-            from_step: StepIndex::FIRST,
-        },
-        State::PostProcessing {
-            from_step: LATER_STEP,
-        },
+        post_processing(StepIndex::FIRST),
+        post_processing(LATER_STEP),
         State::Complete,
         TRANSFER_FAILURE,
         STEP_FAILURE,
     ];
-    states.extend(REASONS.map(State::Paused));
+    for reason in REASONS {
+        states.push(paused(reason, None));
+        states.push(paused(reason, Some(LATER_STEP)));
+    }
     states
 }
 
@@ -60,6 +74,7 @@ pub fn all_events() -> Vec<Event> {
         Event::Verified,
         Event::DigestMismatch { has_restarted: false },
         Event::DigestMismatch { has_restarted: true },
+        Event::StepSucceeded { next: LATER_STEP },
         Event::StepsSucceeded,
         Event::StepFailed {
             step: LATER_STEP,

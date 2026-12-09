@@ -5,7 +5,8 @@ use super::{JobErrorKind, PauseReason, StepIndex};
 pub enum Event {
     /// The scheduler granted the job a queue slot.
     SlotGranted,
-    /// The input is not a direct resource and needs a resolver.
+    /// The input needs a resolver: no adapter handles it directly, or the
+    /// probe reported a MIME type a resolver accepts.
     ResolverNeeded,
     Resolved,
     ProbeSucceeded,
@@ -21,6 +22,11 @@ pub enum Event {
     DigestMismatch {
         has_restarted: bool,
     },
+    /// The current post-processing step succeeded and `next` follows it.
+    StepSucceeded {
+        next: StepIndex,
+    },
+    /// The last post-processing step succeeded, or none are configured.
     StepsSucceeded,
     StepFailed {
         step: StepIndex,
@@ -52,6 +58,8 @@ pub enum ResumeScope {
     All,
     /// `queue.resume`: only jobs paused by `queue.pause`.
     Queue,
+    /// `job.answer`: only jobs waiting for input.
+    Answer,
 }
 
 impl ResumeScope {
@@ -60,6 +68,7 @@ impl ResumeScope {
             Self::Job => true,
             Self::All => reason == PauseReason::All,
             Self::Queue => reason == PauseReason::Queue,
+            Self::Answer => reason == PauseReason::InputRequired,
         }
     }
 }

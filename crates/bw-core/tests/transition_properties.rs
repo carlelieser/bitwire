@@ -5,10 +5,10 @@ mod support;
 use bw_core::job::{Effect, Event, State, transition};
 use proptest::prelude::*;
 use proptest::sample::select;
-use support::{REASONS, all_events, all_states};
+use support::{LATER_STEP, REASONS, all_events, all_states};
 
 /// Events that move a job toward `Complete`.
-const FORWARD: [Event; 8] = [
+const FORWARD: [Event; 9] = [
     Event::SlotGranted,
     Event::ResolverNeeded,
     Event::Resolved,
@@ -16,6 +16,7 @@ const FORWARD: [Event; 8] = [
     Event::WaitEnded,
     Event::BytesComplete,
     Event::Verified,
+    Event::StepSucceeded { next: LATER_STEP },
     Event::StepsSucceeded,
 ];
 
@@ -91,6 +92,7 @@ proptest! {
 
         let (next, _) = transition(state, Event::Pause(reason)).expect("pause accepted");
 
-        prop_assert!(matches!(next, State::Paused(_)));
+        let is_paused = matches!(next, State::Paused { .. });
+        prop_assert!(is_paused);
     }
 }
