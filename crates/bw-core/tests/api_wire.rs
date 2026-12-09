@@ -136,3 +136,16 @@ fn windows_pipes_are_per_data_dir() {
     assert!(first.starts_with(r"\\.\pipe\bitwire-"));
     assert_ne!(first, second);
 }
+
+/// Found by fuzzing: without exact float parsing this number changed by one
+/// bit after a decode and re-encode.
+#[test]
+fn request_numbers_survive_a_round_trip() {
+    let text = r#"{"jsonrpc":"2.0","id":1,"method":"m","params":{"ns":[5.555555555555556e109]}}"#;
+    let request: Request = serde_json::from_str(text).expect("decodes");
+
+    let again: Request =
+        serde_json::from_slice(&serde_json::to_vec(&request).expect("encodes")).expect("decodes");
+
+    assert_eq!(request, again);
+}
