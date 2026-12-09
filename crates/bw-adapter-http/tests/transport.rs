@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use bw_adapter_http::HttpProtocol;
 use bw_core::ids::{ResourceId, SourceId};
+use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
 use bw_core::ports::{ByteStream, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, SourceRef};
@@ -95,6 +96,23 @@ async fn https_ranges_share_one_http2_connection() {
         "ranges multiplex on the probe's connection"
     );
     assert!(connections.peak_in_flight >= 2, "ranges overlap: {connections:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_certificate_from_an_unknown_ca_is_refused() {
+    let server = FaultServer::start_tls().await;
+    server.serve(PATH, Resource::new(body(KIB)));
+    let port = HttpProtocol::new().expect("client builds");
+
+    let error = port
+        .probe(&source(&server), &RequestContext::default())
+        .await
+        .expect_err("an untrusted certificate must fail");
+
+    let ProtocolError::Failed(failure) = error else {
+        panic!("http never asks for input");
+    };
+    assert_eq!(failure.kind, JobErrorKind::Tls, "{}", failure.message);
 }
 
 #[tokio::test(flavor = "multi_thread")]
