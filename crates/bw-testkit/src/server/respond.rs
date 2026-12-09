@@ -31,13 +31,17 @@ pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<
         (Some(Fault::TooManyRequests { retry_after }), _) => too_many(retry_after.as_secs()),
         (fault, Some(resource)) => serve(&resource, &request, Sending { fault, rate }),
     };
-    Ok(response.map(|body| hold_until_sent(body, open)))
+    Ok(response.map(|body| hold_until_sent(body, open, state)))
 }
 
-/// Keeps the response counted as in flight until its body is gone.
-fn hold_until_sent(body: Body, open: Open) -> Body {
+/// Keeps the response counted as in flight until its body is gone, and
+/// counts the body bytes it hands to the connection.
+fn hold_until_sent(body: Body, open: Open, state: State) -> Body {
     body.map_frame(move |frame| {
         let _open = &open;
+        if let Some(data) = frame.data_ref() {
+            state.lock().expect("fault server lock").bytes_sent += data.len() as u64;
+        }
         frame
     })
     .boxed()
