@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, Weak};
 
+use bw_core::api::settings::{SettingsPatch, SettingsView};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope, State};
 use bw_core::locator::{Handles, Locator};
@@ -17,6 +18,7 @@ use tokio::task::JoinHandle;
 use crate::actor::{self, Stop};
 use crate::checkpoint::{self, Checkpointer};
 use crate::jobs::Jobs;
+use crate::settings::{self, LiveSettings};
 use crate::startup::{default_queue, requeue_interrupted};
 use crate::{AppError, Ports, Settings, fresh, name};
 
@@ -25,7 +27,7 @@ pub(crate) struct Shared {
     pub jobs: Jobs,
     pub storage: Arc<dyn StoragePort>,
     pub protocols: Vec<Arc<dyn ProtocolPort>>,
-    pub settings: Settings,
+    pub settings: LiveSettings,
     pub checkpointer: Checkpointer,
 }
 
@@ -45,7 +47,8 @@ impl Shared {
     }
 
     pub fn target(&self, job: &JobRecord, file_name: &str) -> Result<TargetPath, AppError> {
-        let folder = job.directory.as_ref().unwrap_or(&self.settings.default_dir);
+        let settings = self.settings.get();
+        let folder = job.directory.as_ref().unwrap_or(&settings.default_dir);
         TargetPath::new(folder.join(file_name)).map_err(|error| AppError::InvalidInput(error.to_string()))
     }
 }
@@ -81,6 +84,7 @@ impl Engine {
     pub async fn start(ports: Ports, settings: Settings) -> Result<Self, AppError> {
         absolute(&settings.default_dir)?;
         let jobs = Jobs::new(ports.state, ports.events, ports.clock);
+        let settings = LiveSettings::load(&jobs, settings).await?;
         let default_queue = default_queue(&jobs).await?;
         requeue_interrupted(&jobs).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
@@ -97,7 +101,7 @@ impl Engine {
             kick,
         });
         tokio::spawn(schedule_on_kick(Arc::downgrade(&core), kicks));
-        let interval = core.shared.settings.checkpoint_interval;
+        let interval = core.shared.settings.get().checkpoint_interval;
         tokio::spawn(checkpoint::run(Arc::downgrade(&core), interval));
         core.kick();
         Ok(Self { core, default_queue })
@@ -130,6 +134,17 @@ impl Engine {
         });
         self.core.kick();
         Ok(job)
+    }
+
+    pub fn settings(&self) -> SettingsView {
+        settings::view(&self.core.shared.settings.get())
+    }
+
+    /// Applies `patch` to the settings, or changes nothing if any value is invalid.
+    pub async fn patch_settings(&self, patch: &SettingsPatch) -> Result<SettingsView, AppError> {
+        let shared = &self.core.shared;
+        let next = shared.settings.patch(&shared.jobs, patch).await?;
+        Ok(settings::view(&next))
     }
 
     pub async fn pause(&self, id: JobId) -> Result<JobRecord, AppError> {

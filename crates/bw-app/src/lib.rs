@@ -16,6 +16,7 @@ mod name;
 mod plan;
 mod progress;
 mod segmented;
+mod settings;
 mod startup;
 mod transfer;
 

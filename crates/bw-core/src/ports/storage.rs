@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 use bytes::Bytes;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 use crate::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
 
@@ -30,7 +32,8 @@ pub trait StoragePort: Send + Sync {
 }
 
 /// How much a part reserves up front (`storage.preallocate`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
 pub enum Preallocate {
     /// Reserves the blocks where that is cheap; a sparse file on Windows,
     /// where reserving would zero-fill ahead of out-of-order writes.

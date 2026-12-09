@@ -400,6 +400,8 @@ dependencies = [
  "bw-testkit",
  "bytes",
  "fastrand",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 

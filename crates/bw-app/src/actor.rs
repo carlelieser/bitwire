@@ -100,7 +100,7 @@ async fn wait(attempt: &mut Attempt<'_>, delay: Duration) -> bool {
 /// Full-jitter exponential backoff, or `None` once the job should fail.
 /// With one source, `ChangeSource` has nowhere to go.
 fn backoff(shared: &Shared, failure: &AdapterFailure, attempts: u32) -> Option<Duration> {
-    let settings = &shared.settings;
+    let settings = shared.settings.get();
     if attempts > settings.max_attempts {
         return None;
     }

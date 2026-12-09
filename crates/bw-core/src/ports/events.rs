@@ -34,6 +34,8 @@ pub enum DomainEvent {
     QueueChanged {
         queue: QueueId,
     },
+    /// `settings.patch` changed the settings in effect.
+    SettingsChanged,
 }
 
 /// Publishes domain events. Must not block: implementations buffer, and a

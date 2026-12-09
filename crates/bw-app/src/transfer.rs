@@ -69,7 +69,11 @@ impl Attempt<'_> {
             storage.discard(stale).await.map_err(storage_halt)?;
         }
         let part = storage
-            .prepare(&plan.target, plan.resource.size, self.shared.settings.preallocate)
+            .prepare(
+                &plan.target,
+                plan.resource.size,
+                self.shared.settings.get().preallocate,
+            )
             .await
             .map_err(storage_halt)?;
         let now = self.shared.jobs.clock.now();
@@ -119,7 +123,7 @@ impl Attempt<'_> {
     /// One connection unless the source serves ranges of a known size;
     /// otherwise start from what was learned about the host.
     async fn limits(&self, prepared: &Prepared, host: Option<&str>) -> Limits {
-        let settings = &self.shared.settings;
+        let settings = self.shared.settings.get();
         let max = if prepared.can_split {
             settings.connections_per_job
         } else {
@@ -141,7 +145,7 @@ impl Attempt<'_> {
     /// sampling their speeds as it goes. Returns the count they settled on.
     async fn run_connections(&mut self, mut connections: Connections) -> (Result<(), Halt>, usize) {
         let clock = Arc::clone(&self.shared.jobs.clock);
-        let every = self.shared.settings.tuning.sample_every;
+        let every = self.shared.settings.get().tuning.sample_every;
         let mut next_sample = clock.now() + every;
         let outcome = loop {
             let wait = next_sample.saturating_duration_since(clock.now());
