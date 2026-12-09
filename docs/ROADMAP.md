@@ -76,10 +76,10 @@ stands on the adapter architecture. Scope is fixed by [SPEC §7](SPEC.md#7-minim
 | Phase | Engine                                         | App / API                                  | Desktop / extension                       | Platform                          |
 | ----- | ---------------------------------------------- | ------------------------------------------ | ----------------------------------------- | --------------------------------- |
 | 1     | HTTP adapter (h1/h2), probe, single-stream; basic `fs` storage | `bw-app` job actor, scheduler, add/pause/resume/remove; `job.*` core methods, `engine.status`, job events; OpenRPC export; Rust and generated TS clients | Job list (virtualized), add dialog        | Unsigned installers               |
-| 2     | Segmentation, work stealing, disk writer, checkpointer | Remaining `job.*`, `queue.*`, `settings.*` methods | Detail pane, settings, tray        | Auto-update, crash test in CI     |
-| 3     | Limiter, retries, per-host limits, proxies     | `engine.setLimits`, `pauseAll`/`resumeAll`  | Extension (Chromium + Firefox), `bitwire-nmhost` | Store submissions                 |
+| 2     | Segmentation, work stealing, disk writer, checkpointer | Remaining `job.*`, `queue.*`, `settings.*` methods; `engine.pauseAll`/`resumeAll` and `engine.shutdown` for the tray and updater | Detail pane, settings, tray        | Auto-update, crash test in CI     |
+| 3     | Limiter, retries, per-host limits, proxies     | `engine.setLimits`                          | Extension (Chromium + Firefox), `bitwire-nmhost` | Store submissions                 |
 | 4     | Checksums, finalize, sanitizer, quarantine     | Categories, history search; every method reachable from the CLI | CLI, completions, `bitwire watch`              | Perf runners, regression gate     |
-| 5     | Hardening, perf tuning                         | `engine.diagnostics`, `engine.shutdown`; contract tests for every method and error code | Accessibility pass, i18n scaffolding      | Signing and notarization, beta program, docs site |
+| 5     | Hardening, perf tuning                         | `engine.diagnostics`; contract tests for every method and error code | Accessibility pass, i18n scaffolding      | Signing and notarization, beta program, docs site |
 
 ### Exit criteria
 
