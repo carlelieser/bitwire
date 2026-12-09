@@ -447,7 +447,7 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 | Job list           | Virtualized; columns: name, size, progress, speed, ETA, connections, state, added; sortable, configurable |
 | Status bar         | Total speed, active-job count, speed limit control, engine status             |
 | Detail pane        | Sources, segment map visualization, connections, checksums, log, request headers |
-| Add dialog         | URL(s), directory, name, queue, checksum, advanced (headers, auth, connections) |
+| Add dialog         | URL(s), folder, name, queue, checksum, advanced; see [Add dialog](#add-dialog) |
 | Tray / menu bar    | Aggregate speed, pause all, speed limit presets, recent completions           |
 | Settings           | General, connections, limits, proxies, browser integration, categories, plugins (v0.2+), advanced |
 
@@ -554,6 +554,115 @@ Left to right: total download speed (and upload when seeding), active-job
 count, speed limit control, engine status. Clicking the speed limit control
 opens a popover with **Unlimited**, the presets from Settings → Limits, and a
 custom value; the change applies within 1 s (F-2.4).
+
+#### Feedback components
+
+Every message in the app uses one of these. Screens name the component,
+position, text, and action for each message.
+
+| Component | Placement | Lifetime | Accessibility | Use for |
+| --- | --- | --- | --- | --- |
+| Field message | Directly under one input, 12 pt, severity color | While the condition holds | `aria-describedby` on the field; errors set `aria-invalid` | One field's value |
+| Row status | Status column of a list row and a second line under the row's name | While the condition holds | Part of the row's accessible name | One item in a list |
+| Inline alert | Full-width box inside the surface it concerns: icon, text, at most one action; never overlays content | While the condition holds; not dismissible | `role="alert"` for errors, `role="status"` for warnings and info | The whole dialog or view |
+| Toast | Bottom-center of the main window; at most 3 stacked | 5 s, paused while hovered or focused; at most one action | `role="status"` | Confirming an action whose result is not on screen |
+| OS notification | System notification center | System-managed | System | Events while the window is hidden or unfocused |
+
+- A surface's own content never reports through a toast or OS notification.
+- Modal alert dialogs are reserved for destructive confirmations (Cancel,
+  Remove with the delete-file question, F-3.2).
+
+#### Add dialog
+
+**Opened by** `⌘/Ctrl+N`, pasting a URL anywhere in the main window
+(`⌘/Ctrl+V` outside a text field), drag and drop (F-1.3), the clipboard
+toast (F-1.2), browser capture (see *Captured downloads* below), and
+`bitwire://add` deep links.
+
+**Form.** A modal sheet attached to the main window, 640 pt wide. When the
+main window is hidden (tray, deep link, capture), it opens as a standalone
+640 pt window centered on the active display, above other windows.
+
+**Layout, one URL**, top to bottom:
+
+1. URL field, prefilled and editable; editing it probes again.
+2. Summary card: file-type icon, name, size, type.
+3. Name field.
+4. Folder field with **Choose…** button.
+5. Queue select.
+6. Checksum field.
+7. **Advanced** disclosure, collapsed by default.
+8. Footer: **Cancel**, and the split button **Download** with a menu holding
+   **Add paused** and, from v0.2, **Start at…**.
+
+**Layout, several URLs:** the URL field becomes a list, one row per entry
+with columns checkbox, name, size, type, status. Folder, queue, and start
+option apply to every checked row and sit below the list. Selecting a row
+opens a detail panel under the list with that row's name, checksum,
+overwrite option, and Advanced section. The checksum field is per row only.
+
+**Folder resolution**, first match wins:
+
+1. A folder set in this dialog.
+2. The selected queue's default folder (F-3.1).
+3. The category's folder (F-3.3), when category sorting is on.
+4. The download folder from the welcome flow or Settings → General.
+
+**Advanced** (per job): connections, speed limit, custom headers (key/value
+list), username and password (stored via `CredentialPort`), user agent,
+referrer, and a **Private download** toggle (F-7.3).
+
+**Checksum:** one field; the algorithm is detected from length or an
+`algo:` prefix (MD5, SHA-1, SHA-256, BLAKE3). When a `{url}.sha256` sibling
+exists, the field shows a **Use published checksum** button.
+
+**Name clashes** with an existing file in the target folder rename the new
+file (`name (1).ext`); overwriting is opt-in per row.
+
+**Remembered across opens:** last queue and the Advanced disclosure state.
+The folder is not remembered; resolution decides it.
+
+**Keyboard:** `Enter` activates **Download**, `Esc` cancels, `⌘/Ctrl+Enter`
+activates **Add paused**; in the list, `Space` toggles the focused row.
+
+**Messages:**
+
+| Situation | Component | Position | Text | Action | Download button |
+| --- | --- | --- | --- | --- | --- |
+| Not enough disk space | Inline alert, warning | Above the footer | "Not enough space on {volume}. Needs {total}, {free} free." Appends "Some sizes are unknown." when applicable | **Change folder** (opens the folder picker) | Enabled |
+| Invalid lines in input | Inline alert, warning | Above the list | "{n} lines aren't valid URLs and were skipped." | **Show lines** (expands the rejected lines inside the alert) | Enabled |
+| Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
+| Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
+| Probe failed | Row status, error | Status column; reason on the second line ("404 Not Found", "Couldn't resolve host", "Certificate not trusted") | "Failed" | **Retry** in the row | Row unchecked |
+| Sign-in required | Row status | Status column; username and password fields expand under the row | "Sign-in required" | **Sign in** (probes again with the credentials) | Row unchecked until signed in |
+| Duplicate of an existing job | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
+| Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
+| Folder source | Field message, info | Under the folder field | "From the {category} category", "From queue {queue}", or "Default folder" | — | — |
+| Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
+| Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256" | — | — |
+| Checksum malformed | Field message, error | Under the checksum field | "Not a recognized checksum (MD5, SHA-1, SHA-256, BLAKE3)." | — | Disabled |
+| Engine rejects the add | Inline alert, error | Top of the dialog | The engine's error message, e.g. "Engine unavailable." | **Retry** | Dialog stays open; input kept |
+| Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
+| Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads" | **Show** (opens the window with the jobs selected) | — |
+| Quick add | Toast | Bottom-center | "Added {name}" | **Undo** (removes the job) | — |
+
+Free space is checked when the dialog opens, when the folder changes, and
+when rows are checked or unchecked.
+
+**Quick add:** Settings → General → *Skip the add dialog*, off by default.
+When on, a single URL from paste, the clipboard toast, or drag and drop is
+added with resolved defaults and confirmed by the Quick add toast. Deep
+links always open the dialog.
+
+**Captured downloads:** Settings → Browser integration → *Show the add
+dialog for captured downloads*: **Always**, **Only when needed** (default:
+size unknown, sign-in required, or a name clash), **Never**.
+
+- **Accept:** dropping 1 link and a 10-line `.txt` shows 11 rows; a row
+  answering 404 is unchecked with "404 Not Found"; choosing a folder on a
+  volume with less free space than the checked total shows the disk-space
+  alert and keeps **Download** enabled; every message above is announced
+  by VoiceOver with its stated role.
 
 ### F-5.2 CLI — `MVP` · FR-U2
 
