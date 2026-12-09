@@ -107,10 +107,15 @@ impl Engine {
         Ok(Self { core, default_queue })
     }
 
+    /// Adds a job; its folder is fixed now, so a later change to
+    /// `storage.default_dir` leaves its part file where it is.
     pub async fn add(&self, add: AddJob) -> Result<JobRecord, AppError> {
         if let Some(directory) = &add.directory {
             absolute(directory)?;
         }
+        let directory = add
+            .directory
+            .unwrap_or_else(|| self.core.shared.settings.get().default_dir.clone());
         let jobs = &self.core.shared.jobs;
         let job = JobRecord {
             id: fresh::id(&*jobs.clock, JobId::from_parts),
@@ -118,7 +123,7 @@ impl Engine {
             name: name::from_locator(&add.input),
             input: add.input,
             state: State::Queued,
-            directory: add.directory,
+            directory: Some(directory),
             total_bytes: None,
             completed_bytes: 0,
             created_at: jobs.clock.wall(),

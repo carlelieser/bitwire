@@ -152,3 +152,28 @@ async fn a_changed_connection_count_applies_to_the_next_download() {
         "one connection takes the whole file"
     );
 }
+
+#[tokio::test]
+async fn a_new_default_folder_leaves_jobs_already_added_where_they_are() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
+    let add = AddJob {
+        input: Locator::parse(URL).expect("fixture URL"),
+        directory: None,
+    };
+    let job = fixture.engine.add(add).await.expect("add");
+    fixture.wait_for(job.id, |job| job.completed_bytes == BLOCK).await;
+
+    let elsewhere = folder().join("elsewhere");
+    let moved = SettingsPatch {
+        default_dir: Some(elsewhere.display().to_string()),
+        ..patch()
+    };
+    fixture.engine.pause(job.id).await.expect("pause");
+    fixture.engine.patch_settings(&moved).await.expect("patch");
+    fixture.protocol.release();
+    fixture.engine.resume(job.id).await.expect("resume");
+    fixture.wait_for_state(job.id, State::Complete).await;
+
+    assert!(fixture.storage.file(&folder().join("file.bin")).is_some());
+    assert!(fixture.storage.file(&elsewhere.join("file.bin")).is_none());
+}
