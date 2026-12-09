@@ -1,6 +1,6 @@
 [package]
 name = "bw-rpc"
-description = "JSON-RPC server, method registry, and schema export."
+description = "JSON-RPC server over local IPC: framing, handshake, dispatch."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,8 +9,13 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-bw-core.workspace = true
 bw-app.workspace = true
+bw-core.workspace = true
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true

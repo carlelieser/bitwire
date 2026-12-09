@@ -1,0 +1,60 @@
+use serde::{Deserialize, Serialize};
+
+/// The API version this engine speaks by default.
+pub const API_VERSION: u32 = 1;
+
+/// Every API version this engine can speak, newest first.
+pub const SUPPORTED_VERSIONS: &[u32] = &[API_VERSION];
+
+/// What a connection may call (ARCHITECTURE §9.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Scope {
+    Capture,
+    Read,
+    Control,
+    Admin,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientInfo {
+    pub name: String,
+    pub version: String,
+}
+
+/// `api.hello` parameters; the first call on every connection.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HelloParams {
+    pub token: String,
+    pub client: ClientInfo,
+    /// API versions the client speaks.
+    pub versions: Vec<u32>,
+}
+
+impl std::fmt::Debug for HelloParams {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("HelloParams")
+            .field("token", &"<redacted>")
+            .field("client", &self.client)
+            .field("versions", &self.versions)
+            .finish()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HelloResult {
+    /// The selected API version.
+    pub version: u32,
+    /// The engine's own version.
+    pub engine: String,
+    pub scope: Scope,
+}
+
+/// The newest version both sides speak.
+pub fn select_version(client: &[u32]) -> Option<u32> {
+    SUPPORTED_VERSIONS
+        .iter()
+        .copied()
+        .find(|version| client.contains(version))
+}

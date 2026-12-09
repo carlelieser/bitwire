@@ -1,0 +1,62 @@
+//! Where an engine keeps its files (ARCHITECTURE §8.2). Pure: callers pass
+//! in the platform base folders they looked up.
+
+use std::path::{Path, PathBuf};
+
+/// The engine's folder under the platform's per-user data folder
+/// (`dirs::data_local_dir`): `Bitwire` on macOS and Windows, `bitwire` elsewhere.
+pub fn data_dir(base: &Path) -> PathBuf {
+    let name = if cfg!(any(target_os = "macos", windows)) {
+        "Bitwire"
+    } else {
+        "bitwire"
+    };
+    base.join(name)
+}
+
+pub fn database(data_dir: &Path) -> PathBuf {
+    data_dir.join("bitwire.db")
+}
+
+/// Held exclusively by the running engine, so a second one refuses to start.
+pub fn lock(data_dir: &Path) -> PathBuf {
+    data_dir.join("engine.lock")
+}
+
+/// The session token, owner-only, rotated on every engine start.
+pub fn token(data_dir: &Path) -> PathBuf {
+    data_dir.join("rpc.token")
+}
+
+/// Where local clients connect.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Endpoint {
+    /// A Unix domain socket (macOS, Linux, FreeBSD).
+    Socket(PathBuf),
+    /// A Windows named pipe, such as `\\.\pipe\bitwire-…`.
+    Pipe(String),
+}
+
+/// The local RPC endpoint for an engine using `data_dir`. `runtime_dir` is
+/// `$XDG_RUNTIME_DIR` where it is set; it is used on Linux and FreeBSD.
+///
+/// On Windows the pipe is named after a hash of the data folder, which is
+/// per user and lets portable installs run side by side.
+pub fn endpoint(data_dir: &Path, runtime_dir: Option<&Path>) -> Endpoint {
+    if cfg!(windows) {
+        return Endpoint::Pipe(format!(r"\\.\pipe\bitwire-{:016x}", fnv1a(data_dir)));
+    }
+    let uses_runtime_dir = cfg!(not(target_os = "macos"));
+    match runtime_dir.filter(|_| uses_runtime_dir) {
+        Some(runtime_dir) => Endpoint::Socket(runtime_dir.join("bitwire").join("rpc.sock")),
+        None => Endpoint::Socket(data_dir.join("rpc.sock")),
+    }
+}
+
+/// A hash that is the same in every build, unlike `DefaultHasher`.
+fn fnv1a(path: &Path) -> u64 {
+    let text = path.to_string_lossy().to_lowercase();
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}

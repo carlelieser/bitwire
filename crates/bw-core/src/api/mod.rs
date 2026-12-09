@@ -1,0 +1,15 @@
+//! The client interface's wire format (ARCHITECTURE §9.2): JSON-RPC 2.0
+//! messages in 4-byte big-endian length frames. Pure types and codecs; the
+//! transports live in `bw-rpc` and `bw-rpc-client`.
+
+mod envelope;
+mod error;
+mod frame;
+mod hello;
+
+pub use envelope::{Id, Request, Response, RpcError};
+pub use error::ErrorKind;
+pub use frame::{FrameError, MAX_FRAME_LEN, frame_header, frame_len};
+pub use hello::{
+    API_VERSION, ClientInfo, HelloParams, HelloResult, SUPPORTED_VERSIONS, Scope, select_version,
+};
