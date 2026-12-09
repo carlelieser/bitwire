@@ -1,0 +1,674 @@
+{
+  "components": {
+    "schemas": {
+      "AddOptions": {
+        "description": "Options shared by every input of one `job.add`.",
+        "properties": {
+          "directory": {
+            "description": "Absolute folder for the files; defaults to `storage.default_dir`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EngineStatus": {
+        "description": "`engine.status`.",
+        "properties": {
+          "pausedJobs": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "queuedJobs": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "runningJobs": {
+            "description": "Jobs holding a queue slot: starting, active, waiting, and finishing.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "runningJobs",
+          "queuedJobs",
+          "pausedJobs"
+        ],
+        "type": "object"
+      },
+      "JobErrorView": {
+        "properties": {
+          "kind": {
+            "description": "A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "JobEvent": {
+        "description": "`job.added` and `job.updated`.",
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/JobView"
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "job"
+        ],
+        "type": "object"
+      },
+      "JobProgress": {
+        "properties": {
+          "bytesPerSecond": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "completedBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "totalBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "completedBytes",
+          "bytesPerSecond"
+        ],
+        "type": "object"
+      },
+      "JobRemovedEvent": {
+        "description": "`job.removed`.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "id"
+        ],
+        "type": "object"
+      },
+      "JobStateEvent": {
+        "description": "`job.state`.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobView",
+            "description": "The job after the change, so clients need no follow-up `job.get`."
+          },
+          "previous": {
+            "type": "string"
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "id",
+          "previous",
+          "job"
+        ],
+        "type": "object"
+      },
+      "JobView": {
+        "description": "A job as clients see it.",
+        "properties": {
+          "completedAt": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "completedBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "createdAt": {
+            "description": "Unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "directory": {
+            "description": "Absent when the job uses `storage.default_dir`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobErrorView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when `state` is `failed`."
+          },
+          "id": {
+            "description": "ULID.",
+            "type": "string"
+          },
+          "input": {
+            "description": "The URL, magnet link, or file the job was added with.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pausedReason": {
+            "description": "Set when `state` is `paused`: `user`, `all`, `queue`, `disk_full`,\n`adapter_disabled`, or `input_required`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queue": {
+            "type": "string"
+          },
+          "state": {
+            "description": "`queued`, `starting`, `resolving`, `active`, `waiting`, `verifying`,\n`post_processing`, `complete`, `failed`, or `paused`.",
+            "type": "string"
+          },
+          "totalBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "queue",
+          "name",
+          "input",
+          "state",
+          "completedBytes",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "JobsResult": {
+        "description": "Results that list jobs: `job.add`, `job.pause`, `job.resume`.",
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "jobs"
+        ],
+        "type": "object"
+      },
+      "ListResult": {
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobView"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "description": "Absent on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "jobs"
+        ],
+        "type": "object"
+      },
+      "ProbeResult": {
+        "properties": {
+          "hasRanges": {
+            "description": "Whether the download can resume and run segmented.",
+            "type": "boolean"
+          },
+          "mime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "suggestedName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "hasRanges"
+        ],
+        "type": "object"
+      },
+      "ProgressEvent": {
+        "description": "`job.progress`: jobs that moved since the last one, coalesced per\nsubscriber every 250 ms.",
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobProgress"
+            },
+            "type": "array"
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "jobs"
+        ],
+        "type": "object"
+      },
+      "RemoveResult": {
+        "properties": {
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "type": "object"
+      },
+      "ResyncEvent": {
+        "description": "`events.resync`: events were dropped; re-fetch with `job.list`.",
+        "properties": {
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq"
+        ],
+        "type": "object"
+      },
+      "SubscribeResult": {
+        "properties": {
+          "subscription": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "subscription"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Bitwire engine API",
+    "version": "1"
+  },
+  "methods": [
+    {
+      "name": "engine.status",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/EngineStatus"
+        }
+      },
+      "summary": "Engine version and job counts.",
+      "x-scope": "read"
+    },
+    {
+      "name": "job.get",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/JobView"
+        }
+      },
+      "summary": "One job.",
+      "x-scope": "read"
+    },
+    {
+      "name": "job.list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "cursor",
+          "required": false,
+          "schema": {
+            "description": "`nextCursor` from the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "description": "At most [`MAX_PAGE`]; defaults to [`DEFAULT_PAGE`].",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "query",
+          "required": false,
+          "schema": {
+            "description": "Only jobs whose name or URL has a word starting with every word of this.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ListResult"
+        }
+      },
+      "summary": "Jobs oldest first, a page at a time.",
+      "x-scope": "read"
+    },
+    {
+      "name": "job.probe",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "input",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ProbeResult"
+        }
+      },
+      "summary": "What a download would be, without adding it.",
+      "x-scope": "read"
+    },
+    {
+      "name": "job.add",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "inputs",
+          "required": true,
+          "schema": {
+            "description": "URLs, magnet links, or absolute file paths; one job each.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "options",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/AddOptions",
+            "default": {}
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/JobsResult"
+        }
+      },
+      "summary": "Adds one job per input; adds none if any input is refused.",
+      "x-scope": "control"
+    },
+    {
+      "name": "job.pause",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ids",
+          "required": true,
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/JobsResult"
+        }
+      },
+      "summary": "Pauses jobs.",
+      "x-scope": "control"
+    },
+    {
+      "name": "job.resume",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ids",
+          "required": true,
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/JobsResult"
+        }
+      },
+      "summary": "Queues paused or failed jobs again.",
+      "x-scope": "control"
+    },
+    {
+      "name": "job.remove",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ids",
+          "required": true,
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/RemoveResult"
+        }
+      },
+      "summary": "Removes jobs and their partial files.",
+      "x-scope": "control"
+    },
+    {
+      "name": "events.subscribe",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "kinds",
+          "required": false,
+          "schema": {
+            "description": "Event names to receive; all of them when absent. `events.resync` is\nalways delivered.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SubscribeResult"
+        }
+      },
+      "summary": "Starts pushing event notifications.",
+      "x-scope": "read"
+    },
+    {
+      "name": "events.unsubscribe",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "subscription",
+          "required": true,
+          "schema": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "summary": "Stops a subscription.",
+      "x-scope": "read"
+    }
+  ],
+  "openrpc": "1.3.2",
+  "x-notifications": [
+    {
+      "name": "job.added",
+      "params": {
+        "$ref": "#/components/schemas/JobEvent"
+      }
+    },
+    {
+      "name": "job.updated",
+      "params": {
+        "$ref": "#/components/schemas/JobEvent"
+      }
+    },
+    {
+      "name": "job.removed",
+      "params": {
+        "$ref": "#/components/schemas/JobRemovedEvent"
+      }
+    },
+    {
+      "name": "job.state",
+      "params": {
+        "$ref": "#/components/schemas/JobStateEvent"
+      }
+    },
+    {
+      "name": "job.progress",
+      "params": {
+        "$ref": "#/components/schemas/ProgressEvent"
+      }
+    },
+    {
+      "name": "events.resync",
+      "params": {
+        "$ref": "#/components/schemas/ResyncEvent"
+      }
+    }
+  ]
+}

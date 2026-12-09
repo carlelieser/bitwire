@@ -1,6 +1,9 @@
 //! The OpenRPC document for `api/bitwire-rpc.json` (ARCHITECTURE §9.2).
 
 use bw_core::api::API_VERSION;
+use bw_core::api::events::{
+    EVENT_KINDS, JobEvent, JobRemovedEvent, JobStateEvent, ProgressEvent, ResyncEvent,
+};
 use schemars::generate::SchemaSettings;
 use schemars::{Schema, SchemaGenerator};
 use serde_json::{Map, Value, json};
@@ -17,11 +20,13 @@ pub fn document() -> Value {
         .iter()
         .map(|method| describe(method, &mut generator))
         .collect();
+    let notifications = notifications(&mut generator);
     let schemas: Map<String, Value> = generator.take_definitions(true);
     json!({
         "openrpc": "1.3.2",
         "info": { "title": "Bitwire engine API", "version": API_VERSION.to_string() },
         "methods": methods,
+        "x-notifications": notifications,
         "components": { "schemas": schemas },
     })
 }
@@ -38,6 +43,24 @@ fn describe(method: &Method, generator: &mut SchemaGenerator) -> Value {
         "result": { "name": "result", "schema": (method.result)(generator) },
         "x-scope": method.scope,
     })
+}
+
+/// What `events.subscribe` pushes; OpenRPC has no place for server-sent
+/// notifications, so they sit under an extension key.
+fn notifications(generator: &mut SchemaGenerator) -> Vec<Value> {
+    let schemas = [
+        ("job.added", generator.subschema_for::<JobEvent>()),
+        ("job.updated", generator.subschema_for::<JobEvent>()),
+        ("job.removed", generator.subschema_for::<JobRemovedEvent>()),
+        ("job.state", generator.subschema_for::<JobStateEvent>()),
+        ("job.progress", generator.subschema_for::<ProgressEvent>()),
+        ("events.resync", generator.subschema_for::<ResyncEvent>()),
+    ];
+    debug_assert_eq!(schemas.len(), EVENT_KINDS.len());
+    schemas
+        .into_iter()
+        .map(|(name, schema)| json!({ "name": name, "params": schema }))
+        .collect()
 }
 
 /// One content descriptor per property of a params object.
