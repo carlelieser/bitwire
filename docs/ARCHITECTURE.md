@@ -705,9 +705,11 @@ deltas rather than full snapshots:
   started silently).
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
-- Components (ADR-0011): `shadcn-solid` components copied into `apps/ui`,
-  themed with CSS custom-property tokens for light/dark/system themes and
-  compact/comfortable densities. TanStack Virtual renders the job list.
+- Components (ADR-0012): Bitwire's own component layer in `apps/ui`, built
+  on Kobalte's unstyled, accessible primitives and styled with CSS
+  custom-property tokens for light/dark/system themes and
+  compact/comfortable densities. Screens import only this layer, never
+  Kobalte directly. TanStack Virtual renders the job list.
 - The shell connects to the engine with `bw-rpc-client`; the web view talks
   only to the shell through Tauri commands, never directly to the socket.
 - The front end reaches the engine through an `EngineTransport` interface
@@ -867,7 +869,7 @@ is inspectable via `bitwire config show --effective`.
 | WASM           | `wasmtime`, `wasmtime-wasi`          | Component Model, WASI 0.2, fuel/epoch limits |
 | Signatures     | `sigstore`, `minisign-verify`        | Plugin bundles; index and update signatures  |
 | Desktop        | Tauri 2, SolidJS, Vite               | Small binaries, native webview, fast UI      |
-| UI components  | `shadcn-solid`, TanStack Virtual     | Accessible Solid components, virtualized lists (ADR-0011) |
+| UI components  | Kobalte, TanStack Virtual            | Accessible, actively maintained Solid primitives; virtualized lists (ADR-0012) |
 | Serialization  | `serde`, `schemars`                  | API schema generation                        |
 
 The `torrent` cargo feature pulls in Boost and OpenSSL (for HTTPS trackers)
@@ -922,7 +924,7 @@ below the SPEC §8 target.
 
 ## 16. Architecture decision records
 
-All records below are accepted. Long-form records, where one exists, live in
+All records below are accepted unless marked superseded. Long-form records, where one exists, live in
 `docs/adr/`.
 
 | ADR  | Decision                                                      | Rationale                                                                 |
@@ -937,4 +939,5 @@ All records below are accepted. Long-form records, where one exists, live in
 | 0008 | Web UI is the desktop front end with a WebSocket transport    | One UI to build, test, and translate; parity by construction              |
 | 0009 | Plugin registry is a Git-reviewed, signed static index on a CDN | Auditable history, no service to run or secure, mirrors are plain file copies; an OCI registry adds a client and an operated service for no benefit at this scale |
 | 0010 | Mobile clients are Tauri 2 mobile shells over the shared front end | A four-person team cannot maintain a second native UI; the engine links in-process on Android |
-| 0011 | UI components come from `shadcn-solid`; TanStack Virtual for long lists | Accessible Solid components for WCAG 2.2 AA (NFR-C3); copied components stay ours to fix; CSS-variable tokens carry themes and densities across desktop, web, and mobile |
+| 0011 | UI components come from `shadcn-solid`; TanStack Virtual for long lists. **Superseded by 0012** | Accessible Solid components for WCAG 2.2 AA (NFR-C3); copied components stay ours to fix; CSS-variable tokens carry themes and densities across desktop, web, and mobile |
+| 0012 | UI components are Bitwire's own layer on Kobalte primitives; TanStack Virtual for long lists | `shadcn-solid` and other Solid ports of shadcn are outdated and unmaintained; Kobalte is actively maintained, provides WAI-ARIA behavior for WCAG 2.2 AA (NFR-C3), and is unstyled, so the look is fully ours. Wrapping it keeps screens independent of the library |

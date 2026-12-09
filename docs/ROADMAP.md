@@ -59,7 +59,7 @@ rules enforced from day one.
 | CI: fmt, clippy, tests, `cargo-deny`, fuzz smoke on the six NFR-C1 targets | Platform |
 | Benchmark harness (`xtask bench`) with baseline recording              | Platform  |
 | `bw-engine` composition crate; `bitwired` starts, locks its data dir, answers `api.hello` | Engine |
-| Long-form records for ADR-0001…0011 in `docs/adr/`                     | All       |
+| Long-form records for ADR-0001…0012 in `docs/adr/`                     | All       |
 | Tauri shell + shared Solid front end (`apps/ui`) connecting to a stub engine | Desktop |
 | Signing certificates and notarization set up; release dry run          | Platform  |
 

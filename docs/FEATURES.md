@@ -149,7 +149,7 @@ Extension for Chrome, Edge, Brave, Opera, Vivaldi (Chromium MV3) and Firefox
 
 #### Extension UI
 
-Built with the desktop app's `shadcn-solid` components and tokens; follows
+Built with the desktop app's component layer (ADR-0012) and tokens; follows
 the browser's color scheme.
 
 **Toolbar icon:**
