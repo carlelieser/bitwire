@@ -38,6 +38,8 @@ pub enum LocatorErrorKind {
     NotAnAbsoluteUrl,
     MagnetWithoutInfoHash,
     NotAnAbsolutePath,
+    /// A `file:` URL naming another machine; only local files are locators.
+    RemoteFile,
 }
 
 /// An input that is not a usable locator.
@@ -53,6 +55,7 @@ impl fmt::Display for LocatorError {
             LocatorErrorKind::NotAnAbsoluteUrl => "not an absolute URL",
             LocatorErrorKind::MagnetWithoutInfoHash => "magnet link without an info hash",
             LocatorErrorKind::NotAnAbsolutePath => "not an absolute path",
+            LocatorErrorKind::RemoteFile => "file URL on another machine",
         };
         write!(formatter, "invalid locator {:?}: {reason}", self.input)
     }
@@ -73,6 +76,11 @@ impl Locator {
         let url = Url::parse(trimmed).map_err(|_| error(LocatorErrorKind::NotAnAbsoluteUrl))?;
         match url.scheme() {
             "magnet" => parse_magnet(&url).ok_or_else(|| error(LocatorErrorKind::MagnetWithoutInfoHash)),
+            // `to_file_path` panics on some hosts on Windows, so hosts are
+            // refused before it runs.
+            "file" if !matches!(url.host_str(), None | Some("" | "localhost")) => {
+                Err(error(LocatorErrorKind::RemoteFile))
+            }
             "file" => url
                 .to_file_path()
                 .map(Self::File)

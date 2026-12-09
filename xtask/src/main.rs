@@ -181,8 +181,10 @@ fn fuzz_one(root: &Path, target: &str, seconds: u32) -> Result<(), Failure> {
     std::fs::create_dir_all(&corpus).map_err(|error| format!("create {}: {error}", corpus.display()))?;
     let seeds = root.join("fuzz/seeds").join(target);
     println!("fuzzing {target} for {seconds}s");
+    // Name the host target: cargo-fuzz may otherwise pick one, such as musl,
+    // that the address sanitizer can't build for.
     let status = Command::new("cargo")
-        .args(["+nightly", "fuzz", "run", target])
+        .args(["+nightly", "fuzz", "run", "--target", env!("XTASK_HOST"), target])
         .arg(&corpus)
         .arg(&seeds)
         .arg("--")
