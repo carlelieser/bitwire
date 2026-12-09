@@ -9,6 +9,7 @@ mod engine;
 mod error;
 mod fresh;
 mod halt;
+mod hosts;
 mod inspect;
 mod jobs;
 mod name;
@@ -53,6 +54,35 @@ pub struct Settings {
     pub connections_per_job: usize,
     /// `connections.min_segment`: the smallest range worth a connection.
     pub min_segment: u64,
+    pub tuning: Tuning,
+}
+
+/// How a transfer tunes its connections (ARCHITECTURE §7.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tuning {
+    /// How often each connection's speed is measured.
+    pub sample_every: Duration,
+    /// A connection under this share of the median speed, in percent, for
+    /// `slow_for` hands its range to a new connection.
+    pub slow_percent: u64,
+    pub slow_for: Duration,
+    /// How much, in percent, an added connection must raise the total
+    /// speed to be kept.
+    pub gain_percent: u64,
+    /// The share of the file left, in permille, when the slowest range is raced.
+    pub endgame_permille: u64,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Self {
+            sample_every: Duration::from_secs(1),
+            slow_percent: 25,
+            slow_for: Duration::from_secs(10),
+            gain_percent: 5,
+            endgame_permille: 20,
+        }
+    }
 }
 
 impl Settings {
@@ -65,6 +95,7 @@ impl Settings {
             checkpoint_interval: Duration::from_secs(1),
             connections_per_job: 8,
             min_segment: 1024 * 1024,
+            tuning: Tuning::default(),
         }
     }
 }

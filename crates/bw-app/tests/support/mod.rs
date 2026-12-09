@@ -23,7 +23,7 @@ use tokio::sync::watch;
 pub const URL: &str = "https://example.com/files/file.bin";
 /// One segment-map block.
 pub const BLOCK: u64 = 64 * 1024;
-const CHUNK: usize = 16 * 1024;
+const CHUNK: usize = 4 * 1024;
 
 /// Four blocks of bytes that differ from block to block.
 pub fn body() -> Bytes {
@@ -55,12 +55,15 @@ impl ClockPort for RealClock {
     }
 }
 
-/// Serves [`body`] in 16 KiB chunks. A stream that starts at or before
+/// Serves [`body`] in 4 KiB chunks. A stream that starts at or before
 /// `gate_at` waits there until
 /// [`GatedProtocol::release`]; queued failures answer the next opens.
 pub struct GatedProtocol {
     gate_at: u64,
     has_ranges: bool,
+    chunk_delay: Duration,
+    /// The first stream to start here never delivers a byte.
+    stall_first_at: Option<u64>,
     gate: watch::Sender<bool>,
     opens: Mutex<Vec<Range<u64>>>,
     failures: Mutex<VecDeque<AdapterFailure>>,
@@ -71,6 +74,8 @@ impl GatedProtocol {
         Self {
             gate_at,
             has_ranges: true,
+            chunk_delay: Duration::ZERO,
+            stall_first_at: None,
             gate: watch::Sender::new(false),
             opens: Mutex::new(Vec::new()),
             failures: Mutex::new(VecDeque::new()),
@@ -87,6 +92,22 @@ impl GatedProtocol {
     pub fn without_ranges(self) -> Self {
         Self {
             has_ranges: false,
+            ..self
+        }
+    }
+
+    /// Waits `delay` before every chunk.
+    pub fn with_chunk_delay(self, delay: Duration) -> Self {
+        Self {
+            chunk_delay: delay,
+            ..self
+        }
+    }
+
+    /// The first stream that starts at `offset` stalls forever.
+    pub fn stalling_first_at(self, offset: u64) -> Self {
+        Self {
+            stall_first_at: Some(offset),
             ..self
         }
     }
@@ -110,6 +131,8 @@ struct GatedStream {
     end: u64,
     gate_at: u64,
     started_at: u64,
+    delay: Duration,
+    is_stalled: bool,
     gate: watch::Receiver<bool>,
 }
 
@@ -119,6 +142,10 @@ impl ByteStream for GatedStream {
         if self.position >= self.end {
             return Ok(None);
         }
+        if self.is_stalled {
+            std::future::pending::<()>().await;
+        }
+        tokio::time::sleep(self.delay).await;
         if self.started_at <= self.gate_at && self.position >= self.gate_at {
             self.gate
                 .wait_for(|is_open| *is_open)
@@ -156,7 +183,12 @@ impl ProtocolPort for GatedProtocol {
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
-        self.opens.lock().expect("lock").push(request.range.clone());
+        let is_stalled = {
+            let mut opens = self.opens.lock().expect("lock");
+            let is_first = opens.iter().all(|open| open.start != request.range.start);
+            opens.push(request.range.clone());
+            is_first && self.stall_first_at == Some(request.range.start)
+        };
         if let Some(failure) = self.failures.lock().expect("lock").pop_front() {
             return Err(failure.into());
         }
@@ -167,6 +199,8 @@ impl ProtocolPort for GatedProtocol {
             end: request.range.end.min(len),
             gate_at: self.gate_at,
             started_at: request.range.start,
+            delay: self.chunk_delay,
+            is_stalled,
             gate: self.gate.subscribe(),
         }))
     }

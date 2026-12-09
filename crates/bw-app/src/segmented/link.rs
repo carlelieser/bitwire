@@ -1,0 +1,115 @@
+//! One connection: a range request whose bytes are claimed from a segment
+//! and written as they arrive.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
+
+use bw_core::job::JobErrorKind;
+use bw_core::ports::{AdapterFailure, ByteStream, Retry};
+use bw_core::request::{RangeRequest, RequestContext};
+
+use super::Fetch;
+use super::segment::Segment;
+use crate::actor::Halt;
+use crate::halt::{protocol_failure, storage_halt};
+
+/// What the coordinator knows about a running connection.
+#[derive(Debug)]
+pub(super) struct Link {
+    pub segment: Arc<Segment>,
+    /// Bytes read from the stream, claimed or not.
+    pub read: Arc<AtomicU64>,
+    pub opened_at: Instant,
+    /// `read` at the last sample, and the speed since the one before.
+    pub sampled: u64,
+    pub bytes_per_second: u64,
+    pub slow_since: Option<Instant>,
+    /// Its range went to another connection; it ends at its next chunk.
+    pub is_retired: bool,
+    /// It races another connection over the same segment.
+    pub is_racer: bool,
+}
+
+impl Link {
+    pub fn new(segment: Arc<Segment>, opened_at: Instant, is_racer: bool) -> Self {
+        Self {
+            segment,
+            read: Arc::default(),
+            opened_at,
+            sampled: 0,
+            bytes_per_second: 0,
+            slow_since: None,
+            is_retired: false,
+            is_racer,
+        }
+    }
+}
+
+pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<AtomicU64>) -> Result<(), Halt> {
+    let range = segment.remaining();
+    let request = RangeRequest {
+        source: fetch.source.clone(),
+        context: RequestContext::default(),
+        range: range.clone(),
+        validator: (range.start > 0).then(|| fetch.validator.clone()).flatten(),
+    };
+    let stream = fetch.protocol.open(request).await.map_err(protocol_failure)?;
+    copy(&fetch, &segment, stream, &read).await
+}
+
+/// Writes what this stream is first to deliver, until the segment is done
+/// or the stream ends.
+async fn copy(
+    fetch: &Fetch,
+    segment: &Segment,
+    mut stream: Box<dyn ByteStream>,
+    read: &AtomicU64,
+) -> Result<(), Halt> {
+    let mut position = segment.remaining().start;
+    loop {
+        let Some(bytes) = stream.next_chunk().await.map_err(protocol_failure)? else {
+            return ended(fetch, segment);
+        };
+        let length = bytes.len() as u64;
+        read.fetch_add(length, Ordering::Relaxed);
+        let claimed = segment.claim(position, length);
+        position += length;
+        if !claimed.is_empty() {
+            let slice = usize::try_from(claimed.start - (position - length)).expect("within the chunk")
+                ..usize::try_from(claimed.end - (position - length)).expect("within the chunk");
+            let progress = &fetch.progress;
+            // A claim that fails to write stays unfinished, so no later write
+            // marks its bytes as on disk.
+            fetch
+                .storage
+                .write_at(&progress.part, claimed.start, bytes.slice(slice))
+                .await
+                .map_err(storage_halt)?;
+            progress.wrote(segment.first..segment.written(&claimed));
+            if let Some(error) = progress.failure() {
+                return Err(storage_halt(error));
+            }
+        }
+        if segment.is_done() {
+            return Ok(());
+        }
+    }
+}
+
+/// A stream may end early only when the size is unknown.
+fn ended(fetch: &Fetch, segment: &Segment) -> Result<(), Halt> {
+    let rest = segment.remaining();
+    if fetch.size.is_none() || rest.is_empty() {
+        return Ok(());
+    }
+    let message = format!(
+        "the server closed the range at byte {} of {}",
+        rest.start, rest.end
+    );
+    Err(Halt::from(AdapterFailure::new(
+        JobErrorKind::Network,
+        Retry::Transient,
+        message,
+    )))
+}
