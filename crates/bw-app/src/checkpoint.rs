@@ -38,6 +38,11 @@ impl Checkpointer {
         drop(self.running.lock().await);
     }
 
+    /// The progress of `job` while it runs.
+    pub fn progress(&self, job: JobId) -> Option<Arc<Progress>> {
+        self.lock().get(&job).cloned()
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<JobId, Arc<Progress>>> {
         self.tracked.lock().expect("checkpointer lock")
     }

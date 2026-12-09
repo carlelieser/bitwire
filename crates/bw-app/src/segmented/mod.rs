@@ -23,6 +23,7 @@ use self::link::Link;
 use self::segment::Segment;
 use crate::Tuning;
 use crate::actor::Halt;
+use crate::live::ConnectionInfo;
 use crate::progress::Progress;
 
 /// What every connection of one job shares.
@@ -112,6 +113,7 @@ impl Connections {
             Err(halt) => return Err(halt),
         }
         self.fill(now);
+        self.publish();
         Ok(())
     }
 
@@ -133,10 +135,25 @@ impl Connections {
             self.retire(id);
         }
         self.fill(now);
+        self.publish();
+    }
+
+    /// Shows the running connections in the job's progress.
+    fn publish(&self) {
+        let links = self
+            .active()
+            .map(|(_, link)| ConnectionInfo {
+                remaining: link.segment.remaining(),
+                bytes_per_second: link.bytes_per_second,
+                is_racer: link.is_racer,
+            })
+            .collect();
+        self.fetch.progress.set_links(links);
     }
 
     /// Stops every connection and waits until none can still write.
     pub async fn close(mut self) {
+        self.fetch.progress.set_links(Vec::new());
         self.tasks.shutdown().await;
     }
 

@@ -1,0 +1,79 @@
+//! What a job has on disk and in flight, for the detail pane: its written
+//! ranges and its connections.
+
+use std::ops::Range;
+
+use bw_core::ids::JobId;
+use bw_core::job::State;
+use bw_core::ports::JobRecord;
+use bw_core::segment::SegmentMap;
+
+use crate::progress::between;
+use crate::{AppError, Engine};
+
+/// One connection of a running job.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectionInfo {
+    /// The bytes it has still to fetch.
+    pub remaining: Range<u64>,
+    pub bytes_per_second: u64,
+    /// It races another connection over the same range.
+    pub is_racer: bool,
+}
+
+/// The bytes of a job's file that are written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Segments {
+    /// `None` while the size is unknown.
+    pub size: Option<u64>,
+    /// In order, not touching.
+    pub complete: Vec<Range<u64>>,
+}
+
+impl Engine {
+    /// Live while the job runs, else as last stored.
+    pub async fn segments(&self, id: JobId) -> Result<Segments, AppError> {
+        let job = self.job(id).await?;
+        let shared = &self.core.shared;
+        if let Some(progress) = shared.checkpointer.progress(id) {
+            let coverage = progress.coverage();
+            return Ok(Segments {
+                size: job.total_bytes,
+                complete: coverage.complete(),
+            });
+        }
+        let resource = shared.jobs.state.resources(id).await?.into_iter().next();
+        let Some(resource) = resource.filter(|_| job.state != State::Complete) else {
+            return Ok(prefix(&job));
+        };
+        let stored = shared.jobs.state.segment_map(resource.id).await?;
+        let map = resource
+            .size
+            .zip(stored)
+            .and_then(|(size, bytes)| SegmentMap::decode(size, &bytes).ok());
+        Ok(map.map_or_else(
+            || prefix(&job),
+            |map| Segments {
+                size: Some(map.size()),
+                complete: between(&map.missing(), map.size()),
+            },
+        ))
+    }
+
+    /// The job's connections; none unless it is downloading.
+    pub async fn connections(&self, id: JobId) -> Result<Vec<ConnectionInfo>, AppError> {
+        self.job(id).await?;
+        let progress = self.core.shared.checkpointer.progress(id);
+        Ok(progress.map(|progress| progress.links()).unwrap_or_default())
+    }
+}
+
+/// The job's completed bytes, taken as one run from the start.
+fn prefix(job: &JobRecord) -> Segments {
+    Segments {
+        size: job.total_bytes,
+        complete: std::iter::once(0..job.completed_bytes)
+            .filter(|range| !range.is_empty())
+            .collect(),
+    }
+}

@@ -14,6 +14,7 @@ mod halt;
 mod hosts;
 mod inspect;
 mod jobs;
+mod live;
 mod name;
 mod plan;
 mod progress;
@@ -33,6 +34,7 @@ pub use edit::JobChange;
 pub use engine::{AddJob, Engine};
 pub use error::AppError;
 pub use jobs::Placement;
+pub use live::{ConnectionInfo, Segments};
 pub use queues::{NewQueue, QueueChange};
 
 /// The adapters the engine runs on, chosen by the composition root.

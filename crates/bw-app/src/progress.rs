@@ -9,6 +9,8 @@ use bw_core::path::PartHandle;
 use bw_core::ports::StorageError;
 use bw_core::segment::SegmentMap;
 
+use crate::live::ConnectionInfo;
+
 /// Which bytes are written: blocks of a resource of known size, or a
 /// prefix when the size is unknown.
 #[derive(Clone, Debug, PartialEq)]
@@ -22,6 +24,16 @@ impl Coverage {
         match self {
             Self::Blocks(map) => map.completed_bytes(),
             Self::Prefix(end) => *end,
+        }
+    }
+
+    /// The ranges written, in order.
+    pub fn complete(&self) -> Vec<Range<u64>> {
+        match self {
+            Self::Blocks(map) => between(&map.missing(), map.size()),
+            Self::Prefix(end) => std::iter::once(0..*end)
+                .filter(|range| !range.is_empty())
+                .collect(),
         }
     }
 
@@ -61,6 +73,8 @@ struct Tracked {
     saved_at: Instant,
     /// A checkpoint failure the transfer must stop on.
     failure: Option<StorageError>,
+    /// The connections as the transfer last measured them.
+    links: Vec<ConnectionInfo>,
 }
 
 /// What one checkpoint stores for a job.
@@ -78,6 +92,7 @@ impl Progress {
             saved_bytes,
             saved_at: now,
             failure: None,
+            links: Vec::new(),
         };
         Self {
             job,
@@ -100,6 +115,14 @@ impl Progress {
 
     pub fn coverage(&self) -> Coverage {
         self.lock().coverage.clone()
+    }
+
+    pub fn set_links(&self, links: Vec<ConnectionInfo>) {
+        self.lock().links = links;
+    }
+
+    pub fn links(&self) -> Vec<ConnectionInfo> {
+        self.lock().links.clone()
     }
 
     pub fn failure(&self) -> Option<StorageError> {
@@ -133,4 +156,20 @@ impl Progress {
         tracked.is_dirty = true;
         tracked.failure.get_or_insert(error);
     }
+}
+
+/// The gaps between `missing`, sorted ranges within `0..size`.
+pub(crate) fn between(missing: &[Range<u64>], size: u64) -> Vec<Range<u64>> {
+    let mut complete = Vec::new();
+    let mut start = 0;
+    for gap in missing {
+        if gap.start > start {
+            complete.push(start..gap.start);
+        }
+        start = gap.end;
+    }
+    if size > start {
+        complete.push(start..size);
+    }
+    complete
 }
