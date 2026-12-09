@@ -11,6 +11,14 @@ use tokio::sync::Mutex;
 
 use crate::AppError;
 
+/// A state change with the edits and writes that go with it.
+pub(crate) struct Change<F> {
+    pub event: Event,
+    pub command: &'static str,
+    pub edit: F,
+    pub extra: Vec<StateWrite>,
+}
+
 pub(crate) struct Jobs {
     pub state: Arc<dyn StatePort>,
     pub events: Arc<dyn EventSink>,
@@ -36,19 +44,38 @@ impl Jobs {
     /// The caller carries out the work the new state implies; phase 1 runs
     /// the single-stream subset of the transition's effects.
     pub async fn apply(&self, id: JobId, event: Event, command: &'static str) -> Result<JobRecord, AppError> {
+        let change = Change {
+            event,
+            command,
+            edit: |_: &mut JobRecord| {},
+            extra: Vec::new(),
+        };
+        self.apply_change(id, change).await
+    }
+
+    /// Like [`Jobs::apply`], also editing the record and storing `extra`
+    /// writes in the same batch; nothing changes when the event does not apply.
+    pub async fn apply_change(
+        &self,
+        id: JobId,
+        change: Change<impl FnOnce(&mut JobRecord)>,
+    ) -> Result<JobRecord, AppError> {
         let _guard = self.lock.lock().await;
         let mut job = self.get(id).await?;
         let previous = job.state;
-        let (current, _effects) = transition(previous, event).map_err(|_| AppError::NotAllowed {
+        let (current, _effects) = transition(previous, change.event).map_err(|_| AppError::NotAllowed {
             job: id,
             state: previous,
-            command,
+            command: change.command,
         })?;
+        (change.edit)(&mut job);
         job.state = current;
         if current == State::Complete {
             job.completed_at = Some(self.clock.wall());
         }
-        self.state.commit(vec![StateWrite::PutJob(job.clone())]).await?;
+        let mut writes = change.extra;
+        writes.push(StateWrite::PutJob(job.clone()));
+        self.state.commit(writes).await?;
         if previous != current {
             let at = self.clock.wall();
             self.events.publish(DomainEvent::JobState {

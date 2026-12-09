@@ -5,6 +5,7 @@
 
 mod actor;
 mod checkpoint;
+mod commands;
 mod engine;
 mod error;
 mod fresh;
