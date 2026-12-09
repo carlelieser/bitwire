@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+
+import document from "../../../../api/bitwire-rpc.json";
+import { generate, type OpenRpc, typeOf } from "./codegen";
+import committed from "./rpc.gen.ts?raw";
+import { EngineApi, type RpcCaller } from "./rpc.gen";
+
+/** Records calls and answers each with `reply`. */
+function recorder(reply: unknown): { caller: RpcCaller; calls: unknown[][] } {
+  const calls: unknown[][] = [];
+  return { calls, caller: { call: (...args: unknown[]) => (calls.push(args), Promise.resolve(reply)) } };
+}
+
+describe("rpc.gen.ts", () => {
+  it("matches api/bitwire-rpc.json; run `pnpm gen:rpc` after changing the API", () => {
+    expect(generate(document as unknown as OpenRpc)).toBe(committed);
+  });
+});
+
+describe("EngineApi", () => {
+  it("sends each method by its wire name with its params", async () => {
+    const { caller, calls } = recorder({ jobs: [] });
+
+    await new EngineApi(caller).jobAdd({ inputs: ["https://example.com/a.iso"] });
+
+    expect(calls).toEqual([["job.add", { inputs: ["https://example.com/a.iso"] }]]);
+  });
+
+  it("defaults all-optional params to an empty object", async () => {
+    const { caller, calls } = recorder({ jobs: [] });
+
+    await new EngineApi(caller).jobList();
+
+    expect(calls).toEqual([["job.list", {}]]);
+  });
+
+  it("calls methods without params with none", async () => {
+    const { caller, calls } = recorder({});
+
+    await new EngineApi(caller).engineStatus();
+
+    expect(calls).toEqual([["engine.status"]]);
+  });
+});
+
+describe("typeOf", () => {
+  it("names references and joins enums and nullable types", () => {
+    expect(typeOf({ $ref: "#/components/schemas/JobView" })).toBe("JobView");
+    expect(typeOf({ enum: ["a", "b"], type: "string" })).toBe('"a" | "b"');
+    expect(typeOf({ type: ["integer", "null"] })).toBe("number | null");
+    expect(typeOf({ type: "array", items: { anyOf: [{ type: "string" }, { type: "null" }] } })).toBe("(string | null)[]");
+  });
+});
