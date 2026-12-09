@@ -151,6 +151,7 @@ name = "bw-core"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "bw-testkit",
  "bytes",
  "mime",
  "pollster",
@@ -173,6 +174,7 @@ dependencies = [
  "bw-rpc",
  "bw-runtime",
  "bw-store-sqlite",
+ "bw-testkit",
  "dirs",
  "getrandom",
  "tempfile",
@@ -232,6 +234,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "serde_json",
  "tokio",
  "tokio-stream",
  "url",

@@ -18,8 +18,13 @@ ulid = { version = "3", default-features = false }
 url = "2"
 
 [dev-dependencies]
+bw-testkit.workspace = true
 pollster = "1"
 proptest = "1"
+
+[[bench]]
+name = "transition"
+harness = false
 
 [lints]
 workspace = true

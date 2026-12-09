@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":1,"method":"api.hello","params":{"token":"t","client":{"name":"c","version":"0"},"versions":[1]}}

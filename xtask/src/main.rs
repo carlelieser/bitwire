@@ -1,47 +1,197 @@
-use std::path::PathBuf;
-use std::process::ExitCode;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
 
-const USAGE: &str = "usage: cargo xtask check-layers [--manifest-path <path>]";
+use xtask::bench::{self, Results};
+
+const USAGE: &str = "usage:
+  cargo xtask check-layers [--manifest-path <path>]
+  cargo xtask bench [--record <machine>] [--compare <machine>]
+  cargo xtask fuzz [<target>] [--seconds <n>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.split_first() {
+    let result = match args.split_first() {
         Some((task, rest)) if task == "check-layers" => run_check_layers(rest),
-        _ => usage_error(),
-    }
-}
-
-fn run_check_layers(args: &[String]) -> ExitCode {
-    let Some(manifest) = manifest_path(args) else {
-        return usage_error();
+        Some((task, rest)) if task == "bench" => run_bench(rest),
+        Some((task, rest)) if task == "fuzz" => run_fuzz(rest),
+        _ => Err(Failure::Usage),
     };
-    match xtask::check_layers(&manifest) {
-        Ok(violations) if violations.is_empty() => {
-            println!("check-layers: ok");
-            ExitCode::SUCCESS
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Failure::Usage) => {
+            eprintln!("{USAGE}");
+            ExitCode::from(2)
         }
-        Ok(violations) => {
-            for violation in &violations {
-                eprintln!("check-layers: {violation}");
-            }
-            ExitCode::FAILURE
-        }
-        Err(error) => {
-            eprintln!("check-layers: {error}");
+        Err(Failure::Task(message)) => {
+            eprintln!("xtask: {message}");
             ExitCode::FAILURE
         }
     }
 }
 
-fn manifest_path(args: &[String]) -> Option<PathBuf> {
-    match args {
-        [] => Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../Cargo.toml")),
-        [flag, path] if flag == "--manifest-path" => Some(PathBuf::from(path)),
-        _ => None,
+enum Failure {
+    Usage,
+    Task(String),
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::Task(message)
     }
 }
 
-fn usage_error() -> ExitCode {
-    eprintln!("{USAGE}");
-    ExitCode::from(2)
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
+fn run_check_layers(args: &[String]) -> Result<(), Failure> {
+    let manifest = match args {
+        [] => repo_root().join("Cargo.toml"),
+        [flag, path] if flag == "--manifest-path" => PathBuf::from(path),
+        _ => return Err(Failure::Usage),
+    };
+    let violations = xtask::check_layers(&manifest).map_err(|error| format!("check-layers: {error}"))?;
+    for violation in &violations {
+        eprintln!("check-layers: {violation}");
+    }
+    if !violations.is_empty() {
+        return Err(format!("check-layers: {} violation(s)", violations.len()).into());
+    }
+    println!("check-layers: ok");
+    Ok(())
+}
+
+/// The cargo that invoked this task, so the pinned toolchain is used.
+fn cargo() -> Command {
+    Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+}
+
+fn run_bench(args: &[String]) -> Result<(), Failure> {
+    let (record, compare) = match args {
+        [] => (None, None),
+        [flag, machine] if flag == "--record" => (Some(machine), None),
+        [flag, machine] if flag == "--compare" => (None, Some(machine)),
+        _ => return Err(Failure::Usage),
+    };
+    let root = repo_root();
+    let output = cargo()
+        .args(["bench", "--workspace", "--benches", "--locked"])
+        .current_dir(&root)
+        .stderr(Stdio::inherit())
+        .output()
+        .map_err(|error| format!("could not run benches: {error}"))?;
+    if !output.status.success() {
+        return Err(format!("benches failed: {}", output.status).into());
+    }
+    let results = bench::parse(&String::from_utf8_lossy(&output.stdout))?;
+    print_results(&results);
+    write_json(&root.join("target/bench/latest.json"), &results)?;
+    if let Some(machine) = record {
+        let path = baseline_path(&root, machine);
+        write_json(&path, &results)?;
+        println!("recorded baseline {}", path.display());
+    }
+    match compare {
+        Some(machine) => gate(&root, machine, &results),
+        None => Ok(()),
+    }
+}
+
+fn baseline_path(root: &Path, machine: &str) -> PathBuf {
+    root.join("bench/baselines").join(format!("{machine}.json"))
+}
+
+fn print_results(results: &Results) {
+    for (name, metric) in results {
+        println!("{name:32} {:>12.3} {}", metric.value, metric.unit);
+    }
+}
+
+fn write_json(path: &Path, results: &Results) -> Result<(), Failure> {
+    let parent = path.parent().expect("output paths have a folder");
+    std::fs::create_dir_all(parent).map_err(|error| format!("create {}: {error}", parent.display()))?;
+    let json = serde_json::to_string_pretty(results).expect("results serialize");
+    std::fs::write(path, json + "\n").map_err(|error| format!("write {}: {error}", path.display()).into())
+}
+
+fn gate(root: &Path, machine: &str, results: &Results) -> Result<(), Failure> {
+    let path = baseline_path(root, machine);
+    let text = std::fs::read_to_string(&path)
+        .map_err(|error| format!("read baseline {}: {error}", path.display()))?;
+    let baseline: Results =
+        serde_json::from_str(&text).map_err(|error| format!("parse baseline {}: {error}", path.display()))?;
+    let verdicts = bench::compare(&baseline, results);
+    for (name, verdict) in &verdicts {
+        println!("{name:32} {verdict}");
+    }
+    let failures = verdicts.iter().filter(|(_, verdict)| verdict.fails()).count();
+    if failures > 0 {
+        return Err(format!(
+            "{failures} metric(s) failed the {:.0}% gate against {machine}",
+            bench::TOLERANCE * 100.0
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// Runs libFuzzer through cargo-fuzz on nightly. New inputs go to
+/// `target/fuzz-corpus/<target>`; `fuzz/seeds/<target>` is never written.
+fn run_fuzz(args: &[String]) -> Result<(), Failure> {
+    let (target, seconds) = match args {
+        [] => (None, 60),
+        [target] => (Some(target.clone()), 60),
+        [flag, seconds] if flag == "--seconds" => (None, parse_seconds(seconds)?),
+        [target, flag, seconds] if flag == "--seconds" => (Some(target.clone()), parse_seconds(seconds)?),
+        _ => return Err(Failure::Usage),
+    };
+    let root = repo_root();
+    let targets = match target {
+        Some(target) => vec![target],
+        None => fuzz_targets(&root)?,
+    };
+    for target in targets {
+        fuzz_one(&root, &target, seconds)?;
+    }
+    Ok(())
+}
+
+fn parse_seconds(text: &str) -> Result<u32, Failure> {
+    text.parse().map_err(|_| Failure::Usage)
+}
+
+fn fuzz_targets(root: &Path) -> Result<Vec<String>, Failure> {
+    let dir = root.join("fuzz/fuzz_targets");
+    let entries = std::fs::read_dir(&dir).map_err(|error| format!("list {}: {error}", dir.display()))?;
+    let mut targets: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            entry
+                .path()
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+        })
+        .collect();
+    targets.sort();
+    Ok(targets)
+}
+
+fn fuzz_one(root: &Path, target: &str, seconds: u32) -> Result<(), Failure> {
+    let corpus = root.join("target/fuzz-corpus").join(target);
+    std::fs::create_dir_all(&corpus).map_err(|error| format!("create {}: {error}", corpus.display()))?;
+    let seeds = root.join("fuzz/seeds").join(target);
+    println!("fuzzing {target} for {seconds}s");
+    let status = Command::new("cargo")
+        .args(["+nightly", "fuzz", "run", target])
+        .arg(&corpus)
+        .arg(&seeds)
+        .arg("--")
+        .arg(format!("-max_total_time={seconds}"))
+        .current_dir(root)
+        .status()
+        .map_err(|error| format!("could not run cargo-fuzz: {error}"))?;
+    if !status.success() {
+        return Err(format!("fuzz target {target} failed: {status}").into());
+    }
+    Ok(())
 }
