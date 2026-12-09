@@ -1,0 +1,76 @@
+//! What a request carries besides its URL, and the range requests built from it.
+
+use std::fmt;
+use std::ops::Range;
+
+use url::Url;
+
+use crate::ids::{ResourceId, SourceId};
+use crate::locator::Locator;
+use crate::validator::Validator;
+
+/// A value that must never reach logs. `Debug` prints a placeholder, so
+/// secrets are redacted by type (ARCHITECTURE §12.2).
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Secret(<redacted>)")
+    }
+}
+
+/// A reference to a secret held by `CredentialPort`, never the secret itself.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct CredentialRef(pub String);
+
+/// Cookies, headers, referrer, user agent, credentials, and plugin answers
+/// attached to a job. Stored encrypted at rest (ARCHITECTURE §5).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RequestContext {
+    /// The `Cookie` header value captured for the job's site.
+    pub cookies: Option<Secret>,
+    /// Extra headers; values may carry tokens, so all are secret.
+    pub headers: Vec<(String, Secret)>,
+    pub referrer: Option<Url>,
+    pub user_agent: Option<String>,
+    pub credential: Option<CredentialRef>,
+    /// Answers to a plugin's `needs-input` form, by field id.
+    pub answers: Vec<(String, Secret)>,
+}
+
+/// One way to fetch a resource.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceRef {
+    pub id: SourceId,
+    pub resource: ResourceId,
+    pub locator: Locator,
+}
+
+/// A byte range to open from one source.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RangeRequest {
+    pub source: SourceRef,
+    pub context: RequestContext,
+    /// `end` is [`RangeRequest::OPEN_END`] when the size is unknown.
+    pub range: Range<u64>,
+    pub validator: Option<Validator>,
+}
+
+impl RangeRequest {
+    pub const OPEN_END: u64 = u64::MAX;
+
+    pub fn is_open_ended(&self) -> bool {
+        self.range.end == Self::OPEN_END
+    }
+}
