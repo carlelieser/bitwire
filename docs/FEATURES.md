@@ -1303,9 +1303,47 @@ bitwire config set connections.per_job 12
 - Commands: `add`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`,
   `limit`, `get`, `watch`, `queue`, `config`, `engine` (including
   `engine restart`), `integrate`, and from
-  v0.2 `rule` and `plugin`.
-- Exit codes: `0` success, `1` failure, `2` usage, `3` engine unavailable, `4` checksum mismatch.
+  v0.2 `rule` and `plugin`; plus `completions`.
+- Exit codes: `0` success, `1` failure, `2` usage, `3` engine unavailable, `4` checksum mismatch, `130` interrupted.
 - Shell completions for bash, zsh, fish, PowerShell.
+
+#### Conventions
+
+| Topic | Rule |
+| --- | --- |
+| Streams | Results to stdout; errors, warnings, and progress to stderr |
+| `--json` | One JSON document per command; streaming commands (`watch --json`, `get --json`) emit NDJSON |
+| Color and progress | Only when the stream is a TTY; honors `NO_COLOR`; `--color auto\|always\|never` |
+| Verbosity | `-q` prints errors only; `-v` adds request detail and timings |
+| Units | Output uses IEC units (`4.4 GiB`, `24.3 MiB/s`) so scripts read exact values. Input: `K`, `M`, `G` decimal; `Ki`, `Mi`, `Gi` binary; rates per second |
+| Job references | Full ULID or a unique prefix of at least 4 characters; an ambiguous prefix exits `2` listing the candidates |
+| Errors | `error: {message}`, optionally followed by `hint: {fix}` |
+| Engine unavailable | The CLI starts the engine unless `--no-spawn`; failing that: `error: Bitwire engine isn't running.` / `hint: run 'bitwire engine start'.`, exit `3` |
+| Confirmations | On a TTY: `{question} [y/N]`, default No. Off a TTY without `--yes`: `error: refusing to {action} without --yes`, exit `2` |
+| Partial failure | One `error:` line per failed job, then `{Verb} {k} of {n}.`, exit `1` |
+
+#### Commands
+
+| Command | Human output and behavior |
+| --- | --- |
+| `add <url>…` | `Added 01HF8Q2K  big.iso  4.4 GiB → ~/iso  [night]`. Duplicates: TTY prompt *skip / add again / replace*; otherwise `--on-duplicate skip\|add\|replace`, default `skip`, printing `Skipped big.iso (already 01HF8Q2K)` with exit `0`. Flags: `--dir`, `--name`, `--queue`, `--checksum`, `--header`, `--user`, `--paused`, `--private` |
+| `ls` | Non-terminal jobs by default; `--all` adds history; `--limit N`. Filters: `--state downloading\|queued\|waiting\|paused\|completed\|failed`, `--queue`, `--category`, `--search`. Columns `ID` (8-character prefix), `NAME`, `SIZE`, `PROGRESS`, `SPEED`, `ETA`, `STATE`; names truncated in the middle on a TTY, untruncated when piped. No rows: `No downloads.` on stderr, empty stdout |
+| `show <id>` | Detail pane sections as text: Overview, Sources, Connections, Checksums, Request (values masked as in the app), last 20 log lines; `--log` prints the full log |
+| `pause`, `resume`, `retry`, `mv` | One line per job: `Paused 01HF8Q2K big.iso` |
+| `rm <id>…` | Keeps files by default; `--trash` moves them to the Trash; incomplete jobs require `--cancel`, which deletes partial data. Confirms per *Confirmations* |
+| `get <url>` | TTY: one line redrawn in place, `big.iso  42% ██████▌░░░░░░  1.9/4.4 GiB  24.3 MiB/s  ETA 2m`; off a TTY, a plain line every 5 s. Done: `Saved ./big.iso (4.4 GiB in 3m 12s, sha256 verified)`. `Ctrl-C` cancels, deletes the partial file unless `--keep-partial`, prints `Cancelled.`, exits `130` |
+| `watch` | Full-screen TUI: header with total speeds, active count, limit; the `ls` table; footer with key hints. Keys: `↑↓`/`jk` select, `p` pause or resume, `r` retry, `d` remove (inline confirm), `/` filter, `s` cycle sort, `?` help, `q` quit. Refreshes at 4 Hz; on disconnect the header reads `Engine disconnected, reconnecting…`. Off a TTY: exit `2`, `hint: use 'bitwire watch --json' to stream progress` |
+| `limit [rate\|off]` | No argument prints global and per-queue limits; `limit 5M` sets 5 MB/s; `off` clears; `--queue <name>` targets a queue |
+| `config get\|set\|show [--effective]` | Invalid value: `error: invalid value 'x' for storage.conflict` / `hint: expected one of rename, overwrite, skip, fail`, exit `2` |
+| `engine status\|start\|stop\|restart\|logs\|diagnostics` | `status` prints version, uptime, data folder, connected clients; `restart` per F-5.1 *Engine connection* |
+| `integrate browser` | One line per detected browser: `✓ Chrome  connected`, `✗ Firefox  native host missing, repaired` |
+| `completions <shell>` | Prints the script for bash, zsh, fish, or PowerShell |
+
+`--help` groups commands as Downloads (`add`, `get`, `ls`, `show`),
+Control (`pause`, `resume`, `retry`, `rm`, `mv`, `limit`), Organize
+(`queue`, `rule`), and System (`config`, `engine`, `integrate`, `plugin`,
+`completions`). Each command's help ends with two examples.
+
 - **Accept:** CI proves every RPC method has a subcommand; `--json` output validates against the OpenRPC result schemas; each exit code is produced by its scenario.
 
 ### F-5.3 RPC API — `MVP` · FR-U3
