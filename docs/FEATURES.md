@@ -1,0 +1,570 @@
+# Bitwire — Features
+
+| Field   | Value       |
+| ------- | ----------- |
+| Status  | Final draft |
+| Version | 1.0         |
+| Updated | 2026-12-08  |
+
+The complete catalog of user-facing capabilities. Each feature lists its
+requirement IDs from [SPEC.md](SPEC.md), its release tier, and acceptance
+criteria that a test can check.
+
+**Tiers:** `MVP` = v0.1 · `v0.2`–`v0.4` = pre-1.0 milestones · `v1` = v1.0 ·
+`Later` = after 1.0. A feature ships whole in its tier; milestone contents
+are in [ROADMAP.md](ROADMAP.md). SPEC tier **M** corresponds to `MVP`, **1** to
+`v0.2`–`v1`, **L** to `Later`.
+
+---
+
+## Feature index
+
+| ID     | Feature                     | Requirements     | Tier  |
+| ------ | --------------------------- | ---------------- | ----- |
+| F-1.1  | Add from URL                | FR-A1            | MVP   |
+| F-1.2  | Clipboard monitor           | FR-A1            | MVP   |
+| F-1.3  | Drag and drop               | FR-A1            | MVP   |
+| F-1.4  | Browser capture             | FR-A2, FR-A3     | MVP   |
+| F-1.5  | Batch and pattern add       | FR-A4            | v0.2  |
+| F-1.6  | Link resolvers              | FR-A5            | v0.2  |
+| F-1.7  | Feeds and watch folders     | FR-A6            | Later |
+| F-2.1  | Segmented HTTP(S)           | FR-T1, FR-T3, FR-T5 | MVP |
+| F-2.2  | Resume                      | FR-T2            | MVP   |
+| F-2.3  | Retries and backoff         | FR-T5, NFR-R3    | MVP   |
+| F-2.4  | Bandwidth limits            | FR-T4            | MVP   |
+| F-2.5  | Proxies                     | FR-T11           | MVP   |
+| F-2.6  | Custom request options      | FR-T12           | MVP   |
+| F-2.7  | HTTP/3                      | FR-T6            | v0.4  |
+| F-2.8  | Mirrors and multi-source    | FR-T8            | v0.2  |
+| F-2.9  | FTP / FTPS / SFTP           | FR-T7            | v0.3  |
+| F-2.10 | BitTorrent                  | FR-T9            | v0.3  |
+| F-2.11 | HLS / DASH                  | FR-T10           | v0.3  |
+| F-2.12 | Network awareness           | FR-T13           | v1    |
+| F-2.13 | TLS client certificates     | FR-T14           | v1    |
+| F-3.1  | Queues                      | FR-O2            | MVP   |
+| F-3.2  | Job controls                | FR-O1            | MVP   |
+| F-3.3  | Categories                  | FR-O3            | MVP   |
+| F-3.4  | History and search          | FR-O6            | MVP   |
+| F-3.5  | Scheduler                   | FR-O4            | v0.2  |
+| F-3.6  | Rules engine                | FR-O5            | v0.2  |
+| F-3.7  | Filename templates          | FR-O5            | v0.2  |
+| F-3.8  | Completion actions          | FR-O7            | v1    |
+| F-3.9  | Tags                        | FR-O8            | v1    |
+| F-4.1  | Checksum verification       | FR-I1, FR-I2     | MVP   |
+| F-4.2  | Naming and atomic finalize  | FR-I3, NFR-S5, NFR-S6 | MVP |
+| F-4.3  | Signature verification      | FR-I6            | v1    |
+| F-4.4  | Post-processing pipeline    | FR-I4, FR-I5     | v0.2  |
+| F-5.1  | Desktop app                 | FR-U1            | MVP   |
+| F-5.2  | CLI                         | FR-U2            | MVP   |
+| F-5.3  | RPC API                     | FR-U3            | MVP   |
+| F-5.4  | Remote engine and web UI    | FR-U4            | v0.4  |
+| F-5.5  | aria2 RPC shim              | FR-U5            | v0.4  |
+| F-5.6  | Mobile                      | FR-U6            | Later |
+| F-6.1  | Adapter architecture        | FR-X1            | MVP   |
+| F-6.2  | Plugins                     | FR-X2, FR-X4     | v0.2  |
+| F-6.3  | Plugin registry             | FR-X3            | v0.3  |
+| F-7.1  | Import/export               | FR-D2            | v1    |
+| F-7.2  | Portable mode               | FR-D3            | v1    |
+| F-7.3  | Privacy controls            | FR-D1            | MVP   |
+
+---
+
+## 1. Adding downloads
+
+### F-1.1 Add from URL — `MVP` · FR-A1
+
+Paste or type one or more URLs; Bitwire probes each and shows name, size, and
+type before starting (or starts immediately with "quick add").
+
+- Accepts every locator an installed adapter handles: `http(s)://` in the MVP;
+  `ftp(s)://`, `sftp://`, `magnet:`, `.torrent`, `.metalink`, and playlists as
+  their adapters ship.
+- Multi-line paste or a `.txt` file (one URL per line) creates one job per
+  line; invalid lines are listed, not dropped silently.
+- A URL equal to an existing job's prompts: skip / add again / replace.
+- **Accept:** 100 pasted URLs create 100 `Queued` jobs in < 1 s; a duplicate
+  returns `duplicate` with the existing job id unless `on_duplicate` is set.
+
+### F-1.2 Clipboard monitor — `MVP` · FR-A1
+
+Optional. Detects copied URLs matching configured extensions and offers a
+non-modal "Download?" toast.
+
+- Off by default; never reads clipboard while disabled.
+- **Accept:** copying `https://x/file.iso` with `.iso` in the watch list shows the toast within 500 ms; with the monitor off, no clipboard read occurs.
+
+### F-1.3 Drag and drop — `MVP` · FR-A1
+
+Drop links, URL-list text files, and any file type an installed adapter
+accepts (`.torrent`, `.metalink` from v0.2/v0.3) onto the window, tray, or
+Dock icon.
+
+- **Accept:** dropping a link and a 10-line `.txt` opens the add dialog with 11 entries.
+
+### F-1.4 Browser capture — `MVP` · FR-A2, FR-A3
+
+Extension for Chrome, Edge, Brave, Opera, Vivaldi (Chromium MV3) and Firefox
+(MV3). Mechanics are in [ARCHITECTURE §10.3](ARCHITECTURE.md#103-browser-extension).
+
+| Behavior                 | Detail                                                                  |
+| ------------------------ | ----------------------------------------------------------------------- |
+| Auto-capture             | Takes over downloads above a size threshold (default 1 MiB) or matching types |
+| Bypass                   | Hold `Alt`/`Option` while clicking to let the browser download          |
+| Context menu             | "Download with Bitwire", "Download all links", "Download selected links" |
+| Context preservation     | Cookies, referrer, user agent, and observable request headers passed to the engine |
+| HTTP authentication      | Credentials typed into the browser's dialog are not visible to extensions; the job fails with `auth_required` and the client prompts once |
+| Not captured             | `POST` downloads, `blob:`/`data:` URLs; these stay in the browser       |
+| Private windows          | Captured only if the user enables the extension there; such jobs are private (F-7.3) |
+| Site exclusions          | Per-site never/always capture                                           |
+| Fallback                 | If engine unreachable, browser downloads normally and a badge warns     |
+
+- **Accept:** on Chrome, Edge, and Firefox, a plain link, a redirected link,
+  a `Content-Disposition` download, and a download behind a cookie login
+  (test server) each complete via Bitwire with the correct filename; with the
+  engine stopped, the browser completes them itself.
+
+### F-1.5 Batch and pattern add — `v0.2` · FR-A4
+
+- Patterns: `img[001-250].jpg`, `{a,b,c}.zip`, step syntax `[0-100:5]`.
+- Import: `.csv` (url, filename, dir, checksum), Metalink 4 (RFC 5854), aria2 input files.
+- **Accept:** a 1,000-entry CSV imports with per-row filename and checksum applied; `f[01-03].bin` expands to exactly three jobs.
+
+### F-1.6 Link resolvers — `v0.2` · FR-A5
+
+Page URLs are passed to resolver adapters (built-in or plugins) that return one
+or more resources, e.g. a release page → its assets, a file host page → direct link.
+
+- User chooses which resolved resources to keep in a selection dialog.
+- **Accept:** a test resolver plugin returning 3 resources produces one job with 3 resources.
+
+### F-1.7 Feeds and watch folders — `Later` · FR-A6
+
+RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
+`.metalink`, `.txt` files.
+
+- **Accept:** a new feed item matching a filter becomes a job within one poll interval; a non-matching item does not.
+
+---
+
+## 2. Transfer
+
+### F-2.1 Segmented HTTP(S) — `MVP` · FR-T1, FR-T3, FR-T5
+
+- HTTP/1.1 and HTTP/2 (multiplexed ranges on one connection when the server prefers it).
+- Default up to 8 connections per job, 16 per host, 64 global; all configurable.
+- Dynamic re-segmentation and slow-connection replacement ([ARCHITECTURE §7.2](ARCHITECTURE.md#72-segmentation)).
+- Adaptive connection count with per-host learning.
+- **Accept:** NFR-P1 on the benchmark harness; a server limiting 1 MB/s per
+  connection yields ≥ 0.9 × N MB/s with N connections (N ≤ 8); the per-host
+  cap is never exceeded in the server's connection log.
+
+### F-2.2 Resume — `MVP` · FR-T2
+
+- Resumes across pause, app restart, crash, sleep/wake, network change.
+- Validator check (ETag/Last-Modified/size); configurable behavior on remote change.
+- **Expired links**: when a resumed URL returns 403/410 the job fails with
+  `link_expired`. The user pastes a fresh URL, or re-clicks the link in the
+  browser (a captured URL with the same host and path is offered as the
+  refresh); progress is kept if size and validator match.
+- **Accept:** kill-loop test passes (NFR-R1); a changed ETag restarts the
+  resource; refreshing an expired link re-fetches zero completed blocks.
+
+### F-2.3 Retries and backoff — `MVP` · FR-T5, NFR-R3
+
+- Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source.
+- Honors `Retry-After`. 429/503 reduce the host's connection budget.
+- Network-down detection pauses retry counting until connectivity returns.
+- **Accept:** NFR-R3 verification; a `Retry-After: 30` reply produces no request to that host for 30 s; a 60 s network outage consumes zero attempts.
+
+### F-2.4 Bandwidth limits — `MVP` · FR-T4
+
+- Global, per-queue, per-job limits for download (and upload for torrents).
+- Live change from UI slider, tray menu, or `bw limit 5M`.
+- **Accept:** with a 10 MB/s global cap, measured rate over 30 s is within ±3%; a changed limit takes effect within 1 s.
+
+### F-2.5 Proxies — `MVP` · FR-T11
+
+- System proxy by default, including PAC/WPAD through the OS resolver
+  (WinHTTP, CFNetwork, the XDG desktop portal; `*_PROXY` environment
+  variables where no portal exists). Bitwire embeds no script engine.
+- Manual HTTP/HTTPS/SOCKS5 with remote DNS; Basic and Digest proxy authentication.
+- Per-host bypass list (per-profile proxy arrives with rules, F-3.6).
+- Credentials in OS keychain.
+- **Accept:** downloads complete through HTTP CONNECT, SOCKS5, and a PAC-selected proxy; with SOCKS5 remote DNS the client host issues no DNS query for the target.
+
+### F-2.6 Custom request options — `MVP` · FR-T12
+
+Per job: headers, cookies, user agent, referrer, HTTP auth (Basic, Digest,
+Bearer), TLS insecure opt-out (explicit, per host).
+
+- **Accept:** each option is observable in the test server's request log; credentials are absent from the database and logs (NFR-S2).
+
+### F-2.7 HTTP/3 — `v0.4` · FR-T6
+
+Used when `Alt-Svc` or an HTTPS DNS record advertises `h3`; falls back to
+HTTP/2 on QUIC failure. Can be disabled globally.
+
+- **Accept:** an `h3`-advertising server is fetched over QUIC; with UDP blocked the download continues over HTTP/2 within 3 s.
+
+### F-2.8 Mirrors and multi-source — `v0.2` · FR-T8
+
+- Sources from Metalink files, Metalink/HTTP `Link: rel=duplicate` headers (RFC 6249), user-added mirrors, or resolver plugins.
+- Segments are assigned across sources by measured speed; failing sources are demoted.
+- All sources must agree on size; digests are verified per chunk where available.
+- **Accept:** 3 mirrors where one serves corrupted bytes: file completes correct, bad mirror is marked unhealthy.
+
+### F-2.9 FTP / FTPS / SFTP — `v0.3` · FR-T7
+
+Passive/active FTP, explicit/implicit FTPS, SFTP with password or key auth
+(agent support) and `known_hosts` verification, `REST`-based resume,
+segmented FTP where the server allows parallel sessions.
+
+- **Accept:** `ProtocolPort` contract suite passes against vsftpd, ProFTPD, and OpenSSH; an unknown SFTP host key fails with `host_key_unknown`.
+
+### F-2.10 BitTorrent — `v0.3` · FR-T9
+
+| Capability               | Detail                                                       |
+| ------------------------ | ------------------------------------------------------------ |
+| Formats                  | `.torrent` v1, v2, hybrid; magnet links                      |
+| Discovery                | Trackers (HTTP, UDP), DHT, PEX, LSD                          |
+| Transport                | TCP, uTP, encryption preferred                               |
+| File selection           | Pick files and per-file priority before/after start          |
+| Seeding                  | Ratio and time limits (default ratio 1.0); pauses on metered networks |
+| Sequential mode          | Optional, for preview                                        |
+| Shared budget            | Uses the same queues and bandwidth hierarchy as HTTP         |
+| Binding                  | Optional bind to a network interface (e.g. VPN) with kill switch |
+
+- No DHT, tracker, or peer traffic occurs unless a torrent job is active or seeding.
+- **Accept:** v1, v2, and hybrid test torrents complete and verify against
+  libtorrent, Transmission, and qBittorrent peers; under a global cap the
+  combined HTTP + torrent rate stays within ±5%; with the bound interface
+  down, zero packets leave on other interfaces.
+
+### F-2.11 HLS / DASH — `v0.3` · FR-T10
+
+- Downloads on-demand playlists/manifests, lets the user pick variant/quality,
+  fetches segments in parallel, and merges them into a single file.
+- Without FFmpeg: MPEG-TS segments are concatenated to `.ts`, fMP4 segments
+  to fragmented `.mp4`; separate audio and video tracks are kept as separate
+  files. The `bitwire.ffmpeg-remux` plugin remuxes to MP4/MKV.
+- Supports unencrypted streams and HLS `AES-128` whose key URI is served to
+  the job's own request context. `SAMPLE-AES`, Widevine, FairPlay, PlayReady,
+  and live streams are out of scope.
+- **Accept:** every stream in the reference corpus merges into a file that `ffprobe` reads without error and whose duration is within 1 s of the manifest's.
+
+### F-2.12 Network awareness — `v1` · FR-T13
+
+- Pause or limit on metered connections (Windows/macOS/NetworkManager).
+- Pause on battery below a threshold.
+- Per-network profiles (e.g. "home Wi-Fi: unlimited", "tethered: 500 KB/s").
+- Auto limit: yields to interactive traffic when latency rises ([ARCHITECTURE §7.4](ARCHITECTURE.md#74-bandwidth-control)).
+- **Accept:** switching the simulated network to metered pauses jobs within 5 s; with auto limit on, a concurrent latency probe stays within 60 ms of its idle baseline at p95.
+
+### F-2.13 TLS client certificates — `v1` · FR-T14
+
+Per-host client certificate from a PEM or PKCS#12 file; the private key
+passphrase is kept in the OS keychain.
+
+- **Accept:** a server requiring mutual TLS serves the download only when the host has a configured certificate.
+
+---
+
+## 3. Organization
+
+### F-3.1 Queues — `MVP` · FR-O2
+
+- Named queues with max concurrent jobs, bandwidth cap, default directory.
+- Drag to reorder within/between queues; "move to top/bottom".
+- Default queue plus user queues; a job is in exactly one queue. Removing a
+  queue moves its jobs to the default queue.
+- **Accept:** a queue with concurrency 2 and 5 jobs never has more than 2 `Active`; jobs start in list order.
+
+### F-3.2 Job controls — `MVP` · FR-O1
+
+| Action            | Effect                                                              |
+| ----------------- | ------------------------------------------------------------------- |
+| Pause / resume    | Any non-terminal job; resume re-queues it                           |
+| Retry             | Re-queues a `Failed` job, keeping verified progress                 |
+| Re-download       | Retry with restart: discards progress and fetches again             |
+| Cancel            | Removes an incomplete job; partial data kept or deleted (asked)     |
+| Remove            | Removes a history entry; file kept or deleted (asked)               |
+| Reorder / move    | Position within a queue, or to another queue                        |
+| Edit              | Name, directory (moves the partial file), limits, checksum          |
+| Open / reveal / copy URL | Client-side conveniences                                     |
+
+All actions work on a multi-selection.
+
+- **Accept:** each action succeeds on a 1,000-job selection in < 1 s and every invalid transition returns `invalid_state`.
+
+### F-3.3 Categories — `MVP` · FR-O3
+
+Built-in categories (Documents, Archives, Audio, Video, Images, Programs,
+Disk images, Other) mapped by extension and MIME; each has a target directory.
+User-editable.
+
+- **Accept:** `a.mkv` lands in the Video directory; a response with `Content-Type: application/pdf` and no extension lands in Documents.
+
+### F-3.4 History and search — `MVP` · FR-O6
+
+- Full-text search over name, URL, host; filters by state, queue, category, date, size.
+- Retention: keep forever / N days / N items; "clear completed" action.
+- **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
+
+### F-3.5 Scheduler — `v0.2` · FR-O4
+
+- Weekly time windows per queue ("night queue runs 01:00–07:00"), in the engine's local time.
+- Bandwidth schedule (different global limit by time of day).
+- One-off "start at" per job.
+- **Accept:** under a fake clock, a queue starts no job outside its window and pauses its active jobs within 1 s of the window closing.
+
+### F-3.6 Rules engine — `v0.2` · FR-O5
+
+```toml
+[[rules]]
+name = "Linux ISOs to NAS"
+
+[rules.match]
+host = "*.ubuntu.com"
+ext  = ["iso"]
+
+[rules.apply]
+dir         = "/Volumes/nas/iso"
+queue       = "night"
+connections = 4
+post        = ["scan", "notify"]
+```
+
+- Match on host (glob), scheme, path regex, extension, MIME, size range, source (browser/CLI/feed), and tags (v1).
+- Apply: directory, filename template, queue, limits, headers, proxy, post-processing steps.
+- First match wins; rules are ordered; a dry-run panel shows which rule matches a URL.
+- **Accept:** `rule.test` names the same rule that is applied to the job, for every fixture.
+
+### F-3.7 Filename templates — `v0.2` · FR-O5
+
+`{name}`, `{ext}`, `{host}`, `{date:%Y-%m-%d}`, `{category}`, `{queue}`,
+`{counter}`. Template output passes through the filename sanitizer.
+
+- **Accept:** `{host}/{date:%Y}/{name}.{ext}` produces the expected relative path; a template producing `..` is rejected.
+
+### F-3.8 Completion actions — `v1` · FR-O7
+
+On job or queue completion: notification, sound, run command (with
+placeholders), sleep, hibernate, shut down (with 60 s cancelable countdown).
+
+- **Accept:** the power action fires only after the queue's last job reaches a terminal state, and not when the countdown is cancelled.
+
+### F-3.9 Tags — `v1` · FR-O8
+
+Free-form tags on jobs; filter and rules can match on tags.
+
+- **Accept:** filtering by a tag returns exactly the tagged jobs.
+
+---
+
+## 4. Integrity and post-processing
+
+### F-4.1 Checksum verification — `MVP` · FR-I1, FR-I2
+
+- Algorithms: SHA-256, SHA-512, BLAKE3, SHA-1, MD5 (MD5/SHA-1 flagged as weak).
+- Sources: user input, `Repr-Digest`/`Content-Digest` (RFC 9530), the
+  obsolete but still common `Digest` and `Content-MD5` headers, Metalink
+  (v0.2), sidecar files (`.sha256`, `SHA256SUMS`) discovered next to the URL
+  (opt-in).
+- Status shown in list: unverified / verified / mismatch.
+- **Accept:** a server sending a wrong `Repr-Digest` yields a job `Failed`
+  with `checksum_mismatch` after one automatic restart, the part file is kept
+  for inspection, and nothing appears at the final path.
+
+### F-4.2 Naming and atomic finalize — `MVP` · FR-I3, NFR-S5, NFR-S6
+
+- Name precedence: user-supplied → `Content-Disposition` (RFC 6266,
+  `filename*` first) → last URL path segment, percent-decoded → `download`.
+  Every candidate passes the sanitizer.
+- Files appear at their final name only when complete and verified.
+- Conflict policy when the name exists: rename (`name (1).ext`, default),
+  overwrite, skip, fail. The add dialog warns when the target already exists.
+- OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL.
+- **Accept:** no file exists at the final path at any point before
+  verification; each conflict policy yields its documented result; the
+  sanitizer fuzzer invariant holds (NFR-S5).
+
+### F-4.3 Signature verification — `v1` · FR-I6
+
+OpenPGP (against a user-managed keyring), minisign, and Sigstore signature
+check when a signature URL is supplied or discovered; result shown alongside
+checksum status.
+
+- **Accept:** a valid signature shows `verified` with the signer; a tampered file fails the job with `signature_invalid`.
+
+### F-4.4 Post-processing pipeline — `v0.2` · FR-I4, FR-I5
+
+Ordered steps per job/rule, run after finalize; each step sees the previous
+step's output path. A failing step fails the job and keeps the file.
+
+| Built-in step  | Function                                                           |
+| -------------- | ------------------------------------------------------------------ |
+| `move`         | Move/rename using a template                                       |
+| `extract`      | zip, tar (`.gz`, `.bz2`, `.xz`, `.zst`), 7z, RAR (1.5–5.x, multi-volume, password-protected); with size/ratio limits |
+| `exec`         | Run a command with placeholders (argv, no shell); timeout; captured output |
+| `notify`       | OS notification with actions (open, reveal)                        |
+| `scan`         | OS scanner hand-off (FR-I5): Windows Attachment Manager (`IAttachmentExecute`), which invokes the registered antivirus; macOS relies on the quarantine attribute (Gatekeeper/XProtect on first open); elsewhere a user-configured command such as `clamdscan` |
+| `merge`        | Joins stream segments (F-2.11, v0.3)                               |
+| `plugin:<id>`  | Any plugin post-processor                                          |
+
+**RAR.** Extraction uses RARLAB's UnRAR library, shipped as a separately
+licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release)).
+
+- **Formats:** RAR 1.5 through RAR5, including solid archives and recovery
+  records (damaged volumes are repaired from the recovery record when present).
+- **Multi-volume:** `.partN.rar` and `.rar`/`.r00`… sets. The step starts on
+  the first volume once every volume in the same job, or in the same batch
+  (F-1.5), is `Complete`; a missing volume fails with `archive_incomplete` and
+  names it.
+- **Passwords:** taken in order from the job's `archive_passwords` option,
+  then the matching rule's, then the global password list. All are stored
+  through `CredentialPort`, never in the database. If none works the job fails
+  with `archive_password`; after `job.update` adds a password, `job.retry`
+  re-runs post-processing from the failed step without re-downloading.
+- **After extraction:** volumes are kept, deleted, or moved to the trash per
+  the step's `on_success` option (default: keep).
+
+- **Accept:** a 3-step pipeline passes each output to the next; a zip bomb
+  (ratio > 100:1 or > the configured size) fails with `post_process`; an EICAR
+  test file fails with `scan_rejected` on Windows; a 5-volume encrypted RAR5
+  set from one batch extracts with a password from the global list, and the
+  same set with volume 3 removed fails with `archive_incomplete` naming
+  `part3`.
+
+---
+
+## 5. Interfaces
+
+### F-5.1 Desktop app — `MVP` · FR-U1
+
+| View / element     | Contents                                                                      |
+| ------------------ | ----------------------------------------------------------------------------- |
+| Sidebar            | Queues, categories, states (Active, Waiting, Completed, Failed), tags (v1)    |
+| Job list           | Virtualized; columns: name, size, progress, speed, ETA, connections, state, added; sortable, configurable |
+| Detail pane        | Sources, segment map visualization, connections, checksums, log, request headers |
+| Add dialog         | URL(s), directory, name, queue, checksum, advanced (headers, auth, connections) |
+| Tray / menu bar    | Aggregate speed, pause all, speed limit presets, recent completions           |
+| Settings           | General, connections, limits, proxies, browser integration, categories, plugins (v0.2+), advanced |
+
+- Light/dark/system themes; compact and comfortable densities.
+- Keyboard: `⌘/Ctrl+N` add, `Space` pause/resume, `Delete` remove, `⌘/Ctrl+F` search, `⌘/Ctrl+K` command palette.
+- Accessibility per NFR-C3. On Linux the tray requires a StatusNotifierItem host.
+- **Accept:** NFR-P6; every action in F-3.2 is reachable by keyboard alone;
+  automated axe checks report zero violations; a 10,000-job list scrolls
+  with no frame over 50 ms.
+
+### F-5.2 CLI — `MVP` · FR-U2
+
+```bash
+bw add https://example.com/big.iso --dir ~/iso --sha256 <hex> --queue night
+bw ls --state active --json
+bw pause 01HF8...           # ULID or unique prefix
+bw limit 10M                # global; `bw limit 2M --queue night`
+bw get https://example.com/file.tar.zst -o ./file.tar.zst   # foreground, exits with status
+bw watch                    # live TUI of active jobs
+bw config set connections.per_job 12
+```
+
+- Commands: `add`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`,
+  `limit`, `get`, `watch`, `queue`, `config`, `engine`, `integrate`, and from
+  v0.2 `rule` and `plugin`.
+- Exit codes: `0` success, `1` failure, `2` usage, `3` engine unavailable, `4` checksum mismatch.
+- Shell completions for bash, zsh, fish, PowerShell.
+- **Accept:** CI proves every RPC method has a subcommand; `--json` output validates against the OpenRPC result schemas; each exit code is produced by its scenario.
+
+### F-5.3 RPC API — `MVP` · FR-U3
+
+Documented OpenRPC schema; typed clients for Rust and TypeScript; stable
+within a major version. See [ARCHITECTURE §9](ARCHITECTURE.md#9-api-layer).
+
+- **Accept:** contract tests cover every method and error code; the schema snapshot and generated clients are current in CI.
+
+### F-5.4 Remote engine and web UI — `v0.4` · FR-U4
+
+- Engine listens on a configured address with TLS (self-signed with pinning or user cert).
+- Scoped tokens: `read`, `control`, `admin`; QR pairing from desktop app.
+- Web UI is the desktop front end built for the browser.
+- **Accept:** a `read` token is refused every mutating method with `forbidden`; a request with a foreign `Origin` is refused; the web UI passes the desktop front-end E2E suite.
+
+### F-5.5 aria2 RPC shim — `v0.4` · FR-U5
+
+Implements the commonly used `aria2.*` methods
+([ARCHITECTURE §9.5](ARCHITECTURE.md#95-remote-mode-and-aria2-shim-v04)) so
+existing front ends and scripts work against Bitwire.
+
+- **Accept:** AriaNg adds, pauses, resumes, and removes a download and shows live progress, unmodified.
+
+### F-5.6 Mobile — `Later` · FR-U6
+
+- Android: Tauri 2 mobile shell over the shared front end, with the engine
+  linked in-process. Transfers run as user-initiated data transfer jobs
+  (Android 14+) or a `dataSync` foreground service (older releases). Remote
+  mode included.
+- iOS: Tauri 2 mobile shell in remote-control mode for a desktop/NAS engine;
+  share-sheet "Send to Bitwire".
+- **Accept:** an Android download survives the app being backgrounded for 30 min; the iOS share sheet adds a job to a paired engine.
+
+---
+
+## 6. Extensibility
+
+### F-6.1 Adapter architecture — `MVP` · FR-X1
+
+All built-in protocols, storage, and post-steps are adapters behind core
+ports. Visible to users only as a list under Settings → Advanced → Adapters.
+
+- **Accept:** `xtask check-layers` passes; every built-in adapter passes its port's contract suite.
+
+### F-6.2 Plugins — `v0.2` · FR-X2, FR-X4
+
+Install, enable, configure, and remove plugins; review and grant requested
+capabilities; per-plugin logs and resource usage. Details in [PLUGINS.md](PLUGINS.md).
+
+- **Accept:** the plugin fault-injection suite passes (NFR-R5, NFR-S4); a plugin's declarative settings render in the desktop app and through `bw plugin config`.
+
+### F-6.3 Plugin registry — `v0.3` · FR-X3
+
+In-app browse/search, signed packages, update notifications, verified
+publishers, reporting.
+
+- **Accept:** a package with a bad signature or digest is refused; a blocklisted plugin is disabled on the next index refresh; a rolled-back index is rejected.
+
+---
+
+## 7. Settings and data
+
+### F-7.1 Import/export — `v1` · FR-D2
+
+Export settings, queues, rules, and plugin list to a single TOML file; import
+from it. Import history from aria2 session files. Secrets are never exported.
+
+- **Accept:** export → fresh install → import reproduces identical effective settings, queues, and rules.
+
+### F-7.2 Portable mode — `v1` · FR-D3
+
+Windows/Linux: run from a folder with `portable.flag`; all data next to the
+binary. Credentials use the file vault; no browser integration is registered.
+
+- **Accept:** after a portable session, no file or registry key exists outside the folder and the download targets.
+
+### F-7.3 Privacy controls — `MVP` · FR-D1
+
+- Usage statistics and crash reporting are separate opt-ins, off by default;
+  crash reports are previewed before sending.
+- "Forget job" removes its history row, request context, and audit events.
+  Log files identify jobs by id and host only.
+- Private jobs (`--private`): no history entry after completion, no host profile, no origin URL in the file marker.
+- **Accept:** after forgetting a job, its URL and filename appear nowhere in the database or logs; NFR-S7 verification passes.
+
+---
+
+## 8. Feature flags
+
+New features land behind runtime flags (`experimental.<flag>` settings) until
+their tier ships. Flags are listed in `bw config show --experimental` and in
+Settings → Advanced. A flag is removed within one minor release of the
+feature becoming default.

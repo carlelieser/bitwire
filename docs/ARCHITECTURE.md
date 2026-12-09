@@ -1,0 +1,914 @@
+# Bitwire — Architecture
+
+| Field   | Value       |
+| ------- | ----------- |
+| Status  | Final draft |
+| Version | 1.0         |
+| Updated | 2026-12-08  |
+
+This document describes how Bitwire is built. It is normative for contributors:
+new code that does not fit the structure here needs an Architecture Decision
+Record (ADR, [§16](#16-architecture-decision-records)) first. Requirement IDs
+refer to [SPEC.md](SPEC.md), feature IDs to [FEATURES.md](FEATURES.md).
+
+---
+
+## 1. Principles
+
+1. **Hexagonal core.** The domain (jobs, segments, scheduling, verification)
+   depends only on ports it defines. Protocols, storage, OS integration, and
+   plugins are adapters. The core never imports an adapter.
+2. **One engine, many clients.** All state and all I/O live in the engine
+   process. Clients are stateless views over the RPC API.
+3. **Built-ins are adapters too.** The HTTP adapter uses the same port as a
+   third-party protocol plugin. If a built-in needs a private hook, the port
+   is wrong.
+4. **Single writer.** One task owns each job's state; everything else sends it
+   commands. No shared mutable job state behind locks.
+5. **Durability is a design input.** Every state transition is defined by what
+   is on disk, not what is in memory.
+6. **Bounded everything.** Every channel, buffer, cache, and retry loop has an
+   explicit bound.
+
+## 2. System context
+
+```text
+ ┌──────────────┐  ┌───────────┐  ┌──────────────────┐  ┌──────────────┐
+ │ Desktop app  │  │  CLI `bw` │  │ Browser extension│  │ Web UI /     │
+ │ (Tauri 2)    │  │           │  │ (MV3)            │  │ remote client│
+ └──────┬───────┘  └─────┬─────┘  └────────┬─────────┘  └──────┬───────┘
+        │ JSON-RPC       │ JSON-RPC         │ native messaging │ JSON-RPC over
+        │ (local IPC)    │ (local IPC)      ▼                  │ WSS + token
+        │                │          ┌──────────────┐           │  (v0.4)
+        │                │          │ bw-nmhost    │           │
+        │                │          │ (stdio relay)│           │
+        ▼                ▼          └──────┬───────┘           ▼
+ ┌─────────────────────────────────────────────────────────────────────┐
+ │                         bitwired (engine)                           │
+ │  API layer → Application services → Domain core → Ports → Adapters  │
+ └───────┬──────────────┬────────────────┬──────────────┬──────────────┘
+         │              │                │              │
+     Network        Filesystem       OS services    Plugin host
+  (HTTP, FTP, BT)  (downloads, DB)  (keychain, notif, (Wasmtime,
+                                     power, proxy)    WASM components)
+```
+
+The engine runs as a per-user background process and holds an exclusive lock
+(`<data_dir>/engine.lock`), so there is exactly one per data directory.
+
+- **Desktop installs:** the app starts the engine on demand (and on login if
+  enabled); the CLI starts it if absent unless `--no-spawn` is given. The
+  engine exits after `engine.idle_exit` (default 10 min) with no connected
+  client and no active, scheduled, or seeding job.
+- **Headless installs:** a systemd user unit, a system unit with a dedicated
+  account, or the Docker image; `engine.idle_exit` is `never`.
+
+## 3. Layers
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ API layer            bw-rpc        JSON-RPC, auth, schemas   │
+├──────────────────────────────────────────────────────────────┤
+│ Application layer    bw-app        Use cases, orchestration  │
+├──────────────────────────────────────────────────────────────┤
+│ Domain core          bw-core       Entities, state machines, │
+│                                    scheduler, segmentation,  │
+│                                    port traits (no I/O)      │
+├──────────────────────────────────────────────────────────────┤
+│ Adapters             bw-adapter-*  HTTP, FTP, BT, storage,   │
+│                      bw-store-*    state, OS, plugins        │
+├──────────────────────────────────────────────────────────────┤
+│ Runtime              bw-runtime    Tokio, I/O executor,      │
+│                                    rate limiter, clocks      │
+└──────────────────────────────────────────────────────────────┘
+```
+
+Dependency rule: arrows point **down to `bw-core`** only. Adapters depend on
+`bw-core` (to implement its ports) and on `bw-runtime`. `bw-app` depends on
+`bw-core` and receives adapters as trait objects at startup. `bw-rpc` depends
+on `bw-app`. The composition root (`bw-engine`) is the only library crate that
+depends on every adapter; the `bitwired` binary, the CLI's `--standalone`
+mode, and the mobile shells embed it. `cargo-deny` and a
+`cargo xtask check-layers` lint enforce this.
+
+## 4. Repository layout
+
+```text
+bitwire/
+├── crates/
+│   ├── bw-core/              domain types, ports, state machines (no tokio, no I/O)
+│   ├── bw-app/               use cases: AddJob, Pause, Reorder, Verify, ...
+│   ├── bw-runtime/           async runtime glue, rate limiter, disk writer
+│   ├── bw-engine/            composition root: wires adapters into bw-app + bw-rpc
+│   ├── bw-store-sqlite/      StatePort adapter (SQLite, WAL)
+│   ├── bw-rpc/               JSON-RPC server, method registry, schema export
+│   ├── bw-rpc-client/        typed client used by CLI, desktop, tests
+│   ├── bw-adapter-http/      ProtocolPort: HTTP/1.1, HTTP/2, HTTP/3 (feature, v0.4)
+│   ├── bw-adapter-ftp/       ProtocolPort: FTP, FTPS, SFTP            (v0.3)
+│   ├── bw-adapter-torrent/   ProtocolPort + SwarmPort: BitTorrent     (v0.3)
+│   ├── bw-adapter-stream/    ResolverPort + PostProcessPort: HLS, DASH (v0.3)
+│   ├── bw-adapter-resolve/   ResolverPort: direct, metalink (v0.2)
+│   ├── bw-adapter-post/      PostProcessPort: move, extract, exec, scan (v0.2)
+│   ├── bw-adapter-fs/        StoragePort: preallocation, sparse, rename
+│   ├── bw-adapter-os/        CredentialPort, NotifyPort, PowerPort, NetEnvPort per OS
+│   ├── bw-plugin-host/       Wasmtime host, WIT bindings, capability broker (v0.2)
+│   └── bw-testkit/           fake ports, fault-injecting HTTP server, fixtures
+├── bins/
+│   ├── bitwired/             engine daemon
+│   ├── bw/                   CLI
+│   ├── bw-nmhost/            browser native-messaging relay
+│   └── bw-plugin/            plugin author CLI (v0.2)
+├── apps/
+│   ├── ui/                   shared TypeScript front end (SolidJS + Vite)
+│   ├── desktop/              Tauri 2 shell
+│   └── extension/            MV3 WebExtension (Chromium + Firefox)
+├── api/                      generated: bitwire-rpc.json (OpenRPC), ui-schema-1.json
+├── wit/                      plugin WIT package and its WASI dependencies
+├── sdk/                      plugin SDKs: Rust, TypeScript (jco), Go (TinyGo)
+├── docs/adr/, docs/rfc/      long-form decision records and RFCs
+└── xtask/                    build, lint, release, benchmark tasks
+```
+
+## 5. Domain model
+
+```text
+Queue 1───* Job 1───* Resource 1───* Source
+                         │
+                         └──1 SegmentMap ───* Segment
+                         └──* Checksum
+Job *───1 Profile
+```
+
+| Entity        | Key fields                                                                                   |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| `Job`         | `id: JobId (ULID)`, `gid: u64` (random; aria2 shim handle), `queue_id`, `input: Locator`, `options`, `state`, `priority`, `is_private`, `tags`, `meta` (namespaced key/value set by adapters), `created_at`, `error` |
+| `Resource`    | `id`, `job_id`, `name`, `relative_path`, `size: Option<u64>`, `mime`, `validator`, `state`, `is_selected` |
+| `Source`      | `id`, `resource_id`, `locator`, `protocol` (adapter id), `health` (EWMA speed, error count), `request_context` ref |
+| `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges               |
+| `Checksum`    | `algorithm`, `expected`, `scope` (whole file or piece range), `origin` (user, header, metalink, sidecar, plugin), `verified_at` |
+| `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
+| `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
+
+**Request context.** Cookies, headers, referrer, user agent, and credential
+references are stored in `request_ctx`, encrypted per row with
+XChaCha20-Poly1305 (random nonce, job id as associated data). The 256-bit key
+is generated on first start and held in the OS keychain through
+`CredentialPort` (or the file vault, [§12.3](#123-security)). Rows are deleted
+when the job is removed or forgotten. If the key is lost, contexts are
+unreadable and affected jobs fail with `auth_required`.
+
+### 5.1 Job state machine
+
+```text
+ add ─► Queued ─► Starting ◄─► Resolving
+                     │
+                     ▼          transient, no source can progress
+                  Active ◄──────────────────────────► Waiting
+                     │ all bytes on disk
+                     ▼
+                 Verifying ─► PostProcessing ─► Complete
+                     │              │
+                     ▼              ▼
+                  Failed ◄──────────┘        Paused ◄─ pause from any
+                                                       non-terminal state
+```
+
+| From                          | Event                                              | To                |
+| ----------------------------- | -------------------------------------------------- | ----------------- |
+| —                             | `job.add`                                          | `Queued`          |
+| `Queued`                      | Scheduler grants a slot                            | `Starting`        |
+| `Starting`                    | Input needs a resolver                             | `Resolving`       |
+| `Resolving`                   | Resources resolved                                 | `Starting`        |
+| `Starting`                    | Probe succeeded                                    | `Active`          |
+| `Starting`, `Resolving`, `Active` | Transient error and no source can progress; network down | `Waiting`  |
+| `Waiting`                     | Backoff elapsed; connectivity restored             | `Starting`        |
+| `Active`                      | All bytes on disk                                  | `Verifying`       |
+| `Verifying`                   | Digests match or none known; file finalized        | `PostProcessing`  |
+| `Verifying`                   | Mismatch after the one automatic restart           | `Failed`          |
+| `PostProcessing`              | All steps succeeded (or none configured)           | `Complete`        |
+| `PostProcessing`              | A step failed                                      | `Failed` (file kept) |
+| Any non-terminal              | Fatal error; retries exhausted                     | `Failed`          |
+| Any non-terminal              | `job.pause`; disk full; adapter disabled           | `Paused` (with reason) |
+| `Paused`                      | `job.resume`                                       | `Queued`          |
+| `Failed`                      | `job.retry`; `job.refreshSource`                   | `Queued`          |
+| `Failed` (in `PostProcessing`) | `job.retry`                                       | `PostProcessing` (from the failed step) |
+| Any                           | `job.remove`                                       | (row deleted)     |
+
+- Per-connection retries happen inside `Active`; `Waiting` means the whole
+  job is idle on a timer.
+- `Complete` and `Failed` rows are the history. Seeding is not a state: a
+  `Complete` swarm job carries `is_seeding` until its ratio or time limit is
+  reached, and uses upload buckets but no queue slot.
+
+Transitions are pure functions in `bw-core::job::transition(state, event) ->
+Result<(State, Vec<Effect>), TransitionError>`. Effects (start connection,
+write checkpoint, emit event) are executed by `bw-app`. This makes the state
+machine exhaustively unit-testable without I/O.
+
+## 6. Ports
+
+Ports are Rust traits in `bw-core::ports`. They are used as trait objects, so
+async methods are declared with `#[async_trait]` (boxed futures); the
+allocation is negligible at chunk granularity (≥ 16 KiB).
+
+| Port              | Responsibility                                                  | Built-in adapters                      |
+| ----------------- | --------------------------------------------------------------- | -------------------------------------- |
+| `ProtocolPort`    | Probe a source, open byte-range streams                         | `http`, `ftp`, `sftp`, `bittorrent`    |
+| `ResolverPort`    | Turn a locator (page URL, Metalink, playlist) into resources    | `direct`, `metalink`, `hls`, `dash`    |
+| `StoragePort`     | Allocate, write and read at offset, flush, finalize, delete     | `fs`                                   |
+| `StatePort`       | Persist jobs, segment maps, history; transactional              | `sqlite`                               |
+| `CredentialPort`  | Store and fetch secrets by reference                            | `keychain`, `credman`, `secret-service`, `vault` |
+| `PostProcessPort` | Run a step on a finalized resource                              | `move`, `extract`, `exec`, `notify`, `scan`, `merge` |
+| `NotifyPort`      | User notifications                                              | `os`, `none`                           |
+| `NetEnvPort`      | Proxy resolution (incl. PAC), network change, metered state     | `os`                                   |
+| `PowerPort`       | Inhibit sleep during transfers; battery state; completion actions | `os`                                 |
+| `ClockPort`       | Monotonic and wall time, timers                                 | `tokio`, `fake` (tests)                |
+| `EventSink`       | Publish domain events to the API layer and notifiers            | `broadcast`                            |
+
+Plugins provide further `ProtocolPort`, `ResolverPort`, `PostProcessPort`, and
+`NotifyPort` adapters ([PLUGINS.md §2](PLUGINS.md#2-plugin-kinds)).
+
+### 6.1 Shared types
+
+```rust
+pub enum Locator { Url(Url), Magnet(MagnetUri), File(PathBuf) }
+
+pub enum Handles { No, Scheme, Host }           // ordered: a host match beats a scheme match
+
+pub enum Validator { StrongEtag(String), LastModified(Timestamp), InfoHash(InfoHash), Opaque(String) }
+
+pub struct SourceRef { pub id: SourceId, pub resource: ResourceId, pub locator: Locator }
+
+pub struct RangeRequest {
+    pub source: SourceRef,
+    pub context: RequestContext,
+    pub range: Range<u64>,                       // end == u64::MAX when the size is unknown
+    pub validator: Option<Validator>,
+}
+
+pub enum ConflictPolicy { Rename, Overwrite, Skip, Fail }
+```
+
+`TargetPath` is a sanitized absolute path; `PartHandle` identifies an open
+part file; `FinalPath` is the path after finalize (it differs from the target
+under `ConflictPolicy::Rename`).
+
+### 6.2 `ProtocolPort`
+
+```rust
+#[async_trait]
+pub trait ProtocolPort: Send + Sync {
+    fn id(&self) -> AdapterId;                          // "http", "ftp", "bittorrent", ...
+    fn handles(&self, locator: &Locator) -> Handles;
+    fn swarm(&self) -> Option<&dyn SwarmPort> { None }
+
+    async fn probe(&self, source: &SourceRef, context: &RequestContext)
+        -> Result<Probe, ProtocolError>;
+
+    async fn open(&self, request: RangeRequest)
+        -> Result<Box<dyn ByteStream>, ProtocolError>;
+}
+
+pub struct Probe {
+    pub size: Option<u64>,
+    pub has_ranges: bool,
+    pub validator: Option<Validator>,
+    pub suggested_name: Option<String>,
+    pub mime: Option<Mime>,
+    pub digests: Vec<Checksum>,                  // Repr-Digest, Content-MD5, ...
+    pub max_connections_hint: Option<u16>,
+}
+
+#[async_trait]
+pub trait ByteStream: Send {
+    async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError>;
+}
+```
+
+`ProtocolError` carries a `Retry` classification (`Transient`,
+`TransientAfter(Duration)`, `ChangeSource`, `Fatal`) so retry policy lives in
+the core, not in each adapter.
+
+### 6.3 `SwarmPort`
+
+BitTorrent does not map onto "open a byte range from one source". A protocol
+adapter may therefore also return a `SwarmPort` (ADR-0004):
+
+```rust
+#[async_trait]
+pub trait SwarmPort: Send + Sync {
+    async fn join(&self, job: SwarmJob, storage: Arc<dyn StoragePort>)
+        -> Result<Box<dyn SwarmSession>, ProtocolError>;
+}
+
+#[async_trait]
+pub trait SwarmSession: Send {
+    async fn next_event(&mut self) -> SwarmEvent;   // Metadata, PieceVerified, Stats, Finished, Failed
+    fn set_rates(&self, down: Option<u64>, up: Option<u64>);
+    fn set_file_priorities(&self, priorities: &[FilePriority]);
+    async fn leave(self: Box<Self>);
+}
+```
+
+- **Storage.** The torrent adapter implements libtorrent's `disk_interface`
+  on top of `StoragePort`, so every byte is written and read through the core.
+- **Progress.** `PieceVerified` ranges are merged into the same `SegmentMap`;
+  the piece hashes are the resource's checksums, so `Verifying` only confirms
+  the map is full.
+- **Bandwidth.** The swarm owns its own pacing. The core recomputes the job's
+  share of its download and upload buckets every second and applies it with
+  `set_rates` ([§7.4](#74-bandwidth-control)).
+- **Scheduling.** Queue slots, pause/resume, and file selection stay
+  core-owned. The libtorrent session exists only while a swarm job is active
+  or seeding, so DHT and tracker traffic never occurs otherwise (G7).
+
+### 6.4 `StoragePort`
+
+```rust
+#[async_trait]
+pub trait StoragePort: Send + Sync {
+    async fn prepare(&self, target: &TargetPath, size: Option<u64>) -> Result<PartHandle, StorageError>;
+    async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError>;
+    async fn read_at(&self, part: &PartHandle, range: Range<u64>) -> Result<Bytes, StorageError>;
+    async fn flush(&self, part: &PartHandle) -> Result<(), StorageError>;
+    async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError>;
+    async fn discard(&self, part: PartHandle) -> Result<(), StorageError>;
+}
+```
+
+### 6.5 `ResolverPort` and `PostProcessPort`
+
+```rust
+#[async_trait]
+pub trait ResolverPort: Send + Sync {
+    fn id(&self) -> AdapterId;
+    fn handles(&self, locator: &Locator) -> Handles;
+    async fn resolve(&self, input: &Locator, context: &RequestContext)
+        -> Result<Resolution, ResolveError>;         // resources, each with its sources
+}
+
+#[async_trait]
+pub trait PostProcessPort: Send + Sync {
+    fn id(&self) -> AdapterId;
+    async fn run(&self, step: StepInput) -> Result<StepOutput, PostProcessError>;
+}
+```
+
+A resolver that returns `ResolveError::NotApplicable` passes the input to the
+next candidate; `direct` (the URL is the resource) is always last.
+
+**Streams.** The `hls` and `dash` resolvers turn a manifest into one resource
+per media segment of the chosen variant. Each is an ordinary HTTP resource,
+so resume, retries, limits, and segment maps apply unchanged; they are
+finalized into the job's hidden work directory. The built-in `merge` step
+then decrypts (HLS AES-128 only), concatenates them into the output file, and
+removes the work directory.
+
+### 6.6 Adapter registry
+
+At startup the composition root registers adapters with an `AdapterRegistry`
+keyed by port and id. Selection for a locator:
+
+1. A user rule may pin an adapter for a host or scheme; a pin always wins.
+2. Otherwise collect `handles()` from all candidates and pick the highest
+   (`Host` over `Scheme`).
+3. Among equals: user priority, then built-in over plugin.
+
+Built-ins answer `Scheme` for the schemes they implement. Plugin adapters
+answer from their manifest `match` globs without being instantiated: `Host`
+when the glob names a host, `Scheme` for a scheme-only glob such as `ipfs://*`.
+They register through `bw-plugin-host`, which wraps each WASM export in a
+struct that implements the same trait (see
+[PLUGINS.md §5](PLUGINS.md#5-host-integration)).
+
+## 7. Transfer engine
+
+### 7.1 Concurrency model
+
+- **Tokio multi-threaded runtime** for network I/O.
+- **One `JobActor` task per active job.** It owns the job's state, segment
+  map, and connections; it receives `JobCommand`s over a bounded `mpsc`.
+- **`Scheduler` task** owns queue ordering and decides which jobs are active:
+  per queue, by position, up to the queue's concurrency limit, inside its
+  schedule window.
+- **`DiskWriter` pool** (dedicated threads, not the async runtime) performs
+  positional writes. Each job gets a bounded write queue (16 MiB);
+  backpressure from a slow disk throttles network reads instead of growing
+  memory.
+- **`Checkpointer` task** runs once per second: for every job with new
+  blocks it syncs the part file, then commits all changed segment maps in one
+  SQLite transaction. With the write queue drained first, a kill loses at
+  most 2 s of progress (NFR-R1).
+- **`StateWriter` thread** is the only SQLite writer; reads use a small
+  read-only connection pool.
+
+### 7.2 Segmentation
+
+```text
+resource: [████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]
+                       ▲ conn A          ▲ conn B          ▲ conn C
+idle conn D arrives → split the largest remaining range at its midpoint,
+                      aligned to block size, if remaining ≥ min_segment (1 MiB)
+```
+
+1. **Probe** the source: size, range support, validator, digests. Requests
+   send `Accept-Encoding: identity` so ranges and digests refer to file bytes.
+2. **Initial plan**: `n = min(connections.per_job, host_budget, ceil(size / min_segment))`
+   equal segments. If ranges are unsupported, the size is unknown, or the
+   server applies a content coding anyway, the job uses a single stream that
+   restarts from zero after an interruption.
+3. **Work stealing**: when a connection finishes, it takes the second half of
+   the largest unfinished segment (largest *remaining time* when per-segment
+   speed is known). The donor stops at the split point: an HTTP/2 or HTTP/3
+   stream is reset there; an HTTP/1.1 connection is closed there.
+4. **Slow-connection replacement**: a connection below 25% of the job median
+   speed for 10 s is closed and its range is re-split.
+5. **Adaptive connection count**: increase connections while aggregate speed
+   rises by ≥ 5% per added connection; stop and drop one when the server
+   returns 429/503 or speed falls. The result is stored in the `HostProfile`
+   so the next download starts at the learned value.
+6. **Endgame**: in the last 2% the slowest range may be raced by a second
+   connection; the first to finish wins and the loser is cancelled before its
+   bytes reach the writer.
+
+A "connection" is one concurrent range request. Over HTTP/2 and HTTP/3 the
+adapter multiplexes requests on one transport connection and opens another
+only when adaptive probing shows it raises throughput.
+
+### 7.3 Resume and validation
+
+Range requests carry `If-Range` with the stored validator (strong ETag, else
+Last-Modified); the adapter also checks the `Content-Range` total against the
+known size. A `200` reply, a different total, or a changed validator means the
+remote changed. Behavior then follows `resume.on_remote_change`: `restart`
+(default), `fail`, or `trust` (user-forced, also required when the server
+offers no validator).
+
+`job.refreshSource` replaces an expired URL (403/410 → `Failed` with
+`link_expired`). Progress is kept when size and validator match the stored
+ones; otherwise `resume.on_remote_change` applies.
+
+### 7.4 Bandwidth control
+
+Hierarchical token buckets, one tree for download and one for upload:
+
+```text
+Global bucket ─┬─ Queue "default" bucket ─┬─ Job bucket ─┬─ connection
+               │                          │              └─ connection
+               └─ Queue "night" bucket    └─ Job bucket
+```
+
+Tokens are requested at chunk granularity (16–64 KiB) to keep bursts small.
+Unlimited levels short-circuit. Limits update live through a `watch` channel.
+
+- **Plugin protocol adapters** are paced where the host pulls: the host
+  acquires tokens before each `transfer.read`
+  ([PLUGINS.md §5](PLUGINS.md#5-host-integration)).
+- **Swarm sessions** receive a rate, not tokens ([§6.3](#63-swarmport)).
+- **Auto mode** (F-2.12, v1.0) yields to interactive traffic: the engine
+  times a TCP handshake to an active download host every 2 s, tracks the
+  10-minute minimum as the base delay, and when the smoothed sample exceeds
+  base + 50 ms multiplies the global download rate by 0.8; otherwise it adds
+  5% per second up to the configured limit (delay-based, after RFC 6817).
+
+### 7.5 Disk I/O
+
+- Writes go to `<name>.<job-id-prefix>.bwpart` in the target directory (same
+  filesystem, so finalize is an atomic rename).
+- Preallocation follows `storage.preallocate`:
+
+  | OS      | `auto` (default)                                               | `full`                                   |
+  | ------- | -------------------------------------------------------------- | ---------------------------------------- |
+  | Linux   | `fallocate(2)`; sparse `ftruncate` if unsupported              | same as `auto`                           |
+  | macOS   | `fcntl(F_PREALLOCATE)` (contiguous, then any) + `ftruncate`    | same as `auto`                           |
+  | Windows | Sparse file (`FSCTL_SET_SPARSE`) + `SetEndOfFile`              | `FileAllocationInfo` reservation; NTFS zero-fills gaps before out-of-order writes |
+
+  `SetFileValidData` is never used: it needs `SE_MANAGE_VOLUME_NAME` and can
+  expose stale disk contents. `none` skips preallocation everywhere.
+- Positional writes (`pwrite` / `WriteFile` with an `OVERLAPPED` offset) from
+  the writer pool. Buffers are coalesced up to 1 MiB per write.
+- The part file is synced before each checkpoint commit (`fdatasync` on
+  Linux, `fsync` on macOS and FreeBSD, `FlushFileBuffers` on Windows), so the
+  persisted segment map never claims bytes the OS has not accepted as durable.
+- Finalize renames without clobbering under `Rename`, `Skip`, and `Fail`
+  (`renameat2(RENAME_NOREPLACE)`, `renamex_np(RENAME_EXCL)`, `MoveFileExW`
+  without `MOVEFILE_REPLACE_EXISTING`; `link` + `unlink` where neither
+  exists), then applies the origin marker (NFR-S6).
+- Free space is checked before start and at every checkpoint; the job moves
+  to `Paused` with reason `disk_full` rather than failing.
+
+### 7.6 Verification
+
+Hashing runs incrementally as contiguous prefixes complete, so most of the
+cost is paid during transfer. Remaining ranges are hashed on a blocking pool
+at the end. BLAKE3 uses its SIMD path; SHA-2 uses platform-accelerated
+implementations where available.
+
+- `Repr-Digest` covers the whole file; `Content-Digest` covers one response
+  and so verifies a single segment on a `206`. Probes send
+  `Want-Repr-Digest: sha-256=10, sha-512=5`.
+- A mismatch with per-chunk hashes (Metalink pieces, torrent pieces,
+  `Content-Digest`) re-fetches only the bad chunk and demotes its source.
+- A whole-file mismatch restarts the resource once. A second mismatch fails
+  the job with `checksum_mismatch`; the part file is kept for inspection and
+  never renamed to the final path.
+
+## 8. Persistence
+
+### 8.1 Engine state (SQLite)
+
+- One database per engine: `<data_dir>/bitwire.db`, WAL mode,
+  `synchronous=NORMAL`, checkpoint on idle. After power loss the database may
+  roll back to its last WAL sync; this only under-reports progress.
+- Migrations embedded and versioned (`refinery`), forward-only, run in a
+  transaction at startup. Before migrating, the engine writes
+  `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
+- The engine refuses to start on a newer schema than it knows. A downgraded
+  engine that finds a matching backup offers to restore it
+  (`bitwired --restore-backup`); part files then resume from the older map.
+- Segment maps are stored as Roaring bitmaps of block indices in a `BLOB`
+  column, updated by the Checkpointer.
+
+| Table           | Purpose                                               |
+| --------------- | ----------------------------------------------------- |
+| `queues`        | Queue definitions and policies                        |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps |
+| `jobs_fts`      | FTS5 index over name, URL, host (history search)      |
+| `resources`     | Resource metadata and validators                      |
+| `sources`       | Sources and health stats                              |
+| `segment_maps`  | Roaring bitmap per resource                           |
+| `checksums`     | Expected/actual digests                               |
+| `request_ctx`   | Encrypted request contexts                            |
+| `host_profiles` | Learned per-host connection/speed data                |
+| `plugins`       | Installed plugins, granted capabilities, settings     |
+| `plugin_kv`     | Per-plugin key-value store                            |
+| `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
+| `settings`      | Key/value settings with schema version                |
+| `events`        | Bounded audit log (ring, default 10k rows)            |
+
+### 8.2 Platform directories
+
+| Platform | Data / config                                      | Default downloads   | Local RPC endpoint |
+| -------- | -------------------------------------------------- | ------------------- | ------------------ |
+| macOS    | `~/Library/Application Support/Bitwire`            | `~/Downloads`       | `<data_dir>/rpc.sock` |
+| Windows  | `%APPDATA%\Bitwire` (config), `%LOCALAPPDATA%\Bitwire` (data) | Known Folder `Downloads` | `\\.\pipe\bitwire-<user SID>` |
+| Linux, FreeBSD | `$XDG_CONFIG_HOME/bitwire`, `$XDG_DATA_HOME/bitwire` | XDG `DOWNLOAD` dir | `$XDG_RUNTIME_DIR/bitwire/rpc.sock`, else `<data_dir>/rpc.sock` |
+
+In portable mode (F-7.2) every path above is `<binary dir>/data`.
+
+## 9. API layer
+
+### 9.1 Transport
+
+| Transport                              | Use                         | Auth                                   |
+| -------------------------------------- | --------------------------- | -------------------------------------- |
+| Unix domain socket (`0600`)            | macOS/Linux local clients   | Peer UID check + session token         |
+| Named pipe (owner-only DACL)           | Windows local clients       | Client SID check + session token       |
+| WebSocket over TLS (opt-in, v0.4)      | Remote clients, web UI      | Bearer token (scoped), optional mTLS   |
+
+The session token is written to `<data_dir>/rpc.token` (owner-only) and rotated
+on engine start. Local clients have `admin` scope, except `bw-nmhost`, which
+connects with the `capture` scope.
+
+| Scope     | Allows                                                             |
+| --------- | ------------------------------------------------------------------ |
+| `capture` | `api.hello`, `engine.status`, `job.probe`, `job.add`, `job.refreshSource` |
+| `read`    | All read methods and `events.*`                                    |
+| `control` | `read` + job, queue, and limit mutations                           |
+| `admin`   | Everything                                                         |
+
+### 9.2 Protocol
+
+JSON-RPC 2.0. Local IPC frames each message with a 4-byte big-endian length
+(max 16 MiB); WebSocket carries one message per text frame. The first call on
+a connection **MUST** be `api.hello { token, client, versions }`; the engine
+answers with the selected API version (currently `1`), its own version, and
+the connection's scope, or fails with `version_unsupported`.
+
+| Namespace  | Methods                                                                                      | Scope     | Since |
+| ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
+| `api`      | `api.hello`                                                                                  | —         | v0.1  |
+| `job`      | `job.get`, `job.list`, `job.probe`                                                           | `read`    | v0.1  |
+| `job`      | `job.add`, `job.update`, `job.pause`, `job.resume`, `job.retry`, `job.move`, `job.remove`, `job.refreshSource`, `job.forget` | `control` | v0.1 |
+| `job`      | `job.setFiles` (resource selection and priority)                                             | `control` | v0.3  |
+| `queue`    | `queue.list`                                                                                 | `read`    | v0.1  |
+| `queue`    | `queue.create`, `queue.update`, `queue.remove`, `queue.pause`, `queue.resume`                | `control` | v0.1  |
+| `engine`   | `engine.status`                                                                              | `read`    | v0.1  |
+| `engine`   | `engine.setLimits`, `engine.pauseAll`, `engine.resumeAll`                                    | `control` | v0.1  |
+| `engine`   | `engine.diagnostics`, `engine.shutdown`                                                      | `admin`   | v0.1  |
+| `settings` | `settings.get` (`read`), `settings.patch` (`admin`)                                          | —         | v0.1  |
+| `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
+| `rule`     | `rule.test` (dry run: which rule matches a URL)                                              | `read`    | v0.2  |
+| `plugin`   | `plugin.list`, `plugin.ui`, `plugin.logs`                                                    | `read`    | v0.2  |
+| `plugin`   | `plugin.invoke` (context action)                                                             | `control` | v0.2  |
+| `plugin`   | `plugin.install`, `plugin.uninstall`, `plugin.update`, `plugin.enable`, `plugin.disable`, `plugin.grant`, `plugin.revoke`, `plugin.getSettings`, `plugin.setSettings` | `admin` | v0.2 |
+| `registry` | `registry.search` (`read`), `registry.refresh` (`admin`)                                     | —         | v0.3  |
+| `token`    | `token.create`, `token.list`, `token.revoke`                                                 | `admin`   | v0.4  |
+| `data`     | `data.export`, `data.import`                                                                 | `admin`   | v1.0  |
+
+Conventions:
+
+- Mutating job methods take `ids` or a `filter` (state, queue, category, tag),
+  which is how bulk actions and "clear completed" work.
+- `job.add` takes `inputs[]`, shared `options`, and `on_duplicate`
+  (`error` default, `add`, `skip`, `replace`). `job.remove` takes
+  `delete_data`.
+- `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
+  `query`.
+- Categories, rules, schedules, and profiles are values under `settings.*`.
+
+Method schemas are generated from Rust types (`schemars`) into
+`api/bitwire-rpc.json` (OpenRPC). The TypeScript client for the front end and
+extension, and the CLI's method-to-subcommand table, are generated from that
+file; CI fails if either is stale.
+
+### 9.3 Errors
+
+RPC errors use the JSON-RPC reserved codes (`-32700`, `-32600`, `-32601`,
+`-32602`, `-32603`) plus the stable codes below; `data.kind` repeats the name.
+
+| Code | Kind                  | Meaning                                              |
+| ---- | --------------------- | ---------------------------------------------------- |
+| 1001 | `unauthorized`        | Missing or invalid token                             |
+| 1002 | `forbidden`           | Token scope does not allow the method                |
+| 1003 | `version_unsupported` | No common API version                                |
+| 1101 | `not_found`           | Unknown job, queue, plugin, or token                 |
+| 1102 | `invalid_state`       | Transition not allowed from the current state        |
+| 1103 | `duplicate`           | Input matches an existing job (`data.job_id`)        |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting         |
+| 1201 | `unsupported_locator` | No adapter handles the input                         |
+| 1301 | `storage`             | Target not writable or out of space                  |
+| 1401 | `plugin`              | Plugin fault or rejected package                     |
+| 1402 | `capability_denied`   | Plugin lacks a required capability                   |
+| 1501 | `busy`                | Engine is shutting down or migrating                 |
+
+A failed job carries `error { kind, message, source_id? }` with one of:
+`network`, `http_status`, `tls`, `auth_required`, `link_expired`,
+`remote_changed`, `no_source`, `checksum_mismatch`, `storage`,
+`signature_invalid`, `post_process`, `archive_password`,
+`archive_incomplete`, `scan_rejected`, `plugin_fault`, `host_key_unknown`.
+
+### 9.4 Events
+
+Events are JSON-RPC notifications whose method is the event name and whose
+params carry a per-subscription sequence number. The engine pushes coalesced
+deltas rather than full snapshots:
+
+- `job.progress` — batched every 250 ms per subscriber (configurable 100 ms–2 s),
+  containing only changed jobs.
+- `job.added`, `job.removed`, `job.state`, `job.updated`, `queue.changed`,
+  `engine.limits`, `settings.changed`, `plugin.changed`.
+- Subscribers declare filters (queue, job ids, event kinds). A slow
+  subscriber's buffer is bounded (1,024 events); on overflow it receives
+  `events.resync` and must re-fetch with `job.list`.
+
+### 9.5 Remote mode and aria2 shim (v0.4)
+
+- One HTTPS listener (`remote.listen`, off by default) serves the WebSocket
+  API at `/rpc`, the web UI at `/`, the aria2 shim at `/jsonrpc`, and
+  `/metrics` (Prometheus, `read` token).
+- TLS uses a user-supplied certificate or a self-signed one generated on first
+  enable. Native clients pin its fingerprint during pairing; browsers show
+  their standard warning until the user supplies a trusted certificate.
+- Pairing: `token.create` returns a token and a QR payload (address,
+  certificate fingerprint, token). Tokens are stored hashed; five failed
+  authentications per minute per address are throttled.
+- Requests must carry an allowlisted `Origin` and `Host` (blocks cross-site
+  and DNS-rebinding use).
+- The shim maps `aria2.addUri`, `addTorrent`, `addMetalink`, `remove`,
+  `forceRemove`, `pause`, `forcePause`, `pauseAll`, `unpause`, `unpauseAll`,
+  `tellStatus`, `tellActive`, `tellWaiting`, `tellStopped`, `getFiles`,
+  `getGlobalStat`, `getVersion`, `getOption`, `changeOption`,
+  `getGlobalOption`, `changeGlobalOption`, `purgeDownloadResult`,
+  `removeDownloadResult`, `system.multicall`, and `system.listMethods` onto
+  the RPC API, plus the `aria2.onDownload*` notifications over WebSocket.
+  `token:<secret>` is a Bitwire token; GIDs are the jobs' `gid`. Unknown
+  options are accepted and ignored.
+
+## 10. Clients
+
+### 10.1 Desktop (Tauri 2)
+
+- Rust shell: tray/menu bar, global shortcut, OS integration (file reveal,
+  open, drag-out), auto-update (Tauri updater plugin), single instance, deep
+  links `bitwire://add?url=...` (always confirmed in the add dialog, never
+  started silently).
+- Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
+  10k-row updates cheap), virtualized list, Fluent i18n.
+- The shell connects to the engine with `bw-rpc-client`; the web view talks
+  only to the shell through Tauri commands, never directly to the socket.
+- The front end reaches the engine through an `EngineTransport` interface
+  with two implementations: Tauri commands (desktop, mobile) and WebSocket
+  (web UI). No other code differs between the builds (ADR-0008).
+
+### 10.2 CLI `bw`
+
+- Built on `bw-rpc-client` + `clap`. Every RPC method maps to a subcommand.
+- `--json` for machine output; human output is the default.
+- `bw get <url>` runs a one-shot foreground download with progress, using the
+  running engine or an ephemeral in-process engine (`--standalone`, embedding
+  `bw-engine` with a temporary data directory) for CI.
+
+### 10.3 Browser extension
+
+- MV3 background context: a service worker on Chromium, an event page on
+  Firefox. It takes over a download by cancelling and erasing the browser's
+  item from `downloads.onDeterminingFilename` (Chromium) or
+  `downloads.onCreated` (Firefox), and offers context-menu entries.
+- Captures cookies for the target URL (`cookies` plus optional host
+  permissions, requested at onboarding), referrer, user agent, and — with the
+  optional `webRequest` permission — the headers observed on the triggering
+  request. Without host permissions capture still works, without cookies.
+- Sends captures over a persistent native-messaging port to `bw-nmhost`,
+  which forwards them to the engine over local RPC with the `capture` scope.
+  Host replies stay under the 1 MB native-messaging limit. The first message
+  negotiates a relay protocol version, so a store-updated extension keeps
+  working with an older install.
+- Left to the browser: non-`GET` downloads, `blob:` and `data:` URLs,
+  downloads below the size threshold, and everything when the engine is
+  unreachable.
+- Installers register the native-messaging manifest per browser;
+  `bw integrate browser` repairs it.
+
+## 11. Plugin host
+
+Summary only; full contract in [PLUGINS.md](PLUGINS.md).
+
+- **Runtime**: Wasmtime with the Component Model and WASI 0.2 (WIT pinned to 0.2.9, vendored in `wit/deps/`); one `Store`
+  per plugin instance; epoch interruption for wall-time limits, fuel for CPU
+  budgets, a `ResourceLimiter` for memory.
+- **Isolation**: plugins have no ambient authority. Network, filesystem,
+  credentials, and engine APIs are provided as host imports gated by granted
+  capabilities.
+- **Adapters**: the host wraps plugin exports as `ProtocolPort`,
+  `ResolverPort`, `PostProcessPort`, or `NotifyPort` implementations and
+  registers them.
+- **Fault containment**: a trap, timeout, or limit breach fails the current
+  call with `PluginError::Fault`, increments a fault counter, and disables the
+  plugin after repeated faults. It never takes down the engine (NFR-R5).
+
+## 12. Cross-cutting concerns
+
+### 12.1 Errors
+
+- Domain errors are typed enums per port (`ProtocolError`, `StorageError`, ...)
+  with a `kind` for policy and context fields naming the operation and input.
+- `anyhow` is allowed only in binaries; libraries return typed errors.
+- RPC errors and job error kinds are the stable sets in [§9.3](#93-errors).
+
+### 12.2 Observability
+
+- `tracing` spans per job and per connection; logs rotated in `<data_dir>/logs`
+  (default 5 × 10 MB). Secrets and cookies are redacted by type, not by regex.
+- `engine.diagnostics` RPC returns a redacted bundle for bug reports.
+- Prometheus endpoint (`/metrics`) in remote mode.
+
+### 12.3 Security
+
+| Threat                                  | Mitigation                                                                 |
+| --------------------------------------- | -------------------------------------------------------------------------- |
+| Malicious filename (`../../.bashrc`)    | Sanitizer: strip separators, control and bidi-override characters, reserved names (`CON`, `NUL`, `COM1`…), trailing dots/spaces; NFC-normalize; cap at 255 bytes |
+| Other local user controls engine        | Socket/pipe ACL + peer credential check + token                            |
+| Web page drives engine                  | No HTTP listener by default; remote mode requires TLS, token, and `Origin`/`Host` allowlist; deep links only prefill the add dialog |
+| Compromised browser extension           | `bw-nmhost` holds only the `capture` scope and accepts only the published extension IDs |
+| Hostile plugin                          | WASM sandbox, capability grants, resource limits, signed packages          |
+| Cookie leakage                          | Request contexts encrypted at rest; sent only to the host they were captured for and its redirects on the same site; deleted with job |
+| TLS downgrade / MITM                    | `rustls` with platform verifier; insecure opt-out per host only            |
+| Unknown SFTP host                       | Host keys checked against `known_hosts`; unknown keys fail the job with `host_key_unknown` until the user accepts |
+| Decompression bomb in post-processing   | Extractor enforces ratio and size limits; runs on a capped worker          |
+| Command injection via `exec` steps      | Placeholders are passed as separate arguments; no shell is invoked         |
+| Executable payloads                     | OS origin marker applied (NFR-S6); optional scanner hand-off (FR-I5)       |
+
+**File vault.** With `credentials.backend = "vault"` (headless installs
+without a keychain), secrets live in `<data_dir>/vault`, encrypted with
+XChaCha20-Poly1305 under a key read from the file named by
+`credentials.vault_key_file`. The engine never falls back to the vault
+silently.
+
+### 12.4 Configuration
+
+Layered, later wins: built-in defaults → `config.toml` in config dir →
+settings stored in DB (`settings.patch`, `bw config set`) → environment
+(`BITWIRE_*`) → CLI flags → managed policy. Managed policy
+(`/etc/bitwire/policy.toml`, macOS managed preferences, Windows
+`HKLM\Software\Policies\Bitwire`) locks the keys it sets. The effective config
+is inspectable via `bw config show --effective`.
+
+| Key                            | Default       | Meaning                                              |
+| ------------------------------ | ------------- | ---------------------------------------------------- |
+| `connections.per_job`          | `8`           | Max concurrent range requests per job                |
+| `connections.per_host`         | `16`          | Max connections to one host across jobs              |
+| `connections.global`           | `64`          | Max connections overall                              |
+| `connections.min_segment`      | `"1MiB"`      | Smallest range worth a connection                    |
+| `limits.download`, `limits.upload` | unlimited | Global rate caps                                     |
+| `limits.auto`                  | `false`       | Delay-based yield ([§7.4](#74-bandwidth-control))    |
+| `retry.max_attempts`           | `10`          | Per source, before it is dropped                     |
+| `retry.base`, `retry.cap`      | `"1s"`, `"5m"`| Backoff bounds (full jitter)                         |
+| `resume.on_remote_change`      | `"restart"`   | `restart`, `fail`, `trust`                           |
+| `storage.preallocate`          | `"auto"`      | `auto`, `full`, `none`                               |
+| `storage.conflict`             | `"rename"`    | `rename`, `overwrite`, `skip`, `fail`                |
+| `checksum.sidecar_discovery`   | `false`       | Probe for `.sha256` / `SHA256SUMS` next to the URL   |
+| `history.retention`            | `"forever"`   | `forever`, `"<N>d"`, `"<N> items"`                   |
+| `capture.min_size`             | `"1MiB"`      | Browser downloads below this stay in the browser     |
+| `clipboard.enabled`            | `false`       | Clipboard monitor                                    |
+| `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`                           |
+| `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation             |
+| `credentials.backend`, `credentials.vault_key_file` | `"keychain"`, unset | `keychain` or `vault` ([§12.3](#123-security)) |
+| `engine.idle_exit`             | `"10m"`       | `never` on headless installs                         |
+| `events.progress_interval`     | `"250ms"`     | Default `job.progress` batching                      |
+| `update.check`, `update.channel` | `true`, `"stable"` | Update checks                                 |
+| `telemetry.crash_reports`, `telemetry.usage` | `false` | Opt-in reporting                           |
+| `extract.max_ratio`, `extract.max_size` | `100`, `"64GiB"` | Archive-bomb limits for the `extract` step |
+| `extract.passwords`            | empty         | Global archive password list; values held in `CredentialPort`, config stores references |
+| `plugins.allow_sideload`       | `true`        | Permit unsigned local packages                       |
+| `plugins.auto_update`          | `true`        | Auto-install updates with unchanged capabilities     |
+| `plugins.registry_url`, `plugins.registry_keys` | official registry | Index location and trusted keys |
+| `remote.enabled`, `remote.listen` | `false`, `"127.0.0.1:8617"` | Remote mode                         |
+| `experimental.<flag>`          | `false`       | Feature flags ([FEATURES §8](FEATURES.md#8-feature-flags)) |
+
+## 13. Key dependencies
+
+| Concern        | Choice                               | Rationale                                    |
+| -------------- | ------------------------------------ | -------------------------------------------- |
+| Async runtime  | `tokio`                              | Ecosystem, mature I/O                        |
+| HTTP           | `hyper` 1.x + `hyper-util`, `h3`/`quinn` (feature) | Low-level control over connections and ranges |
+| TLS            | `rustls` + `rustls-platform-verifier`| Memory safety, OS trust store                |
+| FTP / SFTP     | `suppaftp` (async, rustls), `russh` + `russh-sftp` | Pure Rust, async                 |
+| BitTorrent     | `libtorrent-rasterbar` 2.0 via `cxx`, vendored and statically linked | Only complete v1/v2/hybrid + uTP + DHT + LSD implementation (ADR-0007) |
+| DB             | `rusqlite` (bundled SQLite, FTS5), `refinery` | Single-file, transactional, zero-ops |
+| Bitmaps        | `roaring`                            | Compact segment maps                         |
+| Hashing        | `blake3`, `sha2`, `md-5`, `sha1`     | Cover common published checksums             |
+| Archives       | `zip`, `tar` + `flate2`/`bzip2`/`xz2`/`zstd`, `sevenz-rust2`, `unrar` (RARLAB UnRAR) | UnRAR is the only complete RAR5 decoder (solid, multi-volume, encryption, recovery records) |
+| Secrets        | `keyring`, `chacha20poly1305`        | OS keychains; request-context and vault encryption |
+| WASM           | `wasmtime`, `wasmtime-wasi`          | Component Model, WASI 0.2, fuel/epoch limits |
+| Signatures     | `sigstore`, `minisign-verify`        | Plugin bundles; index and update signatures  |
+| Desktop        | Tauri 2, SolidJS, Vite               | Small binaries, native webview, fast UI      |
+| Serialization  | `serde`, `schemars`                  | API schema generation                        |
+
+The `torrent` cargo feature pulls in Boost and OpenSSL (for HTTPS trackers)
+through libtorrent; builds without it stay pure Rust.
+
+## 14. Testing strategy
+
+| Level            | Scope                                                         | Tooling                                   |
+| ---------------- | ------------------------------------------------------------- | ----------------------------------------- |
+| Unit             | State machine, segmentation planner, sanitizer, limiter       | `cargo test`, `proptest`                  |
+| Port contract    | Every adapter of a port passes the same suite                 | `bw-testkit::contract::<Port>`            |
+| Integration      | Engine + real adapters against a fault-injecting server       | `bw-testkit` server: drops, stalls, wrong ranges, changing ETag, 429, corrupt bytes |
+| Crash            | Kill-loop with random `SIGKILL`, verify no corruption         | `xtask crash-test`                        |
+| Fuzz             | Header parsers, filename sanitizer, Metalink, playlists, torrent FFI boundary | `cargo-fuzz`              |
+| API contract     | OpenRPC schema vs. server vs. generated TS client             | Schema snapshot + generated client tests  |
+| E2E              | Front-end flows, shell flows, extension capture               | Playwright against the web build with a real engine (all OSes); `tauri-driver` WebDriver (Windows, Linux); scripted smoke test (macOS); Playwright + `web-ext` for the extension |
+| Performance      | Throughput, CPU, RSS, cold start; tracked per commit          | `xtask bench` on dedicated runners; 5% regression gate |
+
+## 15. Build and release
+
+- Targets: `aarch64/x86_64-apple-darwin`, `x86_64/aarch64-pc-windows-msvc`,
+  `x86_64/aarch64-unknown-linux-gnu`, plus `x86_64/aarch64-unknown-linux-musl`
+  and `x86_64-unknown-freebsd` for the engine and CLI.
+- Packages: `.dmg` (Developer ID signed, notarized), `.msi` (Authenticode
+  signed) + `winget`, `.AppImage`, `.deb`, `.rpm`, Homebrew cask, Docker image
+  for the headless engine.
+- Channels: `stable`, `beta`, `nightly`.
+- SBOM (CycloneDX) and SLSA provenance attached to each release.
+- Third-party licenses: every bundled component keeps its own license, listed
+  in `THIRD_PARTY_LICENSES` inside each package. UnRAR is freeware that allows
+  redistribution but forbids using its code to build a RAR compressor; it is
+  linked only into `bw-adapter-post` behind the `rar` Cargo feature, which
+  official builds enable. Distributions that exclude non-free code build
+  without it; `extract` then fails RAR inputs with `post_process` ("RAR
+  support not included in this build") and the UI says so.
+
+**Updates.** The desktop bundle contains the app, `bitwired`, `bw`, and
+`bw-nmhost`, and updates as one unit through the Tauri updater; artifacts are
+signed with the project's Ed25519 (minisign-format) key and unsigned or
+mis-signed updates are refused. An update is applied on the next app start or
+after the user confirms: the shell calls `engine.shutdown`, the engine
+checkpoints and exits, files are replaced, and jobs resume from their
+checkpoints. Headless installs update through their package manager or image
+tag. Clients of a different version keep working through `api.hello`
+negotiation.
+
+**Rollback.** Reinstalling the previous release is the rollback path; the
+database is restored from the pre-migration backup
+([§8.1](#81-engine-state-sqlite)). The `stable` channel is rolled out in
+stages (10%, 50%, 100% over 72 h) and halted when crash-free sessions drop
+below the SPEC §8 target.
+
+## 16. Architecture decision records
+
+All records below are accepted. Long-form records, where one exists, live in
+`docs/adr/`.
+
+| ADR  | Decision                                                      | Rationale                                                                 |
+| ---- | ------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 0001 | Rust engine + Tauri desktop, single engine per user           | Memory safety and performance; one owner of state for every client        |
+| 0002 | Hexagonal core; built-ins implement the same ports as plugins | Keeps the roadmap additive and the plugin contract honest                 |
+| 0003 | JSON-RPC 2.0 over local IPC as the only client interface      | One documented surface for desktop, CLI, extension, and remote            |
+| 0004 | Swarm protocols implement `ProtocolPort` + `SwarmPort`        | Keeps storage, scheduling, and budgets core-owned without forcing peer swarms into single-source byte ranges |
+| 0005 | WASM Component Model for plugins; no native plugins           | Sandboxing and one portable package for every platform                    |
+| 0006 | SQLite + Roaring bitmaps for segment state                    | Transactional checkpoints in one file; compact maps for large files       |
+| 0007 | BitTorrent on `libtorrent-rasterbar` 2.0 via `cxx`            | No Rust crate covers v2/hybrid, uTP, and LSD; its pluggable disk interface fits `StoragePort`. Cost: C++ toolchain, confined to one feature-gated crate |
+| 0008 | Web UI is the desktop front end with a WebSocket transport    | One UI to build, test, and translate; parity by construction              |
+| 0009 | Plugin registry is a Git-reviewed, signed static index on a CDN | Auditable history, no service to run or secure, mirrors are plain file copies; an OCI registry adds a client and an operated service for no benefit at this scale |
+| 0010 | Mobile clients are Tauri 2 mobile shells over the shared front end | A four-person team cannot maintain a second native UI; the engine links in-process on Android |
