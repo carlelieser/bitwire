@@ -1,8 +1,9 @@
-import { createSignal, Match, onCleanup, Switch } from "solid-js";
+import { createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { Banner, Button, ProgressBar } from "./components";
 import { banner, connect, type Connection } from "./engine/connection";
 import type { EngineTransport } from "./engine/transport";
+import { JobsView } from "./jobs/JobsView";
 
 export interface AppProps {
   transport: EngineTransport;
@@ -18,7 +19,7 @@ export function App(props: AppProps) {
   start();
 
   return (
-    <Switch fallback={<Window connection={connection()} now={now()} />}>
+    <Switch fallback={<Window connection={connection()} now={now()} transport={props.transport} />}>
       <Match when={connection().kind === "failed" && connection()}>
         {(failed) => <StartFailed cause={(failed() as { cause: string }).cause} onRestart={start} />}
       </Match>
@@ -26,7 +27,7 @@ export function App(props: AppProps) {
   );
 }
 
-function Window(props: { connection: Connection; now: number }) {
+function Window(props: { connection: Connection; now: number; transport: EngineTransport }) {
   return (
     <div class="window">
       <nav class="sidebar" aria-label="Views">
@@ -34,7 +35,9 @@ function Window(props: { connection: Connection; now: number }) {
       </nav>
       <main class="content">
         <ConnectingBanner state={banner(props.connection, props.now)} />
-        <div class="job-list" aria-busy={props.connection.kind === "connecting"} />
+        <Show when={props.connection.kind === "connected"} fallback={<div class="job-list" aria-busy={true} />}>
+          <JobsView transport={props.transport} />
+        </Show>
       </main>
       <footer class="status-bar">
         <StatusText connection={props.connection} />

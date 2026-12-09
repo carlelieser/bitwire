@@ -1,0 +1,72 @@
+// Fills a JobTable from `job.list` and keeps it current from events.
+// Events that arrive while the list loads wait, then apply on top of it,
+// so a change made during loading is never lost.
+
+import type { EngineApi, JobView } from "../engine/rpc.gen";
+import type { EngineNotification, EngineTransport } from "../engine/transport";
+import type { Change, JobTable } from "./table";
+
+const PAGE = 1000;
+
+export async function loadAll(api: EngineApi): Promise<JobView[]> {
+  const jobs: JobView[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await api.jobList(cursor === undefined ? { limit: PAGE } : { limit: PAGE, cursor });
+    jobs.push(...page.jobs);
+    cursor = page.nextCursor;
+  } while (cursor !== undefined);
+  return jobs;
+}
+
+export class JobSync {
+  private readonly api: EngineApi;
+  private readonly table: JobTable;
+  private readonly changed: (change: Change) => void;
+  /** Events held while a load runs; `null` once live. */
+  private pending: EngineNotification[] | null = [];
+  private stopListening: () => void = () => undefined;
+
+  constructor(api: EngineApi, table: JobTable, changed: (change: Change) => void) {
+    this.api = api;
+    this.table = table;
+    this.changed = changed;
+  }
+
+  /** Listens first, then loads, so nothing between the two is missed. */
+  async start(transport: EngineTransport): Promise<void> {
+    this.stopListening = transport.listen((notification) => this.receive(notification));
+    await this.reload();
+  }
+
+  stop(): void {
+    this.stopListening();
+  }
+
+  private receive(notification: EngineNotification): void {
+    if (this.pending !== null) {
+      this.pending.push(notification);
+      return;
+    }
+    const change = this.table.apply(notification);
+    if (change === "resync") {
+      void this.reload();
+      return;
+    }
+    if (change !== "none") {
+      this.changed(change);
+    }
+  }
+
+  private async reload(): Promise<void> {
+    this.pending ??= [];
+    const jobs = await loadAll(this.api);
+    this.table.load(jobs);
+    const held = this.pending;
+    this.pending = null;
+    this.changed("membership");
+    for (const notification of held) {
+      this.receive(notification);
+    }
+  }
+}

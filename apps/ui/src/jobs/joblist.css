@@ -1,0 +1,190 @@
+/* Job list (DESIGN §4.2). Columns share one grid template. */
+
+.job-grid {
+  /* At the 880 px minimum window the list gets 660 px less a scrollbar; these minimums fit it. */
+  --job-columns: minmax(112px, 1fr) 76px minmax(96px, 168px) 84px 64px minmax(124px, 220px) 88px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  outline: none;
+}
+
+.job-grid:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+
+.job-header,
+.job-row {
+  display: grid;
+  grid-template-columns: var(--job-columns);
+  align-items: center;
+}
+
+.job-header {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  font: var(--type-label-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-label-family);
+}
+
+.job-header button {
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: default;
+}
+
+.job-header [aria-sort="ascending"] button::after {
+  content: " ↑";
+}
+
+.job-header [aria-sort="descending"] button::after {
+  content: " ↓";
+}
+
+.job-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.job-rows {
+  position: relative;
+}
+
+.job-row {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--row-comfortable);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+
+.job-row:hover {
+  background: var(--surface-2);
+}
+
+.job-row[aria-selected="true"] {
+  background: var(--surface-selected);
+}
+
+.job-grid:focus-visible .job-row[id] {
+  outline: none;
+}
+
+.cell {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+}
+
+.cell svg {
+  flex: none;
+}
+
+.cell.end {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.cell.name .file-name {
+  display: flex;
+  min-width: 0;
+}
+
+.cell.name .stem {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cell.name .extension {
+  flex: none;
+}
+
+.cell.progress .bw-progress {
+  flex: 1;
+}
+
+.cell.progress .numeric {
+  flex: none;
+  width: 3.5em;
+  text-align: right;
+}
+
+.cell.state .label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tone-danger {
+  color: var(--danger);
+}
+
+.tone-warning {
+  color: var(--warning);
+}
+
+.cell.added {
+  color: var(--ink-muted);
+}
+
+.row-action {
+  display: none;
+  flex: none;
+  margin-left: auto;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+}
+
+.row-action:hover {
+  background: var(--surface-2);
+}
+
+.job-row:hover .row-action,
+.job-row[aria-selected="true"] .row-action {
+  display: inline-flex;
+}
+
+.job-list-title {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.job-list-title h1 {
+  margin: 0;
+  font: var(--type-heading-weight) var(--type-heading-size) / var(--type-heading-line) var(--type-heading-family);
+}
+
+.job-list-title .count {
+  color: var(--ink-muted);
+}
+
+.empty-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+}

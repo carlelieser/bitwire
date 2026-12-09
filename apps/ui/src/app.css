@@ -27,7 +27,7 @@ body {
 .window {
   display: grid;
   grid-template-columns: var(--sidebar-width) 1fr;
-  grid-template-rows: 1fr var(--status-bar-height);
+  grid-template-rows: minmax(0, 1fr) var(--status-bar-height);
   height: 100%;
 }
 
@@ -46,6 +46,7 @@ body {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
   background: var(--surface-1);
 }
 
