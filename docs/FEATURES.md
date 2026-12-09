@@ -96,8 +96,8 @@ non-modal "Download?" toast.
 ### F-1.3 Drag and drop — `MVP` · FR-A1
 
 Drop links, URL-list text files, and any file type an installed adapter
-accepts (`.torrent`, `.metalink` from v0.2/v0.3) onto the window, tray, or
-Dock icon.
+accepts (`.torrent`, `.metalink` from v0.2/v0.3) onto the window, the macOS
+menu-bar icon, or the Dock icon. Windows and Linux tray icons accept no drops.
 
 - **Accept:** dropping a link and a 10-line `.txt` opens the add dialog with 11 entries.
 
@@ -448,7 +448,7 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 | Status bar         | Total speed, active-job count, speed limit control, engine status             |
 | Detail pane        | Overview, sources, connections, integrity, log, request; see [Detail pane](#detail-pane) |
 | Add dialog         | URL(s), folder, name, queue, checksum, advanced; see [Add dialog](#add-dialog) |
-| Tray / menu bar    | Aggregate speed, pause all, speed limit presets, recent completions           |
+| Tray / menu bar    | Speed, active jobs, pause all, speed limit, recent downloads; see [Tray and menu bar](#tray-and-menu-bar) |
 | Settings           | General, connections, limits, proxies, browser integration, categories, plugins (v0.2+), advanced |
 
 - Light/dark/system themes; compact and comfortable densities. Defaults:
@@ -760,6 +760,81 @@ torrents).
   resumes after valid credentials; no cookie value or `Authorization`
   value appears in the Request tab's copied text unless shown; the segment
   map's accessible label matches the `SegmentMap` counts.
+
+#### Tray and menu bar
+
+**Lifecycle:**
+
+| Event | Behavior |
+| --- | --- |
+| Main window closed | Window hides; the app stays in the tray; downloads continue |
+| **Quit Bitwire** | UI exits; the engine finishes active and scheduled jobs and exits per `engine.idle_exit` |
+| **Stop downloads and quit** | `engine.pauseAll`, engine stop, UI exit; listed only while jobs are active |
+| macOS Dock icon | Shown while the main window is open, hidden while closed; setting *Always show in Dock* |
+| Linux without a StatusNotifierItem host | No tray icon; closing the window minimizes it; Settings → General shows an info inline alert: "Your desktop doesn't show tray icons. Closing the window minimizes Bitwire." |
+
+**Icon input:**
+
+| Platform | Click | Right-click |
+| --- | --- | --- |
+| macOS | Opens the menu | Opens the menu |
+| Windows, Linux | Shows or hides the main window | Opens the menu |
+
+**Icon states:**
+
+| State | When |
+| --- | --- |
+| Idle | No job downloading |
+| Downloading | At least one job downloading; static arrow glyph |
+| Paused | All remaining jobs paused by **Pause all** |
+| Attention (dot) | A job failed since the Failed view was last opened |
+| Disconnected (slashed) | Engine unreachable |
+
+On macOS, *Show speed in menu bar* (off by default) adds total speed as
+text beside the icon, updated at 1 Hz. On Windows and Linux the tooltip
+reads "Bitwire — ↓ 24.3 MB/s · 3 active".
+
+**Menu**, top to bottom:
+
+1. Status line, disabled: "↓ 24.3 MB/s · 3 active" (adds "↑ 1.1 MB/s" while
+   seeding), or "No active downloads".
+2. Up to 5 active jobs, most recently started first: "{name} — 42% · 3 min";
+   selecting one opens the main window with it selected. Beyond 5, a
+   "{n} more…" item opens the Downloading view.
+3. Separator.
+4. **Add download…**: the add dialog, standalone when the window is hidden.
+5. **Pause all** while any job is Downloading, Queued, or Waiting;
+   **Resume all** when every remaining job has pause reason `all`. Resume
+   all resumes only jobs with that reason.
+6. **Speed limit ▸**: **Unlimited**, the presets from Settings → Limits,
+   **Custom…** (small window with a number field and KB/s or MB/s);
+   the active choice is checked.
+7. **Recent downloads ▸**: the last 5 completed jobs as "{name} · 12 min
+   ago", each with a submenu **Open**, **Reveal**; then **Show all**
+   (Completed view).
+8. "{n} failed downloads", only while unseen failures exist; opens the
+   Failed view.
+9. Separator.
+10. **Open Bitwire**, **Settings…**.
+11. **Quit Bitwire**; **Stop downloads and quit** while jobs are active.
+
+Open menus refresh speeds and percentages at 1 Hz.
+
+**Dock and taskbar:**
+
+| Element | macOS Dock | Windows taskbar |
+| --- | --- | --- |
+| Progress | Bar on the icon: combined progress of active jobs with known size | Taskbar progress; normal while downloading, paused state for Pause all, error state while unseen failures exist |
+| Badge | Unseen failure count | Error overlay icon while unseen failures exist |
+| Drop target | Opens the add dialog (F-1.3) | — |
+
+Linux shows neither; no standard interface covers them.
+
+- **Accept:** closing the window during a download leaves the download
+  running and the icon in the Downloading state; **Resume all** after
+  pausing one job individually and then using **Pause all** leaves that one
+  job paused; on Linux without a StatusNotifierItem host, closing the window
+  minimizes it.
 
 #### Add dialog
 

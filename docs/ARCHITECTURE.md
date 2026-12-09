@@ -196,6 +196,10 @@ unreadable and affected jobs fail with `auth_required`.
 
 - Per-connection retries happen inside `Active`; `Waiting` means the whole
   job is idle on a timer.
+- `Paused` carries one reason: `user` (`job.pause`), `all`
+  (`engine.pauseAll`), `queue` (`queue.pause`), `disk_full`, or
+  `adapter_disabled`. `engine.resumeAll` resumes only jobs with reason
+  `all`; `queue.resume` only those with reason `queue`.
 - `Complete` and `Failed` rows are the history. Seeding is not a state: a
   `Complete` swarm job carries `is_seeding` until its ratio or time limit is
   reached, and uses upload buckets but no queue slot.
