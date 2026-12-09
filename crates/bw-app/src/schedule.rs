@@ -1,0 +1,58 @@
+//! Starting the jobs the scheduler admits (ARCHITECTURE §6.1), each on a
+//! task of its own.
+
+use std::sync::{Arc, Weak};
+
+use bw_core::ids::JobId;
+use bw_core::job::Event;
+use bw_core::scheduler::admit;
+use tokio::sync::{mpsc, watch};
+
+use crate::AppError;
+use crate::actor;
+use crate::engine::{Core, Running};
+
+/// Starts admitted jobs whenever something may have freed or filled a slot.
+pub(crate) async fn on_kick(core: Weak<Core>, mut kicks: mpsc::UnboundedReceiver<()>) {
+    while kicks.recv().await.is_some() {
+        while kicks.try_recv().is_ok() {}
+        let Some(core) = core.upgrade() else {
+            return;
+        };
+        // A failed read leaves jobs queued; the next kick tries again.
+        drop(schedule(&core).await);
+    }
+}
+
+async fn schedule(core: &Arc<Core>) -> Result<(), AppError> {
+    let state = &core.shared.jobs.state;
+    let (queues, jobs) = (state.queues().await?, state.jobs(None).await?);
+    for id in admit(&queues, &jobs) {
+        // A run that is still letting go of its part kicks again as it ends.
+        if core.lock_running().contains_key(&id) {
+            continue;
+        }
+        if core
+            .shared
+            .jobs
+            .apply(id, Event::SlotGranted, "schedule")
+            .await
+            .is_ok()
+        {
+            spawn(core, id);
+        }
+    }
+    Ok(())
+}
+
+fn spawn(core: &Arc<Core>, id: JobId) {
+    let (stop, stops) = watch::channel(None);
+    let task_core = Arc::clone(core);
+    let mut running = core.lock_running();
+    let task = tokio::spawn(async move {
+        actor::run(&task_core.shared, id, stops).await;
+        task_core.take_running(id);
+        task_core.kick();
+    });
+    running.insert(id, Running { stop, task });
+}

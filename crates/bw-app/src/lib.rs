@@ -19,6 +19,7 @@ mod name;
 mod plan;
 mod progress;
 mod queues;
+mod schedule;
 mod segmented;
 mod settings;
 mod startup;
