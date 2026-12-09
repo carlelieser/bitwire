@@ -446,7 +446,7 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 | Sidebar            | All, states, queues, categories, tags (v1); see [Sidebar](#sidebar)           |
 | Job list           | Virtualized, sortable, configurable columns; see [Job list](#job-list)        |
 | Status bar         | Total speed, active-job count, speed limit control, engine status             |
-| Detail pane        | Sources, segment map visualization, connections, checksums, log, request headers |
+| Detail pane        | Overview, sources, connections, integrity, log, request; see [Detail pane](#detail-pane) |
 | Add dialog         | URL(s), folder, name, queue, checksum, advanced; see [Add dialog](#add-dialog) |
 | Tray / menu bar    | Aggregate speed, pause all, speed limit presets, recent completions           |
 | Settings           | General, connections, limits, proxies, browser integration, categories, plugins (v0.2+), advanced |
@@ -669,6 +669,97 @@ are not updated until scrolled into view.
   row; dragging a row is impossible while any column sort is active; with
   1,000 rows selected, the context menu lists only actions that apply to at
   least one of them.
+
+#### Detail pane
+
+| Property | Value |
+| --- | --- |
+| Position | Right of the job list; hidden with nothing selected |
+| Width | 360 pt default, resizable 300–560 pt; persists |
+| Focus | `Enter` in the list moves focus into the pane; `Esc` returns it to the selected row |
+| Header | 32 pt file-type icon, name, state line as in the State column, the row action button, and **⋯** opening the job's context menu |
+| Tabs | **Overview**, **Sources**, **Connections**, **Integrity**, **Log**, **Request**; ARIA tabs pattern; the last tab used stays selected across jobs |
+| Refresh | 4 Hz while visible; Connections 2 Hz |
+
+**Overview**, top to bottom:
+
+1. **Problem alert**: inline alert, error, shown for `Failed` jobs and
+   `Paused` jobs with a reason:
+
+   | Error | Text | Action |
+   | --- | --- | --- |
+   | `auth_required` | "The server needs a sign-in." | **Sign in…** (sheet: username, password) |
+   | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
+   | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
+   | `disk_full` | "{volume} is full. Needs {n} more." | **Resume** |
+   | Any other | The engine's error message | **Retry** |
+
+2. **Progress**: 6 pt bar; "1.2 GB of 4.7 GB · 26%"; speed and ETA;
+   elapsed time. Completed jobs show total time and average speed.
+3. **Segment map**: 6 × 6 pt cells with 1 pt gaps, filling the pane width,
+   at most 8 rows; each cell is an equal byte slice. Colors: complete =
+   accent, in flight = accent at 40%, missing = neutral, failed chunk
+   verification = error. Hover shows the cell's byte range and status.
+   Exposed as `role="img"` labeled with a summary ("1,204 of 1,800 blocks
+   complete, 6 in progress"). With size unknown, replaced by "Shown once the
+   file size is known."
+4. **Post-processing** (when steps are configured): one row per step with
+   status Pending, Running {n}%, Done, or Failed with reason.
+5. **Details**: Folder (path, **Reveal**), URL (**Copy**), Queue, Category,
+   Added, Completed, Type (MIME), Resumable (Yes or No, from range support).
+
+**Sources:** table with Host (full URL in tooltip), Protocol, Speed (EWMA),
+Errors, Downloaded (bytes from this source), and Status (Healthy,
+Unhealthy, Disabled). Row actions: **Copy URL**, **Update link…**; from
+v0.2 **Disable** and an **Add mirror…** button under the table.
+
+**Connections:** summary line "6 of 8 connections · this host allows 8"
+(the learned `HostProfile` value). Table: source host, byte range
+("120.0–184.0 MB"), speed, status (Connecting, Downloading, Stalled,
+Retrying), retries. Not active: empty state "No open connections.
+Connections open while the download is active."
+
+**Integrity:** table with Algorithm, Expected (monospace, truncated in the
+middle, **Copy**), Origin (You, Server header, Metalink, Sidecar file,
+Plugin), and Status (Not yet verified, Verifying {n}%, Verified {time},
+Mismatch). A mismatch row uses the error color with the computed value on a
+second line. **Add checksum…** opens Edit. Without checksums: empty state
+"No checksum to verify against. Add one to confirm the file is intact."
+
+**Log:** the job's events from the `events` table: time (`HH:MM:SS`, date
+headers between days), level icon (info, warning, error), message.
+Toolbar: level toggles and **Copy log** (redacted text). Follows new
+entries while scrolled to the bottom; scrolling up stops following and
+shows **Jump to latest**. When older events were evicted from the ring, the
+first line reads "Earlier entries were removed."
+
+**Request:** read-only method, URL, user agent, referrer, custom headers,
+and cookies (count and names). Cookie values show as `••••` with a **Show**
+button each; `Authorization` and credential values are never shown; **Copy**
+excludes hidden values. A **Last response** disclosure, collapsed by
+default, lists the probe's status and response headers. **Edit…** opens
+the job editor.
+
+**Two or more jobs selected**: no tabs; "{n} selected", combined size,
+"{done} of {total}" with a combined progress bar, a count per sidebar
+state, and one button per applicable action in context-menu order.
+
+**Protocol tabs**, after Integrity: **Files** (v0.2, multi-resource jobs:
+select which resources download) and **Peers**, **Trackers** (v0.3,
+torrents).
+
+**Messages:**
+
+| Situation | Component | Text |
+| --- | --- | --- |
+| Copy (URL, checksum, log) | Toast | "Copied {what}" |
+| Update link or Sign in fails | Field message, error, under the sheet's field | The engine's reason |
+| Problem alert's action succeeds | None | The alert clears and the state line updates |
+
+- **Accept:** a job failed with `auth_required` shows **Sign in…** and
+  resumes after valid credentials; no cookie value or `Authorization`
+  value appears in the Request tab's copied text unless shown; the segment
+  map's accessible label matches the `SegmentMap` counts.
 
 #### Add dialog
 
