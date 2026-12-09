@@ -36,11 +36,8 @@ impl fmt::Display for SetupError {
 impl std::error::Error for SetupError {}
 
 /// A client that validates certificates against the OS trust store (NFR-S1).
-/// `ring` rather than `aws-lc-rs`: aws-lc's OpenSSL license is outside the
-/// allow list in `deny.toml`.
-#[expect(deprecated, reason = "ring has no post-quantum key exchange; see deny.toml")]
 pub(crate) fn build_client() -> Result<HttpClient, SetupError> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let tls = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|error| SetupError(error.to_string()))?
