@@ -1,0 +1,9 @@
+[package]
+name = "bw-core"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+bw-adapter-http = { path = "../bw-adapter-http" }
+tokio = "1"
