@@ -10,13 +10,16 @@ use bw_core::api::events::{
     JobEvent, JobProgress, JobRemovedEvent, JobStateEvent, ProgressEvent, ResyncEvent,
 };
 use bw_core::api::job::JobView;
+use bw_core::api::queue::QueueChangedEvent;
 use bw_core::api::settings::SettingsChangedEvent;
-use bw_core::ids::JobId;
+use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::ports::DomainEvent;
 use serde::Serialize;
 use tokio::sync::{broadcast, mpsc};
 use tokio::time::MissedTickBehavior;
+
+use crate::queues;
 
 pub const PROGRESS_TICK: Duration = Duration::from_millis(250);
 
@@ -87,13 +90,30 @@ impl Delivery {
                 self.send("job.removed", |seq| JobRemovedEvent { seq, id }).await
             }
             DomainEvent::JobState { job, previous, .. } => self.send_state(job, previous).await,
+            DomainEvent::QueueChanged { queue } => self.send_queue(queue, true).await,
+            DomainEvent::QueueRemoved { queue } => self.send_queue(queue, false).await,
             DomainEvent::SettingsChanged => {
                 let settings = self.feed.engine.settings();
                 self.send("settings.changed", |seq| SettingsChangedEvent { seq, settings })
                     .await
             }
-            _ => Ok(()),
         }
+    }
+
+    /// The queue as it is now, or none once it is removed.
+    async fn send_queue(&mut self, id: QueueId, is_present: bool) -> Result<(), Closed> {
+        let engine = &self.feed.engine;
+        let queue = if is_present {
+            let Ok(record) = engine.queue(id).await else {
+                return Ok(());
+            };
+            Some(queues::view(&record, engine.default_queue()))
+        } else {
+            None
+        };
+        let id = id.to_string();
+        self.send("queue.changed", |seq| QueueChangedEvent { seq, id, queue })
+            .await
     }
 
     async fn send_state(&mut self, job: JobId, previous: State) -> Result<(), Closed> {

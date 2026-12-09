@@ -134,3 +134,21 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
     assert_eq!(request["params"], json!({ "connections.per_job": 4 }));
     assert_eq!(serde_json::to_value(view).expect("serialize"), settings);
 }
+
+#[tokio::test]
+async fn removing_a_queue_accepts_a_null_result() {
+    let (mut client, mut engine) = pair();
+    let script = tokio::spawn(async move {
+        let request = engine.request().await;
+        engine
+            .send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": null }))
+            .await;
+        request
+    });
+
+    client.queue_remove("q1").await.expect("queue.remove");
+
+    let request = script.await.expect("script");
+    assert_eq!(request["method"], "queue.remove");
+    assert_eq!(request["params"], json!({ "id": "q1" }));
+}

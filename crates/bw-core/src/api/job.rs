@@ -27,7 +27,7 @@ pub struct JobView {
     /// Set when `state` is `failed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<JobErrorView>,
-    /// Absent when the job uses `storage.default_dir`.
+    /// The folder its files go to, fixed when the job was added.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub directory: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -148,12 +148,22 @@ pub struct AddParams {
 /// Options shared by every input of one `job.add`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AddOptions {
-    /// Absolute folder for the files; defaults to `storage.default_dir`.
+    /// Absolute folder for the files; defaults to the queue's, then `storage.default_dir`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub directory: Option<String>,
+    /// Queue id; defaults to the default queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<String>,
 }
 
-/// Results that list jobs: `job.add`, `job.pause`, `job.resume`.
+/// `job.move`: moves jobs to another queue, or none when an id is unknown.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MoveParams {
+    pub ids: Vec<String>,
+    pub queue: String,
+}
+
+/// Results that list jobs: `job.add`, `job.pause`, `job.resume`, `job.move`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct JobsResult {
     pub jobs: Vec<JobView>,

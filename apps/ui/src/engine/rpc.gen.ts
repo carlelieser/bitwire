@@ -9,9 +9,13 @@ export interface RpcCaller {
  */
 export interface AddOptions {
   /**
-   * Absolute folder for the files; defaults to `storage.default_dir`.
+   * Absolute folder for the files; defaults to the queue's, then `storage.default_dir`.
    */
   directory?: string;
+  /**
+   * Queue id; defaults to the default queue.
+   */
+  queue?: string;
 }
 
 /**
@@ -86,7 +90,7 @@ export interface JobView {
    */
   createdAt: number;
   /**
-   * Absent when the job uses `storage.default_dir`.
+   * The folder its files go to, fixed when the job was added.
    */
   directory?: string;
   /**
@@ -112,7 +116,7 @@ export interface JobView {
 }
 
 /**
- * Results that list jobs: `job.add`, `job.pause`, `job.resume`.
+ * Results that list jobs: `job.add`, `job.pause`, `job.resume`, `job.move`.
  */
 export interface JobsResult {
   jobs: JobView[];
@@ -153,6 +157,46 @@ export interface ProbeResult {
 export interface ProgressEvent {
   jobs: JobProgress[];
   seq: number;
+}
+
+/**
+ * The `queue.changed` notification; `queue` is absent once it is removed.
+ */
+export interface QueueChangedEvent {
+  id: string;
+  queue?: QueueView;
+  seq: number;
+}
+
+/**
+ * `queue.list`: the default queue first, then the others oldest first.
+ */
+export interface QueueListResult {
+  queues: QueueView[];
+}
+
+/**
+ * A queue as clients see it.
+ */
+export interface QueueView {
+  /**
+   * Folder for jobs added without one; absent uses `storage.default_dir`.
+   */
+  directory?: string;
+  /**
+   * ULID.
+   */
+  id: string;
+  /**
+   * The default queue, which cannot be removed.
+   */
+  isDefault: boolean;
+  isPaused: boolean;
+  /**
+   * Jobs it runs at once.
+   */
+  maxActive: number;
+  name: string;
 }
 
 export interface RemoveResult {
@@ -256,6 +300,66 @@ export interface JobRemoveParams {
 }
 
 /**
+ * `job.move` params.
+ */
+export interface JobMoveParams {
+  ids: string[];
+  queue: string;
+}
+
+/**
+ * `queue.create` params.
+ */
+export interface QueueCreateParams {
+  /**
+   * Absolute folder.
+   */
+  directory?: string;
+  /**
+   * 1 to 32.
+   */
+  maxActive: number;
+  /**
+   * 1 to 64 characters, unlike any other queue's name.
+   */
+  name: string;
+}
+
+/**
+ * `queue.update` params.
+ */
+export interface QueueUpdateParams {
+  /**
+   * An absolute folder, or `null` to use `storage.default_dir`.
+   */
+  directory?: string;
+  id: string;
+  maxActive?: number;
+  name?: string;
+}
+
+/**
+ * `queue.remove` params.
+ */
+export interface QueueRemoveParams {
+  id: string;
+}
+
+/**
+ * `queue.pause` params.
+ */
+export interface QueuePauseParams {
+  id: string;
+}
+
+/**
+ * `queue.resume` params.
+ */
+export interface QueueResumeParams {
+  id: string;
+}
+
+/**
  * `settings.patch` params.
  */
 export interface SettingsPatchParams {
@@ -293,6 +397,7 @@ export interface EngineEvents {
   "job.removed": JobRemovedEvent;
   "job.state": JobStateEvent;
   "job.progress": ProgressEvent;
+  "queue.changed": QueueChangedEvent;
   "settings.changed": SettingsChangedEvent;
   "events.resync": ResyncEvent;
 }
@@ -359,6 +464,55 @@ export class EngineApi {
    */
   jobRemove(params: JobRemoveParams): Promise<RemoveResult> {
     return this.caller.call("job.remove", params) as Promise<RemoveResult>;
+  }
+
+  /**
+   * Moves jobs to another queue; moves none if an id is unknown.
+   */
+  jobMove(params: JobMoveParams): Promise<JobsResult> {
+    return this.caller.call("job.move", params) as Promise<JobsResult>;
+  }
+
+  /**
+   * Every queue, the default first.
+   */
+  queueList(): Promise<QueueListResult> {
+    return this.caller.call("queue.list") as Promise<QueueListResult>;
+  }
+
+  /**
+   * Creates a queue.
+   */
+  queueCreate(params: QueueCreateParams): Promise<QueueView> {
+    return this.caller.call("queue.create", params) as Promise<QueueView>;
+  }
+
+  /**
+   * Renames a queue or changes its limit or folder.
+   */
+  queueUpdate(params: QueueUpdateParams): Promise<QueueView> {
+    return this.caller.call("queue.update", params) as Promise<QueueView>;
+  }
+
+  /**
+   * Removes a queue after moving its jobs to the default queue.
+   */
+  queueRemove(params: QueueRemoveParams): Promise<null> {
+    return this.caller.call("queue.remove", params) as Promise<null>;
+  }
+
+  /**
+   * Holds a queue and pauses its unfinished jobs.
+   */
+  queuePause(params: QueuePauseParams): Promise<QueueView> {
+    return this.caller.call("queue.pause", params) as Promise<QueueView>;
+  }
+
+  /**
+   * Releases a queue and queues again the jobs queue.pause paused.
+   */
+  queueResume(params: QueueResumeParams): Promise<QueueView> {
+    return this.caller.call("queue.resume", params) as Promise<QueueView>;
   }
 
   /**

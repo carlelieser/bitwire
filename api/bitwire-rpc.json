@@ -5,7 +5,14 @@
         "description": "Options shared by every input of one `job.add`.",
         "properties": {
           "directory": {
-            "description": "Absolute folder for the files; defaults to `storage.default_dir`.",
+            "description": "Absolute folder for the files; defaults to the queue's, then `storage.default_dir`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queue": {
+            "description": "Queue id; defaults to the default queue.",
             "type": [
               "string",
               "null"
@@ -188,7 +195,7 @@
             "type": "integer"
           },
           "directory": {
-            "description": "Absent when the job uses `storage.default_dir`.",
+            "description": "The folder its files go to, fixed when the job was added.",
             "type": [
               "string",
               "null"
@@ -254,7 +261,7 @@
         "type": "object"
       },
       "JobsResult": {
-        "description": "Results that list jobs: `job.add`, `job.pause`, `job.resume`.",
+        "description": "Results that list jobs: `job.add`, `job.pause`, `job.resume`, `job.move`.",
         "properties": {
           "jobs": {
             "items": {
@@ -391,6 +398,90 @@
         "required": [
           "seq",
           "jobs"
+        ],
+        "type": "object"
+      },
+      "QueueChangedEvent": {
+        "description": "The `queue.changed` notification; `queue` is absent once it is removed.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "queue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QueueView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "id"
+        ],
+        "type": "object"
+      },
+      "QueueListResult": {
+        "description": "`queue.list`: the default queue first, then the others oldest first.",
+        "properties": {
+          "queues": {
+            "items": {
+              "$ref": "#/components/schemas/QueueView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "queues"
+        ],
+        "type": "object"
+      },
+      "QueueView": {
+        "description": "A queue as clients see it.",
+        "properties": {
+          "directory": {
+            "description": "Folder for jobs added without one; absent uses `storage.default_dir`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "ULID.",
+            "type": "string"
+          },
+          "isDefault": {
+            "description": "The default queue, which cannot be removed.",
+            "type": "boolean"
+          },
+          "isPaused": {
+            "type": "boolean"
+          },
+          "maxActive": {
+            "description": "Jobs it runs at once.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "maxActive",
+          "isPaused",
+          "isDefault"
         ],
         "type": "object"
       },
@@ -711,6 +802,212 @@
       "x-scope": "control"
     },
     {
+      "name": "job.move",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "ids",
+          "required": true,
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "queue",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/JobsResult"
+        }
+      },
+      "summary": "Moves jobs to another queue; moves none if an id is unknown.",
+      "x-scope": "control"
+    },
+    {
+      "name": "queue.list",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/QueueListResult"
+        }
+      },
+      "summary": "Every queue, the default first.",
+      "x-scope": "read"
+    },
+    {
+      "name": "queue.create",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "directory",
+          "required": false,
+          "schema": {
+            "description": "Absolute folder.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "maxActive",
+          "required": true,
+          "schema": {
+            "description": "1 to 32.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "description": "1 to 64 characters, unlike any other queue's name.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/QueueView"
+        }
+      },
+      "summary": "Creates a queue.",
+      "x-scope": "control"
+    },
+    {
+      "name": "queue.update",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "directory",
+          "required": false,
+          "schema": {
+            "description": "An absolute folder, or `null` to use `storage.default_dir`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "maxActive",
+          "required": false,
+          "schema": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/QueueView"
+        }
+      },
+      "summary": "Renames a queue or changes its limit or folder.",
+      "x-scope": "control"
+    },
+    {
+      "name": "queue.remove",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "summary": "Removes a queue after moving its jobs to the default queue.",
+      "x-scope": "control"
+    },
+    {
+      "name": "queue.pause",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/QueueView"
+        }
+      },
+      "summary": "Holds a queue and pauses its unfinished jobs.",
+      "x-scope": "control"
+    },
+    {
+      "name": "queue.resume",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/QueueView"
+        }
+      },
+      "summary": "Releases a queue and queues again the jobs queue.pause paused.",
+      "x-scope": "control"
+    },
+    {
       "name": "settings.get",
       "paramStructure": "by-name",
       "params": [],
@@ -898,6 +1195,12 @@
       "name": "job.progress",
       "params": {
         "$ref": "#/components/schemas/ProgressEvent"
+      }
+    },
+    {
+      "name": "queue.changed",
+      "params": {
+        "$ref": "#/components/schemas/QueueChangedEvent"
       }
     },
     {

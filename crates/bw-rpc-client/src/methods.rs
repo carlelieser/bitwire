@@ -1,9 +1,10 @@
 //! One typed method per engine call (ARCHITECTURE §9.2).
 
 use bw_core::api::job::{
-    AddParams, EngineStatus, IdParams, IdsParams, JobView, JobsResult, ListParams, ListResult, ProbeParams,
-    ProbeResult, RemoveResult,
+    AddParams, EngineStatus, IdParams, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams,
+    ProbeParams, ProbeResult, RemoveResult,
 };
+use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
 use bw_core::api::settings::{SettingsPatch, SettingsView};
 use serde_json::Value;
 
@@ -49,6 +50,40 @@ impl Client {
         self.request("job.remove", &ids_params(ids)).await
     }
 
+    /// Moves jobs to another queue, or none when an id is unknown.
+    pub async fn job_move(&mut self, ids: &[String], queue: &str) -> Result<JobsResult, ClientError> {
+        let params = MoveParams {
+            ids: ids.to_vec(),
+            queue: queue.to_owned(),
+        };
+        self.request("job.move", &params).await
+    }
+
+    pub async fn queue_list(&mut self) -> Result<QueueListResult, ClientError> {
+        self.request("queue.list", &Value::Null).await
+    }
+
+    pub async fn queue_create(&mut self, params: &QueueCreateParams) -> Result<QueueView, ClientError> {
+        self.request("queue.create", params).await
+    }
+
+    pub async fn queue_update(&mut self, params: &QueueUpdateParams) -> Result<QueueView, ClientError> {
+        self.request("queue.update", params).await
+    }
+
+    /// Removes a queue after moving its jobs to the default queue.
+    pub async fn queue_remove(&mut self, id: &str) -> Result<(), ClientError> {
+        self.request("queue.remove", &queue_id(id)).await
+    }
+
+    pub async fn queue_pause(&mut self, id: &str) -> Result<QueueView, ClientError> {
+        self.request("queue.pause", &queue_id(id)).await
+    }
+
+    pub async fn queue_resume(&mut self, id: &str) -> Result<QueueView, ClientError> {
+        self.request("queue.resume", &queue_id(id)).await
+    }
+
     pub async fn settings_get(&mut self) -> Result<SettingsView, ClientError> {
         self.request("settings.get", &Value::Null).await
     }
@@ -57,6 +92,10 @@ impl Client {
     pub async fn settings_patch(&mut self, patch: &SettingsPatch) -> Result<SettingsView, ClientError> {
         self.request("settings.patch", patch).await
     }
+}
+
+fn queue_id(id: &str) -> QueueIdParams {
+    QueueIdParams { id: id.to_owned() }
 }
 
 fn ids_params(ids: &[String]) -> IdsParams {

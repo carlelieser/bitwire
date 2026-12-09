@@ -9,6 +9,7 @@ mod frame;
 mod jobs;
 mod listener;
 mod openrpc;
+mod queues;
 mod session;
 mod settings;
 

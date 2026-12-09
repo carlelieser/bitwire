@@ -4,9 +4,10 @@
 use bw_core::api::Scope;
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::job::{
-    AddParams, EngineStatus, IdParams, IdsParams, JobView, JobsResult, ListParams, ListResult, ProbeParams,
-    ProbeResult, RemoveResult,
+    AddParams, EngineStatus, IdParams, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams,
+    ProbeParams, ProbeResult, RemoveResult,
 };
+use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
 use bw_core::api::settings::{SettingsPatch, SettingsView};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 
@@ -42,7 +43,7 @@ const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Meth
     }
 }
 
-pub const METHODS: [Method; 12] = [
+pub const METHODS: [Method; 19] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
@@ -98,6 +99,59 @@ pub const METHODS: [Method; 12] = [
         ..method(
             "job.remove",
             "Removes jobs and their partial files.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<MoveParams>),
+        result: reference::<JobsResult>,
+        ..method(
+            "job.move",
+            "Moves jobs to another queue; moves none if an id is unknown.",
+            Scope::Control,
+        )
+    },
+    Method {
+        result: reference::<QueueListResult>,
+        ..method("queue.list", "Every queue, the default first.", Scope::Read)
+    },
+    Method {
+        params: Some(inline::<QueueCreateParams>),
+        result: reference::<QueueView>,
+        ..method("queue.create", "Creates a queue.", Scope::Control)
+    },
+    Method {
+        params: Some(inline::<QueueUpdateParams>),
+        result: reference::<QueueView>,
+        ..method(
+            "queue.update",
+            "Renames a queue or changes its limit or folder.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<QueueIdParams>),
+        ..method(
+            "queue.remove",
+            "Removes a queue after moving its jobs to the default queue.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<QueueIdParams>),
+        result: reference::<QueueView>,
+        ..method(
+            "queue.pause",
+            "Holds a queue and pauses its unfinished jobs.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<QueueIdParams>),
+        result: reference::<QueueView>,
+        ..method(
+            "queue.resume",
+            "Releases a queue and queues again the jobs queue.pause paused.",
             Scope::Control,
         )
     },

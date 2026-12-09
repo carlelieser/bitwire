@@ -15,6 +15,7 @@ use bw_core::locator::Locator;
 use bw_core::scheduler::holds_slot;
 use serde_json::{Value, json};
 
+use crate::queues::queue_id;
 use crate::{Outcome, parse, reply};
 
 pub async fn status(engine: &Engine, version: &str) -> Outcome {
@@ -100,13 +101,17 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     if let Some(refused) = inputs.iter().find(|input| !engine.accepts(input)) {
         return Err(app_error(AppError::Unsupported(refused.to_string())));
     }
+    let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
+    if let Some(queue) = queue {
+        engine.queue(queue).await.map_err(app_error)?;
+    }
     let mut added = Vec::with_capacity(inputs.len());
     for input in inputs {
         let job = engine
             .add(AddJob {
                 input,
                 directory: directory.clone(),
-                queue: None,
+                queue,
             })
             .await
             .map_err(app_error)?;
@@ -154,7 +159,7 @@ async fn known_ids(engine: &Engine, params: Value) -> Result<Vec<JobId>, RpcErro
     Ok(ids)
 }
 
-fn job_id(text: &str) -> Result<JobId, RpcError> {
+pub fn job_id(text: &str) -> Result<JobId, RpcError> {
     text.parse()
         .map_err(|_| invalid_params(format!("{text:?} is not a job id")))
 }
@@ -166,7 +171,7 @@ fn locator(input: &str) -> Result<Locator, RpcError> {
         .map_err(|error| RpcError::new(ErrorKind::InvalidInput, error.to_string()))
 }
 
-fn invalid_params(message: impl Into<String>) -> RpcError {
+pub fn invalid_params(message: impl Into<String>) -> RpcError {
     RpcError::new(ErrorKind::InvalidParams, message)
 }
 

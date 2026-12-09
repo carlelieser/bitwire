@@ -4,6 +4,7 @@ use bw_core::api::API_VERSION;
 use bw_core::api::events::{
     EVENT_KINDS, JobEvent, JobRemovedEvent, JobStateEvent, ProgressEvent, ResyncEvent,
 };
+use bw_core::api::queue::QueueChangedEvent;
 use bw_core::api::settings::SettingsChangedEvent;
 use schemars::generate::SchemaSettings;
 use schemars::{Schema, SchemaGenerator};
@@ -55,6 +56,7 @@ fn notifications(generator: &mut SchemaGenerator) -> Vec<Value> {
         ("job.removed", generator.subschema_for::<JobRemovedEvent>()),
         ("job.state", generator.subschema_for::<JobStateEvent>()),
         ("job.progress", generator.subschema_for::<ProgressEvent>()),
+        ("queue.changed", generator.subschema_for::<QueueChangedEvent>()),
         (
             "settings.changed",
             generator.subschema_for::<SettingsChangedEvent>(),
