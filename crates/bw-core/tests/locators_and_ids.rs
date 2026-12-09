@@ -81,6 +81,16 @@ fn file_url_becomes_a_file_locator() {
 }
 
 #[test]
+fn file_url_on_another_machine_is_rejected() {
+    // Found by the fuzz smoke test: this host made `url` panic on Windows.
+    for input in ["file://)tmp{a.orret", "file://server/share/a.torrent"] {
+        let error = Locator::parse(input).unwrap_err();
+
+        assert_eq!(error.kind, LocatorErrorKind::RemoteFile, "{input}");
+    }
+}
+
+#[test]
 fn relative_file_path_is_rejected() {
     let error = Locator::from_path(std::path::Path::new("example.torrent")).unwrap_err();
 
