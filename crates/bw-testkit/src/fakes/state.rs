@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::ports::{
-    JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
+    HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
 };
 
 /// Engine state in memory. A commit applies to a copy and swaps it in, so
@@ -21,6 +21,7 @@ struct Data {
     resources: Vec<ResourceRecord>,
     maps: HashMap<ResourceId, Vec<u8>>,
     settings: HashMap<String, String>,
+    hosts: HashMap<String, HostProfile>,
 }
 
 fn missing(what: &str) -> StateError {
@@ -62,6 +63,9 @@ impl Data {
             }
             StateWrite::PutSetting { key, value } => {
                 self.settings.insert(key, value);
+            }
+            StateWrite::PutHostProfile { host, profile } => {
+                self.hosts.insert(host, profile);
             }
         }
         Ok(())
@@ -150,6 +154,10 @@ impl StatePort for MemoryState {
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
         self.read(|data| data.settings.get(key).cloned())
+    }
+
+    async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
+        self.read(|data| data.hosts.get(host).copied())
     }
 
     async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError> {

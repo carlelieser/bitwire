@@ -1,13 +1,13 @@
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobRecord, QueueRecord, ResourceRecord, StateWrite};
+use bw_core::ports::{HostProfile, JobRecord, QueueRecord, ResourceRecord, StateWrite};
 use bw_core::time::Timestamp;
 use bw_core::validator::Validator;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::codec::{
-    corrupt, decode_directory, decode_state, decode_validator, encode_locator, encode_options, encode_state,
-    encode_validator, from_sql_int, to_sql_int,
+    corrupt, decode_directory, decode_profile, decode_state, decode_validator, encode_locator,
+    encode_options, encode_profile, encode_state, encode_validator, from_sql_int, to_sql_int,
 };
 
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
@@ -36,6 +36,11 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::PutSetting { key, value } => transaction.execute(
             "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
             params![key, value],
+        ),
+        StateWrite::PutHostProfile { host, profile } => transaction.execute(
+            "INSERT INTO host_profiles (host, profile, updated_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (host) DO UPDATE SET profile = excluded.profile, updated_at = excluded.updated_at",
+            params![host, encode_profile(&profile), profile.updated_at.0],
         ),
     }
     .map(|_| ())
@@ -175,6 +180,16 @@ pub fn setting(connection: &mut Connection, key: &str) -> rusqlite::Result<Optio
         .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
             row.get(0)
         })
+        .optional()
+}
+
+pub fn host_profile(connection: &mut Connection, host: &str) -> rusqlite::Result<Option<HostProfile>> {
+    connection
+        .query_row(
+            "SELECT profile, updated_at FROM host_profiles WHERE host = ?1",
+            [host],
+            |row| decode_profile(&row.get::<_, String>(0)?, Timestamp(row.get(1)?)),
+        )
         .optional()
 }
 

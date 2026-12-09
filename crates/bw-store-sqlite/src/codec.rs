@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use bw_core::checksum::Digest;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
-use bw_core::ports::{StateError, StateErrorKind};
+use bw_core::ports::{HostProfile, StateError, StateErrorKind};
 use bw_core::time::Timestamp;
 use bw_core::validator::{InfoHash, Validator};
 use rusqlite::types::Type;
@@ -152,4 +152,22 @@ pub fn state_error(error: rusqlite::Error) -> StateError {
         _ => StateErrorKind::Io,
     };
     StateError::new(kind, error.to_string())
+}
+
+/// The profile column holds JSON, so fields can be added without a migration.
+pub fn encode_profile(profile: &HostProfile) -> String {
+    serde_json::json!({ "connections": profile.connections }).to_string()
+}
+
+pub fn decode_profile(text: &str, updated_at: Timestamp) -> rusqlite::Result<HostProfile> {
+    let value: serde_json::Value =
+        serde_json::from_str(text).map_err(|_| corrupt(0, "host profile", text))?;
+    let connections = value["connections"]
+        .as_u64()
+        .and_then(|count| u16::try_from(count).ok())
+        .ok_or_else(|| corrupt(0, "host profile", text))?;
+    Ok(HostProfile {
+        connections,
+        updated_at,
+    })
 }

@@ -30,6 +30,9 @@ pub trait StatePort: Send + Sync {
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError>;
 
+    /// What was learned about `host` (`scheme://host:port`), however old.
+    async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError>;
+
     /// Jobs whose name or URL matches every word of `query`, newest first.
     async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError>;
 }
@@ -52,6 +55,19 @@ pub enum StateWrite {
         key: String,
         value: String,
     },
+    /// Inserts or replaces what was learned about one host.
+    PutHostProfile {
+        host: String,
+        profile: HostProfile,
+    },
+}
+
+/// What the engine learned about one `scheme://host:port` (ARCHITECTURE §5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HostProfile {
+    /// The most connections that still raised throughput.
+    pub connections: u16,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

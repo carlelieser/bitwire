@@ -17,6 +17,7 @@ pub async fn run(state: &dyn StatePort) {
     deleting_a_job_removes_its_resources(state).await;
     settings_and_maps_are_replaced(state).await;
     search_matches_word_prefixes_newest_first(state).await;
+    super::hosts::run(state).await;
 }
 
 const MAIN: QueueId = QueueId::from_parts(1, 1);
