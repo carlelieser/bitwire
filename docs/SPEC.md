@@ -49,7 +49,7 @@ Existing download managers tend to fall into one of three traps:
 | Attribute     | Bitwire stance                                                   |
 | ------------- | ---------------------------------------------------------------- |
 | Platforms     | macOS, Windows, Linux first-class; Android and iOS after 1.0     |
-| License       | Engine and clients open source (Apache-2.0 OR MIT); bundled third-party components (e.g. UnRAR for RAR extraction) keep their own licenses |
+| License       | Engine and clients open source (MIT); bundled third-party components (e.g. UnRAR for RAR extraction) keep their own licenses |
 | Business      | No ads; telemetry and crash reports are opt-in only              |
 | Extensibility | WebAssembly component plugins with capability-based permissions  |
 | Interface     | One engine, many clients over a documented local API             |
@@ -320,8 +320,10 @@ identifiers.
   WIT package; native plugins are not supported.
 - Browser extensions follow Manifest V3 and must pass Chrome Web Store, Edge
   Add-ons, and AMO review.
-- Third-party code linked into the engine **MUST** be compatible with
-  Apache-2.0 OR MIT distribution.
+- Third-party code linked into the engine **MUST** be compatible with MIT
+  distribution. The one exception is UnRAR, which is linked only behind the
+  optional `rar` feature and ships under its own license (see
+  [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release)).
 
 ## 10. Decisions
 
