@@ -21,7 +21,7 @@ pub trait StatePort: Send + Sync {
 
     async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError>;
 
-    /// Jobs oldest first, optionally in one queue.
+    /// Jobs by position, then id; optionally those of one queue.
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError>;
 
     async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError>;
@@ -101,6 +101,8 @@ pub struct JobRecord {
     pub completed_bytes: u64,
     pub created_at: Timestamp,
     pub completed_at: Option<Timestamp>,
+    /// Order among jobs; within a queue, lower starts first.
+    pub position: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -8,6 +8,7 @@ use bw_core::job::{Event, PauseReason, ResumeScope, State};
 use bw_core::ports::{DomainEvent, JobRecord, QueueRecord, StateWrite};
 
 use crate::actor::Stop;
+use crate::jobs::Placement;
 use crate::{AppError, Engine, fresh};
 
 const MAX_ACTIVE: std::ops::RangeInclusive<u16> = 1..=32;
@@ -133,17 +134,39 @@ impl Engine {
         Ok(queue)
     }
 
-    /// Moves jobs to `queue`, each keeping its state and folder; changes
-    /// none when an id or the queue is unknown.
-    pub async fn move_jobs(&self, ids: &[JobId], queue: QueueId) -> Result<Vec<JobRecord>, AppError> {
+    /// Moves jobs to `placement` in `queue`, each keeping its state and
+    /// folder; changes none when an id or the queue is unknown.
+    pub async fn move_jobs(
+        &self,
+        ids: &[JobId],
+        queue: QueueId,
+        placement: Placement,
+    ) -> Result<Vec<JobRecord>, AppError> {
         self.queue(queue).await?;
+        self.arrange(ids, placement, Some(queue)).await
+    }
+
+    /// Moves jobs within their queues, keeping their order among themselves.
+    pub async fn reorder(&self, ids: &[JobId], placement: Placement) -> Result<Vec<JobRecord>, AppError> {
+        self.arrange(ids, placement, None).await
+    }
+
+    /// Returns the jobs `ids` names, as they now are, in that order.
+    async fn arrange(
+        &self,
+        ids: &[JobId],
+        placement: Placement,
+        queue: Option<QueueId>,
+    ) -> Result<Vec<JobRecord>, AppError> {
         let jobs = &self.core.shared.jobs;
-        let moved = jobs.update_many(ids, |job| job.queue = queue, Vec::new()).await?;
-        for job in &moved {
+        let changed = jobs.arrange(ids, placement, queue).await?;
+        for job in &changed {
             jobs.events.publish(DomainEvent::JobUpdated { job: job.id });
         }
         self.core.kick();
-        Ok(moved)
+        let mut named: Vec<JobRecord> = changed.into_iter().filter(|job| ids.contains(&job.id)).collect();
+        named.sort_by_key(|job| ids.iter().position(|id| *id == job.id));
+        Ok(named)
     }
 
     async fn set_paused(&self, id: QueueId, is_paused: bool) -> Result<QueueRecord, AppError> {

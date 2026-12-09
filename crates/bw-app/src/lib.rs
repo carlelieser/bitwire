@@ -30,6 +30,7 @@ use bw_core::ports::{ClockPort, EventSink, Preallocate, ProtocolPort, StatePort,
 
 pub use engine::{AddJob, Engine};
 pub use error::AppError;
+pub use jobs::Placement;
 pub use queues::{NewQueue, QueueChange};
 
 /// The adapters the engine runs on, chosen by the composition root.

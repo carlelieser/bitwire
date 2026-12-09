@@ -46,6 +46,7 @@ fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         completed_bytes: n,
         created_at: Timestamp(1_700_000_000 + i64::try_from(n).expect("small n")),
         completed_at: None,
+        position: i64::try_from(n).expect("small n"),
     }
 }
 
@@ -77,6 +78,7 @@ async fn records_read_back_exactly(state: &dyn StatePort) {
     );
     second.total_bytes = None;
     second.completed_at = Some(Timestamp(1_800_000_000));
+    second.position = -7;
     commit(
         state,
         vec![
@@ -95,8 +97,8 @@ async fn records_read_back_exactly(state: &dyn StatePort) {
     );
     assert_eq!(
         state.jobs(None).await.expect("jobs"),
-        vec![first.clone(), second.clone()],
-        "jobs not oldest first"
+        vec![second.clone(), first.clone()],
+        "jobs not in position order"
     );
     assert_eq!(
         state.jobs(Some(OTHER)).await.expect("jobs"),

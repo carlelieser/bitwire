@@ -95,7 +95,7 @@ pub async fn move_jobs(engine: &Engine, params: Value) -> Outcome {
         .map(|id| job_id(id))
         .collect::<Result<Vec<JobId>, _>>()?;
     let moved = engine
-        .move_jobs(&ids, queue_id(&params.queue)?)
+        .move_jobs(&ids, queue_id(&params.queue)?, bw_app::Placement::Bottom)
         .await
         .map_err(app_error)?;
     reply(&JobsResult {

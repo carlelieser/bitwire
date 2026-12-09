@@ -133,6 +133,7 @@ async fn a_purged_job_leaves_nothing_in_the_files() {
         completed_bytes: 0,
         created_at: Timestamp(1),
         completed_at: None,
+        position: 0,
     };
     let writes = vec![StateWrite::PutQueue(queue), StateWrite::PutJob(job.clone())];
     store.commit(writes).await.expect("commit");
@@ -149,4 +150,46 @@ async fn a_purged_job_leaves_nothing_in_the_files() {
 
     assert!(!contains(&database_bytes(dir.path()), secret));
     assert_eq!(store.search(secret).await.expect("search"), Vec::new());
+}
+
+/// A database at schema 1 holding three jobs added in the order `ids` lists.
+fn schema_one_with_jobs(path: &std::path::Path, ids: &[JobId]) {
+    let mut connection = Connection::open(path).expect("raw open");
+    let first = refinery::Migration::unapplied("V1__initial", include_str!("../migrations/V1__initial.sql"))
+        .expect("migration");
+    refinery::Runner::new(&[first])
+        .run(&mut connection)
+        .expect("schema 1");
+    connection
+        .execute(
+            "INSERT INTO queues (id, name, max_active) VALUES (?1, 'Main', 3)",
+            [QueueId::from_parts(1, 1).to_string()],
+        )
+        .expect("queue");
+    for (added, id) in ids.iter().enumerate() {
+        connection
+            .execute(
+                "INSERT INTO jobs (id, queue_id, name, input, state, created_at) VALUES (?1, ?2, 'a.bin', 'https://example.com/a.bin', 'queued', ?3)",
+                rusqlite::params![id.to_string(), QueueId::from_parts(1, 1).to_string(), i64::try_from(added).expect("small")],
+            )
+            .expect("job");
+    }
+}
+
+#[tokio::test]
+async fn migrating_to_schema_two_keeps_the_order_jobs_were_added_in() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let added = [
+        JobId::from_parts(9, 3),
+        JobId::from_parts(1, 1),
+        JobId::from_parts(5, 2),
+    ];
+    schema_one_with_jobs(&path, &added);
+
+    let store = SqliteStore::open(&path).expect("migrate");
+
+    let jobs = store.jobs(None).await.expect("jobs");
+    let order: Vec<(JobId, i64)> = jobs.iter().map(|job| (job.id, job.position)).collect();
+    assert_eq!(order, vec![(added[0], 0), (added[1], 1), (added[2], 2)]);
 }

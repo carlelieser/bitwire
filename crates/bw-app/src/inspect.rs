@@ -12,7 +12,7 @@ impl Engine {
         self.core.shared.jobs.get(id).await
     }
 
-    /// Every job, oldest first.
+    /// Every job, by position.
     pub async fn jobs(&self) -> Result<Vec<JobRecord>, AppError> {
         Ok(self.core.shared.jobs.state.jobs(None).await?)
     }

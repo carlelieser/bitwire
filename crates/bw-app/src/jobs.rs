@@ -2,9 +2,10 @@
 //! through here under one lock, so a command and a running transfer never
 //! overwrite each other's update.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use bw_core::ids::JobId;
+use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, State, transition};
 use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, StatePort, StateWrite};
 use tokio::sync::Mutex;
@@ -17,6 +18,15 @@ pub(crate) struct Change<F> {
     pub command: &'static str,
     pub edit: F,
     pub extra: Vec<StateWrite>,
+}
+
+/// Where [`Jobs::arrange`] puts jobs: first or last of all, or just
+/// before another job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    Top,
+    Bottom,
+    Before(JobId),
 }
 
 pub(crate) struct Jobs {
@@ -146,4 +156,71 @@ impl Jobs {
         let _guard = self.lock.lock().await;
         self.state.commit(writes).await.map_err(AppError::from)
     }
+
+    /// The position after every job's.
+    pub async fn next_position(&self) -> Result<i64, AppError> {
+        let jobs = self.state.jobs(None).await?;
+        Ok(jobs.last().map_or(0, |job| job.position + 1))
+    }
+
+    /// Moves `ids`, keeping their order, to `placement`, and into `queue`
+    /// when given; numbers every job's position afresh. Returns the jobs
+    /// whose record changed; changes none when an id is unknown.
+    pub async fn arrange(
+        &self,
+        ids: &[JobId],
+        placement: Placement,
+        queue: Option<QueueId>,
+    ) -> Result<Vec<JobRecord>, AppError> {
+        let _guard = self.lock.lock().await;
+        let chosen: HashSet<JobId> = ids.iter().copied().collect();
+        let (mut moved, mut rest): (Vec<JobRecord>, Vec<JobRecord>) = self
+            .state
+            .jobs(None)
+            .await?
+            .into_iter()
+            .partition(|job| chosen.contains(&job.id));
+        if let Some(missing) = ids.iter().find(|id| !moved.iter().any(|job| job.id == **id)) {
+            return Err(AppError::UnknownJob(*missing));
+        }
+        let at = slot(&rest, placement, &chosen)?;
+        for job in &mut moved {
+            job.queue = queue.unwrap_or(job.queue);
+        }
+        rest.splice(at..at, moved);
+        let changed = renumber(rest, &chosen);
+        self.state
+            .commit(changed.iter().cloned().map(StateWrite::PutJob).collect())
+            .await?;
+        Ok(changed)
+    }
+}
+
+/// The index in `rest` that `placement` names.
+fn slot(rest: &[JobRecord], placement: Placement, chosen: &HashSet<JobId>) -> Result<usize, AppError> {
+    match placement {
+        Placement::Top => Ok(0),
+        Placement::Bottom => Ok(rest.len()),
+        Placement::Before(target) if chosen.contains(&target) => Err(AppError::InvalidInput(
+            "a job cannot move before itself".to_owned(),
+        )),
+        Placement::Before(target) => rest
+            .iter()
+            .position(|job| job.id == target)
+            .ok_or(AppError::UnknownJob(target)),
+    }
+}
+
+/// Gives each job its index as position; returns the moved jobs and those
+/// whose position changed.
+fn renumber(jobs: Vec<JobRecord>, chosen: &HashSet<JobId>) -> Vec<JobRecord> {
+    let mut changed = Vec::new();
+    for (index, mut job) in jobs.into_iter().enumerate() {
+        let position = i64::try_from(index).unwrap_or(i64::MAX);
+        if job.position != position || chosen.contains(&job.id) {
+            job.position = position;
+            changed.push(job);
+        }
+    }
+    changed
 }

@@ -171,6 +171,7 @@ async fn a_job_left_active_by_a_crash_runs_again() {
         completed_bytes: 0,
         created_at: Timestamp(1),
         completed_at: None,
+        position: 0,
     };
     let setting = StateWrite::PutSetting {
         key: "queues.default".to_owned(),

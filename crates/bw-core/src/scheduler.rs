@@ -1,4 +1,4 @@
-//! Which queued jobs get a slot: per queue, oldest first, up to the queue's
+//! Which queued jobs get a slot: per queue, by position, up to the queue's
 //! `max_active` (ARCHITECTURE §7.1).
 
 use std::collections::HashMap;
@@ -21,7 +21,7 @@ pub fn holds_slot(state: State) -> bool {
     )
 }
 
-/// The `Queued` jobs to start now. `jobs` must be oldest first, as
+/// The `Queued` jobs to start now. `jobs` must be in position order, as
 /// `StatePort::jobs` returns them; jobs of unknown or paused queues never start.
 pub fn admit(queues: &[QueueRecord], jobs: &[JobRecord]) -> Vec<JobId> {
     let mut free: HashMap<QueueId, usize> = queues

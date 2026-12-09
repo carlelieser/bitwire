@@ -121,6 +121,7 @@ impl Engine {
             .or(queue.directory)
             .unwrap_or_else(|| self.core.shared.settings.get().default_dir.clone());
         let jobs = &self.core.shared.jobs;
+        let position = jobs.next_position().await?;
         let job = JobRecord {
             id: fresh::id(&*jobs.clock, JobId::from_parts),
             queue: queue.id,
@@ -132,6 +133,7 @@ impl Engine {
             completed_bytes: 0,
             created_at: jobs.clock.wall(),
             completed_at: None,
+            position,
         };
         if self.core.shared.protocol_for(&job).is_none() {
             return Err(AppError::Unsupported(job.input.to_string()));

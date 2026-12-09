@@ -2,7 +2,7 @@ mod support;
 
 use std::path::PathBuf;
 
-use bw_app::{AddJob, AppError, NewQueue, QueueChange, Settings};
+use bw_app::{AddJob, AppError, NewQueue, Placement, QueueChange, Settings};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
@@ -207,13 +207,21 @@ async fn a_job_moved_out_of_a_paused_queue_starts() {
     let unknown = JobId::from_parts(9, 9);
     let refused = fixture
         .engine
-        .move_jobs(&[job.id, unknown], fixture.engine.default_queue())
+        .move_jobs(
+            &[job.id, unknown],
+            fixture.engine.default_queue(),
+            Placement::Bottom,
+        )
         .await;
     assert!(matches!(refused, Err(AppError::UnknownJob(_))));
     assert_eq!(fixture.engine.job(job.id).await.expect("job").queue, queue.id);
 
     let default = fixture.engine.default_queue();
-    fixture.engine.move_jobs(&[job.id], default).await.expect("move");
+    fixture
+        .engine
+        .move_jobs(&[job.id], default, Placement::Bottom)
+        .await
+        .expect("move");
     fixture.wait_for_state(job.id, State::Complete).await;
 }
 

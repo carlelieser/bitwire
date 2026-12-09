@@ -58,15 +58,19 @@ async fn a_running_job_stores_its_segment_map_as_it_goes() {
     assert_eq!(map.missing(), vec![2 * BLOCK..4 * BLOCK]);
 }
 
-/// The records of a job a crash left active, with blocks 0 and 2 stored.
-fn interrupted_records(map: &SegmentMap) -> (JobId, Vec<StateWrite>) {
-    let queue = QueueRecord {
+fn default_queue() -> QueueRecord {
+    QueueRecord {
         id: QueueId::from_parts(1, 1),
         name: "Default".to_owned(),
         max_active: 3,
         directory: None,
         is_paused: false,
-    };
+    }
+}
+
+/// The records of a job a crash left active, with blocks 0 and 2 stored.
+fn interrupted_records(map: &SegmentMap) -> (JobId, Vec<StateWrite>) {
+    let queue = default_queue();
     let job = JobRecord {
         id: JobId::from_parts(1, 2),
         queue: queue.id,
@@ -78,6 +82,7 @@ fn interrupted_records(map: &SegmentMap) -> (JobId, Vec<StateWrite>) {
         completed_bytes: 2 * BLOCK,
         created_at: Timestamp(1),
         completed_at: None,
+        position: 0,
     };
     let resource = ResourceRecord {
         id: RESOURCE,

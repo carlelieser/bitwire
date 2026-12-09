@@ -149,7 +149,7 @@ impl StatePort for MemoryState {
                 .filter(|job| queue.is_none_or(|q| job.queue == q))
                 .cloned()
                 .collect();
-            jobs.sort_by_key(|job| (job.created_at, job.id));
+            jobs.sort_by_key(|job| (job.position, job.id));
             jobs
         })
     }

@@ -18,6 +18,7 @@ fn record(state: State) -> JobRecord {
         completed_bytes: 4,
         created_at: Timestamp(1_700_000_000),
         completed_at: None,
+        position: 0,
     }
 }
 

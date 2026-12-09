@@ -30,6 +30,7 @@ fn job(n: u128, queue: QueueId, state: State) -> JobRecord {
         completed_bytes: 0,
         created_at: Timestamp(0),
         completed_at: None,
+        position: i64::try_from(n).expect("small n"),
     }
 }
 
@@ -38,7 +39,7 @@ fn ids(jobs: &[&JobRecord]) -> Vec<JobId> {
 }
 
 #[test]
-fn the_oldest_queued_jobs_fill_the_free_slots() {
+fn the_first_queued_jobs_fill_the_free_slots() {
     let jobs = [
         job(1, MAIN, State::Active),
         job(2, MAIN, State::Queued),
