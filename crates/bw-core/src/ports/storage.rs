@@ -29,6 +29,10 @@ pub trait StoragePort: Send + Sync {
     async fn close(&self, part: PartHandle) -> Result<(), StorageError>;
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError>;
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError>;
+    /// Moves the closed part of `from` to `to`, creating `to`'s folder; does
+    /// nothing when `from` has no part. Refuses with `AlreadyExists` while a
+    /// part of either is open, or when `to` already has a part or a file.
+    async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError>;
 }
 
 /// How much a part reserves up front (`storage.preallocate`).

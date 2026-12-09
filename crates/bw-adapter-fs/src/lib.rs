@@ -8,6 +8,7 @@
 mod allocate;
 mod finalize;
 mod io;
+mod relocate;
 mod writer;
 
 use std::collections::HashMap;
@@ -230,5 +231,13 @@ impl StoragePort for FsStorage {
             std::fs::remove_file(&queue.path).map_err(|error| storage_error("discard", &queue.path, &error))
         })
         .await
+    }
+
+    async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError> {
+        let (from, to) = (from.as_path().to_owned(), to.as_path().to_owned());
+        if self.is_open(&from) || self.is_open(&to) {
+            return Err(relocate::taken(&to, "a part of this file is open"));
+        }
+        blocking("relocate", move || relocate::move_part(&from, &to)).await
     }
 }

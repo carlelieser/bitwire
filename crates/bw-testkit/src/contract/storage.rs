@@ -14,6 +14,7 @@ pub async fn run(storage: &dyn StoragePort, root: &Path) {
     finalize_uses_a_free_target_as_is(storage, root).await;
     finalize_follows_the_conflict_policy(storage, root).await;
     discarded_parts_are_unknown(storage, root).await;
+    a_closed_part_moves_with_its_bytes(storage, root).await;
 }
 
 fn target(root: &Path, name: &str) -> TargetPath {
@@ -146,4 +147,35 @@ async fn discarded_parts_are_unknown(storage: &dyn StoragePort, root: &Path) {
         .await
         .expect_err("write to discarded part");
     assert_eq!(error.kind, StorageErrorKind::UnknownPart);
+}
+
+async fn a_closed_part_moves_with_its_bytes(storage: &dyn StoragePort, root: &Path) {
+    let from = target(root, "before.bin");
+    let to = target(root, "moved/after.bin");
+    let part = part_with(storage, &from, b"partial").await;
+    let open = storage.relocate(&from, &to).await.map_err(|error| error.kind);
+    assert_eq!(open, Err(StorageErrorKind::AlreadyExists), "an open part moved");
+    storage.close(part).await.expect("close");
+
+    storage.relocate(&from, &to).await.expect("relocate");
+
+    let moved = storage
+        .prepare(&to, Some(7), Preallocate::Auto)
+        .await
+        .expect("prepare");
+    let bytes = storage.read_at(&moved, 0..7).await.expect("read_at");
+    assert_eq!(&bytes[..], b"partial", "the moved part lost its bytes");
+    storage.close(moved).await.expect("close");
+    let other = part_with(storage, &from, b"other").await;
+    storage.close(other).await.expect("close");
+    let taken = storage.relocate(&from, &to).await.map_err(|error| error.kind);
+    assert_eq!(
+        taken,
+        Err(StorageErrorKind::AlreadyExists),
+        "a part replaced another"
+    );
+    let nothing = storage
+        .relocate(&target(root, "never.bin"), &target(root, "elsewhere.bin"))
+        .await;
+    assert_eq!(nothing, Ok(()), "a job with no part could not move");
 }

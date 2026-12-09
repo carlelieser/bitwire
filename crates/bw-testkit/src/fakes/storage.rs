@@ -137,6 +137,23 @@ impl StoragePort for MemoryStorage {
         Ok(FinalPath::new(destination))
     }
 
+    async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError> {
+        let mut state = self.lock();
+        let (from, to) = (from.as_path(), to.as_path());
+        let is_open = state
+            .parts
+            .values()
+            .any(|part| part.target == from || part.target == to);
+        let is_taken = state.closed.contains_key(to) || state.files.contains_key(to);
+        if is_open || is_taken {
+            return Err(error(StorageErrorKind::AlreadyExists, "relocate", Some(to)));
+        }
+        if let Some(data) = state.closed.remove(from) {
+            state.closed.insert(to.to_owned(), data);
+        }
+        Ok(())
+    }
+
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError> {
         self.lock()
             .parts
