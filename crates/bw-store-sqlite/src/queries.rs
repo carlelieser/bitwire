@@ -2,9 +2,13 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, QueueRecord, ResourceRecord, StateWrite};
 use bw_core::time::Timestamp;
+use bw_core::validator::Validator;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
-use crate::codec::{corrupt, decode_state, encode_locator, encode_state, from_sql_int, to_sql_int};
+use crate::codec::{
+    corrupt, decode_directory, decode_state, decode_validator, encode_locator, encode_options, encode_state,
+    encode_validator, from_sql_int, to_sql_int,
+};
 
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
@@ -23,11 +27,7 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         ),
         StateWrite::PutJob(job) => put_job(transaction, &job),
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
-        StateWrite::PutResource(resource) => transaction.execute(
-            "INSERT INTO resources (id, job_id, name, size) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (id) DO UPDATE SET job_id = excluded.job_id, name = excluded.name, size = excluded.size",
-            params![resource.id.to_string(), resource.job.to_string(), resource.name, resource.size.map(to_sql_int)],
-        ),
+        StateWrite::PutResource(resource) => put_resource(transaction, &resource),
         StateWrite::PutSegmentMap { resource, map } => transaction.execute(
             "INSERT INTO segment_maps (resource_id, map) VALUES (?1, ?2)
              ON CONFLICT (resource_id) DO UPDATE SET map = excluded.map",
@@ -41,15 +41,30 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
     .map(|_| ())
 }
 
+fn put_resource(transaction: &Transaction<'_>, resource: &ResourceRecord) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO resources (id, job_id, name, size, validator) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (id) DO UPDATE SET job_id = excluded.job_id, name = excluded.name,
+             size = excluded.size, validator = excluded.validator",
+        params![
+            resource.id.to_string(),
+            resource.job.to_string(),
+            resource.name,
+            resource.size.map(to_sql_int),
+            resource.validator.as_ref().map(encode_validator),
+        ],
+    )
+}
+
 fn put_job(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
     transaction.execute(
-        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
          ON CONFLICT (id) DO UPDATE SET
              queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
              state = excluded.state, total_bytes = excluded.total_bytes,
              completed_bytes = excluded.completed_bytes, created_at = excluded.created_at,
-             completed_at = excluded.completed_at",
+             completed_at = excluded.completed_at, options = excluded.options",
         params![
             job.id.to_string(),
             job.queue.to_string(),
@@ -60,6 +75,7 @@ fn put_job(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
             to_sql_int(job.completed_bytes),
             job.created_at.0,
             job.completed_at.map(|at| at.0),
+            encode_options(job.directory.as_deref()),
         ],
     )
 }
@@ -75,8 +91,17 @@ fn parsed<T>(
     parse(&text).ok_or_else(|| corrupt(column, what, &text))
 }
 
+fn optional_validator(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<Validator>> {
+    let Some(text) = row.get::<_, Option<String>>(column)? else {
+        return Ok(None);
+    };
+    decode_validator(&text)
+        .map(Some)
+        .ok_or_else(|| corrupt(column, "validator", &text))
+}
+
 const JOB_COLUMNS: &str =
-    "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at";
+    "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options";
 
 fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
@@ -85,6 +110,7 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         name: row.get(2)?,
         input: parsed(row, 3, "locator", |text| Locator::parse(text).ok())?,
         state: parsed(row, 4, "state", decode_state)?,
+        directory: parsed(row, 9, "job options", decode_directory)?,
         total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
         completed_bytes: from_sql_int(row.get(6)?),
         created_at: Timestamp(row.get(7)?),
@@ -120,14 +146,15 @@ pub fn jobs(connection: &mut Connection, queue: Option<QueueId>) -> rusqlite::Re
 }
 
 pub fn resources(connection: &mut Connection, job: JobId) -> rusqlite::Result<Vec<ResourceRecord>> {
-    let mut statement =
-        connection.prepare("SELECT id, job_id, name, size FROM resources WHERE job_id = ?1 ORDER BY id")?;
+    let mut statement = connection
+        .prepare("SELECT id, job_id, name, size, validator FROM resources WHERE job_id = ?1 ORDER BY id")?;
     let rows = statement.query_map([job.to_string()], |row| {
         Ok(ResourceRecord {
             id: parsed(row, 0, "resource id", |text| text.parse().ok())?,
             job: parsed(row, 1, "job id", |text| text.parse().ok())?,
             name: row.get(2)?,
             size: row.get::<_, Option<i64>>(3)?.map(from_sql_int),
+            validator: optional_validator(row, 4)?,
         })
     })?;
     rows.collect()

@@ -417,6 +417,7 @@ dependencies = [
  "bw-testkit",
  "refinery",
  "rusqlite",
+ "serde_json",
  "tempfile",
  "tokio",
  "url",

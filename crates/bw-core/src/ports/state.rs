@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::PathBuf;
 
 use async_trait::async_trait;
 
@@ -6,6 +7,7 @@ use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
 use crate::time::Timestamp;
+use crate::validator::Validator;
 
 /// Engine state: queues, jobs, resources, segment maps, settings
 /// (ARCHITECTURE §8.1). Writes go through [`StatePort::commit`], which
@@ -66,6 +68,8 @@ pub struct JobRecord {
     pub name: String,
     pub input: Locator,
     pub state: State,
+    /// The folder the job's files go to; `None` means `storage.default_dir`.
+    pub directory: Option<PathBuf>,
     pub total_bytes: Option<u64>,
     pub completed_bytes: u64,
     pub created_at: Timestamp,
@@ -78,6 +82,8 @@ pub struct ResourceRecord {
     pub job: JobId,
     pub name: String,
     pub size: Option<u64>,
+    /// What a resumed range must still match (ARCHITECTURE §7.3).
+    pub validator: Option<Validator>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

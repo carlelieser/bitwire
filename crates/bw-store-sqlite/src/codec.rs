@@ -1,11 +1,18 @@
 //! Text forms of domain values in the database.
 //!
 //! States are stored as `name`, `name:detail`, or `name:detail:step`, for
-//! example `paused:input_required:2` or `failed:network`.
+//! example `paused:input_required:2` or `failed:network`. Validators are
+//! `etag:<tag>`, `modified:<seconds>`, `btih:<hex>`, `btmh:<hex>`, or
+//! `opaque:<value>`; job options are a JSON object.
 
+use std::path::{Path, PathBuf};
+
+use bw_core::checksum::Digest;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
 use bw_core::ports::{StateError, StateErrorKind};
+use bw_core::time::Timestamp;
+use bw_core::validator::{InfoHash, Validator};
 use rusqlite::types::Type;
 
 pub fn encode_state(state: State) -> String {
@@ -58,6 +65,53 @@ pub fn decode_state(text: &str) -> Option<State> {
     };
     let has_stray_step = step.is_some() && !matches!(state, State::Failed(_) | State::Paused { .. });
     (!has_stray_step).then_some(state)
+}
+
+pub fn encode_validator(validator: &Validator) -> String {
+    match validator {
+        Validator::StrongEtag(tag) => format!("etag:{tag}"),
+        Validator::LastModified(at) => format!("modified:{}", at.0),
+        Validator::InfoHash(InfoHash::V1(hash)) => {
+            format!("btih:{}", Digest::from_bytes(hash.to_vec()).to_hex())
+        }
+        Validator::InfoHash(InfoHash::V2(hash)) => {
+            format!("btmh:{}", Digest::from_bytes(hash.to_vec()).to_hex())
+        }
+        Validator::Opaque(value) => format!("opaque:{value}"),
+    }
+}
+
+pub fn decode_validator(text: &str) -> Option<Validator> {
+    let (kind, value) = text.split_once(':')?;
+    let hash_bytes = || Digest::from_hex(value).map(|digest| digest.as_bytes().to_vec());
+    match kind {
+        "etag" => Some(Validator::StrongEtag(value.to_owned())),
+        "modified" => Some(Validator::LastModified(Timestamp(value.parse().ok()?))),
+        "btih" => Some(Validator::InfoHash(InfoHash::V1(hash_bytes()?.try_into().ok()?))),
+        "btmh" => Some(Validator::InfoHash(InfoHash::V2(hash_bytes()?.try_into().ok()?))),
+        "opaque" => Some(Validator::Opaque(value.to_owned())),
+        _ => None,
+    }
+}
+
+/// `{"directory": "..."}`, or `{}` without a directory. Directories arrive
+/// as JSON strings over RPC, so they are UTF-8.
+pub fn encode_options(directory: Option<&Path>) -> String {
+    let mut options = serde_json::Map::new();
+    if let Some(directory) = directory {
+        let text = directory.to_string_lossy().into_owned();
+        options.insert("directory".to_owned(), serde_json::Value::String(text));
+    }
+    serde_json::Value::Object(options).to_string()
+}
+
+/// The directory from stored options; `None` when the JSON is damaged.
+pub fn decode_directory(text: &str) -> Option<Option<PathBuf>> {
+    let options: serde_json::Value = serde_json::from_str(text).ok()?;
+    match options.get("directory") {
+        None => Some(None),
+        Some(directory) => Some(Some(PathBuf::from(directory.as_str()?))),
+    }
 }
 
 pub fn encode_locator(locator: &Locator) -> String {

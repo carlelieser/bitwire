@@ -6,10 +6,12 @@ use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, QueueRecord, ResourceRecord, StateErrorKind, StatePort, StateWrite};
 use bw_core::time::Timestamp;
+use bw_core::validator::{InfoHash, Validator};
 
 /// Runs the suite; `state` must start empty.
 pub async fn run(state: &dyn StatePort) {
     records_read_back_exactly(state).await;
+    resources_read_back_exactly(state).await;
     every_state_round_trips(state).await;
     failed_batches_change_nothing(state).await;
     deleting_a_job_removes_its_resources(state).await;
@@ -35,6 +37,7 @@ fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         name: name.to_owned(),
         input: Locator::parse(url).expect("contract URL"),
         state: State::Queued,
+        directory: None,
         total_bytes: Some(1 << 40),
         completed_bytes: n,
         created_at: Timestamp(1_700_000_000 + i64::try_from(n).expect("small n")),
@@ -48,6 +51,7 @@ fn resource(n: u64, job: JobId) -> ResourceRecord {
         job,
         name: format!("part-{n}"),
         size: None,
+        validator: None,
     }
 }
 
@@ -59,7 +63,8 @@ async fn commit(state: &dyn StatePort, writes: Vec<StateWrite>) {
 }
 
 async fn records_read_back_exactly(state: &dyn StatePort) {
-    let first = job(1, MAIN, "first.iso", "https://example.com/first.iso");
+    let mut first = job(1, MAIN, "first.iso", "https://example.com/first.iso");
+    first.directory = Some(std::env::temp_dir().join("bitwire contract"));
     let mut second = job(
         2,
         OTHER,
@@ -96,6 +101,34 @@ async fn records_read_back_exactly(state: &dyn StatePort) {
     );
     assert_eq!(state.queues().await.expect("queues").len(), 2);
     assert_eq!(state.job(JobId::from_parts(9, 9)).await.expect("job"), None);
+}
+
+async fn resources_read_back_exactly(state: &dyn StatePort) {
+    let owner = job(20, MAIN, "owner", "https://example.com/owner");
+    let validators = [
+        None,
+        Some(Validator::StrongEtag("\"abc:1\"".to_owned())),
+        Some(Validator::LastModified(Timestamp(1_700_000_000))),
+        Some(Validator::InfoHash(InfoHash::V1([7; 20]))),
+        Some(Validator::InfoHash(InfoHash::V2([9; 32]))),
+        Some(Validator::Opaque("rev:42".to_owned())),
+    ];
+    let resources: Vec<ResourceRecord> = (200..)
+        .zip(validators)
+        .map(|(n, validator)| ResourceRecord {
+            size: Some(n),
+            validator,
+            ..resource(n, owner.id)
+        })
+        .collect();
+    let mut writes = vec![StateWrite::PutJob(owner.clone())];
+    writes.extend(resources.iter().cloned().map(StateWrite::PutResource));
+    commit(state, writes).await;
+
+    let stored = state.resources(owner.id).await.expect("resources");
+
+    assert_eq!(stored, resources, "resources did not read back");
+    commit(state, vec![StateWrite::DeleteJob(owner.id)]).await;
 }
 
 async fn every_state_round_trips(state: &dyn StatePort) {
