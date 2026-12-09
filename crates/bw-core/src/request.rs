@@ -55,6 +55,19 @@ pub struct SourceRef {
     pub id: SourceId,
     pub resource: ResourceId,
     pub locator: Locator,
+    /// Adapter state from the last probe, passed back on every open (PLUGINS §5.2).
+    pub state: Option<SourceState>,
+}
+
+/// Opaque bytes an adapter keeps per source. Stored encrypted with the
+/// request context, so `Debug` shows only the length.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct SourceState(pub Vec<u8>);
+
+impl fmt::Debug for SourceState {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "SourceState({} bytes)", self.0.len())
+    }
 }
 
 /// A byte range to open from one source.
