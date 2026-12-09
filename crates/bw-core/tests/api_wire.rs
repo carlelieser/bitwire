@@ -149,3 +149,16 @@ fn request_numbers_survive_a_round_trip() {
 
     assert_eq!(request, again);
 }
+
+#[test]
+fn a_null_result_is_a_result_and_an_absent_one_is_not() {
+    let read = |text: &str| serde_json::from_str::<Response>(text).expect("a response");
+
+    let empty = read(r#"{"jsonrpc":"2.0","id":1,"result":null}"#);
+    assert_eq!(empty.result, Some(serde_json::Value::Null));
+    let failed = read(r#"{"jsonrpc":"2.0","id":1,"error":{"code":1101,"message":"no queue"}}"#);
+    assert_eq!(failed.result, None);
+    let text =
+        serde_json::to_string(&Response::success(Some(Id::Number(1)), json!(null))).expect("serialize");
+    assert_eq!(read(&text), Response::success(Some(Id::Number(1)), json!(null)));
+}
