@@ -91,6 +91,30 @@ Optional. Detects copied URLs matching configured extensions and offers a
 non-modal "Download?" toast.
 
 - Off by default; never reads clipboard while disabled.
+- Reads only when the system change count advances.
+- Offer:
+
+  | Window | Component | Text | Action |
+  | --- | --- | --- | --- |
+  | Focused | Toast | "Copied link: {filename} · {host}" | **Download** |
+  | Hidden or unfocused | OS notification | Title "Download {filename}?", body "{host}" | **Download**; activating the notification does the same |
+
+  **Download** opens the add dialog prefilled, or with *Skip the add
+  dialog* on, adds it and shows the quick add toast. Several URLs copied at
+  once give one offer, "Copied {n} links", opening the add dialog with a row
+  each. A URL is not offered again within 10 minutes, nor when it matches
+  an existing job.
+- **macOS:** before reading, check the pasteboard with the `NSPasteboard`
+  detect methods, which do not trigger the paste-privacy alert, and read
+  only when a URL is detected. When `accessBehavior` is *always deny*, the
+  Settings switch shows a field message, warning: "macOS is blocking
+  Bitwire from reading the clipboard. Allow it in System Settings → Privacy
+  & Security."
+- **Linux on Wayland:** use `ext-data-control-v1`, falling back to
+  `wlr-data-control`. Where the compositor offers neither (GNOME), the
+  monitor runs only while Bitwire is focused, and the Settings switch shows
+  a field message, info: "Your desktop only lets Bitwire see the clipboard
+  while its window is focused."
 - **Accept:** copying `https://x/file.iso` with `.iso` in the watch list shows the toast within 500 ms; with the monitor off, no clipboard read occurs.
 
 ### F-1.3 Drag and drop — `MVP` · FR-A1
@@ -658,6 +682,7 @@ position, text, and action for each message.
 | `Delete` | Cancel or remove, after the confirmation dialog (F-3.2) |
 | `⌘/Ctrl+R` | Reveal in Finder / Show in Explorer |
 | `⌘/Ctrl+C` | Copy URL(s) |
+| `⌘/Ctrl+E` | Edit |
 
 With two or more rows selected, the detail pane shows "{n} selected",
 combined size and progress, and buttons for every applicable action.
@@ -690,7 +715,7 @@ on those jobs only. Inapplicable actions are hidden, not disabled.
 | --- | --- | --- | --- |
 | Action failed for some of the selection | Toast | "Couldn't pause 3 of 12 downloads." | **Details** (sheet listing each job and its reason) |
 | Remove with files kept | Toast | "Removed {n} downloads." | **Undo** |
-| Remove with files deleted | None; the confirmation dialog stated it is permanent | — | — |
+| Remove with files moved to the Trash | Toast | "Moved {n} files to the Trash." | **Undo** |
 | Engine disconnected | Engine connection banner | — | — |
 | Job completes while the window is hidden or unfocused | OS notification | "{name} finished" | **Open**, **Reveal** |
 
@@ -991,6 +1016,95 @@ the OS keychain; the file vault is for headless installs.
   within 1 s; with the engine stopped, Appearance stays editable and engine
   settings are disabled; an invalid value leaves the previous value in
   effect.
+
+#### Job editor
+
+| Property | Value |
+| --- | --- |
+| Opened by | **Edit…** in the context menu, the detail pane's **⋯** and Request tab, `⌘/Ctrl+E` |
+| Available for | `Queued`, Downloading, `Waiting`, `Paused`, `Failed`; not `Complete` |
+| Form | Modal sheet on the main window, 520 pt wide |
+| Commit | **Save** and **Cancel**; `Enter` saves, `Esc` cancels |
+
+Fields, top to bottom: Name; Folder (path, **Choose…**); Queue (select);
+Speed limit (switch, number, unit); Connections (stepper 1–32, empty means
+"Use default ({n})"); Checksum (as in the add dialog); **Advanced**,
+collapsed: headers (key/value list), username and password (the password
+field reads "Saved" when stored and is never prefilled), user agent,
+referrer.
+
+With several jobs selected only Folder, Queue, Speed limit, and Connections
+appear; a field whose values differ shows "Mixed" as placeholder; fields
+left untouched are not applied.
+
+Saving a new folder or name for an active job pauses it, moves the partial
+file, and resumes it. **Save** shows a spinner and "Moving…" until the move
+completes; the sheet then closes.
+
+| Situation | Component | Text | Save |
+| --- | --- | --- | --- |
+| Name taken in the folder | Field message, error, under Name | "A file named {name} already exists in this folder." | Disabled |
+| Folder not writable | Field message, error, under Folder | "Bitwire can't write to this folder." | Disabled |
+| Too little space in the new folder | Field message, warning, under Folder | "{volume} has {free} free; this download needs {remaining}." | Enabled |
+| Move failed | Inline alert, error, top of the sheet | "Couldn't move the file: {reason}." | Sheet stays open; job stays in its old folder, paused |
+| Saved | None | — | Row and detail pane update |
+
+#### Confirmation dialogs
+
+Modal alert dialogs. The safe button is the default and answers `Enter` and
+`Esc`; the destructive button uses the destructive style and sits on the
+platform's trailing side. No "Don't ask again". Files go to the Trash or
+Recycle Bin, never deleted outright; partial data, unusable outside Bitwire,
+is deleted.
+
+| Trigger | Title | Body | Checkbox (default) | Buttons |
+| --- | --- | --- | --- | --- |
+| Cancel (incomplete) | "Cancel {name}?" / "Cancel {n} downloads?" | "{size} downloaded so far." | "Delete downloaded data" (on) | **Keep downloading** / **Cancel download** |
+| Remove (finished) | "Remove {name} from the list?" / "Remove {n} downloads from the list?" | "The file stays on disk unless you choose otherwise." | "Move the file to the Trash" (off) | **Keep** / **Remove** |
+| `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
+| Re-download | "Download {name} again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
+| Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
+| Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the Default queue." | — | **Keep** / **Delete queue** |
+| Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost." | — | **Keep** / **Restore** |
+| Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
+
+After confirming:
+
+| Action | Toast | Action |
+| --- | --- | --- |
+| Remove, file kept | "Removed {n} downloads." | **Undo** |
+| Remove, file to Trash | "Moved {n} files to the Trash." | **Undo** (restores rows and files) |
+| Clear completed | "Cleared {n} downloads." | **Undo** |
+| Cancel | None; partial data is deleted | — |
+
+#### Command palette
+
+| Property | Value |
+| --- | --- |
+| Opened by | `⌘/Ctrl+K` |
+| Form | Floating panel over a dimmed main window, 560 pt wide, its top at one third of the window height; search field and up to 8 visible result rows |
+| Placeholder | "Type a command or search downloads" |
+| Row | Icon, label, shortcut hint right-aligned |
+| Keyboard | `↑/↓` move, `Enter` runs and closes, `Esc` closes |
+| Accessibility | ARIA combobox with listbox; result count announced |
+| Matching | Fuzzy over labels and aliases ("speed" finds "Set speed limit") |
+
+Groups, in order: **Selection** (context-menu actions for the selected
+jobs, when any); **Downloads** (up to 5 jobs matching by name; choosing one
+selects it and opens the detail pane); **Go to** (every sidebar view and
+Settings section); **Commands** (Add download, Pause all or Resume all, Set
+speed limit to Unlimited or each preset, Theme System/Light/Dark, Density,
+Restart engine, Check for updates); **Plugin actions** (v0.2).
+
+| Input | Top result |
+| --- | --- |
+| A URL | "Add {url}" (add dialog, prefilled) |
+| `limit 5`, `limit 500k` | "Set speed limit to 5 MB/s" |
+| `limit off` | "Remove speed limit" |
+
+An empty query lists the 5 most recent commands, then **Commands**. No
+match shows one row, "Search downloads for '{query}'", which closes the
+palette and fills the job list's search field.
 
 #### Add dialog
 
