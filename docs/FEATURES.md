@@ -444,7 +444,7 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 | View / element     | Contents                                                                      |
 | ------------------ | ----------------------------------------------------------------------------- |
 | Sidebar            | All, states, queues, categories, tags (v1); see [Sidebar](#sidebar)           |
-| Job list           | Virtualized; columns: name, size, progress, speed, ETA, connections, state, added; sortable, configurable |
+| Job list           | Virtualized, sortable, configurable columns; see [Job list](#job-list)        |
 | Status bar         | Total speed, active-job count, speed limit control, engine status             |
 | Detail pane        | Sources, segment map visualization, connections, checksums, log, request headers |
 | Add dialog         | URL(s), folder, name, queue, checksum, advanced; see [Add dialog](#add-dialog) |
@@ -571,6 +571,104 @@ position, text, and action for each message.
 - A surface's own content never reports through a toast or OS notification.
 - Modal alert dialogs are reserved for destructive confirmations (Cancel,
   Remove with the delete-file question, F-3.2).
+
+#### Job list
+
+**Header**, above the list:
+
+| Element | Placement | Behavior |
+| --- | --- | --- |
+| View title | Left | Sidebar item name and job count in secondary text: "All · 1,284" |
+| Search field | Right, 240 pt | `⌘/Ctrl+F` focuses; matches name, URL, host (F-3.4) 150 ms after the last keystroke; `Esc` clears |
+| **Filter** button | Right of search | Popover with the F-3.4 filters: state, queue, category, date added, size; label shows the active count ("Filter · 2") |
+| **Add** button (`+`) | Far right | Opens the add dialog |
+
+**Columns:**
+
+| Column | Default | Format | Unknown or idle |
+| --- | --- | --- | --- |
+| Name | Shown; cannot be hidden | File-type icon, file name truncated in the middle to keep the extension; lock icon for private jobs | — |
+| Size | Shown | Total size in the OS convention (decimal on macOS, binary on Windows and Linux) | "—" |
+| Progress | Shown | 4 pt bar and percentage; during `Verifying` and `PostProcessing` the bar tracks that step and the label names it ("Verifying 63%") | Size unknown: indeterminate bar and bytes so far ("312 MB") |
+| Speed | Shown | "12.4 MB/s" | Blank when not downloading |
+| ETA | Shown | "<1 min", "3 min", "1 h 12 min", "2 d 4 h" | "—" |
+| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting" | — |
+| Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
+| Connections | Hidden | Active connection count | Blank when not downloading |
+| Plugin columns | Hidden | Per the plugin's ui-schema document | — |
+
+- Header context menu shows and hides columns; headers drag to reorder and
+  resize. Layout persists per sidebar view.
+- Row height: 36 pt comfortable, 28 pt compact.
+
+**Sorting and order:**
+
+- Default order: queue position in queue views (the only order that allows
+  drag to reorder); Added, newest first, in every other view.
+- Clicking a header sorts ascending, again descending, a third time returns
+  to the default. While a column sort is active, drag to reorder is off and
+  rows show no drag handle.
+- Sorting by Speed, ETA, or Progress orders rows once, when the header is
+  clicked; live values do not move rows. Clicking the header again re-sorts.
+- A row whose job leaves the current view (finishes while viewing
+  Downloading) is removed, unless selected; a selected row stays, dimmed,
+  until deselected.
+
+**Selection and keyboard:**
+
+| Input | Effect |
+| --- | --- |
+| Click | Select one row |
+| `⌘/Ctrl`+click, `Shift`+click, `⌘/Ctrl+A` | Toggle, range, select all |
+| `↑` / `↓`, `Shift+↑/↓` | Move selection, extend selection |
+| Double-click or `Enter` | Completed: open the file; otherwise focus the detail pane |
+| `Space` | Pause or resume |
+| `Delete` | Cancel or remove, after the confirmation dialog (F-3.2) |
+| `⌘/Ctrl+R` | Reveal in Finder / Show in Explorer |
+| `⌘/Ctrl+C` | Copy URL(s) |
+
+With two or more rows selected, the detail pane shows "{n} selected",
+combined size and progress, and buttons for every applicable action.
+
+**Row action button:** one icon button at the end of the State column,
+visible while the row is hovered, focused, or selected:
+
+| State | Button |
+| --- | --- |
+| Downloading, Queued, Waiting | Pause |
+| Paused | Resume |
+| Failed | Retry |
+| Completed | Reveal |
+
+**Context menu** (right-click, `Shift+F10`, Menu key), in groups:
+
+1. Pause, Resume, Retry, Re-download
+2. Open, Reveal, Copy URL
+3. Move to queue ▸, Move to top, Move to bottom
+4. Edit…
+5. Plugin context actions (PLUGINS §7)
+6. Cancel…, Remove…
+
+An action is listed when it applies to at least one selected job and acts
+on those jobs only. Inapplicable actions are hidden, not disabled.
+
+**Messages:**
+
+| Situation | Component | Text | Action |
+| --- | --- | --- | --- |
+| Action failed for some of the selection | Toast | "Couldn't pause 3 of 12 downloads." | **Details** (sheet listing each job and its reason) |
+| Remove with files kept | Toast | "Removed {n} downloads." | **Undo** |
+| Remove with files deleted | None; the confirmation dialog stated it is permanent | — | — |
+| Engine disconnected | Engine connection banner | — | — |
+| Job completes while the window is hidden or unfocused | OS notification | "{name} finished" | **Open**, **Reveal** |
+
+**Live updates:** visible rows refresh at 4 Hz; rows outside the viewport
+are not updated until scrolled into view.
+
+- **Accept:** sorting by Speed then letting speeds change for 10 s moves no
+  row; dragging a row is impossible while any column sort is active; with
+  1,000 rows selected, the context menu lists only actions that apply to at
+  least one of them.
 
 #### Add dialog
 
