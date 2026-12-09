@@ -12,7 +12,7 @@ use bw_core::ports::{
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
 use std::sync::Arc;
-use support::{Fixture, GatedProtocol, URL, body, folder};
+use support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
 
 fn add() -> AddJob {
     AddJob {
@@ -58,9 +58,11 @@ async fn an_added_job_downloads_to_completion() {
 
 #[tokio::test]
 async fn a_paused_job_resumes_from_its_checkpoint() {
-    let fixture = Fixture::start(GatedProtocol::gated_at(32)).await;
+    let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let job = fixture.engine.add(add()).await.expect("add");
-    fixture.wait_for(job.id, |job| job.completed_bytes == 32).await;
+    fixture
+        .wait_for(job.id, |job| job.completed_bytes == 2 * BLOCK)
+        .await;
 
     let paused = fixture.engine.pause(job.id).await.expect("pause");
     assert!(matches!(
@@ -76,7 +78,7 @@ async fn a_paused_job_resumes_from_its_checkpoint() {
 
     assert_eq!(
         fixture.protocol.opens(),
-        vec![0..64, 32..64],
+        vec![0..4 * BLOCK, 2 * BLOCK..4 * BLOCK],
         "the second open did not resume at the checkpoint"
     );
     assert_eq!(downloaded(&fixture).as_deref(), Some(&body()[..]));
@@ -84,9 +86,9 @@ async fn a_paused_job_resumes_from_its_checkpoint() {
 
 #[tokio::test]
 async fn removing_a_running_job_deletes_it_and_its_part() {
-    let fixture = Fixture::start(GatedProtocol::gated_at(16)).await;
+    let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
     let job = fixture.engine.add(add()).await.expect("add");
-    fixture.wait_for(job.id, |job| job.completed_bytes == 16).await;
+    fixture.wait_for(job.id, |job| job.completed_bytes == BLOCK).await;
 
     fixture.engine.remove(job.id).await.expect("remove");
 
@@ -181,7 +183,7 @@ async fn a_job_left_active_by_a_crash_runs_again() {
 
 #[tokio::test]
 async fn a_queue_runs_at_most_its_slots_at_once() {
-    let fixture = Fixture::start(GatedProtocol::gated_at(8)).await;
+    let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
     let mut ids = Vec::new();
     for _ in 0..5 {
         ids.push(fixture.engine.add(add()).await.expect("add").id);

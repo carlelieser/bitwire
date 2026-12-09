@@ -15,6 +15,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::actor::{self, Stop};
+use crate::checkpoint::{self, Checkpointer};
 use crate::jobs::Jobs;
 use crate::{AppError, Ports, Settings, fresh, name};
 
@@ -27,6 +28,7 @@ pub(crate) struct Shared {
     pub storage: Arc<dyn StoragePort>,
     pub protocols: Vec<Arc<dyn ProtocolPort>>,
     pub settings: Settings,
+    pub checkpointer: Checkpointer,
 }
 
 impl Shared {
@@ -89,6 +91,7 @@ impl Engine {
             storage: ports.storage,
             protocols: ports.protocols,
             settings,
+            checkpointer: Checkpointer::default(),
         };
         let core = Arc::new(Core {
             shared,
@@ -96,6 +99,8 @@ impl Engine {
             kick,
         });
         tokio::spawn(schedule_on_kick(Arc::downgrade(&core), kicks));
+        let interval = core.shared.settings.checkpoint_interval;
+        tokio::spawn(checkpoint::run(Arc::downgrade(&core), interval));
         core.kick();
         Ok(Self { core, default_queue })
     }

@@ -1,16 +1,20 @@
 //! Application use cases that orchestrate the domain through ports.
 //!
-//! v0.1 phase 1 runs each job as one stream: probe, transfer, finalize. The
-//! segmented transfer of phase 2 replaces `transfer` without changing the
-//! engine's interface.
+//! Each job runs as one stream over the ranges its segment map is missing:
+//! probe, transfer, finalize. The segmented transfer replaces `transfer`
+//! without changing the engine's interface.
 
 mod actor;
+mod checkpoint;
 mod engine;
 mod error;
 mod fresh;
+mod halt;
 mod inspect;
 mod jobs;
 mod name;
+mod plan;
+mod progress;
 mod transfer;
 
 use std::path::PathBuf;

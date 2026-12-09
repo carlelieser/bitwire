@@ -1,40 +1,28 @@
-//! One attempt at a job: probe, decide where to resume, copy the bytes with
-//! checkpoints, finalize (ARCHITECTURE §7.3, §7.5).
+//! One attempt at a job: probe, find what is still missing, fetch it while
+//! the checkpointer records progress, finalize (ARCHITECTURE §7.3, §7.5).
 
-use std::time::Instant;
+use std::ops::Range;
+use std::sync::Arc;
 
-use bw_core::ids::{JobId, ResourceId, SourceId};
+use bw_core::ids::JobId;
 use bw_core::job::{Event, JobErrorKind};
-use bw_core::path::{ConflictPolicy, PartHandle, TargetPath};
-use bw_core::ports::{
-    AdapterFailure, ByteStream, DomainEvent, Probe, ProtocolError, Retry, StateWrite, StorageError,
-};
-use bw_core::ports::{JobRecord, ProtocolPort, ResourceRecord, StorageErrorKind};
+use bw_core::path::ConflictPolicy;
+use bw_core::ports::{AdapterFailure, ByteStream, ProtocolPort, ResourceRecord, Retry};
 use bw_core::request::{RangeRequest, RequestContext, SourceRef};
 use tokio::sync::watch;
 
 use crate::actor::{Halt, Stop};
 use crate::engine::Shared;
-use crate::{AppError, fresh, name};
+use crate::halt::{app_failure, no_adapter, protocol_failure, storage_halt};
+use crate::plan::Plan;
+use crate::progress::{Coverage, Progress};
 
-/// What this attempt downloads and where.
-struct Plan {
-    resource: ResourceRecord,
-    target: TargetPath,
-    /// The first byte still missing; earlier bytes are on disk.
-    start: u64,
-}
-
-/// What a previous attempt left: the resource as stored, and its id.
-struct Previous {
-    resource: Option<ResourceRecord>,
-    id: ResourceId,
-}
-
-/// A plan with its part file open.
+/// A plan with its part file open and its progress tracked.
 struct Prepared {
-    plan: Plan,
-    part: PartHandle,
+    resource: ResourceRecord,
+    progress: Arc<Progress>,
+    /// Bytes on disk when the attempt began, to tell whether it progressed.
+    initial_bytes: u64,
 }
 
 pub(crate) struct Attempt<'a> {
@@ -47,30 +35,12 @@ impl Attempt<'_> {
     pub async fn run(&mut self) -> Result<(), Halt> {
         let job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         let protocol = self.shared.protocol_for(&job).ok_or_else(no_adapter)?;
-        let stored = self
-            .shared
-            .jobs
-            .state
-            .resources(self.id)
-            .await
-            .map_err(state_failure)?;
-        let clock = &*self.shared.jobs.clock;
-        let resource = stored.into_iter().next();
-        let id = resource.as_ref().map_or_else(
-            || fresh::id(clock, ResourceId::from_parts),
-            |resource| resource.id,
-        );
-        let source = SourceRef {
-            id: fresh::id(clock, SourceId::from_parts),
-            resource: id,
-            locator: job.input.clone(),
-            state: None,
-        };
+        let (previous, source) = self.source(&job).await?;
         let probe = self
             .until_stopped(protocol.probe(&source, &RequestContext::default()))
             .await?;
         let probe = probe.map_err(protocol_failure)?;
-        let plan = self.plan(&job, Previous { resource, id }, &probe)?;
+        let plan = self.plan(&job, previous, &probe).await?;
         self.record(&plan).await?;
         self.shared
             .jobs
@@ -78,59 +48,15 @@ impl Attempt<'_> {
             .await
             .map_err(|_| Halt::Gone)?;
         let prepared = self.prepare(plan).await?;
-        let position = self.transfer(&*protocol, source, &prepared).await?;
-        self.finish(&prepared, position).await
+        self.transfer(&*protocol, &source, &prepared).await?;
+        self.finish(&prepared).await
     }
 
-    fn plan(&self, job: &JobRecord, previous: Previous, probe: &Probe) -> Result<Plan, Halt> {
-        let Previous { resource: stored, id } = previous;
-        let is_unchanged = stored.as_ref().is_some_and(|stored| {
-            stored.validator.is_some() && stored.validator == probe.validator && stored.size == probe.size
-        });
-        let can_resume = is_unchanged && probe.has_ranges;
-        let start = if can_resume {
-            job.completed_bytes.min(probe.size.unwrap_or(u64::MAX))
-        } else {
-            0
-        };
-        let file_name = stored
-            .map(|stored| stored.name)
-            .unwrap_or_else(|| name::file_name(probe.suggested_name.as_deref().unwrap_or(&job.name)));
-        let target = self.shared.target(job, &file_name).map_err(invalid_target)?;
-        let resource = ResourceRecord {
-            id,
-            job: self.id,
-            name: file_name,
-            size: probe.size,
-            validator: probe.validator.clone(),
-        };
-        Ok(Plan {
-            resource,
-            target,
-            start,
-        })
-    }
-
-    async fn record(&self, plan: &Plan) -> Result<(), Halt> {
-        let resource = plan.resource.clone();
-        let update = |job: &mut JobRecord| {
-            job.name.clone_from(&resource.name);
-            job.total_bytes = resource.size;
-            job.completed_bytes = plan.start;
-        };
-        let writes = vec![StateWrite::PutResource(plan.resource.clone())];
-        self.shared
-            .jobs
-            .update(self.id, update, writes)
-            .await
-            .map_err(app_failure)?;
-        Ok(())
-    }
-
-    /// Opens the part file; a restart from zero first drops stale bytes.
+    /// Opens the part file and tracks it; a fresh start first drops stale bytes.
     async fn prepare(&self, plan: Plan) -> Result<Prepared, Halt> {
         let storage = &self.shared.storage;
-        if plan.start == 0 {
+        let initial_bytes = plan.coverage.completed_bytes();
+        if initial_bytes == 0 {
             let stale = storage.prepare(&plan.target, None).await.map_err(storage_halt)?;
             storage.discard(stale).await.map_err(storage_halt)?;
         }
@@ -138,152 +64,138 @@ impl Attempt<'_> {
             .prepare(&plan.target, plan.resource.size)
             .await
             .map_err(storage_halt)?;
-        Ok(Prepared { plan, part })
+        let now = self.shared.jobs.clock.now();
+        let progress = Arc::new(Progress::new(self.id, plan.resource.id, part, plan.coverage, now));
+        self.shared.checkpointer.track(Arc::clone(&progress));
+        Ok(Prepared {
+            resource: plan.resource,
+            progress,
+            initial_bytes,
+        })
     }
 
-    /// Copies from `plan.start` to the end; on a halt, checkpoints and then
-    /// closes or discards the part.
+    /// Fetches every missing range in turn; on a halt, releases the part.
     async fn transfer(
         &mut self,
         protocol: &dyn ProtocolPort,
-        source: SourceRef,
+        source: &SourceRef,
         prepared: &Prepared,
-    ) -> Result<u64, Halt> {
-        let Prepared { plan, part } = prepared;
-        if plan.resource.size == Some(plan.start) {
-            return Ok(plan.start);
+    ) -> Result<(), Halt> {
+        let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
+        for range in prepared.progress.coverage().missing(open_end) {
+            if let Err(halt) = self.fetch(protocol, source, prepared, range).await {
+                return Err(self.release(prepared, halt).await);
+            }
         }
-        let request = RangeRequest {
-            source,
-            context: RequestContext::default(),
-            range: plan.start..plan.resource.size.unwrap_or(RangeRequest::OPEN_END),
-            validator: (plan.start > 0)
-                .then(|| plan.resource.validator.clone())
-                .flatten(),
-        };
-        let opened = self.until_stopped(protocol.open(request)).await;
-        let copied = match opened {
-            Ok(Ok(stream)) => self.copy(*part, stream, plan.start).await,
-            Ok(Err(error)) => (plan.start, Some(protocol_failure(error))),
-            Err(halt) => (plan.start, Some(halt)),
-        };
-        match copied {
-            (position, None) => Ok(position),
-            (position, Some(halt)) => Err(self.release(prepared, position, halt).await),
-        }
+        Ok(())
     }
 
-    /// Returns where the copy stopped, and why if it stopped early.
+    async fn fetch(
+        &mut self,
+        protocol: &dyn ProtocolPort,
+        source: &SourceRef,
+        prepared: &Prepared,
+        range: Range<u64>,
+    ) -> Result<(), Halt> {
+        let request = RangeRequest {
+            source: source.clone(),
+            context: RequestContext::default(),
+            range: range.clone(),
+            validator: (range.start > 0)
+                .then(|| prepared.resource.validator.clone())
+                .flatten(),
+        };
+        let stream = self.until_stopped(protocol.open(request)).await?;
+        let stream = stream.map_err(protocol_failure)?;
+        self.copy(&prepared.progress, stream, range.start).await
+    }
+
+    /// Writes the stream from `start` until it ends, a stop, or a failure.
     async fn copy(
         &mut self,
-        part: PartHandle,
+        progress: &Progress,
         mut stream: Box<dyn ByteStream>,
         start: u64,
-    ) -> (u64, Option<Halt>) {
+    ) -> Result<(), Halt> {
         let mut position = start;
-        let mut checkpoint = Checkpoint::new(self.shared.jobs.clock.now(), start);
         loop {
             let chunk = tokio::select! {
                 biased;
-                stop = stopped(self.stop) => return (position, Some(Halt::Stopped(stop))),
+                stop = stopped(self.stop) => return Err(Halt::Stopped(stop)),
                 chunk = stream.next_chunk() => chunk,
             };
-            let bytes = match chunk {
-                Ok(Some(bytes)) => bytes,
-                Ok(None) => return (position, None),
-                Err(error) => return (position, Some(protocol_failure(error))),
+            let Some(bytes) = chunk.map_err(protocol_failure)? else {
+                return Ok(());
             };
             let length = bytes.len() as u64;
-            if let Err(error) = self.shared.storage.write_at(&part, position, bytes).await {
-                return (position, Some(storage_halt(error)));
-            }
+            self.shared
+                .storage
+                .write_at(&progress.part, position, bytes)
+                .await
+                .map_err(storage_halt)?;
             position += length;
-            if let Err(halt) = self.checkpoint_if_due(part, position, &mut checkpoint).await {
-                return (position, Some(halt));
+            progress.wrote(start..position);
+            if let Some(error) = progress.failure() {
+                return Err(storage_halt(error));
             }
         }
     }
 
-    async fn checkpoint_if_due(
-        &self,
-        part: PartHandle,
-        position: u64,
-        last: &mut Checkpoint,
-    ) -> Result<(), Halt> {
-        let now = self.shared.jobs.clock.now();
-        let elapsed = now.saturating_duration_since(last.at);
-        if elapsed < self.shared.settings.checkpoint_interval {
-            return Ok(());
-        }
-        let rate = (position - last.position).saturating_mul(1_000)
-            / u64::try_from(elapsed.as_millis().max(1)).unwrap_or(u64::MAX);
-        self.save_progress(part, position, rate).await?;
-        *last = Checkpoint::new(now, position);
-        Ok(())
-    }
-
-    /// Syncs the part before recording progress, so the record never claims
-    /// bytes the disk does not hold (NFR-R1).
-    async fn save_progress(
-        &self,
-        part: PartHandle,
-        position: u64,
-        bytes_per_second: u64,
-    ) -> Result<(), Halt> {
-        self.shared.storage.flush(&part).await.map_err(storage_halt)?;
-        let job = self
-            .shared
-            .jobs
-            .update(self.id, |job| job.completed_bytes = position, Vec::new())
-            .await
-            .map_err(app_failure)?;
-        self.shared.jobs.events.publish(DomainEvent::JobProgress {
-            job: self.id,
-            completed_bytes: position,
-            total_bytes: job.total_bytes,
-            bytes_per_second,
-        });
-        Ok(())
-    }
-
-    /// Keeps what was copied, then lets go of the part. Removal deletes it.
-    async fn release(&self, prepared: &Prepared, position: u64, halt: Halt) -> Halt {
-        let (part, start) = (prepared.part, prepared.plan.start);
-        let storage = &self.shared.storage;
+    /// Checkpoints what was written, then lets go of the part. Removal
+    /// deletes it.
+    async fn release(&self, prepared: &Prepared, halt: Halt) -> Halt {
+        let progress = &prepared.progress;
+        let (storage, checkpointer) = (&self.shared.storage, &self.shared.checkpointer);
+        checkpointer.untrack(self.id).await;
         if matches!(halt, Halt::Stopped(Stop::Remove)) {
-            return storage.discard(part).await.map_or_else(storage_halt, |()| halt);
+            return storage
+                .discard(progress.part)
+                .await
+                .map_or_else(storage_halt, |()| halt);
         }
-        let saved = self.save_progress(part, position, 0).await;
-        let closed = storage.close(part).await.map_err(storage_halt);
-        let halt = saved.and(closed).err().unwrap_or(halt);
-        match halt {
+        let saved = checkpointer
+            .checkpoint_one(self.shared, progress)
+            .await
+            .map_err(storage_halt);
+        let closed = storage.close(progress.part).await.map_err(storage_halt);
+        match saved.and(closed).err().unwrap_or(halt) {
             Halt::Failure { failure, .. } => Halt::Failure {
                 failure,
-                has_progressed: position > start,
+                has_progressed: progress.coverage().completed_bytes() > prepared.initial_bytes,
             },
             other => other,
         }
     }
 
-    async fn finish(&self, prepared: &Prepared, position: u64) -> Result<(), Halt> {
-        let part = prepared.part;
-        if let Some(size) = prepared.plan.resource.size.filter(|&size| size != position) {
-            let failure = AdapterFailure::new(
-                JobErrorKind::Network,
-                Retry::Transient,
-                format!("got {position} of {size} bytes"),
-            );
-            return Err(self.release(prepared, position, Halt::from(failure)).await);
+    async fn finish(&self, prepared: &Prepared) -> Result<(), Halt> {
+        let progress = &prepared.progress;
+        if let Coverage::Blocks(map) = progress.coverage()
+            && !map.is_complete()
+        {
+            let message = format!("got {} of {} bytes", map.completed_bytes(), map.size());
+            let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, message);
+            return Err(self.release(prepared, Halt::from(failure)).await);
         }
-        self.save_progress(part, position, 0).await?;
-        let jobs = &self.shared.jobs;
-        jobs.apply(self.id, Event::BytesComplete, "transfer")
+        let checkpointer = &self.shared.checkpointer;
+        checkpointer.untrack(self.id).await;
+        if let Err(error) = checkpointer.checkpoint_one(self.shared, progress).await {
+            return Err(self.release(prepared, storage_halt(error)).await);
+        }
+        self.shared
+            .jobs
+            .apply(self.id, Event::BytesComplete, "transfer")
             .await
             .map_err(|_| Halt::Gone)?;
+        self.place(progress).await
+    }
+
+    /// Moves the part into place and runs the remaining steps.
+    async fn place(&self, progress: &Progress) -> Result<(), Halt> {
+        let jobs = &self.shared.jobs;
         let placed = self
             .shared
             .storage
-            .finalize(part, ConflictPolicy::Rename)
+            .finalize(progress.part, ConflictPolicy::Rename)
             .await
             .map_err(storage_halt)?;
         let final_name = placed
@@ -295,12 +207,12 @@ impl Attempt<'_> {
                 .await
                 .map_err(app_failure)?;
         }
-        jobs.apply(self.id, Event::Verified, "verify")
-            .await
-            .map_err(|_| Halt::Gone)?;
-        jobs.apply(self.id, Event::StepsSucceeded, "post-process")
-            .await
-            .map_err(|_| Halt::Gone)?;
+        for (event, step) in [
+            (Event::Verified, "verify"),
+            (Event::StepsSucceeded, "post-process"),
+        ] {
+            jobs.apply(self.id, event, step).await.map_err(|_| Halt::Gone)?;
+        }
         Ok(())
     }
 
@@ -310,17 +222,6 @@ impl Attempt<'_> {
             stop = stopped(self.stop) => Err(Halt::Stopped(stop)),
             output = work => Ok(output),
         }
-    }
-}
-
-struct Checkpoint {
-    at: Instant,
-    position: u64,
-}
-
-impl Checkpoint {
-    fn new(at: Instant, position: u64) -> Self {
-        Self { at, position }
     }
 }
 
@@ -334,53 +235,4 @@ pub(crate) async fn stopped(stop: &mut watch::Receiver<Option<Stop>>) -> Stop {
             std::future::pending::<()>().await;
         }
     }
-}
-
-fn no_adapter() -> Halt {
-    Halt::from(AdapterFailure::new(
-        JobErrorKind::NoSource,
-        Retry::Fatal,
-        "no protocol adapter handles this input",
-    ))
-}
-
-fn protocol_failure(error: ProtocolError) -> Halt {
-    match error {
-        ProtocolError::Failed(failure) => Halt::from(failure),
-        ProtocolError::NeedsInput(_) => Halt::NeedsInput,
-    }
-}
-
-fn storage_halt(error: StorageError) -> Halt {
-    if error.kind == StorageErrorKind::NoSpace {
-        return Halt::DiskFull;
-    }
-    Halt::from(AdapterFailure::new(
-        JobErrorKind::Storage,
-        Retry::Fatal,
-        error.to_string(),
-    ))
-}
-
-fn state_failure(error: bw_core::ports::StateError) -> Halt {
-    app_failure(AppError::State(error))
-}
-
-fn app_failure(error: AppError) -> Halt {
-    match error {
-        AppError::UnknownJob(_) | AppError::NotAllowed { .. } => Halt::Gone,
-        other => Halt::from(AdapterFailure::new(
-            JobErrorKind::Storage,
-            Retry::Fatal,
-            other.to_string(),
-        )),
-    }
-}
-
-fn invalid_target(error: AppError) -> Halt {
-    Halt::from(AdapterFailure::new(
-        JobErrorKind::Storage,
-        Retry::Fatal,
-        error.to_string(),
-    ))
 }

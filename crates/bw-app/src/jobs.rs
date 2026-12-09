@@ -77,6 +77,22 @@ impl Jobs {
         Ok(job)
     }
 
+    /// Stores each job's completed bytes, with its segment map when it has
+    /// one, in one transaction. Jobs removed meanwhile are skipped.
+    pub async fn checkpoint(&self, entries: Vec<(JobId, u64, Option<StateWrite>)>) -> Result<(), AppError> {
+        let _guard = self.lock.lock().await;
+        let mut writes = Vec::new();
+        for (id, completed_bytes, map) in entries {
+            let Some(mut job) = self.state.job(id).await? else {
+                continue;
+            };
+            job.completed_bytes = completed_bytes;
+            writes.push(StateWrite::PutJob(job));
+            writes.extend(map);
+        }
+        self.state.commit(writes).await.map_err(AppError::from)
+    }
+
     /// Stores a write that does not touch a job's row, such as `DeleteJob`.
     pub async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), AppError> {
         let _guard = self.lock.lock().await;

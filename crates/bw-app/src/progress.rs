@@ -1,0 +1,136 @@
+//! What a running job has written, between checkpoints (ARCHITECTURE §7.1).
+
+use std::ops::Range;
+use std::sync::Mutex;
+use std::time::Instant;
+
+use bw_core::ids::{JobId, ResourceId};
+use bw_core::path::PartHandle;
+use bw_core::ports::StorageError;
+use bw_core::segment::SegmentMap;
+
+/// Which bytes are written: blocks of a resource of known size, or a
+/// prefix when the size is unknown.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Coverage {
+    Blocks(SegmentMap),
+    Prefix(u64),
+}
+
+impl Coverage {
+    pub fn completed_bytes(&self) -> u64 {
+        match self {
+            Self::Blocks(map) => map.completed_bytes(),
+            Self::Prefix(end) => *end,
+        }
+    }
+
+    /// The ranges still to fetch; a prefix runs to the open end.
+    pub fn missing(&self, open_end: u64) -> Vec<Range<u64>> {
+        match self {
+            Self::Blocks(map) => map.missing(),
+            Self::Prefix(end) => std::iter::once(*end..open_end).collect(),
+        }
+    }
+
+    fn mark(&mut self, range: Range<u64>) {
+        match self {
+            Self::Blocks(map) => map.mark_complete(range),
+            Self::Prefix(end) if range.start <= *end => *end = (*end).max(range.end),
+            Self::Prefix(_) => {}
+        }
+    }
+}
+
+/// One running job's part and coverage, shared by its transfer, which
+/// marks bytes as written, and the checkpointer, which makes them durable.
+#[derive(Debug)]
+pub(crate) struct Progress {
+    pub job: JobId,
+    pub resource: ResourceId,
+    pub part: PartHandle,
+    state: Mutex<Tracked>,
+}
+
+#[derive(Debug)]
+struct Tracked {
+    coverage: Coverage,
+    is_dirty: bool,
+    /// Bytes and time at the last checkpoint, for the speed it reports.
+    saved_bytes: u64,
+    saved_at: Instant,
+    /// A checkpoint failure the transfer must stop on.
+    failure: Option<StorageError>,
+}
+
+/// What one checkpoint stores for a job.
+pub(crate) struct Snapshot {
+    pub coverage: Coverage,
+    pub bytes_per_second: u64,
+}
+
+impl Progress {
+    pub fn new(job: JobId, resource: ResourceId, part: PartHandle, coverage: Coverage, now: Instant) -> Self {
+        let saved_bytes = coverage.completed_bytes();
+        let tracked = Tracked {
+            coverage,
+            is_dirty: false,
+            saved_bytes,
+            saved_at: now,
+            failure: None,
+        };
+        Self {
+            job,
+            resource,
+            part,
+            state: Mutex::new(tracked),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Tracked> {
+        self.state.lock().expect("progress lock")
+    }
+
+    /// Records `range` as handed to storage; the next checkpoint syncs it.
+    pub fn wrote(&self, range: Range<u64>) {
+        let mut tracked = self.lock();
+        tracked.coverage.mark(range);
+        tracked.is_dirty = true;
+    }
+
+    pub fn coverage(&self) -> Coverage {
+        self.lock().coverage.clone()
+    }
+
+    pub fn failure(&self) -> Option<StorageError> {
+        self.lock().failure.clone()
+    }
+
+    /// The coverage to store, taken before the part is synced, so it never
+    /// claims bytes the sync did not cover. `None` when nothing changed and
+    /// `is_forced` is false.
+    pub fn take_snapshot(&self, now: Instant, is_forced: bool) -> Option<Snapshot> {
+        let mut tracked = self.lock();
+        if !tracked.is_dirty && !is_forced {
+            return None;
+        }
+        tracked.is_dirty = false;
+        let completed = tracked.coverage.completed_bytes();
+        let elapsed = now.saturating_duration_since(tracked.saved_at).as_millis().max(1);
+        let gained = completed.saturating_sub(tracked.saved_bytes);
+        let bytes_per_second = u64::try_from(u128::from(gained) * 1_000 / elapsed).unwrap_or(u64::MAX);
+        tracked.saved_bytes = completed;
+        tracked.saved_at = now;
+        Some(Snapshot {
+            coverage: tracked.coverage.clone(),
+            bytes_per_second,
+        })
+    }
+
+    /// A checkpoint failed: keep the changes for the next one, and stop the transfer.
+    pub fn fail(&self, error: StorageError) {
+        let mut tracked = self.lock();
+        tracked.is_dirty = true;
+        tracked.failure.get_or_insert(error);
+    }
+}

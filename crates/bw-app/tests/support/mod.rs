@@ -1,4 +1,5 @@
 //! A gated in-memory protocol, a real-time clock, and an engine wired to fakes.
+#![allow(dead_code, reason = "each test binary uses part of the shared support")]
 
 use std::collections::VecDeque;
 use std::ops::Range;
@@ -20,10 +21,16 @@ use bytes::Bytes;
 use tokio::sync::watch;
 
 pub const URL: &str = "https://example.com/files/file.bin";
-const CHUNK: usize = 8;
+/// One segment-map block.
+pub const BLOCK: u64 = 64 * 1024;
+const CHUNK: usize = 16 * 1024;
 
+/// Four blocks of bytes that differ from block to block.
 pub fn body() -> Bytes {
-    (0..64u8).collect::<Vec<u8>>().into()
+    (0..4 * BLOCK)
+        .map(|index| (index % 251) as u8)
+        .collect::<Vec<u8>>()
+        .into()
 }
 
 /// Wall and monotonic time from the system, with Tokio sleeps.
@@ -48,7 +55,7 @@ impl ClockPort for RealClock {
     }
 }
 
-/// Serves [`body`] in 8-byte chunks. Bytes from `gate_at` on wait until
+/// Serves [`body`] in 16 KiB chunks. Bytes from `gate_at` on wait until
 /// [`GatedProtocol::release`]; queued failures answer the next opens.
 pub struct GatedProtocol {
     gate_at: u64,
@@ -177,7 +184,14 @@ impl Fixture {
     }
 
     pub async fn start_on(state: Arc<MemoryState>, protocol: GatedProtocol) -> Self {
-        let storage = Arc::new(MemoryStorage::default());
+        Self::start_with(state, Arc::new(MemoryStorage::default()), protocol).await
+    }
+
+    pub async fn start_with(
+        state: Arc<MemoryState>,
+        storage: Arc<MemoryStorage>,
+        protocol: GatedProtocol,
+    ) -> Self {
         let events = Arc::new(RecordingSink::default());
         let protocol = Arc::new(protocol);
         let ports = Ports {
