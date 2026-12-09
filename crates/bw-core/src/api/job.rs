@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::job::{Failure, State};
+use crate::job::{Failure, PauseReason, State};
 use crate::ports::{JobRecord, Probe};
 
 /// The most jobs one `job.list` page holds.
@@ -20,13 +20,10 @@ pub struct JobView {
     pub name: String,
     /// The URL, magnet link, or file the job was added with.
     pub input: String,
-    /// `queued`, `starting`, `resolving`, `active`, `waiting`, `verifying`,
-    /// `post_processing`, `complete`, `failed`, or `paused`.
-    pub state: String,
-    /// Set when `state` is `paused`: `user`, `all`, `queue`, `disk_full`,
-    /// `adapter_disabled`, or `input_required`.
+    pub state: JobState,
+    /// Set when `state` is `paused`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub paused_reason: Option<String>,
+    pub paused_reason: Option<PausedReason>,
     /// Set when `state` is `failed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<JobErrorView>,
@@ -48,26 +45,72 @@ pub struct JobErrorView {
     pub kind: String,
 }
 
-/// The wire name of a state, as in [`JobView::state`].
-pub fn state_name(state: State) -> &'static str {
-    match state {
-        State::Queued => "queued",
-        State::Starting => "starting",
-        State::Resolving => "resolving",
-        State::Active => "active",
-        State::Waiting => "waiting",
-        State::Verifying => "verifying",
-        State::PostProcessing { .. } => "post_processing",
-        State::Complete => "complete",
-        State::Failed(_) => "failed",
-        State::Paused { .. } => "paused",
+/// A job's state on the wire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum JobState {
+    Queued,
+    Starting,
+    Resolving,
+    Active,
+    Waiting,
+    Verifying,
+    PostProcessing,
+    Complete,
+    Failed,
+    Paused,
+}
+
+impl From<State> for JobState {
+    fn from(state: State) -> Self {
+        match state {
+            State::Queued => Self::Queued,
+            State::Starting => Self::Starting,
+            State::Resolving => Self::Resolving,
+            State::Active => Self::Active,
+            State::Waiting => Self::Waiting,
+            State::Verifying => Self::Verifying,
+            State::PostProcessing { .. } => Self::PostProcessing,
+            State::Complete => Self::Complete,
+            State::Failed(_) => Self::Failed,
+            State::Paused { .. } => Self::Paused,
+        }
+    }
+}
+
+/// Why a job is paused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PausedReason {
+    /// `job.pause`.
+    User,
+    /// `engine.pauseAll`.
+    All,
+    /// `queue.pause`.
+    Queue,
+    DiskFull,
+    AdapterDisabled,
+    /// A plugin needs answers; `job.answer` resumes the job.
+    InputRequired,
+}
+
+impl From<PauseReason> for PausedReason {
+    fn from(reason: PauseReason) -> Self {
+        match reason {
+            PauseReason::User => Self::User,
+            PauseReason::All => Self::All,
+            PauseReason::Queue => Self::Queue,
+            PauseReason::DiskFull => Self::DiskFull,
+            PauseReason::AdapterDisabled => Self::AdapterDisabled,
+            PauseReason::InputRequired => Self::InputRequired,
+        }
     }
 }
 
 impl From<&JobRecord> for JobView {
     fn from(job: &JobRecord) -> Self {
         let (paused_reason, error) = match job.state {
-            State::Paused { reason, .. } => (Some(reason.name().to_owned()), None),
+            State::Paused { reason, .. } => (Some(reason.into()), None),
             State::Failed(Failure { kind, .. }) => (
                 None,
                 Some(JobErrorView {
@@ -81,7 +124,7 @@ impl From<&JobRecord> for JobView {
             queue: job.queue.to_string(),
             name: job.name.clone(),
             input: job.input.to_string(),
-            state: state_name(job.state).to_owned(),
+            state: job.state.into(),
             paused_reason,
             error,
             directory: job.directory.as_ref().map(|folder| folder.display().to_string()),
@@ -137,7 +180,7 @@ pub struct RemoveResult {
 /// `job.list`: jobs oldest first, a page at a time.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListParams {
-    /// At most [`MAX_PAGE`]; defaults to [`DEFAULT_PAGE`].
+    /// 1 to 1,000; defaults to 100.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
     /// `nextCursor` from the previous page.

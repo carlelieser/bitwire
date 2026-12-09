@@ -124,6 +124,22 @@
         ],
         "type": "object"
       },
+      "JobState": {
+        "description": "A job's state on the wire.",
+        "enum": [
+          "queued",
+          "starting",
+          "resolving",
+          "active",
+          "waiting",
+          "verifying",
+          "post_processing",
+          "complete",
+          "failed",
+          "paused"
+        ],
+        "type": "string"
+      },
       "JobStateEvent": {
         "description": "`job.state`.",
         "properties": {
@@ -135,7 +151,7 @@
             "description": "The job after the change, so clients need no follow-up `job.get`."
           },
           "previous": {
-            "type": "string"
+            "$ref": "#/components/schemas/JobState"
           },
           "seq": {
             "format": "uint64",
@@ -201,18 +217,21 @@
             "type": "string"
           },
           "pausedReason": {
-            "description": "Set when `state` is `paused`: `user`, `all`, `queue`, `disk_full`,\n`adapter_disabled`, or `input_required`.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PausedReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when `state` is `paused`."
           },
           "queue": {
             "type": "string"
           },
           "state": {
-            "description": "`queued`, `starting`, `resolving`, `active`, `waiting`, `verifying`,\n`post_processing`, `complete`, `failed`, or `paused`.",
-            "type": "string"
+            "$ref": "#/components/schemas/JobState"
           },
           "totalBytes": {
             "format": "uint64",
@@ -269,6 +288,38 @@
           "jobs"
         ],
         "type": "object"
+      },
+      "PausedReason": {
+        "description": "Why a job is paused.",
+        "oneOf": [
+          {
+            "enum": [
+              "disk_full",
+              "adapter_disabled"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "user",
+            "description": "`job.pause`.",
+            "type": "string"
+          },
+          {
+            "const": "all",
+            "description": "`engine.pauseAll`.",
+            "type": "string"
+          },
+          {
+            "const": "queue",
+            "description": "`queue.pause`.",
+            "type": "string"
+          },
+          {
+            "const": "input_required",
+            "description": "A plugin needs answers; `job.answer` resumes the job.",
+            "type": "string"
+          }
+        ]
       },
       "ProbeResult": {
         "properties": {
@@ -424,7 +475,7 @@
           "name": "limit",
           "required": false,
           "schema": {
-            "description": "At most [`MAX_PAGE`]; defaults to [`DEFAULT_PAGE`].",
+            "description": "1 to 1,000; defaults to 100.",
             "format": "uint32",
             "minimum": 0,
             "type": [

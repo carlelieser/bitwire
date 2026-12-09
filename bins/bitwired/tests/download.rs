@@ -6,7 +6,7 @@ mod support;
 use std::time::Duration;
 
 use bw_core::api::events::SubscribeParams;
-use bw_core::api::job::{AddOptions, AddParams};
+use bw_core::api::job::{AddOptions, AddParams, JobState};
 use bw_rpc_client::{Client, Event};
 use bw_testkit::server::{FaultServer, Resource};
 use support::{Daemon, client_info, config_in, connect, spawn};
@@ -36,7 +36,7 @@ async fn bitwired_downloads_an_added_url_to_disk() {
     let finished = wait_until_finished(&mut client, &added.jobs[0].id).await;
     let job = client.job_get(&added.jobs[0].id).await.expect("job.get");
 
-    assert_eq!(finished, "complete");
+    assert_eq!(finished, JobState::Complete);
     assert_eq!(job.completed_bytes, 200_000);
     let file = config.download_dir.join("report.pdf");
     assert_eq!(std::fs::read(&file).expect("downloaded file"), body);
@@ -47,13 +47,13 @@ async fn bitwired_downloads_an_added_url_to_disk() {
 }
 
 /// The state the job ends in, from its `job.state` events.
-async fn wait_until_finished(client: &mut Client, id: &str) -> String {
+async fn wait_until_finished(client: &mut Client, id: &str) -> JobState {
     let wait = async {
         loop {
             let Event::JobState(change) = client.next_event().await.expect("event") else {
                 continue;
             };
-            let is_final = matches!(change.job.state.as_str(), "complete" | "failed");
+            let is_final = matches!(change.job.state, JobState::Complete | JobState::Failed);
             if change.id == id && is_final {
                 return change.job.state;
             }

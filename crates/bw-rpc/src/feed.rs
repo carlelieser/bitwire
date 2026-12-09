@@ -9,7 +9,7 @@ use bw_core::api::Request;
 use bw_core::api::events::{
     JobEvent, JobProgress, JobRemovedEvent, JobStateEvent, ProgressEvent, ResyncEvent,
 };
-use bw_core::api::job::{JobView, state_name};
+use bw_core::api::job::JobView;
 use bw_core::ids::JobId;
 use bw_core::ports::DomainEvent;
 use serde::Serialize;
@@ -91,7 +91,7 @@ impl Delivery {
                 let event = |seq| JobStateEvent {
                     seq,
                     id: job.to_string(),
-                    previous: state_name(previous).to_owned(),
+                    previous: previous.into(),
                     job: view,
                 };
                 self.send("job.state", event).await

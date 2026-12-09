@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::job::JobView;
+use super::job::{JobState, JobView};
 
 /// The notification methods; `events.subscribe` filters by these names.
 pub const EVENT_KINDS: [&str; 6] = [
@@ -55,7 +55,7 @@ pub struct JobRemovedEvent {
 pub struct JobStateEvent {
     pub seq: u64,
     pub id: String,
-    pub previous: String,
+    pub previous: JobState,
     /// The job after the change, so clients need no follow-up `job.get`.
     pub job: JobView,
 }

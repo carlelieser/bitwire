@@ -1,6 +1,7 @@
 //! The client against a scripted engine on an in-memory pipe.
 
 use bw_core::api::events::SubscribeParams;
+use bw_core::api::job::JobState;
 use bw_core::api::{ErrorKind, frame_header, frame_len};
 use bw_rpc_client::{Client, ClientError, Event};
 use serde_json::{Value, json};
@@ -54,7 +55,7 @@ async fn typed_calls_send_the_method_and_decode_the_result() {
     let request = script.await.expect("script");
     assert_eq!(request["method"], "job.get");
     assert_eq!(request["params"], json!({ "id": "j1" }));
-    assert_eq!((view.id.as_str(), view.state.as_str()), ("j1", "queued"));
+    assert_eq!((view.id.as_str(), view.state), ("j1", JobState::Queued));
 }
 
 #[tokio::test]
