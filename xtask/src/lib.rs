@@ -1,5 +1,6 @@
 //! Repository tasks: layer checks, benchmarks, release helpers.
 
+pub mod bench;
 mod layers;
 mod metadata;
 

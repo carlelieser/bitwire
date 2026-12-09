@@ -1,0 +1,47 @@
+# libFuzzer harness for the targets in bw_testkit::fuzz. Needs nightly:
+# run it through the xtask fuzz command. Kept out of the workspace so
+# stable builds never see libfuzzer-sys.
+
+[package]
+name = "bitwire-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+bw-testkit = { path = "../crates/bw-testkit" }
+libfuzzer-sys = "0.4"
+
+[workspace]
+
+[[bin]]
+name = "locator"
+path = "fuzz_targets/locator.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "digest_hex"
+path = "fuzz_targets/digest_hex.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rpc_message"
+path = "fuzz_targets/rpc_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "job_events"
+path = "fuzz_targets/job_events.rs"
+test = false
+doc = false
+bench = false

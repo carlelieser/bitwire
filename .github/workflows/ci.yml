@@ -67,3 +67,33 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --locked
+
+  fuzz-bench:
+    name: Fuzz and bench (Linux x64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install toolchains
+        run: |
+          rustup toolchain install
+          rustup toolchain install nightly --profile minimal
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-fuzz
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            .
+            fuzz
+      - name: Fuzz every target for 30 s
+        run: cargo xtask fuzz --seconds 30
+      - name: Bench
+        run: cargo xtask bench
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: bench-and-fuzz
+          path: |
+            target/bench/latest.json
+            fuzz/artifacts/
+          if-no-files-found: ignore

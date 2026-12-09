@@ -22,5 +22,9 @@ bw-testkit.workspace = true
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
+[[bench]]
+name = "checkpoint"
+harness = false
+
 [lints]
 workspace = true
