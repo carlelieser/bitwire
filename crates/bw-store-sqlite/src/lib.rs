@@ -1,1 +1,116 @@
-//! StatePort adapter backed by SQLite.
+//! `StatePort` adapter backed by SQLite (ARCHITECTURE §8.1): one database
+//! per engine, WAL mode, `synchronous=NORMAL`, embedded forward-only
+//! migrations. Queries run on Tokio's blocking pool.
+
+mod codec;
+mod migrate;
+mod queries;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use bw_core::ids::{JobId, QueueId, ResourceId};
+use bw_core::ports::{
+    JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
+};
+use rusqlite::Connection;
+
+pub use migrate::{current_schema, latest_schema};
+
+/// The engine's state database.
+#[derive(Clone, Debug)]
+pub struct SqliteStore {
+    connection: Arc<Mutex<Connection>>,
+}
+
+impl SqliteStore {
+    /// Opens or creates the database at `path` and migrates it.
+    pub fn open(path: &Path) -> Result<Self, StateError> {
+        let connection = Connection::open(path).map_err(codec::state_error)?;
+        Self::configure(connection, Some(path))
+    }
+
+    /// A private database that vanishes when the store is dropped.
+    pub fn in_memory() -> Result<Self, StateError> {
+        let connection = Connection::open_in_memory().map_err(codec::state_error)?;
+        Self::configure(connection, None)
+    }
+
+    fn configure(mut connection: Connection, path: Option<&Path>) -> Result<Self, StateError> {
+        connection
+            .execute_batch(
+                "PRAGMA journal_mode = WAL;
+                 PRAGMA synchronous = NORMAL;
+                 PRAGMA foreign_keys = ON;
+                 PRAGMA busy_timeout = 5000;",
+            )
+            .map_err(codec::state_error)?;
+        migrate::migrate(&mut connection, path)?;
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+        })
+    }
+
+    /// Where the backup taken before migrating away from `schema` is written.
+    pub fn backup_path(path: &Path, schema: u32) -> PathBuf {
+        migrate::backup_path(path, schema)
+    }
+
+    async fn run<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&mut Connection) -> rusqlite::Result<T> + Send + 'static,
+    ) -> Result<T, StateError> {
+        let connection = Arc::clone(&self.connection);
+        let joined = tokio::task::spawn_blocking(move || {
+            let mut connection = connection
+                .lock()
+                .map_err(|_| StateError::new(StateErrorKind::Io, "connection lock poisoned"))?;
+            work(&mut connection).map_err(codec::state_error)
+        })
+        .await;
+        joined.map_err(|error| StateError::new(StateErrorKind::Io, format!("store task failed: {error}")))?
+    }
+}
+
+#[async_trait]
+impl StatePort for SqliteStore {
+    async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
+        self.run(move |connection| queries::commit(connection, writes))
+            .await
+    }
+
+    async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {
+        self.run(queries::queues).await
+    }
+
+    async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError> {
+        self.run(move |connection| queries::job(connection, id)).await
+    }
+
+    async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError> {
+        self.run(move |connection| queries::jobs(connection, queue)).await
+    }
+
+    async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError> {
+        self.run(move |connection| queries::resources(connection, job))
+            .await
+    }
+
+    async fn segment_map(&self, resource: ResourceId) -> Result<Option<Vec<u8>>, StateError> {
+        self.run(move |connection| queries::segment_map(connection, resource))
+            .await
+    }
+
+    async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
+        let key = key.to_owned();
+        self.run(move |connection| queries::setting(connection, &key))
+            .await
+    }
+
+    async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError> {
+        let query = query.to_owned();
+        self.run(move |connection| queries::search(connection, &query))
+            .await
+    }
+}

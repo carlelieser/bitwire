@@ -32,7 +32,7 @@ macro_rules! ulid_id {
 
         impl $name {
             /// Builds an id from a millisecond timestamp and 80 random bits.
-            pub fn from_parts(unix_millis: u64, random: u128) -> Self {
+            pub const fn from_parts(unix_millis: u64, random: u128) -> Self {
                 Self(Ulid::from_parts(unix_millis, random))
             }
         }

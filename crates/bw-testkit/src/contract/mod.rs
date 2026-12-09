@@ -12,5 +12,6 @@ pub mod clock;
 pub mod events;
 pub mod protocol;
 pub mod resolver;
+pub mod state;
 pub mod storage;
 pub mod verify;

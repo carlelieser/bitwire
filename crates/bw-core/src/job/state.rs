@@ -16,6 +16,33 @@ pub enum PauseReason {
     InputRequired,
 }
 
+impl PauseReason {
+    pub const ALL: [Self; 6] = [
+        Self::User,
+        Self::All,
+        Self::Queue,
+        Self::DiskFull,
+        Self::AdapterDisabled,
+        Self::InputRequired,
+    ];
+
+    /// The wire name used by the RPC API as `pausedReason`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::All => "all",
+            Self::Queue => "queue",
+            Self::DiskFull => "disk_full",
+            Self::AdapterDisabled => "adapter_disabled",
+            Self::InputRequired => "input_required",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|reason| reason.name() == name)
+    }
+}
+
 /// Position of a step in a job's post-processing pipeline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StepIndex(pub u16);

@@ -70,3 +70,8 @@ fn recording_sink_meets_the_contract() {
 
     assert_eq!(sink.events().len(), 10_000);
 }
+
+#[tokio::test]
+async fn memory_state_meets_the_contract() {
+    contract::state::run(&bw_testkit::fakes::MemoryState::default()).await;
+}

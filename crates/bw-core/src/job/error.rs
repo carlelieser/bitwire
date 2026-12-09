@@ -22,6 +22,30 @@ pub enum JobErrorKind {
 }
 
 impl JobErrorKind {
+    pub const ALL: [Self; 16] = [
+        Self::Network,
+        Self::HttpStatus,
+        Self::Tls,
+        Self::AuthRequired,
+        Self::LinkExpired,
+        Self::RemoteChanged,
+        Self::NoSource,
+        Self::ChecksumMismatch,
+        Self::Storage,
+        Self::SignatureInvalid,
+        Self::PostProcess,
+        Self::ArchivePassword,
+        Self::ArchiveIncomplete,
+        Self::ScanRejected,
+        Self::PluginFault,
+        Self::HostKeyUnknown,
+    ];
+
+    /// The kind with this wire name.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+
     /// The wire name used by the RPC API.
     pub fn name(self) -> &'static str {
         match self {
