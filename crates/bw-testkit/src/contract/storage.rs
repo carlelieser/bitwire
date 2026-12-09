@@ -10,6 +10,7 @@ use bytes::Bytes;
 /// Runs the suite with targets under `root`, an existing empty directory.
 pub async fn run(storage: &dyn StoragePort, root: &Path) {
     out_of_order_writes_read_back(storage, root).await;
+    a_closed_part_reopens_with_its_bytes(storage, root).await;
     finalize_uses_a_free_target_as_is(storage, root).await;
     finalize_follows_the_conflict_policy(storage, root).await;
     discarded_parts_are_unknown(storage, root).await;
@@ -56,6 +57,18 @@ async fn out_of_order_writes_read_back(storage: &dyn StoragePort, root: &Path) {
         "read_at returned other bytes than were written"
     );
     storage.discard(part).await.expect("discard");
+}
+
+async fn a_closed_part_reopens_with_its_bytes(storage: &dyn StoragePort, root: &Path) {
+    let target = target(root, "paused.bin");
+    let part = part_with(storage, &target, b"KEEP").await;
+    storage.close(part).await.expect("close");
+
+    let reopened = storage.prepare(&target, Some(4)).await.expect("reopen");
+    let kept = storage.read_at(&reopened, 0..4).await.expect("read_at");
+
+    assert_eq!(&kept[..], b"KEEP", "a reopened part lost its bytes");
+    storage.discard(reopened).await.expect("discard");
 }
 
 async fn finalize_uses_a_free_target_as_is(storage: &dyn StoragePort, root: &Path) {

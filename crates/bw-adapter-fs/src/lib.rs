@@ -168,6 +168,10 @@ impl StoragePort for FsStorage {
         .await
     }
 
+    async fn close(&self, handle: PartHandle) -> Result<(), StorageError> {
+        self.take(handle, "close").map(drop)
+    }
+
     /// Releases the handle either way; a part that could not be placed stays
     /// on disk, and `prepare` reopens it.
     async fn finalize(&self, handle: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {

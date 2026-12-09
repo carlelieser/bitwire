@@ -19,6 +19,8 @@ struct State {
     next_part: u64,
     parts: HashMap<u64, Part>,
     files: HashMap<PathBuf, Vec<u8>>,
+    /// Bytes of closed parts by target, picked up by the next `prepare`.
+    closed: HashMap<PathBuf, Vec<u8>>,
 }
 
 #[derive(Debug)]
@@ -81,9 +83,10 @@ impl StoragePort for MemoryStorage {
         let mut state = self.lock();
         state.next_part += 1;
         let id = state.next_part;
+        let data = state.closed.remove(target.as_path()).unwrap_or_default();
         let part = Part {
             target: target.as_path().to_owned(),
-            data: Vec::new(),
+            data,
         };
         state.parts.insert(id, part);
         Ok(PartHandle::new(id))
@@ -111,6 +114,13 @@ impl StoragePort for MemoryStorage {
 
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError> {
         self.lock().part(part, "flush").map(|_| ())
+    }
+
+    async fn close(&self, part: PartHandle) -> Result<(), StorageError> {
+        let mut state = self.lock();
+        let part = state.parts.remove(&part.id()).ok_or_else(|| unknown("close"))?;
+        state.closed.insert(part.target, part.data);
+        Ok(())
     }
 
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
