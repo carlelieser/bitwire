@@ -179,7 +179,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 ### F-2.4 Bandwidth limits — `MVP` · FR-T4
 
 - Global, per-queue, per-job limits for download (and upload for torrents).
-- Live change from UI slider, tray menu, or `bw limit 5M`.
+- Live change from the status-bar speed control, tray menu, or `bw limit 5M`.
 - **Accept:** with a 10 MB/s global cap, measured rate over 30 s is within ±3%; a changed limit takes effect within 1 s.
 
 ### F-2.5 Proxies — `MVP` · FR-T11
@@ -443,19 +443,117 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 
 | View / element     | Contents                                                                      |
 | ------------------ | ----------------------------------------------------------------------------- |
-| Sidebar            | Queues, categories, states (Active, Waiting, Completed, Failed), tags (v1)    |
+| Sidebar            | All, states, queues, categories, tags (v1); see [Sidebar](#sidebar)           |
 | Job list           | Virtualized; columns: name, size, progress, speed, ETA, connections, state, added; sortable, configurable |
+| Status bar         | Total speed, active-job count, speed limit control, engine status             |
 | Detail pane        | Sources, segment map visualization, connections, checksums, log, request headers |
 | Add dialog         | URL(s), directory, name, queue, checksum, advanced (headers, auth, connections) |
 | Tray / menu bar    | Aggregate speed, pause all, speed limit presets, recent completions           |
 | Settings           | General, connections, limits, proxies, browser integration, categories, plugins (v0.2+), advanced |
 
-- Light/dark/system themes; compact and comfortable densities.
+- Light/dark/system themes; compact and comfortable densities. Defaults:
+  system theme, comfortable density.
+- First window is 1200 × 780 pt, centered on the primary display; minimum
+  880 × 560 pt. Size, position, pane widths, and column layout persist
+  across launches.
 - Keyboard: `⌘/Ctrl+N` add, `Space` pause/resume, `Delete` remove, `⌘/Ctrl+F` search, `⌘/Ctrl+K` command palette.
 - Accessibility per NFR-C3. On Linux the tray requires a StatusNotifierItem host.
 - **Accept:** NFR-P6; every action in F-3.2 is reachable by keyboard alone;
   automated axe checks report zero violations; a 10,000-job list scrolls
   with no frame over 50 ms.
+
+#### Welcome flow
+
+Shown on first launch, before the main window's content. Every step has a
+default and a **Skip**; **Skip setup** on any step applies the defaults for
+the remaining steps. Re-runnable from Settings → General.
+
+| Step | Contents                                                                 | Default                      |
+| ---- | ------------------------------------------------------------------------ | ---------------------------- |
+| 1. Welcome | Product name, one-line description, **Get started**                | —                            |
+| 2. Download folder | Folder picker; option to sort into category subfolders (F-3.3) | OS Downloads folder; sorting off |
+| 3. Browser integration | Detected browsers, each with an install link to its extension store page and a status (installed, not installed, needs repair) | Nothing installed |
+| 4. Startup | **Launch at login** toggle; explains that the engine keeps scheduled and active downloads running while the window is closed | Off |
+| 5. Privacy | Separate toggles for usage statistics and crash reports, each with a plain-language description and a link to what is sent (F-7.3) | Both off |
+
+Finishing lands on the **All** view with its first-run empty state.
+
+- **Accept:** each step is completable by keyboard alone; choosing **Skip
+  setup** on step 1 leaves every setting at the defaults above; the flow does
+  not appear on the second launch.
+
+#### Sidebar
+
+Order and contents, top to bottom:
+
+1. **All** — every job, including history.
+2. **States** — each job appears in exactly one, mapped from the engine
+   state ([ARCHITECTURE §5](ARCHITECTURE.md#5-domain-model)):
+
+   | Sidebar state | Engine states                                                  |
+   | ------------- | -------------------------------------------------------------- |
+   | Downloading   | `Starting`, `Resolving`, `Active`, `Verifying`, `PostProcessing` |
+   | Queued        | `Queued`                                                       |
+   | Waiting       | `Waiting`                                                      |
+   | Paused        | `Paused`                                                       |
+   | Completed     | `Complete`                                                     |
+   | Failed        | `Failed`                                                       |
+
+3. **Queues** — Default queue, then user queues in user order.
+4. **Categories** — built-in and user categories (F-3.3).
+5. **Tags** — from v1.
+
+Each item shows a live count. The selection at launch is the last view
+used; on first launch it is **All**. With nothing selected in the job list,
+the detail pane is hidden.
+
+#### Empty states
+
+Every view has an empty state: an icon, one line saying why it is empty,
+and at most two actions.
+
+| View                    | Message                                    | Actions                                       |
+| ----------------------- | ------------------------------------------ | --------------------------------------------- |
+| All (no jobs ever)      | No downloads yet                           | **Add download** (`⌘/Ctrl+N`); **Set up browser integration**; hint: paste a URL anywhere with `⌘/Ctrl+V` |
+| All (history cleared)   | No downloads                               | **Add download**                              |
+| Downloading             | Nothing downloading                        | **Resume all** when paused jobs exist         |
+| Queued                  | Queue is empty                             | —                                             |
+| Waiting                 | No downloads waiting to retry              | —                                             |
+| Paused                  | No paused downloads                        | —                                             |
+| Completed               | No completed downloads                     | Retention note when a policy is set (F-3.4)   |
+| Failed                  | No failed downloads                        | —                                             |
+| A queue                 | No downloads in this queue                 | **Add download** to this queue                |
+| A category              | No downloads in this category              | —                                             |
+| Search / filter         | No results for "…"                         | **Clear search**                              |
+
+#### Engine connection
+
+The window never waits on the engine to draw. States, shown in the status
+bar and, when blocking, as a banner above the job list:
+
+| Situation                       | What the user sees                                                                  | Behavior |
+| ------------------------------- | ----------------------------------------------------------------------------------- | -------- |
+| Connecting, < 300 ms            | Nothing beyond the window with an empty job list skeleton                           | Start the engine if absent |
+| Connecting, ≥ 300 ms            | Banner: "Starting engine…" with a progress indicator                                | Keep waiting |
+| Connecting, ≥ 10 s              | Banner: "The engine is taking longer than usual." **Keep waiting**, **View log**    | Keep waiting |
+| Start failed                    | Full-window error: cause in one sentence (database locked by another process, migration failed, data directory not writable, …), **Retry**, **View log**, **Copy diagnostics** | No automatic retry |
+| Engine stopped mid-session      | Banner: "Engine stopped. Reconnecting…"; job list keeps its last data, dimmed; job actions disabled | Restart after 1 s, 2 s, 4 s; after 3 failures within 60 s, show **Start failed** |
+| Reconnected                     | Banner clears; status bar shows connected                                           | Jobs resume per F-2.2 |
+
+With crash reports enabled, an engine crash offers the report preview
+(F-7.3) after reconnecting.
+
+- **Accept:** with the engine binary made to exit at startup, the
+  Start failed screen appears within 5 s of three failures; killing the
+  engine mid-download shows the banner within 1 s and the download resumes
+  after reconnecting with no user action.
+
+#### Status bar
+
+Left to right: total download speed (and upload when seeding), active-job
+count, speed limit control, engine status. Clicking the speed limit control
+opens a popover with **Unlimited**, the presets from Settings → Limits, and a
+custom value; the change applies within 1 s (F-2.4).
 
 ### F-5.2 CLI — `MVP` · FR-U2
 
