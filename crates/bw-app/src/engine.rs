@@ -222,6 +222,10 @@ async fn schedule(core: &Arc<Core>) -> Result<(), AppError> {
     let state = &core.shared.jobs.state;
     let (queues, jobs) = (state.queues().await?, state.jobs(None).await?);
     for id in admit(&queues, &jobs) {
+        // A run that is still letting go of its part kicks again as it ends.
+        if core.lock_running().contains_key(&id) {
+            continue;
+        }
         if core
             .shared
             .jobs
