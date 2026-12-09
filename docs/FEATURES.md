@@ -87,8 +87,8 @@ type before starting (or starts immediately with "quick add").
 
 ### F-1.2 Clipboard monitor — `MVP` · FR-A1
 
-Optional. Detects copied URLs matching configured extensions and offers a
-non-modal "Download?" toast.
+Optional. Detects copied URLs matching configured extensions
+(`clipboard.extensions`) and offers to download them, as specified below.
 
 - Off by default; never reads clipboard while disabled.
 - Reads only when the system change count advances.
@@ -1032,7 +1032,6 @@ link.
 | Look for published checksums | Switch | Off | `checksum.sidecar_discovery` |
 | Keep history | Select: Forever, Days…, Items… (number field for the last two) | Forever | `history.retention` |
 | Clear completed | Button, confirmation dialog | — | — |
-| Show the add dialog for captured downloads | Select: Always, Only when needed, Never | Only when needed | client |
 
 **Connections**
 
@@ -1064,7 +1063,9 @@ link.
 | Bypass | Text area, one host per line | Empty | `proxy.bypass` |
 | **Test proxy** | Button; result as an inline alert under it: success ("Connected in 84 ms") or error with the reason | — | — |
 
-**Browser integration:** one row per detected browser with icon, name,
+**Browser integration:** *Show the add dialog for captured downloads*
+(select: Always, Only when needed, Never; default Only when needed;
+client). Then one row per detected browser with icon, name,
 status (Installed, Not installed, Needs repair), and **Install** (opens the
 store page) or **Repair** (as `bitwire integrate browser`). Then *Capture
 downloads larger than* (number and unit, `capture.min_size`, 1 MiB) and
@@ -1196,7 +1197,7 @@ warning, "This code is shown only once."; **Done**.
 `credentials.backend` is not shown on desktop installs, which always use
 the OS keychain; the file vault is for headless installs.
 
-- **Accept:** every control's change is observable through `config.get`
+- **Accept:** every control's change is observable through `settings.get`
   within 1 s; with the engine stopped, Appearance stays editable and engine
   settings are disabled; an invalid value leaves the previous value in
   effect.
@@ -1335,8 +1336,9 @@ referrer, and a **Private download** toggle (F-7.3).
 exists and `checksum.sidecar_discovery` is on, the field shows a **Use
 published checksum** button.
 
-**Name clashes** with an existing file in the target folder rename the new
-file (`name (1).ext`); overwriting is opt-in per row.
+**Name clashes** with an existing file in the target folder follow
+`storage.conflict` (default `rename`: `name (1).ext`); overwriting is
+opt-in per row.
 
 **Remembered across opens:** last queue and the Advanced disclosure state.
 The folder is not remembered; resolution decides it.
@@ -1386,8 +1388,8 @@ size unknown, sign-in required, or a name clash), **Never**.
 ### F-5.2 CLI — `MVP` · FR-U2
 
 ```bash
-bitwire add https://example.com/big.iso --dir ~/iso --sha256 <hex> --queue night
-bitwire ls --state active --json
+bitwire add https://example.com/big.iso --dir ~/iso --checksum sha256:<hex> --queue night
+bitwire ls --state downloading --json
 bitwire pause 01HF8...         # ULID or unique prefix
 bitwire limit 10M              # global; `bitwire limit 2M --queue night`
 bitwire get https://example.com/file.tar.zst -o ./file.tar.zst   # foreground, exits with status

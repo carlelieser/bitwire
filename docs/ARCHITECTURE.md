@@ -739,14 +739,14 @@ deltas rather than full snapshots:
   permissions, requested at onboarding), referrer, user agent, and — with the
   optional `webRequest` permission — the headers observed on the triggering
   request. Without host permissions capture still works, without cookies.
-- `bitwire-nmhost` also handles one local message, `open(route)`, launching or
-  focusing the desktop app at a route (main window, a job, the add dialog
-  with URLs) without a `bitwire://` navigation and its browser prompt.
 - Sends captures over a persistent native-messaging port to `bitwire-nmhost`,
   which forwards them to the engine over local RPC with the `capture` scope.
   Host replies stay under the 1 MB native-messaging limit. The first message
   negotiates a relay protocol version, so a store-updated extension keeps
   working with an older install.
+- `bitwire-nmhost` also handles one local message, `open(route)`, launching or
+  focusing the desktop app at a route (main window, a job, the add dialog
+  with URLs) without a `bitwire://` navigation and its browser prompt.
 - Left to the browser: non-`GET` downloads, `blob:` and `data:` URLs,
   downloads below the size threshold, and everything when the engine is
   unreachable.
