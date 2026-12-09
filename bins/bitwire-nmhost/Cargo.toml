@@ -1,0 +1,15 @@
+[package]
+name = "bitwire-nmhost"
+description = "Browser native-messaging relay."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bw-rpc-client.workspace = true
+
+[lints]
+workspace = true

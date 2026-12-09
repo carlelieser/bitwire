@@ -1,0 +1,16 @@
+[package]
+name = "bw-testkit"
+description = "Fake ports, fault-injecting HTTP server, and port contract tests."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bw-core.workspace = true
+bw-runtime.workspace = true
+
+[lints]
+workspace = true

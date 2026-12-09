@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "bins/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT"
+repository = "https://github.com/carlelieser/bitwire"
+publish = false
+
+[workspace.dependencies]
+bw-core = { path = "crates/bw-core" }
+bw-app = { path = "crates/bw-app" }
+bw-runtime = { path = "crates/bw-runtime" }
+bw-engine = { path = "crates/bw-engine" }
+bw-store-sqlite = { path = "crates/bw-store-sqlite" }
+bw-rpc = { path = "crates/bw-rpc" }
+bw-rpc-client = { path = "crates/bw-rpc-client" }
+bw-adapter-http = { path = "crates/bw-adapter-http" }
+bw-adapter-fs = { path = "crates/bw-adapter-fs" }
+bw-adapter-os = { path = "crates/bw-adapter-os" }
+bw-testkit = { path = "crates/bw-testkit" }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+too_many_lines = "warn"

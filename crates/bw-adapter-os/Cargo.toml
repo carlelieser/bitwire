@@ -1,0 +1,16 @@
+[package]
+name = "bw-adapter-os"
+description = "Operating-system adapters: credentials, notifications, power, network environment."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bw-core.workspace = true
+bw-runtime.workspace = true
+
+[lints]
+workspace = true
