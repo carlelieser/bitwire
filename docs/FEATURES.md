@@ -449,7 +449,7 @@ licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release
 | Detail pane        | Overview, sources, connections, integrity, log, request; see [Detail pane](#detail-pane) |
 | Add dialog         | URL(s), folder, name, queue, checksum, advanced; see [Add dialog](#add-dialog) |
 | Tray / menu bar    | Speed, active jobs, pause all, speed limit, recent downloads; see [Tray and menu bar](#tray-and-menu-bar) |
-| Settings           | General, connections, limits, proxies, browser integration, categories, plugins (v0.2+), advanced |
+| Settings           | General, appearance, notifications, downloads, connections, limits, proxies, browser integration, categories, privacy, plugins (v0.2+), advanced; see [Settings](#settings) |
 
 - Light/dark/system themes; compact and comfortable densities. Defaults:
   system theme, comfortable density.
@@ -499,7 +499,11 @@ Order and contents, top to bottom:
    | Completed     | `Complete`                                                     |
    | Failed        | `Failed`                                                       |
 
-3. **Queues** — Default queue, then user queues in user order.
+3. **Queues** — Default queue, then user queues in user order. Managed
+   here, not in Settings: **+** beside the heading creates a queue; a
+   queue's context menu has **Edit…** (sheet: name, concurrency, speed
+   limit, folder), **Pause**, **Resume**, **Delete…** (confirmation; jobs
+   move to the Default queue, F-3.1). The Default queue cannot be deleted.
 4. **Categories** — built-in and user categories (F-3.3).
 5. **Tags** — from v1.
 
@@ -535,13 +539,41 @@ bar and, when blocking, as a banner above the job list:
 | ------------------------------- | ----------------------------------------------------------------------------------- | -------- |
 | Connecting, < 300 ms            | Nothing beyond the window with an empty job list skeleton                           | Start the engine if absent |
 | Connecting, ≥ 300 ms            | Banner: "Starting engine…" with a progress indicator                                | Keep waiting |
-| Connecting, ≥ 10 s              | Banner: "The engine is taking longer than usual." **Keep waiting**, **View log**    | Keep waiting |
-| Start failed                    | Full-window error: cause in one sentence (database locked by another process, migration failed, data directory not writable, …), **Retry**, **View log**, **Copy diagnostics** | No automatic retry |
-| Engine stopped mid-session      | Banner: "Engine stopped. Reconnecting…"; job list keeps its last data, dimmed; job actions disabled | Restart after 1 s, 2 s, 4 s; after 3 failures within 60 s, show **Start failed** |
+| Connecting, ≥ 10 s              | Banner: "The engine is taking longer than usual." **Restart engine**, **View log**  | Keep waiting |
+| Start failed                    | Full-window error: cause in one sentence (database locked by another process, migration failed, data directory not writable, …), **Restart engine**, **View log**, **Copy diagnostics**, and the cause's action below | No automatic retry |
+| Engine stopped mid-session      | Banner: "Engine stopped. Reconnecting…" with **Restart engine**; job list keeps its last data, dimmed; job actions disabled | Restart after 1 s, 2 s, 4 s; after 3 failures within 60 s, show **Start failed** |
 | Reconnected                     | Banner clears; status bar shows connected                                           | Jobs resume per F-2.2 |
 
 With crash reports enabled, an engine crash offers the report preview
 (F-7.3) after reconnecting.
+
+**Restart engine** runs, in order: `engine.shutdown`; after 5 s, SIGTERM
+(Windows: `TerminateProcess`) to the process holding `engine.lock`; after 5
+more seconds, SIGKILL; then a fresh start and reconnect. Killing is safe
+(NFR-R1). Progress shows in the banner as "Restarting engine…".
+
+| Place | Control | When |
+| --- | --- | --- |
+| Start failed screen | **Restart engine** | Always |
+| Main window banner | **Restart engine** | At "taking longer than usual", and after a mid-session crash |
+| Settings window alert | **Restart engine** | While disconnected |
+| Tray menu | **Restart engine**, under the status line | While the icon is Disconnected |
+| Settings → Advanced | **Restart engine** | Always |
+| CLI | `bw engine restart` | Always |
+
+The Start failed screen adds one action for the cause the engine reports:
+
+| Cause | Action |
+| --- | --- |
+| Invalid configuration | **Start with default settings**: renames `config.toml` to `config.toml.broken-{date}` and starts; then a toast "Started with default settings. Your previous settings were saved as {file}." with **Reveal** |
+| Migration failed or database corrupt | **Restore backup** (`bitwired --restore-backup`); shown only when a `bitwire.db.pre-<schema>` backup exists |
+| Database newer than this engine | Message "This version is older than your data. Update Bitwire." with **Check for updates**; no restart offered |
+| Data folder not writable | **Reveal data folder** |
+| Engine binary missing or corrupt | **Reinstall Bitwire** (opens the download page) |
+
+After 3 failed restarts in a row the screen adds **Report a problem**; its
+**Copy diagnostics** bundle is assembled by the shell, since no engine is
+running.
 
 - **Accept:** with the engine binary made to exit at startup, the
   Start failed screen appears within 5 s of three failures; killing the
@@ -798,6 +830,7 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
 
 1. Status line, disabled: "↓ 24.3 MB/s · 3 active" (adds "↑ 1.1 MB/s" while
    seeding), or "No active downloads".
+   While Disconnected, a **Restart engine** item follows it.
 2. Up to 5 active jobs, most recently started first: "{name} — 42% · 3 min";
    selecting one opens the main window with it selected. Beyond 5, a
    "{n} more…" item opens the Downloading view.
@@ -835,6 +868,129 @@ Linux shows neither; no standard interface covers them.
   pausing one job individually and then using **Pause all** leaves that one
   job paused; on Linux without a StatusNotifierItem host, closing the window
   minimizes it.
+
+#### Settings
+
+| Property | Value |
+| --- | --- |
+| Window | Separate, 760 × 560 pt, centered, single instance; opened by `⌘,` / `Ctrl+,`, the tray, or the app menu |
+| Layout | Section list on the left (200 pt) with a search field filtering settings; section content on the right |
+| Saving | Every change applies immediately; no Save button. Text and number fields apply on blur or `Enter` |
+| Invalid value | Field message, error, under the field; the previous value stays |
+| Engine rejects a change | Field message, error, with the engine's reason; the control reverts |
+| Engine disconnected | Inline alert, warning, atop the content: "Settings are unavailable while the engine is disconnected." with **Restart engine**; engine settings disabled, per-client settings stay editable |
+| Scope | Engine settings ([ARCHITECTURE §12.4](ARCHITECTURE.md#124-configuration)) apply to every client; Appearance, Notifications, and settings marked *client* are stored per client |
+| Reset | Each section ends with **Restore defaults**, behind a confirmation dialog |
+
+**General**
+
+| Setting | Control | Default | Key |
+| --- | --- | --- | --- |
+| Download folder | Path, **Choose…** | OS Downloads folder | `storage.default_dir` |
+| Sort into category folders | Switch | Off | `storage.sort_by_category` |
+| Launch at login | Switch | Off | client |
+| Skip the add dialog | Switch | Off | client |
+| Clipboard monitor | Switch; when on, an extension tag list | Off; `.iso .zip .dmg .exe .msi .7z .rar` | `clipboard.enabled`, `clipboard.extensions` |
+| Check for updates automatically | Switch, channel select (Stable, Beta), **Check now** with result text under it | On, Stable | `update.check`, `update.channel` |
+| Run setup again | Button | — | — |
+
+**Appearance** (client)
+
+| Setting | Control | Default |
+| --- | --- | --- |
+| Theme | Segmented: System, Light, Dark | System |
+| Density | Segmented: Comfortable, Compact | Comfortable |
+| Language | Select | System |
+| Show speed in menu bar | Switch, macOS only | Off |
+| Always show in Dock | Switch, macOS only | Off |
+
+**Notifications** (client): a switch per event, all on by default —
+Download finished, Download failed, Added while the window is hidden,
+Clipboard link detected — and an **Open system notification settings**
+link.
+
+**Downloads**
+
+| Setting | Control | Default | Key |
+| --- | --- | --- | --- |
+| When a file already exists | Select: Rename, Overwrite, Skip, Fail | Rename | `storage.conflict` |
+| Look for published checksums | Switch | Off | `checksum.sidecar_discovery` |
+| Keep history | Select: Forever, Days…, Items… (number field for the last two) | Forever | `history.retention` |
+| Clear completed | Button, confirmation dialog | — | — |
+| Show the add dialog for captured downloads | Select: Always, Only when needed, Never | Only when needed | client |
+
+**Connections**
+
+| Setting | Control | Range | Default | Key |
+| --- | --- | --- | --- | --- |
+| Per download | Stepper | 1–32 | 8 | `connections.per_job` |
+| Per server | Stepper | 1–64 | 16 | `connections.per_host` |
+| Total | Stepper | 1–256 | 64 | `connections.global` |
+| Smallest segment | Select: 256 KiB, 512 KiB, 1 MiB, 4 MiB, 16 MiB | — | 1 MiB | `connections.min_segment` |
+| Retries per source | Stepper | 0–50 | 10 | `retry.max_attempts` |
+
+**Limits**
+
+| Setting | Control | Default | Key |
+| --- | --- | --- | --- |
+| Limit download speed | Switch, number, unit (KB/s, MB/s) | Off | `limits.download` |
+| Limit upload speed | Same; shown once the torrent adapter is installed | Off | `limits.upload` |
+| Presets | Editable list; used by the tray and the status-bar popover | 1, 5, 10 MB/s | `limits.presets` |
+| Yield to other apps | Switch: "Slows downloads when other apps need the network." | Off | `limits.auto` |
+
+**Proxies**
+
+| Setting | Control | Default | Key |
+| --- | --- | --- | --- |
+| Mode | Radio: System, Manual, None | System | `proxy.mode` |
+| Type, host, port | Select (HTTP, HTTPS, SOCKS5), text, number; Manual only | — | `proxy.manual.type`, `.host`, `.port` |
+| Username, password | Text, password; stored via `CredentialPort` | — | keychain |
+| Resolve DNS through proxy | Switch, SOCKS5 only | On | `proxy.remote_dns` |
+| Bypass | Text area, one host per line | Empty | `proxy.bypass` |
+| **Test proxy** | Button; result as an inline alert under it: success ("Connected in 84 ms") or error with the reason | — | — |
+
+**Browser integration:** one row per detected browser with icon, name,
+status (Installed, Not installed, Needs repair), and **Install** (opens the
+store page) or **Repair** (as `bw integrate browser`). Then *Capture
+downloads larger than* (number and unit, `capture.min_size`, 1 MiB) and
+*Site rules*: a list of sites set to Always or Never capture, with **Add**
+and **Remove**.
+
+**Categories:** table of name, extensions (tags), folder (path,
+**Choose…**), and an edit button. Built-ins are editable, not deletable;
+**Restore built-in categories** resets them. **Add category** opens a
+sheet with name, extensions, folder.
+
+**Privacy**
+
+| Setting | Control | Default | Key |
+| --- | --- | --- | --- |
+| Share usage statistics | Switch, "What's sent" link | Off | `telemetry.usage` |
+| Send crash reports | Switch, "What's sent" link | Off | `telemetry.crash_reports` |
+
+**Plugins** (v0.2): per [PLUGINS §8](PLUGINS.md).
+
+**Advanced**
+
+| Setting | Control | Default | Key |
+| --- | --- | --- | --- |
+| Reserve disk space up front | Select: Automatic, Always, Never | Automatic | `storage.preallocate` |
+| If the server's file changes | Select: Restart, Fail, Keep going | Restart | `resume.on_remote_change` |
+| Skip certificate checks for | Host list under an inline alert, warning: "Downloads from these hosts aren't protected against tampering." | Empty | `tls.insecure_hosts` |
+| Stop engine when idle | Select: 5 min, 10 min, 30 min, Never | 10 min | `engine.idle_exit` |
+| Restart engine | Button ([Engine connection](#engine-connection)) | — | — |
+| Data folder | Read-only path, **Reveal** | — | — |
+| Export diagnostics | Button; saves the `engine.diagnostics` bundle; toast "Diagnostics saved" with **Reveal** | — | — |
+| Experimental features | A switch per flag with its description | Off | `experimental.*` |
+| Reset all settings | Button, confirmation dialog | — | — |
+
+`credentials.backend` is not shown on desktop installs, which always use
+the OS keychain; the file vault is for headless installs.
+
+- **Accept:** every control's change is observable through `config.get`
+  within 1 s; with the engine stopped, Appearance stays editable and engine
+  settings are disabled; an invalid value leaves the previous value in
+  effect.
 
 #### Add dialog
 
@@ -878,7 +1034,8 @@ referrer, and a **Private download** toggle (F-7.3).
 
 **Checksum:** one field; the algorithm is detected from length or an
 `algo:` prefix (MD5, SHA-1, SHA-256, BLAKE3). When a `{url}.sha256` sibling
-exists, the field shows a **Use published checksum** button.
+exists and `checksum.sidecar_discovery` is on, the field shows a **Use
+published checksum** button.
 
 **Name clashes** with an existing file in the target folder rename the new
 file (`name (1).ext`); overwriting is opt-in per row.
@@ -941,7 +1098,8 @@ bw config set connections.per_job 12
 ```
 
 - Commands: `add`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`,
-  `limit`, `get`, `watch`, `queue`, `config`, `engine`, `integrate`, and from
+  `limit`, `get`, `watch`, `queue`, `config`, `engine` (including
+  `engine restart`), `integrate`, and from
   v0.2 `rule` and `plugin`.
 - Exit codes: `0` success, `1` failure, `2` usage, `3` engine unavailable, `4` checksum mismatch.
 - Shell completions for bash, zsh, fish, PowerShell.

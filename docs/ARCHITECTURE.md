@@ -808,17 +808,24 @@ is inspectable via `bw config show --effective`.
 | `connections.global`           | `64`          | Max connections overall                              |
 | `connections.min_segment`      | `"1MiB"`      | Smallest range worth a connection                    |
 | `limits.download`, `limits.upload` | unlimited | Global rate caps                                     |
+| `limits.presets`               | `["1MB", "5MB", "10MB"]` | Speed limit presets for tray and status bar (per second) |
 | `limits.auto`                  | `false`       | Delay-based yield ([§7.4](#74-bandwidth-control))    |
 | `retry.max_attempts`           | `10`          | Per source, before it is dropped                     |
 | `retry.base`, `retry.cap`      | `"1s"`, `"5m"`| Backoff bounds (full jitter)                         |
 | `resume.on_remote_change`      | `"restart"`   | `restart`, `fail`, `trust`                           |
 | `storage.preallocate`          | `"auto"`      | `auto`, `full`, `none`                               |
 | `storage.conflict`             | `"rename"`    | `rename`, `overwrite`, `skip`, `fail`                |
+| `storage.default_dir`          | OS Downloads folder | Download folder when no queue or category folder applies |
+| `storage.sort_by_category`     | `false`       | Use category folders (F-3.3)                         |
 | `checksum.sidecar_discovery`   | `false`       | Probe for `.sha256` / `SHA256SUMS` next to the URL   |
 | `history.retention`            | `"forever"`   | `forever`, `"<N>d"`, `"<N> items"`                   |
 | `capture.min_size`             | `"1MiB"`      | Browser downloads below this stay in the browser     |
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |
+| `clipboard.extensions`         | `["iso", "zip", "dmg", "exe", "msi", "7z", "rar"]` | Extensions the clipboard monitor offers |
 | `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`                           |
+| `proxy.manual.type`, `.host`, `.port` | unset  | Manual proxy: `http`, `https`, `socks5`; credentials via `CredentialPort` |
+| `proxy.remote_dns`             | `true`        | Resolve target names through a SOCKS5 proxy          |
+| `proxy.bypass`                 | `[]`          | Hosts that skip the proxy                            |
 | `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation             |
 | `credentials.backend`, `credentials.vault_key_file` | `"keychain"`, unset | `keychain` or `vault` ([§12.3](#123-security)) |
 | `engine.idle_exit`             | `"10m"`       | `never` on headless installs                         |
