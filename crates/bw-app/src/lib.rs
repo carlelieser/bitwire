@@ -14,6 +14,7 @@ mod halt;
 mod hosts;
 mod inspect;
 mod jobs;
+mod lifecycle;
 mod live;
 mod name;
 mod plan;

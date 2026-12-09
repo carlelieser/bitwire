@@ -1,0 +1,72 @@
+//! Commands on every job at once: `engine.pauseAll`, `engine.resumeAll`,
+//! and stopping the engine (ARCHITECTURE §6.2, §14).
+
+use std::sync::atomic::Ordering;
+
+use bw_core::job::{Event, PauseReason, ResumeScope, State};
+use bw_core::ports::JobRecord;
+
+use crate::actor::Stop;
+use crate::{AppError, Engine};
+
+impl Engine {
+    /// Pauses every unfinished job that is not paused already; returns them.
+    pub async fn pause_all(&self) -> Result<Vec<JobRecord>, AppError> {
+        let shared = &self.core.shared;
+        let mut paused = Vec::new();
+        for job in shared.jobs.state.jobs(None).await? {
+            if job.state.is_terminal() || matches!(job.state, State::Paused { .. }) {
+                continue;
+            }
+            let pause = Event::Pause(PauseReason::All);
+            // A job that finished meanwhile stays as it is.
+            if let Ok(job) = shared.jobs.apply(job.id, pause, "engine.pauseAll").await {
+                self.core.stop(job.id, Stop::Pause);
+                paused.push(job);
+            }
+        }
+        self.core.kick();
+        Ok(paused)
+    }
+
+    /// Queues again the jobs `pause_all` paused; returns them.
+    pub async fn resume_all(&self) -> Result<Vec<JobRecord>, AppError> {
+        let shared = &self.core.shared;
+        let mut resumed = Vec::new();
+        for job in shared.jobs.state.jobs(None).await? {
+            let resume = Event::Resume(ResumeScope::All);
+            let is_held = matches!(
+                job.state,
+                State::Paused {
+                    reason: PauseReason::All,
+                    ..
+                }
+            );
+            if is_held && let Ok(job) = shared.jobs.apply(job.id, resume, "engine.resumeAll").await {
+                resumed.push(job);
+            }
+        }
+        self.core.kick();
+        Ok(resumed)
+    }
+
+    /// Starts no more jobs, and waits while every running job checkpoints
+    /// and closes its file. Their state is left as it is, so the next start
+    /// queues them again.
+    pub async fn stop(&self) {
+        self.core.is_stopping.store(true, Ordering::SeqCst);
+        let running: Vec<_> = self
+            .core
+            .lock_running()
+            .drain()
+            .map(|(_, running)| running)
+            .collect();
+        for job in &running {
+            job.stop.send_replace(Some(Stop::Pause));
+        }
+        for job in running {
+            // Each transfer's outcome is moot once the engine stops.
+            drop(job.task.await);
+        }
+    }
+}

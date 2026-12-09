@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use bw_core::api::settings::{SettingsPatch, SettingsView};
@@ -62,6 +63,8 @@ pub(crate) struct Core {
     pub(crate) shared: Shared,
     running: Mutex<HashMap<JobId, Running>>,
     kick: mpsc::UnboundedSender<()>,
+    /// Set by `Engine::stop`; no job starts after it.
+    pub(crate) is_stopping: AtomicBool,
 }
 
 /// A new download.
@@ -101,6 +104,7 @@ impl Engine {
             shared,
             running: Mutex::new(HashMap::new()),
             kick,
+            is_stopping: AtomicBool::new(false),
         });
         tokio::spawn(schedule::on_kick(Arc::downgrade(&core), kicks));
         let interval = core.shared.settings.get().checkpoint_interval;
