@@ -337,3 +337,4 @@ Each is recorded as an ADR in
 | D2 | Web UI codebase                        | The web UI is the desktop front end built for the browser; only the transport differs.     | 0008 |
 | D3 | Plugin registry hosting                | Git-reviewed, signed static index served from a CDN; no registry service to operate, trivially mirrored. | 0009 |
 | D4 | Mobile UI                              | Tauri 2 mobile shells reuse the shared front end and link the engine in-process on Android. | 0010 |
+| D5 | UI component library                   | shadcn-style copy-in components on Kobalte with Tailwind; TanStack Virtual for the job list; no React UI kits or decorative animation libraries. | 0011 |
