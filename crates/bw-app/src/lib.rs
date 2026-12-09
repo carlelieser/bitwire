@@ -15,6 +15,7 @@ mod jobs;
 mod name;
 mod plan;
 mod progress;
+mod startup;
 mod transfer;
 
 use std::path::PathBuf;

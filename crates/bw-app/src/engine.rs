@@ -9,18 +9,16 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope, State};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
-use bw_core::ports::{DomainEvent, JobRecord, ProtocolPort, QueueRecord, StateWrite, StoragePort};
-use bw_core::scheduler::{admit, holds_slot};
+use bw_core::ports::{DomainEvent, JobRecord, ProtocolPort, StateWrite, StoragePort};
+use bw_core::scheduler::admit;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::actor::{self, Stop};
 use crate::checkpoint::{self, Checkpointer};
 use crate::jobs::Jobs;
+use crate::startup::{default_queue, requeue_interrupted};
 use crate::{AppError, Ports, Settings, fresh, name};
-
-const DEFAULT_QUEUE_SETTING: &str = "queues.default";
-const DEFAULT_QUEUE_SLOTS: u16 = 3;
 
 /// What the job actors share.
 pub(crate) struct Shared {
@@ -257,43 +255,4 @@ fn absolute(folder: &std::path::Path) -> Result<(), AppError> {
         "folder {} is not absolute",
         folder.display()
     )))
-}
-
-async fn default_queue(jobs: &Jobs) -> Result<QueueId, AppError> {
-    let stored = jobs.state.setting(DEFAULT_QUEUE_SETTING).await?;
-    if let Some(id) = stored.and_then(|text| text.parse().ok()) {
-        return Ok(id);
-    }
-    let queue = QueueRecord {
-        id: fresh::id(&*jobs.clock, QueueId::from_parts),
-        name: "Default".to_owned(),
-        max_active: DEFAULT_QUEUE_SLOTS,
-    };
-    let setting = StateWrite::PutSetting {
-        key: DEFAULT_QUEUE_SETTING.to_owned(),
-        value: queue.id.to_string(),
-    };
-    let id = queue.id;
-    jobs.commit(vec![StateWrite::PutQueue(queue), setting]).await?;
-    Ok(id)
-}
-
-/// Work in flight died with the previous process; such jobs queue again and
-/// resume from their last checkpoint. This is recovery, not a transition.
-async fn requeue_interrupted(jobs: &Jobs) -> Result<(), AppError> {
-    let interrupted = jobs
-        .state
-        .jobs(None)
-        .await?
-        .into_iter()
-        .filter(|job| holds_slot(job.state));
-    let writes: Vec<StateWrite> = interrupted
-        .map(|job| {
-            StateWrite::PutJob(JobRecord {
-                state: State::Queued,
-                ..job
-            })
-        })
-        .collect();
-    jobs.commit(writes).await
 }
