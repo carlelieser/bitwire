@@ -32,10 +32,14 @@ pub(crate) struct Shared {
 impl Shared {
     /// The adapter with the strongest claim on the job's input.
     pub fn protocol_for(&self, job: &JobRecord) -> Option<Arc<dyn ProtocolPort>> {
+        self.protocol_for_input(&job.input)
+    }
+
+    pub fn protocol_for_input(&self, input: &Locator) -> Option<Arc<dyn ProtocolPort>> {
         let claims = self
             .protocols
             .iter()
-            .map(|protocol| (protocol.handles(&job.input), protocol));
+            .map(|protocol| (protocol.handles(input), protocol));
         let (claim, protocol) = claims.max_by_key(|(claim, _)| *claim)?;
         (claim != Handles::No).then(|| Arc::clone(protocol))
     }
@@ -51,8 +55,8 @@ struct Running {
     task: JoinHandle<()>,
 }
 
-struct Core {
-    shared: Shared,
+pub(crate) struct Core {
+    pub(crate) shared: Shared,
     running: Mutex<HashMap<JobId, Running>>,
     kick: mpsc::UnboundedSender<()>,
 }
@@ -68,7 +72,7 @@ pub struct AddJob {
 /// The running engine. Cloning shares it.
 #[derive(Clone)]
 pub struct Engine {
-    core: Arc<Core>,
+    pub(crate) core: Arc<Core>,
     default_queue: QueueId,
 }
 
@@ -114,10 +118,7 @@ impl Engine {
             completed_at: None,
         };
         if self.core.shared.protocol_for(&job).is_none() {
-            return Err(AppError::InvalidInput(format!(
-                "no adapter downloads {:?}",
-                job.input
-            )));
+            return Err(AppError::Unsupported(format!("{:?}", job.input)));
         }
         jobs.commit(vec![StateWrite::PutJob(job.clone())]).await?;
         jobs.events.publish(DomainEvent::JobAdded {
@@ -169,22 +170,13 @@ impl Engine {
         Ok(())
     }
 
-    pub async fn job(&self, id: JobId) -> Result<JobRecord, AppError> {
-        self.core.shared.jobs.get(id).await
-    }
-
-    /// Every job, oldest first.
-    pub async fn jobs(&self) -> Result<Vec<JobRecord>, AppError> {
-        Ok(self.core.shared.jobs.state.jobs(None).await?)
-    }
-
     async fn discard_part(&self, job: &JobRecord) -> Result<(), AppError> {
         let shared = &self.core.shared;
         let Some(resource) = shared.jobs.state.resources(job.id).await?.into_iter().next() else {
             return Ok(());
         };
         let target = shared.target(job, &resource.name)?;
-        let failed = |error: bw_core::ports::StorageError| AppError::InvalidInput(error.to_string());
+        let failed = AppError::Storage;
         let part = shared.storage.prepare(&target, None).await.map_err(failed)?;
         shared.storage.discard(part).await.map_err(failed)
     }

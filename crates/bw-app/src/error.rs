@@ -2,7 +2,7 @@ use std::fmt;
 
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::ports::StateError;
+use bw_core::ports::{AdapterFailure, StateError, StorageError};
 
 /// Why a use case was refused or could not run.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,6 +16,11 @@ pub enum AppError {
     },
     /// The input or folder cannot be downloaded, with the reason.
     InvalidInput(String),
+    /// No protocol adapter handles the input.
+    Unsupported(String),
+    /// A probe reached the source and failed.
+    Adapter(AdapterFailure),
+    Storage(StorageError),
     State(StateError),
 }
 
@@ -36,6 +41,9 @@ impl fmt::Display for AppError {
                 )
             }
             Self::InvalidInput(reason) => write!(formatter, "invalid job input: {reason}"),
+            Self::Unsupported(input) => write!(formatter, "no adapter downloads {input}"),
+            Self::Adapter(failure) => write!(formatter, "{failure}"),
+            Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
         }
     }

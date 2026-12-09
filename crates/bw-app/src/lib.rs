@@ -8,6 +8,7 @@ mod actor;
 mod engine;
 mod error;
 mod fresh;
+mod inspect;
 mod jobs;
 mod name;
 mod transfer;

@@ -201,3 +201,34 @@ async fn a_queue_runs_at_most_its_slots_at_once() {
         "the oldest three should hold the three slots"
     );
 }
+
+#[tokio::test]
+async fn probe_reports_the_source_without_adding_a_job() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+
+    let probe = fixture
+        .engine
+        .probe(Locator::parse(URL).expect("fixture URL"))
+        .await
+        .expect("probe");
+
+    assert_eq!(probe.size, Some(body().len() as u64));
+    assert!(fixture.engine.jobs().await.expect("jobs").is_empty());
+}
+
+#[tokio::test]
+async fn an_input_no_adapter_handles_is_unsupported() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let file = Locator::from_path(&folder().join("local.iso")).expect("absolute");
+
+    let refused = fixture
+        .engine
+        .add(AddJob {
+            input: file.clone(),
+            directory: None,
+        })
+        .await;
+
+    assert!(matches!(refused, Err(bw_app::AppError::Unsupported(_))));
+    assert!(!fixture.engine.accepts(&file));
+}
