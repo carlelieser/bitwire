@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use bw_core::api::ClientInfo;
+use bw_core::api::events::SubscribeParams;
+use bw_core::api::{ClientInfo, Request};
 use bw_core::paths::{self, Endpoint};
 use bw_rpc_client::{Client, read_token};
 use serde::Serialize;
@@ -44,12 +45,42 @@ pub fn engine_binary() -> PathBuf {
 
 /// Connects to the engine for `data_dir`, starting `engine` if none listens.
 pub async fn open(data_dir: &Path, engine: &Path) -> Result<(Client, EngineInfo), String> {
-    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
-    let endpoint = paths::endpoint(data_dir, runtime_dir.as_deref());
-    let mut client = match Client::connect(&endpoint).await {
+    let endpoint = endpoint(data_dir);
+    let client = match Client::connect(&endpoint).await {
         Ok(client) => client,
         Err(_) => start(data_dir, &endpoint, engine).await?,
     };
+    hello(data_dir, client).await
+}
+
+/// A second connection to a running engine that receives every event.
+/// Calls and events use separate connections so a slow call never holds
+/// events back.
+pub async fn open_events(data_dir: &Path) -> Result<Client, String> {
+    let client = Client::connect(&endpoint(data_dir))
+        .await
+        .map_err(|error| format!("Bitwire can't reach the engine for updates: {error}."))?;
+    let (mut client, _) = hello(data_dir, client).await?;
+    client
+        .subscribe(&SubscribeParams::default())
+        .await
+        .map_err(|error| format!("The engine refused updates: {error}."))?;
+    Ok(client)
+}
+
+/// Passes each notification to `deliver` until the connection closes.
+pub async fn forward(mut events: Client, deliver: impl Fn(Request)) {
+    while let Ok(notification) = events.notification().await {
+        deliver(notification);
+    }
+}
+
+fn endpoint(data_dir: &Path) -> Endpoint {
+    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    paths::endpoint(data_dir, runtime_dir.as_deref())
+}
+
+async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInfo), String> {
     let token = read_token(data_dir)
         .map_err(|error| format!("Bitwire can't read the engine's access token: {error}."))?;
     let me = ClientInfo {

@@ -4,7 +4,7 @@ import { banner, connect, SLOW_AFTER_MS, STARTING_AFTER_MS, type Connection } fr
 import type { EngineTransport } from "./transport";
 
 function transport(connectResult: () => Promise<{ engine: string; apiVersion: number }>): EngineTransport {
-  return { connect: connectResult, call: () => Promise.resolve(null) };
+  return { connect: connectResult, call: () => Promise.resolve(null), listen: () => () => undefined };
 }
 
 async function states(subject: EngineTransport): Promise<Connection[]> {
