@@ -282,14 +282,11 @@ async fn search_matches_word_prefixes_newest_first(state: &dyn StatePort) {
         "ubuntu server",
         "https://cdimage.example.org/server.iso",
     );
-    commit(
-        state,
-        vec![
-            StateWrite::PutJob(older.clone()),
-            StateWrite::PutJob(newer.clone()),
-        ],
-    )
-    .await;
+    let writes = vec![
+        StateWrite::PutJob(older.clone()),
+        StateWrite::PutJob(newer.clone()),
+    ];
+    commit(state, writes).await;
 
     assert_eq!(
         state.search("ubun").await.expect("search"),
