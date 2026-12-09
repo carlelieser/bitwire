@@ -82,9 +82,14 @@ function objectBody(schema: Schema, indent: string): string {
     const isRequired = required.has(field);
     const type = isRequired ? typeOf(property) : typeOf(withoutNull(property));
     const comment = docComment(property.description, `${indent}  `);
-    return `${comment}${indent}  ${field}${isRequired ? "" : "?"}: ${type};`;
+    return `${comment}${indent}  ${propertyName(field)}${isRequired ? "" : "?"}: ${type};`;
   });
   return `{\n${fields.join("\n")}\n${indent}}`;
+}
+
+/** Quotes keys that are not identifiers, such as `"connections.per_job"`. */
+export function propertyName(field: string): string {
+  return /^[A-Za-z_$][\w$]*$/.test(field) ? field : JSON.stringify(field);
 }
 
 /** Optional fields are omitted rather than null on the wire. */

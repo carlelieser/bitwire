@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import document from "../../../../api/bitwire-rpc.json";
-import { generate, type OpenRpc, typeOf } from "./codegen";
+import { generate, type OpenRpc, propertyName, typeOf } from "./codegen";
 import committed from "./rpc.gen.ts?raw";
 import { EngineApi, type RpcCaller } from "./rpc.gen";
 
@@ -49,5 +49,12 @@ describe("typeOf", () => {
     expect(typeOf({ enum: ["a", "b"], type: "string" })).toBe('"a" | "b"');
     expect(typeOf({ type: ["integer", "null"] })).toBe("number | null");
     expect(typeOf({ type: "array", items: { anyOf: [{ type: "string" }, { type: "null" }] } })).toBe("(string | null)[]");
+  });
+});
+
+describe("propertyName", () => {
+  it("quotes keys that are not identifiers", () => {
+    expect(propertyName("completed_bytes")).toBe("completed_bytes");
+    expect(propertyName("connections.per_job")).toBe('"connections.per_job"');
   });
 });
