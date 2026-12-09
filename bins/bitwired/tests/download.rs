@@ -3,10 +3,12 @@
 
 mod support;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use bw_core::api::events::SubscribeParams;
+use bw_core::api::job::{AddOptions, AddParams};
+use bw_rpc_client::{Client, Event};
 use bw_testkit::server::{FaultServer, Resource};
-use serde_json::{Value, json};
 use support::{Daemon, client_info, config_in, connect, spawn};
 
 #[tokio::test]
@@ -21,15 +23,21 @@ async fn bitwired_downloads_an_added_url_to_disk() {
     client.hello(&token, client_info()).await.expect("hello");
 
     let url = server.url("/files/report.pdf").to_string();
-    let added = client
-        .call("job.add", json!({ "inputs": [url] }))
+    let kinds = Some(vec!["job.state".to_owned()]);
+    client
+        .subscribe(&SubscribeParams { kinds })
         .await
-        .expect("job.add");
-    let id = added["jobs"][0]["id"].clone();
-    let job = wait_until_finished(&mut client, &id).await;
+        .expect("subscribe");
+    let params = AddParams {
+        inputs: vec![url],
+        options: AddOptions::default(),
+    };
+    let added = client.job_add(&params).await.expect("job.add");
+    let finished = wait_until_finished(&mut client, &added.jobs[0].id).await;
+    let job = client.job_get(&added.jobs[0].id).await.expect("job.get");
 
-    assert_eq!(job["state"], "complete", "{job}");
-    assert_eq!(job["completedBytes"], 200_000);
+    assert_eq!(finished, "complete");
+    assert_eq!(job.completed_bytes, 200_000);
     let file = config.download_dir.join("report.pdf");
     assert_eq!(std::fs::read(&file).expect("downloaded file"), body);
     assert!(
@@ -38,17 +46,20 @@ async fn bitwired_downloads_an_added_url_to_disk() {
     );
 }
 
-async fn wait_until_finished(client: &mut bw_rpc_client::Client, id: &Value) -> Value {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        let job = client
-            .call("job.get", json!({ "id": id }))
-            .await
-            .expect("job.get");
-        if job["state"] == "complete" || job["state"] == "failed" {
-            return job;
+/// The state the job ends in, from its `job.state` events.
+async fn wait_until_finished(client: &mut Client, id: &str) -> String {
+    let wait = async {
+        loop {
+            let Event::JobState(change) = client.next_event().await.expect("event") else {
+                continue;
+            };
+            let is_final = matches!(change.job.state.as_str(), "complete" | "failed");
+            if change.id == id && is_final {
+                return change.job.state;
+            }
         }
-        assert!(Instant::now() < deadline, "job did not finish: {job}");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    };
+    tokio::time::timeout(Duration::from_secs(20), wait)
+        .await
+        .expect("job finished in time")
 }

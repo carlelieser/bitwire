@@ -213,7 +213,6 @@ dependencies = [
  "bw-engine",
  "bw-rpc-client",
  "bw-testkit",
- "serde_json",
  "tempfile",
  "tokio",
 ]
@@ -408,6 +407,7 @@ name = "bw-rpc-client"
 version = "0.0.0"
 dependencies = [
  "bw-core",
+ "serde",
  "serde_json",
  "tokio",
 ]
