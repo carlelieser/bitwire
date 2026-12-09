@@ -6,8 +6,9 @@ use bw_core::validator::Validator;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::codec::{
-    corrupt, decode_directory, decode_profile, decode_state, decode_validator, encode_locator,
-    encode_options, encode_profile, encode_state, encode_validator, from_sql_int, to_sql_int,
+    corrupt, decode_directory, decode_profile, decode_queue_policy, decode_state, decode_validator,
+    encode_locator, encode_options, encode_profile, encode_queue_policy, encode_state, encode_validator,
+    from_sql_int, to_sql_int,
 };
 
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
@@ -21,10 +22,17 @@ pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite:
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
     match write {
         StateWrite::PutQueue(queue) => transaction.execute(
-            "INSERT INTO queues (id, name, max_active) VALUES (?1, ?2, ?3)
-             ON CONFLICT (id) DO UPDATE SET name = excluded.name, max_active = excluded.max_active",
-            params![queue.id.to_string(), queue.name, queue.max_active],
+            "INSERT INTO queues (id, name, max_active, policy) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (id) DO UPDATE SET name = excluded.name, max_active = excluded.max_active,
+             policy = excluded.policy",
+            params![
+                queue.id.to_string(),
+                queue.name,
+                queue.max_active,
+                encode_queue_policy(&queue)
+            ],
         ),
+        StateWrite::DeleteQueue(id) => transaction.execute("DELETE FROM queues WHERE id = ?1", [id.to_string()]),
         StateWrite::PutJob(job) => put_job(transaction, &job),
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
         StateWrite::PutResource(resource) => put_resource(transaction, &resource),
@@ -124,12 +132,16 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
 }
 
 pub fn queues(connection: &mut Connection) -> rusqlite::Result<Vec<QueueRecord>> {
-    let mut statement = connection.prepare("SELECT id, name, max_active FROM queues ORDER BY name")?;
+    let mut statement = connection.prepare("SELECT id, name, max_active, policy FROM queues ORDER BY id")?;
     let rows = statement.query_map([], |row| {
+        let policy: String = row.get(3)?;
+        let (directory, is_paused) = decode_queue_policy(&policy)?;
         Ok(QueueRecord {
             id: parsed(row, 0, "queue id", |text| text.parse().ok())?,
             name: row.get(1)?,
             max_active: row.get(2)?,
+            directory,
+            is_paused,
         })
     })?;
     rows.collect()

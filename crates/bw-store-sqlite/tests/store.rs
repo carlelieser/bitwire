@@ -23,6 +23,8 @@ async fn data_survives_reopening() {
         id: QueueId::from_parts(1, 1),
         name: "Main".into(),
         max_active: 3,
+        directory: None,
+        is_paused: false,
     };
     let store = SqliteStore::open(&path).expect("open");
     store

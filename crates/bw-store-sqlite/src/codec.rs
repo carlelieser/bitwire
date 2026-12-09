@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use bw_core::checksum::Digest;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
-use bw_core::ports::{HostProfile, StateError, StateErrorKind};
+use bw_core::ports::{HostProfile, QueueRecord, StateError, StateErrorKind};
 use bw_core::time::Timestamp;
 use bw_core::validator::{InfoHash, Validator};
 use rusqlite::types::Type;
@@ -170,4 +170,21 @@ pub fn decode_profile(text: &str, updated_at: Timestamp) -> rusqlite::Result<Hos
         connections,
         updated_at,
     })
+}
+
+/// A queue's folder and paused flag, as the `policy` column holds them.
+pub fn encode_queue_policy(queue: &QueueRecord) -> String {
+    let directory = queue
+        .directory
+        .as_deref()
+        .map(|folder| folder.to_string_lossy().into_owned());
+    serde_json::json!({ "directory": directory, "paused": queue.is_paused }).to_string()
+}
+
+pub fn decode_queue_policy(text: &str) -> rusqlite::Result<(Option<PathBuf>, bool)> {
+    let value: serde_json::Value =
+        serde_json::from_str(text).map_err(|_| corrupt(3, "queue policy", text))?;
+    let directory = value["directory"].as_str().map(PathBuf::from);
+    let is_paused = value["paused"].as_bool().unwrap_or(false);
+    Ok((directory, is_paused))
 }

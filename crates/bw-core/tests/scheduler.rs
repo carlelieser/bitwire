@@ -13,6 +13,8 @@ fn queue(id: QueueId, max_active: u16) -> QueueRecord {
         id,
         name: format!("{id}"),
         max_active,
+        directory: None,
+        is_paused: false,
     }
 }
 
@@ -83,4 +85,17 @@ fn jobs_of_an_unknown_queue_never_start() {
     let jobs = [job(1, NIGHT, State::Queued)];
 
     assert_eq!(admit(&[queue(MAIN, 4)], &jobs), Vec::new());
+}
+
+#[test]
+fn a_paused_queue_starts_none_of_its_jobs() {
+    let paused = QueueRecord {
+        is_paused: true,
+        ..queue(QueueId::from_parts(1, 1), 3)
+    };
+    let open = queue(QueueId::from_parts(1, 2), 3);
+    let held = job(1, paused.id, State::Queued);
+    let started = job(2, open.id, State::Queued);
+
+    assert_eq!(admit(&[paused, open], &[held, started.clone()]), ids(&[&started]));
 }

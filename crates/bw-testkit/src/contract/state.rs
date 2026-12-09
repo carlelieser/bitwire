@@ -18,6 +18,7 @@ pub async fn run(state: &dyn StatePort) {
     settings_and_maps_are_replaced(state).await;
     search_matches_word_prefixes_newest_first(state).await;
     super::hosts::run(state).await;
+    super::queues::run(state).await;
 }
 
 const MAIN: QueueId = QueueId::from_parts(1, 1);
@@ -28,6 +29,8 @@ fn queue(id: QueueId, name: &str) -> QueueRecord {
         id,
         name: name.to_owned(),
         max_active: 3,
+        directory: None,
+        is_paused: false,
     }
 }
 

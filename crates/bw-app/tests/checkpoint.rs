@@ -63,6 +63,8 @@ fn interrupted_records(map: &SegmentMap) -> (JobId, Vec<StateWrite>) {
         id: QueueId::from_parts(1, 1),
         name: "Default".to_owned(),
         max_active: 3,
+        directory: None,
+        is_paused: false,
     };
     let job = JobRecord {
         id: JobId::from_parts(1, 2),

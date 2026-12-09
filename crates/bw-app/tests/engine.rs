@@ -156,6 +156,8 @@ async fn a_job_left_active_by_a_crash_runs_again() {
         id: bw_core::ids::QueueId::from_parts(1, 1),
         name: "Default".to_owned(),
         max_active: 3,
+        directory: None,
+        is_paused: false,
     };
     let interrupted = JobRecord {
         id: bw_core::ids::JobId::from_parts(1, 2),

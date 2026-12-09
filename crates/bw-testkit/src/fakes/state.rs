@@ -39,6 +39,12 @@ impl Data {
     fn apply(&mut self, write: StateWrite) -> Result<(), StateError> {
         match write {
             StateWrite::PutQueue(queue) => put(&mut self.queues, queue.clone(), |q| q.id == queue.id),
+            StateWrite::DeleteQueue(id) => {
+                if self.jobs.iter().any(|job| job.queue == id) {
+                    return Err(missing("queue that no job is in"));
+                }
+                self.queues.retain(|queue| queue.id != id);
+            }
             StateWrite::PutJob(job) => {
                 self.queues
                     .iter()
@@ -124,7 +130,11 @@ impl StatePort for MemoryState {
     }
 
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {
-        self.read(|data| data.queues.clone())
+        self.read(|data| {
+            let mut queues = data.queues.clone();
+            queues.sort_by_key(|queue| queue.id);
+            queues
+        })
     }
 
     async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError> {
