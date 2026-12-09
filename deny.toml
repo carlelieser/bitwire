@@ -26,3 +26,10 @@ allow-wildcard-paths = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+
+# MPL-2.0 is file-level copyleft: shipped unmodified, it is compatible with
+# distributing Bitwire under MIT. Allowed only for these crates, each pulled
+# in by a dependency chosen on purpose.
+[[licenses.exceptions]]
+crate = "option-ext" # via dirs (per-user data folder)
+allow = ["MPL-2.0"]
