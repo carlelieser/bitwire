@@ -11,7 +11,8 @@ use hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
-use rustls_platform_verifier::BuilderVerifierExt;
+use rustls::pki_types::CertificateDer;
+use rustls_platform_verifier::Verifier;
 use url::Url;
 
 use bw_core::ports::AdapterFailure;
@@ -35,14 +36,17 @@ impl fmt::Display for SetupError {
 
 impl std::error::Error for SetupError {}
 
-/// A client that validates certificates against the OS trust store (NFR-S1).
-pub(crate) fn build_client() -> Result<HttpClient, SetupError> {
+/// A client that validates certificates against the OS trust store and
+/// `extra_roots` (NFR-S1).
+pub(crate) fn build_client(extra_roots: Vec<CertificateDer<'static>>) -> Result<HttpClient, SetupError> {
+    let setup = |error: rustls::Error| SetupError(error.to_string());
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let verifier = Verifier::new_with_extra_roots(extra_roots, Arc::clone(&provider)).map_err(setup)?;
     let tls = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
-        .map_err(|error| SetupError(error.to_string()))?
-        .with_platform_verifier()
-        .map_err(|error| SetupError(error.to_string()))?
+        .map_err(setup)?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier))
         .with_no_client_auth();
     let connector = hyper_rustls::HttpsConnectorBuilder::new()
         .with_tls_config(tls)

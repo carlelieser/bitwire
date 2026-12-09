@@ -23,6 +23,7 @@ pub use client::SetupError;
 
 use crate::client::{HttpClient, build_client, fetch};
 use crate::request::RequestPlan;
+pub use rustls::pki_types::CertificateDer;
 
 const SCHEMES: [&str; 2] = ["http", "https"];
 
@@ -34,8 +35,14 @@ pub struct HttpProtocol {
 
 impl HttpProtocol {
     pub fn new() -> Result<Self, SetupError> {
+        Self::trusting(Vec::new())
+    }
+
+    /// Also trusts `roots` beside the OS trust store, such as a private or
+    /// test CA.
+    pub fn trusting(roots: Vec<CertificateDer<'static>>) -> Result<Self, SetupError> {
         Ok(Self {
-            client: build_client()?,
+            client: build_client(roots)?,
         })
     }
 }
