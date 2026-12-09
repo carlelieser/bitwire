@@ -158,7 +158,9 @@ type Sender = mpsc::Sender<Result<Frame<Bytes>, io::Error>>;
 fn stream(body: Bytes, fault: &Option<Fault>) -> Body {
     let (sender, receiver) = mpsc::channel(4);
     let cut = match fault {
-        Some(Fault::DropAfter(bytes) | Fault::StallAfter { bytes, .. }) => Some(index(*bytes).min(body.len())),
+        Some(Fault::DropAfter(bytes) | Fault::StallAfter { bytes, .. }) => {
+            Some(index(*bytes).min(body.len()))
+        }
         _ => None,
     };
     let fault = fault.clone();
@@ -177,7 +179,11 @@ fn stream(body: Bytes, fault: &Option<Fault>) -> Body {
 /// Sends `body` in frames; returns whether the client is still reading.
 async fn send(sender: &Sender, body: Bytes) -> bool {
     for frame in body.chunks(FRAME_LEN) {
-        if sender.send(Ok(Frame::data(Bytes::copy_from_slice(frame)))).await.is_err() {
+        if sender
+            .send(Ok(Frame::data(Bytes::copy_from_slice(frame))))
+            .await
+            .is_err()
+        {
             return false;
         }
     }
