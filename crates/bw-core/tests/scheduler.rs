@@ -1,0 +1,86 @@
+use bw_core::ids::{JobId, QueueId};
+use bw_core::job::{PauseReason, State};
+use bw_core::locator::Locator;
+use bw_core::ports::{JobRecord, QueueRecord};
+use bw_core::scheduler::admit;
+use bw_core::time::Timestamp;
+
+const MAIN: QueueId = QueueId::from_parts(1, 1);
+const NIGHT: QueueId = QueueId::from_parts(1, 2);
+
+fn queue(id: QueueId, max_active: u16) -> QueueRecord {
+    QueueRecord {
+        id,
+        name: format!("{id}"),
+        max_active,
+    }
+}
+
+fn job(n: u128, queue: QueueId, state: State) -> JobRecord {
+    JobRecord {
+        id: JobId::from_parts(2, n),
+        queue,
+        name: format!("job {n}"),
+        input: Locator::parse("https://example.com/file").expect("fixture URL"),
+        state,
+        directory: None,
+        total_bytes: None,
+        completed_bytes: 0,
+        created_at: Timestamp(0),
+        completed_at: None,
+    }
+}
+
+fn ids(jobs: &[&JobRecord]) -> Vec<JobId> {
+    jobs.iter().map(|job| job.id).collect()
+}
+
+#[test]
+fn the_oldest_queued_jobs_fill_the_free_slots() {
+    let jobs = [
+        job(1, MAIN, State::Active),
+        job(2, MAIN, State::Queued),
+        job(3, MAIN, State::Queued),
+        job(4, MAIN, State::Queued),
+    ];
+
+    let admitted = admit(&[queue(MAIN, 3)], &jobs);
+
+    assert_eq!(admitted, ids(&[&jobs[1], &jobs[2]]));
+}
+
+#[test]
+fn waiting_jobs_keep_their_slot_and_paused_ones_do_not() {
+    let paused = State::Paused {
+        reason: PauseReason::User,
+        resume_step: None,
+    };
+    let jobs = [
+        job(1, MAIN, State::Waiting),
+        job(2, MAIN, paused),
+        job(3, MAIN, State::Queued),
+    ];
+
+    assert_eq!(admit(&[queue(MAIN, 1)], &jobs), Vec::new());
+    assert_eq!(admit(&[queue(MAIN, 2)], &jobs), ids(&[&jobs[2]]));
+}
+
+#[test]
+fn queues_count_their_slots_apart() {
+    let jobs = [
+        job(1, MAIN, State::Active),
+        job(2, MAIN, State::Queued),
+        job(3, NIGHT, State::Queued),
+    ];
+
+    let admitted = admit(&[queue(MAIN, 1), queue(NIGHT, 1)], &jobs);
+
+    assert_eq!(admitted, ids(&[&jobs[2]]));
+}
+
+#[test]
+fn jobs_of_an_unknown_queue_never_start() {
+    let jobs = [job(1, NIGHT, State::Queued)];
+
+    assert_eq!(admit(&[queue(MAIN, 4)], &jobs), Vec::new());
+}
