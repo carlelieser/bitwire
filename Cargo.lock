@@ -391,8 +391,12 @@ dependencies = [
 name = "bw-rpc"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "bw-app",
  "bw-core",
+ "bw-testkit",
+ "schemars 1.2.3",
+ "serde",
  "serde_json",
  "tokio",
 ]

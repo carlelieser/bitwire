@@ -1,27 +1,39 @@
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use bw_core::api::events::{EVENT_KINDS, SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::{
     ErrorKind, HelloParams, HelloResult, Id, Request, Response, RpcError, Scope, select_version,
 };
 use serde_json::Value;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 
-use crate::ServerConfig;
+use crate::feed::Feed;
+use crate::{Outcome, ServerConfig, catalog, jobs, parse, reply};
 
 /// One connection's state: unauthenticated until `api.hello` succeeds.
 pub struct Session {
     config: Arc<ServerConfig>,
     scope: Option<Scope>,
+    outbound: mpsc::Sender<Vec<u8>>,
+    subscriptions: HashMap<u64, JoinHandle<()>>,
+    next_subscription: u64,
 }
 
-type Outcome = Result<Value, RpcError>;
-
 impl Session {
-    pub fn new(config: Arc<ServerConfig>) -> Self {
-        Self { config, scope: None }
+    pub fn new(config: Arc<ServerConfig>, outbound: mpsc::Sender<Vec<u8>>) -> Self {
+        Self {
+            config,
+            scope: None,
+            outbound,
+            subscriptions: HashMap::new(),
+            next_subscription: 0,
+        }
     }
 
     /// The response to one message; `None` for notifications.
-    pub fn handle(&mut self, message: &[u8]) -> Option<Response> {
+    pub async fn handle(&mut self, message: &[u8]) -> Option<Response> {
         let request: Request = match serde_json::from_slice(message) {
             Ok(request) => request,
             Err(error) => {
@@ -31,7 +43,7 @@ impl Session {
                 ));
             }
         };
-        let outcome = self.dispatch(&request);
+        let outcome = self.dispatch(&request).await;
         let id = request.id?;
         Some(match outcome {
             Ok(result) => Response::success(Some(id), result),
@@ -39,28 +51,97 @@ impl Session {
         })
     }
 
-    fn dispatch(&mut self, request: &Request) -> Outcome {
+    async fn dispatch(&mut self, request: &Request) -> Outcome {
         if request.jsonrpc != "2.0" {
             return Err(RpcError::new(
                 ErrorKind::InvalidRequest,
                 "jsonrpc must be \"2.0\"",
             ));
         }
-        match (self.scope, request.method.as_str()) {
-            (None, "api.hello") => self.hello(request.id.as_ref(), &request.params),
-            (None, _) => Err(RpcError::new(
+        let Some(scope) = self.scope else {
+            if request.method == "api.hello" {
+                return self.hello(request.id.as_ref(), &request.params);
+            }
+            return Err(RpcError::new(
                 ErrorKind::Unauthorized,
                 "the first call must be api.hello",
-            )),
-            (Some(_), "api.hello") => Err(RpcError::new(
+            ));
+        };
+        if request.method == "api.hello" {
+            return Err(RpcError::new(
                 ErrorKind::InvalidRequest,
                 "api.hello was already called",
-            )),
-            (Some(_), method) => Err(RpcError::new(
+            ));
+        }
+        let method = catalog::find(&request.method).ok_or_else(|| {
+            RpcError::new(
                 ErrorKind::MethodNotFound,
-                format!("unknown method {method}"),
+                format!("unknown method {}", request.method),
+            )
+        })?;
+        if !catalog::allows(scope, method) {
+            return Err(RpcError::new(
+                ErrorKind::Forbidden,
+                format!("{} needs more than {scope:?}", method.name),
+            ));
+        }
+        self.call(method.name, request.params.clone()).await
+    }
+
+    async fn call(&mut self, method: &str, params: Value) -> Outcome {
+        let engine = &self.config.engine;
+        match method {
+            "engine.status" => jobs::status(engine, &self.config.engine_version).await,
+            "job.get" => jobs::get(engine, params).await,
+            "job.list" => jobs::list(engine, params).await,
+            "job.probe" => jobs::probe(engine, params).await,
+            "job.add" => jobs::add(engine, params).await,
+            "job.pause" => jobs::pause(engine, params).await,
+            "job.resume" => jobs::resume(engine, params).await,
+            "job.remove" => jobs::remove(engine, params).await,
+            "events.subscribe" => self.subscribe(params),
+            "events.unsubscribe" => self.unsubscribe(params),
+            _ => Err(RpcError::new(
+                ErrorKind::Internal,
+                format!("{method} has no handler"),
             )),
         }
+    }
+
+    fn subscribe(&mut self, params: Value) -> Outcome {
+        let params: SubscribeParams = parse(params)?;
+        let kinds = params.kinds.map(HashSet::from_iter);
+        let unknown = kinds
+            .iter()
+            .flatten()
+            .find(|kind: &&String| !EVENT_KINDS.contains(&kind.as_str()));
+        if let Some(kind) = unknown {
+            return Err(RpcError::new(
+                ErrorKind::InvalidParams,
+                format!("unknown event {kind}"),
+            ));
+        }
+        let feed = Feed {
+            engine: self.config.engine.clone(),
+            kinds,
+            outbound: self.outbound.clone(),
+        };
+        self.next_subscription += 1;
+        let task = tokio::spawn(feed.run((self.config.events)()));
+        self.subscriptions.insert(self.next_subscription, task);
+        reply(&SubscribeResult {
+            subscription: self.next_subscription,
+        })
+    }
+
+    fn unsubscribe(&mut self, params: Value) -> Outcome {
+        let params: UnsubscribeParams = parse(params)?;
+        let task = self
+            .subscriptions
+            .remove(&params.subscription)
+            .ok_or_else(|| RpcError::new(ErrorKind::NotFound, "no such subscription"))?;
+        task.abort();
+        Ok(Value::Null)
     }
 
     fn hello(&mut self, id: Option<&Id>, params: &Value) -> Outcome {
@@ -70,20 +151,26 @@ impl Session {
                 "api.hello must be a call, not a notification",
             ));
         }
-        let params: HelloParams = serde_json::from_value(params.clone())
-            .map_err(|error| RpcError::new(ErrorKind::InvalidParams, error.to_string()))?;
+        let params: HelloParams = parse(params.clone())?;
         if !same_secret(params.token.as_bytes(), self.config.token.as_bytes()) {
             return Err(RpcError::new(ErrorKind::Unauthorized, "invalid token"));
         }
         let version = select_version(&params.versions)
             .ok_or_else(|| RpcError::new(ErrorKind::VersionUnsupported, "no common API version"))?;
         self.scope = Some(Scope::Admin);
-        let result = HelloResult {
+        reply(&HelloResult {
             version,
             engine: self.config.engine_version.clone(),
             scope: Scope::Admin,
-        };
-        serde_json::to_value(result).map_err(|error| RpcError::new(ErrorKind::Internal, error.to_string()))
+        })
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        for task in self.subscriptions.values() {
+            task.abort();
+        }
     }
 }
 

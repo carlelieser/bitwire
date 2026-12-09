@@ -1,0 +1,129 @@
+//! Every method the server answers after `api.hello`, with the scope it
+//! needs and the schemas the OpenRPC document is built from.
+
+use bw_core::api::Scope;
+use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
+use bw_core::api::job::{
+    AddParams, EngineStatus, IdParams, IdsParams, JobView, JobsResult, ListParams, ListResult, ProbeParams,
+    ProbeResult, RemoveResult,
+};
+use schemars::{JsonSchema, Schema, SchemaGenerator};
+
+type SchemaFn = fn(&mut SchemaGenerator) -> Schema;
+
+pub struct Method {
+    pub name: &'static str,
+    pub summary: &'static str,
+    pub scope: Scope,
+    /// Also callable with the `capture` scope (ARCHITECTURE §9.1).
+    pub is_capture: bool,
+    /// `None` for methods without params.
+    pub params: Option<SchemaFn>,
+    pub result: SchemaFn,
+}
+
+fn inline<T: JsonSchema>(generator: &mut SchemaGenerator) -> Schema {
+    generator.root_schema_for::<T>()
+}
+
+fn reference<T: JsonSchema>(generator: &mut SchemaGenerator) -> Schema {
+    generator.subschema_for::<T>()
+}
+
+const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Method {
+    Method {
+        name,
+        summary,
+        scope,
+        is_capture: false,
+        params: None,
+        result: reference::<()>,
+    }
+}
+
+pub const METHODS: [Method; 10] = [
+    Method {
+        is_capture: true,
+        result: reference::<EngineStatus>,
+        ..method("engine.status", "Engine version and job counts.", Scope::Read)
+    },
+    Method {
+        params: Some(inline::<IdParams>),
+        result: reference::<JobView>,
+        ..method("job.get", "One job.", Scope::Read)
+    },
+    Method {
+        params: Some(inline::<ListParams>),
+        result: reference::<ListResult>,
+        ..method("job.list", "Jobs oldest first, a page at a time.", Scope::Read)
+    },
+    Method {
+        is_capture: true,
+        params: Some(inline::<ProbeParams>),
+        result: reference::<ProbeResult>,
+        ..method(
+            "job.probe",
+            "What a download would be, without adding it.",
+            Scope::Read,
+        )
+    },
+    Method {
+        is_capture: true,
+        params: Some(inline::<AddParams>),
+        result: reference::<JobsResult>,
+        ..method(
+            "job.add",
+            "Adds one job per input; adds none if any input is refused.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<IdsParams>),
+        result: reference::<JobsResult>,
+        ..method("job.pause", "Pauses jobs.", Scope::Control)
+    },
+    Method {
+        params: Some(inline::<IdsParams>),
+        result: reference::<JobsResult>,
+        ..method(
+            "job.resume",
+            "Queues paused or failed jobs again.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<IdsParams>),
+        result: reference::<RemoveResult>,
+        ..method(
+            "job.remove",
+            "Removes jobs and their partial files.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<SubscribeParams>),
+        result: reference::<SubscribeResult>,
+        ..method(
+            "events.subscribe",
+            "Starts pushing event notifications.",
+            Scope::Read,
+        )
+    },
+    Method {
+        params: Some(inline::<UnsubscribeParams>),
+        ..method("events.unsubscribe", "Stops a subscription.", Scope::Read)
+    },
+];
+
+pub fn find(name: &str) -> Option<&'static Method> {
+    METHODS.iter().find(|method| method.name == name)
+}
+
+/// Whether a connection granted `granted` may call `method`.
+pub fn allows(granted: Scope, method: &Method) -> bool {
+    match granted {
+        Scope::Admin => true,
+        Scope::Capture => method.is_capture,
+        _ => granted >= method.scope,
+    }
+}

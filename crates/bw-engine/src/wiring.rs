@@ -1,0 +1,36 @@
+//! Builds the application engine on the real adapters.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use bw_adapter_fs::FsStorage;
+use bw_adapter_http::HttpProtocol;
+use bw_app::{Ports, Settings};
+use bw_rpc::Subscribe;
+use bw_runtime::{BroadcastEvents, TokioClock};
+use bw_store_sqlite::SqliteStore;
+
+use crate::StartError;
+
+pub async fn app(
+    store: SqliteStore,
+    download_dir: PathBuf,
+) -> Result<(bw_app::Engine, Subscribe), StartError> {
+    let http = HttpProtocol::new().map_err(|error| StartError::Setup(error.to_string()))?;
+    let events = BroadcastEvents::new();
+    let subscribe: Subscribe = {
+        let events = events.clone();
+        Arc::new(move || events.subscribe())
+    };
+    let ports = Ports {
+        state: Arc::new(store),
+        storage: Arc::new(FsStorage::new()),
+        protocols: vec![Arc::new(http)],
+        clock: Arc::new(TokioClock),
+        events: Arc::new(events),
+    };
+    let engine = bw_app::Engine::start(ports, Settings::new(download_dir))
+        .await
+        .map_err(|error| StartError::Setup(error.to_string()))?;
+    Ok((engine, subscribe))
+}
