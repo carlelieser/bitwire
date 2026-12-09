@@ -4,7 +4,7 @@
 | ------- | ----------- |
 | Status  | Final draft |
 | Version | 1.0         |
-| Updated | 2026-12-08  |
+| Updated | 2026-12-09  |
 
 The complete catalog of user-facing capabilities. Each feature lists its
 requirement IDs from [SPEC.md](SPEC.md), its release tier, and acceptance
@@ -61,7 +61,7 @@ are in [ROADMAP.md](ROADMAP.md). SPEC tier **M** corresponds to `MVP`, **1** to
 | F-5.5  | aria2 RPC shim              | FR-U5            | v0.4  |
 | F-5.6  | Mobile                      | FR-U6            | Later |
 | F-6.1  | Adapter architecture        | FR-X1            | MVP   |
-| F-6.2  | Plugins                     | FR-X2, FR-X4     | v0.2  |
+| F-6.2  | Plugins                     | FR-X2, FR-X4, FR-X5 | v0.2  |
 | F-6.3  | Plugin registry             | FR-X3            | v0.3  |
 | F-7.1  | Import/export               | FR-D2            | v1    |
 | F-7.2  | Portable mode               | FR-D3            | v1    |
@@ -247,13 +247,21 @@ dialog for links) goes through the native host's `open` message, never a
 Page URLs are passed to resolver adapters (built-in or plugins) that return one
 or more resources, e.g. a release page → its assets, a file host page → direct link.
 
-- User chooses which resolved resources to keep in a selection dialog.
-- **Accept:** a test resolver plugin returning 3 resources produces one job with 3 resources.
+- User chooses which resolved resources to keep in a selection dialog, which
+  also lists post-processing steps the resolver suggests.
+- Resolvers also receive local files (e.g. `.nzb`) and magnet links, and URLs
+  whose probed content type they declare; resources keep their relative
+  folder layout; expiring links are refreshed by re-resolving
+  ([PLUGINS §5.2](PLUGINS.md#52-resolution-and-sources)).
+- A resolver may ask the user for input (a quality choice, a password); the
+  job pauses with reason `input_required` until answered.
+- **Accept:** a test resolver plugin returning 3 resources produces one job with 3 resources; a resource with `relative-path` `a/b.jpg` lands in `a/`; a resource past `expires-at` is re-resolved before it is opened; a `needs-input` answer resumes the job and reaches the resolver in `answers`.
 
 ### F-1.7 Feeds and watch folders — `Later` · FR-A6
 
 RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
-`.metalink`, `.txt` files.
+`.metalink`, `.txt` files. Until this lands in core, the first-party
+`bitwire.feeds` plugin (a scheduled task, v0.2) covers RSS/Atom.
 
 - **Accept:** a new feed item matching a filter becomes a job within one poll interval; a non-matching item does not.
 
@@ -478,7 +486,9 @@ Free-form tags on jobs; filter and rules can match on tags.
 
 ### F-4.1 Checksum verification — `MVP` · FR-I1, FR-I2
 
-- Algorithms: SHA-256, SHA-512, BLAKE3, SHA-1, MD5 (MD5/SHA-1 flagged as weak).
+- Algorithms: SHA-256, SHA-512, BLAKE3, SHA-1, MD5 (MD5/SHA-1 flagged as weak);
+  verifier plugins add others (e.g. xxHash), and a checksum with an algorithm
+  nothing provides is shown as "Unsupported algorithm" and not enforced.
 - Sources: user input, `Repr-Digest`/`Content-Digest` (RFC 9530), the
   obsolete but still common `Digest` and `Content-MD5` headers, Metalink
   (v0.2), sidecar files (`.sha256`, `SHA256SUMS`) discovered next to the URL
@@ -522,7 +532,7 @@ step's output path. A failing step fails the job and keeps the file.
 | `notify`       | OS notification with actions (open, reveal)                        |
 | `scan`         | OS scanner hand-off (FR-I5): Windows Attachment Manager (`IAttachmentExecute`), which invokes the registered antivirus; macOS relies on the quarantine attribute (Gatekeeper/XProtect on first open); elsewhere a user-configured command such as `clamdscan` |
 | `merge`        | Joins stream segments (F-2.11, v0.3)                               |
-| `plugin:<id>`  | Any plugin post-processor                                          |
+| `plugin:<id>[/<name>]` | A plugin post-processor; runs per resource, per job, or once per batch as the plugin declares, with options from its `stepOptions` form |
 
 **RAR.** Extraction uses RARLAB's UnRAR library, shipped as a separately
 licensed component (see [ARCHITECTURE §15](ARCHITECTURE.md#15-build-and-release)).
@@ -834,7 +844,8 @@ are not updated until scrolled into view.
 
    | Error | Text | Action |
    | --- | --- | --- |
-   | `auth_required` | "The server needs a sign-in." | **Sign in…** (sheet: username, password) |
+   | `auth_required` | "The server needs a sign-in." | **Sign in…** (sheet: username, password); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
+   | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
    | `disk_full` | "{volume} is full. Needs {n} more." | **Resume** |
@@ -851,9 +862,12 @@ are not updated until scrolled into view.
    complete, 6 in progress"). With size unknown, replaced by "Shown once the
    file size is known."
 4. **Post-processing** (when steps are configured): one row per step with
-   status Pending, Running {n}%, Done, or Failed with reason.
+   status Pending, Running {n}% (with the step's progress message), Waiting
+   for batch, Done, or Failed with reason.
 5. **Details**: Folder (path, **Reveal**), URL (**Copy**), Queue, Category,
    Added, Completed, Type (MIME), Resumable (Yes or No, from range support).
+6. **Plugin panels** (v0.2): one section per plugin `jobPanels` entry whose
+   `when` holds, titled with the panel label, as label/value rows.
 
 **Sources:** table with Host (full URL in tooltip), Protocol, Speed (EWMA),
 Errors, Downloaded (bytes from this source), and Status (Healthy,
@@ -1100,27 +1114,41 @@ badge, status, enable switch. Above it, **Install from file…** (hidden when
 | Blocklisted | Error: "Removed by Bitwire: {reason}" | Off, disabled |
 
 **Plugin page**, a drill-in with Back: icon, name, version, publisher and
-badge, homepage link, enable switch; tabs **Settings** (the ui-schema form),
-**Permissions** (granted capabilities with scope and risk, **Revoke** each),
+badge, homepage link, enable switch, and **Sign in** when the plugin declares
+`signInAction`; tabs **Settings** (the ui-schema form, in its groups),
+**Permissions** (granted capabilities with scope and risk, including hosts
+added through `url` fields, **Revoke** each; optional capabilities the
+device lacks listed as "Not available on this device"),
 **Activity** (plugin log, call count, faults in the last 10 minutes, peak
-memory), **About** (description, README rendered as text, license);
+memory, last and next scheduled run with **Run now**, dropped events),
+**About** (description, README rendered as text, license);
 footer **Update** when available and **Uninstall…** (confirmation with
 "Keep saved credentials", off).
 
 | ui-schema type | Control |
 | --- | --- |
-| `string` | Text field |
+| `string` | Text field, validated against `pattern` |
+| `text` | Multi-line text field |
 | `number` | Stepper within `min`/`max` |
 | `bool` | Switch |
-| `select` | Select |
+| `select` | Select; options from `optionsFrom` load with a spinner and an error row with **Retry** |
 | `multiselect` | Checkbox list up to 6 options, multi-select combobox above |
+| `list` | Editable list with **Add** and a remove button per row |
+| `map` | Key/value table with **Add** and a remove button per row |
 | `secret` | Password field reading "Saved" once set |
+| `url` | URL field; with `grant`, saving a new host asks "Allow {plugin} to connect to {host}?" (**Cancel**, **Allow**) |
 | `path` | Path and **Choose…**; the choice is the `files.fs` grant |
+| `button` | Secondary button running the action; its effects apply (PLUGINS §7.4) |
 | `info` | Read-only text |
 
-A setting the plugin rejects shows its message in an inline alert, error,
-atop the Settings tab; the value reverts. Plugin columns appear in the job
-list column picker under the plugin's name.
+Fields with `visibleWhen` hide while their predicate is false. A setting the
+plugin rejects shows its message in an inline alert, error, atop the
+Settings tab; the value reverts. Plugin columns appear in the job list
+column picker under the plugin's name. Plugin forms (`show-form`,
+`needs-input`) open as a sheet with the form's title, message, fields,
+**Cancel**, and the submit label. A sign-in opens the browser and shows a
+sheet "Finish signing in to {plugin} in your browser." with **Cancel**; it
+closes on success or after 10 minutes.
 
 **Install review** (sheet): title "Install {name}?"; publisher line with
 the Verified badge, or for sideloads an inline alert, warning,
@@ -1131,16 +1159,20 @@ capability with icon, sentence, and risk chip (PLUGINS §4):
 | --- | --- |
 | `network` (hosts) | "Connect to {hosts}" |
 | `network` (`*`) | "Connect to any website" |
+| `network` (`local`) | "Connect to devices on your network: {hosts}" |
+| `network` / `sockets` (`url` field) | "Connect to servers you enter in its settings" |
 | `sockets` | "Open direct connections to {hosts}:{ports}, bypassing your proxy" |
 | `credentials` | "Store secrets ({keys}): {purpose}" |
 | `storage` | "Store up to {quota} of its own data" |
 | `files.read`, `files.write` | "Read / change the files of downloads it processes" |
 | `files.fs` | "Access folders you choose" |
 | `exec` | "Run programs on this computer: {programs}" |
-| `engine.jobs` | "See your downloads" (`read`), "See and add downloads" (`write`) |
+| `engine.jobs` | "See your downloads" (`read`), "See, add, and label downloads" (`write`), "Control and remove your downloads and speed limits" (`control`) |
 | `notify` | "Show notifications" |
 
-High-risk capabilities add an inline alert, warning, listing them, and
+Optional capabilities carry an "Optional" chip. The sheet also lists what
+the plugin adds (link resolvers, background tasks with their interval,
+event handlers), one line each. High-risk capabilities add an inline alert, warning, listing them, and
 **Install** stays disabled until "I understand this plugin can {…}" is
 checked. Buttons: **Cancel**, **Install**.
 
@@ -1151,7 +1183,9 @@ in 10 minutes posts an OS notification; the plugin page shows an inline
 alert with **Turn on again** and **View activity**.
 
 **Browse** (v0.3): search field; filter chips Link resolvers, Protocols,
-Post-processing, Notifications; cards with icon, name, publisher and
+Post-processing, Notifications, Automation (event handlers and scheduled
+tasks), Verification; plugins that cannot install on this device are
+hidden; cards with icon, name, publisher and
 badge, one-line description (no install counts: the registry collects no
 identifiers). A card opens the plugin page with **Install**, leading to the
 install review, and **Report plugin** (opens the registry's report form).
@@ -1279,7 +1313,10 @@ jobs, when any); **Downloads** (up to 5 jobs matching by name; choosing one
 selects it and opens the detail pane); **Go to** (every sidebar view and
 Settings section); **Commands** (Add download, Pause all or Resume all, Set
 speed limit to Unlimited or each preset, Theme System/Light/Dark, Density,
-Restart engine, Check for updates); **Plugin actions** (v0.2).
+Restart engine, Check for updates); **Plugin actions** (v0.2: plugin
+global actions with placement `palette`, each prefixed by the plugin's
+name). Global actions with placement `tray` appear in a **Plugins** submenu
+of the tray menu.
 
 | Input | Top result |
 | --- | --- |
@@ -1330,6 +1367,11 @@ overwrite option, and Advanced section. The checksum field is per row only.
 **Advanced** (per job): connections, speed limit, custom headers (key/value
 list), username and password (stored via `CredentialPort`), user agent,
 referrer, and a **Private download** toggle (F-7.3).
+
+**Plugin fields** (v0.2): when the URL matches a resolver plugin that
+declares `addDialog` fields, they appear below the Checksum field under the
+plugin's name, rendered like plugin settings; values are passed to the
+resolver as answers.
 
 **Checksum:** one field; the algorithm is detected from length or an
 `algo:` prefix (MD5, SHA-1, SHA-256, BLAKE3). When a `{url}.sha256` sibling
@@ -1400,7 +1442,8 @@ bitwire config set connections.per_job 12
 - Commands: `add`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`,
   `limit`, `get`, `watch`, `queue`, `config`, `engine` (including
   `engine restart`), `integrate`, and from
-  v0.2 `rule` and `plugin`; plus `completions`.
+  v0.2 `rule`, `plugin` (including `plugin action` and `plugin run`), and
+  `job answer`; plus `completions`.
 - Exit codes: `0` success, `1` failure, `2` usage, `3` engine unavailable, `4` checksum mismatch, `130` interrupted.
 - Shell completions for bash, zsh, fish, PowerShell.
 
@@ -1512,12 +1555,16 @@ ports. Visible to users only as a list under Settings → Advanced → Adapters.
 
 - **Accept:** `xtask check-layers` passes; every built-in adapter passes its port's contract suite.
 
-### F-6.2 Plugins — `v0.2` · FR-X2, FR-X4
+### F-6.2 Plugins — `v0.2` · FR-X2, FR-X4, FR-X5
 
 Install, enable, configure, and remove plugins; review and grant requested
-capabilities; per-plugin logs and resource usage. Details in [PLUGINS.md](PLUGINS.md).
+capabilities; per-plugin logs and resource usage. Plugins resolve links,
+sign requests, verify, post-process (per resource, job, or batch), notify,
+react to engine events, run scheduled tasks, and contribute settings,
+columns, detail panels, actions, add-dialog fields, and sign-in flows.
+Details in [PLUGINS.md](PLUGINS.md).
 
-- **Accept:** the plugin fault-injection suite passes (NFR-R5, NFR-S4); a plugin's declarative settings render in the desktop app and through `bitwire plugin config`.
+- **Accept:** the plugin fault-injection suite passes (NFR-R5, NFR-S4); a plugin's declarative settings render in the desktop app and through `bitwire plugin config`; an event handler receives `job.completed` for a finished job and nothing for a private one; a scheduled task runs on its interval and adds a job with `engine.jobs = "write"` but is denied `pause-job`; a host typed into a `url` field is reachable and a private address that was not is refused; a 4 GiB file uploads through `http` with a 64 MiB memory limit; a `batch` step runs once for a 5-job batch; a context action's `copy-text` effect reaches the clipboard.
 
 ### F-6.3 Plugin registry — `v0.3` · FR-X3
 

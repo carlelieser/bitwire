@@ -4,7 +4,7 @@
 | ------- | ----------- |
 | Status  | Final draft |
 | Version | 1.0         |
-| Updated | 2026-12-08  |
+| Updated | 2026-12-09  |
 
 Milestones are scope-boxed: a milestone ships when its exit criteria pass.
 Milestones are delivered in the order below. Each release is preceded by a
@@ -105,8 +105,8 @@ open the platform to plugins (sideloaded; registry follows in v0.3).
 | Adding        | F-1.5 batch/pattern/Metalink import, F-1.6 link resolvers                   |
 | Transfer      | F-2.8 mirrors and multi-source                                              |
 | Integrity     | F-4.4 post-processing pipeline (move, extract incl. RAR, exec, notify, scan, plugin)  |
-| Plugins       | F-6.2: `bw-plugin-host`, WIT `bitwire:plugin@1.0.0-rc.1` (resolver, post-processor, notifier, ui, lifecycle), capability broker, declarative UI renderer, `bitwire-plugin` CLI, Rust + TS SDKs |
-| First-party   | `bitwire.github-releases`, `bitwire.ntfy`, distributed as signed release assets until the registry ships |
+| Plugins       | F-6.2: `bw-plugin-host`, WIT `bitwire:plugin@1.0.0-rc.1` (resolver, request-signer, post-processor with scopes, notifier, event-handler, scheduled, ui with effects and sign-in, lifecycle with migrate/shutdown/uninstall; engine, http streaming bodies, exec spawn, progress, net imports), capability broker (incl. `url`-field host grants and private-address checks), declarative UI renderer, `bitwire-plugin` CLI, Rust + TS SDKs |
+| First-party   | `bitwire.github-releases`, `bitwire.ntfy`, `bitwire.webhook`, `bitwire.feeds`, distributed as signed release assets until the registry ships |
 | De-risking    | libtorrent build and `cxx` bridge spike on every target (ADR-0007)          |
 
 **Exit criteria**
@@ -114,6 +114,10 @@ open the platform to plugins (sideloaded; registry follows in v0.3).
 - Plugin fault-injection suite: trapping, looping, memory-exhausting, and
   capability-violating plugins never affect other jobs (NFR-R5).
 - Resolver dispatch adds < 5 ms p95 to `job.add` with 20 plugins installed.
+- A cached request-signer adds < 1 ms p95 per range request; event delivery
+  to 20 handlers never delays `job.progress` events.
+- Every gap scenario in F-6.2's acceptance criteria passes, and each of the
+  seven v0.2 extension kinds has a template in `bitwire-plugin new`.
 - Two external developers ship a working plugin using only the public docs.
 - Rules dry-run matches the executed rule in 100% of test fixtures.
 - F-1.5, F-2.8, F-3.5, F-3.7, and F-4.4 acceptance criteria pass.
@@ -129,7 +133,7 @@ open the platform to plugins (sideloaded; registry follows in v0.3).
 | Area       | Features                                                                     |
 | ---------- | ---------------------------------------------------------------------------- |
 | Transfer   | F-2.9 FTP/FTPS/SFTP, F-2.10 BitTorrent, F-2.11 HLS/DASH                      |
-| Plugins    | `protocol` extension kind (WIT `1.0.0-rc.2`); F-6.3 registry (index, signing, blocklist, in-app browse); Go SDK; conformance suite in `bitwire-plugin test` |
+| Plugins    | `protocol` and `verifier` extension kinds, `tls` import (WIT `1.0.0-rc.2`); Pulley fallback for platforms without runtime code generation; F-6.3 registry (index, signing, blocklist, in-app browse); Go SDK; conformance suite in `bitwire-plugin test` |
 | First-party| `bitwire.ffmpeg-remux`, `bitwire.par2`                                       |
 
 Built on ADR-0004 (`SwarmPort`), ADR-0007 (libtorrent-rasterbar backend,

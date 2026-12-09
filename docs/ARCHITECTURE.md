@@ -4,7 +4,7 @@
 | ------- | ----------- |
 | Status  | Final draft |
 | Version | 1.0         |
-| Updated | 2026-12-08  |
+| Updated | 2026-12-09  |
 
 This document describes how Bitwire is built. It is normative for contributors:
 new code that does not fit the structure here needs an Architecture Decision
@@ -179,6 +179,7 @@ unreadable and affected jobs fail with `auth_required`.
 | `Queued`                      | Scheduler grants a slot                            | `Starting`        |
 | `Starting`                    | Input needs a resolver                             | `Resolving`       |
 | `Resolving`                   | Resources resolved                                 | `Starting`        |
+| `Starting`                    | Probe reports a MIME type a resolver accepts (not yet resolved) | `Resolving` |
 | `Starting`                    | Probe succeeded                                    | `Active`          |
 | `Starting`, `Resolving`, `Active` | Transient error and no source can progress; network down | `Waiting`  |
 | `Waiting`                     | Backoff elapsed; connectivity restored             | `Starting`        |
@@ -188,8 +189,9 @@ unreadable and affected jobs fail with `auth_required`.
 | `PostProcessing`              | All steps succeeded (or none configured)           | `Complete`        |
 | `PostProcessing`              | A step failed                                      | `Failed` (file kept) |
 | Any non-terminal              | Fatal error; retries exhausted                     | `Failed`          |
-| Any non-terminal              | `job.pause`; disk full; adapter disabled           | `Paused` (with reason) |
-| `Paused`                      | `job.resume`                                       | `Queued`          |
+| Any non-terminal              | `job.pause`; disk full; adapter disabled; plugin needs input | `Paused` (with reason) |
+| `Paused`                      | `job.resume`; `job.answer` (reason `input_required`) | `Queued`        |
+| `Paused` (in `PostProcessing`) | `job.resume`; `job.answer`                        | `PostProcessing` (from the paused step) |
 | `Failed`                      | `job.retry`; `job.refreshSource`                   | `Queued`          |
 | `Failed` (in `PostProcessing`) | `job.retry`                                       | `PostProcessing` (from the failed step) |
 | Any                           | `job.remove`                                       | (row deleted)     |
@@ -197,9 +199,12 @@ unreadable and affected jobs fail with `auth_required`.
 - Per-connection retries happen inside `Active`; `Waiting` means the whole
   job is idle on a timer.
 - `Paused` carries one reason: `user` (`job.pause`), `all`
-  (`engine.pauseAll`), `queue` (`queue.pause`), `disk_full`, or
-  `adapter_disabled`. `engine.resumeAll` resumes only jobs with reason
-  `all`; `queue.resume` only those with reason `queue`.
+  (`engine.pauseAll`), `queue` (`queue.pause`), `disk_full`,
+  `adapter_disabled`, or `input_required` (a plugin returned `needs-input`;
+  [PLUGINS.md §5.5](PLUGINS.md#55-errors)). `engine.resumeAll` resumes only
+  jobs with reason `all`; `queue.resume` only those with reason `queue`;
+  `job.answer` stores the answers and resumes a job with reason
+  `input_required`.
 - `Complete` and `Failed` rows are the history. Seeding is not a state: a
   `Complete` swarm job carries `is_seeding` until its ratio or time limit is
   reached, and uses upload buckets but no queue slot.
@@ -222,15 +227,19 @@ allocation is negligible at chunk granularity (≥ 16 KiB).
 | `StoragePort`     | Allocate, write and read at offset, flush, finalize, delete     | `fs`                                   |
 | `StatePort`       | Persist jobs, segment maps, history; transactional              | `sqlite`                               |
 | `CredentialPort`  | Store and fetch secrets by reference                            | `keychain`, `credman`, `secret-service`, `vault` |
-| `PostProcessPort` | Run a step on a finalized resource                              | `move`, `extract`, `exec`, `notify`, `scan`, `merge` |
+| `RequestSignerPort` | Sign outgoing HTTP requests for matching sources; refresh expired URLs | none (plugins only)          |
+| `VerifyPort`      | Compute checksum algorithms; check signature schemes            | `digest` (MD5, SHA-1, SHA-256, SHA-512, BLAKE3), `openpgp`, `minisign`, `sigstore` |
+| `PostProcessPort` | Run a step on a finalized resource, a whole job, or a batch     | `move`, `extract`, `exec`, `notify`, `scan`, `merge` |
 | `NotifyPort`      | User notifications                                              | `os`, `none`                           |
 | `NetEnvPort`      | Proxy resolution (incl. PAC), network change, metered state     | `os`                                   |
 | `PowerPort`       | Inhibit sleep during transfers; battery state; completion actions | `os`                                 |
 | `ClockPort`       | Monotonic and wall time, timers                                 | `tokio`, `fake` (tests)                |
 | `EventSink`       | Publish domain events to the API layer and notifiers            | `broadcast`                            |
 
-Plugins provide further `ProtocolPort`, `ResolverPort`, `PostProcessPort`, and
-`NotifyPort` adapters ([PLUGINS.md §2](PLUGINS.md#2-plugin-kinds)).
+Plugins provide further `ProtocolPort`, `ResolverPort`, `RequestSignerPort`,
+`VerifyPort`, `PostProcessPort`, and `NotifyPort` adapters, subscribe to
+`EventSink`, and run scheduled tasks on `bw-app` timers
+([PLUGINS.md §2](PLUGINS.md#2-plugin-kinds)).
 
 ### 6.1 Shared types
 
@@ -340,26 +349,55 @@ pub trait StoragePort: Send + Sync {
 }
 ```
 
-### 6.5 `ResolverPort` and `PostProcessPort`
+### 6.5 `ResolverPort`, `PostProcessPort`, `RequestSignerPort`, and `VerifyPort`
 
 ```rust
 #[async_trait]
 pub trait ResolverPort: Send + Sync {
     fn id(&self) -> AdapterId;
     fn handles(&self, locator: &Locator) -> Handles;
-    async fn resolve(&self, input: &Locator, context: &RequestContext)
+    fn handles_mime(&self, mime: &Mime) -> bool { false }
+    async fn resolve(&self, request: ResolveRequest)    // locator, context, probed MIME, depth
         -> Result<Resolution, ResolveError>;         // resources, each with its sources
 }
 
 #[async_trait]
 pub trait PostProcessPort: Send + Sync {
     fn id(&self) -> AdapterId;
-    async fn run(&self, step: StepInput) -> Result<StepOutput, PostProcessError>;
+    fn scope(&self) -> StepScope { StepScope::Resource }   // Resource, Job, Batch
+    async fn run(&self, step: StepInput) -> Result<StepOutput, PostProcessError>;   // files in, files out
+}
+
+#[async_trait]
+pub trait RequestSignerPort: Send + Sync {
+    fn id(&self) -> AdapterId;
+    fn handles(&self, locator: &Locator) -> Handles;
+    async fn sign(&self, request: OutgoingRequest) -> Result<SignedRequest, ProtocolError>;
+    async fn refresh(&self, request: OutgoingRequest) -> Result<Option<Url>, ProtocolError>;
+}
+
+#[async_trait]
+pub trait VerifyPort: Send + Sync {
+    fn id(&self) -> AdapterId;
+    fn algorithms(&self) -> &[String];
+    fn signature_schemes(&self) -> &[String];
+    async fn hasher(&self, algorithm: &str) -> Result<Box<dyn Hasher>, VerifyError>;
+    async fn verify_signature(&self, check: SignatureCheck) -> Result<Signer, VerifyError>;
 }
 ```
 
 A resolver that returns `ResolveError::NotApplicable` passes the input to the
-next candidate; `direct` (the URL is the resource) is always last.
+next candidate; `direct` (the URL is the resource) is always last. A resolver
+may return `ResolveError::NeedsInput(form)`, and any plugin-backed port may
+return a typed job error kind
+([PLUGINS.md §5.5](PLUGINS.md#55-errors)). Resolution rules (relative paths,
+nested resolution, expiry refresh, opaque source state) are in
+[PLUGINS.md §5.2](PLUGINS.md#52-resolution-and-sources); post-processing
+scopes in [§5.3](PLUGINS.md#53-post-processing-scopes).
+
+The built-in `http` adapter consults `RequestSignerPort` adapters for
+matching sources before each range request and on 401, 403, or 410. The
+verifier (§7.6) uses `VerifyPort` for every algorithm and signature scheme.
 
 **Streams.** The `hls` and `dash` resolvers turn a manifest into one resource
 per media segment of the chosen variant. Each is an ordinary HTTP resource,
@@ -377,10 +415,16 @@ keyed by port and id. Selection for a locator:
 2. Otherwise collect `handles()` from all candidates and pick the highest
    (`Host` over `Scheme`).
 3. Among equals: user priority, then built-in over plugin.
+4. If no resolver claimed a URL and the probe reports a MIME type that a
+   resolver's `handles_mime` accepts, the job returns to `Resolving` with that
+   resolver (once per job).
 
 Built-ins answer `Scheme` for the schemes they implement. Plugin adapters
 answer from their manifest `match` globs without being instantiated: `Host`
 when the glob names a host, `Scheme` for a scheme-only glob such as `ipfs://*`.
+Plugin resolvers also answer `Locator::File` by file extension and
+`Locator::Magnet` when they declare `magnet = true`, and `handles_mime` from
+their `mime` list.
 They register through `bw-plugin-host`, which wraps each WASM export in a
 struct that implements the same trait (see
 [PLUGINS.md §5](PLUGINS.md#5-host-integration)).
@@ -516,6 +560,10 @@ implementations where available.
 - A whole-file mismatch restarts the resource once. A second mismatch fails
   the job with `checksum_mismatch`; the part file is kept for inspection and
   never renamed to the final path.
+- Algorithms and signature schemes come from `VerifyPort` adapters; plugin
+  verifiers hash after the transfer completes, not incrementally. A checksum
+  whose algorithm no adapter provides is shown as unsupported and not
+  enforced.
 
 ## 8. Persistence
 
@@ -604,8 +652,10 @@ the connection's scope, or fails with `version_unsupported`.
 | `settings` | `settings.get` (`read`), `settings.patch` (`admin`)                                          | —         | v0.1  |
 | `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
 | `rule`     | `rule.test` (dry run: which rule matches a URL)                                              | `read`    | v0.2  |
-| `plugin`   | `plugin.list`, `plugin.ui`, `plugin.logs`                                                    | `read`    | v0.2  |
-| `plugin`   | `plugin.invoke` (context action)                                                             | `control` | v0.2  |
+| `job`      | `job.answer` (answers for a job paused with `input_required`)                               | `control` | v0.2  |
+| `plugin`   | `plugin.list`, `plugin.ui`, `plugin.logs`, `plugin.options` (option source of a field)       | `read`    | v0.2  |
+| `plugin`   | `plugin.invoke` (context or global action, button, form submit; returns effects)            | `control` | v0.2  |
+| `plugin`   | `plugin.run` (run a scheduled task now)                                                      | `admin`   | v0.2  |
 | `plugin`   | `plugin.install`, `plugin.uninstall`, `plugin.update`, `plugin.enable`, `plugin.disable`, `plugin.grant`, `plugin.revoke`, `plugin.getSettings`, `plugin.setSettings` | `admin` | v0.2 |
 | `registry` | `registry.search` (`read`), `registry.refresh` (`admin`)                                     | —         | v0.3  |
 | `token`    | `token.create`, `token.list`, `token.revoke`                                                 | `admin`   | v0.4  |
@@ -764,8 +814,14 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   credentials, and engine APIs are provided as host imports gated by granted
   capabilities.
 - **Adapters**: the host wraps plugin exports as `ProtocolPort`,
-  `ResolverPort`, `PostProcessPort`, or `NotifyPort` implementations and
-  registers them.
+  `ResolverPort`, `RequestSignerPort`, `VerifyPort`, `PostProcessPort`, or
+  `NotifyPort` implementations and registers them; event handlers subscribe
+  to `EventSink` through a bounded per-plugin queue, and scheduled tasks run
+  on `bw-app` timers.
+- **Engine access**: the `engine` import is a capability-checked facade over
+  the same application services as the RPC API; private jobs are filtered out.
+- **Portability**: Cranelift where runtime code generation is allowed, Pulley
+  elsewhere; capabilities a platform lacks return `unsupported`.
 - **Fault containment**: a trap, timeout, or limit breach fails the current
   call with `PluginError::Fault`, increments a fault counter, and disables the
   plugin after repeated faults. It never takes down the engine (NFR-R5).
@@ -795,6 +851,8 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Web page drives engine                  | No HTTP listener by default; remote mode requires TLS, token, and `Origin`/`Host` allowlist; deep links only prefill the add dialog |
 | Compromised browser extension           | `bitwire-nmhost` holds only the `capture` scope and accepts only the published extension IDs |
 | Hostile plugin                          | WASM sandbox, capability grants, resource limits, signed packages          |
+| Plugin reaching the LAN or localhost    | Private, loopback, and link-local addresses refused unless granted `local` or typed by the user; checked on each resolved connection address (defeats DNS rebinding) |
+| Plugin-driven UI abuse                  | Effects (open URL, clipboard, forms) only after a user gesture; `open-url` limited to `http(s)`; sign-in callback is a single-use loopback listener |
 | Cookie leakage                          | Request contexts encrypted at rest; sent only to the host they were captured for and its redirects on the same site; deleted with job |
 | TLS downgrade / MITM                    | `rustls` with platform verifier; insecure opt-out per host only            |
 | Unknown SFTP host                       | Host keys checked against `known_hosts`; unknown keys fail the job with `host_key_unknown` until the user accepts |

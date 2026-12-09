@@ -4,7 +4,7 @@
 | -------- | --------------------------------------- |
 | Status   | Final draft                             |
 | Version  | 1.0                                     |
-| Updated  | 2026-12-08                              |
+| Updated  | 2026-12-09                              |
 | Audience | Contributors, reviewers, plugin authors |
 
 Bitwire is a modern, fast, cross-platform download manager. It runs one
@@ -193,7 +193,8 @@ each requirement live in [FEATURES.md](FEATURES.md).
 | FR-X1  | All built-in protocols and post-processors are adapters behind core ports.                   | M    |
 | FR-X2  | Load third-party WASM component plugins with declared, user-approved capabilities.           | 1    |
 | FR-X3  | Plugin registry with signed packages, versioning, and update checks.                         | 1    |
-| FR-X4  | Plugins contribute declarative UI (settings panels, job columns, context actions).           | 1    |
+| FR-X4  | Plugins contribute declarative UI (settings, job columns and panels, actions, add-dialog fields, sign-in flows). | 1    |
+| FR-X5  | Plugins react to engine events, run scheduled tasks, and manage jobs through a capability-gated engine API. | 1 |
 
 ### 5.7 Settings and data
 

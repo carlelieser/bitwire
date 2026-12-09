@@ -3,16 +3,17 @@
 | Field       | Value                  |
 | ----------- | ---------------------- |
 | Status      | Final draft            |
-| Version     | 1.0                    |
-| Updated     | 2026-12-08             |
+| Version     | 1.1                    |
+| Updated     | 2026-12-09             |
 | WIT package | `bitwire:plugin@1.0.0` |
 
-Plugins let third parties add protocols, link resolvers, post-processing
-steps, notifiers, and UI contributions without forking Bitwire. They run as
-sandboxed WebAssembly components with deny-by-default capabilities.
+Plugins let third parties add protocols, link resolvers, request signers,
+verifiers, post-processing steps, notifiers, event handlers, scheduled tasks,
+and UI contributions without forking Bitwire. They run as sandboxed
+WebAssembly components with deny-by-default capabilities.
 
 Related: [ARCHITECTURE.md §6](ARCHITECTURE.md#6-ports) (ports) and
-[§11](ARCHITECTURE.md#11-plugin-host) (host), [SPEC.md](SPEC.md) FR-X1–X4,
+[§11](ARCHITECTURE.md#11-plugin-host) (host), [SPEC.md](SPEC.md) FR-X1–X5,
 NFR-R5, NFR-S4.
 
 ---
@@ -26,33 +27,47 @@ NFR-R5, NFR-S4.
    scheduler, limiter, storage, and verifier treat them identically.
 3. **Language-neutral.** Anything that compiles to a WASM component works.
    First-class SDKs: Rust, TypeScript/JavaScript, Go.
-4. **Stable.** The WIT package is semver-versioned; the engine supports the
+4. **Stable.** The WIT package is semver-versioned and built to grow within a
+   major ([§10](#10-versioning-and-compatibility)); the engine supports the
    current and previous major for at least 12 months.
-5. **Portable.** One `.bwx` package runs on every platform the engine runs on.
+5. **Portable.** One `.bwx` package runs on every platform the engine runs on;
+   capabilities a platform lacks degrade predictably ([§12](#12-platform-support)).
 
 ### Non-goals
 
 - Native (dylib) plugins. Rejected for safety and portability (ADR-0005).
 - Plugins that render arbitrary HTML/JS into the desktop app. UI is declarative only.
 - Swarm protocols. `SwarmPort` is not exposed to plugins in 1.0.
+- Replacing core infrastructure: `StoragePort`, `StatePort`, and
+  `CredentialPort` are not pluggable. Writing to remote storage is a
+  post-processing step (upload), not a download target.
+- Dependencies between plugins or calls from one plugin into another. Shared
+  code is linked into each component at build time.
 - DRM circumvention, credential harvesting, or ad injection; such plugins are
   rejected from the registry and blocklisted.
 
 ## 2. Plugin kinds
 
-A plugin package provides one or more **extensions**, at most one per kind.
-Each kind is one exported interface of the WIT package.
+A plugin package provides one or more **extensions**. Each kind is one
+exported interface of the WIT package; a package may declare several
+extensions of the same kind, told apart by `name`, and the host passes that
+name to every call.
 
-| Kind              | Port it backs     | Examples                                                       |
-| ----------------- | ----------------- | -------------------------------------------------------------- |
-| `resolver`        | `ResolverPort`    | GitHub release assets, file-host direct links, gallery pages   |
-| `protocol`        | `ProtocolPort`    | IPFS gateway, S3 presigned, WebDAV, Gemini, custom CDN tokens  |
-| `post-processor`  | `PostProcessPort` | Subtitle fetch, image convert, upload to cloud, PAR2 repair    |
-| `notifier`        | `NotifyPort`      | ntfy, Matrix, Discord webhook, email                           |
-| `ui`              | client contract   | Settings forms, job columns, context-menu actions              |
+| Kind              | Backs                    | Examples                                                       |
+| ----------------- | ------------------------ | -------------------------------------------------------------- |
+| `resolver`        | `ResolverPort`           | GitHub release assets, file-host direct links, galleries, `.nzb` files |
+| `protocol`        | `ProtocolPort`           | IPFS gateway, WebDAV, Gemini, NNTP                             |
+| `request-signer`  | `RequestSignerPort`      | S3 presigned URLs, CDN tokens, expiring-link refresh           |
+| `verifier`        | `VerifyPort`             | xxHash, ed2k, signify signatures                               |
+| `post-processor`  | `PostProcessPort`        | Subtitle fetch, image convert, upload to cloud, PAR2 repair    |
+| `notifier`        | `NotifyPort`             | ntfy, Matrix, Discord webhook, email                           |
+| `event-handler`   | `EventSink` subscriber   | Webhooks, auto-tagging, media-server rescan, stats export      |
+| `scheduled`       | `bw-app` timer           | RSS/Atom feeds, release watchers, metered-quota tracking       |
+| `ui`              | client contract          | Settings, job columns and panels, actions, add-dialog fields, sign-in |
 
 Custom rule behavior is expressed as a post-processor step named in a rule's
-`post` list (`plugin:<plugin-id>`); there is no separate rule extension kind.
+`post` list (`plugin:<plugin-id>/<name>`); there is no separate rule extension
+kind. `ui` is at most one per package.
 
 ## 3. Package format
 
@@ -86,7 +101,18 @@ min-engine  = "0.2.0"
 
 [[extension]]
 kind  = "resolver"
+name  = "releases"
 match = ["https://github.com/*/*/releases/*"]   # URL globs the host pre-filters on
+
+[[extension]]
+kind     = "scheduled"
+name     = "watch"
+interval = "6h"
+
+[[extension]]
+kind  = "post-processor"
+name  = "verify-assets"
+scope = "job"
 
 [[extension]]
 kind  = "ui"
@@ -95,6 +121,8 @@ kind  = "ui"
 network     = { hosts = ["github.com", "api.github.com", "objects.githubusercontent.com"] }
 credentials = { keys = ["github-token"], purpose = "Raise API rate limits" }
 storage     = { quota = "1MiB" }
+engine      = { jobs = "write" }                # the `engine.jobs` capability
+exec        = { programs = ["gpg"], optional = true }
 
 [limits]                       # optional; cannot exceed host maximums
 memory   = "64MiB"
@@ -102,25 +130,56 @@ timeout  = "10s"               # per call
 ```
 
 - The `bitwire.*` id namespace is reserved for first-party plugins.
-- `match` is required for `resolver` and `protocol` extensions. The host
-  answers adapter selection from these globs without instantiating the plugin
-  ([ARCHITECTURE §6.6](ARCHITECTURE.md#66-adapter-registry)), and passes a
-  job's request context only for URLs that match them.
+- `name` is `[a-z0-9-]{1,32}`, unique per kind within the package, and
+  defaults to `main`. `plugin:<id>` in a rule means `plugin:<id>/main`.
 - Every `[[extension]]` must correspond to an exported interface, or the
   package is rejected at install.
+- Any capability may be marked `optional = true`: install succeeds without
+  it, and calls that need it fail with `host-error.unsupported` or
+  `host-error.denied` ([§12](#12-platform-support)).
+
+Keys per kind:
+
+| Kind             | Required                                   | Optional                                       |
+| ---------------- | ------------------------------------------ | ---------------------------------------------- |
+| `resolver`       | at least one of `match`, `mime`, `extensions`, `magnet = true` | `resolve-again-depth` (≤ 3)   |
+| `protocol`       | `match`                                    | —                                              |
+| `request-signer` | `match`                                    | —                                              |
+| `verifier`       | at least one of `algorithms`, `signatures` | —                                              |
+| `post-processor` | —                                          | `scope` (`resource` default, `job`, `batch`)   |
+| `notifier`       | —                                          | —                                              |
+| `event-handler`  | `events`                                   | `when` (a `when` predicate, [§7.3](#73-when-predicates)) |
+| `scheduled`      | `interval` (≥ 5 min)                       | `run-on-start` (default false)                  |
+| `ui`             | —                                          | —                                              |
+
+- `match` globs let the host answer adapter selection without instantiating
+  the plugin ([ARCHITECTURE §6.6](ARCHITECTURE.md#66-adapter-registry)); a
+  job's request context is passed only for URLs that match them.
+- `mime` (e.g. `["application/x-nzb"]`) dispatches a URL to the resolver
+  after the core's probe reports that content type; `extensions`
+  (e.g. `[".nzb"]`) matches local files and URL paths; `magnet = true`
+  receives magnet links.
+- `events` lists engine event kinds: `job.added`, `job.state`, `job.updated`,
+  `job.removed`, `job.completed`, `job.failed`.
 
 ### 3.2 Limits
 
 | Limit                                   | Default        | Host maximum |
 | --------------------------------------- | -------------- | ------------ |
 | Memory per instance                     | 64 MiB         | 256 MiB      |
-| Call timeout (`resolve`, `probe`, `open`, `send`, `ui`, `lifecycle`) | 10 s | 60 s |
+| Call timeout (`resolve`, `probe`, `open`, `send`, `on-event`, `ui`, `lifecycle`, `verify-signature`) | 10 s | 60 s |
+| Call timeout (`sign`, `refresh`)        | 1 s            | 5 s          |
+| Call timeout (`scheduled.run`)          | 60 s           | 10 min       |
 | Call timeout (`post-processor.run`)     | 10 min         | 60 min       |
-| Idle timeout per `transfer.read`        | 30 s           | 60 s         |
-| Concurrent instances per plugin         | 2 (16 for `protocol`) | 32    |
-| KV store: key / value / total           | 256 B / 64 KiB / 1 MiB | total 16 MiB |
-| `exec` captured output per stream       | 1 MiB          | 1 MiB        |
-| UI schema document                      | 64 KiB         | 64 KiB       |
+| Idle timeout per `transfer.read`, `hasher.update` | 30 s  | 60 s         |
+| Grace after cancellation                | 10 s           | 10 s         |
+| Concurrent instances per plugin         | 2 (16 for `protocol`, 4 for `request-signer`) | 32 |
+| Pending events per plugin               | 1,024          | 1,024        |
+| Opaque `state` blob                     | 64 KiB         | 64 KiB       |
+| KV store: key / value / total           | 256 B / 64 KiB / 1 MiB (cookie jars count) | total 16 MiB |
+| `exec.run` captured output per stream   | 1 MiB          | 1 MiB        |
+| `exec.spawn` output                     | streamed, unbounded | —       |
+| UI schema document / form document      | 64 KiB         | 64 KiB       |
 
 ## 4. Capabilities
 
@@ -131,16 +190,21 @@ old version keeps running.
 
 | Capability     | Grants                                                         | Scope parameters                       | Risk shown to user |
 | -------------- | -------------------------------------------------------------- | -------------------------------------- | ------------------ |
-| `network`      | Outbound HTTP(S) via `bitwire:plugin/http`                      | `hosts` allowlist (globs), or `"*"`    | Medium / High for `*` |
-| `sockets`      | TCP/UDP and name lookup via `wasi:sockets` (`protocol` plugins only) | `hosts`, `ports`                  | High               |
+| `network`      | Outbound HTTP(S) via `bitwire:plugin/http`                      | `hosts` allowlist (globs) or `"*"`; `local`; hosts from `url` settings fields | Medium / High for `*` or `local` |
+| `sockets`      | TCP/UDP, name lookup (`wasi:sockets`), and `bitwire:plugin/tls` | `hosts`, `ports`; hosts from `url` settings fields | High |
 | `credentials`  | Read/write named secrets via `bitwire:plugin/credentials`       | `keys`, `purpose`                      | Medium             |
-| `storage`      | Private key-value store via `bitwire:plugin/kv`                 | `quota`                                | Low                |
-| `files.read`   | Read this job's files under `/job` (post-processors)            | implicit per call                      | Low                |
+| `storage`      | Private key-value store and cookie jars via `bitwire:plugin/kv`, `http` | `quota`                         | Low                |
+| `files.read`   | Read this call's files under `/job` (post-processors, verifiers) | implicit per call                     | Low                |
 | `files.write`  | Create and modify files under `/job`                            | implicit per call                      | Medium             |
 | `files.fs`     | Pre-opened directories under `/mnt/<name>` (`wasi:filesystem`)  | user-picked directories                | High               |
 | `exec`         | Run a host binary by declared name via `bitwire:plugin/exec`    | `programs` allowlist                   | High               |
-| `engine.jobs`  | Read jobs / add jobs via `bitwire:plugin/engine`                | `"read"` or `"write"`                  | Medium             |
+| `engine.jobs`  | Engine API and events via `bitwire:plugin/engine`               | `"read"`, `"write"`, or `"control"`     | Medium / High for `control` |
 | `notify`       | Show OS notifications via `bitwire:plugin/notifications`        | —                                      | Low                |
+
+Always available, no grant: `log`, `progress`, the `/input` directory of a
+resolver call, and the client effects an action returns
+([§7.4](#74-actions-and-effects)). `net` is available with `network` or
+`sockets`.
 
 Rules:
 
@@ -148,42 +212,73 @@ Rules:
   settings, TLS validation, and per-host connection limits, and are
   attributed to the plugin in logs. Redirects are followed only to granted
   hosts.
+- **Private addresses.** Loopback, private (RFC 1918, ULA), link-local, and
+  CGNAT addresses are refused unless the host was granted with
+  `local = true` or entered by the user in a `url` field. The check runs on
+  the resolved address of every connection, including redirects, so DNS
+  rebinding cannot reach them.
+- **User-chosen hosts.** A `url` settings field with `grant = "network"` or
+  `grant = "sockets"` adds its host (and port) to the grant when the user
+  saves it, after a confirmation that names the host. Changing the field
+  replaces that host; the Permissions tab lists it.
 - `sockets` traffic does not pass through the engine's HTTP stack or proxy;
-  the install dialog says so.
+  the install dialog says so. `net.proxy-for` tells a plugin which proxy
+  applies so it can tunnel itself; proxy credentials are never exposed.
+- `tls` connects with the engine's TLS stack (platform verifier,
+  `tls.insecure_hosts`), so socket plugins need not ship trust roots.
 - Credentials are namespaced by plugin id; a plugin can never read another
   plugin's or the user's job credentials.
 - `/job` is a per-call staging directory on the target volume that contains
-  only the current job's files (hard links, or a rename where links are
+  only the call's files (hard links, or a rename where links are
   unsupported). A plugin never sees the rest of the download directory.
+- `/input` is a read-only directory holding only the local file a resolver
+  was asked to resolve.
 - `files.fs` directories enter the grant only through a `path` settings field
   the user fills in ([§7](#7-declarative-ui)).
 - `exec` resolves `programs` against `PATH` at grant time and pins the
   absolute path; arguments are passed as an array (no shell). Arguments under
   `/job` or `/mnt` are translated to host paths; the working directory is the
-  staging directory.
+  staging directory. The child gets an empty environment plus `PATH` and the
+  variables the call passes.
+- `engine.jobs`: `read` lists jobs and receives events; `write` adds jobs and
+  edits name, category, tags, and the plugin's own metadata; `control` also
+  pauses, resumes, retries, and removes any job, pauses queues, and sets
+  global limits. Private jobs are never visible to plugins through the engine
+  API or events.
 - High-risk capabilities show an explicit warning and are never auto-granted,
   even on update from a verified publisher.
 
 ## 5. Host integration
 
 ```text
-                    ┌───────────────── bitwired ─────────────────┐
-  ProtocolPort ◄────┤  PluginProtocolAdapter ──┐                 │
-  ResolverPort ◄────┤  PluginResolverAdapter ──┼─► Instance pool ─┼─► Wasmtime Store
-  PostProcessPort ◄─┤  PluginPostAdapter ──────┤   (per plugin)  │    (fuel, epoch,
-  NotifyPort ◄──────┤  PluginNotifyAdapter ────┘                 │     memory limit)
-                    │  Capability broker ◄── host imports ◄──────┤
-                    └────────────────────────────────────────────┘
+                       ┌─────────────────── bitwired ───────────────────┐
+  ProtocolPort ◄───────┤  PluginProtocolAdapter ──┐                      │
+  ResolverPort ◄───────┤  PluginResolverAdapter ──┤                      │
+  RequestSignerPort ◄──┤  PluginSignerAdapter ────┤                      │
+  VerifyPort ◄─────────┤  PluginVerifyAdapter ────┼─► Instance pool ──────┼─► Wasmtime Store
+  PostProcessPort ◄────┤  PluginPostAdapter ──────┤   (per plugin)       │    (fuel, epoch,
+  NotifyPort ◄─────────┤  PluginNotifyAdapter ────┤                      │     memory limit)
+  EventSink ──────────►┤  PluginEventDispatcher ──┤                      │
+  bw-app timers ──────►┤  PluginTaskRunner ───────┘                      │
+                       │  Capability broker ◄── host imports ◄───────────┤
+                       └─────────────────────────────────────────────────┘
 ```
 
-- **Compilation**: components are compiled once with Cranelift and cached in
-  an owner-only directory (`<data_dir>/plugins/cache`, keyed by wasm digest,
-  Wasmtime version, and target).
+- **Compilation**: components are compiled once and cached in an owner-only
+  directory (`<data_dir>/plugins/cache`, keyed by wasm digest, Wasmtime
+  version, and target). Cranelift where the platform allows runtime code
+  generation; Wasmtime's Pulley interpreter elsewhere ([§12](#12-platform-support)).
 - **Instances**: a pool per plugin ([§3.2](#32-limits)), evicted after 60 s
-  idle. Instances are stateless between calls except through the `storage`
-  capability; `lifecycle.init` runs once per new instance.
+  idle. Instances keep no state between calls except through `kv`, the
+  opaque `state` blobs the host carries ([§5.2](#52-resolution-and-sources)),
+  and resources a call returned (`transfer`, `hasher`, `process`), which pin
+  their instance until dropped. `lifecycle.init` runs once per new instance.
 - **Limits**: memory cap per store; epoch interruption enforces wall-time
-  timeouts; fuel caps CPU for resolver and UI calls.
+  timeouts; fuel caps CPU for resolver, signer, and UI calls.
+- **Cancellation**: when a job is paused or removed, or the engine stops,
+  during a call, `progress.is-cancelled` turns true and blocking host imports
+  return `host-error.cancelled`; after the grace period the call is
+  interrupted.
 - **Faults**: trap, timeout, or limit breach → the call returns
   `PluginError::Fault`, the job sees a normal adapter error (retryable per
   policy), and the fault counter increments. 5 faults in 10 minutes disables
@@ -195,15 +290,95 @@ Rules:
   are empty; stdout/stderr go to the plugin log; the filesystem has no
   preopens and sockets are refused unless the matching capability is granted.
 
-**Protocol plugins and the transfer engine.** The core plans segments from
-`probe-result` exactly as for built-ins. For each segment the host calls
-`open` on its own instance and pulls bytes with `transfer.read`, after
-acquiring the same number of tokens from the job's bandwidth bucket; a guest
-runs only while called, so pacing reads paces its upstream. Storage,
-checkpointing, and verification stay in the core. `max-connections` caps the
-segment count, as does the instance limit.
+### 5.1 Transfers, signing, and verification
 
-**Error mapping.**
+**Protocol plugins.** The core plans segments from `probe-result` exactly as
+for built-ins. For each segment the host calls `open` on its own instance and
+pulls bytes with `transfer.read`, after acquiring the same number of tokens
+from the job's bandwidth bucket; a guest runs only while called, so pacing
+reads paces its upstream. Storage, checkpointing, and verification stay in
+the core. `max-connections` caps the segment count, as does the instance
+limit.
+
+**Request signers.** For sources whose URL matches a signer's `match`, the
+built-in `http` adapter calls `sign` before each range request (not per
+chunk) and sends the returned URL and headers. A result with `valid-until`
+is reused for that source until 30 s before it expires. On HTTP 401, 403, or
+410, or a `link_expired` error, the adapter calls `refresh` once; a new URL
+replaces the source's locator, and `none` demotes the source. Signer faults
+are transient errors for that source.
+
+**Verifiers.** The core computes MD5, SHA-1, SHA-256, SHA-512, and BLAKE3
+itself, and checks OpenPGP, minisign, and Sigstore signatures. A checksum or
+signature with any other `algorithms` / `signatures` value is handed to the
+verifier that declares it: during `Verifying` the core streams the finalized
+file into a `hasher` and compares `finish()` with the expected hex, and calls
+`verify-signature` with the file staged under `/job`. A checksum no installed
+verifier understands is shown as "Unsupported algorithm" and not enforced.
+
+### 5.2 Resolution and sources
+
+- **Inputs.** A resolver receives a `locator`: a URL, a magnet link, or a
+  local file (staged read-only under `/input`). URL dispatch uses `match`;
+  if no resolver matched and the core's probe reports a MIME type listed in
+  a resolver's `mime`, the job returns to `Resolving` with that resolver and
+  `probed-mime` set.
+- **Layout.** `relative-path` places a resource below the job's folder
+  (sanitized like any filename; `..` and absolute paths are rejected), so
+  galleries and folder listings keep their structure.
+- **Nested resolution.** A resource with `is-resolvable = true` is passed
+  through resolver selection again, up to `resolve-again-depth` (default 1,
+  max 3). A URL already seen in the chain is not resolved again.
+- **Expiry.** Before opening a source within 60 s of its `expires-at`, or on
+  `link_expired`, the core re-runs the resolver for the job's input and
+  matches resources by `relative-path`, then name, to refresh their URLs
+  (`job.refreshSource` does the same on demand).
+- **State.** A resource's `state` is passed to `probe`; a `probe-result`
+  `state` replaces it and is passed to every `open` of that source. Blobs are
+  stored encrypted with the request context and deleted with the job.
+- **Suggested steps.** `resolution.post` is appended to the job's pipeline
+  unless a rule sets `post`; the selection dialog lists the suggested steps.
+- **Signatures.** `signature-url` is downloaded with the resource and checked
+  as in F-4.3.
+
+### 5.3 Post-processing scopes
+
+| `scope`    | Runs                                                          | `files`                                 |
+| ---------- | ------------------------------------------------------------- | --------------------------------------- |
+| `resource` | Once per resource (default)                                   | That resource's current file            |
+| `job`      | Once per job, after all its resources are finalized           | Every selected resource of the job      |
+| `batch`    | Once per batch (F-1.5) when every job in it reached this step | Every file of every job in the batch    |
+
+- Each step's `files` output is the next step's input; an empty list passes
+  the inputs through unchanged. Paths listed in `removed` are deleted from
+  the job's results. A `resource` step that follows a `job` step runs once
+  per output file.
+- A `batch` step holds each job in `PostProcessing` until the last job of the
+  batch arrives; jobs outside a batch run it with `job` scope. If the step
+  fails, every job in the batch fails with its error.
+- Steps report progress with `progress.report`; the detail pane shows it as
+  "Running {n}%".
+
+### 5.4 Events and scheduled tasks
+
+- **Events.** Each `event-handler` extension receives the kinds it declared,
+  filtered by its `when` predicate, in order per job and at most once per
+  event. Delivery is asynchronous and never delays the engine. If the
+  plugin's queue overflows, older events are dropped and the next delivery is
+  a `resync` event; the handler re-reads state with `engine.list-jobs`.
+  Requires `engine.jobs` (`read` or higher).
+- **Notifiers** receive the triggering `engine-event` with each job
+  notification, so they can format structured payloads without
+  `engine.jobs`. Events for private jobs are never delivered to plugins, and
+  their notifications carry no `event`.
+- **Scheduled tasks.** `run` is called every `interval` (±10% jitter) while
+  the engine runs, and once at start if `run-on-start`. Missed runs coalesce
+  into one; a run still in progress skips the next tick. `bitwire plugin run
+  <id>/<name>` triggers a run.
+- Event handlers and scheduled tasks cannot prompt the user: `needs-input`
+  from them is treated as `fatal`, and they return no UI effects.
+
+### 5.5 Errors
 
 | `plugin-error`      | Core effect                                             |
 | ------------------- | ------------------------------------------------------- |
@@ -211,13 +386,23 @@ segment count, as does the instance limit.
 | `transient`         | `Retry::Transient` (backoff)                            |
 | `retry-after(s)`    | `Retry::TransientAfter`                                 |
 | `change-source`     | `Retry::ChangeSource` (source demoted)                  |
-| `auth-required`     | Job fails with `auth_required`                          |
+| `auth-required`     | Job fails with `auth_required`; the problem alert offers the plugin's `signInAction` when declared |
+| `needs-input(form)` | Job pauses with reason `input_required`; answers are passed in `request-context.answers` on the retried call |
+| `job-error(failure)` | Job fails with `failure.kind` when it is one of `link_expired`, `remote_changed`, `no_source`, `http_status`, `checksum_mismatch`, `signature_invalid`, `post_process`, `archive_password`, `archive_incomplete`, `scan_rejected`; any other kind becomes `plugin_fault` |
 | `fatal`             | Job fails; message shown to the user                    |
+
+- `needs-input` is accepted from `resolve`, `probe`, and `post-processor.run`.
+  The user answers in the job's problem alert or with `bitwire job answer`;
+  answers are stored encrypted with the request context.
+- Messages starting with `@` resolve from the plugin's Fluent files;
+  `failure.args` are the Fluent arguments.
 
 ## 6. WIT package
 
 The package lives in `wit/bitwire-plugin.wit`; its WASI 0.2.9 dependencies are
-vendored under `wit/deps/`.
+vendored under `wit/deps/`. Every call into an extension names the extension
+(`extension`), and most records end with `extra`
+([§10](#10-versioning-and-compatibility)).
 
 ```wit
 package bitwire:plugin@1.0.0;
@@ -225,25 +410,37 @@ package bitwire:plugin@1.0.0;
 interface types {
     record header { name: string, value: string }
 
+    type metadata = list<tuple<string, string>>;
+
     record request-context {
         headers: list<header>,
         referrer: option<string>,
         user-agent: option<string>,
+        answers: metadata,         // add-dialog fields and needs-input answers
+        extra: metadata,
     }
 
     record checksum { algorithm: string, hex: string }
 
     record remote-resource {
         name: string,
+        relative-path: option<string>,
         url: string,
         size: option<u64>,
         mime: option<string>,
         checksums: list<checksum>,
+        signature-url: option<string>,
         headers: list<header>,
         mirrors: list<string>,
+        expires-at: option<u64>,   // Unix seconds
+        is-resolvable: bool,
+        state: option<list<u8>>,
+        extra: metadata,
     }
 
-    type metadata = list<tuple<string, string>>;
+    record step-ref { step: string, options: metadata }   // "extract", "plugin:<id>/<name>"
+
+    record failure { kind: string, message: string, args: metadata }
 
     variant plugin-error {
         not-applicable,
@@ -251,14 +448,55 @@ interface types {
         retry-after(u32),          // seconds
         change-source(string),
         auth-required(string),
+        needs-input(string),       // form document (§7.4)
+        job-error(failure),
         fatal(string),
     }
 
     variant host-error {
         denied(string),            // capability not granted
+        unsupported(string),       // capability not available on this platform
         quota-exceeded,
+        cancelled,
         invalid(string),
         failed(string),
+    }
+
+    record file-range { path: string, offset: u64, length: option<u64> }   // path under /job
+
+    variant body-chunk { bytes(list<u8>), file(file-range) }
+
+    enum job-state {
+        queued, starting, resolving, active, waiting,
+        verifying, post-processing, complete, failed, paused,
+    }
+
+    record job-info {
+        id: string,
+        name: string,
+        state: job-state,
+        paused-reason: option<string>,
+        url: string,
+        queue: string,
+        category: option<string>,
+        tags: list<string>,
+        size: option<u64>,
+        completed-bytes: u64,
+        speed: u64,                // bytes per second
+        error: option<failure>,
+        files: list<string>,       // final paths, once complete
+        meta: metadata,            // this plugin's namespace only
+        created-at: u64,
+        completed-at: option<u64>,
+        extra: metadata,
+    }
+
+    record engine-event {
+        kind: string,              // "job.added", ..., or "resync"
+        job: option<job-info>,
+        previous-state: option<job-state>,
+        at: u64,
+        extra: metadata,
     }
 }
 
@@ -267,22 +505,47 @@ interface types {
 interface lifecycle {
     init: func(settings-json: string) -> result<_, string>;
     on-settings-changed: func(settings-json: string) -> result<_, string>;
+    migrate: func(from-version: string) -> result<_, string>;
+    shutdown: func();
+    on-uninstall: func();
 }
 
 interface resolver {
-    use types.{request-context, remote-resource, metadata, plugin-error};
+    use types.{request-context, remote-resource, step-ref, metadata, plugin-error};
+
+    record local-file { path: string, name: string, mime: option<string>, size: u64 }   // path under /input
+
+    variant locator { url(string), magnet(string), file(local-file) }
+
+    record resolve-request {
+        extension: string,
+        input: locator,
+        context: request-context,
+        probed-mime: option<string>,
+        depth: u8,
+        extra: metadata,
+    }
 
     record resolution {
         title: option<string>,
         resources: list<remote-resource>,
+        post: list<step-ref>,
         meta: metadata,
+        extra: metadata,
     }
 
-    resolve: func(url: string, context: request-context) -> result<resolution, plugin-error>;
+    resolve: func(request: resolve-request) -> result<resolution, plugin-error>;
 }
 
 interface protocol {
-    use types.{request-context, checksum, plugin-error};
+    use types.{request-context, checksum, metadata, plugin-error};
+
+    record source {
+        extension: string,
+        url: string,
+        context: request-context,
+        state: option<list<u8>>,
+    }
 
     record probe-result {
         size: option<u64>,
@@ -292,6 +555,9 @@ interface protocol {
         mime: option<string>,
         checksums: list<checksum>,
         max-connections: option<u16>,
+        modified: option<u64>,     // Unix seconds
+        state: option<list<u8>>,
+        extra: metadata,
     }
 
     record byte-range { start: u64, end: option<u64> }   // end exclusive; none = to the end
@@ -300,67 +566,186 @@ interface protocol {
         read: func(max-bytes: u32) -> result<list<u8>, plugin-error>;   // empty list = end of range
     }
 
-    probe: func(url: string, context: request-context) -> result<probe-result, plugin-error>;
-    open: func(url: string, context: request-context, range: byte-range) -> result<transfer, plugin-error>;
+    probe: func(source: source) -> result<probe-result, plugin-error>;
+    open: func(source: source, range: byte-range) -> result<transfer, plugin-error>;
+}
+
+interface request-signer {
+    use types.{header, request-context, metadata, plugin-error};
+
+    record outgoing {
+        extension: string,
+        method: string,
+        url: string,
+        headers: list<header>,
+        context: request-context,
+    }
+
+    record signed {
+        url: string,
+        headers: list<header>,
+        valid-until: option<u64>,  // Unix seconds
+        extra: metadata,
+    }
+
+    sign: func(request: outgoing) -> result<signed, plugin-error>;
+    refresh: func(request: outgoing) -> result<option<string>, plugin-error>;   // none = cannot refresh
+}
+
+interface verifier {
+    use types.{metadata, plugin-error};
+
+    resource hasher {
+        update: func(data: list<u8>);
+        finish: func() -> string;  // lowercase hex
+    }
+
+    record signature-check {
+        extension: string,
+        scheme: string,
+        path: string,              // under /job
+        signature: list<u8>,
+        extra: metadata,
+    }
+
+    record signer { identity: string, key-id: option<string>, extra: metadata }
+
+    new-hasher: func(extension: string, algorithm: string) -> result<hasher, plugin-error>;
+    verify-signature: func(check: signature-check) -> result<signer, plugin-error>;
 }
 
 interface post-processor {
     use types.{metadata, plugin-error};
 
-    record step-input {
+    enum scope { %resource, job, batch }
+
+    record step-file {
         path: string,              // under /job
         job-id: string,
+        resource-id: string,
+        name: string,
         mime: option<string>,
-        options: metadata,
+        size: u64,
     }
+
+    record step-input {
+        extension: string,
+        scope: scope,
+        files: list<step-file>,
+        job-ids: list<string>,
+        options: metadata,
+        extra: metadata,
+    }
+
+    enum file-role { primary, auxiliary }
+
+    record output-file { path: string, job-id: string, role: file-role }
 
     record step-output {
-        path: string,
-        is-input-kept: bool,
+        files: list<output-file>,  // empty = inputs pass through unchanged
+        removed: list<string>,     // input paths the step consumed
         message: option<string>,
         meta: metadata,
+        extra: metadata,
     }
 
-    run: func(step: step-input) -> result<step-output, plugin-error>;
+    run: func(input: step-input) -> result<step-output, plugin-error>;
 }
 
 interface notifier {
-    use types.{plugin-error};
+    use types.{engine-event, metadata, plugin-error};
 
     enum severity { info, success, warning, failure }
 
     record notification {
+        extension: string,
         title: string,
         body: string,
-        job-id: option<string>,
         severity: severity,
+        event: option<engine-event>,
+        extra: metadata,
     }
 
     send: func(notification: notification) -> result<_, plugin-error>;
 }
 
+interface event-handler {
+    use types.{engine-event, plugin-error};
+
+    on-event: func(extension: string, event: engine-event) -> result<_, plugin-error>;
+}
+
+interface scheduled {
+    use types.{plugin-error};
+
+    run: func(extension: string) -> result<_, plugin-error>;
+}
+
 interface ui {
+    use types.{plugin-error};
+
+    enum tone { info, success, warning, error }
+
+    record toast { tone: tone, message: string }
+
+    record sign-in {
+        action-id: string,
+        authorize-url: string,     // "{redirect_uri}" is replaced by the host
+    }
+
+    variant effect {
+        show-toast(toast),
+        copy-text(string),
+        open-url(string),
+        reveal-job(string),
+        show-form(string),         // form document; submitting re-invokes on-action
+        begin-sign-in(sign-in),
+        refresh,
+    }
+
+    record action-call {
+        action-id: string,
+        job-ids: list<string>,
+        values-json: string,       // submitted form values, or "{}"
+    }
+
+    record choice { value: string, label: string }
+
     describe: func() -> string;    // ui-schema v1 document
-    on-action: func(action-id: string, job-ids: list<string>) -> result<_, string>;
+    on-action: func(call: action-call) -> result<list<effect>, plugin-error>;
+    on-sign-in: func(action-id: string, callback-url: string) -> result<list<effect>, plugin-error>;
+    options: func(field-id: string, settings-json: string) -> result<list<choice>, string>;
 }
 
 // Host-provided imports
 
 interface http {
-    use types.{header, host-error};
+    use types.{header, body-chunk, host-error};
+
+    record request-options {
+        timeout-ms: option<u32>,
+        follow-redirects: bool,
+        cookie-jar: option<string>,   // named, persisted jar; needs `storage`
+    }
 
     record request {
         method: string,
         url: string,
         headers: list<header>,
-        body: option<list<u8>>,
+        body: list<body-chunk>,       // empty = no body; chunks are sent in order
+        options: request-options,
     }
 
     resource response-body {
         read: func(max-bytes: u32) -> result<list<u8>, host-error>;   // empty list = end
     }
 
-    record response { status: u16, headers: list<header>, body: response-body }
+    record response {
+        status: u16,
+        final-url: string,
+        headers: list<header>,
+        body: response-body,
+    }
 
     send: func(request: request) -> result<response, host-error>;
 }
@@ -369,7 +754,7 @@ interface kv {
     use types.{host-error};
 
     get: func(key: string) -> result<option<list<u8>>, host-error>;
-    set: func(key: string, value: list<u8>) -> result<_, host-error>;
+    set: func(key: string, value: list<u8>, ttl-seconds: option<u32>) -> result<_, host-error>;
     delete: func(key: string) -> result<_, host-error>;
     list-keys: func(prefix: string) -> result<list<string>, host-error>;
 }
@@ -383,35 +768,109 @@ interface credentials {
 }
 
 interface exec {
-    use types.{host-error};
+    use types.{body-chunk, metadata, host-error};
+
+    record command {
+        program: string,
+        args: list<string>,
+        env: metadata,
+        stdin: list<body-chunk>,
+        timeout-ms: option<u32>,
+    }
 
     record exec-result { status: s32, stdout: list<u8>, stderr: list<u8> }
 
-    run: func(program: string, args: list<string>) -> result<exec-result, host-error>;
+    enum pipe { stdout, stderr }
+
+    resource process {
+        read: func(source: pipe, max-bytes: u32) -> result<list<u8>, host-error>;   // empty list = closed
+        wait: func() -> result<s32, host-error>;
+        kill: func();
+    }
+
+    run: func(command: command) -> result<exec-result, host-error>;
+    spawn: func(command: command) -> result<process, host-error>;
 }
 
 interface engine {
-    use types.{header, metadata, host-error};
+    use types.{header, checksum, metadata, remote-resource, step-ref, job-info, job-state, host-error};
 
-    record job-summary {
-        id: string,
-        name: string,
-        state: string,
-        url: string,
-        size: option<u64>,
-        meta: metadata,
+    record job-filter {
+        states: list<job-state>,   // empty = any
+        queue: option<string>,
+        tag: option<string>,
+        limit: u32,
     }
 
     record new-job {
         url: string,
+        resources: list<remote-resource>,   // non-empty: resolvers are skipped
+        name: option<string>,
         directory: option<string>,
         queue: option<string>,
+        category: option<string>,
+        tags: list<string>,
         headers: list<header>,
+        checksums: list<checksum>,
+        post: list<step-ref>,
+        is-paused: bool,
+        batch: option<string>,
+        extra: metadata,
     }
 
-    get-job: func(id: string) -> result<job-summary, host-error>;
-    list-jobs: func(state: option<string>, limit: u32) -> result<list<job-summary>, host-error>;
+    record job-update {
+        id: string,
+        name: option<string>,
+        category: option<string>,
+        add-tags: list<string>,
+        remove-tags: list<string>,
+        meta: metadata,            // written to this plugin's namespace
+        extra: metadata,
+    }
+
+    record queue-info { id: string, name: string, is-paused: bool, active: u32, waiting: u32 }
+
+    record stats { download-speed: u64, upload-speed: u64, active: u32, queued: u32, extra: metadata }
+
+    record limits { download: option<u64>, upload: option<u64> }   // bytes per second; none = unlimited
+
+    get-job: func(id: string) -> result<job-info, host-error>;
+    list-jobs: func(filter: job-filter) -> result<list<job-info>, host-error>;
     add-job: func(job: new-job) -> result<string, host-error>;
+    update-job: func(update: job-update) -> result<_, host-error>;
+    pause-job: func(id: string) -> result<_, host-error>;
+    resume-job: func(id: string) -> result<_, host-error>;
+    retry-job: func(id: string) -> result<_, host-error>;
+    remove-job: func(id: string, is-data-deleted: bool) -> result<_, host-error>;
+    list-queues: func() -> result<list<queue-info>, host-error>;
+    pause-queue: func(id: string) -> result<_, host-error>;
+    resume-queue: func(id: string) -> result<_, host-error>;
+    get-stats: func() -> result<stats, host-error>;
+    get-limits: func() -> result<limits, host-error>;
+    set-limits: func(limits: limits) -> result<_, host-error>;
+}
+
+interface net {
+    record proxy-info { kind: string, host: string, port: u16 }   // "http", "https", "socks5"
+
+    proxy-for: func(url: string) -> option<proxy-info>;
+    is-metered: func() -> bool;
+    is-online: func() -> bool;
+}
+
+interface tls {
+    use wasi:io/streams@0.2.9.{input-stream, output-stream};
+    use types.{host-error};
+
+    connect: func(host: string, port: u16, alpn: list<string>)
+        -> result<tuple<input-stream, output-stream>, host-error>;
+    upgrade: func(server-name: string, input: input-stream, output: output-stream)
+        -> result<tuple<input-stream, output-stream>, host-error>;   // STARTTLS
+}
+
+interface progress {
+    report: func(fraction: option<f32>, message: option<string>);
+    is-cancelled: func() -> bool;
 }
 
 interface notifications {
@@ -436,6 +895,9 @@ world base {
     import credentials;
     import exec;
     import engine;
+    import net;
+    import tls;
+    import progress;
     import notifications;
     import log;
 
@@ -444,69 +906,153 @@ world base {
 
 world resolver-plugin       { include base; export resolver; }
 world protocol-plugin       { include base; export protocol; }
+world signer-plugin         { include base; export request-signer; }
+world verifier-plugin       { include base; export verifier; }
 world post-processor-plugin { include base; export post-processor; }
 world notifier-plugin       { include base; export notifier; }
+world event-plugin          { include base; export event-handler; }
+world scheduled-plugin      { include base; export scheduled; }
 ```
 
 - CI resolves `wit/` against the vendored WASI 0.2.9 packages with
   `wasm-tools component wit`, then builds and validates a dummy component
   (`component embed --dummy` → `component new` → `validate`) for every world.
 - A plugin that provides several kinds, or `ui`, defines its own world:
-  `world my-plugin { include bitwire:plugin/resolver-plugin@1.0.0; export bitwire:plugin/ui@1.0.0; }`.
+  `world my-plugin { include bitwire:plugin/resolver-plugin@1.0.0; include bitwire:plugin/scheduled-plugin@1.0.0; export bitwire:plugin/ui@1.0.0; }`.
   The host does not look at world names; it accepts any component whose
   imports it can satisfy and whose exports cover `lifecycle` and the manifest's
   extensions.
 - Imports are always linkable but **fail at call time** with
-  `host-error.denied` if the capability is not granted, so a single compiled
-  component works under any grant set.
-- `metadata` returned by a resolver or post-processor is stored on the job
-  under the plugin's id and is what job columns and `when` predicates read.
+  `host-error.denied` if the capability is not granted, or
+  `host-error.unsupported` if the platform lacks it, so a single compiled
+  component works under any grant set on any platform.
+- `metadata` returned by a resolver or post-processor, or written with
+  `engine.update-job`, is stored on the job under the plugin's id and is what
+  job columns, job panels, and `when` predicates read.
 - `kv` calls are individually atomic and last-writer-wins across instances;
-  there are no transactions. The store is removed on uninstall.
-- `engine.list-jobs` returns at most 1,000 rows; `add-job` requires
-  `engine.jobs = "write"`.
+  there are no transactions. Expired keys read as absent. The store and
+  cookie jars are removed on uninstall.
+- `http` bodies stream `file` chunks from `/job` without loading them into
+  guest memory, which is how uploads of any size and multipart bodies are
+  built. `follow-redirects = false` returns the 3xx response itself.
+- `engine.list-jobs` returns at most 1,000 rows. Calls beyond the granted
+  `engine.jobs` access fail with `host-error.denied`.
+- `exec.spawn` streams output of any size; `progress.is-cancelled` lets a
+  step kill its process when the job is cancelled.
 
 ## 7. Declarative UI
 
 Plugins never inject HTML. `ui.describe` returns one JSON document conforming
 to **ui-schema v1** (JSON Schema published as `api/ui-schema-1.json`), which
 every client renders natively: the desktop app and web UI as forms, columns,
-and menu entries; the CLI as `bitwire plugin config <id> [key=value…]`.
+panels, and menu entries; the CLI as `bitwire plugin config <id> [key=value…]`
+and `bitwire plugin action <id> <action> [job…]`.
 
 ```json
 {
   "version": 1,
+  "groups": [
+    { "id": "account", "label": "@group-account" },
+    { "id": "filters", "label": "@group-filters" }
+  ],
   "settings": [
-    { "id": "token", "type": "secret", "label": "@settings-token", "credentialKey": "github-token" },
-    { "id": "prefer", "type": "select", "label": "@settings-prefer",
+    { "id": "server", "type": "url", "label": "@settings-server", "group": "account",
+      "grant": "network", "default": "https://api.github.com" },
+    { "id": "token", "type": "secret", "label": "@settings-token", "group": "account",
+      "credentialKey": "github-token" },
+    { "id": "sign-in", "type": "button", "label": "@settings-sign-in", "group": "account",
+      "action": "sign-in" },
+    { "id": "prefer", "type": "select", "label": "@settings-prefer", "group": "filters",
       "options": ["latest", "prerelease"], "default": "latest" },
-    { "id": "include", "type": "string", "label": "@settings-include", "placeholder": "*.tar.gz" }
+    { "id": "include", "type": "list", "label": "@settings-include", "group": "filters",
+      "placeholder": "*.tar.gz", "pattern": "^[^/]+$" },
+    { "id": "repo", "type": "select", "label": "@settings-repo", "group": "filters",
+      "optionsFrom": "repos", "visibleWhen": "settings.token != ''" }
   ],
   "columns": [
     { "id": "tag", "label": "@column-tag", "metaKey": "release-tag" }
   ],
+  "jobPanels": [
+    { "id": "release", "label": "@panel-release", "when": "job.meta.release-tag != ''",
+      "fields": [
+        { "label": "@field-tag", "metaKey": "release-tag" },
+        { "label": "@field-published", "metaKey": "published", "format": "datetime" }
+      ] }
+  ],
   "contextActions": [
     { "id": "copy-checksums", "label": "@action-copy-checksums", "when": "job.host == 'github.com'" }
-  ]
+  ],
+  "globalActions": [
+    { "id": "check-now", "label": "@action-check-now", "placement": "palette" }
+  ],
+  "addDialog": [
+    { "extension": "releases", "fields": [
+      { "id": "asset-filter", "type": "string", "label": "@add-asset-filter" }
+    ] }
+  ],
+  "stepOptions": [
+    { "extension": "verify-assets", "fields": [
+      { "id": "require-signature", "type": "bool", "label": "@step-require-signature" }
+    ] }
+  ],
+  "signInAction": "sign-in"
 }
 ```
 
-| Element          | Properties                                                                                   |
-| ---------------- | -------------------------------------------------------------------------------------------- |
-| `settings[]`     | `id`, `type`, `label`, optional `description`, `default`, `required`, `placeholder`; `options` for `select`/`multiselect`; `min`/`max` for `number`; `credentialKey` for `secret` |
-| `columns[]`      | `id`, `label`, `metaKey` (a key of the plugin's job metadata), optional `align`              |
-| `contextActions[]` | `id`, `label`, optional `when`; invoked through `ui.on-action`                             |
+### 7.1 Elements
 
-- Field types: `string`, `number`, `bool`, `select`, `multiselect`, `secret`, `path`, `info`.
+| Element            | Properties                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| `groups[]`         | `id`, `label`, optional `description`; settings render in group order, ungrouped first       |
+| `settings[]`       | A field ([§7.2](#72-fields)) stored as plugin settings                                       |
+| `columns[]`        | `id`, `label`, `metaKey` (a key of the plugin's job metadata), optional `align`, `format`    |
+| `jobPanels[]`      | `id`, `label`, optional `when`, `fields[]` of `label`, `metaKey`, optional `format`; a section in the job detail pane's Overview |
+| `contextActions[]` | `id`, `label`, optional `when`; per selected jobs, invoked through `ui.on-action`            |
+| `globalActions[]`  | `id`, `label`, `placement` (`palette`, the command palette, or `tray`, the tray menu); no job selection               |
+| `addDialog[]`      | `extension` (a resolver), `fields[]`; shown when the URL matches that resolver; values arrive in `request-context.answers` |
+| `stepOptions[]`    | `extension` (a post-processor), `fields[]`; rendered by the rule and job editors; values arrive in `step-input.options` |
+| `signInAction`     | Action id offered by the `auth_required` problem alert and the plugin page                   |
+
+`format` is `text` (default), `bytes`, `number`, `datetime` (Unix seconds),
+`duration` (seconds), or `url`.
+
+### 7.2 Fields
+
+Every field has `id`, `type`, `label`, and optional `description`, `group`,
+`default`, `required`, `placeholder`, and `visibleWhen` (a predicate over
+`settings.<id>`, using the grammar of [§7.3](#73-when-predicates)).
+
+| Type          | Value                     | Extra properties                                    |
+| ------------- | ------------------------- | --------------------------------------------------- |
+| `string`      | string                    | `pattern`, `minLength`, `maxLength`                 |
+| `text`        | multi-line string         | `maxLength`                                         |
+| `number`      | number                    | `min`, `max`, `step`                                |
+| `bool`        | boolean                   | —                                                   |
+| `select`      | string                    | `options` or `optionsFrom`                          |
+| `multiselect` | list of strings           | `options` or `optionsFrom`                          |
+| `list`        | list of strings           | `pattern`, `maxItems`                               |
+| `map`         | object of strings         | `keyPattern`, `maxItems`                            |
+| `secret`      | never sent to the plugin  | `credentialKey`                                     |
+| `url`         | string (absolute URL)     | `schemes` (default `["https"]`), `grant` (`network` or `sockets`) |
+| `path`        | directory                 | the choice is the `files.fs` grant                  |
+| `button`      | none                      | `action`; invokes `ui.on-action` with the current form values |
+| `info`        | none (read-only text)     | —                                                   |
+
 - Settings are stored by the engine and passed to `lifecycle` as a JSON
   object keyed by `id`. `secret` values go to the keychain under
   `credentialKey` and are never included in that JSON.
+- `optionsFrom` names an option source: the client calls
+  `ui.options(field-id, settings-json)` when the field is shown and caches the
+  result until settings change.
 - Labels starting with `@` resolve from the plugin's Fluent files.
 - A document that fails validation disables the plugin's UI contribution only.
 
-**`when` predicates** are side-effect-free expressions of at most 256
-characters, evaluated by the client per selected job; an action is shown when
-the predicate holds for every selected job.
+### 7.3 `when` predicates
+
+Side-effect-free expressions of at most 256 characters, evaluated by the
+client per selected job; an action is shown when the predicate holds for
+every selected job. Event handlers use the same grammar against the event's
+job.
 
 ```text
 expr    = and { "||" and }
@@ -516,30 +1062,63 @@ compare = operand [ ("==" | "!=" | "<" | "<=" | ">" | ">=" | "=~") operand ]
 operand = field | 'string' | number | "true" | "false"
 ```
 
-Fields: `job.state`, `job.host`, `job.scheme`, `job.ext`, `job.mime`,
-`job.size`, `job.queue`, `job.category`, `job.adapter`, `job.meta.<key>`,
-`selection.count`. `=~` is a glob match. An unknown field or a type mismatch
-evaluates to false.
+Fields: `job.state`, `job.paused_reason`, `job.host`, `job.scheme`,
+`job.ext`, `job.mime`, `job.size`, `job.queue`, `job.category`,
+`job.adapter`, `job.error`, `job.resources`, `job.tag.<name>` (true when the
+tag is set), `job.meta.<key>`, `selection.count`, `settings.<id>`. `=~` is a
+glob match. An unknown field or a type mismatch evaluates to false.
+
+### 7.4 Actions and effects
+
+`ui.on-action` and `ui.on-sign-in` return a list of **effects** that the
+client performs in order. Effects are only accepted in response to a user
+gesture (an action, a button, a sign-in), never from events or scheduled
+tasks.
+
+| Effect          | Desktop and web                                  | CLI                         |
+| --------------- | ------------------------------------------------ | --------------------------- |
+| `show-toast`    | Toast with the tone                              | Printed line                |
+| `copy-text`     | Copies to the clipboard                          | Printed to stdout           |
+| `open-url`      | Opens `http`/`https` URLs in the default browser; other schemes refused | Printed URL |
+| `reveal-job`    | Selects the job and opens its detail pane        | Prints the job id           |
+| `show-form`     | Dialog built from the form document; submitting calls `on-action` with the same `action-id` and `values-json` | Prompts field by field |
+| `begin-sign-in` | Sign-in flow below                               | Prints the URL, waits for the callback |
+| `refresh`       | Re-reads `describe` and option sources           | —                           |
+
+A **form document** is `{ "title", "message", "fields": [...], "submit" }`,
+with fields as in [§7.2](#72-fields); `needs-input` errors carry the same
+document.
+
+**Sign-in.** For `begin-sign-in` the engine opens a single-use loopback
+listener at `http://127.0.0.1:<random>/callback`, replaces `{redirect_uri}` in
+`authorize-url`, and opens it in the browser. The first request to the
+callback path (within 10 minutes) is passed to `ui.on-sign-in`, which
+exchanges the code over `http` and stores tokens with `credentials`; the
+browser tab is shown "You can close this tab." The plugin checks the OAuth
+`state` value it generated. Device-code flows need no host support: the
+plugin shows the code with `show-form` and polls.
 
 ## 8. Lifecycle
 
 ```text
 discover ─► download ─► verify signature ─► review capabilities ─► install
-   ─► compile (cache) ─► init(settings) ─► enabled ◄─► disabled ─► uninstall
+   ─► compile (cache) ─► [migrate] ─► init(settings) ─► enabled ◄─► disabled ─► uninstall
 ```
 
 | Event            | Host behavior                                                                 |
 | ---------------- | ----------------------------------------------------------------------------- |
-| Install          | Verify signature & digest; show manifest + capability review; user approves  |
+| Install          | Verify signature & digest; check required capabilities exist on this platform; show manifest + capability review; user approves |
 | Enable           | Compile/cache, instantiate, call `lifecycle.init`; failures keep it disabled   |
 | Update available | Background check (if enabled); auto-update only if capabilities unchanged      |
+| Update applied   | `migrate(from-version)` once, before the first `init` of the new version; failure rolls back to the previous version |
 | Settings change  | `on-settings-changed`; invalid settings rejected with the plugin's message    |
-| Disable          | In-flight calls finish or time out; adapters deregistered; jobs using it move to `Paused` |
-| Uninstall        | Remove package, cache, KV store; optionally keep credentials (asked)          |
+| Disable / engine exit | `shutdown` (5 s, best effort); in-flight calls finish or time out; adapters deregistered; jobs using it move to `Paused` |
+| Uninstall        | `on-uninstall` (10 s, grants still active, e.g. to revoke remote tokens); remove package, cache, KV store, cookie jars; optionally keep credentials (asked) |
 
 CLI equivalents: `bitwire plugin install <id|path|url>`, `list`, `enable`,
 `disable`, `update`, `uninstall`, `grant <id> <capability>`, `revoke`,
-`config`, `logs <id>`.
+`config`, `action`, `run <id>/<name>`, `logs <id>`; `bitwire job answer <id>
+key=value…` answers `needs-input`.
 
 ## 9. Distribution
 
@@ -552,7 +1131,7 @@ The registry is a signed static index reviewed in Git and served from a CDN
 | --------------------------------- | --------------------------------------------------------------------- |
 | `index.json`                      | `serial`, `expires`, plugin summaries, digests of every per-plugin file, blocklist |
 | `index.json.minisig`              | Ed25519 signature by the registry key                                 |
-| `plugins/<id>.json`               | Versions: package digest, size, `api`, `min-engine`, capabilities, publisher identity, yanked flag |
+| `plugins/<id>.json`               | Versions: package digest, size, `api`, `min-engine`, extension kinds, capabilities, publisher identity, yanked flag |
 | `blobs/sha256/<digest>.bwx`       | Immutable packages                                                    |
 
 - **Publishing**: `bitwire-plugin publish` signs the package and opens a pull
@@ -593,22 +1172,30 @@ policy ([ARCHITECTURE §12.4](ARCHITECTURE.md#124-configuration)).
 
 Rejected: DRM circumvention, malware, credential exfiltration, ad/affiliate
 injection, obfuscated code without source, capabilities broader than the
-stated purpose. Required: source link, license, README describing every
+stated purpose (including `network = "*"` or `local = true` where a `url`
+field would do). Required: source link, license, README describing every
 requested capability.
 
 ## 10. Versioning and compatibility
 
 | Change                                         | Version bump of `bitwire:plugin` |
 | ---------------------------------------------- | -------------------------------- |
-| New optional interface or new world            | Minor                            |
-| New field in a record / new variant case       | Major (WIT records are not extensible) — batched |
+| New optional interface, extension kind, or world | Minor                          |
+| New documented key in an `extra` map, a ui-schema property, an event kind, or a `failure.kind` | Minor |
+| New field in a record / new variant or enum case | Major (WIT records are not extensible) — batched |
 | Removed/renamed function or type               | Major                            |
 | Host behavior change visible to plugins        | Minor + changelog                |
 
+- **Growing within a major.** Records that are expected to grow end with
+  `extra: metadata`. A minor version may define new keys there, documented in
+  the changelog with their type and meaning; both sides ignore keys they do
+  not know. In the next major, established keys become fields. String-typed
+  kinds (`engine-event.kind`, `failure.kind`, `checksum.algorithm`) grow the
+  same way.
 - This document specifies `1.0.0`. Engines v0.2–v0.4 ship release candidates
-  (`1.0.0-rc.1` without `protocol` in v0.2, `1.0.0-rc.2` with it in v0.3);
-  the package is frozen at engine v1.0. Plugins built against a release
-  candidate must be rebuilt for the next one.
+  (`1.0.0-rc.1` without `protocol`, `verifier`, and `tls` in v0.2,
+  `1.0.0-rc.2` with them in v0.3); the package is frozen at engine v1.0.
+  Plugins built against a release candidate must be rebuilt for the next one.
 - After 1.0 the engine embeds adapters for the current and previous major WIT
   version. `min-engine` gates installation; `api` gates instantiation.
 - Plugins target WASI 0.2. Native async (WASI 0.3) arrives in a later minor
@@ -618,20 +1205,21 @@ requested capability.
 
 | Tool / SDK          | Description                                                                 |
 | ------------------- | --------------------------------------------------------------------------- |
-| `bitwire-plugin` (Rust crate) | `wit-bindgen` bindings, typed helpers, `#[resolver]` / `#[post_processor]` macros; targets `wasm32-wasip2` |
-| `@bitwire/plugin` (TS) | Types + `jco componentize` build; same interfaces                         |
+| `bitwire-plugin` (Rust crate) | `wit-bindgen` bindings, typed helpers (`extra` keys, ui-schema builders, OAuth and multipart helpers), one attribute macro per kind (`#[resolver]`, `#[post_processor]`, `#[scheduled]`, …); targets `wasm32-wasip2` |
+| `@bitwire/plugin` (TS) | Types + `jco componentize` build; same interfaces and helpers           |
 | `bitwire-plugin-go` | TinyGo (`wasip2`) bindings via `wit-bindgen-go` (v0.3)                       |
-| `bitwire-plugin` CLI     | `new` (templates), `build`, `test` (runs against an in-process engine), `pack`, `publish` |
+| `bitwire-plugin` CLI     | `new` (templates per kind), `build`, `test` (runs against an in-process engine with recorded HTTP fixtures), `pack`, `publish` |
 | Conformance suite   | Port contract tests from `bw-testkit` exposed as `bitwire-plugin test --conformance` |
-| Dev mode            | `bitwire plugin dev ./my-plugin` hot-reloads on rebuild, streams logs            |
+| Dev mode            | `bitwire plugin dev ./my-plugin` hot-reloads on rebuild, streams logs; `--platform android` denies desktop-only capabilities with `unsupported` |
 
 ### 11.1 Example: resolver in Rust
 
 ```rust
-use bitwire_plugin::{resolver, Resolution, RemoteResource, RequestContext, PluginError, http};
+use bitwire_plugin::{resolver, http, Locator, PluginError, RemoteResource, ResolveRequest, Resolution};
 
-#[resolver]
-fn resolve(url: String, _context: RequestContext) -> Result<Resolution, PluginError> {
+#[resolver(name = "releases")]
+fn resolve(request: ResolveRequest) -> Result<Resolution, PluginError> {
+    let Locator::Url(url) = request.input else { return Err(PluginError::NotApplicable) };
     let (owner, repo, tag) = parse_release_url(&url).ok_or(PluginError::NotApplicable)?;
     let api = format!("https://api.github.com/repos/{owner}/{repo}/releases/tags/{tag}");
     let release: Release = http::get_json(&api)?;
@@ -645,6 +1233,7 @@ fn resolve(url: String, _context: RequestContext) -> Result<Resolution, PluginEr
             size: Some(asset.size),
             ..RemoteResource::default()
         }).collect(),
+        ..Resolution::default()
     })
 }
 ```
@@ -652,27 +1241,71 @@ fn resolve(url: String, _context: RequestContext) -> Result<Resolution, PluginEr
 ### 11.2 Example: post-processor in TypeScript
 
 ```ts
-import { definePostProcessor, log } from "@bitwire/plugin";
+import { definePostProcessor, log, progress } from "@bitwire/plugin";
 import { convertImage } from "./convert";
 
-export const postProcessor = definePostProcessor(({ path, options }) => {
+export const postProcessor = definePostProcessor("convert", ({ files, options }) => {
   const target = options.get("target") ?? "webp";
-  log.info(`converting ${path} to ${target}`);
-  const outputPath = convertImage(path, target);   // needs files.read and files.write
-  return { path: outputPath, isInputKept: options.get("keep") === "true" };
+  const outputs = files.map((file, index) => {
+    progress.report(index / files.length, file.name);
+    log.info(`converting ${file.path} to ${target}`);
+    return { path: convertImage(file.path, target), jobId: file.jobId, role: "primary" };
+  });
+  const removed = options.get("keep") === "true" ? [] : files.map((file) => file.path);
+  return { files: outputs, removed };   // needs files.read and files.write
 });
 ```
 
-## 12. First-party plugins
+### 11.3 Example: scheduled feed watcher in Rust
+
+```rust
+use bitwire_plugin::{scheduled, engine, http, kv, NewJob, PluginError};
+
+#[scheduled(name = "feed")]
+fn run() -> Result<(), PluginError> {
+    let feed = http::get_text(&settings().feed_url)?;           // host granted via a `url` field
+    for item in parse_feed(&feed).into_iter().filter(matches_filters) {
+        if kv::get(&item.guid)?.is_some() { continue; }
+        engine::add_job(NewJob { url: item.link, tags: vec!["feed".into()], ..NewJob::default() })?;
+        kv::set(&item.guid, b"1", Some(90 * 24 * 3600))?;         // needs engine.jobs = "write"
+    }
+    Ok(())
+}
+```
+
+## 12. Platform support
+
+| Capability / feature     | macOS, Windows, Linux | Android                     | iOS                    |
+| ------------------------ | --------------------- | --------------------------- | ---------------------- |
+| Plugin execution         | Cranelift             | Cranelift                   | No engine (remote client only) |
+| `network`, `sockets`, `tls`, `credentials`, `storage`, `engine.jobs`, `notify` | Yes | Yes | — |
+| `files.read`, `files.write` | Yes                | Yes                         | —                      |
+| `files.fs`               | Yes                   | `unsupported`               | —                      |
+| `exec`                   | Yes                   | `unsupported`               | —                      |
+| `begin-sign-in`, `open-url`, `copy-text` | Yes   | Yes                         | Yes (on the remote client) |
+
+- Where a platform forbids runtime code generation, the host runs plugins on
+  Wasmtime's Pulley interpreter with the same limits; CPU-bound plugins are
+  slower there.
+- Install is refused when a capability the manifest does not mark `optional`
+  is unavailable on the platform, with a message naming it. Optional ones
+  fail at call time with `host-error.unsupported`, and the plugin page lists
+  them as "Not available on this device".
+- Registry entries record extension kinds and capabilities, so Browse hides
+  plugins that cannot install on the current platform.
+
+## 13. First-party plugins
 
 Shipped and maintained by the Bitwire team, both to dogfood the API and to
 keep the core small. Installed on demand, not bundled.
 
-| Plugin                    | Kind              | Milestone |
-| ------------------------- | ----------------- | --------- |
-| `bitwire.github-releases` | resolver          | v0.2      |
-| `bitwire.ntfy`            | notifier          | v0.2      |
-| `bitwire.ffmpeg-remux`    | post-processor (`exec: ffmpeg`) | v0.3 |
-| `bitwire.par2`            | post-processor (`exec: par2`)   | v0.3 |
-| `bitwire.s3`              | protocol          | v0.4      |
-| `bitwire.webdav`          | protocol          | v0.4      |
+| Plugin                    | Kinds                                                     | Milestone |
+| ------------------------- | --------------------------------------------------------- | --------- |
+| `bitwire.github-releases` | resolver, scheduled (release watch), ui                   | v0.2      |
+| `bitwire.ntfy`            | notifier, ui (server as a `url` field)                    | v0.2      |
+| `bitwire.webhook`         | event-handler, ui (endpoint as a `url` field)             | v0.2      |
+| `bitwire.feeds`           | scheduled, ui (F-1.7 RSS/Atom before it moves into core)  | v0.2      |
+| `bitwire.ffmpeg-remux`    | post-processor (`resource` scope, `exec: ffmpeg`, streamed progress) | v0.3 |
+| `bitwire.par2`            | post-processor (`batch` scope, `exec: par2`)              | v0.3      |
+| `bitwire.s3`              | protocol, resolver (bucket prefixes), request-signer, post-processor (multipart upload), ui | v0.4 |
+| `bitwire.webdav`          | protocol, resolver (folder listings), post-processor (upload), ui | v0.4 |
