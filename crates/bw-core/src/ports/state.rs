@@ -36,6 +36,10 @@ pub trait StatePort: Send + Sync {
 
     /// Jobs whose name or URL matches every word of `query`, newest first.
     async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError>;
+
+    /// Overwrites what deleted records left behind in the store's files, so
+    /// a forgotten job cannot be read back from them (F-7.3).
+    async fn purge(&self) -> Result<(), StateError>;
 }
 
 /// One change in a [`StatePort::commit`] batch.

@@ -170,6 +170,10 @@ impl StatePort for MemoryState {
         self.read(|data| data.hosts.get(host).copied())
     }
 
+    async fn purge(&self) -> Result<(), StateError> {
+        Ok(())
+    }
+
     async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError> {
         let query = words(query);
         self.read(|data| {

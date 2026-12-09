@@ -119,4 +119,8 @@ impl StatePort for SqliteStore {
         self.run(move |connection| queries::search(connection, &query))
             .await
     }
+
+    async fn purge(&self) -> Result<(), StateError> {
+        self.run(queries::purge).await
+    }
 }

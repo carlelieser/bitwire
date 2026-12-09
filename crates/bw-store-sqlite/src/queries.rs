@@ -224,3 +224,13 @@ pub fn search(connection: &mut Connection, query: &str) -> rusqlite::Result<Vec<
     })?;
     rows.collect()
 }
+
+/// Merges the search index so deleted words leave it, rebuilds the file
+/// without free pages, and empties the write-ahead log.
+pub fn purge(connection: &mut Connection) -> rusqlite::Result<()> {
+    connection.execute_batch(
+        "INSERT INTO jobs_fts (jobs_fts) VALUES ('optimize');
+         VACUUM;
+         PRAGMA wal_checkpoint(TRUNCATE);",
+    )
+}
