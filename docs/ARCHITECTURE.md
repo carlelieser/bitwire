@@ -603,8 +603,8 @@ implementations where available.
 | Platform | Data / config                                      | Default downloads   | Local RPC endpoint |
 | -------- | -------------------------------------------------- | ------------------- | ------------------ |
 | macOS    | `~/Library/Application Support/Bitwire`            | `~/Downloads`       | `<data_dir>/rpc.sock` |
-| Windows  | `%APPDATA%\Bitwire` (config), `%LOCALAPPDATA%\Bitwire` (data) | Known Folder `Downloads` | `\\.\pipe\bitwire-<user SID>` |
-| Linux, FreeBSD | `$XDG_CONFIG_HOME/bitwire`, `$XDG_DATA_HOME/bitwire` | XDG `DOWNLOAD` dir | `$XDG_RUNTIME_DIR/bitwire/rpc.sock`, else `<data_dir>/rpc.sock` |
+| Windows  | `%APPDATA%\Bitwire` (config), `%LOCALAPPDATA%\Bitwire` (data) | Known Folder `Downloads` | `\\.\pipe\bitwire-<hash of data_dir>` |
+| Linux, FreeBSD | `$XDG_CONFIG_HOME/bitwire`, `$XDG_DATA_HOME/bitwire` | XDG `DOWNLOAD` dir | `$XDG_RUNTIME_DIR/bitwire/rpc-<hash of data_dir>.sock`, else `<data_dir>/rpc.sock` |
 
 In portable mode (F-7.2) every path above is `<binary dir>/data`.
 

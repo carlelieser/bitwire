@@ -40,22 +40,27 @@ pub enum Endpoint {
 /// The local RPC endpoint for an engine using `data_dir`. `runtime_dir` is
 /// `$XDG_RUNTIME_DIR` where it is set; it is used on Linux and FreeBSD.
 ///
-/// On Windows the pipe is named after a hash of the data folder, which is
-/// per user and lets portable installs run side by side.
+/// Endpoints outside the data folder are named after a hash of it, so
+/// engines with different data folders (portable installs, `--data-dir`,
+/// tests) never take over each other's endpoint.
 pub fn endpoint(data_dir: &Path, runtime_dir: Option<&Path>) -> Endpoint {
     if cfg!(windows) {
-        return Endpoint::Pipe(format!(r"\\.\pipe\bitwire-{:016x}", fnv1a(data_dir)));
+        // Windows paths are case-insensitive: one folder, one pipe.
+        let folder = data_dir.to_string_lossy().to_lowercase();
+        return Endpoint::Pipe(format!(r"\\.\pipe\bitwire-{:016x}", fnv1a(&folder)));
     }
     let uses_runtime_dir = cfg!(not(target_os = "macos"));
     match runtime_dir.filter(|_| uses_runtime_dir) {
-        Some(runtime_dir) => Endpoint::Socket(runtime_dir.join("bitwire").join("rpc.sock")),
+        Some(runtime_dir) => {
+            let name = format!("rpc-{:016x}.sock", fnv1a(&data_dir.to_string_lossy()));
+            Endpoint::Socket(runtime_dir.join("bitwire").join(name))
+        }
         None => Endpoint::Socket(data_dir.join("rpc.sock")),
     }
 }
 
 /// A hash that is the same in every build, unlike `DefaultHasher`.
-fn fnv1a(path: &Path) -> u64 {
-    let text = path.to_string_lossy().to_lowercase();
+fn fnv1a(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     })

@@ -87,14 +87,29 @@ fn engine_files_live_in_the_data_dir() {
 fn linux_sockets_prefer_the_runtime_dir() {
     let data = Path::new("/home/u/.local/share/bitwire");
 
-    assert_eq!(
-        paths::endpoint(data, Some(Path::new("/run/user/1000"))),
-        Endpoint::Socket("/run/user/1000/bitwire/rpc.sock".into())
-    );
+    let Endpoint::Socket(socket) = paths::endpoint(data, Some(Path::new("/run/user/1000"))) else {
+        panic!("socket")
+    };
+    assert_eq!(socket.parent(), Some(Path::new("/run/user/1000/bitwire")));
+    let name = socket.file_name().and_then(|name| name.to_str()).expect("name");
+    assert!(name.starts_with("rpc-") && name.ends_with(".sock"), "{name}");
     assert_eq!(
         paths::endpoint(data, None),
         Endpoint::Socket(data.join("rpc.sock"))
     );
+}
+
+/// Engines on different data folders must never share a socket.
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_runtime_sockets_are_per_data_dir() {
+    let runtime = Some(Path::new("/run/user/1000"));
+
+    let first = paths::endpoint(Path::new("/home/u/a"), runtime);
+    let second = paths::endpoint(Path::new("/home/u/A"), runtime);
+
+    assert_ne!(first, second);
+    assert_eq!(first, paths::endpoint(Path::new("/home/u/a"), runtime));
 }
 
 #[cfg(target_os = "macos")]
