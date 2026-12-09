@@ -8,11 +8,21 @@ use bw_core::job::{
     Effect, Event, Failure, JobErrorKind, PauseReason, ResumeScope, State, StepIndex, removal_effects,
     transition,
 };
-use support::{LATER_STEP, REASONS, STEP_FAILURE, TRANSFER_FAILURE, all_events, all_states};
+use support::{
+    LATER_STEP, REASONS, SCOPES, STEP_FAILURE, TRANSFER_FAILURE, all_events, all_states, paused,
+    post_processing,
+};
 
-type Rows = HashMap<(State, Event), State>;
+type Row = (State, Event, State);
 
-fn transfer_rows() -> Vec<(State, Event, State)> {
+/// Resume scopes narrower than `job.resume`, and the one reason each resumes.
+const NARROW_SCOPES: [(ResumeScope, PauseReason); 3] = [
+    (ResumeScope::All, PauseReason::All),
+    (ResumeScope::Queue, PauseReason::Queue),
+    (ResumeScope::Answer, PauseReason::InputRequired),
+];
+
+fn transfer_rows() -> Vec<Row> {
     vec![
         (State::Queued, Event::SlotGranted, State::Starting),
         (State::Starting, Event::ResolverNeeded, State::Resolving),
@@ -26,10 +36,7 @@ fn transfer_rows() -> Vec<(State, Event, State)> {
     ]
 }
 
-fn verification_rows() -> Vec<(State, Event, State)> {
-    let post_processing = State::PostProcessing {
-        from_step: StepIndex::FIRST,
-    };
+fn verification_rows() -> Vec<Row> {
     let mismatch = State::Failed(Failure {
         kind: JobErrorKind::ChecksumMismatch,
         failed_step: None,
@@ -37,78 +44,90 @@ fn verification_rows() -> Vec<(State, Event, State)> {
     let first_mismatch = Event::DigestMismatch { has_restarted: false };
     let second_mismatch = Event::DigestMismatch { has_restarted: true };
     vec![
-        (State::Verifying, Event::Verified, post_processing),
+        (
+            State::Verifying,
+            Event::Verified,
+            post_processing(StepIndex::FIRST),
+        ),
         (State::Verifying, first_mismatch, State::Starting),
         (State::Verifying, second_mismatch, mismatch),
     ]
 }
 
-fn failure_rows() -> Vec<(State, Event, State)> {
-    let retry_step = State::PostProcessing {
-        from_step: LATER_STEP,
-    };
+fn failure_rows() -> Vec<Row> {
     vec![
         (TRANSFER_FAILURE, Event::Retry, State::Queued),
         (TRANSFER_FAILURE, Event::RefreshSource, State::Queued),
-        (STEP_FAILURE, Event::Retry, retry_step),
+        (STEP_FAILURE, Event::Retry, post_processing(LATER_STEP)),
         (STEP_FAILURE, Event::RefreshSource, State::Queued),
     ]
 }
 
-fn post_processing_rows() -> Vec<(State, Event, State)> {
-    let mut rows = Vec::new();
-    for from_step in [StepIndex::FIRST, LATER_STEP] {
-        let state = State::PostProcessing { from_step };
-        rows.push((state, Event::StepsSucceeded, State::Complete));
-        let failed_step = Event::StepFailed {
-            step: LATER_STEP,
-            kind: JobErrorKind::ArchivePassword,
-        };
-        rows.push((state, failed_step, STEP_FAILURE));
+fn post_processing_rows() -> Vec<Row> {
+    let failed_step = Event::StepFailed {
+        step: LATER_STEP,
+        kind: JobErrorKind::ArchivePassword,
+    };
+    let next_step = Event::StepSucceeded { next: LATER_STEP };
+    let mut rows = vec![(
+        post_processing(StepIndex::FIRST),
+        next_step,
+        post_processing(LATER_STEP),
+    )];
+    for step in [StepIndex::FIRST, LATER_STEP] {
+        rows.push((post_processing(step), Event::StepsSucceeded, State::Complete));
+        rows.push((post_processing(step), failed_step, STEP_FAILURE));
     }
     rows
 }
 
-fn control_rows() -> Vec<(State, Event, State)> {
+fn paused_by(state: State, reason: PauseReason) -> State {
+    match state {
+        State::Paused { .. } => state,
+        State::PostProcessing { step } => paused(reason, Some(step)),
+        _ => paused(reason, None),
+    }
+}
+
+fn pause_and_fail_rows() -> Vec<Row> {
     let mut rows = Vec::new();
     for state in all_states().into_iter().filter(|state| !state.is_terminal()) {
         rows.push((state, Event::Fatal(JobErrorKind::Network), TRANSFER_FAILURE));
         for reason in REASONS {
-            let paused = if matches!(state, State::Paused(_)) {
-                state
-            } else {
-                State::Paused(reason)
-            };
-            rows.push((state, Event::Pause(reason), paused));
+            rows.push((state, Event::Pause(reason), paused_by(state, reason)));
         }
     }
-    for reason in REASONS {
-        let paused = State::Paused(reason);
-        rows.push((paused, Event::Resume(ResumeScope::Job), State::Queued));
-    }
-    rows.push((
-        State::Paused(PauseReason::All),
-        Event::Resume(ResumeScope::All),
-        State::Queued,
-    ));
-    rows.push((
-        State::Paused(PauseReason::Queue),
-        Event::Resume(ResumeScope::Queue),
-        State::Queued,
-    ));
     rows
 }
 
-fn spec_rows() -> Rows {
-    let rows: Vec<_> = [
+fn resume_rows() -> Vec<Row> {
+    let mut rows = Vec::new();
+    for state in all_states() {
+        let State::Paused { reason, resume_step } = state else {
+            continue;
+        };
+        let resumed = resume_step.map_or(State::Queued, post_processing);
+        for scope in SCOPES {
+            let is_covered = scope == ResumeScope::Job || NARROW_SCOPES.contains(&(scope, reason));
+            if is_covered {
+                rows.push((state, Event::Resume(scope), resumed));
+            }
+        }
+    }
+    rows
+}
+
+fn spec_rows() -> HashMap<(State, Event), State> {
+    let rows = [
         transfer_rows(),
         verification_rows(),
         failure_rows(),
         post_processing_rows(),
-        control_rows(),
+        pause_and_fail_rows(),
+        resume_rows(),
     ]
     .concat();
-    let table: Rows = rows
+    let table: HashMap<_, _> = rows
         .iter()
         .map(|&(state, event, next)| ((state, event), next))
         .collect();
@@ -162,10 +181,31 @@ fn entering_a_state_starts_its_work() {
         effects_of(State::Starting, Event::ProbeSucceeded),
         [Effect::StartTransfer]
     );
-    let retry_from_step = Effect::RunPostProcessing {
-        from_step: LATER_STEP,
-    };
-    assert_eq!(effects_of(STEP_FAILURE, Event::Retry), [retry_from_step]);
+    let run_later_step = Effect::RunStep { step: LATER_STEP };
+    assert_eq!(effects_of(STEP_FAILURE, Event::Retry), [run_later_step]);
+}
+
+#[test]
+fn each_succeeded_step_runs_the_next() {
+    let effects = effects_of(
+        post_processing(StepIndex::FIRST),
+        Event::StepSucceeded { next: LATER_STEP },
+    );
+
+    assert_eq!(effects, [Effect::RunStep { step: LATER_STEP }]);
+}
+
+#[test]
+fn answering_a_job_paused_in_post_processing_reruns_the_paused_step() {
+    let waiting = paused(PauseReason::InputRequired, Some(LATER_STEP));
+
+    let result = transition(waiting, Event::Resume(ResumeScope::Answer));
+
+    let expected = (
+        post_processing(LATER_STEP),
+        vec![Effect::RunStep { step: LATER_STEP }],
+    );
+    assert_eq!(result, Ok(expected));
 }
 
 #[test]
@@ -200,11 +240,11 @@ fn interruptions_stop_in_flight_work() {
 
 #[test]
 fn pausing_a_paused_job_keeps_its_reason_without_effects() {
-    let paused = State::Paused(PauseReason::User);
+    let user_paused = paused(PauseReason::User, None);
 
-    let result = transition(paused, Event::Pause(PauseReason::All));
+    let result = transition(user_paused, Event::Pause(PauseReason::All));
 
-    assert_eq!(result, Ok((paused, Vec::new())));
+    assert_eq!(result, Ok((user_paused, Vec::new())));
 }
 
 #[test]

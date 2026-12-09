@@ -14,8 +14,9 @@ pub enum Effect {
     /// Cancel an in-flight probe, resolution, verification, or post-processing step.
     CancelWork,
     VerifyAndFinalize,
-    RunPostProcessing {
-        from_step: StepIndex,
+    /// Run one post-processing step.
+    RunStep {
+        step: StepIndex,
     },
     /// Discard downloaded bytes before the automatic restart after a digest mismatch.
     ResetProgress,

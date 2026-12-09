@@ -12,6 +12,8 @@ pub enum PauseReason {
     Queue,
     DiskFull,
     AdapterDisabled,
+    /// A plugin returned `needs-input`; `job.answer` resumes the job.
+    InputRequired,
 }
 
 /// Position of a step in a job's post-processing pipeline.
@@ -40,12 +42,18 @@ pub enum State {
     /// Idle on a timer: no source can progress, or the network is down.
     Waiting,
     Verifying,
+    /// Running the post-processing pipeline; `step` is the step in progress.
     PostProcessing {
-        from_step: StepIndex,
+        step: StepIndex,
     },
     Complete,
     Failed(Failure),
-    Paused(PauseReason),
+    /// `resume_step` is the post-processing step the job was paused in, if any;
+    /// resuming continues there instead of re-queuing the transfer.
+    Paused {
+        reason: PauseReason,
+        resume_step: Option<StepIndex>,
+    },
 }
 
 impl State {
