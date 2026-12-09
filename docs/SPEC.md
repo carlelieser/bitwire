@@ -20,6 +20,7 @@ monolithic feature set.
 | [FEATURES.md](FEATURES.md)         | Every user-facing capability, with tier and acceptance    |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the system is built: layers, ports, adapters, data    |
 | [PLUGINS.md](PLUGINS.md)           | How third parties extend Bitwire safely                   |
+| [DESIGN.md](DESIGN.md)             | How every client looks: tokens and visual rules           |
 | [ROADMAP.md](ROADMAP.md)           | When each piece ships and how each phase is exited        |
 
 Requirement IDs defined here (`FR-*`, `NFR-*`) are referenced by the other
@@ -327,7 +328,7 @@ identifiers.
 
 ## 10. Decisions
 
-The decisions below shape scope and schedule across all five documents.
+The decisions below shape scope and schedule across all six documents.
 Each is recorded as an ADR in
 [ARCHITECTURE §16](ARCHITECTURE.md#16-architecture-decision-records).
 

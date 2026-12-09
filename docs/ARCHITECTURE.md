@@ -712,9 +712,9 @@ deltas rather than full snapshots:
   Kobalte directly. TanStack Virtual renders the job list.
 - Visual design: every value (color per light and dark theme, type,
   spacing, radius, shadow, sizes) and the rules for combining them come from
-  the [Bitwire design system](https://claude.ai/artifact/UdLuB6tskYLzzJkKFX8EQG).
-  The component layer consumes its `tokens.json` as CSS custom properties;
-  no component hard-codes a color, size, or duration.
+  [DESIGN.md](DESIGN.md). The component layer generates CSS custom
+  properties from its tokens; no component hard-codes a color, size, or
+  duration.
 - The shell connects to the engine with `bw-rpc-client`; the web view talks
   only to the shell through Tauri commands, never directly to the socket.
 - The front end reaches the engine through an `EngineTransport` interface
