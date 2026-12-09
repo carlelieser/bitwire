@@ -1,0 +1,107 @@
+//! The engine link: find the engine, start it if absent (ARCHITECTURE §2),
+//! and say hello. Errors are sentences the window shows as the cause on its
+//! "couldn't start" screen.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use bw_core::api::ClientInfo;
+use bw_core::paths::{self, Endpoint};
+use bw_rpc_client::{Client, read_token};
+use serde::Serialize;
+
+/// How long a freshly started engine may take to listen.
+const START_TIMEOUT: Duration = Duration::from_secs(30);
+const POLL: Duration = Duration::from_millis(100);
+/// `bitwired` exits with this when another engine holds the data folder.
+const ALREADY_RUNNING: i32 = 3;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineInfo {
+    pub engine: String,
+    pub api_version: u32,
+}
+
+/// `BITWIRE_DATA_DIR` overrides the per-user location, as `bitwired --data-dir` does.
+pub fn data_dir() -> Option<PathBuf> {
+    match std::env::var_os("BITWIRE_DATA_DIR") {
+        Some(dir) => Some(PathBuf::from(dir)),
+        None => dirs::data_local_dir().map(|base| paths::data_dir(&base)),
+    }
+}
+
+/// The engine binary installed beside this one, else the one on `PATH`.
+pub fn engine_binary() -> PathBuf {
+    let name = format!("bitwired{}", std::env::consts::EXE_SUFFIX);
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join(&name)))
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| PathBuf::from(name))
+}
+
+/// Connects to the engine for `data_dir`, starting `engine` if none listens.
+pub async fn open(data_dir: &Path, engine: &Path) -> Result<(Client, EngineInfo), String> {
+    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    let endpoint = paths::endpoint(data_dir, runtime_dir.as_deref());
+    let mut client = match Client::connect(&endpoint).await {
+        Ok(client) => client,
+        Err(_) => start(data_dir, &endpoint, engine).await?,
+    };
+    let token = read_token(data_dir)
+        .map_err(|error| format!("Bitwire can't read the engine's access token: {error}."))?;
+    let me = ClientInfo {
+        name: "bitwire-desktop".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
+    };
+    let hello = client
+        .hello(&token, me)
+        .await
+        .map_err(|error| format!("The engine refused the connection: {error}."))?;
+    let info = EngineInfo {
+        engine: hello.engine,
+        api_version: hello.version,
+    };
+    Ok((client, info))
+}
+
+async fn start(data_dir: &Path, endpoint: &Endpoint, engine: &Path) -> Result<Client, String> {
+    let mut command = Command::new(engine);
+    command
+        .arg("--data-dir")
+        .arg(data_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    hide_console(&mut command);
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("Bitwire can't start the engine at {}: {error}.", engine.display()))?;
+    let deadline = Instant::now() + START_TIMEOUT;
+    while Instant::now() < deadline {
+        if let Ok(client) = Client::connect(endpoint).await {
+            return Ok(client);
+        }
+        // Another window may have started the engine first; keep waiting for it.
+        match child.try_wait() {
+            Ok(Some(status)) if status.code() != Some(ALREADY_RUNNING) => {
+                return Err(format!("The engine stopped while starting ({status})."));
+            }
+            Err(error) => return Err(format!("Bitwire lost track of the engine: {error}.")),
+            _ => tokio::time::sleep(POLL).await,
+        }
+    }
+    Err("The engine didn't start listening in time.".into())
+}
+
+#[cfg(windows)]
+fn hide_console(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_console(_command: &mut Command) {}

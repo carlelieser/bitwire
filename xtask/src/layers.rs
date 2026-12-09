@@ -33,7 +33,8 @@ const NAMED: &[(&str, Layer)] = &[
 
 const PREFIXED: &[(&str, Layer)] = &[("bw-adapter-", Layer::Adapter), ("bw-store-", Layer::Adapter)];
 
-const BINARY_DIR: &str = "bins";
+/// Folders whose crates are executables: `bins/` and the app shells in `apps/`.
+const BINARY_DIRS: &[&str] = &["bins", "apps"];
 
 const ALLOWED: &[(Layer, &[Layer])] = &[
     (Layer::Core, &[]),
@@ -202,5 +203,5 @@ fn is_in_binary_dir(manifest_path: &Path) -> bool {
         .parent()
         .and_then(Path::parent)
         .and_then(Path::file_name)
-        .is_some_and(|directory| directory == BINARY_DIR)
+        .is_some_and(|directory| BINARY_DIRS.iter().any(|binary| directory == *binary))
 }

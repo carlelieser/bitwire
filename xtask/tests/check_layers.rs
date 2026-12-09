@@ -13,13 +13,9 @@ fn repository_workspace_follows_layer_rules() {
     assert_eq!(violations, []);
 }
 
-#[test]
-fn mislayered_workspace_reports_every_violation() {
-    let fixture = manifest("tests/fixtures/mislayered/Cargo.toml");
-
-    let violations = check_layers(&fixture).expect("load fixture metadata");
-
-    let expected = [
+/// Every rule the mislayered fixture breaks, once each.
+fn expected_violations() -> [Violation; 5] {
+    [
         Violation::ForbiddenEdge {
             from: "bw-core".into(),
             from_layer: Layer::Core,
@@ -40,7 +36,23 @@ fn mislayered_workspace_reports_every_violation() {
         Violation::Unclassified {
             package: "bw-mystery".into(),
         },
-    ];
+        // Crates in apps/ are executables: they may not reach past the client layer.
+        Violation::ForbiddenEdge {
+            from: "shell".into(),
+            from_layer: Layer::Binary,
+            to: "bw-app".into(),
+            to_layer: Layer::App,
+        },
+    ]
+}
+
+#[test]
+fn mislayered_workspace_reports_every_violation() {
+    let fixture = manifest("tests/fixtures/mislayered/Cargo.toml");
+
+    let violations = check_layers(&fixture).expect("load fixture metadata");
+
+    let expected = expected_violations();
     for violation in &expected {
         assert!(
             violations.contains(violation),

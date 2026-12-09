@@ -2,3 +2,5 @@
 /xtask/tests/fixtures/*/target/
 /xtask/tests/fixtures/*/Cargo.lock
 /.claude/worktrees/
+node_modules/
+/apps/ui/dist/
