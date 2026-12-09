@@ -434,10 +434,13 @@ dependencies = [
  "bw-runtime",
  "bw-store-sqlite",
  "bw-testkit",
+ "bytes",
  "dirs",
+ "fastrand",
  "getrandom 0.4.4",
  "tempfile",
  "tokio",
+ "url",
 ]
 
 [[package]]
