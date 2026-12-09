@@ -118,7 +118,7 @@ impl Engine {
             completed_at: None,
         };
         if self.core.shared.protocol_for(&job).is_none() {
-            return Err(AppError::Unsupported(format!("{:?}", job.input)));
+            return Err(AppError::Unsupported(job.input.to_string()));
         }
         jobs.commit(vec![StateWrite::PutJob(job.clone())]).await?;
         jobs.events.publish(DomainEvent::JobAdded {

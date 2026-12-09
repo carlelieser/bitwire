@@ -4,7 +4,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::job::{Failure, State};
-use crate::locator::Locator;
 use crate::ports::{JobRecord, Probe};
 
 /// The most jobs one `job.list` page holds.
@@ -81,7 +80,7 @@ impl From<&JobRecord> for JobView {
             id: job.id.to_string(),
             queue: job.queue.to_string(),
             name: job.name.clone(),
-            input: locator_text(&job.input),
+            input: job.input.to_string(),
             state: state_name(job.state).to_owned(),
             paused_reason,
             error,
@@ -91,14 +90,6 @@ impl From<&JobRecord> for JobView {
             created_at: job.created_at.0,
             completed_at: job.completed_at.map(|at| at.0),
         }
-    }
-}
-
-fn locator_text(locator: &Locator) -> String {
-    match locator {
-        Locator::Url(url) => url.to_string(),
-        Locator::Magnet(magnet) => magnet.as_str().to_owned(),
-        Locator::File(path) => path.display().to_string(),
     }
 }
 
