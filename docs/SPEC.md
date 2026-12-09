@@ -179,7 +179,7 @@ each requirement live in [FEATURES.md](FEATURES.md).
 | ID     | Requirement                                                                                  | Tier |
 | ------ | -------------------------------------------------------------------------------------------- | ---- |
 | FR-U1  | Desktop app for macOS, Windows, Linux with tray/menu-bar presence.                           | M    |
-| FR-U2  | CLI `bw` covering every engine operation, with JSON output.                                  | M    |
+| FR-U2  | CLI `bitwire` covering every engine operation, with JSON output.                                  | M    |
 | FR-U3  | Versioned local RPC API (JSON-RPC 2.0 over Unix socket / named pipe).                        | M    |
 | FR-U4  | Remote engine access over TLS with token auth; web UI served by the engine.                  | 1    |
 | FR-U5  | aria2-compatible RPC shim for existing tooling.                                              | 1    |
@@ -270,7 +270,7 @@ architecture** so the rest of the roadmap is additive.
   (FR-T1–T5), proxy support (FR-T11), per-job request options (FR-T12).
 - Queues, categories, bulk controls, history search (FR-O1–O3, FR-O6).
 - Checksum verification and atomic finalize (FR-I1–I3).
-- Desktop app (Tauri) for macOS, Windows, Linux (FR-U1) and CLI `bw` (FR-U2).
+- Desktop app (Tauri) for macOS, Windows, Linux (FR-U1) and CLI `bitwire` (FR-U2).
 - Browser extension for Chromium and Firefox with context-preserving capture
   (FR-A1–A3).
 - Ports and adapter registry in place; all MVP features implemented as

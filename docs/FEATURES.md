@@ -292,7 +292,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 ### F-2.4 Bandwidth limits — `MVP` · FR-T4
 
 - Global, per-queue, per-job limits for download (and upload for torrents).
-- Live change from the status-bar speed control, tray menu, or `bw limit 5M`.
+- Live change from the status-bar speed control, tray menu, or `bitwire limit 5M`.
 - **Accept:** with a 10 MB/s global cap, measured rate over 30 s is within ±3%; a changed limit takes effect within 1 s.
 
 ### F-2.5 Proxies — `MVP` · FR-T11
@@ -672,7 +672,7 @@ more seconds, SIGKILL; then a fresh start and reconnect. Killing is safe
 | Settings window alert | **Restart engine** | While disconnected |
 | Tray menu | **Restart engine**, under the status line | While the icon is Disconnected |
 | Settings → Advanced | **Restart engine** | Always |
-| CLI | `bw engine restart` | Always |
+| CLI | `bitwire engine restart` | Always |
 
 The Start failed screen adds one action for the cause the engine reports:
 
@@ -1065,7 +1065,7 @@ link.
 
 **Browser integration:** one row per detected browser with icon, name,
 status (Installed, Not installed, Needs repair), and **Install** (opens the
-store page) or **Repair** (as `bw integrate browser`). Then *Capture
+store page) or **Repair** (as `bitwire integrate browser`). Then *Capture
 downloads larger than* (number and unit, `capture.min_size`, 1 MiB) and
 *Site rules*: a list of sites set to Always or Never capture, with **Add**
 and **Remove**.
@@ -1291,13 +1291,13 @@ size unknown, sign-in required, or a name clash), **Never**.
 ### F-5.2 CLI — `MVP` · FR-U2
 
 ```bash
-bw add https://example.com/big.iso --dir ~/iso --sha256 <hex> --queue night
-bw ls --state active --json
-bw pause 01HF8...           # ULID or unique prefix
-bw limit 10M                # global; `bw limit 2M --queue night`
-bw get https://example.com/file.tar.zst -o ./file.tar.zst   # foreground, exits with status
-bw watch                    # live TUI of active jobs
-bw config set connections.per_job 12
+bitwire add https://example.com/big.iso --dir ~/iso --sha256 <hex> --queue night
+bitwire ls --state active --json
+bitwire pause 01HF8...         # ULID or unique prefix
+bitwire limit 10M              # global; `bitwire limit 2M --queue night`
+bitwire get https://example.com/file.tar.zst -o ./file.tar.zst   # foreground, exits with status
+bitwire watch                  # live TUI of active jobs
+bitwire config set connections.per_job 12
 ```
 
 - Commands: `add`, `ls`, `show`, `pause`, `resume`, `retry`, `rm`, `mv`,
@@ -1356,7 +1356,7 @@ ports. Visible to users only as a list under Settings → Advanced → Adapters.
 Install, enable, configure, and remove plugins; review and grant requested
 capabilities; per-plugin logs and resource usage. Details in [PLUGINS.md](PLUGINS.md).
 
-- **Accept:** the plugin fault-injection suite passes (NFR-R5, NFR-S4); a plugin's declarative settings render in the desktop app and through `bw plugin config`.
+- **Accept:** the plugin fault-injection suite passes (NFR-R5, NFR-S4); a plugin's declarative settings render in the desktop app and through `bitwire plugin config`.
 
 ### F-6.3 Plugin registry — `v0.3` · FR-X3
 
@@ -1397,6 +1397,6 @@ binary. Credentials use the file vault; no browser integration is registered.
 ## 8. Feature flags
 
 New features land behind runtime flags (`experimental.<flag>` settings) until
-their tier ships. Flags are listed in `bw config show --experimental` and in
+their tier ships. Flags are listed in `bitwire config show --experimental` and in
 Settings → Advanced. A flag is removed within one minor release of the
 feature becoming default.

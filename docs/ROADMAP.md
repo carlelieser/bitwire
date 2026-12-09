@@ -96,7 +96,7 @@ stands on the adapter architecture. Scope is fixed by [SPEC §7](SPEC.md#7-minim
 | 1–3   | HTTP adapter (h1/h2), probe, single-stream     | Job list (virtualized), add dialog        | Installers, signing, notarization |
 | 4–6   | Segmentation, work stealing, disk writer, checkpointer | Detail pane, settings, tray        | Auto-update, crash test in CI     |
 | 7–8   | Limiter, retries, per-host limits, proxies     | Extension (Chromium + Firefox), `bw-nmhost` | Store submissions                 |
-| 9–10  | Checksums, finalize, sanitizer, quarantine     | CLI, completions, `bw watch`              | Perf runners, regression gate     |
+| 9–10  | Checksums, finalize, sanitizer, quarantine     | CLI, completions, `bitwire watch`              | Perf runners, regression gate     |
 | 11–12 | Hardening, perf tuning                         | Accessibility pass, i18n scaffolding      | Beta program, docs site           |
 
 ### Exit criteria

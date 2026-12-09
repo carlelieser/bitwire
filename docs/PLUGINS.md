@@ -471,7 +471,7 @@ world notifier-plugin       { include base; export notifier; }
 Plugins never inject HTML. `ui.describe` returns one JSON document conforming
 to **ui-schema v1** (JSON Schema published as `api/ui-schema-1.json`), which
 every client renders natively: the desktop app and web UI as forms, columns,
-and menu entries; the CLI as `bw plugin config <id> [key=value…]`.
+and menu entries; the CLI as `bitwire plugin config <id> [key=value…]`.
 
 ```json
 {
@@ -537,7 +537,7 @@ discover ─► download ─► verify signature ─► review capabilities ─�
 | Disable          | In-flight calls finish or time out; adapters deregistered; jobs using it move to `Paused` |
 | Uninstall        | Remove package, cache, KV store; optionally keep credentials (asked)          |
 
-CLI equivalents: `bw plugin install <id|path|url>`, `list`, `enable`,
+CLI equivalents: `bitwire plugin install <id|path|url>`, `list`, `enable`,
 `disable`, `update`, `uninstall`, `grant <id> <capability>`, `revoke`,
 `config`, `logs <id>`.
 
@@ -587,7 +587,7 @@ Installing a local `.bwx` or URL is allowed with a clear "unverified" warning;
 a signature is optional. Organizations can enforce
 `plugins.allow_sideload = false` and a private registry through managed
 policy ([ARCHITECTURE §12.4](ARCHITECTURE.md#124-configuration)).
-`bw plugin dev ./my-plugin` sideloads a build directory and hot-reloads it.
+`bitwire plugin dev ./my-plugin` sideloads a build directory and hot-reloads it.
 
 ### 9.3 Review policy (summary)
 
@@ -623,7 +623,7 @@ requested capability.
 | `bitwire-plugin-go` | TinyGo (`wasip2`) bindings via `wit-bindgen-go` (v0.3)                       |
 | `bw-plugin` CLI     | `new` (templates), `build`, `test` (runs against an in-process engine), `pack`, `publish` |
 | Conformance suite   | Port contract tests from `bw-testkit` exposed as `bw-plugin test --conformance` |
-| Dev mode            | `bw plugin dev ./my-plugin` hot-reloads on rebuild, streams logs            |
+| Dev mode            | `bitwire plugin dev ./my-plugin` hot-reloads on rebuild, streams logs            |
 
 ### 11.1 Example: resolver in Rust
 

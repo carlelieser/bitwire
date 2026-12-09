@@ -34,8 +34,8 @@ refer to [SPEC.md](SPEC.md), feature IDs to [FEATURES.md](FEATURES.md).
 
 ```text
  ┌──────────────┐  ┌───────────┐  ┌──────────────────┐  ┌──────────────┐
- │ Desktop app  │  │  CLI `bw` │  │ Browser extension│  │ Web UI /     │
- │ (Tauri 2)    │  │           │  │ (MV3)            │  │ remote client│
+ │ Desktop app  │  │    CLI    │  │ Browser extension│  │ Web UI /     │
+ │ (Tauri 2)    │  │ `bitwire` │  │ (MV3)            │  │ remote client│
  └──────┬───────┘  └─────┬─────┘  └────────┬─────────┘  └──────┬───────┘
         │ JSON-RPC       │ JSON-RPC         │ native messaging │ JSON-RPC over
         │ (local IPC)    │ (local IPC)      ▼                  │ WSS + token
@@ -115,7 +115,7 @@ bitwire/
 │   └── bw-testkit/           fake ports, fault-injecting HTTP server, fixtures
 ├── bins/
 │   ├── bitwired/             engine daemon
-│   ├── bw/                   CLI
+│   ├── bitwire/              CLI
 │   ├── bw-nmhost/            browser native-messaging relay
 │   └── bw-plugin/            plugin author CLI (v0.2)
 ├── apps/
@@ -709,11 +709,11 @@ deltas rather than full snapshots:
   with two implementations: Tauri commands (desktop, mobile) and WebSocket
   (web UI). No other code differs between the builds (ADR-0008).
 
-### 10.2 CLI `bw`
+### 10.2 CLI `bitwire`
 
 - Built on `bw-rpc-client` + `clap`. Every RPC method maps to a subcommand.
 - `--json` for machine output; human output is the default.
-- `bw get <url>` runs a one-shot foreground download with progress, using the
+- `bitwire get <url>` runs a one-shot foreground download with progress, using the
   running engine or an ephemeral in-process engine (`--standalone`, embedding
   `bw-engine` with a temporary data directory) for CI.
 
@@ -739,7 +739,7 @@ deltas rather than full snapshots:
   downloads below the size threshold, and everything when the engine is
   unreachable.
 - Installers register the native-messaging manifest per browser;
-  `bw integrate browser` repairs it.
+  `bitwire integrate browser` repairs it.
 
 ## 11. Plugin host
 
@@ -799,11 +799,11 @@ silently.
 ### 12.4 Configuration
 
 Layered, later wins: built-in defaults → `config.toml` in config dir →
-settings stored in DB (`settings.patch`, `bw config set`) → environment
+settings stored in DB (`settings.patch`, `bitwire config set`) → environment
 (`BITWIRE_*`) → CLI flags → managed policy. Managed policy
 (`/etc/bitwire/policy.toml`, macOS managed preferences, Windows
 `HKLM\Software\Policies\Bitwire`) locks the keys it sets. The effective config
-is inspectable via `bw config show --effective`.
+is inspectable via `bitwire config show --effective`.
 
 | Key                            | Default       | Meaning                                              |
 | ------------------------------ | ------------- | ---------------------------------------------------- |
@@ -899,7 +899,7 @@ through libtorrent; builds without it stay pure Rust.
   without it; `extract` then fails RAR inputs with `post_process` ("RAR
   support not included in this build") and the UI says so.
 
-**Updates.** The desktop bundle contains the app, `bitwired`, `bw`, and
+**Updates.** The desktop bundle contains the app, `bitwired`, `bitwire`, and
 `bw-nmhost`, and updates as one unit through the Tauri updater; artifacts are
 signed with the project's Ed25519 (minisign-format) key and unsigned or
 mis-signed updates are refused. An update is applied on the next app start or
