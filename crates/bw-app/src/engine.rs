@@ -227,6 +227,16 @@ impl Core {
         }
     }
 
+    /// Stops the job's transfer, if one runs, and waits until it has let go
+    /// of its part.
+    pub(crate) async fn halt(&self, id: JobId, stop: Stop) {
+        if let Some(running) = self.take_running(id) {
+            running.stop.send_replace(Some(stop));
+            // The transfer's own outcome is moot once it is told to stop.
+            drop(running.task.await);
+        }
+    }
+
     fn take_running(&self, id: JobId) -> Option<Running> {
         self.lock_running().remove(&id)
     }
@@ -281,7 +291,7 @@ fn spawn(core: &Arc<Core>, id: JobId) {
     running.insert(id, Running { stop, task });
 }
 
-fn absolute(folder: &std::path::Path) -> Result<(), AppError> {
+pub(crate) fn absolute(folder: &std::path::Path) -> Result<(), AppError> {
     if folder.is_absolute() {
         return Ok(());
     }

@@ -6,6 +6,7 @@
 mod actor;
 mod checkpoint;
 mod commands;
+mod edit;
 mod engine;
 mod error;
 mod fresh;
@@ -28,6 +29,7 @@ use std::time::Duration;
 
 use bw_core::ports::{ClockPort, EventSink, Preallocate, ProtocolPort, StatePort, StoragePort};
 
+pub use edit::JobChange;
 pub use engine::{AddJob, Engine};
 pub use error::AppError;
 pub use jobs::Placement;
