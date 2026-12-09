@@ -1,0 +1,130 @@
+//! `StoragePort`: bytes written at any offset read back unchanged, finalize
+//! follows the conflict policy, and discarded parts are gone.
+
+use std::path::Path;
+
+use bw_core::path::{ConflictPolicy, PartHandle, TargetPath};
+use bw_core::ports::{StorageErrorKind, StoragePort};
+use bytes::Bytes;
+
+/// Runs the suite with targets under `root`, an existing empty directory.
+pub async fn run(storage: &dyn StoragePort, root: &Path) {
+    out_of_order_writes_read_back(storage, root).await;
+    finalize_uses_a_free_target_as_is(storage, root).await;
+    finalize_follows_the_conflict_policy(storage, root).await;
+    discarded_parts_are_unknown(storage, root).await;
+}
+
+fn target(root: &Path, name: &str) -> TargetPath {
+    TargetPath::new(root.join(name)).expect("contract root must be absolute")
+}
+
+async fn part_with(storage: &dyn StoragePort, target: &TargetPath, data: &'static [u8]) -> PartHandle {
+    let part = storage
+        .prepare(target, Some(data.len() as u64))
+        .await
+        .expect("prepare");
+    storage
+        .write_at(&part, 0, Bytes::from_static(data))
+        .await
+        .expect("write_at");
+    storage.flush(&part).await.expect("flush");
+    part
+}
+
+async fn out_of_order_writes_read_back(storage: &dyn StoragePort, root: &Path) {
+    let target = target(root, "segments.bin");
+    let part = storage.prepare(&target, Some(12)).await.expect("prepare");
+    storage
+        .write_at(&part, 8, Bytes::from_static(b"IJKL"))
+        .await
+        .expect("write tail");
+    storage
+        .write_at(&part, 0, Bytes::from_static(b"ABCD"))
+        .await
+        .expect("write head");
+    storage
+        .write_at(&part, 4, Bytes::from_static(b"EFGH"))
+        .await
+        .expect("write middle");
+    storage.flush(&part).await.expect("flush");
+
+    let middle = storage.read_at(&part, 2..10).await.expect("read_at");
+    assert_eq!(
+        &middle[..],
+        b"CDEFGHIJ",
+        "read_at returned other bytes than were written"
+    );
+    storage.discard(part).await.expect("discard");
+}
+
+async fn finalize_uses_a_free_target_as_is(storage: &dyn StoragePort, root: &Path) {
+    let target = target(root, "free.iso");
+    let part = part_with(storage, &target, b"free").await;
+
+    let finalized = storage
+        .finalize(part, ConflictPolicy::Rename)
+        .await
+        .expect("finalize");
+
+    assert_eq!(
+        finalized.as_path(),
+        target.as_path(),
+        "a free target was not used as is"
+    );
+}
+
+async fn finalize_follows_the_conflict_policy(storage: &dyn StoragePort, root: &Path) {
+    let target = target(root, "taken.iso");
+    let first = part_with(storage, &target, b"first").await;
+    storage
+        .finalize(first, ConflictPolicy::Fail)
+        .await
+        .expect("first finalize");
+
+    let refused = part_with(storage, &target, b"refused").await;
+    let error = storage
+        .finalize(refused, ConflictPolicy::Fail)
+        .await
+        .expect_err("Fail must refuse a taken target");
+    assert_eq!(error.kind, StorageErrorKind::AlreadyExists);
+
+    let renamed = part_with(storage, &target, b"renamed").await;
+    let renamed = storage
+        .finalize(renamed, ConflictPolicy::Rename)
+        .await
+        .expect("rename");
+    assert_ne!(
+        renamed.as_path(),
+        target.as_path(),
+        "Rename reused a taken target"
+    );
+    assert_eq!(
+        renamed.as_path().parent(),
+        target.as_path().parent(),
+        "Rename moved to another folder"
+    );
+
+    let replaced = part_with(storage, &target, b"replaced").await;
+    let replaced = storage
+        .finalize(replaced, ConflictPolicy::Overwrite)
+        .await
+        .expect("overwrite");
+    assert_eq!(
+        replaced.as_path(),
+        target.as_path(),
+        "Overwrite did not use the target"
+    );
+}
+
+async fn discarded_parts_are_unknown(storage: &dyn StoragePort, root: &Path) {
+    let part = part_with(storage, &target(root, "gone.iso"), b"gone").await;
+    let handle = part;
+    storage.discard(part).await.expect("discard");
+
+    let error = storage
+        .write_at(&handle, 0, Bytes::from_static(b"x"))
+        .await
+        .expect_err("write to discarded part");
+    assert_eq!(error.kind, StorageErrorKind::UnknownPart);
+}

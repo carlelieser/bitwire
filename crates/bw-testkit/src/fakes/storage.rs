@@ -1,0 +1,132 @@
+use std::collections::HashMap;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use async_trait::async_trait;
+use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath, numbered};
+use bw_core::ports::{StorageError, StorageErrorKind, StoragePort};
+use bytes::Bytes;
+
+/// Part files and finalized files held in memory.
+#[derive(Debug, Default)]
+pub struct MemoryStorage {
+    state: Mutex<State>,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    next_part: u64,
+    parts: HashMap<u64, Part>,
+    files: HashMap<PathBuf, Vec<u8>>,
+}
+
+#[derive(Debug)]
+struct Part {
+    target: PathBuf,
+    data: Vec<u8>,
+}
+
+impl MemoryStorage {
+    /// The contents of a finalized file.
+    pub fn file(&self, path: &Path) -> Option<Vec<u8>> {
+        self.lock().files.get(path).cloned()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().expect("storage lock")
+    }
+}
+
+fn error(kind: StorageErrorKind, operation: &'static str, path: Option<&Path>) -> StorageError {
+    StorageError {
+        kind,
+        operation,
+        path: path.map(Path::to_owned),
+        message: format!("{kind:?}"),
+    }
+}
+
+fn unknown(operation: &'static str) -> StorageError {
+    error(StorageErrorKind::UnknownPart, operation, None)
+}
+
+fn to_index(offset: u64) -> usize {
+    usize::try_from(offset).expect("in-memory offsets fit in usize")
+}
+
+impl State {
+    fn part(&mut self, part: &PartHandle, operation: &'static str) -> Result<&mut Part, StorageError> {
+        self.parts.get_mut(&part.id()).ok_or_else(|| unknown(operation))
+    }
+
+    /// Where finalize puts `target` under `policy`, or why it cannot.
+    fn destination(&self, target: &Path, policy: ConflictPolicy) -> Result<PathBuf, StorageError> {
+        if !self.files.contains_key(target) || policy == ConflictPolicy::Overwrite {
+            return Ok(target.to_owned());
+        }
+        if policy != ConflictPolicy::Rename {
+            return Err(error(StorageErrorKind::AlreadyExists, "finalize", Some(target)));
+        }
+        let free = (1..)
+            .map(|n| numbered(target, n))
+            .find(|path| !self.files.contains_key(path));
+        Ok(free.expect("some numbered name is free"))
+    }
+}
+
+#[async_trait]
+impl StoragePort for MemoryStorage {
+    async fn prepare(&self, target: &TargetPath, _size: Option<u64>) -> Result<PartHandle, StorageError> {
+        let mut state = self.lock();
+        state.next_part += 1;
+        let id = state.next_part;
+        let part = Part {
+            target: target.as_path().to_owned(),
+            data: Vec::new(),
+        };
+        state.parts.insert(id, part);
+        Ok(PartHandle::new(id))
+    }
+
+    async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
+        let mut state = self.lock();
+        let part = state.part(part, "write_at")?;
+        let start = to_index(offset);
+        let end = start + data.len();
+        if part.data.len() < end {
+            part.data.resize(end, 0);
+        }
+        part.data[start..end].copy_from_slice(&data);
+        Ok(())
+    }
+
+    async fn read_at(&self, part: &PartHandle, range: Range<u64>) -> Result<Bytes, StorageError> {
+        let mut state = self.lock();
+        let part = state.part(part, "read_at")?;
+        let bytes = part.data.get(to_index(range.start)..to_index(range.end));
+        let bytes = bytes.ok_or_else(|| error(StorageErrorKind::Other, "read_at", Some(&part.target)))?;
+        Ok(Bytes::copy_from_slice(bytes))
+    }
+
+    async fn flush(&self, part: &PartHandle) -> Result<(), StorageError> {
+        self.lock().part(part, "flush").map(|_| ())
+    }
+
+    async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
+        let mut state = self.lock();
+        let target = state.part(&part, "finalize")?.target.clone();
+        let destination = state.destination(&target, policy)?;
+        let part = state.parts.remove(&part.id()).expect("part checked above");
+        state.files.insert(destination.clone(), part.data);
+        Ok(FinalPath::new(destination))
+    }
+
+    async fn discard(&self, part: PartHandle) -> Result<(), StorageError> {
+        self.lock()
+            .parts
+            .remove(&part.id())
+            .map(|_| ())
+            .ok_or_else(|| unknown("discard"))
+    }
+}

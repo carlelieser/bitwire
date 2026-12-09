@@ -66,3 +66,17 @@ fn target_path_rejects_parent_components() {
 fn conflicts_rename_by_default() {
     assert_eq!(ConflictPolicy::default(), ConflictPolicy::Rename);
 }
+
+#[test]
+fn numbered_names_keep_every_extension() {
+    use bw_core::path::numbered;
+    let dir = std::env::temp_dir();
+
+    assert_eq!(numbered(&dir.join("file.iso"), 1), dir.join("file (1).iso"));
+    assert_eq!(
+        numbered(&dir.join("archive.tar.gz"), 2),
+        dir.join("archive (2).tar.gz")
+    );
+    assert_eq!(numbered(&dir.join("README"), 3), dir.join("README (3)"));
+    assert_eq!(numbered(&dir.join(".bashrc"), 1), dir.join(".bashrc (1)"));
+}

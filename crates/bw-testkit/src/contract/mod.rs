@@ -1,0 +1,16 @@
+//! Port contract suites (ARCHITECTURE §14). Every adapter of a port must
+//! pass its port's suite; each `run` panics with the broken rule.
+//!
+//! ```ignore
+//! #[tokio::test]
+//! async fn fs_storage_meets_the_contract() {
+//!     bw_testkit::contract::storage::run(&FsStorage::new(), dir.path()).await;
+//! }
+//! ```
+
+pub mod clock;
+pub mod events;
+pub mod protocol;
+pub mod resolver;
+pub mod storage;
+pub mod verify;
