@@ -576,7 +576,7 @@ connects with the `capture` scope.
 
 | Scope     | Allows                                                             |
 | --------- | ------------------------------------------------------------------ |
-| `capture` | `api.hello`, `engine.status`, `job.probe`, `job.add`, `job.refreshSource` |
+| `capture` | `api.hello`, `engine.status`, `job.probe`, `job.add`, `job.refreshSource`, `capture.*` |
 | `read`    | All read methods and `events.*`                                    |
 | `control` | `read` + job, queue, and limit mutations                           |
 | `admin`   | Everything                                                         |
@@ -600,6 +600,7 @@ the connection's scope, or fails with `version_unsupported`.
 | `engine`   | `engine.status`                                                                              | `read`    | v0.1  |
 | `engine`   | `engine.setLimits`, `engine.pauseAll`, `engine.resumeAll`                                    | `control` | v0.1  |
 | `engine`   | `engine.diagnostics`, `engine.shutdown`                                                      | `admin`   | v0.1  |
+| `capture`  | `capture.listRecent` (jobs added with the `capture` scope; name, progress, state only), `capture.getSettings` (`capture.min_size`, `capture.site_rules`, add-dialog mode), `capture.setSiteRule` | `capture` | v0.1 |
 | `settings` | `settings.get` (`read`), `settings.patch` (`admin`)                                          | —         | v0.1  |
 | `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
 | `rule`     | `rule.test` (dry run: which rule matches a URL)                                              | `read`    | v0.2  |
@@ -726,6 +727,9 @@ deltas rather than full snapshots:
   permissions, requested at onboarding), referrer, user agent, and — with the
   optional `webRequest` permission — the headers observed on the triggering
   request. Without host permissions capture still works, without cookies.
+- `bw-nmhost` also handles one local message, `open(route)`, launching or
+  focusing the desktop app at a route (main window, a job, the add dialog
+  with URLs) without a `bitwire://` navigation and its browser prompt.
 - Sends captures over a persistent native-messaging port to `bw-nmhost`,
   which forwards them to the engine over local RPC with the `capture` scope.
   Host replies stay under the 1 MB native-messaging limit. The first message
@@ -820,6 +824,7 @@ is inspectable via `bw config show --effective`.
 | `checksum.sidecar_discovery`   | `false`       | Probe for `.sha256` / `SHA256SUMS` next to the URL   |
 | `history.retention`            | `"forever"`   | `forever`, `"<N>d"`, `"<N> items"`                   |
 | `capture.min_size`             | `"1MiB"`      | Browser downloads below this stay in the browser     |
+| `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |
 | `clipboard.extensions`         | `["iso", "zip", "dmg", "exe", "msi", "7z", "rar"]` | Extensions the clipboard monitor offers |
 | `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`                           |

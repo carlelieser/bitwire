@@ -133,19 +133,108 @@ Extension for Chrome, Edge, Brave, Opera, Vivaldi (Chromium MV3) and Firefox
 | Behavior                 | Detail                                                                  |
 | ------------------------ | ----------------------------------------------------------------------- |
 | Auto-capture             | Takes over downloads above a size threshold (default 1 MiB) or matching types |
-| Bypass                   | Hold `Alt`/`Option` while clicking to let the browser download          |
+| Bypass                   | Hold `Alt`/`Option` while clicking to let the browser download; needs the optional site access permission (a content script detects the key). Without it, turn off **Capture downloads** in the popup |
 | Context menu             | "Download with Bitwire", "Download all links", "Download selected links" |
 | Context preservation     | Cookies, referrer, user agent, and observable request headers passed to the engine |
 | HTTP authentication      | Credentials typed into the browser's dialog are not visible to extensions; the job fails with `auth_required` and the client prompts once |
 | Not captured             | `POST` downloads, `blob:`/`data:` URLs; these stay in the browser       |
 | Private windows          | Captured only if the user enables the extension there; such jobs are private (F-7.3) |
-| Site exclusions          | Per-site never/always capture                                           |
+| Site rules               | Per-site Never/Always capture, stored in the engine (`capture.site_rules`) and shared by every browser |
 | Fallback                 | If engine unreachable, browser downloads normally and a badge warns     |
 
 - **Accept:** on Chrome, Edge, and Firefox, a plain link, a redirected link,
   a `Content-Disposition` download, and a download behind a cookie login
   (test server) each complete via Bitwire with the correct filename; with the
   engine stopped, the browser completes them itself.
+
+#### Extension UI
+
+Built with the desktop app's `shadcn-solid` components and tokens; follows
+the browser's color scheme.
+
+**Toolbar icon:**
+
+| State | Icon | Badge | Tooltip |
+| --- | --- | --- | --- |
+| Connected, idle | Normal | None | "Bitwire" |
+| Captured downloads active | Normal | Count, accent | "Bitwire · {n} downloading" |
+| Capture off | Grey | None | "Bitwire · capture off" |
+| Site set to Never | Grey | None | "Bitwire · off for {site}" |
+| Engine unreachable | Normal | "!" amber | "Bitwire isn't running. Downloads go to the browser." |
+| App or native host missing | Normal | "!" red | "Bitwire app not found." |
+| Relay version incompatible | Normal | "!" red | "Update Bitwire to use this extension." |
+
+**Popup**, 360 px wide, at most 560 px tall, top to bottom:
+
+1. Header: logo, status dot and text (Connected, Not running, Not
+   installed, Update needed), gear button opening Options.
+2. Inline alert, only when applicable:
+
+   | Situation | Severity | Text | Action |
+   | --- | --- | --- | --- |
+   | Engine unreachable | Warning | "Bitwire isn't running. Downloads go to the browser until it starts." | **Start Bitwire** |
+   | App or native host missing | Error | "The Bitwire app isn't installed or needs repair." | **Get Bitwire** (website) |
+   | Relay version incompatible | Error | "This extension needs a newer Bitwire app." | **Update Bitwire** |
+   | Private window without extension access | Info | "Bitwire isn't enabled in private windows." | **How to enable** (Options) |
+
+3. **Capture downloads** switch, on by default, stored in extension storage.
+4. **This site**: the site's registrable domain and a segmented control
+   **Default** / **Always** / **Never**, written to `capture.site_rules`.
+5. **Recent**: up to 5 captured jobs (`capture.listRecent`) with name,
+   progress bar, percentage or state; selecting one opens the app with the
+   job selected. Empty: "Downloads you start in this browser appear here."
+6. Footer: **Open Bitwire**.
+
+**Context menu:**
+
+| Context | Item | Result |
+| --- | --- | --- |
+| Link | **Download with Bitwire** | Adds the job via `job.add`, following the captured-downloads dialog setting |
+| Page | **Download all links** | Opens the app's add dialog with a row per unique `http(s)` link; links whose extension maps to a category are checked, the rest unchecked |
+| Selection | **Download selected links** | Same, limited to links in the selection |
+
+**Capture flow:** the browser's item is cancelled and erased; the app
+follows *Show the add dialog for captured downloads* and otherwise posts
+the "Added {name}" OS notification; the badge count increments. If
+`job.add` fails, the extension restarts the download in the browser, sets
+the amber badge, and shows a browser notification: "Bitwire couldn't take
+this download. It's downloading in the browser instead."
+
+**Welcome tab**, opened on install; one page, four steps, each marked done
+or skipped:
+
+1. **Connect**: "Looking for the Bitwire app…", then "Connected to Bitwire
+   {version}", or **Get Bitwire** and **Check again**.
+2. **Site access**: "Bitwire needs access to sites to send your sign-in
+   cookies with downloads and to let you hold Alt to skip it." **Allow
+   access** requests optional host permissions; **Skip** lists the cost:
+   downloads behind a sign-in fail and Alt-click bypass is unavailable.
+3. **Request headers** (optional): **Allow** requests `webRequest`.
+4. **Private windows**: how to enable it, which extensions cannot request;
+   a button opens the browser's page for the extension where permitted.
+
+**Done** closes the tab.
+
+**Options page** (full tab):
+
+| Section | Contents |
+| --- | --- |
+| Connection | Status; app, engine, and relay protocol versions; **Check again** |
+| Capture | **Capture downloads** switch; minimum size and add-dialog behavior read-only (`capture.getSettings`) with **Change in Bitwire** (opens Settings → Browser integration) |
+| Site rules | Editable list of site and Always or Never; **Add**, **Remove** (`capture.setSiteRule`) |
+| Permissions | Site access and request headers, each with status and **Allow** or **Remove** |
+| Private windows | Whether allowed, with the welcome step's instructions |
+| About | Version, links |
+
+Opening the app (**Start Bitwire**, **Open Bitwire**, a recent job, the add
+dialog for links) goes through the native host's `open` message, never a
+`bitwire://` navigation, which would prompt in the browser each time.
+
+- **Accept:** with the engine stopped, the icon shows the amber badge
+  within 5 s and a captured link completes in the browser; setting **Never**
+  for a site in the popup appears in desktop Settings → Browser integration
+  within 1 s; **Download all links** on a page with 3 `.zip` links and 20
+  page links opens the add dialog with 23 rows, 3 checked.
 
 ### F-1.5 Batch and pattern add — `v0.2` · FR-A4
 
