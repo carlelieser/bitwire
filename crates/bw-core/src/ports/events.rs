@@ -1,0 +1,43 @@
+use crate::ids::{JobId, QueueId};
+use crate::job::State;
+use crate::time::Timestamp;
+
+/// Something that happened to a job or queue, published to the API layer
+/// and notifiers (ARCHITECTURE §9.4). Batching, filtering, and resync are
+/// the subscribers' concern, not the publisher's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DomainEvent {
+    JobAdded {
+        job: JobId,
+        queue: QueueId,
+    },
+    JobRemoved {
+        job: JobId,
+    },
+    JobState {
+        job: JobId,
+        previous: State,
+        current: State,
+        at: Timestamp,
+    },
+    /// Bytes moved; the API layer coalesces these into `job.progress`.
+    JobProgress {
+        job: JobId,
+        completed_bytes: u64,
+        total_bytes: Option<u64>,
+        bytes_per_second: u64,
+    },
+    /// Name, files, tags, or other metadata changed.
+    JobUpdated {
+        job: JobId,
+    },
+    QueueChanged {
+        queue: QueueId,
+    },
+}
+
+/// Publishes domain events. Must not block: implementations buffer, and a
+/// slow subscriber loses events rather than slowing the engine.
+pub trait EventSink: Send + Sync {
+    fn publish(&self, event: DomainEvent);
+}

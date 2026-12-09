@@ -25,6 +25,7 @@ fn range_with_open_end_is_open_ended() {
         id: SourceId::from_parts(1, 1),
         resource: ResourceId::from_parts(1, 2),
         locator: Locator::parse("https://example.com/file").unwrap(),
+        state: None,
     };
     let request = RangeRequest {
         source,

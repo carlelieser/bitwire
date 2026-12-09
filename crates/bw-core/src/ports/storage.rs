@@ -1,0 +1,53 @@
+use std::fmt;
+use std::ops::Range;
+use std::path::PathBuf;
+
+use async_trait::async_trait;
+use bytes::Bytes;
+
+use crate::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
+
+/// Part files on disk: allocate, write and read at offsets, finalize by
+/// atomic rename (FR-I3).
+#[async_trait]
+pub trait StoragePort: Send + Sync {
+    async fn prepare(&self, target: &TargetPath, size: Option<u64>) -> Result<PartHandle, StorageError>;
+    async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError>;
+    async fn read_at(&self, part: &PartHandle, range: Range<u64>) -> Result<Bytes, StorageError>;
+    async fn flush(&self, part: &PartHandle) -> Result<(), StorageError>;
+    async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError>;
+    async fn discard(&self, part: PartHandle) -> Result<(), StorageError>;
+}
+
+/// What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StorageErrorKind {
+    NoSpace,
+    PermissionDenied,
+    NotFound,
+    /// Finalize found the target taken under `ConflictPolicy::Fail` or `Skip`.
+    AlreadyExists,
+    UnknownPart,
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StorageError {
+    pub kind: StorageErrorKind,
+    /// The storage operation that failed, such as `write_at`.
+    pub operation: &'static str,
+    pub path: Option<PathBuf>,
+    pub message: String,
+}
+
+impl fmt::Display for StorageError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} failed ({:?})", self.operation, self.kind)?;
+        if let Some(path) = &self.path {
+            write!(formatter, " for {}", path.display())?;
+        }
+        write!(formatter, ": {}", self.message)
+    }
+}
+
+impl std::error::Error for StorageError {}
