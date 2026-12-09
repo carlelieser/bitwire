@@ -5,7 +5,7 @@ import { nextSort, spaceCommand } from "./commands";
 import { JobTable } from "./table";
 
 function job(id: string, overrides: Partial<JobView> = {}): JobView {
-  return { id, queue: "q", name: `${id}.iso`, input: `https://example.com/${id}.iso`, state: "queued", completedBytes: 0, createdAt: Number(id.slice(1)), ...overrides };
+  return { id, queue: "q", name: `${id}.iso`, input: `https://example.com/${id}.iso`, state: "queued", completedBytes: 0, createdAt: Number(id.slice(1)), position: 0, ...overrides };
 }
 
 function progress(id: string, completedBytes: number, bytesPerSecond: number) {

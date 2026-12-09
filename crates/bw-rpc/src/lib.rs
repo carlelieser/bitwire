@@ -4,6 +4,7 @@
 //! token and negotiates the API version before any other call is served.
 
 mod catalog;
+mod commands;
 mod feed;
 mod frame;
 mod jobs;
@@ -22,7 +23,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::{broadcast, mpsc};
+use tokio::sync::{broadcast, mpsc, watch};
 
 pub use listener::Listener;
 pub use openrpc::document as openrpc_document;
@@ -43,6 +44,9 @@ pub struct ServerConfig {
     pub engine_version: String,
     pub engine: Engine,
     pub events: Subscribe,
+    /// Set by `engine.shutdown`; `serve` stops on it, and the process
+    /// that started the server watches it.
+    pub shutdown: watch::Sender<bool>,
 }
 
 impl std::fmt::Debug for ServerConfig {
@@ -108,13 +112,14 @@ fn reply(result: &impl Serialize) -> Outcome {
     serde_json::to_value(result).map_err(|error| RpcError::new(ErrorKind::Internal, error.to_string()))
 }
 
-/// Accepts connections until `shutdown` fires, serving each on its own task.
-pub async fn serve(
-    mut listener: Listener,
-    config: Arc<ServerConfig>,
-    mut shutdown: tokio::sync::watch::Receiver<bool>,
-) {
+/// Accepts connections until `config.shutdown` is set, serving each on its
+/// own task.
+pub async fn serve(mut listener: Listener, config: Arc<ServerConfig>) {
+    let mut shutdown = config.shutdown.subscribe();
     loop {
+        if *shutdown.borrow_and_update() {
+            return;
+        }
         tokio::select! {
             accepted = listener.accept() => {
                 let Ok(stream) = accepted else { continue };

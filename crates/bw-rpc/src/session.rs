@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use crate::feed::Feed;
-use crate::{Outcome, ServerConfig, catalog, jobs, parse, queues, reply, settings};
+use crate::{Outcome, ServerConfig, catalog, commands, jobs, parse, queues, reply, settings};
 
 /// One connection's state: unauthenticated until `api.hello` succeeds.
 pub struct Session {
@@ -92,13 +92,23 @@ impl Session {
         let engine = &self.config.engine;
         match method {
             "engine.status" => jobs::status(engine, &self.config.engine_version).await,
-            "job.get" => jobs::get(engine, params).await,
+            "engine.pauseAll" => commands::pause_all(engine).await,
+            "engine.resumeAll" => commands::resume_all(engine).await,
+            "engine.shutdown" => {
+                self.config.shutdown.send_replace(true);
+                Ok(Value::Null)
+            }
+            "job.get" => commands::get(engine, params).await,
             "job.list" => jobs::list(engine, params).await,
             "job.probe" => jobs::probe(engine, params).await,
             "job.add" => jobs::add(engine, params).await,
             "job.pause" => jobs::pause(engine, params).await,
             "job.resume" => jobs::resume(engine, params).await,
             "job.remove" => jobs::remove(engine, params).await,
+            "job.update" => commands::update(engine, params).await,
+            "job.retry" => commands::retry(engine, params).await,
+            "job.refreshSource" => commands::refresh_source(engine, params).await,
+            "job.forget" => commands::forget(engine, params).await,
             "job.move" => queues::move_jobs(engine, params).await,
             "queue.list" => queues::list(engine).await,
             "queue.create" => queues::create(engine, params).await,

@@ -43,7 +43,7 @@ pub fn exit_within(mut child: Child, limit: Duration) -> (Option<i32>, String) {
         if Instant::now() > deadline {
             let _ = child.kill();
             let _ = child.wait();
-            panic!("the second bitwired kept running");
+            panic!("bitwired kept running");
         }
         std::thread::sleep(Duration::from_millis(50));
     }

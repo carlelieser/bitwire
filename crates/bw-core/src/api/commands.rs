@@ -1,0 +1,86 @@
+//! Wire types of the job commands beyond add, pause, resume, and remove,
+//! and of what `job.get` can include for the detail pane.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// `job.get`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct GetParams {
+    pub id: String,
+    /// Extra parts of the job to return.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub include: Vec<Include>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Include {
+    /// The byte ranges written.
+    Segments,
+    /// The running connections.
+    Connections,
+}
+
+/// The bytes of a job's file that are written.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SegmentsView {
+    /// Absent while the size is unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// `[start, end)` pairs, in order, not touching.
+    pub complete: Vec<[u64; 2]>,
+}
+
+/// One running connection.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionView {
+    /// `[start, end)` of the bytes it has still to fetch.
+    pub remaining: [u64; 2],
+    pub bytes_per_second: u64,
+    /// It races another connection over the same range.
+    pub is_racer: bool,
+}
+
+/// `job.update`: absent fields stay as they are.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateParams {
+    pub id: String,
+    /// The file's name in its folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Absolute folder; the partial file moves there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
+    /// Queue id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<String>,
+}
+
+/// `job.retry`: queues failed jobs again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RetryParams {
+    pub ids: Vec<String>,
+    /// Drops the bytes already fetched and starts over (Re-download).
+    #[serde(default)]
+    pub is_restart: bool,
+}
+
+/// `job.refreshSource`: a new link for a failed job.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RefreshParams {
+    pub id: String,
+    /// The URL that replaces the expired one.
+    pub input: String,
+}
+
+/// Where `job.move` puts jobs among the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Edge {
+    Top,
+    Bottom,
+}

@@ -89,6 +89,7 @@ fn io_error(action: &'static str, path: &Path) -> impl FnOnce(io::Error) -> Star
 /// serving abruptly; state is still consistent.
 pub struct Engine {
     endpoint: Endpoint,
+    app: bw_app::Engine,
     shutdown: watch::Sender<bool>,
     server: JoinHandle<()>,
     _lock: File,
@@ -112,16 +113,18 @@ impl Engine {
         let token = token::rotate(data_dir).map_err(io_error("write", &paths::token(data_dir)))?;
         let listener = Listener::bind(&config.endpoint)
             .map_err(io_error("listen on", &endpoint_path(&config.endpoint)))?;
+        let shutdown = watch::Sender::new(false);
         let server_config = Arc::new(ServerConfig {
             token,
             engine_version: env!("CARGO_PKG_VERSION").to_owned(),
-            engine: app,
+            engine: app.clone(),
             events,
+            shutdown: shutdown.clone(),
         });
-        let (shutdown, stop) = watch::channel(false);
-        let server = tokio::spawn(bw_rpc::serve(listener, server_config, stop));
+        let server = tokio::spawn(bw_rpc::serve(listener, server_config));
         Ok(Self {
             endpoint: config.endpoint,
+            app,
             shutdown,
             server,
             _lock: lock,
@@ -132,10 +135,20 @@ impl Engine {
         &self.endpoint
     }
 
-    /// Stops accepting connections and releases the data folder.
+    /// Returns once a client has asked the engine to stop
+    /// (`engine.shutdown`).
+    pub async fn stop_requested(&self) {
+        let mut requested = self.shutdown.subscribe();
+        // The sender lives in `self`, so the wait ends only when set.
+        let _ = requested.wait_for(|is_set| *is_set).await;
+    }
+
+    /// Stops accepting connections, checkpoints and closes every running
+    /// job, and releases the data folder.
     pub async fn shutdown(self) {
-        let _ = self.shutdown.send(true);
+        self.shutdown.send_replace(true);
         let _ = self.server.await;
+        self.app.stop().await;
     }
 }
 

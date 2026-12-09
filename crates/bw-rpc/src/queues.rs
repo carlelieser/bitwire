@@ -2,8 +2,9 @@
 
 use std::path::PathBuf;
 
-use bw_app::{Engine, NewQueue, QueueChange};
+use bw_app::{Engine, NewQueue, Placement, QueueChange};
 use bw_core::api::RpcError;
+use bw_core::api::commands::Edge;
 use bw_core::api::job::{JobView, JobsResult, MoveParams};
 use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
 use bw_core::ids::{JobId, QueueId};
@@ -94,13 +95,30 @@ pub async fn move_jobs(engine: &Engine, params: Value) -> Outcome {
         .iter()
         .map(|id| job_id(id))
         .collect::<Result<Vec<JobId>, _>>()?;
-    let moved = engine
-        .move_jobs(&ids, queue_id(&params.queue)?, bw_app::Placement::Bottom)
-        .await
-        .map_err(app_error)?;
+    let placement = placement(params.to, params.before.as_deref())?;
+    let moved = match (params.queue.as_deref().map(queue_id).transpose()?, placement) {
+        (Some(queue), placement) => {
+            let placement = placement.unwrap_or(Placement::Bottom);
+            engine.move_jobs(&ids, queue, placement).await
+        }
+        (None, Some(placement)) => engine.reorder(&ids, placement).await,
+        (None, None) => return Err(invalid_params("give queue, to, or before")),
+    }
+    .map_err(app_error)?;
     reply(&JobsResult {
         jobs: moved.iter().map(JobView::from).collect(),
     })
+}
+
+/// Where `to` or `before` puts jobs; `None` when neither is given.
+fn placement(to: Option<Edge>, before: Option<&str>) -> Result<Option<Placement>, RpcError> {
+    match (to, before) {
+        (Some(_), Some(_)) => Err(invalid_params("give to or before, not both")),
+        (Some(Edge::Top), None) => Ok(Some(Placement::Top)),
+        (Some(Edge::Bottom), None) => Ok(Some(Placement::Bottom)),
+        (None, Some(before)) => Ok(Some(Placement::Before(job_id(before)?))),
+        (None, None) => Ok(None),
+    }
 }
 
 pub fn queue_id(text: &str) -> Result<QueueId, RpcError> {

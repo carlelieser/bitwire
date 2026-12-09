@@ -72,6 +72,8 @@ pub struct Peer {
     next_id: i64,
     notifications: VecDeque<Request>,
     pub protocol: Arc<Example>,
+    /// What `engine.shutdown` sets.
+    pub shutdown: tokio::sync::watch::Receiver<bool>,
 }
 
 pub fn folder() -> PathBuf {
@@ -101,7 +103,9 @@ impl Peer {
             engine_version: "9.9.9".into(),
             engine,
             events: Arc::new(move || sender.subscribe()),
+            shutdown: tokio::sync::watch::Sender::new(false),
         });
+        let shutdown = config.shutdown.subscribe();
         let (client, server) = tokio::io::duplex(64 * 1024);
         tokio::spawn(serve_connection(server, config));
         Self {
@@ -109,6 +113,7 @@ impl Peer {
             next_id: 0,
             notifications: VecDeque::new(),
             protocol,
+            shutdown,
         }
     }
 

@@ -61,6 +61,20 @@ async fn a_second_engine_on_the_same_data_dir_refuses_to_start() {
     );
 }
 
+#[tokio::test]
+async fn engine_shutdown_stops_bitwired_cleanly() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let config = support::config_in(dir.path());
+    let child = spawn(&config);
+    let (mut client, token) = connect(&config).await;
+    client.hello(&token, client_info()).await.expect("hello");
+
+    client.engine_shutdown().await.expect("engine.shutdown");
+
+    let (status, stderr) = exit_within(child, Duration::from_secs(20));
+    assert_eq!(status, Some(0), "{stderr}");
+}
+
 #[cfg(unix)]
 #[test]
 fn token_and_socket_are_owner_only() {

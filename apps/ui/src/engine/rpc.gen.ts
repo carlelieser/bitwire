@@ -19,6 +19,26 @@ export interface AddOptions {
 }
 
 /**
+ * One running connection.
+ */
+export interface ConnectionView {
+  bytesPerSecond: number;
+  /**
+   * It races another connection over the same range.
+   */
+  isRacer: boolean;
+  /**
+   * `[start, end)` of the bytes it has still to fetch.
+   */
+  remaining: number[];
+}
+
+/**
+ * Where `job.move` puts jobs among the others.
+ */
+export type Edge = "top" | "bottom";
+
+/**
  * `engine.status`.
  */
 export interface EngineStatus {
@@ -30,6 +50,8 @@ export interface EngineStatus {
   runningJobs: number;
   version: string;
 }
+
+export type Include = "segments" | "connections";
 
 export interface JobErrorView {
   /**
@@ -86,6 +108,10 @@ export interface JobView {
   completedAt?: number;
   completedBytes: number;
   /**
+   * Only from `job.get` with `include: ["connections"]`.
+   */
+  connections?: ConnectionView[];
+  /**
    * Unix seconds.
    */
   createdAt: number;
@@ -110,13 +136,22 @@ export interface JobView {
    * Set when `state` is `paused`.
    */
   pausedReason?: PausedReason;
+  /**
+   * Order among jobs; within a queue, lower starts first.
+   */
+  position?: number;
   queue: string;
+  /**
+   * Only from `job.get` with `include: ["segments"]`.
+   */
+  segments?: SegmentsView;
   state: JobState;
   totalBytes?: number;
 }
 
 /**
- * Results that list jobs: `job.add`, `job.pause`, `job.resume`, `job.move`.
+ * Results that list jobs: `job.add`, `job.pause`, `job.resume`, `job.move`,
+ * `job.retry`, `engine.pauseAll`, `engine.resumeAll`.
  */
 export interface JobsResult {
   jobs: JobView[];
@@ -211,6 +246,20 @@ export interface ResyncEvent {
 }
 
 /**
+ * The bytes of a job's file that are written.
+ */
+export interface SegmentsView {
+  /**
+   * `[start, end)` pairs, in order, not touching.
+   */
+  complete: number[][];
+  /**
+   * Absent while the size is unknown.
+   */
+  size?: number;
+}
+
+/**
  * The `settings.changed` notification.
  */
 export interface SettingsChangedEvent {
@@ -240,6 +289,10 @@ export interface SubscribeResult {
  */
 export interface JobGetParams {
   id: string;
+  /**
+   * Extra parts of the job to return.
+   */
+  include?: Include[];
 }
 
 /**
@@ -300,11 +353,70 @@ export interface JobRemoveParams {
 }
 
 /**
+ * `job.update` params.
+ */
+export interface JobUpdateParams {
+  /**
+   * Absolute folder; the partial file moves there.
+   */
+  directory?: string;
+  id: string;
+  /**
+   * The file's name in its folder.
+   */
+  name?: string;
+  /**
+   * Queue id.
+   */
+  queue?: string;
+}
+
+/**
+ * `job.retry` params.
+ */
+export interface JobRetryParams {
+  ids: string[];
+  /**
+   * Drops the bytes already fetched and starts over (Re-download).
+   */
+  isRestart?: boolean;
+}
+
+/**
+ * `job.refreshSource` params.
+ */
+export interface JobRefreshSourceParams {
+  id: string;
+  /**
+   * The URL that replaces the expired one.
+   */
+  input: string;
+}
+
+/**
+ * `job.forget` params.
+ */
+export interface JobForgetParams {
+  ids: string[];
+}
+
+/**
  * `job.move` params.
  */
 export interface JobMoveParams {
+  /**
+   * Just before this job; not with `to`.
+   */
+  before?: string;
   ids: string[];
-  queue: string;
+  /**
+   * Queue id.
+   */
+  queue?: string;
+  /**
+   * First or last of their queue.
+   */
+  to?: Edge;
 }
 
 /**
@@ -418,7 +530,28 @@ export class EngineApi {
   }
 
   /**
-   * One job.
+   * Pauses every unfinished job.
+   */
+  enginePauseAll(): Promise<JobsResult> {
+    return this.caller.call("engine.pauseAll") as Promise<JobsResult>;
+  }
+
+  /**
+   * Queues again the jobs engine.pauseAll paused.
+   */
+  engineResumeAll(): Promise<JobsResult> {
+    return this.caller.call("engine.resumeAll") as Promise<JobsResult>;
+  }
+
+  /**
+   * Checkpoints every running job and stops the engine.
+   */
+  engineShutdown(): Promise<null> {
+    return this.caller.call("engine.shutdown") as Promise<null>;
+  }
+
+  /**
+   * One job, with the parts include asks for.
    */
   jobGet(params: JobGetParams): Promise<JobView> {
     return this.caller.call("job.get", params) as Promise<JobView>;
@@ -467,7 +600,35 @@ export class EngineApi {
   }
 
   /**
-   * Moves jobs to another queue; moves none if an id is unknown.
+   * Renames an unfinished job or moves it to another folder or queue.
+   */
+  jobUpdate(params: JobUpdateParams): Promise<JobView> {
+    return this.caller.call("job.update", params) as Promise<JobView>;
+  }
+
+  /**
+   * Queues failed jobs again.
+   */
+  jobRetry(params: JobRetryParams): Promise<JobsResult> {
+    return this.caller.call("job.retry", params) as Promise<JobsResult>;
+  }
+
+  /**
+   * Gives a failed job a new link and queues it again.
+   */
+  jobRefreshSource(params: JobRefreshSourceParams): Promise<JobView> {
+    return this.caller.call("job.refreshSource", params) as Promise<JobView>;
+  }
+
+  /**
+   * Removes jobs and erases what the engine kept of them.
+   */
+  jobForget(params: JobForgetParams): Promise<RemoveResult> {
+    return this.caller.call("job.forget", params) as Promise<RemoveResult>;
+  }
+
+  /**
+   * Moves jobs to another queue or place in their queue; moves none if an id is unknown.
    */
   jobMove(params: JobMoveParams): Promise<JobsResult> {
     return this.caller.call("job.move", params) as Promise<JobsResult>;

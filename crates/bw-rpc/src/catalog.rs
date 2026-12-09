@@ -2,10 +2,11 @@
 //! needs and the schemas the OpenRPC document is built from.
 
 use bw_core::api::Scope;
+use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::job::{
-    AddParams, EngineStatus, IdParams, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams,
-    ProbeParams, ProbeResult, RemoveResult,
+    AddParams, EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams,
+    ProbeResult, RemoveResult,
 };
 use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
 use bw_core::api::settings::{SettingsPatch, SettingsView};
@@ -43,16 +44,39 @@ const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Meth
     }
 }
 
-pub const METHODS: [Method; 19] = [
+pub const METHODS: [Method; 26] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
         ..method("engine.status", "Engine version and job counts.", Scope::Read)
     },
     Method {
-        params: Some(inline::<IdParams>),
+        result: reference::<JobsResult>,
+        ..method("engine.pauseAll", "Pauses every unfinished job.", Scope::Control)
+    },
+    Method {
+        result: reference::<JobsResult>,
+        ..method(
+            "engine.resumeAll",
+            "Queues again the jobs engine.pauseAll paused.",
+            Scope::Control,
+        )
+    },
+    Method {
+        ..method(
+            "engine.shutdown",
+            "Checkpoints every running job and stops the engine.",
+            Scope::Admin,
+        )
+    },
+    Method {
+        params: Some(inline::<GetParams>),
         result: reference::<JobView>,
-        ..method("job.get", "One job.", Scope::Read)
+        ..method(
+            "job.get",
+            "One job, with the parts include asks for.",
+            Scope::Read,
+        )
     },
     Method {
         params: Some(inline::<ListParams>),
@@ -103,11 +127,44 @@ pub const METHODS: [Method; 19] = [
         )
     },
     Method {
+        params: Some(inline::<UpdateParams>),
+        result: reference::<JobView>,
+        ..method(
+            "job.update",
+            "Renames an unfinished job or moves it to another folder or queue.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<RetryParams>),
+        result: reference::<JobsResult>,
+        ..method("job.retry", "Queues failed jobs again.", Scope::Control)
+    },
+    Method {
+        is_capture: true,
+        params: Some(inline::<RefreshParams>),
+        result: reference::<JobView>,
+        ..method(
+            "job.refreshSource",
+            "Gives a failed job a new link and queues it again.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<IdsParams>),
+        result: reference::<RemoveResult>,
+        ..method(
+            "job.forget",
+            "Removes jobs and erases what the engine kept of them.",
+            Scope::Control,
+        )
+    },
+    Method {
         params: Some(inline::<MoveParams>),
         result: reference::<JobsResult>,
         ..method(
             "job.move",
-            "Moves jobs to another queue; moves none if an id is unknown.",
+            "Moves jobs to another queue or place in their queue; moves none if an id is unknown.",
             Scope::Control,
         )
     },

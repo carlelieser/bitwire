@@ -1,8 +1,9 @@
 //! One typed method per engine call (ARCHITECTURE §9.2).
 
+use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
 use bw_core::api::job::{
-    AddParams, EngineStatus, IdParams, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams,
-    ProbeParams, ProbeResult, RemoveResult,
+    AddParams, EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams,
+    ProbeResult, RemoveResult,
 };
 use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
 use bw_core::api::settings::{SettingsPatch, SettingsView};
@@ -15,8 +16,47 @@ impl Client {
         self.request("engine.status", &Value::Null).await
     }
 
+    pub async fn engine_pause_all(&mut self) -> Result<JobsResult, ClientError> {
+        self.request("engine.pauseAll", &Value::Null).await
+    }
+
+    pub async fn engine_resume_all(&mut self) -> Result<JobsResult, ClientError> {
+        self.request("engine.resumeAll", &Value::Null).await
+    }
+
+    /// Asks the engine to checkpoint every running job and stop.
+    pub async fn engine_shutdown(&mut self) -> Result<(), ClientError> {
+        self.request("engine.shutdown", &Value::Null).await
+    }
+
     pub async fn job_get(&mut self, id: &str) -> Result<JobView, ClientError> {
-        self.request("job.get", &IdParams { id: id.to_owned() }).await
+        let params = GetParams {
+            id: id.to_owned(),
+            include: Vec::new(),
+        };
+        self.job_get_including(&params).await
+    }
+
+    /// The job with the parts `params.include` names.
+    pub async fn job_get_including(&mut self, params: &GetParams) -> Result<JobView, ClientError> {
+        self.request("job.get", params).await
+    }
+
+    pub async fn job_update(&mut self, params: &UpdateParams) -> Result<JobView, ClientError> {
+        self.request("job.update", params).await
+    }
+
+    pub async fn job_retry(&mut self, params: &RetryParams) -> Result<JobsResult, ClientError> {
+        self.request("job.retry", params).await
+    }
+
+    pub async fn job_refresh_source(&mut self, params: &RefreshParams) -> Result<JobView, ClientError> {
+        self.request("job.refreshSource", params).await
+    }
+
+    /// Removes jobs and erases what the engine kept of them.
+    pub async fn job_forget(&mut self, ids: &[String]) -> Result<RemoveResult, ClientError> {
+        self.request("job.forget", &ids_params(ids)).await
     }
 
     pub async fn job_list(&mut self, params: &ListParams) -> Result<ListResult, ClientError> {
@@ -50,13 +90,9 @@ impl Client {
         self.request("job.remove", &ids_params(ids)).await
     }
 
-    /// Moves jobs to another queue, or none when an id is unknown.
-    pub async fn job_move(&mut self, ids: &[String], queue: &str) -> Result<JobsResult, ClientError> {
-        let params = MoveParams {
-            ids: ids.to_vec(),
-            queue: queue.to_owned(),
-        };
-        self.request("job.move", &params).await
+    /// Moves jobs to another queue or place, or none when an id is unknown.
+    pub async fn job_move(&mut self, params: &MoveParams) -> Result<JobsResult, ClientError> {
+        self.request("job.move", params).await
     }
 
     pub async fn queue_list(&mut self) -> Result<QueueListResult, ClientError> {

@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use bw_app::{AddJob, AppError, Engine};
 use bw_core::api::job::{
-    AddParams, DEFAULT_PAGE, EngineStatus, IdParams, IdsParams, JobView, JobsResult, ListParams, ListResult,
-    MAX_PAGE, ProbeParams, ProbeResult, RemoveResult,
+    AddParams, DEFAULT_PAGE, EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MAX_PAGE,
+    ProbeParams, ProbeResult, RemoveResult,
 };
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::ids::JobId;
@@ -30,12 +30,6 @@ pub async fn status(engine: &Engine, version: &str) -> Outcome {
         queued_jobs: count(|state| state == State::Queued),
         paused_jobs: count(|state| matches!(state, State::Paused { .. })),
     })
-}
-
-pub async fn get(engine: &Engine, params: Value) -> Outcome {
-    let params: IdParams = parse(params)?;
-    let job = engine.job(job_id(&params.id)?).await.map_err(app_error)?;
-    reply(&JobView::from(&job))
 }
 
 pub async fn list(engine: &Engine, params: Value) -> Outcome {
@@ -146,7 +140,7 @@ pub async fn remove(engine: &Engine, params: Value) -> Outcome {
 }
 
 /// The ids in `params`, failing before any change when one is unknown.
-async fn known_ids(engine: &Engine, params: Value) -> Result<Vec<JobId>, RpcError> {
+pub async fn known_ids(engine: &Engine, params: Value) -> Result<Vec<JobId>, RpcError> {
     let params: IdsParams = parse(params)?;
     let ids = params
         .ids
@@ -165,7 +159,7 @@ pub fn job_id(text: &str) -> Result<JobId, RpcError> {
 }
 
 /// A URL, magnet link, `file:` URL, or absolute path.
-fn locator(input: &str) -> Result<Locator, RpcError> {
+pub fn locator(input: &str) -> Result<Locator, RpcError> {
     Locator::parse(input)
         .or_else(|error| Locator::from_path(Path::new(input.trim())).map_err(|_| error))
         .map_err(|error| RpcError::new(ErrorKind::InvalidInput, error.to_string()))

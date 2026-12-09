@@ -3,6 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::commands::{ConnectionView, Edge, SegmentsView};
 use crate::job::{Failure, PauseReason, State};
 use crate::ports::{JobRecord, Probe};
 
@@ -37,6 +38,15 @@ pub struct JobView {
     pub created_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed_at: Option<i64>,
+    /// Order among jobs; within a queue, lower starts first.
+    #[serde(default)]
+    pub position: i64,
+    /// Only from `job.get` with `include: ["segments"]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub segments: Option<SegmentsView>,
+    /// Only from `job.get` with `include: ["connections"]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connections: Option<Vec<ConnectionView>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -132,6 +142,9 @@ impl From<&JobRecord> for JobView {
             completed_bytes: job.completed_bytes,
             created_at: job.created_at.0,
             completed_at: job.completed_at.map(|at| at.0),
+            position: job.position,
+            segments: None,
+            connections: None,
         }
     }
 }
@@ -156,27 +169,32 @@ pub struct AddOptions {
     pub queue: Option<String>,
 }
 
-/// `job.move`: moves jobs to another queue, or none when an id is unknown.
+/// `job.move`: moves jobs to another queue, among the others, or both;
+/// moves none when an id is unknown. The jobs keep their order among
+/// themselves. Without `to` or `before`, jobs that change queue go last.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MoveParams {
     pub ids: Vec<String>,
-    pub queue: String,
+    /// Queue id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<String>,
+    /// First or last of their queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Edge>,
+    /// Just before this job; not with `to`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
 }
 
-/// Results that list jobs: `job.add`, `job.pause`, `job.resume`, `job.move`.
+/// Results that list jobs: `job.add`, `job.pause`, `job.resume`, `job.move`,
+/// `job.retry`, `engine.pauseAll`, `engine.resumeAll`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct JobsResult {
     pub jobs: Vec<JobView>,
 }
 
-/// `job.get`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct IdParams {
-    pub id: String,
-}
-
-/// `job.pause`, `job.resume`, `job.remove`. Fails without changing any job
-/// when an id is unknown.
+/// `job.pause`, `job.resume`, `job.remove`, `job.forget`. Fails without
+/// changing any job when an id is unknown.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct IdsParams {
     pub ids: Vec<String>,

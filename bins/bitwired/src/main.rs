@@ -62,7 +62,10 @@ async fn main() -> ExitCode {
         Endpoint::Pipe(name) => name.clone(),
     };
     eprintln!("bitwired: listening on {endpoint}");
-    wait_for_stop_signal().await;
+    tokio::select! {
+        () = wait_for_stop_signal() => {}
+        () = engine.stop_requested() => {}
+    }
     engine.shutdown().await;
     ExitCode::SUCCESS
 }
