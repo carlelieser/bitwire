@@ -10,7 +10,9 @@ use bw_core::api::events::{
     JobEvent, JobProgress, JobRemovedEvent, JobStateEvent, ProgressEvent, ResyncEvent,
 };
 use bw_core::api::job::JobView;
+use bw_core::api::settings::SettingsChangedEvent;
 use bw_core::ids::JobId;
+use bw_core::job::State;
 use bw_core::ports::DomainEvent;
 use serde::Serialize;
 use tokio::sync::{broadcast, mpsc};
@@ -84,20 +86,27 @@ impl Delivery {
                 let id = job.to_string();
                 self.send("job.removed", |seq| JobRemovedEvent { seq, id }).await
             }
-            DomainEvent::JobState { job, previous, .. } => {
-                let Some(view) = self.view(job).await else {
-                    return Ok(());
-                };
-                let event = |seq| JobStateEvent {
-                    seq,
-                    id: job.to_string(),
-                    previous: previous.into(),
-                    job: view,
-                };
-                self.send("job.state", event).await
+            DomainEvent::JobState { job, previous, .. } => self.send_state(job, previous).await,
+            DomainEvent::SettingsChanged => {
+                let settings = self.feed.engine.settings();
+                self.send("settings.changed", |seq| SettingsChangedEvent { seq, settings })
+                    .await
             }
             _ => Ok(()),
         }
+    }
+
+    async fn send_state(&mut self, job: JobId, previous: State) -> Result<(), Closed> {
+        let Some(view) = self.view(job).await else {
+            return Ok(());
+        };
+        let event = |seq| JobStateEvent {
+            seq,
+            id: job.to_string(),
+            previous: previous.into(),
+            job: view,
+        };
+        self.send("job.state", event).await
     }
 
     async fn send_job(&mut self, method: &str, job: JobId) -> Result<(), Closed> {

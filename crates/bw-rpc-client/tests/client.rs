@@ -105,3 +105,32 @@ async fn engine_errors_keep_their_kind() {
     };
     assert_eq!(error.kind(), Some(ErrorKind::NotFound));
 }
+
+#[tokio::test]
+async fn a_settings_patch_sends_only_the_keys_it_sets() {
+    let (mut client, mut engine) = pair();
+    let settings = json!({
+        "connections.per_job": 4, "connections.min_segment": "1MiB", "retry.max_attempts": 10,
+        "retry.base": "1s", "retry.cap": "5m", "storage.preallocate": "auto",
+        "storage.default_dir": "/downloads"
+    });
+    let reply = settings.clone();
+    let script = tokio::spawn(async move {
+        let request = engine.request().await;
+        engine
+            .send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": reply }))
+            .await;
+        request
+    });
+    let patch = bw_core::api::settings::SettingsPatch {
+        connections_per_job: Some(4),
+        ..Default::default()
+    };
+
+    let view = client.settings_patch(&patch).await.expect("settings.patch");
+
+    let request = script.await.expect("script");
+    assert_eq!(request["method"], "settings.patch");
+    assert_eq!(request["params"], json!({ "connections.per_job": 4 }));
+    assert_eq!(serde_json::to_value(view).expect("serialize"), settings);
+}

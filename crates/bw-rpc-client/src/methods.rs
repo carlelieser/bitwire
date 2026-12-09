@@ -4,6 +4,7 @@ use bw_core::api::job::{
     AddParams, EngineStatus, IdParams, IdsParams, JobView, JobsResult, ListParams, ListResult, ProbeParams,
     ProbeResult, RemoveResult,
 };
+use bw_core::api::settings::{SettingsPatch, SettingsView};
 use serde_json::Value;
 
 use crate::{Client, ClientError};
@@ -46,6 +47,15 @@ impl Client {
 
     pub async fn job_remove(&mut self, ids: &[String]) -> Result<RemoveResult, ClientError> {
         self.request("job.remove", &ids_params(ids)).await
+    }
+
+    pub async fn settings_get(&mut self) -> Result<SettingsView, ClientError> {
+        self.request("settings.get", &Value::Null).await
+    }
+
+    /// Changes the given settings, or none when any value is refused.
+    pub async fn settings_patch(&mut self, patch: &SettingsPatch) -> Result<SettingsView, ClientError> {
+        self.request("settings.patch", patch).await
     }
 }
 

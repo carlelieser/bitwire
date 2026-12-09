@@ -131,6 +131,11 @@ export interface ListResult {
  */
 export type PausedReason = "disk_full" | "adapter_disabled" | "user" | "all" | "queue" | "input_required";
 
+/**
+ * How much a part reserves up front (`storage.preallocate`).
+ */
+export type Preallocate = "auto" | "full" | "none";
+
 export interface ProbeResult {
   /**
    * Whether the download can resume and run segmented.
@@ -159,6 +164,27 @@ export interface RemoveResult {
  */
 export interface ResyncEvent {
   seq: number;
+}
+
+/**
+ * The `settings.changed` notification.
+ */
+export interface SettingsChangedEvent {
+  seq: number;
+  settings: SettingsView;
+}
+
+/**
+ * Every engine setting in effect; also the `settings.changed` payload.
+ */
+export interface SettingsView {
+  "connections.min_segment": string;
+  "connections.per_job": number;
+  "retry.base": string;
+  "retry.cap": string;
+  "retry.max_attempts": number;
+  "storage.default_dir": string;
+  "storage.preallocate": Preallocate;
 }
 
 export interface SubscribeResult {
@@ -230,6 +256,19 @@ export interface JobRemoveParams {
 }
 
 /**
+ * `settings.patch` params.
+ */
+export interface SettingsPatchParams {
+  "connections.min_segment"?: string;
+  "connections.per_job"?: number;
+  "retry.base"?: string;
+  "retry.cap"?: string;
+  "retry.max_attempts"?: number;
+  "storage.default_dir"?: string;
+  "storage.preallocate"?: Preallocate;
+}
+
+/**
  * `events.subscribe` params.
  */
 export interface EventsSubscribeParams {
@@ -254,6 +293,7 @@ export interface EngineEvents {
   "job.removed": JobRemovedEvent;
   "job.state": JobStateEvent;
   "job.progress": ProgressEvent;
+  "settings.changed": SettingsChangedEvent;
   "events.resync": ResyncEvent;
 }
 
@@ -319,6 +359,20 @@ export class EngineApi {
    */
   jobRemove(params: JobRemoveParams): Promise<RemoveResult> {
     return this.caller.call("job.remove", params) as Promise<RemoveResult>;
+  }
+
+  /**
+   * Every engine setting in effect.
+   */
+  settingsGet(): Promise<SettingsView> {
+    return this.caller.call("settings.get") as Promise<SettingsView>;
+  }
+
+  /**
+   * Changes the given settings; one invalid value changes none.
+   */
+  settingsPatch(params: SettingsPatchParams = {}): Promise<SettingsView> {
+    return this.caller.call("settings.patch", params) as Promise<SettingsView>;
   }
 
   /**

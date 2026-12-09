@@ -10,6 +10,7 @@ mod jobs;
 mod listener;
 mod openrpc;
 mod session;
+mod settings;
 
 use std::sync::Arc;
 

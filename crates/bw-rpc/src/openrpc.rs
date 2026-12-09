@@ -4,6 +4,7 @@ use bw_core::api::API_VERSION;
 use bw_core::api::events::{
     EVENT_KINDS, JobEvent, JobRemovedEvent, JobStateEvent, ProgressEvent, ResyncEvent,
 };
+use bw_core::api::settings::SettingsChangedEvent;
 use schemars::generate::SchemaSettings;
 use schemars::{Schema, SchemaGenerator};
 use serde_json::{Map, Value, json};
@@ -54,6 +55,10 @@ fn notifications(generator: &mut SchemaGenerator) -> Vec<Value> {
         ("job.removed", generator.subschema_for::<JobRemovedEvent>()),
         ("job.state", generator.subschema_for::<JobStateEvent>()),
         ("job.progress", generator.subschema_for::<ProgressEvent>()),
+        (
+            "settings.changed",
+            generator.subschema_for::<SettingsChangedEvent>(),
+        ),
         ("events.resync", generator.subschema_for::<ResyncEvent>()),
     ];
     debug_assert_eq!(schemas.len(), EVENT_KINDS.len());

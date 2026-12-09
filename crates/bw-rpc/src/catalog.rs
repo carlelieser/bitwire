@@ -7,6 +7,7 @@ use bw_core::api::job::{
     AddParams, EngineStatus, IdParams, IdsParams, JobView, JobsResult, ListParams, ListResult, ProbeParams,
     ProbeResult, RemoveResult,
 };
+use bw_core::api::settings::{SettingsPatch, SettingsView};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 
 type SchemaFn = fn(&mut SchemaGenerator) -> Schema;
@@ -41,7 +42,7 @@ const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Meth
     }
 }
 
-pub const METHODS: [Method; 10] = [
+pub const METHODS: [Method; 12] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
@@ -98,6 +99,19 @@ pub const METHODS: [Method; 10] = [
             "job.remove",
             "Removes jobs and their partial files.",
             Scope::Control,
+        )
+    },
+    Method {
+        result: reference::<SettingsView>,
+        ..method("settings.get", "Every engine setting in effect.", Scope::Read)
+    },
+    Method {
+        params: Some(inline::<SettingsPatch>),
+        result: reference::<SettingsView>,
+        ..method(
+            "settings.patch",
+            "Changes the given settings; one invalid value changes none.",
+            Scope::Admin,
         )
     },
     Method {

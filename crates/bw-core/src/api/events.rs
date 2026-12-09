@@ -7,12 +7,13 @@ use serde::{Deserialize, Serialize};
 use super::job::{JobState, JobView};
 
 /// The notification methods; `events.subscribe` filters by these names.
-pub const EVENT_KINDS: [&str; 6] = [
+pub const EVENT_KINDS: [&str; 7] = [
     "job.added",
     "job.removed",
     "job.state",
     "job.updated",
     "job.progress",
+    "settings.changed",
     "events.resync",
 ];
 

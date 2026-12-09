@@ -321,6 +321,26 @@
           }
         ]
       },
+      "Preallocate": {
+        "description": "How much a part reserves up front (`storage.preallocate`).",
+        "oneOf": [
+          {
+            "const": "auto",
+            "description": "Reserves the blocks where that is cheap; a sparse file on Windows,\nwhere reserving would zero-fill ahead of out-of-order writes.",
+            "type": "string"
+          },
+          {
+            "const": "full",
+            "description": "Reserves the blocks everywhere.",
+            "type": "string"
+          },
+          {
+            "const": "none",
+            "description": "Lets the file grow as bytes arrive.",
+            "type": "string"
+          }
+        ]
+      },
       "ProbeResult": {
         "properties": {
           "hasRanges": {
@@ -399,6 +419,65 @@
         },
         "required": [
           "seq"
+        ],
+        "type": "object"
+      },
+      "SettingsChangedEvent": {
+        "description": "The `settings.changed` notification.",
+        "properties": {
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SettingsView"
+          }
+        },
+        "required": [
+          "seq",
+          "settings"
+        ],
+        "type": "object"
+      },
+      "SettingsView": {
+        "description": "Every engine setting in effect; also the `settings.changed` payload.",
+        "properties": {
+          "connections.min_segment": {
+            "type": "string"
+          },
+          "connections.per_job": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "retry.base": {
+            "type": "string"
+          },
+          "retry.cap": {
+            "type": "string"
+          },
+          "retry.max_attempts": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "storage.default_dir": {
+            "type": "string"
+          },
+          "storage.preallocate": {
+            "$ref": "#/components/schemas/Preallocate"
+          }
+        },
+        "required": [
+          "connections.per_job",
+          "connections.min_segment",
+          "retry.max_attempts",
+          "retry.base",
+          "retry.cap",
+          "storage.preallocate",
+          "storage.default_dir"
         ],
         "type": "object"
       },
@@ -632,6 +711,112 @@
       "x-scope": "control"
     },
     {
+      "name": "settings.get",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SettingsView"
+        }
+      },
+      "summary": "Every engine setting in effect.",
+      "x-scope": "read"
+    },
+    {
+      "name": "settings.patch",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "connections.min_segment",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "connections.per_job",
+          "required": false,
+          "schema": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "retry.base",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "retry.cap",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "retry.max_attempts",
+          "required": false,
+          "schema": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "storage.default_dir",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "storage.preallocate",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Preallocate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SettingsView"
+        }
+      },
+      "summary": "Changes the given settings; one invalid value changes none.",
+      "x-scope": "admin"
+    },
+    {
       "name": "events.subscribe",
       "paramStructure": "by-name",
       "params": [
@@ -713,6 +898,12 @@
       "name": "job.progress",
       "params": {
         "$ref": "#/components/schemas/ProgressEvent"
+      }
+    },
+    {
+      "name": "settings.changed",
+      "params": {
+        "$ref": "#/components/schemas/SettingsChangedEvent"
       }
     },
     {
