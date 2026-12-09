@@ -212,6 +212,8 @@ dependencies = [
  "bw-core",
  "bw-engine",
  "bw-rpc-client",
+ "bw-testkit",
+ "serde_json",
  "tempfile",
  "tokio",
 ]
