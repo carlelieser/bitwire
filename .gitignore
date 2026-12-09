@@ -1,0 +1,4 @@
+/target/
+/xtask/tests/fixtures/*/target/
+/xtask/tests/fixtures/*/Cargo.lock
+/.claude/worktrees/
