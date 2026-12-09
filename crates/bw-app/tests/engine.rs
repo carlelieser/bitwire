@@ -19,6 +19,7 @@ fn add() -> AddJob {
     AddJob {
         input: Locator::parse(URL).expect("fixture URL"),
         directory: None,
+        queue: None,
     }
 }
 
@@ -235,6 +236,7 @@ async fn an_input_no_adapter_handles_is_unsupported() {
         .add(AddJob {
             input: file.clone(),
             directory: None,
+            queue: None,
         })
         .await;
 

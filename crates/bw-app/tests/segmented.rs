@@ -9,6 +9,7 @@ fn add() -> AddJob {
     AddJob {
         input: Locator::parse(URL).expect("fixture URL"),
         directory: None,
+        queue: None,
     }
 }
 

@@ -79,6 +79,7 @@ async fn add_missing(engine: &Engine, urls: &[Url]) {
         let add = AddJob {
             input: locator,
             directory: None,
+            queue: None,
         };
         engine.add(add).await.expect("add");
     }

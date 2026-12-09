@@ -15,6 +15,7 @@ mod jobs;
 mod name;
 mod plan;
 mod progress;
+mod queues;
 mod segmented;
 mod settings;
 mod startup;
@@ -28,6 +29,7 @@ use bw_core::ports::{ClockPort, EventSink, Preallocate, ProtocolPort, StatePort,
 
 pub use engine::{AddJob, Engine};
 pub use error::AppError;
+pub use queues::{NewQueue, QueueChange};
 
 /// The adapters the engine runs on, chosen by the composition root.
 #[derive(Clone)]

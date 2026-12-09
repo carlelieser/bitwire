@@ -1,6 +1,6 @@
 use std::fmt;
 
-use bw_core::ids::JobId;
+use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::ports::{AdapterFailure, StateError, StorageError};
 
@@ -8,6 +8,7 @@ use bw_core::ports::{AdapterFailure, StateError, StorageError};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AppError {
     UnknownJob(JobId),
+    UnknownQueue(QueueId),
     /// The command does not apply to the job in its current state.
     NotAllowed {
         job: JobId,
@@ -34,13 +35,14 @@ impl fmt::Display for AppError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownJob(job) => write!(formatter, "no job {job}"),
+            Self::UnknownQueue(queue) => write!(formatter, "no queue {queue}"),
             Self::NotAllowed { job, state, command } => {
                 write!(
                     formatter,
                     "{command} does not apply to job {job} in state {state:?}"
                 )
             }
-            Self::InvalidInput(reason) => write!(formatter, "invalid job input: {reason}"),
+            Self::InvalidInput(reason) => write!(formatter, "invalid input: {reason}"),
             Self::Unsupported(input) => write!(formatter, "no adapter downloads {input}"),
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),

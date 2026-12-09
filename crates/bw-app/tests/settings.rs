@@ -142,6 +142,7 @@ async fn a_changed_connection_count_applies_to_the_next_download() {
     let add = AddJob {
         input: Locator::parse(URL).expect("fixture URL"),
         directory: None,
+        queue: None,
     };
     let job = fixture.engine.add(add).await.expect("add");
     fixture.wait_for_state(job.id, State::Complete).await;
@@ -159,6 +160,7 @@ async fn a_new_default_folder_leaves_jobs_already_added_where_they_are() {
     let add = AddJob {
         input: Locator::parse(URL).expect("fixture URL"),
         directory: None,
+        queue: None,
     };
     let job = fixture.engine.add(add).await.expect("add");
     fixture.wait_for(job.id, |job| job.completed_bytes == BLOCK).await;

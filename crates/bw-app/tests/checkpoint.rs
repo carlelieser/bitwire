@@ -34,6 +34,7 @@ async fn a_running_job_stores_its_segment_map_as_it_goes() {
         .add(AddJob {
             input: Locator::parse(URL).expect("fixture URL"),
             directory: None,
+            queue: None,
         })
         .await
         .expect("add");

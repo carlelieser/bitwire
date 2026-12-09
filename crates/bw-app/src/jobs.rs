@@ -77,6 +77,27 @@ impl Jobs {
         Ok(job)
     }
 
+    /// Changes each of `ids` alike, with `extra` writes, in one batch;
+    /// changes none when an id is unknown.
+    pub async fn update_many(
+        &self,
+        ids: &[JobId],
+        change: impl Fn(&mut JobRecord),
+        extra: Vec<StateWrite>,
+    ) -> Result<Vec<JobRecord>, AppError> {
+        let _guard = self.lock.lock().await;
+        let mut changed = Vec::with_capacity(ids.len());
+        for id in ids {
+            let mut job = self.get(*id).await?;
+            change(&mut job);
+            changed.push(job);
+        }
+        let mut writes: Vec<StateWrite> = changed.iter().cloned().map(StateWrite::PutJob).collect();
+        writes.extend(extra);
+        self.state.commit(writes).await?;
+        Ok(changed)
+    }
+
     /// Stores each job's completed bytes, with its segment map when it has
     /// one, in one transaction. Jobs removed meanwhile are skipped.
     pub async fn checkpoint(&self, entries: Vec<(JobId, u64, Option<StateWrite>)>) -> Result<(), AppError> {

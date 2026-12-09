@@ -68,15 +68,17 @@ pub(crate) struct Core {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AddJob {
     pub input: Locator,
-    /// Absolute folder; `None` uses `storage.default_dir`.
+    /// Absolute folder; `None` uses the queue's, else `storage.default_dir`.
     pub directory: Option<PathBuf>,
+    /// `None` adds to the default queue.
+    pub queue: Option<QueueId>,
 }
 
 /// The running engine. Cloning shares it.
 #[derive(Clone)]
 pub struct Engine {
     pub(crate) core: Arc<Core>,
-    default_queue: QueueId,
+    pub(crate) default_queue: QueueId,
 }
 
 impl Engine {
@@ -113,13 +115,15 @@ impl Engine {
         if let Some(directory) = &add.directory {
             absolute(directory)?;
         }
+        let queue = self.queue(add.queue.unwrap_or(self.default_queue)).await?;
         let directory = add
             .directory
+            .or(queue.directory)
             .unwrap_or_else(|| self.core.shared.settings.get().default_dir.clone());
         let jobs = &self.core.shared.jobs;
         let job = JobRecord {
             id: fresh::id(&*jobs.clock, JobId::from_parts),
-            queue: self.default_queue,
+            queue: queue.id,
             name: name::from_locator(&add.input),
             input: add.input,
             state: State::Queued,
@@ -210,12 +214,12 @@ impl Engine {
 }
 
 impl Core {
-    fn kick(&self) {
+    pub(crate) fn kick(&self) {
         // Fails only once the scheduler task has ended with the engine.
         self.kick.send(()).ok();
     }
 
-    fn stop(&self, id: JobId, stop: Stop) {
+    pub(crate) fn stop(&self, id: JobId, stop: Stop) {
         if let Some(running) = self.lock_running().get(&id) {
             running.stop.send_replace(Some(stop));
         }

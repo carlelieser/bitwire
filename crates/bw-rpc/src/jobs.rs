@@ -106,6 +106,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
             .add(AddJob {
                 input,
                 directory: directory.clone(),
+                queue: None,
             })
             .await
             .map_err(app_error)?;
@@ -171,7 +172,7 @@ fn invalid_params(message: impl Into<String>) -> RpcError {
 
 pub fn app_error(error: AppError) -> RpcError {
     let kind = match &error {
-        AppError::UnknownJob(_) => ErrorKind::NotFound,
+        AppError::UnknownJob(_) | AppError::UnknownQueue(_) => ErrorKind::NotFound,
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
         AppError::InvalidInput(_) | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,

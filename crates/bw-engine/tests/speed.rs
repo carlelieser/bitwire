@@ -65,6 +65,7 @@ async fn n_capped_connections_reach_nine_tenths_of_n_times_the_cap() {
     let add = AddJob {
         input: Locator::Url(server.url("/data.bin")),
         directory: None,
+        queue: None,
     };
     let job = engine.add(add).await.expect("add");
     wait_until_complete(&engine, job.id).await;
