@@ -55,18 +55,28 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Atom
         validator: (range.start > 0).then(|| fetch.validator.clone()).flatten(),
     };
     let stream = fetch.protocol.open(request).await.map_err(protocol_failure)?;
-    copy(&fetch, &segment, stream, &read).await
+    let opened = Opened {
+        stream,
+        position: range.start,
+    };
+    copy(&fetch, &segment, opened, &read).await
+}
+
+/// A stream and the offset of the first byte it delivers: where the request
+/// asked to start, though other streams on the segment may since have
+/// written past it.
+struct Opened {
+    stream: Box<dyn ByteStream>,
+    position: u64,
 }
 
 /// Writes what this stream is first to deliver, until the segment is done
 /// or the stream ends.
-async fn copy(
-    fetch: &Fetch,
-    segment: &Segment,
-    mut stream: Box<dyn ByteStream>,
-    read: &AtomicU64,
-) -> Result<(), Halt> {
-    let mut position = segment.remaining().start;
+async fn copy(fetch: &Fetch, segment: &Segment, opened: Opened, read: &AtomicU64) -> Result<(), Halt> {
+    let Opened {
+        mut stream,
+        mut position,
+    } = opened;
     loop {
         let Some(bytes) = stream.next_chunk().await.map_err(protocol_failure)? else {
             return ended(fetch, segment);

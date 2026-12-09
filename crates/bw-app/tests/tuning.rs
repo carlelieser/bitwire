@@ -89,6 +89,25 @@ async fn in_the_endgame_a_stalled_range_is_raced() {
 }
 
 #[tokio::test]
+async fn a_racer_writes_its_bytes_where_its_request_started() {
+    let tuning = Tuning {
+        endgame_permille: 1_000,
+        slow_for: Duration::from_secs(60),
+        ..fast_tuning()
+    };
+    // The racer's request is answered only after the slow original has
+    // written further into the range the racer asked for.
+    let protocol = GatedProtocol::open()
+        .slowing_first_at(2 * BLOCK, Duration::from_millis(10))
+        .answering_late_after(2, Duration::from_millis(100));
+    let fixture = Fixture::start_with(halves(Arc::default(), tuning), protocol).await;
+
+    let opens = finished(&fixture).await;
+
+    assert_eq!(opens.len(), 3, "one race: {opens:?}");
+}
+
+#[tokio::test]
 async fn a_server_pushing_back_lowers_the_count_without_failing_the_job() {
     let state = Arc::new(MemoryState::default());
     let protocol = GatedProtocol::open().with_chunk_delay(Duration::from_millis(5));
