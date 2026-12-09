@@ -1,0 +1,22 @@
+[package]
+name = "bw-engine"
+description = "Composition root that wires adapters into the application and RPC layers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bw-core.workspace = true
+bw-runtime.workspace = true
+bw-app.workspace = true
+bw-rpc.workspace = true
+bw-store-sqlite.workspace = true
+bw-adapter-http.workspace = true
+bw-adapter-fs.workspace = true
+bw-adapter-os.workspace = true
+
+[lints]
+workspace = true
