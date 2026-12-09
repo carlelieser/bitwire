@@ -1,0 +1,85 @@
+//! Job records and their state transitions. Every change to a job goes
+//! through here under one lock, so a command and a running transfer never
+//! overwrite each other's update.
+
+use std::sync::Arc;
+
+use bw_core::ids::JobId;
+use bw_core::job::{Event, State, transition};
+use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, StatePort, StateWrite};
+use tokio::sync::Mutex;
+
+use crate::AppError;
+
+pub(crate) struct Jobs {
+    pub state: Arc<dyn StatePort>,
+    pub events: Arc<dyn EventSink>,
+    pub clock: Arc<dyn ClockPort>,
+    lock: Mutex<()>,
+}
+
+impl Jobs {
+    pub fn new(state: Arc<dyn StatePort>, events: Arc<dyn EventSink>, clock: Arc<dyn ClockPort>) -> Self {
+        Self {
+            state,
+            events,
+            clock,
+            lock: Mutex::new(()),
+        }
+    }
+
+    pub async fn get(&self, id: JobId) -> Result<JobRecord, AppError> {
+        self.state.job(id).await?.ok_or(AppError::UnknownJob(id))
+    }
+
+    /// Moves the job through `event`, stores it, and publishes the change.
+    /// The caller carries out the work the new state implies; phase 1 runs
+    /// the single-stream subset of the transition's effects.
+    pub async fn apply(&self, id: JobId, event: Event, command: &'static str) -> Result<JobRecord, AppError> {
+        let _guard = self.lock.lock().await;
+        let mut job = self.get(id).await?;
+        let previous = job.state;
+        let (current, _effects) = transition(previous, event).map_err(|_| AppError::NotAllowed {
+            job: id,
+            state: previous,
+            command,
+        })?;
+        job.state = current;
+        if current == State::Complete {
+            job.completed_at = Some(self.clock.wall());
+        }
+        self.state.commit(vec![StateWrite::PutJob(job.clone())]).await?;
+        if previous != current {
+            let at = self.clock.wall();
+            self.events.publish(DomainEvent::JobState {
+                job: id,
+                previous,
+                current,
+                at,
+            });
+        }
+        Ok(job)
+    }
+
+    /// Changes fields other than the state, with `extra` writes in the same batch.
+    pub async fn update(
+        &self,
+        id: JobId,
+        change: impl FnOnce(&mut JobRecord),
+        extra: Vec<StateWrite>,
+    ) -> Result<JobRecord, AppError> {
+        let _guard = self.lock.lock().await;
+        let mut job = self.get(id).await?;
+        change(&mut job);
+        let mut writes = extra;
+        writes.push(StateWrite::PutJob(job.clone()));
+        self.state.commit(writes).await?;
+        Ok(job)
+    }
+
+    /// Stores a write that does not touch a job's row, such as `DeleteJob`.
+    pub async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), AppError> {
+        let _guard = self.lock.lock().await;
+        self.state.commit(writes).await.map_err(AppError::from)
+    }
+}

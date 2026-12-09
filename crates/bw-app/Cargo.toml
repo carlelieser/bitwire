@@ -10,6 +10,14 @@ publish.workspace = true
 
 [dependencies]
 bw-core.workspace = true
+fastrand = "2"
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+
+[dev-dependencies]
+async-trait = "0.1"
+bw-testkit.workspace = true
+bytes = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 
 [lints]
 workspace = true

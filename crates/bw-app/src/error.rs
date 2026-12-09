@@ -1,0 +1,44 @@
+use std::fmt;
+
+use bw_core::ids::JobId;
+use bw_core::job::State;
+use bw_core::ports::StateError;
+
+/// Why a use case was refused or could not run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AppError {
+    UnknownJob(JobId),
+    /// The command does not apply to the job in its current state.
+    NotAllowed {
+        job: JobId,
+        state: State,
+        command: &'static str,
+    },
+    /// The input or folder cannot be downloaded, with the reason.
+    InvalidInput(String),
+    State(StateError),
+}
+
+impl From<StateError> for AppError {
+    fn from(error: StateError) -> Self {
+        Self::State(error)
+    }
+}
+
+impl fmt::Display for AppError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownJob(job) => write!(formatter, "no job {job}"),
+            Self::NotAllowed { job, state, command } => {
+                write!(
+                    formatter,
+                    "{command} does not apply to job {job} in state {state:?}"
+                )
+            }
+            Self::InvalidInput(reason) => write!(formatter, "invalid job input: {reason}"),
+            Self::State(error) => write!(formatter, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for AppError {}
