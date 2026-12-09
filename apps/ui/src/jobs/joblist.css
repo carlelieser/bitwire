@@ -188,3 +188,11 @@
   justify-content: center;
   color: var(--ink-muted);
 }
+
+.job-list-title .bw-button {
+  margin-left: auto;
+}
+
+.empty-state .bw-button {
+  margin-top: var(--space-2);
+}

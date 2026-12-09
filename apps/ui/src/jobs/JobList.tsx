@@ -1,7 +1,7 @@
 // The virtualized job list (FEATURES §5 "Job list", DESIGN §4.2): only rows
 // in view exist in the DOM, so 10,000 jobs scroll like 10.
 
-import { type Accessor, createMemo, createSignal, For, Index, onCleanup, onMount } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, For, Index, onCleanup, onMount } from "solid-js";
 
 import type { SizeBase } from "./format";
 import { type Command, nextSort, spaceCommand } from "./commands";
@@ -32,6 +32,8 @@ export interface JobListProps {
   isMac: boolean;
   onCommand: (command: Command, ids: string[]) => void;
   onSort: (sort: Sort | null) => void;
+  /** Jobs to select and scroll to once they are all in the table. */
+  reveal: Accessor<readonly string[]>;
 }
 
 /** Scroll position, viewport height, and the rows they put in view. */
@@ -101,6 +103,16 @@ export function JobList(props: JobListProps) {
     setSelection(prune(next, (id) => props.table.row(id) !== undefined));
     view.reveal(next.focus === null ? -1 : ids().indexOf(next.focus));
   };
+  let revealed: readonly string[] = [];
+  createEffect(() => {
+    const wanted = props.reveal();
+    const shown = ids();
+    if (wanted !== revealed && wanted.every((id) => shown.includes(id))) {
+      revealed = wanted;
+      const topmost = shown.find((id) => wanted.includes(id)) ?? null;
+      select({ selected: new Set(wanted), anchor: topmost, focus: topmost });
+    }
+  });
   const onKeyDown = keyHandler(props, { selection, select, ids });
   const onPointer = (id: string, event: MouseEvent) => {
     const modifiers = { toggle: props.isMac ? event.metaKey : event.ctrlKey, range: event.shiftKey };

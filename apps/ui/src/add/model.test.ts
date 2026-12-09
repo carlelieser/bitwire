@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+
+import { EngineApi, type RpcCaller } from "../engine/rpc.gen";
+import { checking, displayName, isAbsoluteFolder, parseInputs, probed, reason, submit, typeLabel } from "./model";
+
+describe("parseInputs", () => {
+  it("takes one input per line and lists the lines that aren't inputs", () => {
+    const parsed = parseInputs("https://a.example/x.iso\n\n  not a url \nmagnet:?xt=urn:btih:abc\nhttps://a.example/x.iso\n/Users/me/file.torrent");
+
+    expect(parsed.inputs).toEqual(["https://a.example/x.iso", "magnet:?xt=urn:btih:abc", "/Users/me/file.torrent"]);
+    expect(parsed.rejected).toEqual(["not a url"]);
+  });
+});
+
+describe("entries", () => {
+  it("unchecks a row whose probe failed", () => {
+    expect(probed(checking("https://a.example/x"), { kind: "failed", reason: "404" }).isChecked).toBe(false);
+    expect(probed(checking("https://a.example/x"), { kind: "ready", probe: { hasRanges: true } }).isChecked).toBe(true);
+  });
+
+  it("names a row from the probe, else from the URL", () => {
+    const ready = probed(checking("https://a.example/dl?id=1"), { kind: "ready", probe: { hasRanges: true, suggestedName: "report.pdf" } });
+
+    expect(displayName(ready)).toBe("report.pdf");
+    expect(displayName(checking("https://a.example/files/my%20file.zip"))).toBe("my file.zip");
+  });
+
+  it("writes MIME types as people read them", () => {
+    expect(typeLabel("application/pdf")).toBe("PDF document");
+    expect(typeLabel("video/mp4; codecs=avc1")).toBe("MP4 video");
+    expect(typeLabel(undefined)).toBe("—");
+  });
+
+  it("strips the transport's code from engine errors", () => {
+    expect(reason("engine error 1104: link expired")).toBe("Link expired");
+    expect(reason(new Error(""))).toBe("The engine gave no reason.");
+  });
+
+  it("accepts only full folder paths", () => {
+    expect(isAbsoluteFolder("/Users/me/Downloads")).toBe(true);
+    expect(isAbsoluteFolder("C:\\Downloads")).toBe(true);
+    expect(isAbsoluteFolder("Downloads")).toBe(false);
+  });
+});
+
+describe("submit", () => {
+  function engine(): { caller: RpcCaller; calls: unknown[][] } {
+    const calls: unknown[][] = [];
+    const job = { id: "j1", queue: "q", name: "x", input: "i", state: "queued", completedBytes: 0, createdAt: 0 };
+    return { calls, caller: { call: (...args: unknown[]) => (calls.push(args), Promise.resolve({ jobs: [job] })) } };
+  }
+
+  it("adds with the folder when one is given", async () => {
+    const { caller, calls } = engine();
+
+    await submit(new EngineApi(caller), { inputs: ["https://a.example/x"], folder: " /tmp/dl ", isPaused: false });
+
+    expect(calls).toEqual([["job.add", { inputs: ["https://a.example/x"], options: { directory: "/tmp/dl" } }]]);
+  });
+
+  it("pauses what it added for Add paused", async () => {
+    const { caller, calls } = engine();
+
+    await submit(new EngineApi(caller), { inputs: ["https://a.example/x"], folder: "", isPaused: true });
+
+    expect(calls.map((call) => call[0])).toEqual(["job.add", "job.pause"]);
+    expect(calls[1]?.[1]).toEqual({ ids: ["j1"] });
+  });
+});

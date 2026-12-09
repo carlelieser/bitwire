@@ -1,0 +1,117 @@
+.add-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.add-inputs {
+  resize: vertical;
+  font-family: var(--type-mono-family);
+}
+
+.add-rejected {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+  font-family: var(--type-mono-family);
+  overflow-wrap: anywhere;
+}
+
+.add-entries {
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.add-entry {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) 72px 96px 132px;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
+}
+
+.add-entry + .add-entry {
+  border-top: 1px solid var(--border);
+}
+
+.add-entry svg {
+  flex: none;
+}
+
+.add-entry-name,
+.add-entry-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-entry-size {
+  text-align: end;
+}
+
+.add-entry-type,
+.add-entry-status .secondary {
+  color: var(--ink-muted);
+}
+
+.add-entry-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.add-entry-status .failed {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--danger);
+}
+
+.add-entry-status .failed-reason {
+  overflow: hidden;
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--progress-track);
+  border-top-color: var(--accent);
+  border-radius: var(--radius-full);
+  animation: add-spin 0.8s linear infinite;
+}
+
+@keyframes add-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .add-spinner {
+    animation-duration: 3s;
+  }
+}
+
+.bw-icon-button {
+  display: inline-flex;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.bw-icon-button:hover {
+  background: var(--surface-2);
+}
+
+.bw-icon-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+}
