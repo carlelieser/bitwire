@@ -1,0 +1,15 @@
+//! In-memory adapters for the v0.1 ports. Deterministic, no I/O.
+
+mod clock;
+mod events;
+mod protocol;
+mod resolver;
+mod storage;
+mod verify;
+
+pub use clock::FakeClock;
+pub use events::RecordingSink;
+pub use protocol::MemoryProtocol;
+pub use resolver::StaticResolver;
+pub use storage::MemoryStorage;
+pub use verify::{FNV1A_64, FnvVerifier};

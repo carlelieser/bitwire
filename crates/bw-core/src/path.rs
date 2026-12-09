@@ -99,3 +99,20 @@ pub enum ConflictPolicy {
     Skip,
     Fail,
 }
+
+/// The `n`th rename candidate under [`ConflictPolicy::Rename`]:
+/// `file.iso` becomes `file (n).iso`, and `archive.tar.gz` becomes
+/// `archive (n).tar.gz`.
+pub fn numbered(target: &Path, n: u32) -> PathBuf {
+    let name = target
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let split_at = name
+        .char_indices()
+        .skip(1)
+        .find(|&(_, character)| character == '.')
+        .map_or(name.len(), |(index, _)| index);
+    let (stem, extension) = name.split_at(split_at);
+    target.with_file_name(format!("{stem} ({n}){extension}"))
+}

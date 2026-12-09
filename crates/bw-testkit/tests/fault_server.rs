@@ -1,0 +1,195 @@
+//! The fault server over a raw TCP client, so its faults are observed
+//! exactly as sent.
+
+use std::time::{Duration, Instant};
+
+use bw_testkit::server::{Fault, FaultServer, Resource};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+
+const BODY: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+
+struct Reply {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl Reply {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+async fn get(server: &FaultServer, path: &str, extra: &[(&str, &str)]) -> Reply {
+    let url = server.url(path);
+    let address = format!("{}:{}", url.host_str().unwrap(), url.port().unwrap());
+    let mut stream = TcpStream::connect(address).await.expect("connect");
+    let mut request = format!("GET {path} HTTP/1.1\r\nHost: test\r\nConnection: close\r\n");
+    for (name, value) in extra {
+        request.push_str(&format!("{name}: {value}\r\n"));
+    }
+    request.push_str("\r\n");
+    stream.write_all(request.as_bytes()).await.expect("send");
+    let mut raw = Vec::new();
+    let _ = stream.read_to_end(&mut raw).await;
+    parse(&raw)
+}
+
+fn parse(raw: &[u8]) -> Reply {
+    let split = raw
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .expect("header end");
+    let head = std::str::from_utf8(&raw[..split]).expect("ASCII head");
+    let mut lines = head.split("\r\n");
+    let status = lines.next().unwrap().split(' ').nth(1).unwrap().parse().unwrap();
+    let headers = lines
+        .filter_map(|line| line.split_once(": "))
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect();
+    Reply {
+        status,
+        headers,
+        body: raw[split + 4..].to_vec(),
+    }
+}
+
+async fn server() -> FaultServer {
+    let server = FaultServer::start().await;
+    server.serve("/file", Resource::new(BODY));
+    server
+}
+
+#[tokio::test]
+async fn serves_whole_bodies_and_ranges() {
+    let server = server().await;
+
+    let whole = get(&server, "/file", &[]).await;
+    let part = get(&server, "/file", &[("Range", "bytes=10-15")]).await;
+    let suffix = get(&server, "/file", &[("Range", "bytes=-4")]).await;
+
+    assert_eq!((whole.status, whole.body.as_slice()), (200, BODY));
+    assert_eq!((part.status, part.body.as_slice()), (206, &BODY[10..16]));
+    assert_eq!(part.header("content-range"), Some("bytes 10-15/36"));
+    assert_eq!(suffix.body, &BODY[32..]);
+}
+
+#[tokio::test]
+async fn unsatisfiable_ranges_get_416() {
+    let server = server().await;
+
+    let reply = get(&server, "/file", &[("Range", "bytes=99-")]).await;
+
+    assert_eq!(reply.status, 416);
+    assert_eq!(reply.header("content-range"), Some("bytes */36"));
+}
+
+#[tokio::test]
+async fn unknown_paths_get_404_and_requests_are_recorded() {
+    let server = server().await;
+
+    let reply = get(&server, "/missing", &[("Range", "bytes=0-1")]).await;
+
+    assert_eq!(reply.status, 404);
+    let recorded = server.requests();
+    assert_eq!(recorded[0].path, "/missing");
+    assert_eq!(recorded[0].range.as_deref(), Some("bytes=0-1"));
+}
+
+#[tokio::test]
+async fn drop_cuts_the_body_short_once() {
+    let server = server().await;
+    server.inject("/file", Fault::DropAfter(5));
+
+    let dropped = get(&server, "/file", &[]).await;
+    let next = get(&server, "/file", &[]).await;
+
+    assert_eq!(dropped.body, &BODY[..5]);
+    assert_eq!(dropped.header("content-length"), Some("36"));
+    assert_eq!(next.body, BODY);
+}
+
+#[tokio::test]
+async fn stall_pauses_mid_body() {
+    let server = server().await;
+    let pause = Duration::from_millis(300);
+    server.inject("/file", Fault::StallAfter { bytes: 3, pause });
+
+    let started = Instant::now();
+    let reply = get(&server, "/file", &[]).await;
+
+    assert!(started.elapsed() >= pause);
+    assert_eq!(reply.body, BODY);
+}
+
+#[tokio::test]
+async fn wrong_range_shifts_what_is_sent() {
+    let server = server().await;
+    server.inject("/file", Fault::WrongRange { shift: 2 });
+
+    let reply = get(&server, "/file", &[("Range", "bytes=10-15")]).await;
+
+    assert_eq!(reply.body, &BODY[12..18]);
+    assert_eq!(reply.header("content-range"), Some("bytes 12-17/36"));
+}
+
+#[tokio::test]
+async fn changed_etag_makes_if_range_serve_the_whole_body() {
+    let server = server().await;
+    server.inject("/file", Fault::ChangeEtag("\"v2\"".into()));
+
+    let reply = get(
+        &server,
+        "/file",
+        &[("Range", "bytes=10-15"), ("If-Range", "\"v1\"")],
+    )
+    .await;
+
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.header("etag"), Some("\"v2\""));
+    assert_eq!(reply.body, BODY);
+}
+
+#[tokio::test]
+async fn too_many_requests_carries_retry_after() {
+    let server = server().await;
+    server.inject(
+        "/file",
+        Fault::TooManyRequests {
+            retry_after: Duration::from_secs(7),
+        },
+    );
+
+    let reply = get(&server, "/file", &[]).await;
+
+    assert_eq!(reply.status, 429);
+    assert_eq!(reply.header("retry-after"), Some("7"));
+}
+
+#[tokio::test]
+async fn corrupt_byte_flips_one_byte() {
+    let server = server().await;
+    server.inject("/file", Fault::CorruptByte { offset: 12 });
+
+    let reply = get(&server, "/file", &[("Range", "bytes=10-15")]).await;
+
+    let differing: Vec<usize> = (0..6).filter(|&i| reply.body[i] != BODY[10 + i]).collect();
+    assert_eq!(differing, [2]);
+}
+
+#[tokio::test]
+async fn ignore_range_and_status_faults() {
+    let server = server().await;
+    server.inject("/file", Fault::IgnoreRange);
+    server.inject("/file", Fault::Status(503));
+
+    let ignored = get(&server, "/file", &[("Range", "bytes=10-15")]).await;
+    let failed = get(&server, "/file", &[]).await;
+
+    assert_eq!((ignored.status, ignored.body.as_slice()), (200, BODY));
+    assert_eq!(failed.status, 503);
+}
