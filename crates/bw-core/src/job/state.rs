@@ -1,0 +1,56 @@
+use super::JobErrorKind;
+
+/// Why a job is paused. Resume scopes match on it, so `engine.resumeAll`
+/// never resumes a job the user paused individually.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PauseReason {
+    /// `job.pause`.
+    User,
+    /// `engine.pauseAll`.
+    All,
+    /// `queue.pause`.
+    Queue,
+    DiskFull,
+    AdapterDisabled,
+}
+
+/// Position of a step in a job's post-processing pipeline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct StepIndex(pub u16);
+
+impl StepIndex {
+    pub const FIRST: Self = Self(0);
+}
+
+/// Why a job failed, and the post-processing step to resume from when the
+/// failure happened in `PostProcessing`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Failure {
+    pub kind: JobErrorKind,
+    pub failed_step: Option<StepIndex>,
+}
+
+/// Lifecycle state of a job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum State {
+    Queued,
+    Starting,
+    Resolving,
+    Active,
+    /// Idle on a timer: no source can progress, or the network is down.
+    Waiting,
+    Verifying,
+    PostProcessing {
+        from_step: StepIndex,
+    },
+    Complete,
+    Failed(Failure),
+    Paused(PauseReason),
+}
+
+impl State {
+    /// `Complete` and `Failed` jobs form the history and do no work.
+    pub fn is_terminal(self) -> bool {
+        matches!(self, Self::Complete | Self::Failed(_))
+    }
+}
