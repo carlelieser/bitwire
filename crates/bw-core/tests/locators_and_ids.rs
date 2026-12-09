@@ -1,0 +1,94 @@
+use bw_core::ids::{AdapterId, JobId};
+use bw_core::locator::{Handles, Locator, LocatorErrorKind};
+use url::Url;
+
+const INFO_HASH: &str = "c9e15763f722f23e98a29decdfae341b98d53056";
+
+#[test]
+fn job_id_round_trips_through_its_string_form() {
+    let id = JobId::from_parts(1_700_000_000_000, 42);
+
+    let parsed: JobId = id.to_string().parse().expect("parse own output");
+
+    assert_eq!(parsed, id);
+    assert_eq!(id.to_string().len(), 26);
+}
+
+#[test]
+fn malformed_job_id_is_rejected_with_its_input() {
+    let error = "not-a-ulid".parse::<JobId>().unwrap_err();
+
+    assert_eq!(error.input, "not-a-ulid");
+}
+
+#[test]
+fn ids_sort_by_creation_time() {
+    let earlier = JobId::from_parts(1_000, u128::MAX >> 48);
+    let later = JobId::from_parts(2_000, 0);
+
+    assert!(earlier < later);
+}
+
+#[test]
+fn adapter_id_displays_its_name() {
+    assert_eq!(AdapterId::new("http").to_string(), "http");
+}
+
+#[test]
+fn http_input_becomes_a_url_locator() {
+    let locator = Locator::parse("  https://example.com/file.iso ").expect("valid URL");
+
+    assert_eq!(
+        locator,
+        Locator::Url(Url::parse("https://example.com/file.iso").unwrap())
+    );
+}
+
+#[test]
+fn magnet_with_info_hash_becomes_a_magnet_locator() {
+    let input = format!("magnet:?xt=urn:btih:{INFO_HASH}&dn=example");
+
+    let locator = Locator::parse(&input).expect("valid magnet");
+
+    let Locator::Magnet(magnet) = locator else {
+        panic!("expected a magnet, got {locator:?}")
+    };
+    assert!(magnet.as_str().contains(INFO_HASH));
+}
+
+#[test]
+fn magnet_without_info_hash_is_rejected() {
+    let error = Locator::parse("magnet:?dn=example").unwrap_err();
+
+    assert_eq!(error.kind, LocatorErrorKind::MagnetWithoutInfoHash);
+}
+
+#[test]
+fn relative_input_is_rejected() {
+    let error = Locator::parse("downloads/file.iso").unwrap_err();
+
+    assert_eq!(error.kind, LocatorErrorKind::NotAnAbsoluteUrl);
+}
+
+#[test]
+fn file_url_becomes_a_file_locator() {
+    let path = std::env::temp_dir().join("example.torrent");
+    let url = Url::from_file_path(&path).expect("absolute temp path");
+
+    let locator = Locator::parse(url.as_str()).expect("valid file URL");
+
+    assert_eq!(locator, Locator::File(path));
+}
+
+#[test]
+fn relative_file_path_is_rejected() {
+    let error = Locator::from_path(std::path::Path::new("example.torrent")).unwrap_err();
+
+    assert_eq!(error.kind, LocatorErrorKind::NotAnAbsolutePath);
+}
+
+#[test]
+fn host_match_outranks_scheme_match() {
+    assert!(Handles::Host > Handles::Scheme);
+    assert!(Handles::Scheme > Handles::No);
+}

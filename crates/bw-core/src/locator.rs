@@ -1,0 +1,102 @@
+//! What a job or source points at.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use url::Url;
+
+/// A URL, a magnet link, or a local `.torrent`/`.metalink`/`.nzb` file.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Locator {
+    Url(Url),
+    Magnet(MagnetUri),
+    File(PathBuf),
+}
+
+/// How strongly an adapter claims a locator. Ordered: a host match beats a
+/// scheme match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Handles {
+    No,
+    Scheme,
+    Host,
+}
+
+/// A `magnet:` URI with at least one BitTorrent info hash (`xt=urn:btih:` or `urn:btmh:`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct MagnetUri(String);
+
+impl MagnetUri {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Why an input is not a locator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LocatorErrorKind {
+    NotAnAbsoluteUrl,
+    MagnetWithoutInfoHash,
+    NotAnAbsolutePath,
+}
+
+/// An input that is not a usable locator.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocatorError {
+    pub input: String,
+    pub kind: LocatorErrorKind,
+}
+
+impl fmt::Display for LocatorError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let reason = match self.kind {
+            LocatorErrorKind::NotAnAbsoluteUrl => "not an absolute URL",
+            LocatorErrorKind::MagnetWithoutInfoHash => "magnet link without an info hash",
+            LocatorErrorKind::NotAnAbsolutePath => "not an absolute path",
+        };
+        write!(formatter, "invalid locator {:?}: {reason}", self.input)
+    }
+}
+
+impl std::error::Error for LocatorError {}
+
+const INFO_HASH_PREFIXES: [&str; 2] = ["urn:btih:", "urn:btmh:"];
+
+impl Locator {
+    /// Parses user or browser input: a magnet link, a `file:` URL, or any absolute URL.
+    pub fn parse(input: &str) -> Result<Self, LocatorError> {
+        let trimmed = input.trim();
+        let error = |kind| LocatorError {
+            input: trimmed.to_owned(),
+            kind,
+        };
+        let url = Url::parse(trimmed).map_err(|_| error(LocatorErrorKind::NotAnAbsoluteUrl))?;
+        match url.scheme() {
+            "magnet" => parse_magnet(&url).ok_or_else(|| error(LocatorErrorKind::MagnetWithoutInfoHash)),
+            "file" => url
+                .to_file_path()
+                .map(Self::File)
+                .map_err(|()| error(LocatorErrorKind::NotAnAbsolutePath)),
+            _ => Ok(Self::Url(url)),
+        }
+    }
+
+    /// A local file locator; the path must be absolute.
+    pub fn from_path(path: &Path) -> Result<Self, LocatorError> {
+        if path.is_absolute() {
+            return Ok(Self::File(path.to_owned()));
+        }
+        Err(LocatorError {
+            input: path.display().to_string(),
+            kind: LocatorErrorKind::NotAnAbsolutePath,
+        })
+    }
+}
+
+fn parse_magnet(url: &Url) -> Option<Locator> {
+    let has_info_hash = url.query_pairs().any(|(key, value)| {
+        let is_exact_topic = key == "xt" || key.starts_with("xt.");
+        is_exact_topic && INFO_HASH_PREFIXES.iter().any(|prefix| value.starts_with(prefix))
+    });
+    has_info_hash.then(|| Locator::Magnet(MagnetUri(url.as_str().to_owned())))
+}

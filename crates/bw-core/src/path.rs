@@ -1,0 +1,101 @@
+//! Paths a download is written to (ARCHITECTURE §6.1).
+
+use std::fmt;
+use std::path::{Component, Path, PathBuf};
+
+/// Why a path cannot be a download target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathErrorKind {
+    NotAbsolute,
+    /// Contains `.` or `..`.
+    NotNormal,
+    NoFileName,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PathError {
+    pub path: PathBuf,
+    pub kind: PathErrorKind,
+}
+
+impl fmt::Display for PathError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let reason = match self.kind {
+            PathErrorKind::NotAbsolute => "is not absolute",
+            PathErrorKind::NotNormal => "contains `.` or `..`",
+            PathErrorKind::NoFileName => "has no file name",
+        };
+        write!(formatter, "invalid target path {}: {reason}", self.path.display())
+    }
+}
+
+impl std::error::Error for PathError {}
+
+/// An absolute path, free of `.` and `..`, where a resource will be
+/// finalized. File names from servers must pass the sanitizer before they
+/// are joined into one (NFR-S5).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TargetPath(PathBuf);
+
+impl TargetPath {
+    pub fn new(path: PathBuf) -> Result<Self, PathError> {
+        let kind = if !path.is_absolute() {
+            Some(PathErrorKind::NotAbsolute)
+        } else if path
+            .components()
+            .any(|part| matches!(part, Component::CurDir | Component::ParentDir))
+        {
+            Some(PathErrorKind::NotNormal)
+        } else if path.file_name().is_none() {
+            Some(PathErrorKind::NoFileName)
+        } else {
+            None
+        };
+        match kind {
+            Some(kind) => Err(PathError { path, kind }),
+            None => Ok(Self(path)),
+        }
+    }
+
+    pub fn as_path(&self) -> &Path {
+        &self.0
+    }
+}
+
+/// An open part file, issued by `StoragePort::prepare`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PartHandle(u64);
+
+impl PartHandle {
+    pub fn new(id: u64) -> Self {
+        Self(id)
+    }
+
+    pub fn id(self) -> u64 {
+        self.0
+    }
+}
+
+/// Where a resource ended up; differs from its target under [`ConflictPolicy::Rename`].
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct FinalPath(PathBuf);
+
+impl FinalPath {
+    pub fn new(path: PathBuf) -> Self {
+        Self(path)
+    }
+
+    pub fn as_path(&self) -> &Path {
+        &self.0
+    }
+}
+
+/// What finalize does when the target already exists (`storage.conflict`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ConflictPolicy {
+    #[default]
+    Rename,
+    Overwrite,
+    Skip,
+    Fail,
+}
