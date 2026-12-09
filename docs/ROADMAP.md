@@ -39,11 +39,11 @@ rules enforced from day one.
 | `bw-testkit`: fake ports, fault-injecting HTTP server, contract-test harness | Engine |
 | `bw-store-sqlite` with migrations; schema v1                           | Engine    |
 | CI: fmt, clippy, tests, `cargo-deny`, fuzz smoke on the six NFR-C1 targets | Platform |
-| Benchmark harness (`xtask bench`) with baseline recording              | Platform  |
+| Benchmark harness (`xtask bench`) with baseline recording; committed baselines wait for the perf runners (v0.1 phase 4) | Platform |
 | `bw-engine` composition crate; `bitwired` starts, locks its data dir, answers `api.hello` | Engine |
 | Long-form records for ADR-0001…0012 in `docs/adr/`                     | All       |
 | Tauri shell + shared Solid front end (`apps/ui`) connecting to a stub engine | Desktop |
-| Signing certificates and notarization set up; release dry run          | Platform  |
+| Release workflow and unsigned dry run; signing and notarization deferred to v0.1 phase 1 | Platform |
 
 **Exit criteria**
 
