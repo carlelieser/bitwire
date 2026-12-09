@@ -404,7 +404,10 @@ dependencies = [
 name = "bw-runtime"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "bw-core",
+ "bw-testkit",
+ "tokio",
 ]
 
 [[package]]
