@@ -328,7 +328,7 @@ identifiers.
 
 ## 10. Decisions
 
-The decisions below shape scope and schedule across all six documents.
+The decisions below shape scope across all six documents.
 Each is recorded as an ADR in
 [ARCHITECTURE §16](ARCHITECTURE.md#16-architecture-decision-records).
 

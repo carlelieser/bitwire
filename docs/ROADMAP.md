@@ -6,42 +6,24 @@
 | Version | 1.0         |
 | Updated | 2026-12-08  |
 
-Milestones are scope-boxed, not date-boxed: a milestone ships when its exit
-criteria pass. Durations are sized for a core team of 4 engineers (2 engine, 1
-desktop/extension, 1 platform/release) plus community contributors, starting
-2027-01-04; target quarters are the plan of record and move only through the
-governance process below. Each release is preceded by a beta soak (3 weeks;
-6 for v1.0) that overlaps the next milestone's development; the target is the
-release quarter. Every feature belongs to exactly one milestone. Feature IDs
-(`F-*`) refer to [FEATURES.md](FEATURES.md), requirement IDs to
-[SPEC.md](SPEC.md).
+Milestones are scope-boxed: a milestone ships when its exit criteria pass.
+Milestones are delivered in the order below. Each release is preceded by a
+public beta that overlaps the next milestone's development. Every feature
+belongs to exactly one milestone. Feature IDs (`F-*`) refer to
+[FEATURES.md](FEATURES.md), requirement IDs to [SPEC.md](SPEC.md).
 
 ---
 
 ## Overview
 
-```text
-                           2027 Q1      Q2           Q3           Q4           2028 Q1
-                           │            │            │            │            │
- M0 Foundations            █████
- v0.1 MVP                       ████████████░░░
- v0.2 Power + Plugins                       ████████░░░
- v0.3 Protocols + Registry                          ██████████░░░
- v0.4 Remote + HTTP/3                                         ██████░░░
- v1.0 Stabilize                                                     ██████░░░░░░
- Post-1.0 (mobile, feeds)                                                       ─────►
-
- █ development   ░ beta soak before release   (one column = one week)
-```
-
-| Milestone | Theme                         | Duration      | Target    |
-| --------- | ----------------------------- | ------------- | --------- |
-| M0        | Foundations                   | 5 weeks       | 2027 Q1   |
-| **v0.1**  | **MVP — fast, resumable HTTP**| 12 weeks      | 2027 Q2   |
-| v0.2      | Power users + plugin host     | 8 weeks       | 2027 Q3   |
-| v0.3      | Protocols + plugin registry   | 10 weeks      | 2027 Q3   |
-| v0.4      | Remote engine + HTTP/3        | 6 weeks       | 2027 Q4   |
-| v1.0      | Stabilization and API freeze  | 6 weeks       | 2028 Q1   |
+| Milestone | Theme                         |
+| --------- | ----------------------------- |
+| M0        | Foundations                   |
+| **v0.1**  | **MVP — fast, resumable HTTP**|
+| v0.2      | Power users + plugin host     |
+| v0.3      | Protocols + plugin registry   |
+| v0.4      | Remote engine + HTTP/3        |
+| v1.0      | Stabilization and API freeze  |
 
 ---
 
@@ -91,13 +73,13 @@ stands on the adapter architecture. Scope is fixed by [SPEC §7](SPEC.md#7-minim
 
 ### Work breakdown
 
-| Weeks | Engine                                         | Desktop / extension                       | Platform                          |
+| Phase | Engine                                         | Desktop / extension                       | Platform                          |
 | ----- | ---------------------------------------------- | ----------------------------------------- | --------------------------------- |
-| 1–3   | HTTP adapter (h1/h2), probe, single-stream     | Job list (virtualized), add dialog        | Installers, signing, notarization |
-| 4–6   | Segmentation, work stealing, disk writer, checkpointer | Detail pane, settings, tray        | Auto-update, crash test in CI     |
-| 7–8   | Limiter, retries, per-host limits, proxies     | Extension (Chromium + Firefox), `bitwire-nmhost` | Store submissions                 |
-| 9–10  | Checksums, finalize, sanitizer, quarantine     | CLI, completions, `bitwire watch`              | Perf runners, regression gate     |
-| 11–12 | Hardening, perf tuning                         | Accessibility pass, i18n scaffolding      | Beta program, docs site           |
+| 1     | HTTP adapter (h1/h2), probe, single-stream     | Job list (virtualized), add dialog        | Installers, signing, notarization |
+| 2     | Segmentation, work stealing, disk writer, checkpointer | Detail pane, settings, tray        | Auto-update, crash test in CI     |
+| 3     | Limiter, retries, per-host limits, proxies     | Extension (Chromium + Firefox), `bitwire-nmhost` | Store submissions                 |
+| 4     | Checksums, finalize, sanitizer, quarantine     | CLI, completions, `bitwire watch`              | Perf runners, regression gate     |
+| 5     | Hardening, perf tuning                         | Accessibility pass, i18n scaffolding      | Beta program, docs site           |
 
 ### Exit criteria
 
@@ -107,7 +89,7 @@ stands on the adapter architecture. Scope is fixed by [SPEC §7](SPEC.md#7-minim
 3. NFR-R1 kill-loop and NFR-R2 corruption tests pass; NFR-R3, R4, S1–S3,
    S5–S7, C1, and C4 verifications pass.
 4. Fuzzers (headers, sanitizer) run 24 h with no crash.
-5. Public beta with ≥ 200 users for 3 weeks; no open P0/P1 bugs.
+5. Public beta with ≥ 200 users; no open P0/P1 bugs.
 6. Extension approved on Chrome Web Store, Edge Add-ons, and AMO.
 
 ---
@@ -202,7 +184,7 @@ de-risked by the v0.2 spike), and ADR-0009 (static signed registry index).
 **Exit criteria**
 
 - All SPEC NFRs met and tracked in CI.
-- Success metrics at v1.0 targets (SPEC §8) over the final 4 weeks of beta.
+- Success metrics at v1.0 targets (SPEC §8) at the end of the beta.
 - Zero known data-loss bugs; zero open high/critical security findings.
 - Upgrade path tested from every 0.x release.
 
