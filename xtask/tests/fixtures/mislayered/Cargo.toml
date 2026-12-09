@@ -1,0 +1,4 @@
+# Deliberately mis-layered workspace: `xtask check-layers` must reject it.
+[workspace]
+resolver = "3"
+members = ["crates/*"]

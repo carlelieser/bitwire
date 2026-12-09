@@ -1,0 +1,8 @@
+[package]
+name = "bw-adapter-http"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+bw-testkit = { path = "../bw-testkit" }

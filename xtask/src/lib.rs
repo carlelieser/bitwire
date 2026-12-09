@@ -1,0 +1,16 @@
+//! Repository tasks: layer checks, benchmarks, release helpers.
+
+mod layers;
+mod metadata;
+
+use std::path::Path;
+
+pub use layers::{Layer, Violation};
+pub use metadata::MetadataError;
+
+/// Checks the workspace at `manifest_path` against the dependency rules in
+/// `docs/ARCHITECTURE.md` §3.
+pub fn check_layers(manifest_path: &Path) -> Result<Vec<Violation>, MetadataError> {
+    let workspace = metadata::load(manifest_path)?;
+    Ok(layers::check(&workspace))
+}

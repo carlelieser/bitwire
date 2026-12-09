@@ -1,0 +1,206 @@
+use std::collections::HashMap;
+use std::fmt;
+use std::path::Path;
+
+use crate::metadata::{Dependency, Package, Workspace};
+
+/// Architectural layer of a workspace crate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layer {
+    Core,
+    Runtime,
+    Adapter,
+    App,
+    Api,
+    Client,
+    TestSupport,
+    Composition,
+    Binary,
+    Tooling,
+}
+
+const NAMED: &[(&str, Layer)] = &[
+    ("bw-core", Layer::Core),
+    ("bw-runtime", Layer::Runtime),
+    ("bw-app", Layer::App),
+    ("bw-rpc", Layer::Api),
+    ("bw-rpc-client", Layer::Client),
+    ("bw-testkit", Layer::TestSupport),
+    ("bw-engine", Layer::Composition),
+    ("bw-plugin-host", Layer::Adapter),
+    ("xtask", Layer::Tooling),
+];
+
+const PREFIXED: &[(&str, Layer)] = &[("bw-adapter-", Layer::Adapter), ("bw-store-", Layer::Adapter)];
+
+const BINARY_DIR: &str = "bins";
+
+const ALLOWED: &[(Layer, &[Layer])] = &[
+    (Layer::Core, &[]),
+    (Layer::Runtime, &[Layer::Core]),
+    (Layer::Adapter, &[Layer::Core, Layer::Runtime]),
+    (Layer::App, &[Layer::Core]),
+    (Layer::Api, &[Layer::Core, Layer::App]),
+    (Layer::Client, &[Layer::Core]),
+    (Layer::TestSupport, &[Layer::Core, Layer::Runtime]),
+    (
+        Layer::Composition,
+        &[
+            Layer::Core,
+            Layer::Runtime,
+            Layer::Adapter,
+            Layer::App,
+            Layer::Api,
+        ],
+    ),
+    (Layer::Binary, &[Layer::Core, Layer::Client, Layer::Composition]),
+    (Layer::Tooling, &[]),
+];
+
+const FORBIDDEN_EXTERNAL: &[(Layer, &[&str])] = &[(
+    Layer::Core,
+    &[
+        "tokio",
+        "async-std",
+        "smol",
+        "mio",
+        "hyper",
+        "reqwest",
+        "rusqlite",
+    ],
+)];
+
+/// A breach of the dependency rules.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Violation {
+    Unclassified {
+        package: String,
+    },
+    ForbiddenEdge {
+        from: String,
+        from_layer: Layer,
+        to: String,
+        to_layer: Layer,
+    },
+    ForbiddenExternal {
+        from: String,
+        layer: Layer,
+        dependency: String,
+    },
+}
+
+impl fmt::Display for Violation {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unclassified { package } => {
+                write!(formatter, "{package} has no layer; add it to xtask/src/layers.rs")
+            }
+            Self::ForbiddenEdge {
+                from,
+                from_layer,
+                to,
+                to_layer,
+            } => write!(
+                formatter,
+                "{from} ({from_layer:?}) must not depend on {to} ({to_layer:?})"
+            ),
+            Self::ForbiddenExternal {
+                from,
+                layer,
+                dependency,
+            } => {
+                write!(formatter, "{from} ({layer:?}) must not depend on {dependency}")
+            }
+        }
+    }
+}
+
+struct Origin<'a> {
+    name: &'a str,
+    layer: Layer,
+}
+
+type Layers<'a> = HashMap<&'a str, Layer>;
+
+pub(crate) fn check(workspace: &Workspace) -> Vec<Violation> {
+    let layers: Layers<'_> = workspace
+        .packages
+        .iter()
+        .filter_map(|package| classify(package).map(|layer| (package.name.as_str(), layer)))
+        .collect();
+    workspace
+        .packages
+        .iter()
+        .flat_map(|package| check_package(package, &layers))
+        .collect()
+}
+
+fn check_package(package: &Package, layers: &Layers<'_>) -> Vec<Violation> {
+    let Some(&layer) = layers.get(package.name.as_str()) else {
+        return vec![Violation::Unclassified {
+            package: package.name.clone(),
+        }];
+    };
+    let origin = Origin {
+        name: &package.name,
+        layer,
+    };
+    package
+        .dependencies
+        .iter()
+        .filter_map(|dependency| check_dependency(&origin, dependency, layers))
+        .collect()
+}
+
+fn check_dependency(origin: &Origin<'_>, dependency: &Dependency, layers: &Layers<'_>) -> Option<Violation> {
+    match layers.get(dependency.name.as_str()) {
+        Some(&target) if !is_allowed(origin.layer, target, dependency.is_dev()) => {
+            Some(Violation::ForbiddenEdge {
+                from: origin.name.to_owned(),
+                from_layer: origin.layer,
+                to: dependency.name.clone(),
+                to_layer: target,
+            })
+        }
+        None if is_forbidden_external(origin.layer, &dependency.name) => Some(Violation::ForbiddenExternal {
+            from: origin.name.to_owned(),
+            layer: origin.layer,
+            dependency: dependency.name.clone(),
+        }),
+        _ => None,
+    }
+}
+
+fn is_allowed(from: Layer, to: Layer, is_dev: bool) -> bool {
+    let is_test_support = is_dev && to == Layer::TestSupport;
+    is_test_support || lookup(ALLOWED, from).is_some_and(|allowed| allowed.contains(&to))
+}
+
+fn is_forbidden_external(layer: Layer, dependency: &str) -> bool {
+    lookup(FORBIDDEN_EXTERNAL, layer).is_some_and(|forbidden| forbidden.contains(&dependency))
+}
+
+fn lookup<T: Copy>(table: &[(Layer, T)], layer: Layer) -> Option<T> {
+    table
+        .iter()
+        .find(|(key, _)| *key == layer)
+        .map(|(_, value)| *value)
+}
+
+fn classify(package: &Package) -> Option<Layer> {
+    if is_in_binary_dir(&package.manifest_path) {
+        return Some(Layer::Binary);
+    }
+    let name = package.name.as_str();
+    let named = NAMED.iter().find(|(known, _)| *known == name);
+    let prefixed = || PREFIXED.iter().find(|(prefix, _)| name.starts_with(prefix));
+    named.or_else(prefixed).map(|(_, layer)| *layer)
+}
+
+fn is_in_binary_dir(manifest_path: &Path) -> bool {
+    manifest_path
+        .parent()
+        .and_then(Path::parent)
+        .and_then(Path::file_name)
+        .is_some_and(|directory| directory == BINARY_DIR)
+}
