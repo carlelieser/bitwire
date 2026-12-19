@@ -45,6 +45,7 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
             "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
             params![key, value],
         ),
+        StateWrite::DeleteSetting(key) => transaction.execute("DELETE FROM settings WHERE key = ?1", params![key]),
         StateWrite::PutHostProfile { host, profile } => transaction.execute(
             "INSERT INTO host_profiles (host, profile, updated_at) VALUES (?1, ?2, ?3)
              ON CONFLICT (host) DO UPDATE SET profile = excluded.profile, updated_at = excluded.updated_at",

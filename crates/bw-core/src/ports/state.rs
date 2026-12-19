@@ -62,6 +62,8 @@ pub enum StateWrite {
         key: String,
         value: String,
     },
+    /// Removes a setting, if it is stored.
+    DeleteSetting(String),
     /// Inserts or replaces what was learned about one host.
     PutHostProfile {
         host: String,

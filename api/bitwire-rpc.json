@@ -1650,6 +1650,34 @@
       "x-scope": "admin"
     },
     {
+      "name": "settings.reset",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "keys",
+          "required": false,
+          "schema": {
+            "description": "The keys to reset, such as `connections.per_job`; every one when absent.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SettingsView"
+        }
+      },
+      "summary": "Puts the given settings, or every one, back to the defaults.",
+      "x-scope": "admin"
+    },
+    {
       "name": "events.subscribe",
       "paramStructure": "by-name",
       "params": [

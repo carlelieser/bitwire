@@ -568,6 +568,16 @@ export interface SettingsPatchParams {
 }
 
 /**
+ * `settings.reset` params.
+ */
+export interface SettingsResetParams {
+  /**
+   * The keys to reset, such as `connections.per_job`; every one when absent.
+   */
+  keys?: string[];
+}
+
+/**
  * `events.subscribe` params.
  */
 export interface EventsSubscribeParams {
@@ -771,6 +781,13 @@ export class EngineApi {
    */
   settingsPatch(params: SettingsPatchParams = {}): Promise<SettingsView> {
     return this.caller.call("settings.patch", params) as Promise<SettingsView>;
+  }
+
+  /**
+   * Puts the given settings, or every one, back to the defaults.
+   */
+  settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
+    return this.caller.call("settings.reset", params) as Promise<SettingsView>;
   }
 
   /**

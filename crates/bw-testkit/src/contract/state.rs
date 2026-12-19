@@ -266,27 +266,19 @@ async fn settings_and_maps_are_replaced(state: &dyn StatePort) {
         state.setting("limits.global").await.expect("setting").as_deref(),
         Some("2")
     );
-    assert_eq!(state.setting("missing").await.expect("setting"), None);
+    let deletes = ["limits.global", "missing"].map(|key| StateWrite::DeleteSetting(key.into()));
+    commit(state, deletes.into()).await;
+    assert_eq!(state.setting("limits.global").await.expect("setting"), None);
 }
 
 async fn search_matches_word_prefixes_newest_first(state: &dyn StatePort) {
-    let older = job(
-        40,
-        MAIN,
-        "Ubuntu Desktop",
-        "https://releases.ubuntu.com/noble.iso",
-    );
-    let newer = job(
-        41,
-        MAIN,
-        "ubuntu server",
-        "https://cdimage.example.org/server.iso",
-    );
-    let writes = vec![
-        StateWrite::PutJob(older.clone()),
-        StateWrite::PutJob(newer.clone()),
-    ];
-    commit(state, writes).await;
+    let older = job(40, MAIN, "Ubuntu Desktop", "https://releases.ubuntu.com/n");
+    let newer = job(41, MAIN, "ubuntu server", "https://cdimage.example.org/s");
+    commit(
+        state,
+        [&older, &newer].map(|job| StateWrite::PutJob(job.clone())).into(),
+    )
+    .await;
 
     assert_eq!(
         state.search("ubun").await.expect("search"),

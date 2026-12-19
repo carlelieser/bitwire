@@ -59,7 +59,6 @@ Job data the API doesn't report, which the detail pane needs:
 | --- | --- | --- |
 | `config.toml`, `BITWIRE_*` variables, and command-line flags as settings layers | — | Unscheduled |
 | Managed policy that locks keys | — | Unscheduled |
-| Reset to defaults; the settings window's **Restore defaults** has no API | Decide before 2.12 | 2.12 |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
 | Check that the download folder exists and is writable; today only that the path is absolute | — | Unscheduled |
 | Keys for features not built yet, such as speed limits and file conflicts | Their features | With each feature |

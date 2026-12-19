@@ -11,7 +11,7 @@ use bw_core::api::job::{
 };
 use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
 use bw_core::api::select::Selection;
-use bw_core::api::settings::{SettingsPatch, SettingsView};
+use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 
 type SchemaFn = fn(&mut SchemaGenerator) -> Schema;
@@ -46,7 +46,7 @@ const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Meth
     }
 }
 
-pub const METHODS: [Method; 26] = [
+pub const METHODS: [Method; 27] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
@@ -220,6 +220,15 @@ pub const METHODS: [Method; 26] = [
         ..method(
             "settings.patch",
             "Changes the given settings; one invalid value changes none.",
+            Scope::Admin,
+        )
+    },
+    Method {
+        params: Some(inline::<SettingsResetParams>),
+        result: reference::<SettingsView>,
+        ..method(
+            "settings.reset",
+            "Puts the given settings, or every one, back to the defaults.",
             Scope::Admin,
         )
     },

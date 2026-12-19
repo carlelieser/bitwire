@@ -179,3 +179,80 @@ async fn a_new_default_folder_leaves_jobs_already_added_where_they_are() {
     assert!(fixture.storage.file(&folder().join("file.bin")).is_some());
     assert!(fixture.storage.file(&elsewhere.join("file.bin")).is_none());
 }
+
+/// An engine started with `Settings::new`, then changed in three keys.
+async fn changed() -> (Arc<MemoryState>, Fixture) {
+    let state = Arc::new(MemoryState::default());
+    let setup = Setup {
+        state: Arc::clone(&state),
+        settings: Settings::new(folder()),
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
+    let change = SettingsPatch {
+        connections_per_job: Some(4),
+        min_segment: Some("4MiB".to_owned()),
+        max_attempts: Some(3),
+        retry_base: Some("2s".to_owned()),
+        retry_cap: Some("4s".to_owned()),
+        preallocate: Some(Preallocate::Full),
+        default_dir: Some(folder().join("elsewhere").display().to_string()),
+    };
+    fixture.engine.patch_settings(&change).await.expect("patch");
+    (state, fixture)
+}
+
+#[tokio::test]
+async fn a_reset_forgets_the_stored_values_of_its_keys() {
+    let (state, fixture) = changed().await;
+    let before = fixture.engine.settings();
+
+    let keys = vec!["connections.per_job".to_owned()];
+    let view = fixture.engine.reset_settings(Some(keys)).await.expect("reset");
+
+    assert_eq!(view.connections_per_job, 8);
+    assert_eq!(view.min_segment, before.min_segment, "other keys stay");
+    assert_eq!(fixture.engine.settings(), view);
+    assert_eq!(state.setting("connections.per_job").await.expect("read"), None);
+}
+
+#[tokio::test]
+async fn a_reset_without_keys_puts_every_setting_back() {
+    let (state, fixture) = changed().await;
+
+    let view = fixture.engine.reset_settings(None).await.expect("reset");
+
+    let fresh = Setup {
+        settings: Settings::new(folder()),
+        ..Setup::default()
+    };
+    let defaults = Fixture::start_with(fresh, GatedProtocol::open()).await;
+    assert_eq!(view, defaults.engine.settings());
+    drop(fixture);
+    let setup = Setup {
+        state,
+        settings: Settings::new(folder()),
+        ..Setup::default()
+    };
+    let restarted = Fixture::start_with(setup, GatedProtocol::open()).await;
+    assert_eq!(restarted.engine.settings(), view);
+}
+
+#[tokio::test]
+async fn a_refused_reset_changes_nothing() {
+    let (_, fixture) = changed().await;
+    let cap = SettingsPatch {
+        retry_base: Some("10m".to_owned()),
+        retry_cap: Some("20m".to_owned()),
+        ..patch()
+    };
+    let before = fixture.engine.patch_settings(&cap).await.expect("patch");
+
+    for key in ["no.such_key", "retry.cap"] {
+        let keys = vec!["connections.per_job".to_owned(), key.to_owned()];
+        let refused = fixture.engine.reset_settings(Some(keys)).await;
+        assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{key}");
+    }
+
+    assert_eq!(fixture.engine.settings(), before);
+}

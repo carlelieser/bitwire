@@ -1,4 +1,5 @@
-//! The settings in effect, changed with `settings.patch` while the engine
+//! The settings in effect, changed with `settings.patch` and
+//! `settings.reset` while the engine
 //! runs (ARCHITECTURE §12.4). Each key is stored as its JSON value; a
 //! change applies to transfers that start after it.
 
@@ -24,6 +25,8 @@ const RETRY_CAP: std::ops::RangeInclusive<Duration> = Duration::from_secs(1)..=D
 
 pub(crate) struct LiveSettings {
     current: RwLock<Arc<Settings>>,
+    /// What the engine was started with, which a reset goes back to.
+    defaults: Settings,
     /// One patch at a time, so a stored change and the one in effect match.
     patching: Mutex<()>,
 }
@@ -31,7 +34,8 @@ pub(crate) struct LiveSettings {
 impl LiveSettings {
     /// `settings` with the stored values over it; a stored value this build
     /// refuses keeps the value from `settings`.
-    pub async fn load(jobs: &Jobs, mut settings: Settings) -> Result<Self, AppError> {
+    pub async fn load(jobs: &Jobs, defaults: Settings) -> Result<Self, AppError> {
+        let mut settings = defaults.clone();
         for key in keys(&settings) {
             let Some(text) = jobs.state.setting(&key).await? else {
                 continue;
@@ -43,6 +47,7 @@ impl LiveSettings {
         }
         Ok(Self {
             current: RwLock::new(Arc::new(settings)),
+            defaults,
             patching: Mutex::new(()),
         })
     }
@@ -54,8 +59,32 @@ impl LiveSettings {
     /// Checks every value, stores the changed keys, then puts them in effect.
     pub async fn patch(&self, jobs: &Jobs, patch: &SettingsPatch) -> Result<Arc<Settings>, AppError> {
         let _patching = self.patching.lock().await;
-        let next = Arc::new(patched(&self.get(), patch)?);
-        jobs.state.commit(writes(patch)).await?;
+        let next = patched(&self.get(), patch)?;
+        self.apply(jobs, next, writes(patch)).await
+    }
+
+    /// Puts `keys`, or every key, back to the defaults and forgets what was
+    /// stored for them.
+    pub async fn reset(&self, jobs: &Jobs, keys: Option<Vec<String>>) -> Result<Arc<Settings>, AppError> {
+        let _patching = self.patching.lock().await;
+        let keys = keys.unwrap_or_else(|| self::keys(&self.defaults));
+        let mut next = Settings::clone(&self.get());
+        for key in &keys {
+            restore(&mut next, &self.defaults, key)?;
+        }
+        check_retry(&next)?;
+        let writes = keys.into_iter().map(StateWrite::DeleteSetting).collect();
+        self.apply(jobs, next, writes).await
+    }
+
+    async fn apply(
+        &self,
+        jobs: &Jobs,
+        next: Settings,
+        writes: Vec<StateWrite>,
+    ) -> Result<Arc<Settings>, AppError> {
+        let next = Arc::new(next);
+        jobs.state.commit(writes).await?;
         *self.current.write().expect("settings lock") = Arc::clone(&next);
         jobs.events.publish(DomainEvent::SettingsChanged);
         Ok(next)
@@ -93,9 +122,7 @@ pub(crate) fn patched(settings: &Settings, patch: &SettingsPatch) -> Result<Sett
     if let Some(text) = &patch.retry_cap {
         next.retry_cap = within("retry.cap", duration("retry.cap", text)?, &RETRY_CAP)?;
     }
-    if next.retry_base > next.retry_cap {
-        return Err(invalid("retry.base", "is longer than retry.cap"));
-    }
+    check_retry(&next)?;
     if let Some(mode) = patch.preallocate {
         next.preallocate = mode;
     }
@@ -103,6 +130,27 @@ pub(crate) fn patched(settings: &Settings, patch: &SettingsPatch) -> Result<Sett
         next.default_dir = folder_setting(folder)?;
     }
     Ok(next)
+}
+
+fn restore(settings: &mut Settings, defaults: &Settings, key: &str) -> Result<(), AppError> {
+    match key {
+        "connections.per_job" => settings.connections_per_job = defaults.connections_per_job,
+        "connections.min_segment" => settings.min_segment = defaults.min_segment,
+        "retry.max_attempts" => settings.max_attempts = defaults.max_attempts,
+        "retry.base" => settings.retry_base = defaults.retry_base,
+        "retry.cap" => settings.retry_cap = defaults.retry_cap,
+        "storage.preallocate" => settings.preallocate = defaults.preallocate,
+        "storage.default_dir" => settings.default_dir.clone_from(&defaults.default_dir),
+        _ => return Err(invalid(key, "is not a setting")),
+    }
+    Ok(())
+}
+
+fn check_retry(settings: &Settings) -> Result<(), AppError> {
+    if settings.retry_base > settings.retry_cap {
+        return Err(invalid("retry.base", "is longer than retry.cap"));
+    }
+    Ok(())
 }
 
 fn folder_setting(text: &str) -> Result<PathBuf, AppError> {

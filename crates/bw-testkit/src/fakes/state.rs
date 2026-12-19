@@ -70,6 +70,7 @@ impl Data {
             StateWrite::PutSetting { key, value } => {
                 self.settings.insert(key, value);
             }
+            StateWrite::DeleteSetting(key) => drop(self.settings.remove(&key)),
             StateWrite::PutHostProfile { host, profile } => {
                 self.hosts.insert(host, profile);
             }

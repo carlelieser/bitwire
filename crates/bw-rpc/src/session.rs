@@ -118,6 +118,7 @@ impl Session {
             "queue.resume" => queues::resume(engine, params).await,
             "settings.get" => settings::get(engine),
             "settings.patch" => settings::patch(engine, params).await,
+            "settings.reset" => settings::reset(engine, params).await,
             "events.subscribe" => self.subscribe(params),
             "events.unsubscribe" => self.unsubscribe(params),
             _ => Err(RpcError::new(

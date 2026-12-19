@@ -109,6 +109,13 @@ impl Engine {
         settings::view(&self.core.shared.settings.get())
     }
 
+    /// Puts `keys`, or every setting, back to its default.
+    pub async fn reset_settings(&self, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
+        let shared = &self.core.shared;
+        let next = shared.settings.reset(&shared.jobs, keys).await?;
+        Ok(settings::view(&next))
+    }
+
     /// Applies `patch` to the settings, or changes nothing if any value is invalid.
     pub async fn patch_settings(&self, patch: &SettingsPatch) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;

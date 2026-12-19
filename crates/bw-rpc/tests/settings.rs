@@ -59,3 +59,23 @@ async fn an_unknown_key_or_a_wrong_type_is_invalid_params() {
         assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidParams), "{params}");
     }
 }
+
+#[tokio::test]
+async fn reset_puts_the_named_settings_back() {
+    let mut peer = Peer::ready().await;
+    let before = peer.ok("settings.get", json!({})).await;
+    peer.ok(
+        "settings.patch",
+        json!({ "connections.per_job": 4, "retry.max_attempts": 3 }),
+    )
+    .await;
+
+    let one = peer
+        .ok("settings.reset", json!({ "keys": ["connections.per_job"] }))
+        .await;
+    let all = peer.ok("settings.reset", json!({})).await;
+
+    assert_eq!(one["connections.per_job"], before["connections.per_job"]);
+    assert_eq!(one["retry.max_attempts"], 3);
+    assert_eq!(all, before);
+}

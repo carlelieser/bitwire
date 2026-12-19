@@ -1,4 +1,4 @@
-//! `settings.get` and `settings.patch`: the engine settings by their
+//! `settings.get`, `settings.patch`, and `settings.reset`: the engine settings by their
 //! dotted keys (ARCHITECTURE §12.4). Sizes and durations are text, as in
 //! `config.toml`: `"1MiB"`, `"5m"`.
 
@@ -65,6 +65,14 @@ pub struct SettingsPatch {
         skip_serializing_if = "Option::is_none"
     )]
     pub default_dir: Option<String>,
+}
+
+/// `settings.reset`: back to the defaults.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SettingsResetParams {
+    /// The keys to reset, such as `connections.per_job`; every one when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<Vec<String>>,
 }
 
 /// The `settings.changed` notification.

@@ -8,7 +8,7 @@ use bw_core::api::job::{
 };
 use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
 use bw_core::api::select::Selection;
-use bw_core::api::settings::{SettingsPatch, SettingsView};
+use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 use serde_json::Value;
 
 use crate::{Client, ClientError};
@@ -129,6 +129,14 @@ impl Client {
     /// Changes the given settings, or none when any value is refused.
     pub async fn settings_patch(&mut self, patch: &SettingsPatch) -> Result<SettingsView, ClientError> {
         self.request("settings.patch", patch).await
+    }
+
+    /// Puts the given settings, or every one, back to the defaults.
+    pub async fn settings_reset(
+        &mut self,
+        params: &SettingsResetParams,
+    ) -> Result<SettingsView, ClientError> {
+        self.request("settings.reset", params).await
     }
 }
 
