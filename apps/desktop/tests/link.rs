@@ -78,3 +78,47 @@ async fn the_event_connection_receives_job_events() {
     assert_eq!(first.as_deref(), Some("job.added"));
     engine.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_returns_once_the_engine_no_longer_listens() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()))
+        .await
+        .expect("engine");
+    let running = tokio::spawn(async move {
+        engine.stop_requested().await;
+        engine.shutdown().await;
+    });
+
+    link::stop(&data_dir).await.expect("stop");
+
+    running.await.expect("the engine was asked to stop");
+    let gone = link::open(&data_dir, Path::new("no-such-engine")).await;
+    assert!(gone.is_err(), "the engine still listens");
+    link::stop(&data_dir).await.expect("nothing left to stop");
+}
+
+/// Stands in for an engine that finds the data folder taken once.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_engine_that_found_the_folder_taken_is_tried_again() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().expect("temp dir");
+    let script = dir.path().join("engine.sh");
+    let tried = dir.path().join("tried");
+    let text = format!(
+        "#!/bin/sh\nif [ -e '{0}' ]; then exit 7; fi\ntouch '{0}'\nexit 3\n",
+        tried.display()
+    );
+    std::fs::write(&script, text).expect("write");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+    let error = link::open(&dir.path().join("data"), &script)
+        .await
+        .map(|(_, info)| info)
+        .expect_err("the second try stops with another status");
+
+    assert!(error.contains("exit status: 7"), "{error}");
+}
