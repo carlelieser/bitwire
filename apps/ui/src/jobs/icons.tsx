@@ -17,6 +17,7 @@ import {
   Pause,
 } from "lucide-solid";
 import type { JSX } from "solid-js";
+import { Dynamic } from "solid-js/web";
 
 import type { ViewState } from "./format";
 
@@ -47,11 +48,9 @@ function fileIcon(extension: string): Icon {
 }
 
 export function StateIcon(props: { state: ViewState }) {
-  const Icon = STATE_ICONS[props.state];
-  return <Icon size={16} stroke-width={1.75} aria-hidden={true} />;
+  return <Dynamic component={STATE_ICONS[props.state]} size={16} stroke-width={1.75} aria-hidden={true} />;
 }
 
-export function FileIcon(props: { extension: string }) {
-  const Icon = fileIcon(props.extension);
-  return <Icon size={16} stroke-width={1.75} aria-hidden={true} />;
+export function FileIcon(props: { extension: string; size?: number }) {
+  return <Dynamic component={fileIcon(props.extension)} size={props.size ?? 16} stroke-width={1.75} aria-hidden={true} />;
 }
