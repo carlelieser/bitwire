@@ -7,6 +7,7 @@ import type { EngineInfo, EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
 import { type ClientSettingsStore, ROW_HEIGHTS } from "./settings/client";
 import type { Shell } from "./shell";
+import { UpdateNotice } from "./update/UpdateNotice";
 
 export interface AppProps {
   transport: EngineTransport;
@@ -63,6 +64,7 @@ function Window(props: AppProps & { engine: EngineConnection }) {
       </main>
       <footer class="status-bar">
         <StatusText connection={connection()} />
+        <UpdateNotice shell={props.shell} />
       </footer>
     </div>
   );

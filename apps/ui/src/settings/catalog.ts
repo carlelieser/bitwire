@@ -11,7 +11,18 @@ export interface Section {
 }
 
 export const SECTIONS: readonly Section[] = [
-  { id: "general", label: "General", settings: { folder: "Download folder", showSpeed: "Show speed in menu bar", alwaysInDock: "Always show in Dock" } },
+  {
+    id: "general",
+    label: "General",
+    settings: {
+      folder: "Download folder",
+      updateCheck: "Check for updates automatically",
+      updateChannel: "Update channel",
+      updateNow: "Updates",
+      showSpeed: "Show speed in menu bar",
+      alwaysInDock: "Always show in Dock",
+    },
+  },
   { id: "appearance", label: "Appearance", settings: { theme: "Theme", density: "Density" } },
   { id: "downloads", label: "Downloads", settings: { clear: "Clear completed" } },
   {

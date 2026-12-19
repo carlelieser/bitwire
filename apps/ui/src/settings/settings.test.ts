@@ -73,8 +73,8 @@ describe("search", () => {
 
 describe("sections", () => {
   it("offers the menu bar and Dock settings on macOS only", () => {
-    expect(Object.keys(sectionsFor("MacIntel")[0]?.settings ?? {})).toEqual(["folder", "showSpeed", "alwaysInDock"]);
-    expect(Object.keys(sectionsFor("Win32")[0]?.settings ?? {})).toEqual(["folder"]);
+    expect(Object.keys(sectionsFor("MacIntel")[0]?.settings ?? {})).toEqual(["folder", "updateCheck", "updateChannel", "updateNow", "showSpeed", "alwaysInDock"]);
+    expect(Object.keys(sectionsFor("Win32")[0]?.settings ?? {})).toEqual(["folder", "updateCheck", "updateChannel", "updateNow"]);
   });
 });
 
@@ -148,7 +148,7 @@ describe("actions", () => {
 
     await restore(subject.stores, "general");
 
-    expect(subject.resets).toEqual([["storage.default_dir"]]);
+    expect(subject.resets).toEqual([["storage.default_dir", "update.check", "update.channel"]]);
     expect(subject.client.settings()).toEqual({ ...DEFAULTS, theme: "dark" });
   });
 

@@ -11,6 +11,7 @@ import { canRestore, clearCompleted, countCompleted, downloads, resetAll, restor
 import type { ClientSettingsStore } from "./client";
 import { ChoiceSetting, FolderSetting, NumberSetting } from "./EngineFields";
 import { Row } from "./Row";
+import { CHANNELS, CheckNow, UpdateCheckSetting } from "./UpdateFields";
 import type { Section } from "./catalog";
 import { PREALLOCATE, segmentSizes } from "./values";
 
@@ -44,6 +45,9 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
         <Match when={props.section.id === "general"}>
           <TrayNotice shell={props.shell} />
           {row("folder", (label) => <FolderSetting engine={props.engine} label={label} chooseFolder={props.shell.chooseFolder} />)}
+          {row("updateCheck", (label) => <UpdateCheckSetting engine={props.engine} label={label} />)}
+          {row("updateChannel", (label) => <ChoiceSetting engine={props.engine} setting="update.channel" label={label} options={() => CHANNELS} />)}
+          {row("updateNow", (label) => <CheckNow shell={props.shell} engine={props.engine} label={label} />)}
           {row("showSpeed", (label) => <SwitchSetting client={props.client} label={label} setting="showSpeed" />)}
           {row("alwaysInDock", (label) => <SwitchSetting client={props.client} label={label} setting="alwaysInDock" />)}
         </Match>

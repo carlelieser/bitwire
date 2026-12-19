@@ -211,3 +211,7 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+
+.bw-switch-track[data-disabled] {
+  opacity: 0.5;
+}

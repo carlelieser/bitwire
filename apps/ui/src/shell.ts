@@ -5,6 +5,7 @@ import { emit } from "@tauri-apps/api/event";
 
 import { subscribe } from "./engine/tauri";
 import type { ClientSettings } from "./settings/client";
+import type { UpdateStatus } from "./update/status";
 
 export interface Shell {
   openSettings(): Promise<void>;
@@ -21,6 +22,12 @@ export interface Shell {
   onAddDownload(listener: () => void): () => void;
   /** The tray menu asked to see a job. */
   onShowJob(listener: (id: string) => void): () => void;
+  updateStatus(): Promise<UpdateStatus>;
+  onUpdateStatus(listener: (status: UpdateStatus) => void): () => void;
+  /** Looks for an update and downloads it; the status tells how it goes. */
+  checkForUpdate(): Promise<void>;
+  /** Installs the update that is ready and restarts; comes back only when that failed. */
+  installUpdate(): Promise<void>;
 }
 
 const CLIENT_SETTINGS = "client-settings";
@@ -34,4 +41,8 @@ export const tauriShell: Shell = {
   hasTray: () => invoke<boolean>("has_tray"),
   onAddDownload: (listener) => subscribe("add-download", listener),
   onShowJob: (listener) => subscribe("show-job", listener),
+  updateStatus: () => invoke<UpdateStatus>("update_status"),
+  onUpdateStatus: (listener) => subscribe("update-status", listener),
+  checkForUpdate: () => invoke("update_check"),
+  installUpdate: () => invoke("update_install"),
 };

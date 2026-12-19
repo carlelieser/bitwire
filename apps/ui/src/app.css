@@ -65,6 +65,19 @@ body {
   font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
 }
 
+.update-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.update-notice .bw-button {
+  height: 20px;
+  padding: 0 var(--space-2);
+  font: inherit;
+}
+
 .start-failed {
   display: flex;
   flex-direction: column;
