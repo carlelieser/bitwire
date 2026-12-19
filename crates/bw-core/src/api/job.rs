@@ -173,11 +173,23 @@ pub struct JobsResult {
     pub jobs: Vec<JobView>,
 }
 
-/// `job.pause`, `job.resume`, `job.remove`, `job.forget`. Fails without
+/// `job.pause`, `job.resume`, `job.forget`. Fails without
 /// changing any job when an id is unknown.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct IdsParams {
     pub ids: Vec<String>,
+}
+
+/// `job.remove`. Fails without removing any job when an id is unknown.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoveParams {
+    pub ids: Vec<String>,
+    /// `true` moves finished files to the Trash and deletes unfinished data;
+    /// `false` leaves both. Without it, finished files stay and unfinished
+    /// data, which nothing else can open, is deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete_data: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

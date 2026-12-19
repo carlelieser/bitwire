@@ -7,10 +7,10 @@ use std::sync::{Arc, Mutex};
 
 use bw_core::api::settings::{SettingsPatch, SettingsView};
 use bw_core::ids::{JobId, QueueId};
-use bw_core::job::{Event, PauseReason, ResumeScope, State};
+use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
-use bw_core::ports::{DomainEvent, JobRecord, Preallocate, ProtocolPort, StateWrite, StoragePort};
+use bw_core::ports::{JobRecord, ProtocolPort, StoragePort};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -137,39 +137,6 @@ impl Engine {
             .await?;
         self.core.kick();
         Ok(job)
-    }
-
-    /// Deletes the job and its unfinished part file; a finished file stays.
-    pub async fn remove(&self, id: JobId) -> Result<(), AppError> {
-        let job = self.core.shared.jobs.get(id).await?;
-        let running = self.core.take_running(id);
-        if let Some(running) = running {
-            running.stop.send_replace(Some(Stop::Remove));
-            // The actor deletes its part; its outcome matters no more than the job's.
-            drop(running.task.await);
-        } else if job.state != State::Complete {
-            self.discard_part(&job).await?;
-        }
-        let jobs = &self.core.shared.jobs;
-        jobs.commit(vec![StateWrite::DeleteJob(id)]).await?;
-        jobs.events.publish(DomainEvent::JobRemoved { job: id });
-        self.core.kick();
-        Ok(())
-    }
-
-    async fn discard_part(&self, job: &JobRecord) -> Result<(), AppError> {
-        let shared = &self.core.shared;
-        let Some(resource) = shared.jobs.state.resources(job.id).await?.into_iter().next() else {
-            return Ok(());
-        };
-        let target = shared.target(job, &resource.name)?;
-        let failed = AppError::Storage;
-        let part = shared
-            .storage
-            .prepare(&target, None, Preallocate::Auto)
-            .await
-            .map_err(failed)?;
-        shared.storage.discard(part).await.map_err(failed)
     }
 }
 

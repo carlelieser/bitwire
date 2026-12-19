@@ -33,6 +33,9 @@ pub trait StoragePort: Send + Sync {
     /// nothing when `from` has no part. Refuses with `AlreadyExists` while a
     /// part of either is open, or when `to` already has a part or a file.
     async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError>;
+    /// Moves a finished file to the Trash or Recycle Bin, and never deletes
+    /// it outright. Fails with `NotFound` when there is no such file.
+    async fn trash(&self, file: &TargetPath) -> Result<(), StorageError>;
 }
 
 /// How much a part reserves up front (`storage.preallocate`).

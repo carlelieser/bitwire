@@ -21,6 +21,7 @@ mod name;
 mod plan;
 mod progress;
 mod queues;
+mod remove;
 mod schedule;
 mod segmented;
 mod settings;
@@ -40,6 +41,7 @@ pub use error::AppError;
 pub use jobs::Placement;
 pub use live::{ConnectionInfo, Segments};
 pub use queues::{NewQueue, QueueChange};
+pub use remove::Data;
 
 /// The adapters the engine runs on, chosen by the composition root.
 #[derive(Clone)]

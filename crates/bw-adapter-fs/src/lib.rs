@@ -9,6 +9,7 @@ mod allocate;
 mod finalize;
 mod io;
 mod relocate;
+mod trash;
 mod writer;
 
 use std::collections::HashMap;
@@ -25,6 +26,7 @@ use bw_core::ports::{Preallocate, StorageError, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
 use crate::io::{storage_error, unknown_part};
+use crate::trash::Trash;
 use crate::writer::{Pool, Queue};
 
 const PART_EXTENSION: &str = "bwpart";
@@ -35,6 +37,7 @@ pub struct FsStorage {
     next_part: AtomicU64,
     parts: Mutex<HashMap<u64, Arc<OpenPart>>>,
     writers: Pool,
+    trash: Trash,
 }
 
 /// How [`FsStorage`] writes.
@@ -72,7 +75,16 @@ impl FsStorage {
             next_part: AtomicU64::new(0),
             parts: Mutex::default(),
             writers: Pool::new(options.writer_threads),
+            trash: Trash::System,
         }
+    }
+
+    /// Moves trashed files to `folder`, on the same volume, instead of the
+    /// system's Trash.
+    #[must_use]
+    pub fn with_trash_folder(mut self, folder: PathBuf) -> Self {
+        self.trash = Trash::Folder(folder);
+        self
     }
 
     fn lock(&self) -> MutexGuard<'_, HashMap<u64, Arc<OpenPart>>> {
@@ -239,5 +251,10 @@ impl StoragePort for FsStorage {
             return Err(relocate::taken(&to, "a part of this file is open"));
         }
         blocking("relocate", move || relocate::move_part(&from, &to)).await
+    }
+
+    async fn trash(&self, file: &TargetPath) -> Result<(), StorageError> {
+        let (trash, file) = (self.trash.clone(), file.as_path().to_owned());
+        blocking("trash", move || trash.take(&file)).await
     }
 }

@@ -3,11 +3,11 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use bw_app::{AddJob, AppError, Engine};
+use bw_app::{AddJob, AppError, Data, Engine};
 use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::job::{
     DEFAULT_PAGE, EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MAX_PAGE,
-    ProbeParams, ProbeResult, RemoveResult,
+    ProbeParams, ProbeResult, RemoveParams, RemoveResult,
 };
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::ids::JobId;
@@ -129,9 +129,16 @@ pub async fn resume(engine: &Engine, params: Value) -> Outcome {
 }
 
 pub async fn remove(engine: &Engine, params: Value) -> Outcome {
+    let params: RemoveParams = parse(params)?;
+    let data = match params.delete_data {
+        None => Data::KeepFinished,
+        Some(true) => Data::Delete,
+        Some(false) => Data::Keep,
+    };
+    let ids = json!({ "ids": params.ids });
     let mut removed = Vec::new();
-    for id in known_ids(engine, params).await? {
-        engine.remove(id).await.map_err(app_error)?;
+    for id in known_ids(engine, ids).await? {
+        engine.remove(id, data).await.map_err(app_error)?;
         removed.push(id.to_string());
     }
     reply(&RemoveResult { removed })

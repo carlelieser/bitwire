@@ -668,7 +668,8 @@ Conventions:
   which is how bulk actions and "clear completed" work.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). `job.remove` takes
-  `delete_data`.
+  `deleteData`: `true` trashes finished files and deletes partial data, `false`
+  keeps both, and by default only partial data is deleted.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query`.
 - Categories, rules, schedules, and profiles are values under `settings.*`.

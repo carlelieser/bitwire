@@ -7,7 +7,7 @@ use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::job::{
     EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams,
-    ProbeResult, RemoveResult,
+    ProbeResult, RemoveParams, RemoveResult,
 };
 use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
 use bw_core::api::settings::{SettingsPatch, SettingsView};
@@ -119,11 +119,11 @@ pub const METHODS: [Method; 26] = [
         )
     },
     Method {
-        params: Some(inline::<IdsParams>),
+        params: Some(inline::<RemoveParams>),
         result: reference::<RemoveResult>,
         ..method(
             "job.remove",
-            "Removes jobs and their partial files.",
+            "Removes jobs, and their files if asked.",
             Scope::Control,
         )
     },

@@ -6,7 +6,11 @@ use bytes::Bytes;
 #[tokio::test]
 async fn fs_storage_meets_the_contract() {
     let dir = tempfile::tempdir().expect("temp dir");
-    bw_testkit::contract::storage::run(&FsStorage::new(), dir.path()).await;
+    let trash = tempfile::tempdir().expect("temp dir");
+    let storage = FsStorage::new().with_trash_folder(trash.path().to_owned());
+    bw_testkit::contract::storage::run(&storage, dir.path()).await;
+    let trashed = std::fs::read(trash.path().join("unwanted.iso")).expect("trashed file");
+    assert_eq!(trashed, b"first");
 }
 
 #[tokio::test]
@@ -95,4 +99,17 @@ async fn prepare_creates_a_missing_folder() {
         .write_at(&part, 0, Bytes::from_static(b"x"))
         .await
         .expect("write into the new folder");
+}
+
+#[tokio::test]
+#[ignore = "leaves a file in the real Trash"]
+async fn the_system_trash_takes_a_file() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire-trash-test.txt");
+    std::fs::write(&path, b"safe to delete").expect("write");
+    let target = TargetPath::new(path.clone()).expect("absolute");
+
+    FsStorage::new().trash(&target).await.expect("trash");
+
+    assert!(!path.exists());
 }

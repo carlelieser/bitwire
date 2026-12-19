@@ -999,6 +999,17 @@
       "paramStructure": "by-name",
       "params": [
         {
+          "name": "deleteData",
+          "required": false,
+          "schema": {
+            "description": "`true` moves finished files to the Trash and deletes unfinished data;\n`false` leaves both. Without it, finished files stay and unfinished\ndata, which nothing else can open, is deleted.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "ids",
           "required": true,
           "schema": {
@@ -1015,7 +1026,7 @@
           "$ref": "#/components/schemas/RemoveResult"
         }
       },
-      "summary": "Removes jobs and their partial files.",
+      "summary": "Removes jobs, and their files if asked.",
       "x-scope": "control"
     },
     {

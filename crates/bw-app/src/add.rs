@@ -10,7 +10,7 @@ use bw_core::locator::Locator;
 use bw_core::ports::{DomainEvent, JobRecord, StateWrite};
 
 use crate::engine::absolute;
-use crate::{AppError, Engine, fresh, name};
+use crate::{AppError, Data, Engine, fresh, name};
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,7 +114,7 @@ impl Engine {
             (OnDuplicate::Replace, Some(_)) => {
                 let replaced: Vec<JobId> = matches.flatten().map(|job| job.id).collect();
                 for id in replaced {
-                    self.remove(id).await?;
+                    self.remove(id, Data::KeepFinished).await?;
                 }
                 Ok(Vec::new())
             }

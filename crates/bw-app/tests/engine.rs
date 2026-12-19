@@ -2,7 +2,7 @@ mod support;
 
 use std::time::Duration;
 
-use bw_app::AddJob;
+use bw_app::{AddJob, Data};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
@@ -92,7 +92,11 @@ async fn removing_a_running_job_deletes_it_and_its_part() {
     let job = fixture.engine.add(add()).await.expect("add");
     fixture.wait_for(job.id, |job| job.completed_bytes == BLOCK).await;
 
-    fixture.engine.remove(job.id).await.expect("remove");
+    fixture
+        .engine
+        .remove(job.id, Data::KeepFinished)
+        .await
+        .expect("remove");
 
     assert!(fixture.engine.jobs().await.expect("jobs").is_empty());
     let target = TargetPath::new(folder().join("file.bin")).expect("absolute");

@@ -212,3 +212,20 @@ async fn a_duplicate_names_the_existing_job_unless_told_what_to_do() {
     assert_eq!(skipped["jobs"], json!([]));
     assert_eq!(skipped["skipped"][0]["id"], id);
 }
+
+#[tokio::test]
+async fn delete_data_decides_what_happens_to_a_finished_file() {
+    let file = support::folder().join("file.bin");
+    for (params, is_trashed) in [(json!({}), false), (json!({ "deleteData": true }), true)] {
+        let mut peer = Peer::ready().await;
+        peer.serve(URL, b"twelve bytes");
+        peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
+            .await;
+        let id = add(&mut peer, &[URL]).await[0]["id"].clone();
+        wait_for_state(&mut peer, &id, "complete").await;
+        let mut remove = params;
+        remove["ids"] = json!([id]);
+        peer.ok("job.remove", remove).await;
+        assert_eq!(peer.storage.trashed(&file).is_some(), is_trashed);
+    }
+}

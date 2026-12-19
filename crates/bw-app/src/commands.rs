@@ -8,7 +8,7 @@ use bw_core::ports::{JobRecord, StateWrite};
 use bw_core::segment::SegmentMap;
 
 use crate::jobs::Change;
-use crate::{AppError, Engine};
+use crate::{AppError, Data, Engine};
 
 impl Engine {
     /// Queues a failed job again. With `is_restart`, its progress is
@@ -54,7 +54,7 @@ impl Engine {
     /// Removes the job, then overwrites what the store kept of it, so its
     /// link and name cannot be recovered (F-7.3).
     pub async fn forget(&self, id: JobId) -> Result<(), AppError> {
-        self.remove(id).await?;
+        self.remove(id, Data::KeepFinished).await?;
         self.core.shared.jobs.state.purge().await?;
         Ok(())
     }

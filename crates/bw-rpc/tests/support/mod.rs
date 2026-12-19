@@ -72,6 +72,7 @@ pub struct Peer {
     next_id: i64,
     notifications: VecDeque<Request>,
     pub protocol: Arc<Example>,
+    pub storage: Arc<MemoryStorage>,
     /// What `engine.shutdown` sets.
     pub shutdown: tokio::sync::watch::Receiver<bool>,
 }
@@ -88,9 +89,10 @@ impl Peer {
     pub async fn start() -> Self {
         let (sender, _) = broadcast::channel(1_024);
         let protocol = Arc::new(Example::default());
+        let storage = Arc::new(MemoryStorage::default());
         let ports = Ports {
             state: Arc::new(MemoryState::default()),
-            storage: Arc::new(MemoryStorage::default()),
+            storage: storage.clone(),
             protocols: vec![protocol.clone()],
             clock: Arc::new(FakeClock::new(Timestamp(1_700_000_000))),
             events: Arc::new(Broadcast(sender.clone())),
@@ -113,6 +115,7 @@ impl Peer {
             next_id: 0,
             notifications: VecDeque::new(),
             protocol,
+            storage,
             shutdown,
         }
     }

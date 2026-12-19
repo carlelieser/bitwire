@@ -367,6 +367,12 @@ export interface JobResumeParams {
  * `job.remove` params.
  */
 export interface JobRemoveParams {
+  /**
+   * `true` moves finished files to the Trash and deletes unfinished data;
+   * `false` leaves both. Without it, finished files stay and unfinished
+   * data, which nothing else can open, is deleted.
+   */
+  deleteData?: boolean;
   ids: string[];
 }
 
@@ -611,7 +617,7 @@ export class EngineApi {
   }
 
   /**
-   * Removes jobs and their partial files.
+   * Removes jobs, and their files if asked.
    */
   jobRemove(params: JobRemoveParams): Promise<RemoveResult> {
     return this.caller.call("job.remove", params) as Promise<RemoveResult>;

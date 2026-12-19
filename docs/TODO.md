@@ -27,6 +27,8 @@ State as of item 2.11 (detail pane).
 | Verify checksums | — | Phase 4 |
 | Full filename sanitizer; today only the last path part is kept and control characters and trailing dots are dropped | — | Phase 4 |
 | Faster no-overwrite rename (`renameat2`, `MoveFileExW`) | Finalize hardening | Phase 4 |
+| Undo for files moved to the Trash; the API can't restore them | Toasts | Unscheduled |
+| Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
 | `resume.on_remote_change`: `fail` and `trust`; today it always restarts | — | Unscheduled |
 | `engine.pauseAll` doesn't hold back jobs added later | Decide whether it should | Unscheduled |
@@ -36,7 +38,6 @@ State as of item 2.11 (detail pane).
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| `job.remove` `delete_data` | Planned in 2.10, not built | Unscheduled |
 | Select jobs by `filter` as well as `ids` | Planned in 2.10, not built | Unscheduled |
 | `job.get` `include`: `log` and `request` | Stored job events; stored request and response headers | Unscheduled |
 | `job.add` name and checksum options; per-job connections, speed limit, headers, sign-in, user agent, and referrer | Per-job request options | Phase 3 |
@@ -77,7 +78,7 @@ Running downloads keep the settings they started with. This is by design for now
 | "Engine stopped. Reconnecting…" banner; the shell sends `engine-events-closed`, nothing listens | — | Unscheduled |
 | Toasts; failed actions use a banner and **Copy** changes its own label | Toast component | Unscheduled |
 | Context menu, including the detail pane's **⋯** | — | Unscheduled |
-| Delete with its confirmation dialog | `delete_data` | Unscheduled |
+| Delete with its confirmation dialog | — | Unscheduled |
 | Open and Reveal, including `Enter` on a finished job | Desktop shell commands | Unscheduled |
 | Resize and reorder columns; compact density | — | Unscheduled |
 | "Retry in" detail on waiting jobs; dim rows while the engine is disconnected | — | Unscheduled |
@@ -113,6 +114,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] `cargo-deny`: not installed locally, so licenses were checked by hand
 - [ ] `aws-lc-sys` builds on Windows arm64 and Linux arm64
 - [ ] The Windows storage code (sparse files) has been compiled but never run
+- [ ] Moving files to the Trash on Windows and Linux; it was run on macOS
 - [ ] The crash test on Windows and on CI hardware
 - [ ] The nightly 1,000-kill run: estimated at one hour and 4 GB of disk, never measured
 - [ ] The job list, add dialog, and detail pane inside the real desktop app; they were checked in a browser

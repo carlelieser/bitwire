@@ -4,7 +4,7 @@ use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
 use bw_core::api::job::{
     EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams,
-    ProbeResult, RemoveResult,
+    ProbeResult, RemoveParams, RemoveResult,
 };
 use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
 use bw_core::api::settings::{SettingsPatch, SettingsView};
@@ -87,8 +87,8 @@ impl Client {
         self.request("job.resume", &ids_params(ids)).await
     }
 
-    pub async fn job_remove(&mut self, ids: &[String]) -> Result<RemoveResult, ClientError> {
-        self.request("job.remove", &ids_params(ids)).await
+    pub async fn job_remove(&mut self, params: &RemoveParams) -> Result<RemoveResult, ClientError> {
+        self.request("job.remove", params).await
     }
 
     /// Moves jobs to another queue or place, or none when an id is unknown.
