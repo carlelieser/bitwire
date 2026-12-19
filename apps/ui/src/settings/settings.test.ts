@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { EngineApi, type JobView, type SettingsView } from "../engine/rpc.gen";
 import { clearCompleted, countCompleted, downloads, resetAll, restore, type Stores } from "./actions";
-import { search, SECTIONS } from "./catalog";
+import { search, SECTIONS, sectionsFor } from "./catalog";
 import { applyTo, createClientSettings, DEFAULTS, parseClientSettings, ROW_HEIGHTS } from "./client";
 import { createDraft } from "./draft";
 import { shared } from "../design/tokens";
@@ -15,7 +15,7 @@ function memory(text: string | null = null) {
 
 describe("client settings", () => {
   it("keeps what makes sense and defaults the rest", () => {
-    expect(parseClientSettings('{"theme":"dark","density":"huge"}')).toEqual({ theme: "dark", density: "comfortable" });
+    expect(parseClientSettings('{"theme":"dark","density":"huge"}')).toEqual({ ...DEFAULTS, theme: "dark" });
     expect(parseClientSettings("not json")).toEqual(DEFAULTS);
     expect(parseClientSettings("null")).toEqual(DEFAULTS);
   });
@@ -30,7 +30,7 @@ describe("client settings", () => {
     there.reload();
 
     expect(announced).toBe(1);
-    expect(there.settings()).toEqual({ theme: "dark", density: "comfortable" });
+    expect(there.settings()).toEqual({ ...DEFAULTS, theme: "dark" });
   });
 
   it("leaves the theme to the system unless one is chosen", () => {
@@ -38,7 +38,7 @@ describe("client settings", () => {
 
     applyTo(dataset, DEFAULTS);
     expect(dataset.theme).toBeUndefined();
-    applyTo(dataset, { theme: "light", density: "compact" });
+    applyTo(dataset, { ...DEFAULTS, theme: "light", density: "compact" });
     expect(dataset).toEqual({ theme: "light", density: "compact" });
   });
 
@@ -64,10 +64,17 @@ describe("values", () => {
 
 describe("search", () => {
   it("finds settings by their label and sections by theirs", () => {
-    expect(search("")).toEqual(SECTIONS);
-    expect(search("retries").map((section) => [section.id, Object.keys(section.settings)])).toEqual([["connections", ["maxAttempts"]]]);
-    expect(Object.keys(search("appear")[0]?.settings ?? {})).toEqual(["theme", "density"]);
-    expect(search("zzz")).toEqual([]);
+    expect(search(SECTIONS, "")).toEqual(SECTIONS);
+    expect(search(SECTIONS, "retries").map((section) => [section.id, Object.keys(section.settings)])).toEqual([["connections", ["maxAttempts"]]]);
+    expect(Object.keys(search(SECTIONS, "appear")[0]?.settings ?? {})).toEqual(["theme", "density"]);
+    expect(search(SECTIONS, "zzz")).toEqual([]);
+  });
+});
+
+describe("sections", () => {
+  it("offers the menu bar and Dock settings on macOS only", () => {
+    expect(Object.keys(sectionsFor("MacIntel")[0]?.settings ?? {})).toEqual(["folder", "showSpeed", "alwaysInDock"]);
+    expect(Object.keys(sectionsFor("Win32")[0]?.settings ?? {})).toEqual(["folder"]);
   });
 });
 
@@ -133,6 +140,16 @@ describe("actions", () => {
     await restore(subject.stores, "appearance");
     expect(subject.resets).toHaveLength(1);
     expect(subject.client.settings()).toEqual(DEFAULTS);
+  });
+
+  it("restores both kinds of settings in a section that mixes them", async () => {
+    const subject = stores();
+    subject.client.patch({ showSpeed: true });
+
+    await restore(subject.stores, "general");
+
+    expect(subject.resets).toEqual([["storage.default_dir"]]);
+    expect(subject.client.settings()).toEqual({ ...DEFAULTS, theme: "dark" });
   });
 
   it("resets nothing here when the engine refuses to reset", async () => {

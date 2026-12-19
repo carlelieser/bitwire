@@ -9,9 +9,13 @@ export const DENSITIES = ["comfortable", "compact"] as const;
 export interface ClientSettings {
   theme: (typeof THEMES)[number];
   density: (typeof DENSITIES)[number];
+  /** Adds the total speed beside the menu bar icon; macOS only. */
+  showSpeed: boolean;
+  /** Keeps the Dock icon while the main window is closed; macOS only. */
+  alwaysInDock: boolean;
 }
 
-export const DEFAULTS: ClientSettings = { theme: "system", density: "comfortable" };
+export const DEFAULTS: ClientSettings = { theme: "system", density: "comfortable", showSpeed: false, alwaysInDock: false };
 
 /** Job list row heights, as the tokens `row-comfortable` and `row-compact`. */
 export const ROW_HEIGHTS: Record<ClientSettings["density"], number> = { comfortable: 36, compact: 28 };
@@ -30,6 +34,8 @@ export function parseClientSettings(text: string | null): ClientSettings {
   return {
     theme: THEMES.find((theme) => theme === stored.theme) ?? DEFAULTS.theme,
     density: DENSITIES.find((density) => density === stored.density) ?? DEFAULTS.density,
+    showSpeed: stored.showSpeed === true,
+    alwaysInDock: stored.alwaysInDock === true,
   };
 }
 
@@ -47,7 +53,17 @@ export function createClientSettings(deps: ClientSettingsDeps) {
     deps.storage.setItem(KEY, JSON.stringify(settings()));
     deps.announce();
   };
-  return { settings, patch, reset: () => patch(DEFAULTS), reload: () => setSettings(read()) };
+  return {
+    settings,
+    patch,
+    /** The defaults of the given settings, or of every one. */
+    reset: (keys?: readonly (keyof ClientSettings)[]) => patch(keys === undefined ? DEFAULTS : pick(DEFAULTS, keys)),
+    reload: () => setSettings(read()),
+  };
+}
+
+function pick(settings: ClientSettings, keys: readonly (keyof ClientSettings)[]): Partial<ClientSettings> {
+  return Object.fromEntries(keys.map((key) => [key, settings[key]]));
 }
 
 export type ClientSettingsStore = ReturnType<typeof createClientSettings>;

@@ -1,4 +1,5 @@
-/* The confirmation dialog, select, stepper, tabs, and segmented control.
+/* The confirmation dialog, select, stepper, tabs, segmented
+   control, and switch.
    Every value comes from a token (DESIGN §3). */
 
 .bw-button[data-variant="destructive"] {
@@ -172,4 +173,41 @@
 .bw-segment:has(:focus-visible) {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
+}
+
+.bw-switch {
+  position: relative;
+  display: inline-flex;
+}
+
+.bw-switch-track {
+  box-sizing: border-box;
+  width: 32px;
+  height: 20px;
+  padding: 2px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+}
+
+.bw-switch-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  background: var(--ink-muted);
+}
+
+.bw-switch-track[data-checked] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.bw-switch-thumb[data-checked] {
+  background: var(--on-accent);
+  transform: translateX(12px);
+}
+
+.bw-switch-input:focus-visible + .bw-switch-track {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }

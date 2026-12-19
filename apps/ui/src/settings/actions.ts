@@ -2,7 +2,7 @@
 
 import type { EngineApi } from "../engine/rpc.gen";
 import { loadAll } from "../jobs/sync";
-import type { ClientSettingsStore } from "./client";
+import type { ClientSettings, ClientSettingsStore } from "./client";
 import type { EngineSettingsStore, Outcome, SettingsKey } from "./engine";
 import type { SectionId } from "./catalog";
 
@@ -13,6 +13,12 @@ const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
   advanced: ["storage.preallocate"],
 };
 
+/** And the settings this app keeps itself. */
+const CLIENT_KEYS: Partial<Record<SectionId, (keyof ClientSettings)[]>> = {
+  general: ["showSpeed", "alwaysInDock"],
+  appearance: ["theme", "density"],
+};
+
 export interface Stores {
   engine: EngineSettingsStore;
   client: ClientSettingsStore;
@@ -20,18 +26,20 @@ export interface Stores {
 
 /** Whether **Restore defaults** has anything to do in `section`. */
 export function canRestore(section: SectionId): boolean {
-  return section === "appearance" || SECTION_KEYS[section] !== undefined;
-}
-
-export async function restore(stores: Stores, section: SectionId): Outcome {
-  if (section === "appearance") {
-    stores.client.reset();
-    return undefined;
-  }
-  return stores.engine.reset(SECTION_KEYS[section] ?? []);
+  return SECTION_KEYS[section] !== undefined || CLIENT_KEYS[section] !== undefined;
 }
 
 /** The engine's first: if it refuses, nothing at all has changed. */
+export async function restore(stores: Stores, section: SectionId): Outcome {
+  const engineKeys = SECTION_KEYS[section];
+  const refusal = engineKeys === undefined ? undefined : await stores.engine.reset(engineKeys);
+  if (refusal === undefined) {
+    stores.client.reset(CLIENT_KEYS[section] ?? []);
+  }
+  return refusal;
+}
+
+/** In the same order as `restore`. */
 export async function resetAll(stores: Stores): Outcome {
   const refusal = await stores.engine.reset();
   if (refusal === undefined) {

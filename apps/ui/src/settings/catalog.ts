@@ -11,7 +11,7 @@ export interface Section {
 }
 
 export const SECTIONS: readonly Section[] = [
-  { id: "general", label: "General", settings: { folder: "Download folder" } },
+  { id: "general", label: "General", settings: { folder: "Download folder", showSpeed: "Show speed in menu bar", alwaysInDock: "Always show in Dock" } },
   { id: "appearance", label: "Appearance", settings: { theme: "Theme", density: "Density" } },
   { id: "downloads", label: "Downloads", settings: { clear: "Clear completed" } },
   {
@@ -26,11 +26,22 @@ export const SECTIONS: readonly Section[] = [
   },
 ];
 
+/** Settings for macOS's menu bar and Dock, which other systems lack. */
+const MAC_ONLY: ReadonlySet<string> = new Set(["showSpeed", "alwaysInDock"]);
+
+/** The sections and settings this system has. */
+export function sectionsFor(platform: string): readonly Section[] {
+  if (/mac/i.test(platform)) {
+    return SECTIONS;
+  }
+  return SECTIONS.map((section) => ({ ...section, settings: Object.fromEntries(Object.entries(section.settings).filter(([id]) => !MAC_ONLY.has(id))) }));
+}
+
 /** The sections with a match, each with only its matching settings; a section's own name matches all of it. */
-export function search(query: string): Section[] {
+export function search(sections: readonly Section[], query: string): Section[] {
   const wanted = query.trim().toLocaleLowerCase();
   const matches = (text: string) => text.toLocaleLowerCase().includes(wanted);
-  return SECTIONS.flatMap((section) => {
+  return sections.flatMap((section) => {
     const settings = matches(section.label) ? section.settings : Object.fromEntries(Object.entries(section.settings).filter(([, label]) => matches(label)));
     return Object.keys(settings).length === 0 ? [] : [{ ...section, settings }];
   });

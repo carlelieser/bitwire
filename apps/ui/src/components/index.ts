@@ -13,3 +13,4 @@ export { SegmentedControl, type SegmentedControlProps } from "./SegmentedControl
 export { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog";
 export { Select, type SelectOption, type SelectProps } from "./Select";
 export { Stepper, type StepperProps } from "./Stepper";
+export { Switch, type SwitchProps } from "./Switch";

@@ -11,7 +11,7 @@ import type { Shell } from "../shell";
 import type { ClientSettingsStore } from "./client";
 import { createEngineSettings } from "./engine";
 import { SectionContent } from "./SectionContent";
-import { search, type SectionId } from "./catalog";
+import { search, type SectionId, sectionsFor } from "./catalog";
 import "./settings.css";
 
 export interface SettingsWindowProps {
@@ -28,9 +28,10 @@ export function SettingsWindow(props: SettingsWindowProps) {
     const current = connection.connection();
     return current.kind === "connected" ? current.info.dataDir : previous;
   });
+  const sections = sectionsFor(navigator.platform);
   const [query, setQuery] = createSignal("");
   const [chosen, setChosen] = createSignal<SectionId>("general");
-  const found = createMemo(() => search(query()));
+  const found = createMemo(() => search(sections, query()));
   const shown = () => (query().trim() === "" ? found().filter((section) => section.id === chosen()) : found());
   const choose = (id: SectionId) => {
     setQuery("");

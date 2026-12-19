@@ -8,11 +8,10 @@ delete its line in the same commit.
 "Target" is a v0.1 phase or item from the roadmap. "Unscheduled" means no one
 has decided yet.
 
-State as of item 2.12 (settings window).
+State as of item 2.13 (tray and menu bar).
 
 ## Remaining phase 2 items
 
-- [ ] 2.13 Tray and menu bar, with Dock and taskbar progress
 - [ ] 2.14 Auto-update: Stable and Beta channels, test feed, throwaway test key
 
 ## Engine
@@ -77,7 +76,7 @@ Running downloads keep the settings they started with. This is by design for now
 | Toasts; failed actions use a banner and **Copy** changes its own label | Toast component | Unscheduled |
 | Context menu, including the detail pane's **⋯** | — | Unscheduled |
 | Delete with its confirmation dialog | — | Unscheduled |
-| Open and Reveal, including `Enter` on a finished job | Desktop shell commands | Unscheduled |
+| Open and Reveal in the list, including `Enter` on a finished job; the tray menu has both | Commands for the window | Unscheduled |
 | Resize and reorder columns | — | Unscheduled |
 | "Retry in" detail on waiting jobs; dim rows while the engine is disconnected | — | Unscheduled |
 | Search and filter | History search | Phase 4 |
@@ -86,13 +85,25 @@ Running downloads keep the settings they started with. This is by design for now
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| General: category folders, open at login, clipboard watching, updates, language, menu bar speed, Dock progress | Their features | With each feature |
+| General: category folders, open at login, clipboard watching, updates, language | Their features | With each feature |
 | Downloads: file conflicts, checksum discovery, history retention; only **Clear completed** is there | Their features | With each feature |
 | Connections: per-server and total limits, changed remote files, insecure hosts | Per-host limits; engine keys | Phase 3 |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 | **Reveal** for the data folder; it only shows the path | Desktop shell command | Unscheduled |
 | "Cleared {n} downloads" as a toast with **Undo**; it shows under the button today | Toasts | Unscheduled |
+
+### Tray and menu bar
+
+| Item | Waiting on | Target |
+| --- | --- | --- |
+| **Speed limit** submenu and its **Custom…** window | Bandwidth limiter | Phase 3 |
+| "{n} more…", "Show all", and "{n} failed downloads" open the views they name; today they open the main window | Sidebar | Unscheduled |
+| Failures count as seen once the main window has focus, not once the Failed view is open | Sidebar | Unscheduled |
+| Remember unseen failures after the app quits | — | Unscheduled |
+| Upload speed while seeding | Torrents | Unscheduled |
+| Drop links on the Dock or menu bar icon | F-1.3 | Phase 3 |
+| Stop an idle engine after **Quit Bitwire** | Idle exit | With the feature |
 
 ### Add dialog
 
@@ -127,8 +138,9 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] Moving files to the Trash on Windows and Linux; it was run on macOS
 - [ ] The crash test on Windows and on CI hardware
 - [ ] The nightly 1,000-kill run: estimated at one hour and 4 GB of disk, never measured
-- [ ] The job list, add dialog, detail pane, and settings window inside the real desktop app; they were checked in a browser
-- [ ] In the desktop app: the folder picker, **Restart engine**, the Settings menu item, and theme changes reaching the other window
+- [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
+- [ ] The Linux desktop code has never been compiled
+- [ ] In the desktop app: the folder picker, **Quit Bitwire** while downloads run, **Open** and **Reveal** on a file that exists, and theme changes reaching the other window
 - [ ] Job list scrolling with real frame timing; it was measured from a script
 - [ ] Cookies stay off cross-host redirects; the test server can't redirect
 

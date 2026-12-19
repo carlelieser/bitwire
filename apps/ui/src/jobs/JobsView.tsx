@@ -10,6 +10,7 @@ import { createLayout } from "../detail/layout";
 import { createQueueNames } from "../detail/live";
 import { EngineApi, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
+import type { Shell } from "../shell";
 import { type SizeBase, sizeBase } from "./format";
 import { createAddOpener, createClock, createRefresh } from "./hooks";
 import { JobList } from "./JobList";
@@ -21,7 +22,7 @@ import "./joblist.css";
 
 const countFormat = new Intl.NumberFormat();
 
-export function JobsView(props: { transport: EngineTransport; rowHeight: number }) {
+export function JobsView(props: { transport: EngineTransport; shell: Shell; rowHeight: number }) {
   const api = new EngineApi(props.transport);
   const table = new JobTable();
   const refresh = createRefresh();
@@ -40,6 +41,8 @@ export function JobsView(props: { transport: EngineTransport; rowHeight: number 
     setReveal(jobs.map((job) => job.id));
   };
   const onAdd = () => adder.open("");
+  onCleanup(props.shell.onAddDownload(() => adder.initial() === null && onAdd()));
+  onCleanup(props.shell.onShowJob((id) => setReveal([id])));
   const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onCommand: commandRunner(api, setFailure) };
   return (
     <>

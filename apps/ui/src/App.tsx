@@ -58,7 +58,7 @@ function Window(props: AppProps & { engine: EngineConnection }) {
       <main class="content">
         <ConnectionBanner state={banner(connection(), now())} onRestart={props.engine.restart} />
         <Show when={session()} keyed fallback={<div class="job-list" aria-busy={true} />}>
-          <JobsView transport={props.transport} rowHeight={ROW_HEIGHTS[props.client.settings().density]} />
+          <JobsView transport={props.transport} shell={props.shell} rowHeight={ROW_HEIGHTS[props.client.settings().density]} />
         </Show>
       </main>
       <footer class="status-bar">

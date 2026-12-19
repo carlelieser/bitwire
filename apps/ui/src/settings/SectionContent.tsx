@@ -1,13 +1,14 @@
 // The content of each settings section (FEATURES §5 "Settings").
 
-import { createSignal, type JSX, Match, Show, Switch } from "solid-js";
+import { createResource, createSignal, type JSX, Match, Show, Switch } from "solid-js";
 
 import { reason } from "../add/model";
-import { Button, ConfirmDialog, SegmentedControl } from "../components";
+import { Button, ConfirmDialog, InlineAlert, SegmentedControl, Switch as Toggle } from "../components";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { EngineConnection } from "../engine/session";
 import type { Shell } from "../shell";
 import { canRestore, clearCompleted, countCompleted, downloads, resetAll, restore, type Stores } from "./actions";
+import type { ClientSettingsStore } from "./client";
 import { ChoiceSetting, FolderSetting, NumberSetting } from "./EngineFields";
 import { Row } from "./Row";
 import type { Section } from "./catalog";
@@ -40,7 +41,12 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
         {props.section.label}
       </h1>
       <Switch>
-        <Match when={props.section.id === "general"}>{row("folder", (label) => <FolderSetting engine={props.engine} label={label} chooseFolder={props.shell.chooseFolder} />)}</Match>
+        <Match when={props.section.id === "general"}>
+          <TrayNotice shell={props.shell} />
+          {row("folder", (label) => <FolderSetting engine={props.engine} label={label} chooseFolder={props.shell.chooseFolder} />)}
+          {row("showSpeed", (label) => <SwitchSetting client={props.client} label={label} setting="showSpeed" />)}
+          {row("alwaysInDock", (label) => <SwitchSetting client={props.client} label={label} setting="alwaysInDock" />)}
+        </Match>
         <Match when={props.section.id === "appearance"}>
           {row("theme", (label) => <AppearanceChoice {...props} label={label} setting="theme" />)}
           {row("density", (label) => <AppearanceChoice {...props} label={label} setting="density" />)}
@@ -75,6 +81,24 @@ function AppearanceChoice(props: SectionsProps & { label: string; setting: "them
         <SegmentedControl label={props.label} value={props.client.settings().theme} options={THEME_OPTIONS} onChange={(theme) => props.client.patch({ theme })} />
       </Show>
     </Row>
+  );
+}
+
+function SwitchSetting(props: { client: ClientSettingsStore; label: string; setting: "showSpeed" | "alwaysInDock" }) {
+  return (
+    <Row label={props.label} messageId={`${props.setting}-message`}>
+      <Toggle label={props.label} isOn={props.client.settings()[props.setting]} onChange={(isOn) => props.client.patch({ [props.setting]: isOn })} />
+    </Row>
+  );
+}
+
+/** Some Linux desktops have no place for the tray icon. */
+function TrayNotice(props: { shell: Shell }) {
+  const [hasTray] = createResource(() => props.shell.hasTray());
+  return (
+    <Show when={hasTray() === false}>
+      <InlineAlert severity="info">Your desktop doesn't show tray icons. Closing the window minimizes Bitwire.</InlineAlert>
+    </Show>
   );
 }
 

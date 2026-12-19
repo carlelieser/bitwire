@@ -10,5 +10,6 @@ export function createClientSettingsFor(shell: Shell): ClientSettingsStore {
   const client = createClientSettings({ storage: localStorage, announce: () => shell.announceClientSettings() });
   onCleanup(shell.onClientSettings(client.reload));
   createEffect(() => applyTo(document.documentElement.dataset, client.settings()));
+  createEffect(() => shell.applySettings(client.settings()));
   return client;
 }
