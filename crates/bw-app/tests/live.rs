@@ -6,6 +6,7 @@ use bw_app::{AddJob, AppError, Segments, Settings, Tuning};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
+use bw_core::ports::DomainEvent;
 use support::{BLOCK, Fixture, GatedProtocol, Setup, URL};
 
 /// Two connections over two-block halves, sampled often, never replaced.
@@ -120,4 +121,28 @@ async fn a_job_missing_its_first_bytes_shows_only_what_follows() {
     let segments = settled(&fixture, id, std::slice::from_ref(&second_half)).await;
 
     assert_eq!(segments.size, Some(4 * BLOCK));
+}
+
+/// A slow connection takes longer than a checkpoint to fill a block.
+#[tokio::test]
+async fn bytes_inside_an_unfinished_block_count_towards_the_speed() {
+    let setup = Setup {
+        settings: Settings {
+            connections_per_job: 1,
+            ..support::settings()
+        },
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK / 2)).await;
+    add(&fixture).await;
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !fixture.events.events().iter().any(is_moving_without_a_block) {
+        assert!(Instant::now() < deadline, "the speed stayed at zero");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+fn is_moving_without_a_block(event: &DomainEvent) -> bool {
+    matches!(event, DomainEvent::JobProgress { completed_bytes: 0, bytes_per_second, .. } if *bytes_per_second > 0)
 }

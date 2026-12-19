@@ -68,8 +68,9 @@ pub(crate) struct Progress {
 struct Tracked {
     coverage: Coverage,
     is_dirty: bool,
-    /// Bytes and time at the last checkpoint, for the speed it reports.
-    saved_bytes: u64,
+    /// Bytes written since the last checkpoint, and its time, for the speed
+    /// it reports. Counted apart from `coverage`, which grows a block at a time.
+    fresh_bytes: u64,
     saved_at: Instant,
     /// A checkpoint failure the transfer must stop on.
     failure: Option<StorageError>,
@@ -85,11 +86,10 @@ pub(crate) struct Snapshot {
 
 impl Progress {
     pub fn new(job: JobId, resource: ResourceId, part: PartHandle, coverage: Coverage, now: Instant) -> Self {
-        let saved_bytes = coverage.completed_bytes();
         let tracked = Tracked {
             coverage,
             is_dirty: false,
-            saved_bytes,
+            fresh_bytes: 0,
             saved_at: now,
             failure: None,
             links: Vec::new(),
@@ -106,10 +106,12 @@ impl Progress {
         self.state.lock().expect("progress lock")
     }
 
-    /// Records `range` as handed to storage; the next checkpoint syncs it.
-    pub fn wrote(&self, range: Range<u64>) {
+    /// Records `range` as handed to storage, `fresh_bytes` of it just now;
+    /// the next checkpoint syncs it.
+    pub fn wrote(&self, range: Range<u64>, fresh_bytes: u64) {
         let mut tracked = self.lock();
         tracked.coverage.mark(range);
+        tracked.fresh_bytes += fresh_bytes;
         tracked.is_dirty = true;
     }
 
@@ -138,11 +140,9 @@ impl Progress {
             return None;
         }
         tracked.is_dirty = false;
-        let completed = tracked.coverage.completed_bytes();
         let elapsed = now.saturating_duration_since(tracked.saved_at).as_millis().max(1);
-        let gained = completed.saturating_sub(tracked.saved_bytes);
+        let gained = std::mem::take(&mut tracked.fresh_bytes);
         let bytes_per_second = u64::try_from(u128::from(gained) * 1_000 / elapsed).unwrap_or(u64::MAX);
-        tracked.saved_bytes = completed;
         tracked.saved_at = now;
         Some(Snapshot {
             coverage: tracked.coverage.clone(),

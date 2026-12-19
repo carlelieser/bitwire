@@ -96,7 +96,8 @@ async fn copy(fetch: &Fetch, segment: &Segment, opened: Opened, read: &AtomicU64
                 .write_at(&progress.part, claimed.start, bytes.slice(slice))
                 .await
                 .map_err(storage_halt)?;
-            progress.wrote(segment.first..segment.written(&claimed));
+            let fresh_bytes = claimed.end - claimed.start;
+            progress.wrote(segment.first..segment.written(&claimed), fresh_bytes);
             if let Some(error) = progress.failure() {
                 return Err(storage_halt(error));
             }
