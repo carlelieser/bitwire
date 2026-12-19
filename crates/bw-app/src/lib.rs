@@ -1,1 +1,126 @@
 //! Application use cases that orchestrate the domain through ports.
+//!
+//! Each job probes its source, fetches the ranges its segment map is
+//! missing over several connections, and finalizes.
+
+mod actor;
+mod add;
+mod checkpoint;
+mod commands;
+mod edit;
+mod engine;
+mod error;
+mod fresh;
+mod halt;
+mod hosts;
+mod inspect;
+mod jobs;
+mod lifecycle;
+mod live;
+mod name;
+mod plan;
+mod progress;
+mod queues;
+mod remove;
+mod schedule;
+mod segmented;
+mod settings;
+mod startup;
+mod transfer;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use bw_core::api::settings::UpdateChannel;
+use bw_core::ports::{ClockPort, EventSink, Preallocate, ProtocolPort, StatePort, StoragePort};
+
+pub use add::{AddJob, Added};
+pub use edit::JobChange;
+pub use engine::Engine;
+pub use error::AppError;
+pub use jobs::Placement;
+pub use live::{ConnectionInfo, Segments};
+pub use queues::{NewQueue, QueueChange};
+pub use remove::Data;
+
+/// The adapters the engine runs on, chosen by the composition root.
+#[derive(Clone)]
+pub struct Ports {
+    pub state: Arc<dyn StatePort>,
+    pub storage: Arc<dyn StoragePort>,
+    pub protocols: Vec<Arc<dyn ProtocolPort>>,
+    pub clock: Arc<dyn ClockPort>,
+    pub events: Arc<dyn EventSink>,
+}
+
+/// Effective configuration the use cases read (ARCHITECTURE §12.4).
+#[derive(Clone, Debug)]
+pub struct Settings {
+    /// `storage.default_dir`; must be absolute.
+    pub default_dir: PathBuf,
+    /// `retry.max_attempts`.
+    pub max_attempts: u32,
+    /// `retry.base` and `retry.cap`.
+    pub retry_base: Duration,
+    pub retry_cap: Duration,
+    /// How often progress is checkpointed and published.
+    pub checkpoint_interval: Duration,
+    /// `connections.per_job`: concurrent range requests per job.
+    pub connections_per_job: usize,
+    /// `connections.min_segment`: the smallest range worth a connection.
+    pub min_segment: u64,
+    /// `storage.preallocate`.
+    pub preallocate: Preallocate,
+    /// `update.check` and `update.channel`: kept here for the desktop app,
+    /// which does the updating.
+    pub update_check: bool,
+    pub update_channel: UpdateChannel,
+    pub tuning: Tuning,
+}
+
+/// How a transfer tunes its connections (ARCHITECTURE §7.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tuning {
+    /// How often each connection's speed is measured.
+    pub sample_every: Duration,
+    /// A connection under this share of the median speed, in percent, for
+    /// `slow_for` hands its range to a new connection.
+    pub slow_percent: u64,
+    pub slow_for: Duration,
+    /// How much, in percent, an added connection must raise the total
+    /// speed to be kept.
+    pub gain_percent: u64,
+    /// The share of the file left, in permille, when the slowest range is raced.
+    pub endgame_permille: u64,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Self {
+            sample_every: Duration::from_secs(1),
+            slow_percent: 25,
+            slow_for: Duration::from_secs(10),
+            gain_percent: 5,
+            endgame_permille: 20,
+        }
+    }
+}
+
+impl Settings {
+    pub fn new(default_dir: PathBuf) -> Self {
+        Self {
+            default_dir,
+            max_attempts: 10,
+            retry_base: Duration::from_secs(1),
+            retry_cap: Duration::from_secs(300),
+            checkpoint_interval: Duration::from_secs(1),
+            connections_per_job: 8,
+            min_segment: 1024 * 1024,
+            preallocate: Preallocate::Auto,
+            update_check: true,
+            update_channel: UpdateChannel::Stable,
+            tuning: Tuning::default(),
+        }
+    }
+}

@@ -1,0 +1,208 @@
+//! A server connection over an in-memory pipe, backed by an engine on fakes.
+#![allow(dead_code, reason = "each test file uses a different part")]
+
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use bw_app::{Engine, Ports, Settings};
+use bw_core::api::{Id, Request, Response, frame_header, frame_len};
+use bw_core::ids::AdapterId;
+use bw_core::locator::{Handles, Locator};
+use bw_core::ports::{ByteStream, DomainEvent, EventSink, Probe, ProtocolError, ProtocolPort};
+use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::time::Timestamp;
+use bw_rpc::{ServerConfig, serve_connection};
+use bw_testkit::fakes::{FakeClock, MemoryProtocol, MemoryState, MemoryStorage};
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
+use tokio::sync::broadcast;
+
+pub const TOKEN: &str = "0123456789abcdef";
+pub const URL: &str = "https://example.com/file.bin";
+const WAIT: Duration = Duration::from_secs(5);
+
+struct Broadcast(broadcast::Sender<DomainEvent>);
+
+impl EventSink for Broadcast {
+    fn publish(&self, event: DomainEvent) {
+        let _ = self.0.send(event);
+    }
+}
+
+/// Claims every `https://example.com` URL: serves registered bodies,
+/// answers 404 for the rest, and never answers a probe under `/hang/`, so
+/// those jobs stay running until a command stops them.
+#[derive(Default)]
+pub struct Example(MemoryProtocol);
+
+pub const HANGING: &str = "https://example.com/hang/file.bin";
+
+fn hangs(locator: &Locator) -> bool {
+    matches!(locator, Locator::Url(url) if url.path().starts_with("/hang/"))
+}
+
+#[async_trait]
+impl ProtocolPort for Example {
+    fn id(&self) -> AdapterId {
+        AdapterId::new("example")
+    }
+
+    fn handles(&self, locator: &Locator) -> Handles {
+        let is_example = matches!(locator, Locator::Url(url) if url.host_str() == Some("example.com"));
+        if is_example { Handles::Host } else { Handles::No }
+    }
+
+    async fn probe(&self, source: &SourceRef, context: &RequestContext) -> Result<Probe, ProtocolError> {
+        if hangs(&source.locator) {
+            std::future::pending::<()>().await;
+        }
+        self.0.probe(source, context).await
+    }
+
+    async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
+        self.0.open(request).await
+    }
+}
+
+pub struct Peer {
+    stream: DuplexStream,
+    next_id: i64,
+    notifications: VecDeque<Request>,
+    pub protocol: Arc<Example>,
+    pub storage: Arc<MemoryStorage>,
+    /// What `engine.shutdown` sets.
+    pub shutdown: tokio::sync::watch::Receiver<bool>,
+}
+
+pub fn folder() -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(r"C:\downloads")
+    } else {
+        PathBuf::from("/downloads")
+    }
+}
+
+/// A server for an engine over `protocol` and `storage`.
+pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<ServerConfig> {
+    let (sender, _) = broadcast::channel(1_024);
+    let ports = Ports {
+        state: Arc::new(MemoryState::default()),
+        storage,
+        protocols: vec![protocol],
+        clock: Arc::new(FakeClock::new(Timestamp(1_700_000_000))),
+        events: Arc::new(Broadcast(sender.clone())),
+    };
+    let engine = Engine::start(ports, Settings::new(folder()))
+        .await
+        .expect("engine starts");
+    Arc::new(ServerConfig {
+        token: TOKEN.into(),
+        engine_version: "9.9.9".into(),
+        engine,
+        events: Arc::new(move || sender.subscribe()),
+        shutdown: tokio::sync::watch::Sender::new(false),
+    })
+}
+
+impl Peer {
+    pub async fn start() -> Self {
+        let protocol = Arc::new(Example::default());
+        let storage = Arc::new(MemoryStorage::default());
+        let config = server(protocol.clone(), storage.clone()).await;
+        let shutdown = config.shutdown.subscribe();
+        let (client, server) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(serve_connection(server, config));
+        Self {
+            stream: client,
+            next_id: 0,
+            notifications: VecDeque::new(),
+            protocol,
+            storage,
+            shutdown,
+        }
+    }
+
+    /// A peer that has already said hello.
+    pub async fn ready() -> Self {
+        let mut peer = Self::start().await;
+        let hello = peer.call("api.hello", hello(TOKEN, &[1])).await;
+        assert!(hello.error.is_none(), "hello failed: {hello:?}");
+        peer
+    }
+
+    pub fn serve(&self, url: &str, body: &[u8]) {
+        let locator = Locator::parse(url).expect("test URL");
+        self.protocol.0.serve(&locator, body.to_vec());
+    }
+
+    pub async fn send_raw(&mut self, message: &[u8]) {
+        let header = frame_header(message.len()).expect("small message");
+        self.stream.write_all(&header).await.expect("write");
+        self.stream.write_all(message).await.expect("write");
+    }
+
+    async fn receive_any(&mut self) -> Value {
+        let read = async {
+            let mut header = [0; 4];
+            self.stream.read_exact(&mut header).await.expect("read");
+            let mut body = vec![0; frame_len(header).expect("frame")];
+            self.stream.read_exact(&mut body).await.expect("read");
+            serde_json::from_slice::<Value>(&body).expect("JSON")
+        };
+        tokio::time::timeout(WAIT, read).await.expect("a message in time")
+    }
+
+    /// The next response, keeping notifications that arrive first.
+    pub async fn receive(&mut self) -> Response {
+        loop {
+            let message = self.receive_any().await;
+            if message.get("method").is_some() {
+                self.notifications
+                    .push_back(serde_json::from_value(message).expect("notification"));
+                continue;
+            }
+            return serde_json::from_value(message).expect("response");
+        }
+    }
+
+    pub async fn call(&mut self, method: &str, params: Value) -> Response {
+        self.next_id += 1;
+        let request = Request::new(Id::Number(self.next_id), method, params);
+        self.send_raw(&serde_json::to_vec(&request).expect("request"))
+            .await;
+        self.receive().await
+    }
+
+    /// The result of a call that must succeed.
+    pub async fn ok(&mut self, method: &str, params: Value) -> Value {
+        let response = self.call(method, params).await;
+        response
+            .result
+            .unwrap_or_else(|| panic!("{method} failed: {:?}", response.error))
+    }
+
+    pub async fn notification(&mut self) -> Request {
+        if let Some(notification) = self.notifications.pop_front() {
+            return notification;
+        }
+        let message = self.receive_any().await;
+        serde_json::from_value(message).expect("a notification")
+    }
+
+    /// Skips notifications until one named `method` arrives.
+    pub async fn notification_named(&mut self, method: &str) -> Value {
+        loop {
+            let notification = self.notification().await;
+            if notification.method == method {
+                return notification.params;
+            }
+        }
+    }
+}
+
+pub fn hello(token: &str, versions: &[u32]) -> Value {
+    json!({ "token": token, "client": { "name": "test", "version": "0" }, "versions": versions })
+}

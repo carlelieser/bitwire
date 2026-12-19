@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+
+import { EngineApi, type JobView } from "../engine/rpc.gen";
+import { nextSort, send, spaceActions } from "./commands";
+import { JobTable } from "./table";
+
+function job(id: string, overrides: Partial<JobView> = {}): JobView {
+  return { id, queue: "q", name: `${id}.iso`, input: `https://example.com/${id}.iso`, state: "queued", completedBytes: 0, createdAt: Number(id.slice(1)), position: 0, ...overrides };
+}
+
+function progress(id: string, completedBytes: number, bytesPerSecond: number) {
+  return { method: "job.progress", params: { seq: 1, jobs: [{ id, completedBytes, totalBytes: 100, bytesPerSecond }] } };
+}
+
+describe("JobTable", () => {
+  it("shows the newest job first by default", () => {
+    const table = new JobTable();
+    table.load([job("j1"), job("j3"), job("j2")]);
+
+    expect(table.ids()).toEqual(["j3", "j2", "j1"]);
+  });
+
+  it("adds, updates, and removes jobs from events", () => {
+    const table = new JobTable();
+    table.load([job("j1")]);
+
+    expect(table.apply({ method: "job.added", params: { seq: 1, job: job("j2") } })).toBe("membership");
+    expect(table.apply({ method: "job.state", params: { seq: 2, id: "j1", previous: "queued", job: job("j1", { state: "active" }) } })).toBe("rows");
+    expect(table.apply({ method: "job.removed", params: { seq: 3, id: "j2" } })).toBe("membership");
+
+    expect(table.ids()).toEqual(["j1"]);
+    expect(table.row("j1")?.job.state).toBe("active");
+  });
+
+  it("takes bytes and speed from progress and drops speed when a job stops", () => {
+    const table = new JobTable();
+    table.load([job("j1", { state: "active" })]);
+
+    table.apply(progress("j1", 40, 1000));
+    expect(table.row("j1")).toMatchObject({ speed: 1000, job: { completedBytes: 40, totalBytes: 100 } });
+
+    table.apply({ method: "job.state", params: { seq: 2, id: "j1", previous: "active", job: job("j1", { state: "paused" }) } });
+    expect(table.row("j1")?.speed).toBe(0);
+  });
+
+  it("sorts by a live column once and does not move rows as values change", () => {
+    const table = new JobTable();
+    table.load([job("j1", { state: "active" }), job("j2", { state: "active" })]);
+    table.apply(progress("j1", 10, 500));
+    table.apply(progress("j2", 10, 100));
+
+    table.setSort({ key: "speed", direction: "descending" });
+    expect(table.ids()).toEqual(["j1", "j2"]);
+
+    table.apply(progress("j2", 20, 9000));
+    expect(table.ids()).toEqual(["j1", "j2"]);
+  });
+
+  it("sorts names naturally and puts unknown sizes last", () => {
+    const table = new JobTable();
+    table.load([job("j1", { name: "part10.zip", totalBytes: 5 }), job("j2", { name: "part9.zip" }), job("j3", { name: "Part1.zip", totalBytes: 9 })]);
+
+    table.setSort({ key: "name", direction: "ascending" });
+    expect(table.ids()).toEqual(["j3", "j2", "j1"]);
+
+    table.setSort({ key: "size", direction: "descending" });
+    expect(table.ids()).toEqual(["j3", "j1", "j2"]);
+  });
+
+  it("finds the job an input was added with, however the URL is typed", () => {
+    const table = new JobTable();
+    table.load([job("j1")]);
+
+    expect(table.withInput("HTTPS://EXAMPLE.com/j1.iso")?.job.id).toBe("j1");
+    expect(table.withInput("https://example.com/J1.iso")).toBeUndefined();
+  });
+
+  it("asks for a reload on resync", () => {
+    expect(new JobTable().apply({ method: "events.resync", params: { seq: 9 } })).toBe("resync");
+  });
+});
+
+describe("list commands", () => {
+  it("cycles a header through ascending, descending, and the default order", () => {
+    const ascending = nextSort(null, "size");
+    const descending = nextSort(ascending, "size");
+
+    expect(ascending).toEqual({ key: "size", direction: "ascending" });
+    expect(descending).toEqual({ key: "size", direction: "descending" });
+    expect(nextSort(descending, "size")).toBeNull();
+    expect(nextSort(descending, "name")).toEqual({ key: "name", direction: "ascending" });
+  });
+
+  it("pauses with Space when anything can pause, and resumes or retries otherwise", () => {
+    const row = (id: string, state: JobView["state"]) => ({ job: job(id, { state }), speed: 0 });
+
+    expect(spaceActions([row("j1", "active"), row("j2", "paused"), row("j3", "complete")])).toEqual([{ command: "pause", ids: ["j1"] }]);
+    expect(spaceActions([row("j2", "paused"), row("j4", "failed")])).toEqual([
+      { command: "resume", ids: ["j2"] },
+      { command: "retry", ids: ["j4"] },
+    ]);
+    expect(spaceActions([row("j3", "complete")])).toEqual([]);
+  });
+
+  it("retries through job.retry, since the engine resumes only paused jobs", async () => {
+    const calls: unknown[] = [];
+    const api = new EngineApi({ call: (method, params) => Promise.resolve(calls.push([method, params])) });
+
+    await send(api, { command: "retry", ids: ["j1"] });
+    await send(api, { command: "restart", ids: ["j1"] });
+
+    expect(calls).toEqual([
+      ["job.retry", { ids: ["j1"] }],
+      ["job.retry", { ids: ["j1"], isRestart: true }],
+    ]);
+  });
+});

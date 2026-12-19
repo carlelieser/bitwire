@@ -1,0 +1,183 @@
+//! The one engine session every window shares, and the commands that use it.
+
+use bw_core::api::settings::SettingsView;
+use bw_rpc_client::{Client, ClientError};
+use serde::Serialize;
+use serde_json::Value;
+use tauri::async_runtime::JoinHandle;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::sync::{Mutex, MutexGuard};
+
+use crate::link::{self, EngineInfo};
+use crate::tray::{self, Tray, face::Link};
+use crate::update;
+
+/// Each engine notification, as `{ method, params }`.
+const ENGINE_EVENT: &str = "engine-event";
+/// A [`Change`] of the session, told to every window.
+const ENGINE_STATE: &str = "engine-state";
+
+#[derive(Default)]
+pub struct Connection {
+    session: Mutex<Option<Session>>,
+}
+
+struct Session {
+    client: Client,
+    info: EngineInfo,
+    /// Forwards engine notifications to the windows as `engine-event`.
+    events: JoinHandle<()>,
+    /// Keeps the tray current.
+    tray: JoinHandle<()>,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.events.abort();
+        self.tray.abort();
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum Change {
+    Connected { info: EngineInfo },
+    Restarting,
+    Stopped,
+    Failed { cause: String },
+}
+
+fn announce(app: &AppHandle, change: Change) {
+    app.state::<Tray>().set_link(match change {
+        Change::Connected { .. } => Link::Connected,
+        Change::Restarting => Link::Restarting,
+        Change::Stopped | Change::Failed { .. } => Link::Stopped,
+    });
+    // An emit fails only when no window is left to hear it.
+    drop(app.emit(ENGINE_STATE, change));
+}
+
+/// Joins the session, opening it for the first window that asks.
+#[tauri::command]
+pub async fn engine_connect(app: AppHandle, state: State<'_, Connection>) -> Result<EngineInfo, String> {
+    let mut session = state.session.lock().await;
+    if let Some(session) = &*session {
+        return Ok(session.info.clone());
+    }
+    // Before anything uses the engine it would replace. A failure shows as
+    // the update's status; this version still works.
+    drop(update::install_kept(&app).await);
+    let opened = open(&app, &mut session).await;
+    if opened.is_err() {
+        // The window that asked hears the cause in the answer.
+        app.state::<Tray>().set_link(Link::Stopped);
+    }
+    opened
+}
+
+/// Stops the engine, if one runs, and starts it again.
+#[tauri::command]
+pub async fn engine_restart(app: AppHandle) -> Result<EngineInfo, String> {
+    restart(&app).await
+}
+
+pub async fn restart(app: &AppHandle) -> Result<EngineInfo, String> {
+    let connection = app.state::<Connection>();
+    let mut session = connection.session.lock().await;
+    announce(app, Change::Restarting);
+    drop(session.take());
+    let restarted = match link::stop(&data_dir()?).await {
+        Ok(()) => open(app, &mut session).await,
+        Err(cause) => Err(cause),
+    };
+    if let Err(cause) = &restarted {
+        announce(app, Change::Failed { cause: cause.clone() });
+    }
+    restarted
+}
+
+/// Installs the update that is ready and starts the app again. Comes back
+/// only when that failed, with the engine running again.
+pub async fn update(app: &AppHandle) -> Result<(), String> {
+    let connection = app.state::<Connection>();
+    let mut session = connection.session.lock().await;
+    announce(app, Change::Restarting);
+    drop(session.take());
+    let installed = update::install_kept(app).await;
+    if let Err(cause) = open(app, &mut session).await {
+        announce(app, Change::Failed { cause });
+    }
+    installed
+}
+
+/// Stops the engine, which saves its work first.
+pub async fn stop(app: &AppHandle) -> Result<(), String> {
+    let connection = app.state::<Connection>();
+    let mut session = connection.session.lock().await;
+    close(app, &mut session);
+    link::stop(&data_dir()?).await
+}
+
+#[tauri::command]
+pub async fn engine_call(app: AppHandle, method: String, params: Value) -> Result<Value, String> {
+    request(&app, &method, params).await
+}
+
+/// Calls a method without parameters whose result does not matter.
+pub async fn call(app: &AppHandle, method: &str) -> Result<(), String> {
+    request(app, method, Value::Null).await.map(drop)
+}
+
+pub async fn settings(app: &AppHandle) -> Result<SettingsView, String> {
+    let settings = request(app, "settings.get", Value::Null).await?;
+    serde_json::from_value(settings).map_err(|error| format!("The engine's settings make no sense: {error}."))
+}
+
+async fn request(app: &AppHandle, method: &str, params: Value) -> Result<Value, String> {
+    let connection = app.state::<Connection>();
+    let mut session = connection.session.lock().await;
+    let open = session.as_mut().ok_or("Bitwire isn't connected to the engine.")?;
+    match open.client.call(method, params).await {
+        Ok(result) => Ok(result),
+        Err(error @ ClientError::Io(_)) => {
+            close(app, &mut session);
+            Err(format!("The engine connection closed: {error}."))
+        }
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+pub fn data_dir() -> Result<std::path::PathBuf, String> {
+    link::data_dir().ok_or_else(|| "Bitwire can't find a folder for its data.".to_owned())
+}
+
+async fn open(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) -> Result<EngineInfo, String> {
+    let data_dir = data_dir()?;
+    let (client, info) = link::open(&data_dir, &link::engine_binary()).await?;
+    let events = link::open_events(&data_dir).await?;
+    **session = Some(Session {
+        client,
+        info: info.clone(),
+        events: tauri::async_runtime::spawn(forward(app.clone(), events)),
+        tray: tauri::async_runtime::spawn(tray::follow(app.clone(), data_dir)),
+    });
+    announce(app, Change::Connected { info: info.clone() });
+    Ok(info)
+}
+
+/// Passes on notifications until the engine is gone, then ends the session.
+/// Aborted when the session ends first.
+async fn forward(app: AppHandle, events: Client) {
+    let windows = app.clone();
+    link::forward(events, move |notification| {
+        drop(windows.emit(ENGINE_EVENT, notification));
+    })
+    .await;
+    close(&app, &mut app.state::<Connection>().session.lock().await);
+}
+
+fn close(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) {
+    if session.take().is_some() {
+        announce(app, Change::Stopped);
+    }
+}

@@ -1,0 +1,81 @@
+mod support;
+
+use bw_core::api::ErrorKind;
+use serde_json::json;
+use support::Peer;
+
+fn error_kind(response: &bw_core::api::Response) -> Option<ErrorKind> {
+    response.error.as_ref().and_then(|error| error.kind())
+}
+
+#[tokio::test]
+async fn a_patch_answers_with_and_pushes_the_settings_in_effect() {
+    let mut peer = Peer::ready().await;
+    peer.ok("events.subscribe", json!({ "kinds": ["settings.changed"] }))
+        .await;
+
+    let patched = peer
+        .ok(
+            "settings.patch",
+            json!({ "connections.per_job": 4, "retry.cap": "10m" }),
+        )
+        .await;
+
+    assert_eq!(patched["connections.per_job"], 4);
+    assert_eq!(patched["retry.cap"], "10m");
+    assert_eq!(patched["retry.max_attempts"], 10);
+    assert_eq!(peer.ok("settings.get", json!(null)).await, patched);
+    let changed = peer.notification_named("settings.changed").await;
+    assert_eq!(changed["settings"], patched);
+}
+
+#[tokio::test]
+async fn an_out_of_range_value_is_invalid_input_and_changes_nothing() {
+    let mut peer = Peer::ready().await;
+    let before = peer.ok("settings.get", json!(null)).await;
+
+    let refused = peer
+        .call(
+            "settings.patch",
+            json!({ "connections.per_job": 4, "connections.min_segment": "1KiB" }),
+        )
+        .await;
+
+    assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidInput));
+    let message = &refused.error.as_ref().expect("an error").message;
+    assert!(message.contains("connections.min_segment"), "{message}");
+    assert_eq!(peer.ok("settings.get", json!(null)).await, before);
+}
+
+#[tokio::test]
+async fn an_unknown_key_or_a_wrong_type_is_invalid_params() {
+    let mut peer = Peer::ready().await;
+
+    for params in [
+        json!({ "connections.teleport": 1 }),
+        json!({ "connections.per_job": "four" }),
+    ] {
+        let refused = peer.call("settings.patch", params.clone()).await;
+        assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidParams), "{params}");
+    }
+}
+
+#[tokio::test]
+async fn reset_puts_the_named_settings_back() {
+    let mut peer = Peer::ready().await;
+    let before = peer.ok("settings.get", json!({})).await;
+    peer.ok(
+        "settings.patch",
+        json!({ "connections.per_job": 4, "retry.max_attempts": 3 }),
+    )
+    .await;
+
+    let one = peer
+        .ok("settings.reset", json!({ "keys": ["connections.per_job"] }))
+        .await;
+    let all = peer.ok("settings.reset", json!({})).await;
+
+    assert_eq!(one["connections.per_job"], before["connections.per_job"]);
+    assert_eq!(one["retry.max_attempts"], 3);
+    assert_eq!(all, before);
+}

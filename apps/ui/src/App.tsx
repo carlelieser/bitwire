@@ -1,49 +1,76 @@
-import { createSignal, Match, onCleanup, Switch } from "solid-js";
+import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { Banner, Button, ProgressBar } from "./components";
-import { banner, connect, type Connection } from "./engine/connection";
-import type { EngineTransport } from "./engine/transport";
+import { banner, type Connection } from "./engine/connection";
+import { createConnection, type EngineConnection } from "./engine/session";
+import type { EngineInfo, EngineTransport } from "./engine/transport";
+import { JobsView } from "./jobs/JobsView";
+import { type ClientSettingsStore, ROW_HEIGHTS } from "./settings/client";
+import type { Shell } from "./shell";
+import { UpdateNotice } from "./update/UpdateNotice";
 
 export interface AppProps {
   transport: EngineTransport;
+  shell: Shell;
+  client: ClientSettingsStore;
 }
 
 /** The window draws at once; the engine connection fills in (FEATURES §5). */
 export function App(props: AppProps) {
-  const [connection, setConnection] = createSignal<Connection>({ kind: "connecting", since: Date.now() });
-  const [now, setNow] = createSignal(Date.now());
-  const ticker = setInterval(() => setNow(Date.now()), 100);
-  onCleanup(() => clearInterval(ticker));
-  const start = () => void connect(props.transport, Date.now, setConnection);
-  start();
-
+  const engine = createConnection(props.transport);
+  createSettingsShortcut(props.shell);
   return (
-    <Switch fallback={<Window connection={connection()} now={now()} />}>
-      <Match when={connection().kind === "failed" && connection()}>
-        {(failed) => <StartFailed cause={(failed() as { cause: string }).cause} onRestart={start} />}
+    <Switch fallback={<Window {...props} engine={engine} />}>
+      <Match when={engine.connection().kind === "failed" && engine.connection()}>
+        {(failed) => <StartFailed cause={(failed() as { cause: string }).cause} onRestart={engine.start} />}
       </Match>
     </Switch>
   );
 }
 
-function Window(props: { connection: Connection; now: number }) {
+/** ⌘, or Ctrl+, opens the settings; on macOS the app menu also has it. */
+function createSettingsShortcut(shell: Shell) {
+  const isMac = /mac/i.test(navigator.platform);
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === "," && (isMac ? event.metaKey : event.ctrlKey)) {
+      event.preventDefault();
+      void shell.openSettings();
+    }
+  };
+  document.addEventListener("keydown", onKey);
+  onCleanup(() => document.removeEventListener("keydown", onKey));
+}
+
+function Window(props: AppProps & { engine: EngineConnection }) {
+  const [now, setNow] = createSignal(Date.now());
+  const ticker = setInterval(() => setNow(Date.now()), 100);
+  onCleanup(() => clearInterval(ticker));
+  const connection = () => props.engine.connection();
+  /** The last session, so the list keeps its data while the engine is away and loads again after. */
+  const session = createMemo<EngineInfo | undefined>((previous) => {
+    const current = connection();
+    return current.kind === "connected" ? current.info : previous;
+  });
   return (
     <div class="window">
       <nav class="sidebar" aria-label="Views">
         <span class="wordmark">Bitwire</span>
       </nav>
       <main class="content">
-        <ConnectingBanner state={banner(props.connection, props.now)} />
-        <div class="job-list" aria-busy={props.connection.kind === "connecting"} />
+        <ConnectionBanner state={banner(connection(), now())} onRestart={props.engine.restart} />
+        <Show when={session()} keyed fallback={<div class="job-list" aria-busy={true} />}>
+          <JobsView transport={props.transport} shell={props.shell} rowHeight={ROW_HEIGHTS[props.client.settings().density]} />
+        </Show>
       </main>
       <footer class="status-bar">
-        <StatusText connection={props.connection} />
+        <StatusText connection={connection()} />
+        <UpdateNotice shell={props.shell} />
       </footer>
     </div>
   );
 }
 
-function ConnectingBanner(props: { state: ReturnType<typeof banner> }) {
+function ConnectionBanner(props: { state: ReturnType<typeof banner>; onRestart: () => void }) {
   return (
     <Switch>
       <Match when={props.state === "starting"}>
@@ -56,6 +83,16 @@ function ConnectingBanner(props: { state: ReturnType<typeof banner> }) {
           The engine is taking longer than usual.
         </Banner>
       </Match>
+      <Match when={props.state === "restarting"}>
+        <Banner severity="info" actions={<ProgressBar label="Restarting engine" />}>
+          Restarting engine…
+        </Banner>
+      </Match>
+      <Match when={props.state === "stopped"}>
+        <Banner severity="warning" actions={<Button onClick={props.onRestart}>Restart engine</Button>}>
+          The engine stopped.
+        </Banner>
+      </Match>
     </Switch>
   );
 }
@@ -63,6 +100,7 @@ function ConnectingBanner(props: { state: ReturnType<typeof banner> }) {
 function StatusText(props: { connection: Connection }) {
   return (
     <Switch fallback={<span>Connecting…</span>}>
+      <Match when={props.connection.kind === "stopped"}>Not connected</Match>
       <Match when={props.connection.kind === "connected" && props.connection}>
         {(connected) => {
           const info = () => (connected() as Extract<Connection, { kind: "connected" }>).info;

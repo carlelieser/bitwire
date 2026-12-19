@@ -21,10 +21,12 @@ fn job(completed_bytes: u64) -> JobRecord {
         name: "bench.iso".into(),
         input: Locator::parse("https://example.com/bench.iso").expect("URL"),
         state: State::Active,
+        directory: None,
         total_bytes: Some(1 << 33),
         completed_bytes,
         created_at: Timestamp(1_700_000_000),
         completed_at: None,
+        position: 0,
     }
 }
 
@@ -44,6 +46,8 @@ fn setup(store: &SqliteStore, runtime: &tokio::runtime::Runtime) {
         id: QueueId::from_parts(1, 1),
         name: "Main".into(),
         max_active: 3,
+        directory: None,
+        is_paused: false,
     };
     let mut writes = vec![StateWrite::PutQueue(queue), StateWrite::PutJob(job(0))];
     writes.extend((0..RESOURCES).map(|n| {
@@ -52,6 +56,7 @@ fn setup(store: &SqliteStore, runtime: &tokio::runtime::Runtime) {
             job: JobId::from_parts(1, 1),
             name: format!("part-{n}"),
             size: None,
+            validator: None,
         })
     }));
     runtime.block_on(store.commit(writes)).expect("setup");

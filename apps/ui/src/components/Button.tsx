@@ -2,7 +2,7 @@ import { Button as Primitive } from "@kobalte/core/button";
 import type { JSX } from "solid-js";
 
 export interface ButtonProps {
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "destructive";
   onClick?: () => void;
   disabled?: boolean;
   children: JSX.Element;

@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { banner, connect, SLOW_AFTER_MS, STARTING_AFTER_MS, type Connection } from "./connection";
 import type { EngineTransport } from "./transport";
 
-function transport(connectResult: () => Promise<{ engine: string; apiVersion: number }>): EngineTransport {
-  return { connect: connectResult, call: () => Promise.resolve(null) };
+function transport(connectResult: () => Promise<{ engine: string; apiVersion: number; dataDir: string }>): EngineTransport {
+  return { connect: connectResult, restart: connectResult, watch: () => () => undefined, call: () => Promise.resolve(null), listen: () => () => undefined };
 }
 
 async function states(subject: EngineTransport): Promise<Connection[]> {
@@ -28,19 +28,24 @@ describe("banner", () => {
     expect(banner(connecting, SLOW_AFTER_MS)).toBe("slow");
   });
 
+  it("says when the engine stopped or restarts", () => {
+    expect(banner({ kind: "stopped" }, 0)).toBe("stopped");
+    expect(banner({ kind: "restarting" }, 0)).toBe("restarting");
+  });
+
   it("clears once connected or failed", () => {
-    expect(banner({ kind: "connected", info: { engine: "0.0.0", apiVersion: 1 } }, SLOW_AFTER_MS)).toBe("none");
+    expect(banner({ kind: "connected", info: { engine: "0.0.0", apiVersion: 1, dataDir: "/data" } }, SLOW_AFTER_MS)).toBe("none");
     expect(banner({ kind: "failed", cause: "x" }, SLOW_AFTER_MS)).toBe("none");
   });
 });
 
 describe("connect", () => {
   it("goes from connecting to connected", async () => {
-    const seen = await states(transport(() => Promise.resolve({ engine: "0.0.0", apiVersion: 1 })));
+    const seen = await states(transport(() => Promise.resolve({ engine: "0.0.0", apiVersion: 1, dataDir: "/data" })));
 
     expect(seen).toEqual([
       { kind: "connecting", since: 1_000 },
-      { kind: "connected", info: { engine: "0.0.0", apiVersion: 1 } },
+      { kind: "connected", info: { engine: "0.0.0", apiVersion: 1, dataDir: "/data" } },
     ]);
   });
 

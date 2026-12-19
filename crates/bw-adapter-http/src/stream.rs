@@ -1,0 +1,107 @@
+//! An opened range: checking the response matches the request, then
+//! yielding its body chunk by chunk.
+
+use async_trait::async_trait;
+use bytes::Bytes;
+use http::{StatusCode, header};
+use http_body_util::BodyExt;
+use hyper::body::Incoming;
+use url::Url;
+
+use bw_core::job::JobErrorKind;
+use bw_core::ports::{AdapterFailure, ByteStream, ProtocolError, Retry};
+use bw_core::request::RangeRequest;
+
+use crate::client::Fetched;
+use crate::failure::{from_status, from_transport, wrong_response};
+use crate::headers::{content_range, text};
+
+pub(crate) struct HttpStream {
+    body: Incoming,
+    url: Url,
+    /// Bytes still owed for a closed range; `None` for an open-ended one.
+    remaining: Option<u64>,
+}
+
+/// The stream for `fetched`, or why the response is not the requested range.
+/// `200` to a request that carried `If-Range` means the remote changed.
+pub(crate) fn accept(request: &RangeRequest, fetched: Fetched) -> Result<HttpStream, AdapterFailure> {
+    let Fetched { response, url } = fetched;
+    let (parts, body) = response.into_parts();
+    let start = request.range.start;
+    match parts.status {
+        StatusCode::PARTIAL_CONTENT => {
+            let range = text(&parts.headers, header::CONTENT_RANGE).and_then(content_range);
+            match range {
+                Some(range) if range.first == start => Ok(()),
+                Some(_) => Err(wrong_response(
+                    &url,
+                    JobErrorKind::Network,
+                    "answered another range",
+                )),
+                None => Err(wrong_response(
+                    &url,
+                    JobErrorKind::Network,
+                    "sent a partial reply without Content-Range",
+                )),
+            }
+        }
+        StatusCode::OK if request.validator.is_some() => Err(wrong_response(
+            &url,
+            JobErrorKind::RemoteChanged,
+            "changed since the download began",
+        )),
+        StatusCode::OK if start != 0 => Err(wrong_response(
+            &url,
+            JobErrorKind::HttpStatus,
+            "ignored the range request",
+        )),
+        StatusCode::OK => Ok(()),
+        status => Err(from_status(&url, status, &parts.headers)),
+    }?;
+    let remaining = (!request.is_open_ended()).then(|| request.range.end - start);
+    Ok(HttpStream { body, url, remaining })
+}
+
+impl HttpStream {
+    fn finish(&self) -> Result<Option<Bytes>, ProtocolError> {
+        match self.remaining {
+            Some(missing) if missing > 0 => Err(AdapterFailure::new(
+                JobErrorKind::Network,
+                Retry::Transient,
+                format!(
+                    "{} ended the range {missing} bytes early",
+                    self.url.host_str().unwrap_or("the server")
+                ),
+            )
+            .into()),
+            _ => Ok(None),
+        }
+    }
+}
+
+#[async_trait]
+impl ByteStream for HttpStream {
+    async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError> {
+        loop {
+            if self.remaining == Some(0) {
+                return Ok(None);
+            }
+            let Some(frame) = self.body.frame().await else {
+                return self.finish();
+            };
+            let frame = frame.map_err(|error| from_transport(&self.url, &error))?;
+            let Ok(mut data) = frame.into_data() else {
+                continue;
+            };
+            if let Some(remaining) = self.remaining {
+                let kept = usize::try_from(remaining).unwrap_or(usize::MAX).min(data.len());
+                data.truncate(kept);
+                self.remaining = Some(remaining - kept as u64);
+            }
+            if !data.is_empty() {
+                return Ok(Some(data));
+            }
+        }
+    }
+}

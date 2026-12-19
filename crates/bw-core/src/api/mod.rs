@@ -2,10 +2,17 @@
 //! messages in 4-byte big-endian length frames. Pure types and codecs; the
 //! transports live in `bw-rpc` and `bw-rpc-client`.
 
+pub mod add;
+pub mod commands;
 mod envelope;
 mod error;
+pub mod events;
 mod frame;
 mod hello;
+pub mod job;
+pub mod queue;
+pub mod select;
+pub mod settings;
 
 pub use envelope::{Id, Request, Response, RpcError};
 pub use error::ErrorKind;

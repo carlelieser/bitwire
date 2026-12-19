@@ -1,6 +1,7 @@
 //! A client for the engine's local JSON-RPC interface, used by the CLI,
 //! the native-messaging host, and tests.
 
+use std::collections::VecDeque;
 use std::fmt;
 use std::io;
 use std::path::Path;
@@ -10,6 +11,13 @@ use bw_core::api::{
     frame_len,
 };
 use bw_core::paths::{self, Endpoint};
+
+mod events;
+mod methods;
+
+pub use events::Event;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
@@ -47,6 +55,8 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
 pub struct Client {
     stream: Box<dyn Stream>,
     next_id: i64,
+    /// Notifications that arrived while waiting for a response.
+    notifications: VecDeque<Request>,
 }
 
 /// Reads the session token the engine wrote to its data folder.
@@ -54,12 +64,24 @@ pub fn read_token(data_dir: &Path) -> io::Result<String> {
     Ok(std::fs::read_to_string(paths::token(data_dir))?.trim().to_owned())
 }
 
+/// A message from the engine: a response or a notification.
+enum Incoming {
+    Response(Response),
+    Notification(Request),
+}
+
 impl Client {
     pub async fn connect(endpoint: &Endpoint) -> io::Result<Self> {
-        Ok(Self {
-            stream: transport::connect(endpoint).await?,
+        Ok(Self::over(transport::connect(endpoint).await?))
+    }
+
+    /// A client on an already-open connection, such as an in-memory pipe.
+    pub fn over(stream: impl AsyncRead + AsyncWrite + Unpin + Send + 'static) -> Self {
+        Self {
+            stream: Box::new(stream),
             next_id: 0,
-        })
+            notifications: VecDeque::new(),
+        }
     }
 
     /// Opens the session; required before any other call.
@@ -69,9 +91,18 @@ impl Client {
             client,
             versions: vec![API_VERSION],
         };
+        self.request("api.hello", &params).await
+    }
+
+    /// One call with typed params and result.
+    pub async fn request<P: Serialize, R: DeserializeOwned>(
+        &mut self,
+        method: &str,
+        params: &P,
+    ) -> Result<R, ClientError> {
         let params =
             serde_json::to_value(params).map_err(|error| ClientError::Protocol(error.to_string()))?;
-        let result = self.call("api.hello", params).await?;
+        let result = self.call(method, params).await?;
         serde_json::from_value(result).map_err(|error| ClientError::Protocol(error.to_string()))
     }
 
@@ -85,7 +116,7 @@ impl Client {
         self.stream.write_all(&header).await?;
         self.stream.write_all(&request).await?;
         self.stream.flush().await?;
-        let response = self.receive().await?;
+        let response = self.response().await?;
         if response.id.as_ref() != Some(&id) {
             return Err(ClientError::Protocol(format!(
                 "expected a reply to {id:?}, got {:?}",
@@ -99,13 +130,43 @@ impl Client {
         }
     }
 
-    async fn receive(&mut self) -> Result<Response, ClientError> {
+    /// The next notification, waiting for one if none is queued.
+    pub async fn notification(&mut self) -> Result<Request, ClientError> {
+        if let Some(notification) = self.notifications.pop_front() {
+            return Ok(notification);
+        }
+        match self.receive().await? {
+            Incoming::Notification(notification) => Ok(notification),
+            Incoming::Response(response) => Err(ClientError::Protocol(format!(
+                "unexpected reply to {:?}",
+                response.id
+            ))),
+        }
+    }
+
+    async fn response(&mut self) -> Result<Response, ClientError> {
+        loop {
+            match self.receive().await? {
+                Incoming::Response(response) => return Ok(response),
+                Incoming::Notification(notification) => self.notifications.push_back(notification),
+            }
+        }
+    }
+
+    async fn receive(&mut self) -> Result<Incoming, ClientError> {
         let mut header = [0; 4];
         self.stream.read_exact(&mut header).await?;
         let len = frame_len(header).map_err(|error| ClientError::Protocol(error.to_string()))?;
         let mut body = vec![0; len];
         self.stream.read_exact(&mut body).await?;
-        serde_json::from_slice(&body).map_err(|error| ClientError::Protocol(error.to_string()))
+        let message: Value =
+            serde_json::from_slice(&body).map_err(|error| ClientError::Protocol(error.to_string()))?;
+        let incoming = if message.get("method").is_some() {
+            serde_json::from_value(message).map(Incoming::Notification)
+        } else {
+            serde_json::from_value(message).map(Incoming::Response)
+        };
+        incoming.map_err(|error| ClientError::Protocol(error.to_string()))
     }
 }
 

@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath, numbered};
-use bw_core::ports::{StorageError, StorageErrorKind, StoragePort};
+use bw_core::ports::{Preallocate, StorageError, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
 /// Part files and finalized files held in memory.
@@ -19,6 +19,10 @@ struct State {
     next_part: u64,
     parts: HashMap<u64, Part>,
     files: HashMap<PathBuf, Vec<u8>>,
+    /// Bytes of closed parts by target, picked up by the next `prepare`.
+    closed: HashMap<PathBuf, Vec<u8>>,
+    /// Trashed files by the path they had.
+    trashed: HashMap<PathBuf, Vec<u8>>,
 }
 
 #[derive(Debug)]
@@ -31,6 +35,11 @@ impl MemoryStorage {
     /// The contents of a finalized file.
     pub fn file(&self, path: &Path) -> Option<Vec<u8>> {
         self.lock().files.get(path).cloned()
+    }
+
+    /// The contents of a file moved to the Trash from `path`.
+    pub fn trashed(&self, path: &Path) -> Option<Vec<u8>> {
+        self.lock().trashed.get(path).cloned()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -77,13 +86,19 @@ impl State {
 
 #[async_trait]
 impl StoragePort for MemoryStorage {
-    async fn prepare(&self, target: &TargetPath, _size: Option<u64>) -> Result<PartHandle, StorageError> {
+    async fn prepare(
+        &self,
+        target: &TargetPath,
+        _size: Option<u64>,
+        _preallocate: Preallocate,
+    ) -> Result<PartHandle, StorageError> {
         let mut state = self.lock();
         state.next_part += 1;
         let id = state.next_part;
+        let data = state.closed.remove(target.as_path()).unwrap_or_default();
         let part = Part {
             target: target.as_path().to_owned(),
-            data: Vec::new(),
+            data,
         };
         state.parts.insert(id, part);
         Ok(PartHandle::new(id))
@@ -113,6 +128,13 @@ impl StoragePort for MemoryStorage {
         self.lock().part(part, "flush").map(|_| ())
     }
 
+    async fn close(&self, part: PartHandle) -> Result<(), StorageError> {
+        let mut state = self.lock();
+        let part = state.parts.remove(&part.id()).ok_or_else(|| unknown("close"))?;
+        state.closed.insert(part.target, part.data);
+        Ok(())
+    }
+
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
         let mut state = self.lock();
         let target = state.part(&part, "finalize")?.target.clone();
@@ -122,11 +144,37 @@ impl StoragePort for MemoryStorage {
         Ok(FinalPath::new(destination))
     }
 
+    async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError> {
+        let mut state = self.lock();
+        let (from, to) = (from.as_path(), to.as_path());
+        let is_open = state
+            .parts
+            .values()
+            .any(|part| part.target == from || part.target == to);
+        let is_taken = state.closed.contains_key(to) || state.files.contains_key(to);
+        if is_open || is_taken {
+            return Err(error(StorageErrorKind::AlreadyExists, "relocate", Some(to)));
+        }
+        if let Some(data) = state.closed.remove(from) {
+            state.closed.insert(to.to_owned(), data);
+        }
+        Ok(())
+    }
+
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError> {
         self.lock()
             .parts
             .remove(&part.id())
             .map(|_| ())
             .ok_or_else(|| unknown("discard"))
+    }
+
+    async fn trash(&self, file: &TargetPath) -> Result<(), StorageError> {
+        let mut state = self.lock();
+        let path = file.as_path();
+        let data = state.files.remove(path);
+        let data = data.ok_or_else(|| error(StorageErrorKind::NotFound, "trash", Some(path)))?;
+        state.trashed.insert(path.to_owned(), data);
+        Ok(())
     }
 }

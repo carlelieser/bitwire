@@ -1,0 +1,78 @@
+//! Commands on failed and finished jobs (F-3.2, F-7.3): retry, retry from
+//! scratch, a new link for an expired one, and forgetting a job.
+
+use bw_core::ids::JobId;
+use bw_core::job::Event;
+use bw_core::locator::Locator;
+use bw_core::ports::{JobRecord, StateWrite};
+use bw_core::segment::SegmentMap;
+
+use crate::jobs::Change;
+use crate::{AppError, Data, Engine};
+
+impl Engine {
+    /// Queues a failed job again. With `is_restart`, its progress is
+    /// dropped and every byte is fetched again (Re-download).
+    pub async fn retry(&self, id: JobId, is_restart: bool) -> Result<JobRecord, AppError> {
+        let extra = if is_restart {
+            self.empty_maps(id).await?
+        } else {
+            Vec::new()
+        };
+        let change = Change {
+            event: Event::Retry,
+            command: "job.retry",
+            edit: |job: &mut JobRecord| {
+                if is_restart {
+                    job.completed_bytes = 0;
+                }
+            },
+            extra,
+        };
+        let job = self.core.shared.jobs.apply_change(id, change).await?;
+        self.core.kick();
+        Ok(job)
+    }
+
+    /// Replaces a failed job's link and queues it again; its progress stays
+    /// when the new link serves the same file (ARCHITECTURE §7.3).
+    pub async fn refresh_source(&self, id: JobId, input: Locator) -> Result<JobRecord, AppError> {
+        if self.core.shared.protocol_for_input(&input).is_none() {
+            return Err(AppError::Unsupported(input.to_string()));
+        }
+        let change = Change {
+            event: Event::RefreshSource,
+            command: "job.refreshSource",
+            edit: |job: &mut JobRecord| job.input = input,
+            extra: Vec::new(),
+        };
+        let job = self.core.shared.jobs.apply_change(id, change).await?;
+        self.core.kick();
+        Ok(job)
+    }
+
+    /// Removes the job, then overwrites what the store kept of it, so its
+    /// link and name cannot be recovered (F-7.3).
+    pub async fn forget(&self, id: JobId) -> Result<(), AppError> {
+        self.remove(id, Data::KeepFinished).await?;
+        self.core.shared.jobs.state.purge().await?;
+        Ok(())
+    }
+
+    /// An empty segment map for each of the job's sized resources.
+    async fn empty_maps(&self, id: JobId) -> Result<Vec<StateWrite>, AppError> {
+        let resources = self.core.shared.jobs.state.resources(id).await?;
+        let mut writes = Vec::new();
+        for resource in resources {
+            let Some(size) = resource.size else {
+                continue;
+            };
+            let map = SegmentMap::new(size).map_err(|error| AppError::InvalidInput(error.to_string()))?;
+            writes.push(StateWrite::PutSegmentMap {
+                resource: resource.id,
+                map: map.encode(),
+            });
+        }
+        Ok(writes)
+    }
+}

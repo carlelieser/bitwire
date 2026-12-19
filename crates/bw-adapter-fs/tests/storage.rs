@@ -1,0 +1,115 @@
+use bw_adapter_fs::FsStorage;
+use bw_core::path::{ConflictPolicy, TargetPath};
+use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort};
+use bytes::Bytes;
+
+#[tokio::test]
+async fn fs_storage_meets_the_contract() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let trash = tempfile::tempdir().expect("temp dir");
+    let storage = FsStorage::new().with_trash_folder(trash.path().to_owned());
+    bw_testkit::contract::storage::run(&storage, dir.path()).await;
+    let trashed = std::fs::read(trash.path().join("unwanted.iso")).expect("trashed file");
+    assert_eq!(trashed, b"first");
+}
+
+#[tokio::test]
+async fn a_reopened_part_keeps_its_bytes() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let target = TargetPath::new(dir.path().join("resume.bin")).expect("absolute");
+    let first = FsStorage::new();
+    let part = first
+        .prepare(&target, Some(8), Preallocate::Auto)
+        .await
+        .expect("prepare");
+    first
+        .write_at(&part, 0, Bytes::from_static(b"KEEP"))
+        .await
+        .expect("write");
+    first.flush(&part).await.expect("flush");
+    drop(first);
+
+    let restarted = FsStorage::new();
+    let part = restarted
+        .prepare(&target, Some(8), Preallocate::Auto)
+        .await
+        .expect("reopen");
+    let kept = restarted.read_at(&part, 0..4).await.expect("read");
+
+    assert_eq!(&kept[..], b"KEEP", "a reopened part lost its bytes");
+}
+
+#[tokio::test]
+async fn finalize_removes_the_part_file() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let target = TargetPath::new(dir.path().join("done.bin")).expect("absolute");
+    let storage = FsStorage::new();
+    let part = storage
+        .prepare(&target, Some(4), Preallocate::Auto)
+        .await
+        .expect("prepare");
+    storage
+        .write_at(&part, 0, Bytes::from_static(b"done"))
+        .await
+        .expect("write");
+
+    let placed = storage
+        .finalize(part, ConflictPolicy::Fail)
+        .await
+        .expect("finalize");
+
+    let names: Vec<_> = std::fs::read_dir(dir.path())
+        .expect("list")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert_eq!(names, vec!["done.bin"], "a part file was left behind");
+    assert_eq!(std::fs::read(placed.as_path()).expect("read"), b"done");
+}
+
+#[tokio::test]
+async fn a_target_open_twice_is_refused() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let target = TargetPath::new(dir.path().join("twice.bin")).expect("absolute");
+    let storage = FsStorage::new();
+    storage
+        .prepare(&target, None, Preallocate::Auto)
+        .await
+        .expect("first prepare");
+
+    let error = storage
+        .prepare(&target, None, Preallocate::Auto)
+        .await
+        .expect_err("second prepare of an open target");
+
+    assert_eq!(error.kind, StorageErrorKind::AlreadyExists);
+}
+
+#[tokio::test]
+async fn prepare_creates_a_missing_folder() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let target = TargetPath::new(dir.path().join("new/nested/file.bin")).expect("absolute");
+    let storage = FsStorage::new();
+
+    let part = storage
+        .prepare(&target, Some(1), Preallocate::Auto)
+        .await
+        .expect("prepare");
+
+    storage
+        .write_at(&part, 0, Bytes::from_static(b"x"))
+        .await
+        .expect("write into the new folder");
+}
+
+#[tokio::test]
+#[ignore = "leaves a file in the real Trash"]
+async fn the_system_trash_takes_a_file() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire-trash-test.txt");
+    std::fs::write(&path, b"safe to delete").expect("write");
+    let target = TargetPath::new(path.clone()).expect("absolute");
+
+    FsStorage::new().trash(&target).await.expect("trash");
+
+    assert!(!path.exists());
+}

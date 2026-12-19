@@ -27,7 +27,7 @@ body {
 .window {
   display: grid;
   grid-template-columns: var(--sidebar-width) 1fr;
-  grid-template-rows: 1fr var(--status-bar-height);
+  grid-template-rows: minmax(0, 1fr) var(--status-bar-height);
   height: 100%;
 }
 
@@ -46,6 +46,7 @@ body {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
   background: var(--surface-1);
 }
 
@@ -62,6 +63,19 @@ body {
   background: var(--surface-0);
   color: var(--ink-muted);
   font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+}
+
+.update-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.update-notice .bw-button {
+  height: 20px;
+  padding: 0 var(--space-2);
+  font: inherit;
 }
 
 .start-failed {

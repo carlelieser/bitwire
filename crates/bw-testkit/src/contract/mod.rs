@@ -10,7 +10,9 @@
 
 pub mod clock;
 pub mod events;
+pub mod hosts;
 pub mod protocol;
+pub mod queues;
 pub mod resolver;
 pub mod state;
 pub mod storage;

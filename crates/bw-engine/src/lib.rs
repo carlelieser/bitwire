@@ -5,6 +5,7 @@
 //! opening the database.
 
 mod token;
+mod wiring;
 
 use std::fs::{self, File, TryLockError};
 use std::io;
@@ -23,6 +24,8 @@ use tokio::task::JoinHandle;
 pub struct EngineConfig {
     pub data_dir: PathBuf,
     pub endpoint: Endpoint,
+    /// `storage.default_dir`; must be absolute.
+    pub download_dir: PathBuf,
 }
 
 impl EngineConfig {
@@ -30,7 +33,12 @@ impl EngineConfig {
     pub fn for_data_dir(data_dir: PathBuf) -> Self {
         let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
         let endpoint = paths::endpoint(&data_dir, runtime_dir.as_deref());
-        Self { data_dir, endpoint }
+        let download_dir = dirs::download_dir().unwrap_or_else(|| data_dir.join("Downloads"));
+        Self {
+            data_dir,
+            endpoint,
+            download_dir,
+        }
     }
 
     /// The platform's per-user location (ARCHITECTURE §8.2).
@@ -49,6 +57,8 @@ pub enum StartError {
         source: io::Error,
     },
     State(StateError),
+    /// An adapter or the application engine could not start.
+    Setup(String),
 }
 
 impl std::fmt::Display for StartError {
@@ -63,6 +73,7 @@ impl std::fmt::Display for StartError {
                 write!(formatter, "could not {action} {}: {source}", path.display())
             }
             Self::State(error) => write!(formatter, "could not open engine state: {error}"),
+            Self::Setup(reason) => write!(formatter, "could not start the engine: {reason}"),
         }
     }
 }
@@ -78,9 +89,9 @@ fn io_error(action: &'static str, path: &Path) -> impl FnOnce(io::Error) -> Star
 /// serving abruptly; state is still consistent.
 pub struct Engine {
     endpoint: Endpoint,
+    app: bw_app::Engine,
     shutdown: watch::Sender<bool>,
     server: JoinHandle<()>,
-    _store: SqliteStore,
     _lock: File,
 }
 
@@ -98,20 +109,24 @@ impl Engine {
                 source: io::Error::other(error),
             })?
             .map_err(StartError::State)?;
+        let (app, events) = wiring::app(store, config.download_dir.clone()).await?;
         let token = token::rotate(data_dir).map_err(io_error("write", &paths::token(data_dir)))?;
         let listener = Listener::bind(&config.endpoint)
             .map_err(io_error("listen on", &endpoint_path(&config.endpoint)))?;
+        let shutdown = watch::Sender::new(false);
         let server_config = Arc::new(ServerConfig {
             token,
             engine_version: env!("CARGO_PKG_VERSION").to_owned(),
+            engine: app.clone(),
+            events,
+            shutdown: shutdown.clone(),
         });
-        let (shutdown, stop) = watch::channel(false);
-        let server = tokio::spawn(bw_rpc::serve(listener, server_config, stop));
+        let server = tokio::spawn(bw_rpc::serve(listener, server_config));
         Ok(Self {
             endpoint: config.endpoint,
+            app,
             shutdown,
             server,
-            _store: store,
             _lock: lock,
         })
     }
@@ -120,10 +135,20 @@ impl Engine {
         &self.endpoint
     }
 
-    /// Stops accepting connections and releases the data folder.
+    /// Returns once a client has asked the engine to stop
+    /// (`engine.shutdown`).
+    pub async fn stop_requested(&self) {
+        let mut requested = self.shutdown.subscribe();
+        // The sender lives in `self`, so the wait ends only when set.
+        let _ = requested.wait_for(|is_set| *is_set).await;
+    }
+
+    /// Stops accepting connections, checkpoints and closes every running
+    /// job, and releases the data folder.
     pub async fn shutdown(self) {
-        let _ = self.shutdown.send(true);
+        self.shutdown.send_replace(true);
         let _ = self.server.await;
+        self.app.stop().await;
     }
 }
 

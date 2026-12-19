@@ -4,15 +4,18 @@
 use std::path::Path;
 
 use bw_core::path::{ConflictPolicy, PartHandle, TargetPath};
-use bw_core::ports::{StorageErrorKind, StoragePort};
+use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
 /// Runs the suite with targets under `root`, an existing empty directory.
 pub async fn run(storage: &dyn StoragePort, root: &Path) {
     out_of_order_writes_read_back(storage, root).await;
+    a_closed_part_reopens_with_its_bytes(storage, root).await;
     finalize_uses_a_free_target_as_is(storage, root).await;
     finalize_follows_the_conflict_policy(storage, root).await;
     discarded_parts_are_unknown(storage, root).await;
+    a_closed_part_moves_with_its_bytes(storage, root).await;
+    a_trashed_file_leaves_its_folder(storage, root).await;
 }
 
 fn target(root: &Path, name: &str) -> TargetPath {
@@ -21,7 +24,7 @@ fn target(root: &Path, name: &str) -> TargetPath {
 
 async fn part_with(storage: &dyn StoragePort, target: &TargetPath, data: &'static [u8]) -> PartHandle {
     let part = storage
-        .prepare(target, Some(data.len() as u64))
+        .prepare(target, Some(data.len() as u64), Preallocate::Auto)
         .await
         .expect("prepare");
     storage
@@ -34,7 +37,10 @@ async fn part_with(storage: &dyn StoragePort, target: &TargetPath, data: &'stati
 
 async fn out_of_order_writes_read_back(storage: &dyn StoragePort, root: &Path) {
     let target = target(root, "segments.bin");
-    let part = storage.prepare(&target, Some(12)).await.expect("prepare");
+    let part = storage
+        .prepare(&target, Some(12), Preallocate::Auto)
+        .await
+        .expect("prepare");
     storage
         .write_at(&part, 8, Bytes::from_static(b"IJKL"))
         .await
@@ -56,6 +62,21 @@ async fn out_of_order_writes_read_back(storage: &dyn StoragePort, root: &Path) {
         "read_at returned other bytes than were written"
     );
     storage.discard(part).await.expect("discard");
+}
+
+async fn a_closed_part_reopens_with_its_bytes(storage: &dyn StoragePort, root: &Path) {
+    let target = target(root, "paused.bin");
+    let part = part_with(storage, &target, b"KEEP").await;
+    storage.close(part).await.expect("close");
+
+    let reopened = storage
+        .prepare(&target, Some(4), Preallocate::Auto)
+        .await
+        .expect("reopen");
+    let kept = storage.read_at(&reopened, 0..4).await.expect("read_at");
+
+    assert_eq!(&kept[..], b"KEEP", "a reopened part lost its bytes");
+    storage.discard(reopened).await.expect("discard");
 }
 
 async fn finalize_uses_a_free_target_as_is(storage: &dyn StoragePort, root: &Path) {
@@ -127,4 +148,56 @@ async fn discarded_parts_are_unknown(storage: &dyn StoragePort, root: &Path) {
         .await
         .expect_err("write to discarded part");
     assert_eq!(error.kind, StorageErrorKind::UnknownPart);
+}
+
+async fn a_closed_part_moves_with_its_bytes(storage: &dyn StoragePort, root: &Path) {
+    let from = target(root, "before.bin");
+    let to = target(root, "moved/after.bin");
+    let part = part_with(storage, &from, b"partial").await;
+    let open = storage.relocate(&from, &to).await.map_err(|error| error.kind);
+    assert_eq!(open, Err(StorageErrorKind::AlreadyExists), "an open part moved");
+    storage.close(part).await.expect("close");
+
+    storage.relocate(&from, &to).await.expect("relocate");
+
+    let moved = storage
+        .prepare(&to, Some(7), Preallocate::Auto)
+        .await
+        .expect("prepare");
+    let bytes = storage.read_at(&moved, 0..7).await.expect("read_at");
+    assert_eq!(&bytes[..], b"partial", "the moved part lost its bytes");
+    storage.close(moved).await.expect("close");
+    let other = part_with(storage, &from, b"other").await;
+    storage.close(other).await.expect("close");
+    let taken = storage.relocate(&from, &to).await.map_err(|error| error.kind);
+    assert_eq!(
+        taken,
+        Err(StorageErrorKind::AlreadyExists),
+        "a part replaced another"
+    );
+    let nothing = storage
+        .relocate(&target(root, "never.bin"), &target(root, "elsewhere.bin"))
+        .await;
+    assert_eq!(nothing, Ok(()), "a job with no part could not move");
+}
+
+async fn a_trashed_file_leaves_its_folder(storage: &dyn StoragePort, root: &Path) {
+    let target = target(root, "unwanted.iso");
+    let part = part_with(storage, &target, b"first").await;
+    storage
+        .finalize(part, ConflictPolicy::Fail)
+        .await
+        .expect("finalize");
+
+    storage.trash(&target).await.expect("trash");
+
+    let again = storage.trash(&target).await.map_err(|error| error.kind);
+    assert_eq!(
+        again,
+        Err(StorageErrorKind::NotFound),
+        "the trashed file was still there"
+    );
+    let part = part_with(storage, &target, b"second").await;
+    let placed = storage.finalize(part, ConflictPolicy::Fail).await;
+    assert!(placed.is_ok(), "a trashed file still held its name");
 }

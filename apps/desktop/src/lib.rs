@@ -1,51 +1,75 @@
-//! The Bitwire window. The shell owns the engine connection; the web view
-//! reaches the engine only through these commands, never the socket
+//! The Bitwire windows. The shell owns the engine connection; the web views
+//! reach the engine only through these commands, never the socket
 //! (ARCHITECTURE §10.1).
 
 pub mod link;
+mod session;
+mod settings_window;
+pub mod tray;
+#[cfg(target_os = "linux")]
+mod tray_host;
+pub mod update;
+mod window;
 
-use bw_rpc_client::{Client, ClientError};
-use serde_json::Value;
-use tokio::sync::Mutex;
+use std::path::PathBuf;
 
-use crate::link::EngineInfo;
+use tauri::WebviewWindow;
+use tauri_plugin_dialog::DialogExt;
 
-#[derive(Default)]
-struct Connection {
-    client: Mutex<Option<Client>>,
-}
-
+/// Asks for a folder, starting in `current`; `None` when cancelled.
 #[tauri::command]
-async fn engine_connect(state: tauri::State<'_, Connection>) -> Result<EngineInfo, String> {
-    let data_dir = link::data_dir().ok_or("Bitwire can't find a folder for its data.")?;
-    let (client, info) = link::open(&data_dir, &link::engine_binary()).await?;
-    *state.client.lock().await = Some(client);
-    Ok(info)
-}
-
-#[tauri::command]
-async fn engine_call(
-    state: tauri::State<'_, Connection>,
-    method: String,
-    params: Value,
-) -> Result<Value, String> {
-    let mut guard = state.client.lock().await;
-    let client = guard.as_mut().ok_or("Bitwire isn't connected to the engine.")?;
-    match client.call(&method, params).await {
-        Ok(result) => Ok(result),
-        Err(error @ ClientError::Io(_)) => {
-            *guard = None;
-            Err(format!("The engine connection closed: {error}."))
-        }
-        Err(error) => Err(error.to_string()),
+async fn choose_folder(window: WebviewWindow, current: Option<PathBuf>) -> Option<String> {
+    let mut dialog = window.dialog().file().set_parent(&window);
+    if let Some(folder) = current.filter(|folder| folder.is_dir()) {
+        dialog = dialog.set_directory(folder);
     }
+    let (sender, chosen) = tokio::sync::oneshot::channel();
+    dialog.pick_folder(move |folder| drop(sender.send(folder)));
+    let folder = chosen.await.ok().flatten()?;
+    Some(folder.into_path().ok()?.display().to_string())
 }
 
-/// Opens the window and runs until it closes. The engine keeps running.
+/// Opens the main window and runs until the user quits. The engine keeps
+/// running unless they asked to stop it.
 pub fn run() {
-    tauri::Builder::default()
-        .manage(Connection::default())
-        .invoke_handler(tauri::generate_handler![engine_connect, engine_call])
-        .run(tauri::generate_context!())
-        .expect("the Bitwire window failed to start");
+    let builder = tauri::Builder::default()
+        // First, so a second start ends before it does anything else.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| window::show(app)))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(session::Connection::default())
+        .manage(tray::Tray::default())
+        .manage(window::Dock::default())
+        .manage(update::Updates::default())
+        .setup(|app| {
+            update::start(app.handle());
+            Ok(tray::start(app.handle())?)
+        })
+        .on_window_event(window::on_event)
+        .on_menu_event(|app, event| tray::on_menu(app, event.id().as_ref()))
+        .invoke_handler(tauri::generate_handler![
+            session::engine_connect,
+            session::engine_restart,
+            session::engine_call,
+            settings_window::open_settings,
+            choose_folder,
+            window::apply_shell_settings,
+            window::has_tray,
+            update::update_status,
+            update::update_check,
+            update::update_install
+        ]);
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(settings_window::menu);
+    builder
+        .build(tauri::generate_context!())
+        .expect("the Bitwire window failed to start")
+        .run(|_app, _event| {
+            // A click on the Dock icon while the window is hidden.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                window::show(_app);
+            }
+        });
 }

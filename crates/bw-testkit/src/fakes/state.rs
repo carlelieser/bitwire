@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::ports::{
-    JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
+    HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
 };
 
 /// Engine state in memory. A commit applies to a copy and swaps it in, so
@@ -21,6 +21,7 @@ struct Data {
     resources: Vec<ResourceRecord>,
     maps: HashMap<ResourceId, Vec<u8>>,
     settings: HashMap<String, String>,
+    hosts: HashMap<String, HostProfile>,
 }
 
 fn missing(what: &str) -> StateError {
@@ -38,6 +39,12 @@ impl Data {
     fn apply(&mut self, write: StateWrite) -> Result<(), StateError> {
         match write {
             StateWrite::PutQueue(queue) => put(&mut self.queues, queue.clone(), |q| q.id == queue.id),
+            StateWrite::DeleteQueue(id) => {
+                if self.jobs.iter().any(|job| job.queue == id) {
+                    return Err(missing("queue that no job is in"));
+                }
+                self.queues.retain(|queue| queue.id != id);
+            }
             StateWrite::PutJob(job) => {
                 self.queues
                     .iter()
@@ -62,6 +69,10 @@ impl Data {
             }
             StateWrite::PutSetting { key, value } => {
                 self.settings.insert(key, value);
+            }
+            StateWrite::DeleteSetting(key) => drop(self.settings.remove(&key)),
+            StateWrite::PutHostProfile { host, profile } => {
+                self.hosts.insert(host, profile);
             }
         }
         Ok(())
@@ -120,7 +131,11 @@ impl StatePort for MemoryState {
     }
 
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {
-        self.read(|data| data.queues.clone())
+        self.read(|data| {
+            let mut queues = data.queues.clone();
+            queues.sort_by_key(|queue| queue.id);
+            queues
+        })
     }
 
     async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError> {
@@ -135,7 +150,7 @@ impl StatePort for MemoryState {
                 .filter(|job| queue.is_none_or(|q| job.queue == q))
                 .cloned()
                 .collect();
-            jobs.sort_by_key(|job| (job.created_at, job.id));
+            jobs.sort_by_key(|job| (job.position, job.id));
             jobs
         })
     }
@@ -150,6 +165,14 @@ impl StatePort for MemoryState {
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
         self.read(|data| data.settings.get(key).cloned())
+    }
+
+    async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
+        self.read(|data| data.hosts.get(host).copied())
+    }
+
+    async fn purge(&self) -> Result<(), StateError> {
+        Ok(())
     }
 
     async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError> {

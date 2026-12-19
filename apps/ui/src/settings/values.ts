@@ -1,0 +1,29 @@
+// What a settings field accepts before it is sent, and how values read.
+
+import type { SettingsView } from "../engine/rpc.gen";
+
+/** A number to send, or why the text is not one. */
+export type Checked<Value> = { value: Value } | { problem: string };
+
+export function wholeNumber(text: string, min: number, max: number): Checked<number> {
+  const trimmed = text.trim();
+  const value = Number(trimmed);
+  if (!/^\d+$/.test(trimmed) || value < min || value > max) {
+    return { problem: `Enter a whole number from ${min} to ${max}.` };
+  }
+  return { value };
+}
+
+export const PREALLOCATE: { value: SettingsView["storage.preallocate"]; label: string }[] = [
+  { value: "auto", label: "Automatic" },
+  { value: "full", label: "Always" },
+  { value: "none", label: "Never" },
+];
+
+const SEGMENT_SIZES = ["256KiB", "512KiB", "1MiB", "4MiB", "16MiB"];
+
+/** The offered sizes, with one set elsewhere, such as by a script, kept in its place. */
+export function segmentSizes(current: string): { value: string; label: string }[] {
+  const sizes = SEGMENT_SIZES.includes(current) ? SEGMENT_SIZES : [current, ...SEGMENT_SIZES];
+  return sizes.map((size) => ({ value: size, label: size.replace(/(\d)([A-Z])/, "$1 $2") }));
+}

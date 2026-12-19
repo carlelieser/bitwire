@@ -43,7 +43,7 @@ rules enforced from day one.
 | `bw-engine` composition crate; `bitwired` starts, locks its data dir, answers `api.hello` | Engine |
 | Long-form records for ADR-0001…0012 in `docs/adr/`                     | All       |
 | Tauri shell + shared Solid front end (`apps/ui`) connecting to a stub engine | Desktop |
-| Release workflow and unsigned dry run; signing and notarization deferred to v0.1 phase 1 | Platform |
+| Release workflow and unsigned dry run; signing and notarization deferred to v0.1 phase 5 | Platform |
 
 **Exit criteria**
 
@@ -73,13 +73,13 @@ stands on the adapter architecture. Scope is fixed by [SPEC §7](SPEC.md#7-minim
 
 ### Work breakdown
 
-| Phase | Engine                                         | Desktop / extension                       | Platform                          |
-| ----- | ---------------------------------------------- | ----------------------------------------- | --------------------------------- |
-| 1     | HTTP adapter (h1/h2), probe, single-stream     | Job list (virtualized), add dialog        | Installers, signing, notarization |
-| 2     | Segmentation, work stealing, disk writer, checkpointer | Detail pane, settings, tray        | Auto-update, crash test in CI     |
-| 3     | Limiter, retries, per-host limits, proxies     | Extension (Chromium + Firefox), `bitwire-nmhost` | Store submissions                 |
-| 4     | Checksums, finalize, sanitizer, quarantine     | CLI, completions, `bitwire watch`              | Perf runners, regression gate     |
-| 5     | Hardening, perf tuning                         | Accessibility pass, i18n scaffolding      | Beta program, docs site           |
+| Phase | Engine                                         | App / API                                  | Desktop / extension                       | Platform                          |
+| ----- | ---------------------------------------------- | ------------------------------------------ | ----------------------------------------- | --------------------------------- |
+| 1     | HTTP adapter (h1/h2), probe, single-stream; basic `fs` storage | `bw-app` job actor, scheduler, add/pause/resume/remove; `job.*` core methods, `engine.status`, job events; OpenRPC export; Rust and generated TS clients | Job list (virtualized), add dialog        | Unsigned installers               |
+| 2     | Segmentation, work stealing, disk writer, checkpointer | Remaining `job.*`, `queue.*`, `settings.*` methods; `engine.pauseAll`/`resumeAll` and `engine.shutdown` for the tray and updater | Detail pane, settings, tray        | Auto-update, crash test in CI     |
+| 3     | Limiter, retries, per-host limits, proxies     | `engine.setLimits`                          | Extension (Chromium + Firefox), `bitwire-nmhost` | Store submissions                 |
+| 4     | Checksums, finalize, sanitizer, quarantine     | Categories, history search; every method reachable from the CLI | CLI, completions, `bitwire watch`              | Perf runners, regression gate     |
+| 5     | Hardening, perf tuning                         | `engine.diagnostics`; contract tests for every method and error code | Accessibility pass, i18n scaffolding      | Signing and notarization, beta program, docs site |
 
 ### Exit criteria
 
@@ -221,7 +221,7 @@ Prioritized by community demand after 1.0; listed in expected order.
 | WASM component tooling churn (WASI 0.2 → 0.3)                    | Medium     | Medium | Pin Wasmtime per release; support two WIT majors; adapter shims         |
 | Plugin ecosystem abuse (malware, piracy tools)                   | Medium     | High   | Capability model, signing, review policy, signed blocklist              |
 | Performance targets missed on Windows I/O                        | Medium     | Medium | Early perf runners on Windows; sparse part files by default; `storage.preallocate = "full"` as the alternative path |
-| Notarization / code-signing delays                               | Low        | Medium | Set up certificates in M0; release dry runs every milestone             |
+| Notarization / code-signing delays                               | Low        | Medium | Certificates before the v0.1 beta (phase 5); unsigned dry runs every milestone until then |
 | Scope creep into a media downloader                              | Medium     | Medium | Media extraction lives in plugins, not core; SPEC non-goals enforced in review |
 
 ## Governance

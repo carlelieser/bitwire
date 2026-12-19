@@ -63,6 +63,17 @@ impl fmt::Display for LocatorError {
 
 impl std::error::Error for LocatorError {}
 
+/// The URL, magnet link, or path as a user would type it.
+impl fmt::Display for Locator {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Url(url) => formatter.write_str(url.as_str()),
+            Self::Magnet(magnet) => formatter.write_str(magnet.as_str()),
+            Self::File(path) => write!(formatter, "{}", path.display()),
+        }
+    }
+}
+
 const INFO_HASH_PREFIXES: [&str; 2] = ["urn:btih:", "urn:btmh:"];
 
 impl Locator {

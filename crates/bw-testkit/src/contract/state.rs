@@ -6,15 +6,19 @@ use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, QueueRecord, ResourceRecord, StateErrorKind, StatePort, StateWrite};
 use bw_core::time::Timestamp;
+use bw_core::validator::{InfoHash, Validator};
 
 /// Runs the suite; `state` must start empty.
 pub async fn run(state: &dyn StatePort) {
     records_read_back_exactly(state).await;
+    resources_read_back_exactly(state).await;
     every_state_round_trips(state).await;
     failed_batches_change_nothing(state).await;
     deleting_a_job_removes_its_resources(state).await;
     settings_and_maps_are_replaced(state).await;
     search_matches_word_prefixes_newest_first(state).await;
+    super::hosts::run(state).await;
+    super::queues::run(state).await;
 }
 
 const MAIN: QueueId = QueueId::from_parts(1, 1);
@@ -25,6 +29,8 @@ fn queue(id: QueueId, name: &str) -> QueueRecord {
         id,
         name: name.to_owned(),
         max_active: 3,
+        directory: None,
+        is_paused: false,
     }
 }
 
@@ -35,10 +41,12 @@ fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         name: name.to_owned(),
         input: Locator::parse(url).expect("contract URL"),
         state: State::Queued,
+        directory: None,
         total_bytes: Some(1 << 40),
         completed_bytes: n,
         created_at: Timestamp(1_700_000_000 + i64::try_from(n).expect("small n")),
         completed_at: None,
+        position: i64::try_from(n).expect("small n"),
     }
 }
 
@@ -48,6 +56,7 @@ fn resource(n: u64, job: JobId) -> ResourceRecord {
         job,
         name: format!("part-{n}"),
         size: None,
+        validator: None,
     }
 }
 
@@ -59,7 +68,8 @@ async fn commit(state: &dyn StatePort, writes: Vec<StateWrite>) {
 }
 
 async fn records_read_back_exactly(state: &dyn StatePort) {
-    let first = job(1, MAIN, "first.iso", "https://example.com/first.iso");
+    let mut first = job(1, MAIN, "first.iso", "https://example.com/first.iso");
+    first.directory = Some(std::env::temp_dir().join("bitwire contract"));
     let mut second = job(
         2,
         OTHER,
@@ -68,6 +78,7 @@ async fn records_read_back_exactly(state: &dyn StatePort) {
     );
     second.total_bytes = None;
     second.completed_at = Some(Timestamp(1_800_000_000));
+    second.position = -7;
     commit(
         state,
         vec![
@@ -86,8 +97,8 @@ async fn records_read_back_exactly(state: &dyn StatePort) {
     );
     assert_eq!(
         state.jobs(None).await.expect("jobs"),
-        vec![first.clone(), second.clone()],
-        "jobs not oldest first"
+        vec![second.clone(), first.clone()],
+        "jobs not in position order"
     );
     assert_eq!(
         state.jobs(Some(OTHER)).await.expect("jobs"),
@@ -96,6 +107,34 @@ async fn records_read_back_exactly(state: &dyn StatePort) {
     );
     assert_eq!(state.queues().await.expect("queues").len(), 2);
     assert_eq!(state.job(JobId::from_parts(9, 9)).await.expect("job"), None);
+}
+
+async fn resources_read_back_exactly(state: &dyn StatePort) {
+    let owner = job(20, MAIN, "owner", "https://example.com/owner");
+    let validators = [
+        None,
+        Some(Validator::StrongEtag("\"abc:1\"".to_owned())),
+        Some(Validator::LastModified(Timestamp(1_700_000_000))),
+        Some(Validator::InfoHash(InfoHash::V1([7; 20]))),
+        Some(Validator::InfoHash(InfoHash::V2([9; 32]))),
+        Some(Validator::Opaque("rev:42".to_owned())),
+    ];
+    let resources: Vec<ResourceRecord> = (200..)
+        .zip(validators)
+        .map(|(n, validator)| ResourceRecord {
+            size: Some(n),
+            validator,
+            ..resource(n, owner.id)
+        })
+        .collect();
+    let mut writes = vec![StateWrite::PutJob(owner.clone())];
+    writes.extend(resources.iter().cloned().map(StateWrite::PutResource));
+    commit(state, writes).await;
+
+    let stored = state.resources(owner.id).await.expect("resources");
+
+    assert_eq!(stored, resources, "resources did not read back");
+    commit(state, vec![StateWrite::DeleteJob(owner.id)]).await;
 }
 
 async fn every_state_round_trips(state: &dyn StatePort) {
@@ -227,28 +266,17 @@ async fn settings_and_maps_are_replaced(state: &dyn StatePort) {
         state.setting("limits.global").await.expect("setting").as_deref(),
         Some("2")
     );
-    assert_eq!(state.setting("missing").await.expect("setting"), None);
+    let deletes = ["limits.global", "missing"].map(|key| StateWrite::DeleteSetting(key.into()));
+    commit(state, deletes.into()).await;
+    assert_eq!(state.setting("limits.global").await.expect("setting"), None);
 }
 
 async fn search_matches_word_prefixes_newest_first(state: &dyn StatePort) {
-    let older = job(
-        40,
-        MAIN,
-        "Ubuntu Desktop",
-        "https://releases.ubuntu.com/noble.iso",
-    );
-    let newer = job(
-        41,
-        MAIN,
-        "ubuntu server",
-        "https://cdimage.example.org/server.iso",
-    );
+    let older = job(40, MAIN, "Ubuntu Desktop", "https://releases.ubuntu.com/n");
+    let newer = job(41, MAIN, "ubuntu server", "https://cdimage.example.org/s");
     commit(
         state,
-        vec![
-            StateWrite::PutJob(older.clone()),
-            StateWrite::PutJob(newer.clone()),
-        ],
+        [&older, &newer].map(|job| StateWrite::PutJob(job.clone())).into(),
     )
     .await;
 

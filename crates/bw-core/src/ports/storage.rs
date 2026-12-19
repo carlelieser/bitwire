@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 use bytes::Bytes;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 use crate::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
 
@@ -11,12 +13,43 @@ use crate::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
 /// atomic rename (FR-I3).
 #[async_trait]
 pub trait StoragePort: Send + Sync {
-    async fn prepare(&self, target: &TargetPath, size: Option<u64>) -> Result<PartHandle, StorageError>;
+    /// Opens the part for `target`, creating it if missing; `size`, when
+    /// known, is reserved as `preallocate` says.
+    async fn prepare(
+        &self,
+        target: &TargetPath,
+        size: Option<u64>,
+        preallocate: Preallocate,
+    ) -> Result<PartHandle, StorageError>;
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError>;
     async fn read_at(&self, part: &PartHandle, range: Range<u64>) -> Result<Bytes, StorageError>;
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError>;
+    /// Releases the handle and keeps the part file; `prepare` on the same
+    /// target reopens it with its bytes (a paused or interrupted job).
+    async fn close(&self, part: PartHandle) -> Result<(), StorageError>;
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError>;
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError>;
+    /// Moves the closed part of `from` to `to`, creating `to`'s folder; does
+    /// nothing when `from` has no part. Refuses with `AlreadyExists` while a
+    /// part of either is open, or when `to` already has a part or a file.
+    async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError>;
+    /// Moves a finished file to the Trash or Recycle Bin, and never deletes
+    /// it outright. Fails with `NotFound` when there is no such file.
+    async fn trash(&self, file: &TargetPath) -> Result<(), StorageError>;
+}
+
+/// How much a part reserves up front (`storage.preallocate`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Preallocate {
+    /// Reserves the blocks where that is cheap; a sparse file on Windows,
+    /// where reserving would zero-fill ahead of out-of-order writes.
+    #[default]
+    Auto,
+    /// Reserves the blocks everywhere.
+    Full,
+    /// Lets the file grow as bytes arrive.
+    None,
 }
 
 /// What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.

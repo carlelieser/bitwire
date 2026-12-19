@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::PathBuf;
 
 use async_trait::async_trait;
 
@@ -6,6 +7,7 @@ use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
 use crate::time::Timestamp;
+use crate::validator::Validator;
 
 /// Engine state: queues, jobs, resources, segment maps, settings
 /// (ARCHITECTURE §8.1). Writes go through [`StatePort::commit`], which
@@ -14,11 +16,12 @@ use crate::time::Timestamp;
 pub trait StatePort: Send + Sync {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError>;
 
+    /// Every queue, oldest first.
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError>;
 
     async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError>;
 
-    /// Jobs oldest first, optionally in one queue.
+    /// Jobs by position, then id; optionally those of one queue.
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError>;
 
     async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError>;
@@ -28,14 +31,23 @@ pub trait StatePort: Send + Sync {
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError>;
 
+    /// What was learned about `host` (`scheme://host:port`), however old.
+    async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError>;
+
     /// Jobs whose name or URL matches every word of `query`, newest first.
     async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError>;
+
+    /// Overwrites what deleted records left behind in the store's files, so
+    /// a forgotten job cannot be read back from them (F-7.3).
+    async fn purge(&self) -> Result<(), StateError>;
 }
 
 /// One change in a [`StatePort::commit`] batch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StateWrite {
     PutQueue(QueueRecord),
+    /// Removes a queue; fails while any job is still in it.
+    DeleteQueue(QueueId),
     /// Inserts or replaces a job; its queue must exist.
     PutJob(JobRecord),
     /// Removes a job with its resources and segment maps.
@@ -50,6 +62,21 @@ pub enum StateWrite {
         key: String,
         value: String,
     },
+    /// Removes a setting, if it is stored.
+    DeleteSetting(String),
+    /// Inserts or replaces what was learned about one host.
+    PutHostProfile {
+        host: String,
+        profile: HostProfile,
+    },
+}
+
+/// What the engine learned about one `scheme://host:port` (ARCHITECTURE §5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HostProfile {
+    /// The most connections that still raised throughput.
+    pub connections: u16,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,6 +84,10 @@ pub struct QueueRecord {
     pub id: QueueId,
     pub name: String,
     pub max_active: u16,
+    /// Folder for jobs added to the queue without one of their own.
+    pub directory: Option<PathBuf>,
+    /// `queue.pause`: none of its jobs start until `queue.resume`.
+    pub is_paused: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,10 +97,14 @@ pub struct JobRecord {
     pub name: String,
     pub input: Locator,
     pub state: State,
+    /// The folder the job's files go to; `None` means `storage.default_dir`.
+    pub directory: Option<PathBuf>,
     pub total_bytes: Option<u64>,
     pub completed_bytes: u64,
     pub created_at: Timestamp,
     pub completed_at: Option<Timestamp>,
+    /// Order among jobs; within a queue, lower starts first.
+    pub position: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,11 +113,14 @@ pub struct ResourceRecord {
     pub job: JobId,
     pub name: String,
     pub size: Option<u64>,
+    /// What a resumed range must still match (ARCHITECTURE §7.3).
+    pub validator: Option<Validator>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StateErrorKind {
-    /// A write refers to a queue, job, or resource that does not exist.
+    /// A write refers to a queue, job, or resource that does not exist, or
+    /// deletes a queue that jobs are still in.
     MissingParent,
     /// The database was written by a newer engine.
     NewerSchema,

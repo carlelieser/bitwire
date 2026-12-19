@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::ports::{
-    JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
+    HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use rusqlite::Connection;
 
@@ -108,9 +108,19 @@ impl StatePort for SqliteStore {
             .await
     }
 
+    async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
+        let host = host.to_owned();
+        self.run(move |connection| queries::host_profile(connection, &host))
+            .await
+    }
+
     async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError> {
         let query = query.to_owned();
         self.run(move |connection| queries::search(connection, &query))
             .await
+    }
+
+    async fn purge(&self) -> Result<(), StateError> {
+        self.run(queries::purge).await
     }
 }

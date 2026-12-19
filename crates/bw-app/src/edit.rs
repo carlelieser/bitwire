@@ -1,0 +1,153 @@
+//! `job.update` (FEATURES, Job editor): renaming a job and moving it to
+//! another folder or queue. An active job is paused while its partial file
+//! moves, then resumed.
+
+use std::path::PathBuf;
+
+use bw_core::ids::{JobId, QueueId};
+use bw_core::job::{Event, PauseReason, ResumeScope, State};
+use bw_core::path::TargetPath;
+use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite};
+use bw_core::scheduler::holds_slot;
+
+use crate::actor::Stop;
+use crate::engine::absolute;
+use crate::jobs::Placement;
+use crate::{AppError, Engine, fresh, name};
+
+const COMMAND: &str = "job.update";
+
+/// What `Engine::update_job` changes; `None` keeps a field.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct JobChange {
+    /// The file's name in its folder.
+    pub name: Option<String>,
+    /// Absolute folder.
+    pub directory: Option<PathBuf>,
+    pub queue: Option<QueueId>,
+}
+
+/// Where the job's file is now and where it goes.
+struct Move {
+    from: TargetPath,
+    to: TargetPath,
+    name: Option<String>,
+    directory: Option<PathBuf>,
+}
+
+impl Engine {
+    /// Changes a job that has not finished. When its file cannot move, the
+    /// job stays in its old folder, paused.
+    pub async fn update_job(&self, id: JobId, change: JobChange) -> Result<JobRecord, AppError> {
+        let job = self.job(id).await?;
+        if job.state == State::Complete {
+            return Err(AppError::NotAllowed {
+                job: id,
+                state: job.state,
+                command: COMMAND,
+            });
+        }
+        if let Some(queue) = change.queue {
+            self.queue(queue).await?;
+        }
+        if let Some(directory) = &change.directory {
+            absolute(directory)?;
+        }
+        let name = change.name.as_deref().map(valid_name).transpose()?;
+        if name.is_some() || change.directory.is_some() {
+            self.relocate(&job, name, change.directory).await?;
+        }
+        if let Some(queue) = change.queue.filter(|queue| *queue != job.queue) {
+            self.move_jobs(&[id], queue, Placement::Bottom).await?;
+        }
+        self.job(id).await
+    }
+
+    async fn relocate(
+        &self,
+        job: &JobRecord,
+        name: Option<String>,
+        directory: Option<PathBuf>,
+    ) -> Result<(), AppError> {
+        let shared = &self.core.shared;
+        let resource = shared.jobs.state.resources(job.id).await?.into_iter().next();
+        let current = resource.as_ref().map_or(&job.name, |resource| &resource.name);
+        let destination = JobRecord {
+            directory: directory.clone().or_else(|| job.directory.clone()),
+            ..job.clone()
+        };
+        let planned = Move {
+            from: shared.target(job, current)?,
+            to: shared.target(&destination, name.as_deref().unwrap_or(current))?,
+            name,
+            directory,
+        };
+        let is_active = holds_slot(job.state);
+        if is_active {
+            shared
+                .jobs
+                .apply(job.id, Event::Pause(PauseReason::User), COMMAND)
+                .await?;
+            self.core.halt(job.id, Stop::Pause).await;
+        }
+        self.move_file(job.id, resource, planned).await?;
+        if is_active {
+            shared
+                .jobs
+                .apply(job.id, Event::Resume(ResumeScope::Job), COMMAND)
+                .await?;
+            self.core.kick();
+        }
+        Ok(())
+    }
+
+    /// Moves the part, then stores the job's new name and folder.
+    async fn move_file(
+        &self,
+        id: JobId,
+        resource: Option<ResourceRecord>,
+        planned: Move,
+    ) -> Result<(), AppError> {
+        let shared = &self.core.shared;
+        if resource.is_some() && planned.from != planned.to {
+            shared
+                .storage
+                .relocate(&planned.from, &planned.to)
+                .await
+                .map_err(AppError::Storage)?;
+        }
+        let Move { name, directory, .. } = planned;
+        let named = name.clone().map(|name| ResourceRecord {
+            name,
+            ..resource.unwrap_or_else(|| ResourceRecord {
+                id: fresh::id(&*shared.jobs.clock, bw_core::ids::ResourceId::from_parts),
+                job: id,
+                name: String::new(),
+                size: None,
+                validator: None,
+            })
+        });
+        let extra: Vec<StateWrite> = named.into_iter().map(StateWrite::PutResource).collect();
+        let edit = |job: &mut JobRecord| {
+            if let Some(name) = &name {
+                job.name.clone_from(name);
+            }
+            if let Some(directory) = &directory {
+                job.directory = Some(directory.clone());
+            }
+        };
+        shared.jobs.update_many(&[id], edit, extra).await?;
+        shared.jobs.events.publish(DomainEvent::JobUpdated { job: id });
+        Ok(())
+    }
+}
+
+/// A name that is a file name as given, apart from surrounding spaces.
+fn valid_name(text: &str) -> Result<String, AppError> {
+    let trimmed = text.trim();
+    let cleaned = name::file_name(trimmed);
+    if trimmed.is_empty() || cleaned != trimmed {
+        return Err(AppError::InvalidInput(format!("{text:?} is not a file name")));
+    }
+    Ok(cleaned)
+}

@@ -649,7 +649,7 @@ the connection's scope, or fails with `version_unsupported`.
 | `engine`   | `engine.setLimits`, `engine.pauseAll`, `engine.resumeAll`                                    | `control` | v0.1  |
 | `engine`   | `engine.diagnostics`, `engine.shutdown`                                                      | `admin`   | v0.1  |
 | `capture`  | `capture.listRecent` (jobs added with the `capture` scope; name, progress, state only), `capture.getSettings` (`capture.min_size`, `capture.site_rules`, add-dialog mode), `capture.setSiteRule` | `capture` | v0.1 |
-| `settings` | `settings.get` (`read`), `settings.patch` (`admin`)                                          | —         | v0.1  |
+| `settings` | `settings.get` (`read`), `settings.patch`, `settings.reset` (`admin`)                        | —         | v0.1  |
 | `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
 | `rule`     | `rule.test` (dry run: which rule matches a URL)                                              | `read`    | v0.2  |
 | `job`      | `job.answer` (answers for a job paused with `input_required`)                               | `control` | v0.2  |
@@ -665,10 +665,13 @@ the connection's scope, or fails with `version_unsupported`.
 Conventions:
 
 - Mutating job methods take `ids` or a `filter` (state, queue, category, tag),
-  which is how bulk actions and "clear completed" work.
-- `job.add` takes `inputs[]`, shared `options`, and `on_duplicate`
+  which is how bulk actions and "clear completed" work. A filtered command
+  passes over jobs it does not apply to. Category and tag filters come with
+  those features.
+- `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). `job.remove` takes
-  `delete_data`.
+  `deleteData`: `true` trashes finished files and deletes partial data, `false`
+  keeps both, and by default only partial data is deleted.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query`.
 - Categories, rules, schedules, and profiles are values under `settings.*`.

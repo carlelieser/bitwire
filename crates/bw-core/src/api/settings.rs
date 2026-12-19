@@ -1,0 +1,102 @@
+//! `settings.get`, `settings.patch`, and `settings.reset`: the engine settings by their
+//! dotted keys (ARCHITECTURE §12.4). Sizes and durations are text, as in
+//! `config.toml`: `"1MiB"`, `"5m"`.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::ports::Preallocate;
+
+/// Which releases the desktop app offers (`update.channel`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    #[default]
+    Stable,
+    /// Earlier releases too, and stable ones once they are newer.
+    Beta,
+}
+
+/// Every engine setting in effect; also the `settings.changed` payload.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SettingsView {
+    #[serde(rename = "connections.per_job")]
+    pub connections_per_job: u16,
+    #[serde(rename = "connections.min_segment")]
+    pub min_segment: String,
+    #[serde(rename = "retry.max_attempts")]
+    pub max_attempts: u32,
+    #[serde(rename = "retry.base")]
+    pub retry_base: String,
+    #[serde(rename = "retry.cap")]
+    pub retry_cap: String,
+    #[serde(rename = "storage.preallocate")]
+    pub preallocate: Preallocate,
+    #[serde(rename = "storage.default_dir")]
+    pub default_dir: String,
+    /// Whether the desktop app looks for updates by itself.
+    #[serde(rename = "update.check")]
+    pub update_check: bool,
+    #[serde(rename = "update.channel")]
+    pub update_channel: UpdateChannel,
+}
+
+/// `settings.patch`: the keys to change. Every value is checked before
+/// any is applied; one invalid value changes nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsPatch {
+    #[serde(
+        rename = "connections.per_job",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub connections_per_job: Option<u16>,
+    #[serde(
+        rename = "connections.min_segment",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub min_segment: Option<String>,
+    #[serde(
+        rename = "retry.max_attempts",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub max_attempts: Option<u32>,
+    #[serde(rename = "retry.base", default, skip_serializing_if = "Option::is_none")]
+    pub retry_base: Option<String>,
+    #[serde(rename = "retry.cap", default, skip_serializing_if = "Option::is_none")]
+    pub retry_cap: Option<String>,
+    #[serde(
+        rename = "storage.preallocate",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub preallocate: Option<Preallocate>,
+    #[serde(
+        rename = "storage.default_dir",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub default_dir: Option<String>,
+    #[serde(rename = "update.check", default, skip_serializing_if = "Option::is_none")]
+    pub update_check: Option<bool>,
+    #[serde(rename = "update.channel", default, skip_serializing_if = "Option::is_none")]
+    pub update_channel: Option<UpdateChannel>,
+}
+
+/// `settings.reset`: back to the defaults.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SettingsResetParams {
+    /// The keys to reset, such as `connections.per_job`; every one when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<Vec<String>>,
+}
+
+/// The `settings.changed` notification.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SettingsChangedEvent {
+    pub seq: u64,
+    pub settings: SettingsView,
+}

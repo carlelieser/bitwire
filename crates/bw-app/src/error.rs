@@ -1,0 +1,57 @@
+use std::fmt;
+
+use bw_core::ids::{JobId, QueueId};
+use bw_core::job::State;
+use bw_core::ports::{AdapterFailure, StateError, StorageError};
+
+/// Why a use case was refused or could not run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AppError {
+    UnknownJob(JobId),
+    UnknownQueue(QueueId),
+    /// The command does not apply to the job in its current state.
+    NotAllowed {
+        job: JobId,
+        state: State,
+        command: &'static str,
+    },
+    /// The input or folder cannot be downloaded, with the reason.
+    InvalidInput(String),
+    /// This job already has the input.
+    Duplicate(JobId),
+    /// No protocol adapter handles the input.
+    Unsupported(String),
+    /// A probe reached the source and failed.
+    Adapter(AdapterFailure),
+    Storage(StorageError),
+    State(StateError),
+}
+
+impl From<StateError> for AppError {
+    fn from(error: StateError) -> Self {
+        Self::State(error)
+    }
+}
+
+impl fmt::Display for AppError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownJob(job) => write!(formatter, "no job {job}"),
+            Self::UnknownQueue(queue) => write!(formatter, "no queue {queue}"),
+            Self::NotAllowed { job, state, command } => {
+                write!(
+                    formatter,
+                    "{command} does not apply to job {job} in state {state:?}"
+                )
+            }
+            Self::InvalidInput(reason) => write!(formatter, "invalid input: {reason}"),
+            Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
+            Self::Unsupported(input) => write!(formatter, "no adapter downloads {input}"),
+            Self::Adapter(failure) => write!(formatter, "{failure}"),
+            Self::Storage(error) => write!(formatter, "{error}"),
+            Self::State(error) => write!(formatter, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for AppError {}

@@ -1,0 +1,59 @@
+// The sections of the settings window and the settings in each, which the
+// search field filters.
+
+export type SectionId = "general" | "appearance" | "downloads" | "connections" | "advanced";
+
+export interface Section {
+  id: SectionId;
+  label: string;
+  /** Setting labels by id, in order. */
+  settings: Record<string, string>;
+}
+
+export const SECTIONS: readonly Section[] = [
+  {
+    id: "general",
+    label: "General",
+    settings: {
+      folder: "Download folder",
+      updateCheck: "Check for updates automatically",
+      updateChannel: "Update channel",
+      updateNow: "Updates",
+      showSpeed: "Show speed in menu bar",
+      alwaysInDock: "Always show in Dock",
+    },
+  },
+  { id: "appearance", label: "Appearance", settings: { theme: "Theme", density: "Density" } },
+  { id: "downloads", label: "Downloads", settings: { clear: "Clear completed" } },
+  {
+    id: "connections",
+    label: "Connections",
+    settings: { perJob: "Per download", minSegment: "Smallest segment", maxAttempts: "Retries per source" },
+  },
+  {
+    id: "advanced",
+    label: "Advanced",
+    settings: { preallocate: "Reserve disk space up front", restart: "Restart engine", dataFolder: "Data folder", resetAll: "Reset all settings" },
+  },
+];
+
+/** Settings for macOS's menu bar and Dock, which other systems lack. */
+const MAC_ONLY: ReadonlySet<string> = new Set(["showSpeed", "alwaysInDock"]);
+
+/** The sections and settings this system has. */
+export function sectionsFor(platform: string): readonly Section[] {
+  if (/mac/i.test(platform)) {
+    return SECTIONS;
+  }
+  return SECTIONS.map((section) => ({ ...section, settings: Object.fromEntries(Object.entries(section.settings).filter(([id]) => !MAC_ONLY.has(id))) }));
+}
+
+/** The sections with a match, each with only its matching settings; a section's own name matches all of it. */
+export function search(sections: readonly Section[], query: string): Section[] {
+  const wanted = query.trim().toLocaleLowerCase();
+  const matches = (text: string) => text.toLocaleLowerCase().includes(wanted);
+  return sections.flatMap((section) => {
+    const settings = matches(section.label) ? section.settings : Object.fromEntries(Object.entries(section.settings).filter(([, label]) => matches(label)));
+    return Object.keys(settings).length === 0 ? [] : [{ ...section, settings }];
+  });
+}

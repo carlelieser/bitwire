@@ -1,0 +1,87 @@
+//! Notifications pushed to `events.subscribe` subscribers (ARCHITECTURE §9.4).
+//! Each carries `seq`, which counts up per subscription.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use super::job::{JobState, JobView};
+
+/// The notification methods; `events.subscribe` filters by these names.
+pub const EVENT_KINDS: [&str; 8] = [
+    "job.added",
+    "job.removed",
+    "job.state",
+    "job.updated",
+    "job.progress",
+    "queue.changed",
+    "settings.changed",
+    "events.resync",
+];
+
+/// `events.subscribe`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SubscribeParams {
+    /// Event names to receive; all of them when absent. `events.resync` is
+    /// always delivered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<String>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SubscribeResult {
+    pub subscription: u64,
+}
+
+/// `events.unsubscribe`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct UnsubscribeParams {
+    pub subscription: u64,
+}
+
+/// `job.added` and `job.updated`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct JobEvent {
+    pub seq: u64,
+    pub job: JobView,
+}
+
+/// `job.removed`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct JobRemovedEvent {
+    pub seq: u64,
+    pub id: String,
+}
+
+/// `job.state`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct JobStateEvent {
+    pub seq: u64,
+    pub id: String,
+    pub previous: JobState,
+    /// The job after the change, so clients need no follow-up `job.get`.
+    pub job: JobView,
+}
+
+/// `job.progress`: jobs that moved since the last one, coalesced per
+/// subscriber every 250 ms.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ProgressEvent {
+    pub seq: u64,
+    pub jobs: Vec<JobProgress>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobProgress {
+    pub id: String,
+    pub completed_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_bytes: Option<u64>,
+    pub bytes_per_second: u64,
+}
+
+/// `events.resync`: events were dropped; re-fetch with `job.list`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ResyncEvent {
+    pub seq: u64,
+}

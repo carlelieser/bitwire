@@ -1,0 +1,23 @@
+// The connection as a window sees it. Windows share one session in the
+// shell, so any of them may change it.
+
+import { createSignal, onCleanup } from "solid-js";
+
+import { connect, type Connection } from "./connection";
+import type { EngineTransport } from "./transport";
+
+export function createConnection(transport: EngineTransport) {
+  const [connection, setConnection] = createSignal<Connection>({ kind: "connecting", since: Date.now() });
+  onCleanup(transport.watch(setConnection));
+  const start = () => void connect(transport, Date.now, setConnection);
+  start();
+  return {
+    connection,
+    isConnected: () => connection().kind === "connected",
+    start,
+    /** The outcome arrives as a change, like one from another window. */
+    restart: () => void transport.restart().catch((error: unknown) => setConnection({ kind: "failed", cause: String(error) })),
+  };
+}
+
+export type EngineConnection = ReturnType<typeof createConnection>;

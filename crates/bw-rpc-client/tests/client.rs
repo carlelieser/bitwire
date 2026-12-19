@@ -1,0 +1,155 @@
+//! The client against a scripted engine on an in-memory pipe.
+
+use bw_core::api::events::SubscribeParams;
+use bw_core::api::job::JobState;
+use bw_core::api::select::Selection;
+use bw_core::api::{ErrorKind, frame_header, frame_len};
+use bw_rpc_client::{Client, ClientError, Event};
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
+
+/// Plays the engine's side: reads requests, writes scripted replies.
+struct Engine(DuplexStream);
+
+impl Engine {
+    async fn request(&mut self) -> Value {
+        let mut header = [0; 4];
+        self.0.read_exact(&mut header).await.expect("read");
+        let mut body = vec![0; frame_len(header).expect("frame")];
+        self.0.read_exact(&mut body).await.expect("read");
+        serde_json::from_slice(&body).expect("JSON")
+    }
+
+    async fn send(&mut self, message: Value) {
+        let bytes = serde_json::to_vec(&message).expect("JSON");
+        self.0
+            .write_all(&frame_header(bytes.len()).expect("frame"))
+            .await
+            .expect("write");
+        self.0.write_all(&bytes).await.expect("write");
+    }
+}
+
+fn pair() -> (Client, Engine) {
+    let (client, engine) = tokio::io::duplex(64 * 1024);
+    (Client::over(client), Engine(engine))
+}
+
+fn job(id: &str, state: &str) -> Value {
+    json!({ "id": id, "queue": "q", "name": "a.iso", "input": "https://example.com/a.iso",
+            "state": state, "completedBytes": 0, "createdAt": 1 })
+}
+
+#[tokio::test]
+async fn typed_calls_send_the_method_and_decode_the_result() {
+    let (mut client, mut engine) = pair();
+    let script = tokio::spawn(async move {
+        let request = engine.request().await;
+        engine
+            .send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": job("j1", "queued") }))
+            .await;
+        request
+    });
+
+    let view = client.job_get("j1").await.expect("job.get");
+
+    let request = script.await.expect("script");
+    assert_eq!(request["method"], "job.get");
+    assert_eq!(request["params"], json!({ "id": "j1" }));
+    assert_eq!((view.id.as_str(), view.state), ("j1", JobState::Queued));
+}
+
+#[tokio::test]
+async fn notifications_before_a_reply_are_kept_for_next_event() {
+    let (mut client, mut engine) = pair();
+    tokio::spawn(async move {
+        let request = engine.request().await;
+        engine
+            .send(json!({ "jsonrpc": "2.0", "method": "job.teleported", "params": {} }))
+            .await;
+        engine
+            .send(json!({ "jsonrpc": "2.0", "method": "job.removed", "params": { "seq": 1, "id": "j1" } }))
+            .await;
+        engine
+            .send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": { "subscription": 7 } }))
+            .await;
+    });
+
+    let subscribed = client
+        .subscribe(&SubscribeParams::default())
+        .await
+        .expect("subscribe");
+    let event = client.next_event().await.expect("event");
+
+    assert_eq!(subscribed.subscription, 7);
+    let Event::JobRemoved(removed) = event else {
+        panic!("expected job.removed, got {event:?}")
+    };
+    assert_eq!((removed.seq, removed.id.as_str()), (1, "j1"));
+}
+
+#[tokio::test]
+async fn engine_errors_keep_their_kind() {
+    let (mut client, mut engine) = pair();
+    tokio::spawn(async move {
+        let request = engine.request().await;
+        let error = json!({ "code": 1101, "message": "no job j9", "data": { "kind": "not_found" } });
+        engine
+            .send(json!({ "jsonrpc": "2.0", "id": request["id"], "error": error }))
+            .await;
+    });
+
+    let refused = client.job_pause(&Selection::ids(&["j9".to_owned()])).await;
+
+    let Err(ClientError::Rpc(error)) = refused else {
+        panic!("expected an RPC error")
+    };
+    assert_eq!(error.kind(), Some(ErrorKind::NotFound));
+}
+
+#[tokio::test]
+async fn a_settings_patch_sends_only_the_keys_it_sets() {
+    let (mut client, mut engine) = pair();
+    let settings = json!({
+        "connections.per_job": 4, "connections.min_segment": "1MiB", "retry.max_attempts": 10,
+        "retry.base": "1s", "retry.cap": "5m", "storage.preallocate": "auto",
+        "storage.default_dir": "/downloads", "update.check": true, "update.channel": "stable"
+    });
+    let reply = settings.clone();
+    let script = tokio::spawn(async move {
+        let request = engine.request().await;
+        engine
+            .send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": reply }))
+            .await;
+        request
+    });
+    let patch = bw_core::api::settings::SettingsPatch {
+        connections_per_job: Some(4),
+        ..Default::default()
+    };
+
+    let view = client.settings_patch(&patch).await.expect("settings.patch");
+
+    let request = script.await.expect("script");
+    assert_eq!(request["method"], "settings.patch");
+    assert_eq!(request["params"], json!({ "connections.per_job": 4 }));
+    assert_eq!(serde_json::to_value(view).expect("serialize"), settings);
+}
+
+#[tokio::test]
+async fn removing_a_queue_accepts_a_null_result() {
+    let (mut client, mut engine) = pair();
+    let script = tokio::spawn(async move {
+        let request = engine.request().await;
+        engine
+            .send(json!({ "jsonrpc": "2.0", "id": request["id"], "result": null }))
+            .await;
+        request
+    });
+
+    client.queue_remove("q1").await.expect("queue.remove");
+
+    let request = script.await.expect("script");
+    assert_eq!(request["method"], "queue.remove");
+    assert_eq!(request["params"], json!({ "id": "q1" }));
+}

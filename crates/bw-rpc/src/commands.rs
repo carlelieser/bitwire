@@ -1,0 +1,104 @@
+//! `job.get` with its includes, the job editor's and history's commands,
+//! and the commands on every job at once.
+
+use std::path::PathBuf;
+
+use bw_app::{Engine, JobChange};
+use bw_core::api::commands::{
+    ConnectionView, GetParams, Include, RefreshParams, RetryParams, SegmentsView, UpdateParams,
+};
+use bw_core::api::job::{JobView, JobsResult, RemoveResult};
+use bw_core::ports::JobRecord;
+use serde_json::Value;
+
+use crate::jobs::{app_error, job_id, locator};
+use crate::queues::queue_id;
+use crate::select::Selected;
+use crate::{Outcome, parse, reply};
+
+pub async fn get(engine: &Engine, params: Value) -> Outcome {
+    let params: GetParams = parse(params)?;
+    let id = job_id(&params.id)?;
+    let mut view = JobView::from(&engine.job(id).await.map_err(app_error)?);
+    if params.include.contains(&Include::Segments) {
+        let segments = engine.segments(id).await.map_err(app_error)?;
+        view.segments = Some(SegmentsView {
+            size: segments.size,
+            complete: segments
+                .complete
+                .iter()
+                .map(|range| [range.start, range.end])
+                .collect(),
+        });
+    }
+    if params.include.contains(&Include::Connections) {
+        let connections = engine.connections(id).await.map_err(app_error)?;
+        let views = connections.iter().map(|connection| ConnectionView {
+            remaining: [connection.remaining.start, connection.remaining.end],
+            bytes_per_second: connection.bytes_per_second,
+            is_racer: connection.is_racer,
+        });
+        view.connections = Some(views.collect());
+    }
+    reply(&view)
+}
+
+pub async fn update(engine: &Engine, params: Value) -> Outcome {
+    let params: UpdateParams = parse(params)?;
+    let change = JobChange {
+        name: params.name,
+        directory: params.directory.map(PathBuf::from),
+        queue: params.queue.as_deref().map(queue_id).transpose()?,
+    };
+    let job = engine
+        .update_job(job_id(&params.id)?, change)
+        .await
+        .map_err(app_error)?;
+    reply(&JobView::from(&job))
+}
+
+/// Checks every id first; then retries each, stopping at the first a
+/// retry does not apply to.
+pub async fn retry(engine: &Engine, params: Value) -> Outcome {
+    let params: RetryParams = parse(params)?;
+    let selected = Selected::find(engine, &params.jobs).await?;
+    let mut changed = Vec::new();
+    for id in &selected.ids {
+        changed.extend(selected.outcome(engine.retry(*id, params.is_restart).await)?);
+    }
+    jobs_result(&changed)
+}
+
+pub async fn refresh_source(engine: &Engine, params: Value) -> Outcome {
+    let params: RefreshParams = parse(params)?;
+    let input = locator(&params.input)?;
+    let job = engine
+        .refresh_source(job_id(&params.id)?, input)
+        .await
+        .map_err(app_error)?;
+    reply(&JobView::from(&job))
+}
+
+pub async fn forget(engine: &Engine, params: Value) -> Outcome {
+    let selected = Selected::find(engine, &parse(params)?).await?;
+    let mut removed = Vec::new();
+    for id in &selected.ids {
+        let done = selected.outcome(engine.forget(*id).await)?;
+        removed.extend(done.map(|()| id.to_string()));
+    }
+    reply(&RemoveResult { removed })
+}
+
+pub async fn pause_all(engine: &Engine) -> Outcome {
+    jobs_result(&engine.pause_all().await.map_err(app_error)?)
+}
+
+pub async fn resume_all(engine: &Engine) -> Outcome {
+    jobs_result(&engine.resume_all().await.map_err(app_error)?)
+}
+
+pub fn jobs_result(jobs: &[JobRecord]) -> Outcome {
+    reply(&JobsResult {
+        jobs: jobs.iter().map(JobView::from).collect(),
+    })
+}

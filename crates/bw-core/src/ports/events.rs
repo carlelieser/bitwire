@@ -31,9 +31,16 @@ pub enum DomainEvent {
     JobUpdated {
         job: JobId,
     },
+    /// Created, renamed, paused, resumed, or given new limits.
     QueueChanged {
         queue: QueueId,
     },
+    /// Removed; its jobs moved to the default queue first.
+    QueueRemoved {
+        queue: QueueId,
+    },
+    /// `settings.patch` changed the settings in effect.
+    SettingsChanged,
 }
 
 /// Publishes domain events. Must not block: implementations buffer, and a

@@ -7,11 +7,28 @@ export interface EngineInfo {
   engine: string;
   /** The API version both sides agreed on in `api.hello`. */
   apiVersion: number;
+  /** Where the engine keeps its data on this device. */
+  dataDir: string;
+}
+
+/** What happened to the connection every window shares. */
+export type EngineChange = { kind: "connected"; info: EngineInfo } | { kind: "restarting" } | { kind: "stopped" } | { kind: "failed"; cause: string };
+
+/** One `events.subscribe` notification, as the engine sent it. */
+export interface EngineNotification {
+  method: string;
+  params: unknown;
 }
 
 export interface EngineTransport {
   /** Connects, starting the engine if it is absent, and says hello. */
   connect(): Promise<EngineInfo>;
+  /** Stops the engine if it runs, then starts it and connects again. */
+  restart(): Promise<EngineInfo>;
+  /** Reports changes this or another window caused; returns a stop function. */
+  watch(listener: (change: EngineChange) => void): () => void;
   /** One JSON-RPC call on the connected session. */
   call(method: string, params?: unknown): Promise<unknown>;
+  /** Delivers every engine notification from now on; returns a stop function. */
+  listen(listener: (notification: EngineNotification) => void): () => void;
 }

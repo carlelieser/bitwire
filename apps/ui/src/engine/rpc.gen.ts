@@ -1,0 +1,818 @@
+// Generated from api/bitwire-rpc.json by `pnpm gen:rpc`; do not edit.
+
+export interface RpcCaller {
+  call(method: string, params?: unknown): Promise<unknown>;
+}
+
+/**
+ * Options shared by every input of one `job.add`.
+ */
+export interface AddOptions {
+  /**
+   * Absolute folder for the files; defaults to the queue's, then `storage.default_dir`.
+   */
+  directory?: string;
+  /**
+   * Queue id; defaults to the default queue.
+   */
+  queue?: string;
+}
+
+/**
+ * `job.add`'s result.
+ */
+export interface AddResult {
+  jobs: JobView[];
+  /**
+   * The existing jobs `onDuplicate: "skip"` left in place.
+   */
+  skipped?: JobView[];
+}
+
+/**
+ * One running connection.
+ */
+export interface ConnectionView {
+  bytesPerSecond: number;
+  /**
+   * It races another connection over the same range.
+   */
+  isRacer: boolean;
+  /**
+   * `[start, end)` of the bytes it has still to fetch.
+   */
+  remaining: number[];
+}
+
+/**
+ * Where `job.move` puts jobs among the others.
+ */
+export type Edge = "top" | "bottom";
+
+/**
+ * `engine.status`.
+ */
+export interface EngineStatus {
+  pausedJobs: number;
+  queuedJobs: number;
+  /**
+   * Jobs holding a queue slot: starting, active, waiting, and finishing.
+   */
+  runningJobs: number;
+  version: string;
+}
+
+export type Include = "segments" | "connections";
+
+export interface JobErrorView {
+  /**
+   * A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).
+   */
+  kind: string;
+}
+
+/**
+ * `job.added` and `job.updated`.
+ */
+export interface JobEvent {
+  job: JobView;
+  seq: number;
+}
+
+/**
+ * Jobs that match every field given; at least one is needed.
+ */
+export interface JobFilter {
+  /**
+   * Queue id.
+   */
+  queue?: string;
+  state?: JobState;
+}
+
+export interface JobProgress {
+  bytesPerSecond: number;
+  completedBytes: number;
+  id: string;
+  totalBytes?: number;
+}
+
+/**
+ * `job.removed`.
+ */
+export interface JobRemovedEvent {
+  id: string;
+  seq: number;
+}
+
+/**
+ * A job's state on the wire.
+ */
+export type JobState = "queued" | "starting" | "resolving" | "active" | "waiting" | "verifying" | "post_processing" | "complete" | "failed" | "paused";
+
+/**
+ * `job.state`.
+ */
+export interface JobStateEvent {
+  id: string;
+  /**
+   * The job after the change, so clients need no follow-up `job.get`.
+   */
+  job: JobView;
+  previous: JobState;
+  seq: number;
+}
+
+/**
+ * A job as clients see it.
+ */
+export interface JobView {
+  completedAt?: number;
+  completedBytes: number;
+  /**
+   * Only from `job.get` with `include: ["connections"]`.
+   */
+  connections?: ConnectionView[];
+  /**
+   * Unix seconds.
+   */
+  createdAt: number;
+  /**
+   * The folder its files go to, fixed when the job was added.
+   */
+  directory?: string;
+  /**
+   * Set when `state` is `failed`.
+   */
+  error?: JobErrorView;
+  /**
+   * ULID.
+   */
+  id: string;
+  /**
+   * The URL, magnet link, or file the job was added with.
+   */
+  input: string;
+  name: string;
+  /**
+   * Set when `state` is `paused`.
+   */
+  pausedReason?: PausedReason;
+  /**
+   * Order among jobs; within a queue, lower starts first.
+   */
+  position?: number;
+  queue: string;
+  /**
+   * Only from `job.get` with `include: ["segments"]`.
+   */
+  segments?: SegmentsView;
+  state: JobState;
+  totalBytes?: number;
+}
+
+/**
+ * Results that list jobs: `job.pause`, `job.resume`, `job.move`,
+ * `job.retry`, `engine.pauseAll`, `engine.resumeAll`.
+ */
+export interface JobsResult {
+  jobs: JobView[];
+}
+
+export interface ListResult {
+  jobs: JobView[];
+  /**
+   * Absent on the last page.
+   */
+  nextCursor?: string;
+}
+
+/**
+ * What `job.add` does with an input an existing job already has. An input
+ * given twice in one call counts once, except with `add`.
+ */
+export type OnDuplicate = "error" | "add" | "skip" | "replace";
+
+/**
+ * Why a job is paused.
+ */
+export type PausedReason = "disk_full" | "adapter_disabled" | "user" | "all" | "queue" | "input_required";
+
+/**
+ * How much a part reserves up front (`storage.preallocate`).
+ */
+export type Preallocate = "auto" | "full" | "none";
+
+export interface ProbeResult {
+  /**
+   * Whether the download can resume and run segmented.
+   */
+  hasRanges: boolean;
+  mime?: string;
+  size?: number;
+  suggestedName?: string;
+}
+
+/**
+ * `job.progress`: jobs that moved since the last one, coalesced per
+ * subscriber every 250 ms.
+ */
+export interface ProgressEvent {
+  jobs: JobProgress[];
+  seq: number;
+}
+
+/**
+ * The `queue.changed` notification; `queue` is absent once it is removed.
+ */
+export interface QueueChangedEvent {
+  id: string;
+  queue?: QueueView;
+  seq: number;
+}
+
+/**
+ * `queue.list`: the default queue first, then the others oldest first.
+ */
+export interface QueueListResult {
+  queues: QueueView[];
+}
+
+/**
+ * A queue as clients see it.
+ */
+export interface QueueView {
+  /**
+   * Folder for jobs added without one; absent uses `storage.default_dir`.
+   */
+  directory?: string;
+  /**
+   * ULID.
+   */
+  id: string;
+  /**
+   * The default queue, which cannot be removed.
+   */
+  isDefault: boolean;
+  isPaused: boolean;
+  /**
+   * Jobs it runs at once.
+   */
+  maxActive: number;
+  name: string;
+}
+
+export interface RemoveResult {
+  removed: string[];
+}
+
+/**
+ * `events.resync`: events were dropped; re-fetch with `job.list`.
+ */
+export interface ResyncEvent {
+  seq: number;
+}
+
+/**
+ * The bytes of a job's file that are written.
+ */
+export interface SegmentsView {
+  /**
+   * `[start, end)` pairs, in order, not touching.
+   */
+  complete: number[][];
+  /**
+   * Absent while the size is unknown.
+   */
+  size?: number;
+}
+
+/**
+ * The `settings.changed` notification.
+ */
+export interface SettingsChangedEvent {
+  seq: number;
+  settings: SettingsView;
+}
+
+/**
+ * Every engine setting in effect; also the `settings.changed` payload.
+ */
+export interface SettingsView {
+  "connections.min_segment": string;
+  "connections.per_job": number;
+  "retry.base": string;
+  "retry.cap": string;
+  "retry.max_attempts": number;
+  "storage.default_dir": string;
+  "storage.preallocate": Preallocate;
+  "update.channel": UpdateChannel;
+  /**
+   * Whether the desktop app looks for updates by itself.
+   */
+  "update.check": boolean;
+}
+
+export interface SubscribeResult {
+  subscription: number;
+}
+
+/**
+ * Which releases the desktop app offers (`update.channel`).
+ */
+export type UpdateChannel = "stable" | "beta";
+
+/**
+ * `job.get` params.
+ */
+export interface JobGetParams {
+  id: string;
+  /**
+   * Extra parts of the job to return.
+   */
+  include?: Include[];
+}
+
+/**
+ * `job.list` params.
+ */
+export interface JobListParams {
+  /**
+   * `nextCursor` from the previous page.
+   */
+  cursor?: string;
+  /**
+   * 1 to 1,000; defaults to 100.
+   */
+  limit?: number;
+  /**
+   * Only jobs whose name or URL has a word starting with every word of this.
+   */
+  query?: string;
+}
+
+/**
+ * `job.probe` params.
+ */
+export interface JobProbeParams {
+  input: string;
+}
+
+/**
+ * `job.add` params.
+ */
+export interface JobAddParams {
+  /**
+   * URLs, magnet links, or absolute file paths; one job each.
+   */
+  inputs: string[];
+  onDuplicate?: OnDuplicate;
+  options?: AddOptions;
+}
+
+/**
+ * `job.pause` params.
+ */
+export interface JobPauseParams {
+  /**
+   * Every job that matches now, except those the command does not apply
+   * to in their state.
+   */
+  filter?: JobFilter;
+  /**
+   * These jobs. When an id is unknown, no job changes.
+   */
+  ids?: string[];
+}
+
+/**
+ * `job.resume` params.
+ */
+export interface JobResumeParams {
+  /**
+   * Every job that matches now, except those the command does not apply
+   * to in their state.
+   */
+  filter?: JobFilter;
+  /**
+   * These jobs. When an id is unknown, no job changes.
+   */
+  ids?: string[];
+}
+
+/**
+ * `job.remove` params.
+ */
+export interface JobRemoveParams {
+  /**
+   * `true` moves finished files to the Trash and deletes unfinished data;
+   * `false` leaves both. Without it, finished files stay and unfinished
+   * data, which nothing else can open, is deleted.
+   */
+  deleteData?: boolean;
+  /**
+   * Every job that matches now, except those the command does not apply
+   * to in their state.
+   */
+  filter?: JobFilter;
+  /**
+   * These jobs. When an id is unknown, no job changes.
+   */
+  ids?: string[];
+}
+
+/**
+ * `job.update` params.
+ */
+export interface JobUpdateParams {
+  /**
+   * Absolute folder; the partial file moves there.
+   */
+  directory?: string;
+  id: string;
+  /**
+   * The file's name in its folder.
+   */
+  name?: string;
+  /**
+   * Queue id.
+   */
+  queue?: string;
+}
+
+/**
+ * `job.retry` params.
+ */
+export interface JobRetryParams {
+  /**
+   * Every job that matches now, except those the command does not apply
+   * to in their state.
+   */
+  filter?: JobFilter;
+  /**
+   * These jobs. When an id is unknown, no job changes.
+   */
+  ids?: string[];
+  /**
+   * Drops the bytes already fetched and starts over (Re-download).
+   */
+  isRestart?: boolean;
+}
+
+/**
+ * `job.refreshSource` params.
+ */
+export interface JobRefreshSourceParams {
+  id: string;
+  /**
+   * The URL that replaces the expired one.
+   */
+  input: string;
+}
+
+/**
+ * `job.forget` params.
+ */
+export interface JobForgetParams {
+  /**
+   * Every job that matches now, except those the command does not apply
+   * to in their state.
+   */
+  filter?: JobFilter;
+  /**
+   * These jobs. When an id is unknown, no job changes.
+   */
+  ids?: string[];
+}
+
+/**
+ * `job.move` params.
+ */
+export interface JobMoveParams {
+  /**
+   * Just before this job; not with `to`.
+   */
+  before?: string;
+  /**
+   * Every job that matches now, except those the command does not apply
+   * to in their state.
+   */
+  filter?: JobFilter;
+  /**
+   * These jobs. When an id is unknown, no job changes.
+   */
+  ids?: string[];
+  /**
+   * Queue id.
+   */
+  queue?: string;
+  /**
+   * First or last of their queue.
+   */
+  to?: Edge;
+}
+
+/**
+ * `queue.create` params.
+ */
+export interface QueueCreateParams {
+  /**
+   * Absolute folder.
+   */
+  directory?: string;
+  /**
+   * 1 to 32.
+   */
+  maxActive: number;
+  /**
+   * 1 to 64 characters, unlike any other queue's name.
+   */
+  name: string;
+}
+
+/**
+ * `queue.update` params.
+ */
+export interface QueueUpdateParams {
+  /**
+   * An absolute folder, or `null` to use `storage.default_dir`.
+   */
+  directory?: string;
+  id: string;
+  maxActive?: number;
+  name?: string;
+}
+
+/**
+ * `queue.remove` params.
+ */
+export interface QueueRemoveParams {
+  id: string;
+}
+
+/**
+ * `queue.pause` params.
+ */
+export interface QueuePauseParams {
+  id: string;
+}
+
+/**
+ * `queue.resume` params.
+ */
+export interface QueueResumeParams {
+  id: string;
+}
+
+/**
+ * `settings.patch` params.
+ */
+export interface SettingsPatchParams {
+  "connections.min_segment"?: string;
+  "connections.per_job"?: number;
+  "retry.base"?: string;
+  "retry.cap"?: string;
+  "retry.max_attempts"?: number;
+  "storage.default_dir"?: string;
+  "storage.preallocate"?: Preallocate;
+  "update.channel"?: UpdateChannel;
+  "update.check"?: boolean;
+}
+
+/**
+ * `settings.reset` params.
+ */
+export interface SettingsResetParams {
+  /**
+   * The keys to reset, such as `connections.per_job`; every one when absent.
+   */
+  keys?: string[];
+}
+
+/**
+ * `events.subscribe` params.
+ */
+export interface EventsSubscribeParams {
+  /**
+   * Event names to receive; all of them when absent. `events.resync` is
+   * always delivered.
+   */
+  kinds?: string[];
+}
+
+/**
+ * `events.unsubscribe` params.
+ */
+export interface EventsUnsubscribeParams {
+  subscription: number;
+}
+
+/** Notifications pushed after `events.subscribe`, by name. */
+export interface EngineEvents {
+  "job.added": JobEvent;
+  "job.updated": JobEvent;
+  "job.removed": JobRemovedEvent;
+  "job.state": JobStateEvent;
+  "job.progress": ProgressEvent;
+  "queue.changed": QueueChangedEvent;
+  "settings.changed": SettingsChangedEvent;
+  "events.resync": ResyncEvent;
+}
+
+/** One typed method per engine call. */
+export class EngineApi {
+  private readonly caller: RpcCaller;
+
+  constructor(caller: RpcCaller) {
+    this.caller = caller;
+  }
+
+  /**
+   * Engine version and job counts.
+   */
+  engineStatus(): Promise<EngineStatus> {
+    return this.caller.call("engine.status") as Promise<EngineStatus>;
+  }
+
+  /**
+   * Pauses every unfinished job.
+   */
+  enginePauseAll(): Promise<JobsResult> {
+    return this.caller.call("engine.pauseAll") as Promise<JobsResult>;
+  }
+
+  /**
+   * Queues again the jobs engine.pauseAll paused.
+   */
+  engineResumeAll(): Promise<JobsResult> {
+    return this.caller.call("engine.resumeAll") as Promise<JobsResult>;
+  }
+
+  /**
+   * Checkpoints every running job and stops the engine.
+   */
+  engineShutdown(): Promise<null> {
+    return this.caller.call("engine.shutdown") as Promise<null>;
+  }
+
+  /**
+   * One job, with the parts include asks for.
+   */
+  jobGet(params: JobGetParams): Promise<JobView> {
+    return this.caller.call("job.get", params) as Promise<JobView>;
+  }
+
+  /**
+   * Jobs oldest first, a page at a time.
+   */
+  jobList(params: JobListParams = {}): Promise<ListResult> {
+    return this.caller.call("job.list", params) as Promise<ListResult>;
+  }
+
+  /**
+   * What a download would be, without adding it.
+   */
+  jobProbe(params: JobProbeParams): Promise<ProbeResult> {
+    return this.caller.call("job.probe", params) as Promise<ProbeResult>;
+  }
+
+  /**
+   * Adds one job per input; adds none if any input is refused.
+   */
+  jobAdd(params: JobAddParams): Promise<AddResult> {
+    return this.caller.call("job.add", params) as Promise<AddResult>;
+  }
+
+  /**
+   * Pauses jobs.
+   */
+  jobPause(params: JobPauseParams = {}): Promise<JobsResult> {
+    return this.caller.call("job.pause", params) as Promise<JobsResult>;
+  }
+
+  /**
+   * Queues paused jobs again.
+   */
+  jobResume(params: JobResumeParams = {}): Promise<JobsResult> {
+    return this.caller.call("job.resume", params) as Promise<JobsResult>;
+  }
+
+  /**
+   * Removes jobs, and their files if asked.
+   */
+  jobRemove(params: JobRemoveParams = {}): Promise<RemoveResult> {
+    return this.caller.call("job.remove", params) as Promise<RemoveResult>;
+  }
+
+  /**
+   * Renames an unfinished job or moves it to another folder or queue.
+   */
+  jobUpdate(params: JobUpdateParams): Promise<JobView> {
+    return this.caller.call("job.update", params) as Promise<JobView>;
+  }
+
+  /**
+   * Queues failed jobs again.
+   */
+  jobRetry(params: JobRetryParams = {}): Promise<JobsResult> {
+    return this.caller.call("job.retry", params) as Promise<JobsResult>;
+  }
+
+  /**
+   * Gives a failed job a new link and queues it again.
+   */
+  jobRefreshSource(params: JobRefreshSourceParams): Promise<JobView> {
+    return this.caller.call("job.refreshSource", params) as Promise<JobView>;
+  }
+
+  /**
+   * Removes jobs and erases what the engine kept of them.
+   */
+  jobForget(params: JobForgetParams = {}): Promise<RemoveResult> {
+    return this.caller.call("job.forget", params) as Promise<RemoveResult>;
+  }
+
+  /**
+   * Moves jobs to another queue or place in their queue; moves none if an id is unknown.
+   */
+  jobMove(params: JobMoveParams = {}): Promise<JobsResult> {
+    return this.caller.call("job.move", params) as Promise<JobsResult>;
+  }
+
+  /**
+   * Every queue, the default first.
+   */
+  queueList(): Promise<QueueListResult> {
+    return this.caller.call("queue.list") as Promise<QueueListResult>;
+  }
+
+  /**
+   * Creates a queue.
+   */
+  queueCreate(params: QueueCreateParams): Promise<QueueView> {
+    return this.caller.call("queue.create", params) as Promise<QueueView>;
+  }
+
+  /**
+   * Renames a queue or changes its limit or folder.
+   */
+  queueUpdate(params: QueueUpdateParams): Promise<QueueView> {
+    return this.caller.call("queue.update", params) as Promise<QueueView>;
+  }
+
+  /**
+   * Removes a queue after moving its jobs to the default queue.
+   */
+  queueRemove(params: QueueRemoveParams): Promise<null> {
+    return this.caller.call("queue.remove", params) as Promise<null>;
+  }
+
+  /**
+   * Holds a queue and pauses its unfinished jobs.
+   */
+  queuePause(params: QueuePauseParams): Promise<QueueView> {
+    return this.caller.call("queue.pause", params) as Promise<QueueView>;
+  }
+
+  /**
+   * Releases a queue and queues again the jobs queue.pause paused.
+   */
+  queueResume(params: QueueResumeParams): Promise<QueueView> {
+    return this.caller.call("queue.resume", params) as Promise<QueueView>;
+  }
+
+  /**
+   * Every engine setting in effect.
+   */
+  settingsGet(): Promise<SettingsView> {
+    return this.caller.call("settings.get") as Promise<SettingsView>;
+  }
+
+  /**
+   * Changes the given settings; one invalid value changes none.
+   */
+  settingsPatch(params: SettingsPatchParams = {}): Promise<SettingsView> {
+    return this.caller.call("settings.patch", params) as Promise<SettingsView>;
+  }
+
+  /**
+   * Puts the given settings, or every one, back to the defaults.
+   */
+  settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
+    return this.caller.call("settings.reset", params) as Promise<SettingsView>;
+  }
+
+  /**
+   * Starts pushing event notifications.
+   */
+  eventsSubscribe(params: EventsSubscribeParams = {}): Promise<SubscribeResult> {
+    return this.caller.call("events.subscribe", params) as Promise<SubscribeResult>;
+  }
+
+  /**
+   * Stops a subscription.
+   */
+  eventsUnsubscribe(params: EventsUnsubscribeParams): Promise<null> {
+    return this.caller.call("events.unsubscribe", params) as Promise<null>;
+  }
+}

@@ -1,0 +1,83 @@
+// The settings window (FEATURES §5 "Settings"): sections on the left, the
+// chosen one, or every match of the search, on the right.
+
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
+
+import { InlineAlert } from "../components";
+import { EngineApi } from "../engine/rpc.gen";
+import { createConnection, type EngineConnection } from "../engine/session";
+import type { EngineTransport } from "../engine/transport";
+import type { Shell } from "../shell";
+import type { ClientSettingsStore } from "./client";
+import { createEngineSettings } from "./engine";
+import { SectionContent } from "./SectionContent";
+import { search, type SectionId, sectionsFor } from "./catalog";
+import "./settings.css";
+
+export interface SettingsWindowProps {
+  transport: EngineTransport;
+  shell: Shell;
+  client: ClientSettingsStore;
+}
+
+export function SettingsWindow(props: SettingsWindowProps) {
+  const connection = createConnection(props.transport);
+  const api = new EngineApi(props.transport);
+  const engine = createEngineSettings(api, props.transport, connection.isConnected);
+  const dataDir = createMemo<string | undefined>((previous) => {
+    const current = connection.connection();
+    return current.kind === "connected" ? current.info.dataDir : previous;
+  });
+  const sections = sectionsFor(navigator.platform);
+  const [query, setQuery] = createSignal("");
+  const [chosen, setChosen] = createSignal<SectionId>("general");
+  const found = createMemo(() => search(sections, query()));
+  const shown = () => (query().trim() === "" ? found().filter((section) => section.id === chosen()) : found());
+  const choose = (id: SectionId) => {
+    setQuery("");
+    setChosen(id);
+  };
+  return (
+    <div class="settings-window">
+      <nav class="settings-nav" aria-label="Settings sections">
+        <input class="bw-input" type="search" placeholder="Search settings" aria-label="Search settings" value={query()} onInput={(event) => setQuery(event.currentTarget.value)} />
+        <For each={found()}>
+          {(section) => (
+            <button type="button" class="settings-nav-item" aria-current={query().trim() === "" && chosen() === section.id ? "page" : undefined} onClick={() => choose(section.id)}>
+              {section.label}
+            </button>
+          )}
+        </For>
+      </nav>
+      <main class="settings-content">
+        <ConnectionAlert connection={connection} failure={engine.failure()} />
+        <For each={shown()} fallback={<p class="settings-empty">No settings for "{query().trim()}"</p>}>
+          {(section) => <SectionContent section={section} api={api} engine={engine} client={props.client} shell={props.shell} connection={connection} dataDir={dataDir()} />}
+        </For>
+      </main>
+    </div>
+  );
+}
+
+function ConnectionAlert(props: { connection: EngineConnection; failure: string | undefined }) {
+  const state = () => props.connection.connection();
+  const cause = () => {
+    const current = state();
+    return current.kind === "failed" ? current.cause : undefined;
+  };
+  const restart = { label: "Restart engine", onClick: () => props.connection.restart() };
+  return (
+    <Switch>
+      <Match when={state().kind === "stopped" || state().kind === "failed"}>
+        <InlineAlert severity="warning" action={restart}>
+          Settings are unavailable while the engine is disconnected.
+          <Show when={cause()}>{(text) => <p>{text()}</p>}</Show>
+        </InlineAlert>
+      </Match>
+      <Match when={state().kind === "restarting"}>
+        <InlineAlert severity="info">Restarting engine…</InlineAlert>
+      </Match>
+      <Match when={props.failure}>{(text) => <InlineAlert severity="danger">Bitwire couldn't load your settings: {text()}</InlineAlert>}</Match>
+    </Switch>
+  );
+}

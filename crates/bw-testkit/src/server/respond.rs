@@ -3,6 +3,8 @@ use std::io;
 use std::ops::Range;
 use std::time::Duration;
 
+use tokio::time::Instant;
+
 use bytes::Bytes;
 use http::header::{ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, ETAG, IF_RANGE, RANGE, RETRY_AFTER};
 use http::{Method, Request, Response, StatusCode};
@@ -12,7 +14,7 @@ use hyper::body::{Frame, Incoming};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 
-use super::{Fault, Recorded, Resource, State};
+use super::{Fault, Open, Recorded, Resource, State};
 
 type Body = BoxBody<Bytes, io::Error>;
 
@@ -20,16 +22,35 @@ type Body = BoxBody<Bytes, io::Error>;
 const FRAME_LEN: usize = 1024;
 
 pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<Response<Body>, Infallible> {
+    let open = Open::response(&state);
     let (fault, resource) = take(&state, &request);
-    let Some(resource) = resource else {
-        return Ok(empty(StatusCode::NOT_FOUND));
+    let rate = state.lock().expect("fault server lock").rate;
+    let response = match (fault, resource) {
+        (_, None) => empty(StatusCode::NOT_FOUND),
+        (Some(Fault::Status(code)), _) => empty(StatusCode::from_u16(code).expect("valid injected status")),
+        (Some(Fault::TooManyRequests { retry_after }), _) => too_many(retry_after.as_secs()),
+        (fault, Some(resource)) => serve(&resource, &request, Sending { fault, rate }),
     };
-    let response = match fault {
-        Some(Fault::Status(code)) => empty(StatusCode::from_u16(code).expect("valid injected status")),
-        Some(Fault::TooManyRequests { retry_after }) => too_many(retry_after.as_secs()),
-        fault => serve(&resource, &request, fault),
-    };
-    Ok(response)
+    Ok(response.map(|body| hold_until_sent(body, open, state)))
+}
+
+/// Keeps the response counted as in flight until its body is gone, and
+/// counts the body bytes it hands to the connection.
+fn hold_until_sent(body: Body, open: Open, state: State) -> Body {
+    body.map_frame(move |frame| {
+        let _open = &open;
+        if let Some(data) = frame.data_ref() {
+            state.lock().expect("fault server lock").bytes_sent += data.len() as u64;
+        }
+        frame
+    })
+    .boxed()
+}
+
+/// How one response body goes out: its fault, and the rate cap.
+struct Sending {
+    fault: Option<Fault>,
+    rate: Option<u64>,
 }
 
 /// Records the request, pops its fault, and applies a pending ETag change.
@@ -45,6 +66,7 @@ fn take(state: &State, request: &Request<Incoming>) -> (Option<Fault>, Option<Re
     let mut shared = state.lock().expect("fault server lock");
     shared.requests.push(Recorded {
         method: request.method().to_string(),
+        version: request.version(),
         path: path.clone(),
         range: header(RANGE),
         if_range: header(IF_RANGE),
@@ -66,7 +88,8 @@ enum Requested {
     Unsatisfiable,
 }
 
-fn serve(resource: &Resource, request: &Request<Incoming>, fault: Option<Fault>) -> Response<Body> {
+fn serve(resource: &Resource, request: &Request<Incoming>, sending: Sending) -> Response<Body> {
+    let fault = sending.fault;
     let len = resource.body.len() as u64;
     let (requested, is_partial) = match requested_range(resource, request, fault.as_ref()) {
         Requested::Whole => (0..len, false),
@@ -90,7 +113,13 @@ fn serve(resource: &Resource, request: &Request<Incoming>, fault: Option<Fault>)
     } else {
         Bytes::from(data)
     };
-    let mut response = Response::new(stream(body, &fault));
+    let mut response = Response::new(stream(
+        body,
+        Sending {
+            fault,
+            rate: sending.rate,
+        },
+    ));
     *response.status_mut() = if is_partial {
         StatusCode::PARTIAL_CONTENT
     } else {
@@ -155,29 +184,57 @@ fn parse_range(header: &str, len: u64) -> Option<Range<u64>> {
 
 type Sender = mpsc::Sender<Result<Frame<Bytes>, io::Error>>;
 
-fn stream(body: Bytes, fault: &Option<Fault>) -> Body {
+fn stream(body: Bytes, sending: Sending) -> Body {
     let (sender, receiver) = mpsc::channel(4);
-    let cut = match fault {
+    let cut = match &sending.fault {
         Some(Fault::DropAfter(bytes) | Fault::StallAfter { bytes, .. }) => {
             Some(index(*bytes).min(body.len()))
         }
         _ => None,
     };
-    let fault = fault.clone();
     tokio::spawn(async move {
+        let mut pace = Pace::new(sending.rate);
         let Some(cut) = cut else {
-            send(&sender, body).await;
+            send(&sender, body, &mut pace).await;
             return;
         };
-        if send(&sender, body.slice(..cut)).await && misbehave(fault.as_ref(), &sender).await {
-            send(&sender, body.slice(cut..)).await;
+        if send(&sender, body.slice(..cut), &mut pace).await
+            && misbehave(sending.fault.as_ref(), &sender).await
+        {
+            send(&sender, body.slice(cut..), &mut pace).await;
         }
     });
     StreamBody::new(ReceiverStream::new(receiver)).boxed()
 }
 
+/// Holds a body to its rate cap: each frame waits until the bytes sent so
+/// far are no ahead of `rate` per second since the first.
+struct Pace {
+    rate: Option<u64>,
+    started: Instant,
+    sent: u64,
+}
+
+impl Pace {
+    fn new(rate: Option<u64>) -> Self {
+        Self {
+            rate,
+            started: Instant::now(),
+            sent: 0,
+        }
+    }
+
+    async fn after(&mut self, bytes: usize) {
+        self.sent += bytes as u64;
+        if let Some(rate) = self.rate.filter(|rate| *rate > 0) {
+            let due = Duration::from_secs_f64(self.sent as f64 / rate as f64);
+            tokio::time::sleep_until(self.started + due).await;
+        }
+    }
+}
+
 /// Sends `body` in frames; returns whether the client is still reading.
-async fn send(sender: &Sender, body: Bytes) -> bool {
+async fn send(sender: &Sender, body: Bytes, pace: &mut Pace) -> bool {
     for frame in body.chunks(FRAME_LEN) {
         if sender
             .send(Ok(Frame::data(Bytes::copy_from_slice(frame))))
@@ -186,6 +243,7 @@ async fn send(sender: &Sender, body: Bytes) -> bool {
         {
             return false;
         }
+        pace.after(frame.len()).await;
     }
     true
 }
@@ -206,7 +264,13 @@ async fn misbehave(fault: Option<&Fault>, sender: &Sender) -> bool {
 }
 
 fn empty(status: StatusCode) -> Response<Body> {
-    let mut response = Response::new(stream(Bytes::new(), &None));
+    let mut response = Response::new(stream(
+        Bytes::new(),
+        Sending {
+            fault: None,
+            rate: None,
+        },
+    ));
     *response.status_mut() = status;
     response
 }
