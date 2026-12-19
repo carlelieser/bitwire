@@ -1,5 +1,6 @@
 //! The one engine session every window shares, and the commands that use it.
 
+use bw_core::api::settings::SettingsView;
 use bw_rpc_client::{Client, ClientError};
 use serde::Serialize;
 use serde_json::Value;
@@ -9,6 +10,7 @@ use tokio::sync::{Mutex, MutexGuard};
 
 use crate::link::{self, EngineInfo};
 use crate::tray::{self, Tray, face::Link};
+use crate::update;
 
 /// Each engine notification, as `{ method, params }`.
 const ENGINE_EVENT: &str = "engine-event";
@@ -62,6 +64,9 @@ pub async fn engine_connect(app: AppHandle, state: State<'_, Connection>) -> Res
     if let Some(session) = &*session {
         return Ok(session.info.clone());
     }
+    // Before anything uses the engine it would replace. A failure shows as
+    // the update's status; this version still works.
+    drop(update::install_kept(&app).await);
     let opened = open(&app, &mut session).await;
     if opened.is_err() {
         // The window that asked hears the cause in the answer.
@@ -91,6 +96,20 @@ pub async fn restart(app: &AppHandle) -> Result<EngineInfo, String> {
     restarted
 }
 
+/// Installs the update that is ready and starts the app again. Comes back
+/// only when that failed, with the engine running again.
+pub async fn update(app: &AppHandle) -> Result<(), String> {
+    let connection = app.state::<Connection>();
+    let mut session = connection.session.lock().await;
+    announce(app, Change::Restarting);
+    drop(session.take());
+    let installed = update::install_kept(app).await;
+    if let Err(cause) = open(app, &mut session).await {
+        announce(app, Change::Failed { cause });
+    }
+    installed
+}
+
 /// Stops the engine, which saves its work first.
 pub async fn stop(app: &AppHandle) -> Result<(), String> {
     let connection = app.state::<Connection>();
@@ -109,6 +128,11 @@ pub async fn call(app: &AppHandle, method: &str) -> Result<(), String> {
     request(app, method, Value::Null).await.map(drop)
 }
 
+pub async fn settings(app: &AppHandle) -> Result<SettingsView, String> {
+    let settings = request(app, "settings.get", Value::Null).await?;
+    serde_json::from_value(settings).map_err(|error| format!("The engine's settings make no sense: {error}."))
+}
+
 async fn request(app: &AppHandle, method: &str, params: Value) -> Result<Value, String> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
@@ -123,7 +147,7 @@ async fn request(app: &AppHandle, method: &str, params: Value) -> Result<Value, 
     }
 }
 
-fn data_dir() -> Result<std::path::PathBuf, String> {
+pub fn data_dir() -> Result<std::path::PathBuf, String> {
     link::data_dir().ok_or_else(|| "Bitwire can't find a folder for its data.".to_owned())
 }
 

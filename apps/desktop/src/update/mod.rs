@@ -1,0 +1,209 @@
+//! Updates of the app and the engine as one: looked for in the background,
+//! downloaded ahead, and installed when the user asks or on the next start
+//! (ARCHITECTURE §15 "Updates").
+
+pub mod release;
+
+use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use bw_core::api::settings::UpdateChannel;
+use release::Package;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::{link, session};
+
+/// The [`Status`], told to every window when it changes.
+const UPDATE_STATUS: &str = "update-status";
+/// How often to see whether a check is due.
+const TICK: Duration = Duration::from_secs(60);
+const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Status {
+    #[default]
+    Idle,
+    /// This build has no key to check updates with.
+    Unavailable,
+    Checking,
+    UpToDate,
+    Downloading {
+        version: String,
+    },
+    /// Downloaded; installs when asked, or on the next start.
+    Ready {
+        version: String,
+    },
+    Failed {
+        cause: String,
+    },
+}
+
+#[derive(Default)]
+pub struct Updates {
+    status: Mutex<Status>,
+    last: Mutex<Option<Check>>,
+    /// Held by the one check or install that may run.
+    turn: tokio::sync::Mutex<()>,
+}
+
+/// A finished check.
+#[derive(Clone, Copy, Debug)]
+pub struct Check {
+    pub at: Instant,
+    pub channel: UpdateChannel,
+    pub has_failed: bool,
+}
+
+/// Whether to look again: never looked, looked elsewhere, or long ago.
+pub fn is_due(last: Option<Check>, channel: UpdateChannel, now: Instant) -> bool {
+    last.is_none_or(|last| {
+        let wait = if last.has_failed { RETRY_AFTER } else { CHECK_EVERY };
+        last.channel != channel || now.duration_since(last.at) >= wait
+    })
+}
+
+/// Checks by itself while `update.check` is on, until the app ends.
+pub fn start(app: &AppHandle) {
+    if !release::is_configured(app) {
+        set(app, Status::Unavailable);
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(TICK).await;
+            // Without an engine there are no settings to go by; the next
+            // tick asks again.
+            let Ok(settings) = session::settings(&app).await else {
+                continue;
+            };
+            let last = *lock(&app.state::<Updates>().last);
+            if settings.update_check && is_due(last, settings.update_channel, Instant::now()) {
+                check(&app, settings.update_channel).await;
+            }
+        }
+    });
+}
+
+#[tauri::command]
+pub fn update_status(updates: State<'_, Updates>) -> Status {
+    lock(&updates.status).clone()
+}
+
+/// **Check now**; what it finds shows in the status.
+#[tauri::command]
+pub async fn update_check(app: AppHandle) -> Result<(), String> {
+    if release::is_configured(&app) {
+        let settings = session::settings(&app).await?;
+        check(&app, settings.update_channel).await;
+    }
+    Ok(())
+}
+
+/// **Restart to update**. Comes back only when the update failed.
+#[tauri::command]
+pub async fn update_install(app: AppHandle) -> Result<(), String> {
+    let updates = app.state::<Updates>();
+    let _turn = updates.turn.lock().await;
+    session::update(&app).await?;
+    set(&app, Status::Idle);
+    Err("The downloaded update was damaged. Check again.".into())
+}
+
+/// Installs the update kept from an earlier check, then starts the app
+/// again. Returns when there was none, or it failed. The engine must have
+/// no session with this app; it is stopped first, so its files can change
+/// and its jobs resume from their checkpoints.
+pub async fn install_kept(app: &AppHandle) -> Result<(), String> {
+    let Some(folder) = folder() else { return Ok(()) };
+    let package = Package::restore(app, &folder);
+    // One try only: a package that fails must not do so on every start.
+    release::discard(&folder).map_err(|error| cannot_keep(&error))?;
+    let Some(package) = package else { return Ok(()) };
+    let installed = install(package).await;
+    if let Err(cause) = installed {
+        set(app, Status::Failed { cause: cause.clone() });
+        return Err(cause);
+    }
+    app.restart()
+}
+
+async fn install(package: Package) -> Result<(), String> {
+    link::stop(&session::data_dir()?).await?;
+    // It unpacks, and may wait for the user to allow it.
+    tauri::async_runtime::spawn_blocking(move || package.install())
+        .await
+        .map_err(|error| format!("The update failed: {error}."))?
+}
+
+async fn check(app: &AppHandle, channel: UpdateChannel) {
+    let updates = app.state::<Updates>();
+    // Another check or an install has the answer soon.
+    let Ok(_turn) = updates.turn.try_lock() else {
+        return;
+    };
+    set(app, Status::Checking);
+    let found = fetch(app, channel).await;
+    *lock(&updates.last) = Some(Check {
+        at: Instant::now(),
+        channel,
+        has_failed: found.is_err(),
+    });
+    set(
+        app,
+        match found {
+            Ok(Some(version)) => Status::Ready { version },
+            Ok(None) => Status::UpToDate,
+            Err(cause) => Status::Failed { cause },
+        },
+    );
+}
+
+/// Leaves the channel's newer release, if it has one, ready to install, and
+/// returns its version.
+async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>, String> {
+    let folder = folder().ok_or("Bitwire can't find a folder for its data.")?;
+    let Some(update) = release::find(app, channel).await? else {
+        // A kept one was withdrawn, or is from the other channel.
+        release::discard(&folder).map_err(|error| cannot_keep(&error))?;
+        return Ok(None);
+    };
+    let version = update.version.clone();
+    if Package::restore(app, &folder).is_some_and(|kept| kept.version() == version) {
+        return Ok(Some(version));
+    }
+    set(
+        app,
+        Status::Downloading {
+            version: version.clone(),
+        },
+    );
+    let package = release::download(update).await?;
+    package.save(&folder).map_err(|error| cannot_keep(&error))?;
+    Ok(Some(version))
+}
+
+fn folder() -> Option<PathBuf> {
+    link::data_dir().map(|data| data.join("updates"))
+}
+
+fn cannot_keep(error: &std::io::Error) -> String {
+    format!("Bitwire can't store the update: {error}.")
+}
+
+fn set(app: &AppHandle, status: Status) {
+    lock(&app.state::<Updates>().status).clone_from(&status);
+    // An emit fails only when no window is left to hear it.
+    drop(app.emit(UPDATE_STATUS, status));
+}
+
+/// Nothing leaves these values half changed, so a panic elsewhere while they
+/// were held is no reason to stop.
+fn lock<T>(value: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    value.lock().unwrap_or_else(PoisonError::into_inner)
+}

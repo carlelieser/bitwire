@@ -8,6 +8,7 @@ mod settings_window;
 pub mod tray;
 #[cfg(target_os = "linux")]
 mod tray_host;
+pub mod update;
 mod window;
 
 use std::path::PathBuf;
@@ -36,10 +37,15 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| window::show(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(session::Connection::default())
         .manage(tray::Tray::default())
         .manage(window::Dock::default())
-        .setup(|app| Ok(tray::start(app.handle())?))
+        .manage(update::Updates::default())
+        .setup(|app| {
+            update::start(app.handle());
+            Ok(tray::start(app.handle())?)
+        })
         .on_window_event(window::on_event)
         .on_menu_event(|app, event| tray::on_menu(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
@@ -49,7 +55,10 @@ pub fn run() {
             settings_window::open_settings,
             choose_folder,
             window::apply_shell_settings,
-            window::has_tray
+            window::has_tray,
+            update::update_status,
+            update::update_check,
+            update::update_install
         ]);
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);

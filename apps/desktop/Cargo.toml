@@ -18,6 +18,7 @@ tauri = { version = "2.13", features = ["linux-ksni", "tray-icon"] }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tokio = { version = "1", features = ["sync", "time"] }
 
 # Asks the Linux session bus whether the desktop shows tray icons; already
@@ -26,9 +27,12 @@ tokio = { version = "1", features = ["sync", "time"] }
 zbus = { version = "5", default-features = false }
 
 [dev-dependencies]
+base64 = "0.22"
 bw-engine.workspace = true
+minisign = "0.11"
+tauri = { version = "2.13", features = ["test"] }
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
