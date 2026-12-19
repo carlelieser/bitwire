@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { EngineApi, type RpcCaller } from "../engine/rpc.gen";
-import { checking, displayName, isAbsoluteFolder, parseInputs, probed, reason, submit, typeLabel } from "./model";
+import { checking, displayName, isAbsoluteFolder, parseInputs, probed, reason, submit, toAdd, typeLabel } from "./model";
 
 describe("parseInputs", () => {
   it("takes one input per line and lists the lines that aren't inputs", () => {
@@ -53,15 +53,31 @@ describe("submit", () => {
   it("adds with the folder when one is given", async () => {
     const { caller, calls } = engine();
 
-    await submit(new EngineApi(caller), { inputs: ["https://a.example/x"], folder: " /tmp/dl ", isPaused: false });
+    await submit(new EngineApi(caller), { entries: [checking("https://a.example/x")], folder: " /tmp/dl ", isPaused: false });
 
-    expect(calls).toEqual([["job.add", { inputs: ["https://a.example/x"], options: { directory: "/tmp/dl" } }]]);
+    expect(calls).toEqual([["job.add", { inputs: ["https://a.example/x"], options: { directory: "/tmp/dl" }, onDuplicate: "skip" }]]);
+  });
+
+  it("leaves out skipped duplicates and tells the engine about the rest", async () => {
+    const { caller, calls } = engine();
+    const existing = { id: "j0", queue: "q", name: "x", input: "i", state: "complete" as const, completedBytes: 0, createdAt: 0 };
+    const duplicate = (input: string, choice: "skip" | "add" | "replace") => ({ ...checking(input), duplicate: { of: existing, choice } });
+    const entries = [checking("https://a.example/new"), duplicate("https://a.example/s", "skip"), duplicate("https://a.example/a", "add"), duplicate("https://a.example/r", "replace")];
+
+    await submit(new EngineApi(caller), { entries, folder: "", isPaused: false });
+
+    expect(calls.map((call) => call[1])).toEqual([
+      { inputs: ["https://a.example/new"], options: {}, onDuplicate: "skip" },
+      { inputs: ["https://a.example/r"], options: {}, onDuplicate: "replace" },
+      { inputs: ["https://a.example/a"], options: {}, onDuplicate: "add" },
+    ]);
+    expect(toAdd([checking("https://a.example/s", existing)])).toEqual([]);
   });
 
   it("pauses what it added for Add paused", async () => {
     const { caller, calls } = engine();
 
-    await submit(new EngineApi(caller), { inputs: ["https://a.example/x"], folder: "", isPaused: true });
+    await submit(new EngineApi(caller), { entries: [checking("https://a.example/x")], folder: "", isPaused: true });
 
     expect(calls.map((call) => call[0])).toEqual(["job.add", "job.pause"]);
     expect(calls[1]?.[1]).toEqual({ ids: ["j1"] });

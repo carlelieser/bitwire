@@ -90,7 +90,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Queue field; `job.add` already accepts it | — | Unscheduled |
 | Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
 | **Choose…** for the folder | Folder picker in the desktop shell | Unscheduled |
-| Duplicate prompts (skip, add again, replace) | `on_duplicate` | Unscheduled |
 | Name-clash messages | Conflict handling | Phase 4 |
 | Free-space warning | — | Unscheduled |
 | Sign-in for protected links | Credentials | Phase 3 |

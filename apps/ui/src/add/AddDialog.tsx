@@ -7,13 +7,14 @@ import { Button, FieldMessage, InlineAlert, Sheet, SplitButton } from "../compon
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { EntryList } from "./EntryList";
-import { type AddForm, createAddForm } from "./form";
+import { type AddForm, createAddForm, type FindJob } from "./form";
 import "./add.css";
 
 export interface AddDialogProps {
   api: EngineApi;
   /** Text to start with, such as a pasted URL. */
   initial: string;
+  findJob: FindJob;
   sizeBase: SizeBase;
   isMac: boolean;
   onClose: () => void;
@@ -21,7 +22,7 @@ export interface AddDialogProps {
 }
 
 export function AddDialog(props: AddDialogProps) {
-  const form = createAddForm(props.api, props.initial);
+  const form = createAddForm(props.api, props.initial, props.findJob);
   const add = async (isPaused: boolean) => {
     if (!form.canSubmit()) {
       return;

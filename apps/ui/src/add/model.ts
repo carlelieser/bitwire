@@ -1,6 +1,6 @@
 // The add dialog's state, apart from the screen (FEATURES §5 "Add dialog").
 
-import type { EngineApi, JobView, ProbeResult } from "../engine/rpc.gen";
+import type { EngineApi, JobView, OnDuplicate, ProbeResult } from "../engine/rpc.gen";
 
 /** What the input box held: entries to probe, and lines that aren't inputs. */
 export interface Parsed {
@@ -26,14 +26,25 @@ export type Status =
   | { kind: "ready"; probe: ProbeResult }
   | { kind: "failed"; reason: string };
 
+/** What to do with an input that is already a job. */
+export type DuplicateChoice = Exclude<OnDuplicate, "error">;
+
 export interface Entry {
   input: string;
   status: Status;
   isChecked: boolean;
+  /** Set when a job already has this input. */
+  duplicate?: { of: JobView; choice: DuplicateChoice };
 }
 
-export function checking(input: string): Entry {
-  return { input, status: { kind: "checking" }, isChecked: true };
+export function checking(input: string, existing?: JobView): Entry {
+  const entry: Entry = { input, status: { kind: "checking" }, isChecked: true };
+  return existing === undefined ? entry : { ...entry, duplicate: { of: existing, choice: "skip" } };
+}
+
+/** The checked rows that add something; a skipped duplicate adds nothing. */
+export function toAdd(entries: readonly Entry[]): Entry[] {
+  return entries.filter((entry) => entry.isChecked && entry.duplicate?.choice !== "skip");
 }
 
 /** A failed probe unchecks its row (FEATURES §5 "Probe failed"). */
@@ -86,19 +97,31 @@ export function isAbsoluteFolder(folder: string): boolean {
 }
 
 export interface Submission {
-  inputs: string[];
+  entries: readonly Entry[];
   /** Blank uses the folder resolution decides. */
   folder: string;
   isPaused: boolean;
 }
 
-/** Adds the jobs, pausing them first when asked; returns them as added. */
+/**
+ * Adds the jobs, one call per way of treating duplicates, pausing them first
+ * when asked; returns them as added. An input that became a job since the
+ * dialog looked is left out, like any other duplicate nobody chose to repeat.
+ */
 export async function submit(api: EngineApi, submission: Submission): Promise<JobView[]> {
   const folder = submission.folder.trim();
-  const added = await api.jobAdd({ inputs: submission.inputs, options: folder === "" ? {} : { directory: folder } });
-  if (!submission.isPaused) {
-    return added.jobs;
+  const options = folder === "" ? {} : { directory: folder };
+  const added: JobView[] = [];
+  for (const onDuplicate of ["skip", "replace", "add"] as const) {
+    const chosen = toAdd(submission.entries).filter((entry) => (entry.duplicate?.choice ?? "skip") === onDuplicate);
+    if (chosen.length > 0) {
+      const result = await api.jobAdd({ inputs: chosen.map((entry) => entry.input), options, onDuplicate });
+      added.push(...result.jobs);
+    }
   }
-  const paused = await api.jobPause({ ids: added.jobs.map((job) => job.id) });
+  if (!submission.isPaused || added.length === 0) {
+    return added;
+  }
+  const paused = await api.jobPause({ ids: added.map((job) => job.id) });
   return paused.jobs;
 }

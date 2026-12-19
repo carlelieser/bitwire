@@ -3,13 +3,16 @@
 import { createSignal, onCleanup } from "solid-js";
 
 import type { EngineApi, JobView } from "../engine/rpc.gen";
-import { checking, type Entry, isAbsoluteFolder, parseInputs, probed, reason, submit } from "./model";
+import { checking, type DuplicateChoice, type Entry, isAbsoluteFolder, parseInputs, probed, reason, submit, toAdd } from "./model";
 
 /** Typing settles this long before the dialog probes what changed. */
 const PROBE_DELAY_MS = 300;
 
+/** The job that already has an input, if any. */
+export type FindJob = (input: string) => JobView | undefined;
+
 /** Entries parsed from the text, each probed once; editing re-parses after a pause. */
-function createEntries(api: EngineApi, initial: string) {
+function createEntries(api: EngineApi, initial: string, findJob: FindJob) {
   const [text, setText] = createSignal(initial);
   const [entries, setEntries] = createSignal<Entry[]>([]);
   const [rejected, setRejected] = createSignal<string[]>([]);
@@ -25,7 +28,7 @@ function createEntries(api: EngineApi, initial: string) {
   const parse = () => {
     const parsed = parseInputs(text());
     const known = new Map(entries().map((entry) => [entry.input, entry]));
-    setEntries(parsed.inputs.map((input) => known.get(input) ?? checking(input)));
+    setEntries(parsed.inputs.map((input) => known.get(input) ?? checking(input, findJob(input))));
     setRejected(parsed.rejected);
     parsed.inputs.filter((input) => !known.has(input)).forEach(probe);
   };
@@ -38,21 +41,22 @@ function createEntries(api: EngineApi, initial: string) {
   onCleanup(() => clearTimeout(timer));
   parse();
   const toggle = (input: string) => update(input, (entry) => ({ ...entry, isChecked: !entry.isChecked }));
-  return { text, edit, entries, rejected, toggle, probe };
+  const choose = (input: string, choice: DuplicateChoice) =>
+    update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice } }));
+  return { text, edit, entries, rejected, toggle, choose, probe };
 }
 
-export function createAddForm(api: EngineApi, initial: string) {
-  const list = createEntries(api, initial);
+export function createAddForm(api: EngineApi, initial: string, findJob: FindJob) {
+  const list = createEntries(api, initial, findJob);
   const [folder, setFolder] = createSignal("");
   const [failure, setFailure] = createSignal<string | null>(null);
   const [isSubmitting, setSubmitting] = createSignal(false);
-  const checked = () => list.entries().filter((entry) => entry.isChecked);
   const isFolderValid = () => folder().trim() === "" || isAbsoluteFolder(folder());
-  const canSubmit = () => checked().length > 0 && isFolderValid() && !isSubmitting();
+  const canSubmit = () => toAdd(list.entries()).length > 0 && isFolderValid() && !isSubmitting();
   const send = async (isPaused: boolean): Promise<JobView[] | undefined> => {
     setSubmitting(true);
     try {
-      const jobs = await submit(api, { inputs: checked().map((entry) => entry.input), folder: folder(), isPaused });
+      const jobs = await submit(api, { entries: list.entries(), folder: folder(), isPaused });
       setFailure(null);
       return jobs;
     } catch (error: unknown) {
@@ -62,7 +66,7 @@ export function createAddForm(api: EngineApi, initial: string) {
       setSubmitting(false);
     }
   };
-  return { ...list, folder, setFolder, failure, checked, isFolderValid, canSubmit, send };
+  return { ...list, folder, setFolder, failure, isFolderValid, canSubmit, send };
 }
 
 export type AddForm = ReturnType<typeof createAddForm>;

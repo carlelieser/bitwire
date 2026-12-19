@@ -1,16 +1,23 @@
 import { RotateCw } from "lucide-solid";
-import { For, Match, Switch } from "solid-js";
+import { Index, Match, Show, Switch } from "solid-js";
 
-import { formatSize, type SizeBase } from "../jobs/format";
+import { SegmentedControl } from "../components";
+import { formatSize, type SizeBase, VIEW_LABELS, viewState } from "../jobs/format";
 import { FileIcon } from "../jobs/icons";
 import type { AddForm } from "./form";
 import { displayName, type Entry, typeLabel } from "./model";
+
+const CHOICES = [
+  { value: "skip", label: "Skip" },
+  { value: "add", label: "Add again" },
+  { value: "replace", label: "Replace" },
+] as const;
 
 /** One row per entry: checkbox, name, size, type, status (FEATURES §5 "Add dialog"). */
 export function EntryList(props: { form: AddForm; sizeBase: SizeBase }) {
   return (
     <div class="add-entries" role="list" aria-label="Downloads to add">
-      <For each={props.form.entries()}>{(entry) => <EntryRow entry={entry} form={props.form} sizeBase={props.sizeBase} />}</For>
+      <Index each={props.form.entries()}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} />}</Index>
     </div>
   );
 }
@@ -29,6 +36,14 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
       <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
       <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       <EntryStatus entry={props.entry} onRetry={() => props.form.probe(props.entry.input)} />
+      <Show when={props.entry.duplicate}>
+        {(duplicate) => (
+          <div class="add-entry-duplicate">
+            <span>Already in downloads ({VIEW_LABELS[viewState(duplicate().of.state)].toLowerCase()})</span>
+            <SegmentedControl label={`What to do with ${name()}`} value={duplicate().choice} options={CHOICES} onChange={(choice) => props.form.choose(props.entry.input, choice)} />
+          </div>
+        )}
+      </Show>
     </div>
   );
 }

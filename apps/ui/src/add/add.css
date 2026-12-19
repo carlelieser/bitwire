@@ -32,6 +32,15 @@
   padding: var(--space-1) var(--space-2);
 }
 
+.add-entry-duplicate {
+  display: flex;
+  grid-column: 3 / -1;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink-muted);
+}
+
 .add-entry + .add-entry {
   border-top: 1px solid var(--border);
 }

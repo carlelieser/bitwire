@@ -67,6 +67,14 @@ describe("JobTable", () => {
     expect(table.ids()).toEqual(["j3", "j1", "j2"]);
   });
 
+  it("finds the job an input was added with, however the URL is typed", () => {
+    const table = new JobTable();
+    table.load([job("j1")]);
+
+    expect(table.withInput("HTTPS://EXAMPLE.com/j1.iso")?.job.id).toBe("j1");
+    expect(table.withInput("https://example.com/J1.iso")).toBeUndefined();
+  });
+
   it("asks for a reload on resync", () => {
     expect(new JobTable().apply({ method: "events.resync", params: { seq: 9 } })).toBe("resync");
   });

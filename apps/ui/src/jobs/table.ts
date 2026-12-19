@@ -84,6 +84,12 @@ export class JobTable {
     return this.rows.get(id);
   }
 
+  /** The job added with `input`, compared as the engine writes URLs. */
+  withInput(input: string): Row | undefined {
+    const written = URL.parse(input)?.href ?? input;
+    return [...this.rows.values()].find((row) => row.job.input === written);
+  }
+
   /** `null` returns to the default order: newest first. */
   setSort(sort: Sort | null): void {
     this.currentSort = sort;
