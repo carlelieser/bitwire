@@ -5,7 +5,7 @@ import { type Accessor, createEffect, createMemo, createSignal, For, Index, onCl
 
 import type { SizeBase } from "./format";
 import { type Command, nextSort, spaceActions } from "./commands";
-import { JobRow, ROW_HEIGHT } from "./JobRow";
+import { JobRow } from "./JobRow";
 import { click, move, prune, type Selection, selectAll } from "./selection";
 import type { JobTable, Row, Sort, SortKey } from "./table";
 
@@ -29,6 +29,8 @@ export interface JobListProps {
   /** Unix seconds. */
   now: Accessor<number>;
   sizeBase: SizeBase;
+  /** Pixels; follows the density setting. */
+  rowHeight: number;
   isMac: boolean;
   onCommand: (command: Command, ids: string[]) => void;
   onSort: (sort: Sort | null) => void;
@@ -43,7 +45,7 @@ export interface JobListProps {
 }
 
 /** Scroll position, viewport height, and the rows they put in view. */
-function createWindow(ids: Accessor<readonly string[]>) {
+function createWindow(ids: Accessor<readonly string[]>, rowHeight: Accessor<number>) {
   const [scrollTop, setScrollTop] = createSignal(0);
   const [height, setHeight] = createSignal(0);
   let viewport: HTMLDivElement | undefined;
@@ -56,8 +58,8 @@ function createWindow(ids: Accessor<readonly string[]>) {
   });
   const visible = createMemo(() => {
     const all = ids();
-    const first = Math.max(0, Math.floor(scrollTop() / ROW_HEIGHT) - OVERSCAN);
-    const last = Math.min(all.length, Math.ceil((scrollTop() + height()) / ROW_HEIGHT) + OVERSCAN);
+    const first = Math.max(0, Math.floor(scrollTop() / rowHeight()) - OVERSCAN);
+    const last = Math.min(all.length, Math.ceil((scrollTop() + height()) / rowHeight()) + OVERSCAN);
     return all.slice(first, last).map((id, offset) => ({ id, index: first + offset }));
   });
   /** Scrolls the least distance that brings row `index` into view. */
@@ -65,8 +67,8 @@ function createWindow(ids: Accessor<readonly string[]>) {
     if (viewport === undefined || index < 0) {
       return;
     }
-    const top = index * ROW_HEIGHT;
-    const bottom = top + ROW_HEIGHT - viewport.clientHeight;
+    const top = index * rowHeight();
+    const bottom = top + rowHeight() - viewport.clientHeight;
     viewport.scrollTop = Math.min(Math.max(viewport.scrollTop, bottom), top);
   };
   const attach = (element: HTMLDivElement) => (viewport = element);
@@ -103,7 +105,7 @@ function keyHandler(props: JobListProps, keys: Keys) {
 export function JobList(props: JobListProps) {
   const selection = () => props.selection();
   const ids = createMemo(() => (props.revision(), props.table.ids()), undefined, { equals: false });
-  const view = createWindow(ids);
+  const view = createWindow(ids, () => props.rowHeight);
   const select = (next: Selection) => {
     props.onSelect(prune(next, (id) => props.table.row(id) !== undefined));
     view.reveal(next.focus === null ? -1 : ids().indexOf(next.focus));
@@ -128,7 +130,7 @@ export function JobList(props: JobListProps) {
     <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} tabIndex={0} onKeyDown={onKeyDown}>
       <Header table={props.table} revision={props.revision} onSort={props.onSort} />
       <div class="job-viewport" ref={view.attach} onScroll={view.onScroll}>
-        <div class="job-rows" style={{ height: `${ids().length * ROW_HEIGHT}px` }}>
+        <div class="job-rows" style={{ height: `${ids().length * props.rowHeight}px` }}>
           <Index each={view.visible()}>
             {(item) => (
               <Slot list={props} id={item().id} index={item().index} isSelected={selection().selected.has(item().id)} onPointer={(event) => onPointer(item().id, event)} />
@@ -170,6 +172,7 @@ function Slot(props: { list: JobListProps; id: string; index: number; isSelected
         <JobRow
           row={row() as Row}
           index={props.index}
+          height={props.list.rowHeight}
           isSelected={props.isSelected}
           now={props.list.now()}
           sizeBase={props.list.sizeBase}

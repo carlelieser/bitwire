@@ -1,0 +1,117 @@
+/* The settings window (FEATURES §5 "Settings"). Every value comes from a token. */
+
+.settings-window {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  height: 100%;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+}
+
+.settings-nav .bw-input {
+  margin-bottom: var(--space-2);
+}
+
+.settings-nav-item {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: default;
+}
+
+.settings-nav-item:hover {
+  background: var(--surface-2);
+}
+
+.settings-nav-item[aria-current="page"] {
+  background: var(--surface-selected);
+}
+
+.settings-nav-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+}
+
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  overflow-y: auto;
+  background: var(--surface-1);
+}
+
+.settings-content .bw-inline-alert p {
+  margin: var(--space-1) 0 0;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.setting-label {
+  padding-top: var(--space-1);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line) var(--type-label-family);
+}
+
+.setting-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+}
+
+.setting-folder {
+  display: flex;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.setting-folder .bw-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.setting-folder .bw-button {
+  flex: none;
+}
+
+.setting-path {
+  overflow-wrap: anywhere;
+  color: var(--ink-muted);
+  user-select: text;
+}
+
+.settings-restore {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.settings-restore p {
+  margin: var(--space-1) 0 0;
+  color: var(--danger);
+}
+
+.settings-empty {
+  margin: 0;
+  color: var(--ink-muted);
+}

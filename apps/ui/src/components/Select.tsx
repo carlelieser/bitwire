@@ -1,0 +1,49 @@
+import { Select as Primitive } from "@kobalte/core/select";
+import { Check, ChevronDown } from "lucide-solid";
+
+export interface SelectOption<Value extends string> {
+  value: Value;
+  label: string;
+}
+
+export interface SelectProps<Value extends string> {
+  label: string;
+  value: Value;
+  options: SelectOption<Value>[];
+  disabled?: boolean;
+  onChange: (value: Value) => void;
+}
+
+/** One of several choices in a list that opens below; type to jump to one. */
+export function Select<Value extends string>(props: SelectProps<Value>) {
+  const selected = () => props.options.find((option) => option.value === props.value) ?? { value: props.value, label: props.value };
+  return (
+    <Primitive<SelectOption<Value>>
+      options={props.options}
+      optionValue="value"
+      optionTextValue="label"
+      value={selected()}
+      disabled={props.disabled}
+      disallowEmptySelection
+      onChange={(option) => option !== null && option.value !== props.value && props.onChange(option.value)}
+      itemComponent={(item) => (
+        <Primitive.Item item={item.item} class="bw-menu-item bw-select-item">
+          <Primitive.ItemLabel>{item.item.rawValue.label}</Primitive.ItemLabel>
+          <Primitive.ItemIndicator class="bw-select-check">
+            <Check size={14} stroke-width={1.75} aria-hidden={true} />
+          </Primitive.ItemIndicator>
+        </Primitive.Item>
+      )}
+    >
+      <Primitive.Trigger class="bw-button bw-select" aria-label={props.label}>
+        <Primitive.Value<SelectOption<Value>>>{(state) => state.selectedOption()?.label ?? selected().label}</Primitive.Value>
+        <ChevronDown size={14} stroke-width={1.75} aria-hidden={true} />
+      </Primitive.Trigger>
+      <Primitive.Portal>
+        <Primitive.Content class="bw-menu">
+          <Primitive.Listbox class="bw-select-list" />
+        </Primitive.Content>
+      </Primitive.Portal>
+    </Primitive>
+  );
+}

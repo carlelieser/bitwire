@@ -1,0 +1,175 @@
+/* The confirmation dialog, select, stepper, tabs, and segmented control.
+   Every value comes from a token (DESIGN §3). */
+
+.bw-button[data-variant="destructive"] {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.bw-confirm-position {
+  align-items: center;
+  padding: 0;
+}
+
+.bw-confirm {
+  gap: var(--space-2);
+  width: min(400px, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-5);
+}
+
+.bw-confirm-title {
+  margin: 0;
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line) var(--type-title-family);
+}
+
+.bw-confirm-body {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.bw-confirm-buttons {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  margin-top: var(--space-3);
+}
+
+.bw-select {
+  justify-content: space-between;
+  min-width: 120px;
+}
+
+.bw-select-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  outline: none;
+}
+
+.bw-select-item {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bw-select-check {
+  display: inline-flex;
+  color: var(--accent-ink);
+}
+
+.bw-stepper {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.bw-stepper .bw-input {
+  width: 56px;
+  text-align: center;
+}
+
+.bw-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.bw-step:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.bw-step:disabled,
+.bw-input:disabled {
+  border-color: var(--border);
+  color: var(--ink-disabled);
+  cursor: default;
+}
+
+.bw-tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.bw-tab-list {
+  display: flex;
+  flex: none;
+  gap: var(--space-4);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.bw-tab {
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ink-muted);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line) var(--type-label-family);
+  cursor: default;
+}
+
+.bw-tab:hover {
+  color: var(--ink);
+}
+
+.bw-tab[data-selected] {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
+}
+
+.bw-tab:focus-visible,
+.bw-tab-content:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.bw-tab-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.bw-segmented {
+  display: inline-flex;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+}
+
+.bw-segment {
+  position: relative;
+}
+
+.bw-segment + .bw-segment {
+  border-left: 1px solid var(--border-control);
+}
+
+.bw-segment-label {
+  display: block;
+  padding: 2px var(--space-2);
+  color: var(--ink);
+  font: var(--type-label-weight) var(--type-caption-size) / var(--type-label-line) var(--type-label-family);
+  cursor: default;
+}
+
+.bw-segment[data-checked] .bw-segment-label {
+  background: var(--surface-selected);
+  color: var(--accent-ink);
+}
+
+.bw-segment:has(:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}

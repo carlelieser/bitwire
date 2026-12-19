@@ -8,11 +8,10 @@ delete its line in the same commit.
 "Target" is a v0.1 phase or item from the roadmap. "Unscheduled" means no one
 has decided yet.
 
-State as of item 2.11 (detail pane).
+State as of item 2.12 (settings window).
 
 ## Remaining phase 2 items
 
-- [ ] 2.12 Settings window: General, Appearance, Downloads, Connections, Advanced
 - [ ] 2.13 Tray and menu bar, with Dock and taskbar progress
 - [ ] 2.14 Auto-update: Stable and Beta channels, test feed, throwaway test key
 
@@ -73,14 +72,27 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
-| "Engine stopped. Reconnecting…" banner; the shell sends `engine-events-closed`, nothing listens | — | Unscheduled |
+| Reconnect by itself when the engine stops (after 1, 2, and 4 s); today the banner only offers **Restart engine** | — | Unscheduled |
+| Force a stuck engine to quit; **Restart engine** only asks it to stop | — | Unscheduled |
 | Toasts; failed actions use a banner and **Copy** changes its own label | Toast component | Unscheduled |
 | Context menu, including the detail pane's **⋯** | — | Unscheduled |
 | Delete with its confirmation dialog | — | Unscheduled |
 | Open and Reveal, including `Enter` on a finished job | Desktop shell commands | Unscheduled |
-| Resize and reorder columns; compact density | — | Unscheduled |
+| Resize and reorder columns | — | Unscheduled |
 | "Retry in" detail on waiting jobs; dim rows while the engine is disconnected | — | Unscheduled |
 | Search and filter | History search | Phase 4 |
+
+### Settings window
+
+| Item | Waiting on | Target |
+| --- | --- | --- |
+| General: category folders, open at login, clipboard watching, updates, language, menu bar speed, Dock progress | Their features | With each feature |
+| Downloads: file conflicts, checksum discovery, history retention; only **Clear completed** is there | Their features | With each feature |
+| Connections: per-server and total limits, changed remote files, insecure hosts | Per-host limits; engine keys | Phase 3 |
+| Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
+| Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
+| **Reveal** for the data folder; it only shows the path | Desktop shell command | Unscheduled |
+| "Cleared {n} downloads" as a toast with **Undo**; it shows under the button today | Toasts | Unscheduled |
 
 ### Add dialog
 
@@ -88,7 +100,7 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Queue field; `job.add` already accepts it | — | Unscheduled |
 | Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
-| **Choose…** for the folder | Folder picker in the desktop shell | Unscheduled |
+| **Choose…** for the folder; the shell command exists and the settings window uses it | — | Unscheduled |
 | Name-clash messages | Conflict handling | Phase 4 |
 | Free-space warning | — | Unscheduled |
 | Sign-in for protected links | Credentials | Phase 3 |
@@ -115,7 +127,8 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] Moving files to the Trash on Windows and Linux; it was run on macOS
 - [ ] The crash test on Windows and on CI hardware
 - [ ] The nightly 1,000-kill run: estimated at one hour and 4 GB of disk, never measured
-- [ ] The job list, add dialog, and detail pane inside the real desktop app; they were checked in a browser
+- [ ] The job list, add dialog, detail pane, and settings window inside the real desktop app; they were checked in a browser
+- [ ] In the desktop app: the folder picker, **Restart engine**, the Settings menu item, and theme changes reaching the other window
 - [ ] Job list scrolling with real frame timing; it was measured from a script
 - [ ] Cookies stay off cross-host redirects; the test server can't redirect
 

@@ -5,6 +5,9 @@ import type { EngineInfo, EngineTransport } from "./transport";
 export type Connection =
   | { kind: "connecting"; since: number }
   | { kind: "connected"; info: EngineInfo }
+  /** Was connected; the engine or the connection ended. */
+  | { kind: "stopped" }
+  | { kind: "restarting" }
   | { kind: "failed"; cause: string };
 
 /** Below this, connecting shows nothing beyond the window. */
@@ -12,10 +15,13 @@ export const STARTING_AFTER_MS = 300;
 /** From here on, connecting says it is taking longer than usual. */
 export const SLOW_AFTER_MS = 10_000;
 
-export type Banner = "none" | "starting" | "slow";
+export type Banner = "none" | "starting" | "slow" | "stopped" | "restarting";
 
-/** The banner above the job list while connecting. */
+/** The banner above the job list while there is no connection. */
 export function banner(connection: Connection, now: number): Banner {
+  if (connection.kind === "stopped" || connection.kind === "restarting") {
+    return connection.kind;
+  }
   if (connection.kind !== "connecting") {
     return "none";
   }

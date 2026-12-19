@@ -1,0 +1,162 @@
+import { describe, expect, it } from "vitest";
+
+import { EngineApi, type JobView, type SettingsView } from "../engine/rpc.gen";
+import { clearCompleted, countCompleted, downloads, resetAll, restore, type Stores } from "./actions";
+import { search, SECTIONS } from "./catalog";
+import { applyTo, createClientSettings, DEFAULTS, parseClientSettings, ROW_HEIGHTS } from "./client";
+import { createDraft } from "./draft";
+import { shared } from "../design/tokens";
+import { segmentSizes, wholeNumber } from "./values";
+
+function memory(text: string | null = null) {
+  let stored = text;
+  return { getItem: () => stored, setItem: (_key: string, value: string) => void (stored = value) };
+}
+
+describe("client settings", () => {
+  it("keeps what makes sense and defaults the rest", () => {
+    expect(parseClientSettings('{"theme":"dark","density":"huge"}')).toEqual({ theme: "dark", density: "comfortable" });
+    expect(parseClientSettings("not json")).toEqual(DEFAULTS);
+    expect(parseClientSettings("null")).toEqual(DEFAULTS);
+  });
+
+  it("stores a change, tells other windows, and reads theirs", () => {
+    const storage = memory();
+    let announced = 0;
+    const here = createClientSettings({ storage, announce: () => (announced += 1) });
+    const there = createClientSettings({ storage, announce: () => undefined });
+
+    here.patch({ theme: "dark" });
+    there.reload();
+
+    expect(announced).toBe(1);
+    expect(there.settings()).toEqual({ theme: "dark", density: "comfortable" });
+  });
+
+  it("leaves the theme to the system unless one is chosen", () => {
+    const dataset: DOMStringMap = { theme: "dark" };
+
+    applyTo(dataset, DEFAULTS);
+    expect(dataset.theme).toBeUndefined();
+    applyTo(dataset, { theme: "light", density: "compact" });
+    expect(dataset).toEqual({ theme: "light", density: "compact" });
+  });
+
+  it("uses the row heights the stylesheet does", () => {
+    expect(`${ROW_HEIGHTS.comfortable}px`).toBe(shared["row-comfortable"]);
+    expect(`${ROW_HEIGHTS.compact}px`).toBe(shared["row-compact"]);
+  });
+});
+
+describe("values", () => {
+  it("takes whole numbers in range only", () => {
+    expect(wholeNumber(" 32 ", 1, 32)).toEqual({ value: 32 });
+    for (const text of ["", "0", "33", "2.5", "1e1", "-1", "many"]) {
+      expect(wholeNumber(text, 1, 32)).toEqual({ problem: "Enter a whole number from 1 to 32." });
+    }
+  });
+
+  it("offers a segment size set elsewhere beside its own", () => {
+    expect(segmentSizes("1MiB").map((size) => size.label)).toEqual(["256 KiB", "512 KiB", "1 MiB", "4 MiB", "16 MiB"]);
+    expect(segmentSizes("2MiB")[0]).toEqual({ value: "2MiB", label: "2 MiB" });
+  });
+});
+
+describe("search", () => {
+  it("finds settings by their label and sections by theirs", () => {
+    expect(search("")).toEqual(SECTIONS);
+    expect(search("retries").map((section) => [section.id, Object.keys(section.settings)])).toEqual([["connections", ["maxAttempts"]]]);
+    expect(Object.keys(search("appear")[0]?.settings ?? {})).toEqual(["theme", "density"]);
+    expect(search("zzz")).toEqual([]);
+  });
+});
+
+describe("draft", () => {
+  function field(refusal?: string) {
+    let value = 8;
+    const sent: number[] = [];
+    const send = (next: number) => {
+      sent.push(next);
+      value = refusal === undefined ? next : value;
+      return Promise.resolve(refusal);
+    };
+    return { sent, draft: createDraft({ current: () => String(value), check: (text) => wholeNumber(text, 1, 32), send }) };
+  }
+
+  it("sends a valid text once", async () => {
+    const { draft, sent } = field();
+
+    draft.edit("4");
+    await draft.commit("4");
+    await draft.commit("4");
+
+    expect(sent).toEqual([4]);
+    expect(draft.text()).toBe("4");
+  });
+
+  it("keeps an invalid text on screen and sends nothing", async () => {
+    const { draft, sent } = field();
+
+    await draft.commit("99");
+
+    expect(sent).toEqual([]);
+    expect(draft.text()).toBe("99");
+    expect(draft.problem()).toBe("Enter a whole number from 1 to 32.");
+    draft.clear();
+    expect([draft.text(), draft.problem()]).toEqual(["8", undefined]);
+  });
+
+  it("goes back to the value in effect when the engine refuses", async () => {
+    const { draft } = field("The engine said no.");
+
+    await draft.commit("4");
+
+    expect(draft.text()).toBe("8");
+    expect(draft.problem()).toBe("The engine said no.");
+  });
+});
+
+describe("actions", () => {
+  function stores(refusal?: string) {
+    const resets: unknown[] = [];
+    const client = createClientSettings({ storage: memory('{"theme":"dark"}'), announce: () => undefined });
+    const engine = { reset: (keys?: (keyof SettingsView)[]) => (resets.push(keys), Promise.resolve(refusal)) };
+    return { resets, client, stores: { client, engine } as unknown as Stores };
+  }
+
+  it("restores a section's own settings", async () => {
+    const subject = stores();
+
+    await restore(subject.stores, "advanced");
+    expect(subject.resets).toEqual([["storage.preallocate"]]);
+    expect(subject.client.settings().theme).toBe("dark");
+    await restore(subject.stores, "appearance");
+    expect(subject.resets).toHaveLength(1);
+    expect(subject.client.settings()).toEqual(DEFAULTS);
+  });
+
+  it("resets nothing here when the engine refuses to reset", async () => {
+    const refused = stores("no");
+    expect(await resetAll(refused.stores)).toBe("no");
+    expect(refused.client.settings().theme).toBe("dark");
+
+    const done = stores();
+    await resetAll(done.stores);
+    expect(done.resets).toEqual([undefined]);
+    expect(done.client.settings()).toEqual(DEFAULTS);
+  });
+
+  it("counts and clears finished downloads without touching their files", async () => {
+    const calls: unknown[][] = [];
+    const jobs = [{ state: "complete" }, { state: "paused" }, { state: "complete" }] as JobView[];
+    const api = new EngineApi({
+      call: (method, params) => (calls.push([method, params]), Promise.resolve(method === "job.list" ? { jobs } : { removed: ["a", "b"] })),
+    });
+
+    expect(await countCompleted(api)).toBe(2);
+    expect(await clearCompleted(api)).toBe(2);
+    expect(calls.at(-1)).toEqual(["job.remove", { filter: { state: "complete" } }]);
+    expect(downloads(1, "completed ")).toBe("1 completed download");
+    expect(downloads(2)).toBe("2 downloads");
+  });
+});

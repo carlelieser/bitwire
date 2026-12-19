@@ -21,7 +21,7 @@ import "./joblist.css";
 
 const countFormat = new Intl.NumberFormat();
 
-export function JobsView(props: { transport: EngineTransport }) {
+export function JobsView(props: { transport: EngineTransport; rowHeight: number }) {
   const api = new EngineApi(props.transport);
   const table = new JobTable();
   const refresh = createRefresh();
@@ -43,7 +43,7 @@ export function JobsView(props: { transport: EngineTransport }) {
   const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onCommand: commandRunner(api, setFailure) };
   return (
     <>
-      <ListAndDetails {...list}>
+      <ListAndDetails {...list} rowHeight={props.rowHeight}>
         <Title count={count()} onAdd={onAdd} />
         <Show when={failure()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
         <Show when={count() === 0}>
@@ -65,6 +65,7 @@ interface ListAndDetailsProps {
   reveal: Accessor<readonly string[]>;
   sizeBase: SizeBase;
   isMac: boolean;
+  rowHeight: number;
   onCommand: (command: Command, ids: string[]) => void;
   /** Above the list. */
   children: JSX.Element;
@@ -90,6 +91,7 @@ function ListAndDetails(props: ListAndDetailsProps) {
         <Show when={(refresh.revision(), table.size) > 0}>
           <JobList
             table={table}
+            rowHeight={props.rowHeight}
             revision={refresh.revision}
             now={now}
             selection={selection}

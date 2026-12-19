@@ -69,6 +69,10 @@
   user-select: none;
 }
 
+:root[data-density="compact"] .job-row {
+  height: var(--row-compact);
+}
+
 .job-row:hover {
   background: var(--surface-2);
 }

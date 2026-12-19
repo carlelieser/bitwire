@@ -1,0 +1,180 @@
+// The content of each settings section (FEATURES §5 "Settings").
+
+import { createSignal, type JSX, Match, Show, Switch } from "solid-js";
+
+import { reason } from "../add/model";
+import { Button, ConfirmDialog, SegmentedControl } from "../components";
+import type { EngineApi } from "../engine/rpc.gen";
+import type { EngineConnection } from "../engine/session";
+import type { Shell } from "../shell";
+import { canRestore, clearCompleted, countCompleted, downloads, resetAll, restore, type Stores } from "./actions";
+import { ChoiceSetting, FolderSetting, NumberSetting } from "./EngineFields";
+import { Row } from "./Row";
+import type { Section } from "./catalog";
+import { PREALLOCATE, segmentSizes } from "./values";
+
+export interface SectionsProps extends Stores {
+  api: EngineApi;
+  shell: Shell;
+  connection: EngineConnection;
+  dataDir: string | undefined;
+}
+
+const THEME_OPTIONS = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+] as const;
+
+const DENSITY_OPTIONS = [
+  { value: "comfortable", label: "Comfortable" },
+  { value: "compact", label: "Compact" },
+] as const;
+
+/** A section with the settings `section` lists, which a search may have narrowed. */
+export function SectionContent(props: SectionsProps & { section: Section }) {
+  const row = (id: string, content: (label: string) => JSX.Element) => <Show when={props.section.settings[id]}>{(label) => content(label())}</Show>;
+  return (
+    <section class="settings-section" aria-labelledby={`section-${props.section.id}`}>
+      <h1 id={`section-${props.section.id}`} class="title">
+        {props.section.label}
+      </h1>
+      <Switch>
+        <Match when={props.section.id === "general"}>{row("folder", (label) => <FolderSetting engine={props.engine} label={label} chooseFolder={props.shell.chooseFolder} />)}</Match>
+        <Match when={props.section.id === "appearance"}>
+          {row("theme", (label) => <AppearanceChoice {...props} label={label} setting="theme" />)}
+          {row("density", (label) => <AppearanceChoice {...props} label={label} setting="density" />)}
+        </Match>
+        <Match when={props.section.id === "downloads"}>{row("clear", (label) => <ClearCompleted {...props} label={label} />)}</Match>
+        <Match when={props.section.id === "connections"}>
+          {row("perJob", (label) => <NumberSetting engine={props.engine} setting="connections.per_job" label={label} min={1} max={32} />)}
+          {row("minSegment", (label) => <ChoiceSetting engine={props.engine} setting="connections.min_segment" label={label} options={segmentSizes} />)}
+          {row("maxAttempts", (label) => <NumberSetting engine={props.engine} setting="retry.max_attempts" label={label} min={0} max={50} />)}
+        </Match>
+        <Match when={props.section.id === "advanced"}>
+          {row("preallocate", (label) => <ChoiceSetting engine={props.engine} setting="storage.preallocate" label={label} options={() => PREALLOCATE} />)}
+          {row("restart", (label) => <RestartEngine connection={props.connection} label={label} />)}
+          {row("dataFolder", (label) => <Row label={label} messageId="data-folder-message"><span class="setting-path">{props.dataDir ?? "—"}</span></Row>)}
+          {row("resetAll", (label) => <ResetAll {...props} label={label} />)}
+        </Match>
+      </Switch>
+      <Show when={canRestore(props.section.id)}>
+        <RestoreDefaults {...props} />
+      </Show>
+    </section>
+  );
+}
+
+function AppearanceChoice(props: SectionsProps & { label: string; setting: "theme" | "density" }) {
+  return (
+    <Row label={props.label} messageId={`${props.setting}-message`}>
+      <Show
+        when={props.setting === "theme"}
+        fallback={<SegmentedControl label={props.label} value={props.client.settings().density} options={DENSITY_OPTIONS} onChange={(density) => props.client.patch({ density })} />}
+      >
+        <SegmentedControl label={props.label} value={props.client.settings().theme} options={THEME_OPTIONS} onChange={(theme) => props.client.patch({ theme })} />
+      </Show>
+    </Row>
+  );
+}
+
+function RestartEngine(props: { connection: EngineConnection; label: string }) {
+  const isRestarting = () => props.connection.connection().kind === "restarting";
+  return (
+    <Row label={props.label} messageId="restart-message">
+      <Button disabled={isRestarting()} onClick={props.connection.restart}>
+        {isRestarting() ? "Restarting…" : "Restart engine"}
+      </Button>
+    </Row>
+  );
+}
+
+/** What an action said, under its button. */
+function createResult() {
+  const [problem, setProblem] = createSignal<string>();
+  const [note, setNote] = createSignal<string>();
+  const run = async (action: () => Promise<string | undefined>) => {
+    setProblem(undefined);
+    setNote(undefined);
+    try {
+      setNote(await action());
+    } catch (error) {
+      setProblem(reason(error));
+    }
+  };
+  return { problem, note, run };
+}
+
+function ClearCompleted(props: SectionsProps & { label: string }) {
+  const result = createResult();
+  const [count, setCount] = createSignal(0);
+  const ask = () =>
+    result.run(async () => {
+      setCount(await countCompleted(props.api));
+      return count() === 0 ? "There are no completed downloads." : undefined;
+    });
+  const clear = () => result.run(async () => `Cleared ${downloads(await clearCompleted(props.api))}.`);
+  return (
+    <Row label={props.label} messageId="clear-message" problem={result.problem()} note={result.note()}>
+      <Button disabled={!props.connection.isConnected()} onClick={() => void ask()}>
+        Clear completed
+      </Button>
+      <Show when={count() > 0}>
+        <ConfirmDialog
+          title={`Clear ${downloads(count(), "completed ")}?`}
+          body="The files stay on disk."
+          keep="Keep"
+          confirm="Clear"
+          onClose={() => setCount(0)}
+          onConfirm={() => void clear()}
+        />
+      </Show>
+    </Row>
+  );
+}
+
+function ResetAll(props: SectionsProps & { label: string }) {
+  const [isAsking, setAsking] = createSignal(false);
+  const [problem, setProblem] = createSignal<string>();
+  return (
+    <Row label={props.label} messageId="reset-message" problem={problem()}>
+      <Button disabled={!props.engine.isReady()} onClick={() => setAsking(true)}>
+        Reset all settings
+      </Button>
+      <Show when={isAsking()}>
+        <ConfirmDialog
+          title="Reset all settings?"
+          body="Queues, categories, and downloads are not affected."
+          keep="Keep"
+          confirm="Reset"
+          onClose={() => setAsking(false)}
+          onConfirm={() => void resetAll(props).then(setProblem)}
+        />
+      </Show>
+    </Row>
+  );
+}
+
+function RestoreDefaults(props: SectionsProps & { section: Section }) {
+  const [isAsking, setAsking] = createSignal(false);
+  const [problem, setProblem] = createSignal<string>();
+  const isEnabled = () => props.section.id === "appearance" || props.engine.isReady();
+  return (
+    <div class="settings-restore">
+      <Button disabled={!isEnabled()} onClick={() => setAsking(true)}>
+        Restore defaults
+      </Button>
+      <Show when={problem()}>{(text) => <p role="alert">{text()}</p>}</Show>
+      <Show when={isAsking()}>
+        <ConfirmDialog
+          title={`Restore defaults for ${props.section.label}?`}
+          body="Your changes in this section will be lost."
+          keep="Keep"
+          confirm="Restore"
+          onClose={() => setAsking(false)}
+          onConfirm={() => void restore(props, props.section.id).then(setProblem)}
+        />
+      </Show>
+    </div>
+  );
+}

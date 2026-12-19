@@ -19,11 +19,6 @@ import type { Command } from "./commands";
 import { FileIcon, StateIcon } from "./icons";
 import type { Row } from "./table";
 
-
-
-/** `row-comfortable`; compact density arrives with Settings. */
-export const ROW_HEIGHT = 36;
-
 /** The row's one action button (FEATURES §5 "Row action button"). */
 export function rowAction(row: Row): { command: Command; label: string } | undefined {
   switch (viewState(row.job.state)) {
@@ -43,6 +38,8 @@ export function rowAction(row: Row): { command: Command; label: string } | undef
 export interface JobRowProps {
   row: Row;
   index: number;
+  /** Pixels, from the density setting. */
+  height: number;
   isSelected: boolean;
   /** Unix seconds, for the Added column. */
   now: number;
@@ -62,7 +59,7 @@ export function JobRow(props: JobRowProps) {
       role="row"
       aria-rowindex={props.index + 2}
       aria-selected={props.isSelected}
-      style={{ transform: `translateY(${props.index * ROW_HEIGHT}px)` }}
+      style={{ transform: `translateY(${props.index * props.height}px)` }}
       onMouseDown={(event) => props.onPointer(event)}
     >
       <NameCell name={job().name} />

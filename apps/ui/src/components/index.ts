@@ -10,3 +10,6 @@ export { Sheet, type SheetProps } from "./Sheet";
 export { SplitButton, type SplitButtonProps } from "./SplitButton";
 export { Tabs, type TabsProps } from "./Tabs";
 export { SegmentedControl, type SegmentedControlProps } from "./SegmentedControl";
+export { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog";
+export { Select, type SelectOption, type SelectProps } from "./Select";
+export { Stepper, type StepperProps } from "./Stepper";
