@@ -6,10 +6,11 @@ use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::job::{
-    EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams,
-    ProbeResult, RemoveParams, RemoveResult,
+    EngineStatus, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult,
+    RemoveParams, RemoveResult,
 };
 use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
+use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsView};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 
@@ -105,18 +106,14 @@ pub const METHODS: [Method; 26] = [
         )
     },
     Method {
-        params: Some(inline::<IdsParams>),
+        params: Some(inline::<Selection>),
         result: reference::<JobsResult>,
         ..method("job.pause", "Pauses jobs.", Scope::Control)
     },
     Method {
-        params: Some(inline::<IdsParams>),
+        params: Some(inline::<Selection>),
         result: reference::<JobsResult>,
-        ..method(
-            "job.resume",
-            "Queues paused or failed jobs again.",
-            Scope::Control,
-        )
+        ..method("job.resume", "Queues paused jobs again.", Scope::Control)
     },
     Method {
         params: Some(inline::<RemoveParams>),
@@ -152,7 +149,7 @@ pub const METHODS: [Method; 26] = [
         )
     },
     Method {
-        params: Some(inline::<IdsParams>),
+        params: Some(inline::<Selection>),
         result: reference::<RemoveResult>,
         ..method(
             "job.forget",

@@ -11,8 +11,9 @@ use bw_core::api::job::{JobView, JobsResult, RemoveResult};
 use bw_core::ports::JobRecord;
 use serde_json::Value;
 
-use crate::jobs::{app_error, job_id, known_ids, locator};
+use crate::jobs::{app_error, job_id, locator};
 use crate::queues::queue_id;
+use crate::select::Selected;
 use crate::{Outcome, parse, reply};
 
 pub async fn get(engine: &Engine, params: Value) -> Outcome {
@@ -60,13 +61,12 @@ pub async fn update(engine: &Engine, params: Value) -> Outcome {
 /// retry does not apply to.
 pub async fn retry(engine: &Engine, params: Value) -> Outcome {
     let params: RetryParams = parse(params)?;
-    let ids = serde_json::json!({ "ids": params.ids });
-    let mut jobs = Vec::new();
-    for id in known_ids(engine, ids).await? {
-        let job = engine.retry(id, params.is_restart).await.map_err(app_error)?;
-        jobs.push(JobView::from(&job));
+    let selected = Selected::find(engine, &params.jobs).await?;
+    let mut changed = Vec::new();
+    for id in &selected.ids {
+        changed.extend(selected.outcome(engine.retry(*id, params.is_restart).await)?);
     }
-    reply(&JobsResult { jobs })
+    jobs_result(&changed)
 }
 
 pub async fn refresh_source(engine: &Engine, params: Value) -> Outcome {
@@ -80,10 +80,11 @@ pub async fn refresh_source(engine: &Engine, params: Value) -> Outcome {
 }
 
 pub async fn forget(engine: &Engine, params: Value) -> Outcome {
+    let selected = Selected::find(engine, &parse(params)?).await?;
     let mut removed = Vec::new();
-    for id in known_ids(engine, params).await? {
-        engine.forget(id).await.map_err(app_error)?;
-        removed.push(id.to_string());
+    for id in &selected.ids {
+        let done = selected.outcome(engine.forget(*id).await)?;
+        removed.extend(done.map(|()| id.to_string()));
     }
     reply(&RemoveResult { removed })
 }
@@ -96,7 +97,7 @@ pub async fn resume_all(engine: &Engine) -> Outcome {
     jobs_result(&engine.resume_all().await.map_err(app_error)?)
 }
 
-fn jobs_result(jobs: &[JobRecord]) -> Outcome {
+pub fn jobs_result(jobs: &[JobRecord]) -> Outcome {
     reply(&JobsResult {
         jobs: jobs.iter().map(JobView::from).collect(),
     })

@@ -4,6 +4,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::select::Selection;
+
 /// `job.get`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GetParams {
@@ -63,7 +65,8 @@ pub struct UpdateParams {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RetryParams {
-    pub ids: Vec<String>,
+    #[serde(flatten)]
+    pub jobs: Selection,
     /// Drops the bytes already fetched and starts over (Re-download).
     #[serde(default)]
     pub is_restart: bool,

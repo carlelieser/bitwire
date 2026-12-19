@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use bw_app::{AddJob, AppError, Data, Engine};
 use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::job::{
-    DEFAULT_PAGE, EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MAX_PAGE,
-    ProbeParams, ProbeResult, RemoveParams, RemoveResult,
+    DEFAULT_PAGE, EngineStatus, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult,
+    RemoveParams, RemoveResult,
 };
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::ids::JobId;
@@ -16,7 +16,9 @@ use bw_core::locator::Locator;
 use bw_core::scheduler::holds_slot;
 use serde_json::{Value, json};
 
+use crate::commands::jobs_result;
 use crate::queues::queue_id;
+use crate::select::Selected;
 use crate::{Outcome, parse, reply};
 
 pub async fn status(engine: &Engine, version: &str) -> Outcome {
@@ -113,19 +115,21 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
 }
 
 pub async fn pause(engine: &Engine, params: Value) -> Outcome {
-    let mut jobs = Vec::new();
-    for id in known_ids(engine, params).await? {
-        jobs.push(JobView::from(&engine.pause(id).await.map_err(app_error)?));
+    let selected = Selected::find(engine, &parse(params)?).await?;
+    let mut changed = Vec::new();
+    for id in &selected.ids {
+        changed.extend(selected.outcome(engine.pause(*id).await)?);
     }
-    reply(&JobsResult { jobs })
+    jobs_result(&changed)
 }
 
 pub async fn resume(engine: &Engine, params: Value) -> Outcome {
-    let mut jobs = Vec::new();
-    for id in known_ids(engine, params).await? {
-        jobs.push(JobView::from(&engine.resume(id).await.map_err(app_error)?));
+    let selected = Selected::find(engine, &parse(params)?).await?;
+    let mut changed = Vec::new();
+    for id in &selected.ids {
+        changed.extend(selected.outcome(engine.resume(*id).await)?);
     }
-    reply(&JobsResult { jobs })
+    jobs_result(&changed)
 }
 
 pub async fn remove(engine: &Engine, params: Value) -> Outcome {
@@ -135,27 +139,13 @@ pub async fn remove(engine: &Engine, params: Value) -> Outcome {
         Some(true) => Data::Delete,
         Some(false) => Data::Keep,
     };
-    let ids = json!({ "ids": params.ids });
+    let selected = Selected::find(engine, &params.jobs).await?;
     let mut removed = Vec::new();
-    for id in known_ids(engine, ids).await? {
-        engine.remove(id, data).await.map_err(app_error)?;
-        removed.push(id.to_string());
+    for id in &selected.ids {
+        let done = selected.outcome(engine.remove(*id, data).await)?;
+        removed.extend(done.map(|()| id.to_string()));
     }
     reply(&RemoveResult { removed })
-}
-
-/// The ids in `params`, failing before any change when one is unknown.
-pub async fn known_ids(engine: &Engine, params: Value) -> Result<Vec<JobId>, RpcError> {
-    let params: IdsParams = parse(params)?;
-    let ids = params
-        .ids
-        .iter()
-        .map(|id| job_id(id))
-        .collect::<Result<Vec<_>, _>>()?;
-    for id in &ids {
-        engine.job(*id).await.map_err(app_error)?;
-    }
-    Ok(ids)
 }
 
 pub fn job_id(text: &str) -> Result<JobId, RpcError> {

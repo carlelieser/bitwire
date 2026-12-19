@@ -7,11 +7,12 @@ use bw_core::api::RpcError;
 use bw_core::api::commands::Edge;
 use bw_core::api::job::{JobView, JobsResult, MoveParams};
 use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
-use bw_core::ids::{JobId, QueueId};
+use bw_core::ids::QueueId;
 use bw_core::ports::QueueRecord;
 use serde_json::Value;
 
 use crate::jobs::{app_error, invalid_params, job_id};
+use crate::select::Selected;
 use crate::{Outcome, parse, reply};
 
 pub fn view(queue: &QueueRecord, default: QueueId) -> QueueView {
@@ -90,11 +91,7 @@ pub async fn resume(engine: &Engine, params: Value) -> Outcome {
 /// `job.move`.
 pub async fn move_jobs(engine: &Engine, params: Value) -> Outcome {
     let params: MoveParams = parse(params)?;
-    let ids = params
-        .ids
-        .iter()
-        .map(|id| job_id(id))
-        .collect::<Result<Vec<JobId>, _>>()?;
+    let ids = Selected::find(engine, &params.jobs).await?.ids;
     let placement = placement(params.to, params.before.as_deref())?;
     let moved = match (params.queue.as_deref().map(queue_id).transpose()?, placement) {
         (Some(queue), placement) => {

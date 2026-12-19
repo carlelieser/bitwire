@@ -38,7 +38,6 @@ State as of item 2.11 (detail pane).
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Select jobs by `filter` as well as `ids` | Planned in 2.10, not built | Unscheduled |
 | `job.get` `include`: `log` and `request` | Stored job events; stored request and response headers | Unscheduled |
 | `job.add` name and checksum options; per-job connections, speed limit, headers, sign-in, user agent, and referrer | Per-job request options | Phase 3 |
 | Edit those same fields with `job.update` | Per-job request options | Phase 3 |

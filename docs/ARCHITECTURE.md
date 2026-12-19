@@ -665,7 +665,9 @@ the connection's scope, or fails with `version_unsupported`.
 Conventions:
 
 - Mutating job methods take `ids` or a `filter` (state, queue, category, tag),
-  which is how bulk actions and "clear completed" work.
+  which is how bulk actions and "clear completed" work. A filtered command
+  passes over jobs it does not apply to. Category and tag filters come with
+  those features.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). `job.remove` takes
   `deleteData`: `true` trashes finished files and deletes partial data, `false`

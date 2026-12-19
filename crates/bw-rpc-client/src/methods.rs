@@ -3,10 +3,11 @@
 use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
 use bw_core::api::job::{
-    EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams,
-    ProbeResult, RemoveParams, RemoveResult,
+    EngineStatus, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult,
+    RemoveParams, RemoveResult,
 };
 use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
+use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsView};
 use serde_json::Value;
 
@@ -56,8 +57,8 @@ impl Client {
     }
 
     /// Removes jobs and erases what the engine kept of them.
-    pub async fn job_forget(&mut self, ids: &[String]) -> Result<RemoveResult, ClientError> {
-        self.request("job.forget", &ids_params(ids)).await
+    pub async fn job_forget(&mut self, jobs: &Selection) -> Result<RemoveResult, ClientError> {
+        self.request("job.forget", jobs).await
     }
 
     pub async fn job_list(&mut self, params: &ListParams) -> Result<ListResult, ClientError> {
@@ -79,12 +80,12 @@ impl Client {
         self.request("job.add", params).await
     }
 
-    pub async fn job_pause(&mut self, ids: &[String]) -> Result<JobsResult, ClientError> {
-        self.request("job.pause", &ids_params(ids)).await
+    pub async fn job_pause(&mut self, jobs: &Selection) -> Result<JobsResult, ClientError> {
+        self.request("job.pause", jobs).await
     }
 
-    pub async fn job_resume(&mut self, ids: &[String]) -> Result<JobsResult, ClientError> {
-        self.request("job.resume", &ids_params(ids)).await
+    pub async fn job_resume(&mut self, jobs: &Selection) -> Result<JobsResult, ClientError> {
+        self.request("job.resume", jobs).await
     }
 
     pub async fn job_remove(&mut self, params: &RemoveParams) -> Result<RemoveResult, ClientError> {
@@ -133,8 +134,4 @@ impl Client {
 
 fn queue_id(id: &str) -> QueueIdParams {
     QueueIdParams { id: id.to_owned() }
-}
-
-fn ids_params(ids: &[String]) -> IdsParams {
-    IdsParams { ids: ids.to_vec() }
 }

@@ -4,6 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::commands::{ConnectionView, Edge, SegmentsView};
+use super::select::Selection;
 use crate::job::{Failure, PauseReason, State};
 use crate::ports::{JobRecord, Probe};
 
@@ -154,7 +155,8 @@ impl From<&JobRecord> for JobView {
 /// themselves. Without `to` or `before`, jobs that change queue go last.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MoveParams {
-    pub ids: Vec<String>,
+    #[serde(flatten)]
+    pub jobs: Selection,
     /// Queue id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<String>,
@@ -173,18 +175,12 @@ pub struct JobsResult {
     pub jobs: Vec<JobView>,
 }
 
-/// `job.pause`, `job.resume`, `job.forget`. Fails without
-/// changing any job when an id is unknown.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct IdsParams {
-    pub ids: Vec<String>,
-}
-
-/// `job.remove`. Fails without removing any job when an id is unknown.
+/// `job.remove`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoveParams {
-    pub ids: Vec<String>,
+    #[serde(flatten)]
+    pub jobs: Selection,
     /// `true` moves finished files to the Trash and deletes unfinished data;
     /// `false` leaves both. Without it, finished files stay and unfinished
     /// data, which nothing else can open, is deleted.

@@ -157,6 +157,30 @@
         ],
         "type": "object"
       },
+      "JobFilter": {
+        "additionalProperties": false,
+        "description": "Jobs that match every field given; at least one is needed.",
+        "properties": {
+          "queue": {
+            "description": "Queue id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "JobProgress": {
         "properties": {
           "bytesPerSecond": {
@@ -951,13 +975,32 @@
       "paramStructure": "by-name",
       "params": [
         {
-          "name": "ids",
-          "required": true,
+          "name": "filter",
+          "required": false,
           "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobFilter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every job that matches now, except those the command does not apply\nto in their state."
+          }
+        },
+        {
+          "name": "ids",
+          "required": false,
+          "schema": {
+            "description": "These jobs. When an id is unknown, no job changes.",
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": [
+              "array",
+              "null"
+            ]
           }
         }
       ],
@@ -975,13 +1018,32 @@
       "paramStructure": "by-name",
       "params": [
         {
-          "name": "ids",
-          "required": true,
+          "name": "filter",
+          "required": false,
           "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobFilter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every job that matches now, except those the command does not apply\nto in their state."
+          }
+        },
+        {
+          "name": "ids",
+          "required": false,
+          "schema": {
+            "description": "These jobs. When an id is unknown, no job changes.",
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": [
+              "array",
+              "null"
+            ]
           }
         }
       ],
@@ -991,7 +1053,7 @@
           "$ref": "#/components/schemas/JobsResult"
         }
       },
-      "summary": "Queues paused or failed jobs again.",
+      "summary": "Queues paused jobs again.",
       "x-scope": "control"
     },
     {
@@ -1010,13 +1072,32 @@
           }
         },
         {
-          "name": "ids",
-          "required": true,
+          "name": "filter",
+          "required": false,
           "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobFilter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every job that matches now, except those the command does not apply\nto in their state."
+          }
+        },
+        {
+          "name": "ids",
+          "required": false,
+          "schema": {
+            "description": "These jobs. When an id is unknown, no job changes.",
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": [
+              "array",
+              "null"
+            ]
           }
         }
       ],
@@ -1088,13 +1169,32 @@
       "paramStructure": "by-name",
       "params": [
         {
-          "name": "ids",
-          "required": true,
+          "name": "filter",
+          "required": false,
           "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobFilter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every job that matches now, except those the command does not apply\nto in their state."
+          }
+        },
+        {
+          "name": "ids",
+          "required": false,
+          "schema": {
+            "description": "These jobs. When an id is unknown, no job changes.",
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         {
@@ -1150,13 +1250,32 @@
       "paramStructure": "by-name",
       "params": [
         {
-          "name": "ids",
-          "required": true,
+          "name": "filter",
+          "required": false,
           "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobFilter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every job that matches now, except those the command does not apply\nto in their state."
+          }
+        },
+        {
+          "name": "ids",
+          "required": false,
+          "schema": {
+            "description": "These jobs. When an id is unknown, no job changes.",
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": [
+              "array",
+              "null"
+            ]
           }
         }
       ],
@@ -1185,13 +1304,32 @@
           }
         },
         {
-          "name": "ids",
-          "required": true,
+          "name": "filter",
+          "required": false,
           "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobFilter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every job that matches now, except those the command does not apply\nto in their state."
+          }
+        },
+        {
+          "name": "ids",
+          "required": false,
+          "schema": {
+            "description": "These jobs. When an id is unknown, no job changes.",
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         {

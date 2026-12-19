@@ -11,6 +11,7 @@ mod frame;
 mod hello;
 pub mod job;
 pub mod queue;
+pub mod select;
 pub mod settings;
 
 pub use envelope::{Id, Request, Response, RpcError};

@@ -79,6 +79,17 @@ export interface JobEvent {
   seq: number;
 }
 
+/**
+ * Jobs that match every field given; at least one is needed.
+ */
+export interface JobFilter {
+  /**
+   * Queue id.
+   */
+  queue?: string;
+  state?: JobState;
+}
+
 export interface JobProgress {
   bytesPerSecond: number;
   completedBytes: number;
@@ -353,14 +364,30 @@ export interface JobAddParams {
  * `job.pause` params.
  */
 export interface JobPauseParams {
-  ids: string[];
+  /**
+   * Every job that matches now, except those the command does not apply
+   * to in their state.
+   */
+  filter?: JobFilter;
+  /**
+   * These jobs. When an id is unknown, no job changes.
+   */
+  ids?: string[];
 }
 
 /**
  * `job.resume` params.
  */
 export interface JobResumeParams {
-  ids: string[];
+  /**
+   * Every job that matches now, except those the command does not apply
+   * to in their state.
+   */
+  filter?: JobFilter;
+  /**
+   * These jobs. When an id is unknown, no job changes.
+   */
+  ids?: string[];
 }
 
 /**
@@ -373,7 +400,15 @@ export interface JobRemoveParams {
    * data, which nothing else can open, is deleted.
    */
   deleteData?: boolean;
-  ids: string[];
+  /**
+   * Every job that matches now, except those the command does not apply
+   * to in their state.
+   */
+  filter?: JobFilter;
+  /**
+   * These jobs. When an id is unknown, no job changes.
+   */
+  ids?: string[];
 }
 
 /**
@@ -399,7 +434,15 @@ export interface JobUpdateParams {
  * `job.retry` params.
  */
 export interface JobRetryParams {
-  ids: string[];
+  /**
+   * Every job that matches now, except those the command does not apply
+   * to in their state.
+   */
+  filter?: JobFilter;
+  /**
+   * These jobs. When an id is unknown, no job changes.
+   */
+  ids?: string[];
   /**
    * Drops the bytes already fetched and starts over (Re-download).
    */
@@ -421,7 +464,15 @@ export interface JobRefreshSourceParams {
  * `job.forget` params.
  */
 export interface JobForgetParams {
-  ids: string[];
+  /**
+   * Every job that matches now, except those the command does not apply
+   * to in their state.
+   */
+  filter?: JobFilter;
+  /**
+   * These jobs. When an id is unknown, no job changes.
+   */
+  ids?: string[];
 }
 
 /**
@@ -432,7 +483,15 @@ export interface JobMoveParams {
    * Just before this job; not with `to`.
    */
   before?: string;
-  ids: string[];
+  /**
+   * Every job that matches now, except those the command does not apply
+   * to in their state.
+   */
+  filter?: JobFilter;
+  /**
+   * These jobs. When an id is unknown, no job changes.
+   */
+  ids?: string[];
   /**
    * Queue id.
    */
@@ -605,21 +664,21 @@ export class EngineApi {
   /**
    * Pauses jobs.
    */
-  jobPause(params: JobPauseParams): Promise<JobsResult> {
+  jobPause(params: JobPauseParams = {}): Promise<JobsResult> {
     return this.caller.call("job.pause", params) as Promise<JobsResult>;
   }
 
   /**
-   * Queues paused or failed jobs again.
+   * Queues paused jobs again.
    */
-  jobResume(params: JobResumeParams): Promise<JobsResult> {
+  jobResume(params: JobResumeParams = {}): Promise<JobsResult> {
     return this.caller.call("job.resume", params) as Promise<JobsResult>;
   }
 
   /**
    * Removes jobs, and their files if asked.
    */
-  jobRemove(params: JobRemoveParams): Promise<RemoveResult> {
+  jobRemove(params: JobRemoveParams = {}): Promise<RemoveResult> {
     return this.caller.call("job.remove", params) as Promise<RemoveResult>;
   }
 
@@ -633,7 +692,7 @@ export class EngineApi {
   /**
    * Queues failed jobs again.
    */
-  jobRetry(params: JobRetryParams): Promise<JobsResult> {
+  jobRetry(params: JobRetryParams = {}): Promise<JobsResult> {
     return this.caller.call("job.retry", params) as Promise<JobsResult>;
   }
 
@@ -647,14 +706,14 @@ export class EngineApi {
   /**
    * Removes jobs and erases what the engine kept of them.
    */
-  jobForget(params: JobForgetParams): Promise<RemoveResult> {
+  jobForget(params: JobForgetParams = {}): Promise<RemoveResult> {
     return this.caller.call("job.forget", params) as Promise<RemoveResult>;
   }
 
   /**
    * Moves jobs to another queue or place in their queue; moves none if an id is unknown.
    */
-  jobMove(params: JobMoveParams): Promise<JobsResult> {
+  jobMove(params: JobMoveParams = {}): Promise<JobsResult> {
     return this.caller.call("job.move", params) as Promise<JobsResult>;
   }
 

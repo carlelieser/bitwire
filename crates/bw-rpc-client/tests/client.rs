@@ -2,6 +2,7 @@
 
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::JobState;
+use bw_core::api::select::Selection;
 use bw_core::api::{ErrorKind, frame_header, frame_len};
 use bw_rpc_client::{Client, ClientError, Event};
 use serde_json::{Value, json};
@@ -98,7 +99,7 @@ async fn engine_errors_keep_their_kind() {
             .await;
     });
 
-    let refused = client.job_pause(&["j9".to_owned()]).await;
+    let refused = client.job_pause(&Selection::ids(&["j9".to_owned()])).await;
 
     let Err(ClientError::Rpc(error)) = refused else {
         panic!("expected an RPC error")
