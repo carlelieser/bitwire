@@ -147,7 +147,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
 - [ ] The Linux desktop code has never been compiled
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, and theme changes reaching the other window
-- [ ] Updates on Windows and Linux, where the updater has not even been compiled; installing one was run on macOS with a throwaway key
+- [ ] Installing an update on Windows and Linux; it was run on macOS with a throwaway key
 - [ ] The signed packages and feed steps of the release workflow
 - [ ] Job list scrolling with real frame timing; it was measured from a script
 - [ ] Cookies stay off cross-host redirects; the test server can't redirect
