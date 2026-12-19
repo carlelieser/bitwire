@@ -153,6 +153,10 @@
   color: var(--ink);
 }
 
+.row-action:focus-visible {
+  outline: 2px solid var(--focus-ring);
+}
+
 .row-action:hover {
   background: var(--surface-2);
 }
@@ -195,4 +199,42 @@
 
 .empty-state .bw-button {
   margin-top: var(--space-2);
+}
+
+/* The list drops its least telling columns as the detail pane takes its room. */
+@container (width < 660px) {
+  .job-header,
+  .job-row {
+    --job-columns: minmax(112px, 1fr) 76px minmax(96px, 168px) 84px 64px minmax(124px, 220px);
+  }
+
+  .job-header > :nth-child(7),
+  .job-row > :nth-child(7) {
+    display: none;
+  }
+}
+
+@container (width < 570px) {
+  .job-header,
+  .job-row {
+    --job-columns: minmax(112px, 1fr) minmax(96px, 168px) 84px minmax(124px, 220px);
+  }
+
+  .job-header > :is(:nth-child(2), :nth-child(5)),
+  .job-row > :is(:nth-child(2), :nth-child(5)) {
+    display: none;
+  }
+}
+
+@container (width < 430px) {
+  .job-header,
+  .job-row {
+    --job-columns: minmax(112px, 1fr) 64px minmax(124px, 160px);
+  }
+
+  .job-header > :nth-child(4),
+  .job-row > :nth-child(4),
+  .job-row .bw-progress {
+    display: none;
+  }
 }

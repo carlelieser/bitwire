@@ -6,7 +6,7 @@ import { type Accessor, createEffect, createMemo, createSignal, For, Index, onCl
 import type { SizeBase } from "./format";
 import { type Command, nextSort, spaceActions } from "./commands";
 import { JobRow, ROW_HEIGHT } from "./JobRow";
-import { click, EMPTY, move, prune, type Selection, selectAll } from "./selection";
+import { click, move, prune, type Selection, selectAll } from "./selection";
 import type { JobTable, Row, Sort, SortKey } from "./table";
 
 /** Rows drawn beyond each edge so fast scrolling shows no gaps. */
@@ -34,6 +34,12 @@ export interface JobListProps {
   onSort: (sort: Sort | null) => void;
   /** Jobs to select and scroll to once they are all in the table. */
   reveal: Accessor<readonly string[]>;
+  selection: Accessor<Selection>;
+  onSelect: (selection: Selection) => void;
+  /** Enter: go on to the selected job's details. */
+  onEnter: () => void;
+  /** The grid, so focus can come back to it. */
+  attach: (grid: HTMLDivElement) => void;
 }
 
 /** Scroll position, viewport height, and the rows they put in view. */
@@ -85,6 +91,8 @@ function keyHandler(props: JobListProps, keys: Keys) {
     } else if (event.key === " ") {
       const rows = [...keys.selection().selected].flatMap((id) => props.table.row(id) ?? []);
       spaceActions(rows).forEach((action) => props.onCommand(action.command, action.ids));
+    } else if (event.key === "Enter") {
+      props.onEnter();
     } else {
       return;
     }
@@ -93,11 +101,11 @@ function keyHandler(props: JobListProps, keys: Keys) {
 }
 
 export function JobList(props: JobListProps) {
-  const [selection, setSelection] = createSignal<Selection>(EMPTY);
+  const selection = () => props.selection();
   const ids = createMemo(() => (props.revision(), props.table.ids()), undefined, { equals: false });
   const view = createWindow(ids);
   const select = (next: Selection) => {
-    setSelection(prune(next, (id) => props.table.row(id) !== undefined));
+    props.onSelect(prune(next, (id) => props.table.row(id) !== undefined));
     view.reveal(next.focus === null ? -1 : ids().indexOf(next.focus));
   };
   let revealed: readonly string[] = [];
@@ -113,11 +121,11 @@ export function JobList(props: JobListProps) {
   const onKeyDown = keyHandler(props, { selection, select, ids });
   const onPointer = (id: string, event: MouseEvent) => {
     const modifiers = { toggle: props.isMac ? event.metaKey : event.ctrlKey, range: event.shiftKey };
-    setSelection(click(selection(), id, modifiers, ids()));
+    props.onSelect(click(selection(), id, modifiers, ids()));
   };
   const focus = () => selection().focus;
   return (
-    <div class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} tabIndex={0} onKeyDown={onKeyDown}>
+    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} tabIndex={0} onKeyDown={onKeyDown}>
       <Header table={props.table} revision={props.revision} onSort={props.onSort} />
       <div class="job-viewport" ref={view.attach} onScroll={view.onScroll}>
         <div class="job-rows" style={{ height: `${ids().length * ROW_HEIGHT}px` }}>

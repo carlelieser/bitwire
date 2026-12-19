@@ -8,3 +8,4 @@ export { FieldMessage, type FieldMessageProps } from "./FieldMessage";
 export { InlineAlert, type InlineAlertProps } from "./InlineAlert";
 export { Sheet, type SheetProps } from "./Sheet";
 export { SplitButton, type SplitButtonProps } from "./SplitButton";
+export { Tabs, type TabsProps } from "./Tabs";

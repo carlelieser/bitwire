@@ -1,87 +1,35 @@
 // The All view: title, the job list or its empty state, and job commands.
 
 import { Download, Plus } from "lucide-solid";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { type Accessor, createMemo, createSignal, type JSX, onCleanup, Show } from "solid-js";
 
 import { AddDialog } from "../add/AddDialog";
 import { Banner, Button } from "../components";
+import { DetailPane } from "../detail/DetailPane";
+import { createLayout } from "../detail/layout";
+import { createQueueNames } from "../detail/live";
 import { EngineApi, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
-import { sizeBase } from "./format";
+import { type SizeBase, sizeBase } from "./format";
+import { createAddOpener, createClock, createRefresh } from "./hooks";
 import { JobList } from "./JobList";
 import { type Command, send } from "./commands";
+import { EMPTY, type Selection } from "./selection";
 import { JobSync } from "./sync";
 import { JobTable, type Sort } from "./table";
 import "./joblist.css";
 
-/** Visible rows refresh at 4 Hz (FEATURES §5 "Live updates"). */
-const REFRESH_MS = 250;
-
 const countFormat = new Intl.NumberFormat();
-
-/** A revision that bumps at most every REFRESH_MS, when something changed. */
-function createRefresh() {
-  const [revision, setRevision] = createSignal(0);
-  let isDirty = false;
-  const timer = setInterval(() => {
-    if (isDirty) {
-      isDirty = false;
-      setRevision((value) => value + 1);
-    }
-  }, REFRESH_MS);
-  onCleanup(() => clearInterval(timer));
-  return { revision, markDirty: () => (isDirty = true), now: () => setRevision((value) => value + 1) };
-}
-
-/** The add dialog opens on ⌘/Ctrl+N, and on a paste outside a text field. */
-function createAddOpener(isMac: boolean) {
-  const [initial, setInitial] = createSignal<string | null>(null);
-  const isTextField = (target: EventTarget | null) =>
-    target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-  const onKey = (event: KeyboardEvent) => {
-    if (event.key === "n" && (isMac ? event.metaKey : event.ctrlKey) && initial() === null) {
-      event.preventDefault();
-      setInitial("");
-    }
-  };
-  const onPaste = (event: ClipboardEvent) => {
-    const text = event.clipboardData?.getData("text/plain").trim() ?? "";
-    if (text !== "" && !isTextField(event.target) && initial() === null) {
-      event.preventDefault();
-      setInitial(text);
-    }
-  };
-  document.addEventListener("keydown", onKey);
-  document.addEventListener("paste", onPaste);
-  onCleanup(() => {
-    document.removeEventListener("keydown", onKey);
-    document.removeEventListener("paste", onPaste);
-  });
-  return { initial, open: (text: string) => setInitial(text), close: () => setInitial(null) };
-}
-
-/** Unix seconds, updated often enough for "12 min ago". */
-function createClock() {
-  const [now, setNow] = createSignal(Date.now() / 1000);
-  const timer = setInterval(() => setNow(Date.now() / 1000), 30_000);
-  onCleanup(() => clearInterval(timer));
-  return now;
-}
 
 export function JobsView(props: { transport: EngineTransport }) {
   const api = new EngineApi(props.transport);
   const table = new JobTable();
   const refresh = createRefresh();
-  const now = createClock();
   const [failure, setFailure] = createSignal<string | null>(null);
   const sync = new JobSync(api, table, refresh.markDirty);
   onCleanup(() => sync.stop());
   sync.start(props.transport).catch((error: unknown) => setFailure(`Bitwire couldn't load your downloads: ${describe(error)}`));
-  const run = commandRunner(api, setFailure);
-  const sort = (next: Sort | null) => {
-    table.setSort(next);
-    refresh.now();
-  };
+  const queueNames = createQueueNames(api, props.transport, (error) => setFailure(`Bitwire couldn't load your queues: ${describe(error)}`));
   const count = () => (refresh.revision(), table.size);
   const isMac = /mac/i.test(navigator.platform);
   const base = sizeBase(navigator.platform);
@@ -91,17 +39,84 @@ export function JobsView(props: { transport: EngineTransport }) {
     adder.close();
     setReveal(jobs.map((job) => job.id));
   };
+  const onAdd = () => adder.open("");
+  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onCommand: commandRunner(api, setFailure) };
   return (
     <>
-      <Title count={count()} onAdd={() => adder.open("")} />
-      <Show when={failure()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
-      <Show when={count() > 0} fallback={<EmptyState onAdd={() => adder.open("")} />}>
-        <JobList table={table} revision={refresh.revision} now={now} sizeBase={base} isMac={isMac} onCommand={run} onSort={sort} reveal={reveal} />
-      </Show>
+      <ListAndDetails {...list}>
+        <Title count={count()} onAdd={onAdd} />
+        <Show when={failure()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
+        <Show when={count() === 0}>
+          <EmptyState onAdd={onAdd} />
+        </Show>
+      </ListAndDetails>
       <Show when={adder.initial() !== null}>
         <AddDialog api={api} initial={adder.initial() ?? ""} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} />
       </Show>
     </>
+  );
+}
+
+interface ListAndDetailsProps {
+  api: EngineApi;
+  table: JobTable;
+  refresh: ReturnType<typeof createRefresh>;
+  queueNames: Accessor<ReadonlyMap<string, string>>;
+  reveal: Accessor<readonly string[]>;
+  sizeBase: SizeBase;
+  isMac: boolean;
+  onCommand: (command: Command, ids: string[]) => void;
+  /** Above the list. */
+  children: JSX.Element;
+}
+
+/** The list, with the selected jobs' details beside it; Enter and Esc move between the two. */
+function ListAndDetails(props: ListAndDetailsProps) {
+  const { table, refresh } = props;
+  const now = createClock();
+  const layout = createLayout(localStorage);
+  const [selection, setSelection] = createSignal<Selection>(EMPTY);
+  const selected = createMemo(() => (refresh.revision(), [...selection().selected].flatMap((id) => table.row(id) ?? [])));
+  let grid: HTMLDivElement | undefined;
+  let pane: HTMLElement | undefined;
+  const sort = (next: Sort | null) => {
+    table.setSort(next);
+    refresh.now();
+  };
+  return (
+    <div class="jobs-area">
+      <div class="jobs-column">
+        {props.children}
+        <Show when={(refresh.revision(), table.size) > 0}>
+          <JobList
+            table={table}
+            revision={refresh.revision}
+            now={now}
+            selection={selection}
+            sizeBase={props.sizeBase}
+            isMac={props.isMac}
+            onCommand={props.onCommand}
+            onSort={sort}
+            reveal={props.reveal}
+            onSelect={setSelection}
+            onEnter={() => pane?.focus()}
+            attach={(element) => (grid = element)}
+          />
+        </Show>
+      </div>
+      <Show when={selected().length > 0}>
+        <DetailPane
+          api={props.api}
+          rows={selected()}
+          queueNames={props.queueNames}
+          layout={layout}
+          sizeBase={props.sizeBase}
+          onCommand={props.onCommand}
+          onLeave={() => grid?.focus()}
+          attach={(element) => (pane = element)}
+        />
+      </Show>
+    </div>
   );
 }
 

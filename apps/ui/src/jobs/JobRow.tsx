@@ -113,7 +113,8 @@ function ProgressCell(props: { job: Row["job"]; sizeBase: SizeBase }) {
   );
 }
 
-function ActionButton(props: { row: Row; onAction: (command: Command) => void }) {
+/** In the grid, Space does its work, so it is a tab stop only elsewhere. */
+export function ActionButton(props: { row: Row; isTabStop?: boolean; onAction: (command: Command) => void }) {
   return (
     <Show when={rowAction(props.row)}>
       {(action) => (
@@ -122,7 +123,7 @@ function ActionButton(props: { row: Row; onAction: (command: Command) => void })
           class="row-action"
           aria-label={action().label}
           title={action().label}
-          tabIndex={-1}
+          tabIndex={props.isTabStop ? 0 : -1}
           onMouseDown={(event) => event.stopPropagation()}
           onClick={() => props.onAction(action().command)}
         >

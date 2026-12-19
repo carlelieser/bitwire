@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+
+import type { JobView } from "../engine/rpc.gen";
+import { combine, connectionStatus, formatRange, problem } from "./model";
+
+const row = (overrides: Partial<JobView>) => ({
+  job: { id: "j", queue: "q", name: "a.iso", input: "https://example.com/a.iso", state: "active", completedBytes: 0, createdAt: 0, ...overrides } as JobView,
+  speed: 0,
+});
+
+describe("problem", () => {
+  it("offers what fixes each failure", () => {
+    const fix = (kind: string) => problem({ state: "failed", error: { kind } })?.action?.does;
+
+    expect(fix("link_expired")).toBe("updateLink");
+    expect(fix("no_source")).toBe("updateLink");
+    expect(fix("checksum_mismatch")).toBe("restart");
+    expect(fix("network")).toBe("retry");
+    expect(fix("a_kind_from_a_newer_engine")).toBe("retry");
+  });
+
+  it("stays quiet about pauses the user made and running jobs", () => {
+    expect(problem({ state: "paused", pausedReason: "user" })).toBeUndefined();
+    expect(problem({ state: "paused", pausedReason: "queue" })).toBeUndefined();
+    expect(problem({ state: "active" })).toBeUndefined();
+    expect(problem({ state: "paused", pausedReason: "disk_full" })?.action?.does).toBe("resume");
+  });
+});
+
+describe("combine", () => {
+  it("sums sizes and counts states in sidebar order", () => {
+    const rows = [row({ state: "failed", completedBytes: 5, totalBytes: 10 }), row({ completedBytes: 20, totalBytes: 30 }), row({ state: "verifying", totalBytes: 1 })];
+
+    expect(combine(rows)).toEqual({
+      completedBytes: 25,
+      totalBytes: 41,
+      states: [
+        { state: "downloading", count: 2 },
+        { state: "failed", count: 1 },
+      ],
+    });
+  });
+
+  it("gives no total while any size is unknown", () => {
+    expect(combine([row({ totalBytes: 10 }), row({})]).totalBytes).toBeUndefined();
+  });
+});
+
+describe("connections", () => {
+  it("writes a shared unit once", () => {
+    expect(formatRange(120_000_000, 184_000_000, 1000)).toBe("120.0–184.0 MB");
+    expect(formatRange(900_000, 2_000_000, 1000)).toBe("900.0 KB–2.0 MB");
+  });
+
+  it("tells a silent connection from a working one", () => {
+    expect(connectionStatus({ remaining: [0, 1], bytesPerSecond: 0, isRacer: true })).toBe("Waiting for data");
+    expect(connectionStatus({ remaining: [0, 1], bytesPerSecond: 9, isRacer: false })).toBe("Downloading");
+  });
+});

@@ -1,0 +1,138 @@
+// The pane beside the job list: one job's tabs, or several jobs' totals
+// (FEATURES §5 "Detail pane").
+
+import { type Accessor, Match, Show, Switch } from "solid-js";
+
+import { reason } from "../add/model";
+import { InlineAlert, Tabs } from "../components";
+import type { EngineApi } from "../engine/rpc.gen";
+import type { Command } from "../jobs/commands";
+import { type SizeBase, splitName, stateText, viewState } from "../jobs/format";
+import { FileIcon, StateIcon } from "../jobs/icons";
+import { ActionButton } from "../jobs/JobRow";
+import type { Row } from "../jobs/table";
+import { Connections } from "./Connections";
+import { type Layout, MAX_WIDTH, MIN_WIDTH } from "./layout";
+import { createDetail } from "./live";
+import { ManyJobs } from "./ManyJobs";
+import { Overview } from "./Overview";
+import "./detail.css";
+
+const OVERVIEW_MS = 250;
+const CONNECTIONS_MS = 500;
+const KEY_STEP = 16;
+
+export interface DetailPaneProps {
+  api: EngineApi;
+  /** The selected jobs; at least one. */
+  rows: readonly Row[];
+  queueNames: Accessor<ReadonlyMap<string, string>>;
+  layout: Layout;
+  sizeBase: SizeBase;
+  onCommand: (command: Command, ids: string[]) => void;
+  /** Esc: back to the list. */
+  onLeave: () => void;
+  attach: (pane: HTMLElement) => void;
+}
+
+export function DetailPane(props: DetailPaneProps) {
+  const onKeyDown = (event: KeyboardEvent & { currentTarget: HTMLElement }) => {
+    // Solid also delivers keys from a sheet opened here, whose Esc is its own.
+    if (event.key === "Escape" && event.currentTarget.contains(event.target as Node)) {
+      event.preventDefault();
+      props.onLeave();
+    }
+  };
+  return (
+    <>
+      <Divider layout={props.layout} />
+      <aside ref={props.attach} class="detail-pane" style={{ width: `${props.layout.width()}px` }} aria-label="Details" tabIndex={-1} onKeyDown={onKeyDown}>
+        <Switch>
+          <Match when={props.rows.length > 1}>
+            <ManyJobs rows={props.rows} sizeBase={props.sizeBase} onCommand={props.onCommand} />
+          </Match>
+          <Match when={props.rows[0]}>{(row) => <OneJob pane={props} row={row()} />}</Match>
+        </Switch>
+      </aside>
+    </>
+  );
+}
+
+function OneJob(props: { pane: DetailPaneProps; row: Row }) {
+  const job = () => props.row.job;
+  const layout = props.pane.layout;
+  const period = () => (layout.tab() === "overview" ? OVERVIEW_MS : CONNECTIONS_MS);
+  const live = createDetail(props.pane.api, job, period);
+  const run = (command: Command) => props.pane.onCommand(command, [job().id]);
+  const overview = () => (
+    <Overview api={props.pane.api} row={props.row} detail={live.detail()} queueName={props.pane.queueNames().get(job().queue)} sizeBase={props.pane.sizeBase} onCommand={run} />
+  );
+  const connections = () => <Connections connections={isRunning() ? (live.detail()?.connections ?? []) : []} sizeBase={props.pane.sizeBase} />;
+  const isRunning = () => viewState(job().state) === "downloading";
+  const tabs = [
+    { value: "overview" as const, label: "Overview", content: overview },
+    { value: "connections" as const, label: "Connections", content: connections },
+  ];
+  return (
+    <>
+      <Header row={props.row} onCommand={run} />
+      <Show when={live.failure()}>
+        {(failure) => <InlineAlert severity="danger">Bitwire couldn't load the details: {reason(failure())}</InlineAlert>}
+      </Show>
+      <Tabs label="Details" value={layout.tab()} onChange={layout.show} tabs={tabs} />
+    </>
+  );
+}
+
+function Header(props: { row: Row; onCommand: (command: Command) => void }) {
+  const job = () => props.row.job;
+  const state = () => stateText(job());
+  return (
+    <header class="detail-header">
+      <FileIcon extension={splitName(job().name).extension} size={32} />
+      <div class="detail-title">
+        <h2 title={job().name}>{job().name}</h2>
+        <p class={`tone-${state().tone}`}>
+          <StateIcon state={viewState(job().state)} />
+          {state().label}
+        </p>
+      </div>
+      <ActionButton row={props.row} isTabStop onAction={props.onCommand} />
+    </header>
+  );
+}
+
+/** Drag, or use the arrow keys, to share the window between list and pane. */
+function Divider(props: { layout: Layout }) {
+  const onPointerDown = (event: PointerEvent & { currentTarget: HTMLElement }) => {
+    const handle = event.currentTarget;
+    const pane = handle.nextElementSibling as HTMLElement;
+    // A narrow window can draw the pane narrower than its stored width.
+    const right = event.clientX + pane.offsetWidth;
+    const onMove = (move: PointerEvent) => props.layout.resize(right - move.clientX);
+    handle.setPointerCapture(event.pointerId);
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("lostpointercapture", () => handle.removeEventListener("pointermove", onMove), { once: true });
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = { ArrowLeft: KEY_STEP, ArrowRight: -KEY_STEP }[event.key];
+    if (step !== undefined) {
+      event.preventDefault();
+      props.layout.resize(props.layout.width() + step);
+    }
+  };
+  return (
+    <div
+      class="detail-divider"
+      role="separator"
+      aria-label="Resize details"
+      aria-orientation="vertical"
+      aria-valuenow={props.layout.width()}
+      aria-valuemin={MIN_WIDTH}
+      aria-valuemax={MAX_WIDTH}
+      tabIndex={0}
+      onPointerDown={onPointerDown}
+      onKeyDown={onKeyDown}
+    />
+  );
+}

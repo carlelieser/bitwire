@@ -130,7 +130,7 @@ export function viewState(state: JobState): ViewState {
   }
 }
 
-const VIEW_LABELS: Record<ViewState, string> = {
+export const VIEW_LABELS: Record<ViewState, string> = {
   downloading: "Downloading",
   queued: "Queued",
   waiting: "Waiting",
