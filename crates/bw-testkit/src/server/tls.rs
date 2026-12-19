@@ -56,7 +56,9 @@ pub(super) fn generate() -> Tls {
         .with_safe_default_protocol_versions()
         .expect("TLS versions")
         .with_no_client_auth()
-        .with_single_cert(vec![certificate, root.clone()], key)
+        // Like a real server, without the root: Windows then looks past its own
+        // store to the roots the client was given.
+        .with_single_cert(vec![certificate], key)
         .expect("server TLS config");
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Tls {
