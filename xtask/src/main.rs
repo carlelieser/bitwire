@@ -2,11 +2,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 use xtask::bench::{self, Results};
+use xtask::feed;
 
 const USAGE: &str = "usage:
   cargo xtask check-layers [--manifest-path <path>]
   cargo xtask bench [--record <machine>] [--compare <machine>]
-  cargo xtask fuzz [<target>] [--seconds <n>]";
+  cargo xtask fuzz [<target>] [--seconds <n>]
+  cargo xtask update-feed <packages> <output> [--url <base>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -14,6 +16,7 @@ fn main() -> ExitCode {
         Some((task, rest)) if task == "check-layers" => run_check_layers(rest),
         Some((task, rest)) if task == "bench" => run_bench(rest),
         Some((task, rest)) if task == "fuzz" => run_fuzz(rest),
+        Some((task, rest)) if task == "update-feed" => run_update_feed(rest),
         _ => Err(Failure::Usage),
     };
     match result {
@@ -194,6 +197,29 @@ fn fuzz_one(root: &Path, target: &str, seconds: u32) -> Result<(), Failure> {
         .map_err(|error| format!("could not run cargo-fuzz: {error}"))?;
     if !status.success() {
         return Err(format!("fuzz target {target} failed: {status}").into());
+    }
+    Ok(())
+}
+
+/// Writes the feed of each channel that offers this version, from the signed
+/// packages in a folder.
+fn run_update_feed(args: &[String]) -> Result<(), Failure> {
+    let version = env!("CARGO_PKG_VERSION");
+    let release = format!("{}/releases/download/v{version}", env!("CARGO_PKG_REPOSITORY"));
+    let (packages, output, url) = match args {
+        [packages, output] => (packages, output, &release),
+        [packages, output, flag, url] if flag == "--url" => (packages, output, url),
+        _ => return Err(Failure::Usage),
+    };
+    let signed =
+        feed::signed_packages(Path::new(packages)).map_err(|error| format!("read {packages}: {error}"))?;
+    let feed = feed::feed(version, url, &signed).map_err(|error| format!("update-feed: {error}"))?;
+    let json = serde_json::to_string_pretty(&feed).expect("feeds serialize") + "\n";
+    std::fs::create_dir_all(output).map_err(|error| format!("create {output}: {error}"))?;
+    for channel in feed::channels(version) {
+        let path = Path::new(output).join(format!("{channel}.json"));
+        std::fs::write(&path, &json).map_err(|error| format!("write {}: {error}", path.display()))?;
+        println!("wrote {}", path.display());
     }
     Ok(())
 }

@@ -1023,6 +1023,19 @@ Linux shows neither; no standard interface covers them.
 | Check for updates automatically | Switch, channel select (Stable, Beta), **Check now** with result text under it | On, Stable | `update.check`, `update.channel` |
 | Run setup again | Button | — | — |
 
+Updates: checks run a minute after the start and then daily, only while the
+switch is on. A newer release downloads by itself; then the status bar says
+"Bitwire {version} is ready." with **Restart to update**, which also replaces
+**Check now**. Left alone, it installs the next time Bitwire starts.
+
+| Result under **Check now** | Text |
+| --- | --- |
+| Nothing newer | "Bitwire is up to date." |
+| Downloading | "Downloading Bitwire {version}…" |
+| Ready | "Bitwire {version} is ready. It installs the next time Bitwire starts." |
+| Failed | The reason; nothing was installed |
+| Built without an update key | "This build doesn't get updates." |
+
 **Appearance** (client)
 
 | Setting | Control | Default |

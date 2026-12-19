@@ -37,12 +37,48 @@ membership. Add these repository secrets:
 certificate (or Azure Trusted Signing account) first. Tauri signs through
 `bundle.windows.signCommand`, which will read the credentials from secrets.
 
-**Updater (Ed25519).** Not wired up yet: generate the key with
-`pnpm tauri signer generate`, store the private key as
-`TAURI_SIGNING_PRIVATE_KEY`, and put the public key in the updater config.
+**Updates (Ed25519).** The app installs only updates signed with the
+project's key. Until the key exists, builds have no public key and say "This
+build doesn't get updates." To set it up, once:
+
+1. Run `pnpm tauri signer generate -w <file outside the repository>` and
+   choose a password. Keep a backup: without this key, installed apps can
+   never be updated again.
+2. Add the private key and its password as the repository secrets
+   `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Put the public key in `plugins.updater.pubkey` in
+   `apps/desktop/tauri.conf.json` and commit it.
+
+## Updates
+
+With the key in place, **Release** also builds a signed update package per
+platform and the feeds as the `update-feeds` artifact. A feed is one JSON file
+per channel, which the app reads from the assets of the release tagged
+`updates`:
+
+| Version | Feeds |
+| --- | --- |
+| Stable, such as `0.2.0` | `stable.json` and `beta.json` |
+| Pre-release, such as `0.2.0-1` | `beta.json` |
+
+The part after the hyphen must be a number, because MSI packages allow nothing
+else. Switching from Beta to Stable never installs an older version; the app
+waits until stable is newer.
+
+Publishing is by hand for now: upload the packages to the release `v<version>`
+first, then replace the feeds in the release `updates`. To stop a bad release,
+put the previous feed back; apps that downloaded it but have not installed it
+drop it at their next check.
+
+To try an update without publishing, build two versions with `--config`
+overrides for `version`, `identifier`, and `plugins.updater` (a throwaway key,
+`endpoints` on `http://127.0.0.1`, `dangerousInsecureTransportProtocol`), and
+serve a feed written by `cargo xtask update-feed <packages> <output> --url
+<base>`.
 
 ## Still to do
 
-- Publishing to a GitHub release and the update channels.
+- Publishing the packages and feeds to GitHub releases from the workflow.
+- Staged rollout of stable releases (10%, 50%, 100%).
 - SBOM (CycloneDX), SLSA provenance, and `THIRD_PARTY_LICENSES` in each package.
 - musl and FreeBSD builds of the engine and CLI.
