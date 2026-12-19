@@ -3,7 +3,7 @@
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// The front end shows the settings in the window with this label.
-const LABEL: &str = "settings";
+pub const LABEL: &str = "settings";
 
 /// Opens the settings window, or brings the open one forward.
 pub fn open(app: &AppHandle) -> tauri::Result<()> {
@@ -38,13 +38,4 @@ pub fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
         submenu.insert(&settings, 2)?;
     }
     Ok(menu)
-}
-
-#[cfg(target_os = "macos")]
-pub fn on_menu(app: &AppHandle, event: &tauri::menu::MenuEvent) {
-    if *event.id() == LABEL
-        && let Err(error) = open(app)
-    {
-        eprintln!("bitwire: can't open the settings window: {error}");
-    }
 }

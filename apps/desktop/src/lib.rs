@@ -5,6 +5,10 @@
 pub mod link;
 mod session;
 mod settings_window;
+pub mod tray;
+#[cfg(target_os = "linux")]
+mod tray_host;
+mod window;
 
 use std::path::PathBuf;
 
@@ -24,24 +28,39 @@ async fn choose_folder(window: WebviewWindow, current: Option<PathBuf>) -> Optio
     Some(folder.into_path().ok()?.display().to_string())
 }
 
-/// Opens the main window and runs until every window closes. The engine
-/// keeps running.
+/// Opens the main window and runs until the user quits. The engine keeps
+/// running unless they asked to stop it.
 pub fn run() {
     let builder = tauri::Builder::default()
+        // First, so a second start ends before it does anything else.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| window::show(app)))
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(session::Connection::default())
+        .manage(tray::Tray::default())
+        .manage(window::Dock::default())
+        .setup(|app| Ok(tray::start(app.handle())?))
+        .on_window_event(window::on_event)
+        .on_menu_event(|app, event| tray::on_menu(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
             session::engine_connect,
             session::engine_restart,
             session::engine_call,
             settings_window::open_settings,
-            choose_folder
+            choose_folder,
+            window::apply_shell_settings,
+            window::has_tray
         ]);
     #[cfg(target_os = "macos")]
-    let builder = builder
-        .menu(settings_window::menu)
-        .on_menu_event(|app, event| settings_window::on_menu(app, &event));
+    let builder = builder.menu(settings_window::menu);
     builder
-        .run(tauri::generate_context!())
-        .expect("the Bitwire window failed to start");
+        .build(tauri::generate_context!())
+        .expect("the Bitwire window failed to start")
+        .run(|_app, _event| {
+            // A click on the Dock icon while the window is hidden.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                window::show(_app);
+            }
+        });
 }

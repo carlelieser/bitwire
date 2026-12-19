@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{Mutex, MutexGuard};
 
 use crate::link::{self, EngineInfo};
+use crate::tray::{self, Tray, face::Link};
 
 /// Each engine notification, as `{ method, params }`.
 const ENGINE_EVENT: &str = "engine-event";
@@ -24,6 +25,15 @@ struct Session {
     info: EngineInfo,
     /// Forwards engine notifications to the windows as `engine-event`.
     events: JoinHandle<()>,
+    /// Keeps the tray current.
+    tray: JoinHandle<()>,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.events.abort();
+        self.tray.abort();
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -36,6 +46,11 @@ enum Change {
 }
 
 fn announce(app: &AppHandle, change: Change) {
+    app.state::<Tray>().set_link(match change {
+        Change::Connected { .. } => Link::Connected,
+        Change::Restarting => Link::Restarting,
+        Change::Stopped | Change::Failed { .. } => Link::Stopped,
+    });
     // An emit fails only when no window is left to hear it.
     drop(app.emit(ENGINE_STATE, change));
 }
@@ -47,40 +62,61 @@ pub async fn engine_connect(app: AppHandle, state: State<'_, Connection>) -> Res
     if let Some(session) = &*session {
         return Ok(session.info.clone());
     }
-    open(&app, &mut session).await
+    let opened = open(&app, &mut session).await;
+    if opened.is_err() {
+        // The window that asked hears the cause in the answer.
+        app.state::<Tray>().set_link(Link::Stopped);
+    }
+    opened
 }
 
 /// Stops the engine, if one runs, and starts it again.
 #[tauri::command]
-pub async fn engine_restart(app: AppHandle, state: State<'_, Connection>) -> Result<EngineInfo, String> {
-    let mut session = state.session.lock().await;
-    announce(&app, Change::Restarting);
-    if let Some(previous) = session.take() {
-        previous.events.abort();
-    }
+pub async fn engine_restart(app: AppHandle) -> Result<EngineInfo, String> {
+    restart(&app).await
+}
+
+pub async fn restart(app: &AppHandle) -> Result<EngineInfo, String> {
+    let connection = app.state::<Connection>();
+    let mut session = connection.session.lock().await;
+    announce(app, Change::Restarting);
+    drop(session.take());
     let restarted = match link::stop(&data_dir()?).await {
-        Ok(()) => open(&app, &mut session).await,
+        Ok(()) => open(app, &mut session).await,
         Err(cause) => Err(cause),
     };
     if let Err(cause) = &restarted {
-        announce(&app, Change::Failed { cause: cause.clone() });
+        announce(app, Change::Failed { cause: cause.clone() });
     }
     restarted
 }
 
+/// Stops the engine, which saves its work first.
+pub async fn stop(app: &AppHandle) -> Result<(), String> {
+    let connection = app.state::<Connection>();
+    let mut session = connection.session.lock().await;
+    close(app, &mut session);
+    link::stop(&data_dir()?).await
+}
+
 #[tauri::command]
-pub async fn engine_call(
-    app: AppHandle,
-    state: State<'_, Connection>,
-    method: String,
-    params: Value,
-) -> Result<Value, String> {
-    let mut session = state.session.lock().await;
+pub async fn engine_call(app: AppHandle, method: String, params: Value) -> Result<Value, String> {
+    request(&app, &method, params).await
+}
+
+/// Calls a method without parameters whose result does not matter.
+pub async fn call(app: &AppHandle, method: &str) -> Result<(), String> {
+    request(app, method, Value::Null).await.map(drop)
+}
+
+async fn request(app: &AppHandle, method: &str, params: Value) -> Result<Value, String> {
+    let connection = app.state::<Connection>();
+    let mut session = connection.session.lock().await;
     let open = session.as_mut().ok_or("Bitwire isn't connected to the engine.")?;
-    match open.client.call(&method, params).await {
+    match open.client.call(method, params).await {
         Ok(result) => Ok(result),
         Err(error @ ClientError::Io(_)) => {
-            close(&app, &mut session);
+            close(app, &mut session);
             Err(format!("The engine connection closed: {error}."))
         }
         Err(error) => Err(error.to_string()),
@@ -99,6 +135,7 @@ async fn open(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) ->
         client,
         info: info.clone(),
         events: tauri::async_runtime::spawn(forward(app.clone(), events)),
+        tray: tauri::async_runtime::spawn(tray::follow(app.clone(), data_dir)),
     });
     announce(app, Change::Connected { info: info.clone() });
     Ok(info)
@@ -116,8 +153,7 @@ async fn forward(app: AppHandle, events: Client) {
 }
 
 fn close(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) {
-    if let Some(ended) = session.take() {
+    if session.take().is_some() {
         announce(app, Change::Stopped);
-        ended.events.abort();
     }
 }

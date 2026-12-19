@@ -1,0 +1,140 @@
+//! The tray or menu bar icon, its menu, and Dock or taskbar progress
+//! (FEATURES §5 "Tray and menu bar").
+
+mod act;
+pub mod face;
+mod glyph;
+pub mod jobs;
+mod menu;
+mod show;
+pub mod text;
+
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime};
+
+use bw_core::api::job::JobView;
+use tauri::{AppHandle, Manager};
+use tokio::sync::Notify;
+
+use crate::{link, window};
+pub use act::on_menu;
+use face::{Face, Link, face};
+use jobs::{Applied, Jobs};
+
+/// Menus and icons change at most this often.
+const REFRESH: Duration = Duration::from_secs(1);
+/// "12 min ago" goes stale even when nothing happens.
+const AGING: Duration = Duration::from_secs(30);
+/// Before reading the jobs again after that failed.
+const RETRY: Duration = Duration::from_secs(5);
+
+#[derive(Default)]
+pub struct Tray {
+    known: Mutex<Known>,
+    changed: Notify,
+}
+
+#[derive(Default)]
+struct Known {
+    jobs: Jobs,
+    link: Link,
+    shows_speed: bool,
+}
+
+impl Tray {
+    /// The engine session changed.
+    pub fn set_link(&self, link: Link) {
+        self.change(|known| known.link = link);
+    }
+
+    /// Whether macOS shows the speed beside the icon.
+    pub fn show_speed(&self, is_shown: bool) {
+        self.change(|known| known.shows_speed = is_shown);
+    }
+
+    /// Looks again, such as after the main window came forward.
+    pub fn refresh(&self) {
+        self.changed.notify_one();
+    }
+
+    fn finished(&self, id: &str) -> Option<JobView> {
+        self.known()
+            .jobs
+            .finished()
+            .iter()
+            .find(|job| job.id == id)
+            .cloned()
+    }
+
+    fn change(&self, change: impl FnOnce(&mut Known)) {
+        change(&mut self.known());
+        self.refresh();
+    }
+
+    /// Nothing leaves these values half changed, so a panic elsewhere while
+    /// they were held is no reason to stop.
+    fn known(&self) -> MutexGuard<'_, Known> {
+        self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Creates the icon and keeps it current until the app ends.
+pub fn start(app: &AppHandle) -> tauri::Result<()> {
+    let mut shown = show::Shown::new(app)?;
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let (face, shows_speed) = look(&app);
+            if let Err(error) = shown.update(&app, &face, shows_speed) {
+                eprintln!("bitwire: can't update the tray icon: {error}");
+            }
+            tokio::time::sleep(REFRESH).await;
+            // Running out of time is the signal to write the times anew.
+            let _ = tokio::time::timeout(AGING, app.state::<Tray>().changed.notified()).await;
+        }
+    });
+    Ok(())
+}
+
+fn look(app: &AppHandle) -> (Face, bool) {
+    let is_watched = window::is_main_focused(app);
+    let tray = app.state::<Tray>();
+    let mut known = tray.known();
+    if is_watched {
+        known.jobs.mark_seen();
+    }
+    (face(&known.jobs, known.link, unix_now()), known.shows_speed)
+}
+
+fn unix_now() -> i64 {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    since.map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(i64::MAX))
+}
+
+/// Follows the engine's jobs, on connections of its own so that it never
+/// holds up the windows. Ends when the task is aborted.
+pub async fn follow(app: AppHandle, data_dir: PathBuf) {
+    while let Err(cause) = follow_once(&app, &data_dir).await {
+        eprintln!("bitwire: the tray can't follow the downloads: {cause}");
+        tokio::time::sleep(RETRY).await;
+    }
+}
+
+/// Returns once the engine closes the connection.
+async fn follow_once(app: &AppHandle, data_dir: &std::path::Path) -> Result<(), String> {
+    let tray = app.state::<Tray>();
+    // Listening first, so nothing that happens during the load is missed.
+    let mut events = link::open_events(data_dir).await?;
+    let loaded = link::all_jobs(data_dir).await?;
+    tray.change(|known| known.jobs.load(loaded));
+    while let Ok(event) = events.notification().await {
+        let mut applied = Applied::Done;
+        tray.change(|known| applied = known.jobs.apply(&event));
+        if applied == Applied::Reload {
+            let loaded = link::all_jobs(data_dir).await?;
+            tray.change(|known| known.jobs.load(loaded));
+        }
+    }
+    Ok(())
+}

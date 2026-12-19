@@ -50,3 +50,8 @@ allow = ["MPL-2.0"]
 [[licenses.exceptions]]
 crate = "selectors"
 allow = ["MPL-2.0"]
+
+# Public domain dedication; the Linux tray, through Tauri's `linux-ksni`.
+[[licenses.exceptions]]
+crate = "ksni"
+allow = ["Unlicense"]

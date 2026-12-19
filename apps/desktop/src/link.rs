@@ -7,9 +7,10 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use bw_core::api::events::SubscribeParams;
+use bw_core::api::job::{JobView, ListParams, MAX_PAGE};
 use bw_core::api::{ClientInfo, Request};
 use bw_core::paths::{self, Endpoint};
-use bw_rpc_client::{Client, read_token};
+use bw_rpc_client::{Client, ClientError, read_token};
 use serde::Serialize;
 
 /// How long a freshly started engine may take to listen.
@@ -93,6 +94,28 @@ pub async fn open_events(data_dir: &Path) -> Result<Client, String> {
         .await
         .map_err(|error| format!("The engine refused updates: {error}."))?;
     Ok(client)
+}
+
+/// Every job the engine knows, over a connection of its own.
+pub async fn all_jobs(data_dir: &Path) -> Result<Vec<JobView>, String> {
+    let refused = |error: ClientError| format!("Bitwire can't read the downloads: {error}.");
+    let client = Client::connect(&endpoint(data_dir))
+        .await
+        .map_err(|error| refused(error.into()))?;
+    let (mut client, _) = hello(data_dir, client).await?;
+    let mut jobs = Vec::new();
+    let mut params = ListParams {
+        limit: Some(MAX_PAGE),
+        ..ListParams::default()
+    };
+    loop {
+        let page = client.job_list(&params).await.map_err(refused)?;
+        jobs.extend(page.jobs);
+        params.cursor = page.next_cursor;
+        if params.cursor.is_none() {
+            return Ok(jobs);
+        }
+    }
 }
 
 /// Passes each notification to `deliver` until the connection closes.
