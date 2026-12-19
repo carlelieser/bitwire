@@ -18,7 +18,8 @@ use bw_testkit::server::{FaultServer, Resource};
 const MIB: u64 = 1024 * 1024;
 const RATE: u64 = MIB;
 const CONNECTIONS: usize = 4;
-const SIZE: u64 = 8 * MIB;
+/// Six seconds at full speed, so starting up costs little of the tenth allowed.
+const SIZE: u64 = 24 * MIB;
 
 async fn engine(folder: &std::path::Path) -> Engine {
     let ports = Ports {
