@@ -196,3 +196,19 @@ async fn unknown_event_kinds_are_invalid_params() {
 
     assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidParams));
 }
+
+#[tokio::test]
+async fn a_duplicate_names_the_existing_job_unless_told_what_to_do() {
+    let mut peer = Peer::ready().await;
+    let id = add(&mut peer, &[HANGING]).await[0]["id"].clone();
+
+    let refused = peer.call("job.add", json!({ "inputs": [HANGING] })).await;
+    let skipped = peer
+        .ok("job.add", json!({ "inputs": [HANGING], "onDuplicate": "skip" }))
+        .await;
+
+    assert_eq!(error_kind(&refused), Some(ErrorKind::Duplicate));
+    assert_eq!(refused.error.expect("error").data["jobId"], id);
+    assert_eq!(skipped["jobs"], json!([]));
+    assert_eq!(skipped["skipped"][0]["id"], id);
+}

@@ -17,6 +17,8 @@ pub enum AppError {
     },
     /// The input or folder cannot be downloaded, with the reason.
     InvalidInput(String),
+    /// This job already has the input.
+    Duplicate(JobId),
     /// No protocol adapter handles the input.
     Unsupported(String),
     /// A probe reached the source and failed.
@@ -43,6 +45,7 @@ impl fmt::Display for AppError {
                 )
             }
             Self::InvalidInput(reason) => write!(formatter, "invalid input: {reason}"),
+            Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
             Self::Unsupported(input) => write!(formatter, "no adapter downloads {input}"),
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),

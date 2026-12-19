@@ -2,7 +2,6 @@
 //! task that starts queued jobs as slots free up.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -21,7 +20,7 @@ use crate::jobs::Jobs;
 use crate::schedule;
 use crate::settings::{self, LiveSettings};
 use crate::startup::{default_queue, requeue_interrupted};
-use crate::{AppError, Ports, Settings, fresh, name};
+use crate::{AppError, Ports, Settings};
 
 /// What the job actors share.
 pub(crate) struct Shared {
@@ -65,16 +64,8 @@ pub(crate) struct Core {
     kick: mpsc::UnboundedSender<()>,
     /// Set by `Engine::stop`; no job starts after it.
     pub(crate) is_stopping: AtomicBool,
-}
-
-/// A new download.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AddJob {
-    pub input: Locator,
-    /// Absolute folder; `None` uses the queue's, else `storage.default_dir`.
-    pub directory: Option<PathBuf>,
-    /// `None` adds to the default queue.
-    pub queue: Option<QueueId>,
+    /// One add at a time, so two cannot both miss the other's duplicate.
+    pub(crate) adding: tokio::sync::Mutex<()>,
 }
 
 /// The running engine. Cloning shares it.
@@ -105,50 +96,13 @@ impl Engine {
             running: Mutex::new(HashMap::new()),
             kick,
             is_stopping: AtomicBool::new(false),
+            adding: tokio::sync::Mutex::default(),
         });
         tokio::spawn(schedule::on_kick(Arc::downgrade(&core), kicks));
         let interval = core.shared.settings.get().checkpoint_interval;
         tokio::spawn(checkpoint::run(Arc::downgrade(&core), interval));
         core.kick();
         Ok(Self { core, default_queue })
-    }
-
-    /// Adds a job; its folder is fixed now, so a later change to
-    /// `storage.default_dir` leaves its part file where it is.
-    pub async fn add(&self, add: AddJob) -> Result<JobRecord, AppError> {
-        if let Some(directory) = &add.directory {
-            absolute(directory)?;
-        }
-        let queue = self.queue(add.queue.unwrap_or(self.default_queue)).await?;
-        let directory = add
-            .directory
-            .or(queue.directory)
-            .unwrap_or_else(|| self.core.shared.settings.get().default_dir.clone());
-        let jobs = &self.core.shared.jobs;
-        let position = jobs.next_position().await?;
-        let job = JobRecord {
-            id: fresh::id(&*jobs.clock, JobId::from_parts),
-            queue: queue.id,
-            name: name::from_locator(&add.input),
-            input: add.input,
-            state: State::Queued,
-            directory: Some(directory),
-            total_bytes: None,
-            completed_bytes: 0,
-            created_at: jobs.clock.wall(),
-            completed_at: None,
-            position,
-        };
-        if self.core.shared.protocol_for(&job).is_none() {
-            return Err(AppError::Unsupported(job.input.to_string()));
-        }
-        jobs.commit(vec![StateWrite::PutJob(job.clone())]).await?;
-        jobs.events.publish(DomainEvent::JobAdded {
-            job: job.id,
-            queue: job.queue,
-        });
-        self.core.kick();
-        Ok(job)
     }
 
     pub fn settings(&self) -> SettingsView {

@@ -21,6 +21,28 @@
         },
         "type": "object"
       },
+      "AddResult": {
+        "description": "`job.add`'s result.",
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobView"
+            },
+            "type": "array"
+          },
+          "skipped": {
+            "description": "The existing jobs `onDuplicate: \"skip\"` left in place.",
+            "items": {
+              "$ref": "#/components/schemas/JobView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "jobs"
+        ],
+        "type": "object"
+      },
       "ConnectionView": {
         "description": "One running connection.",
         "properties": {
@@ -341,7 +363,7 @@
         "type": "object"
       },
       "JobsResult": {
-        "description": "Results that list jobs: `job.add`, `job.pause`, `job.resume`, `job.move`,\n`job.retry`, `engine.pauseAll`, `engine.resumeAll`.",
+        "description": "Results that list jobs: `job.pause`, `job.resume`, `job.move`,\n`job.retry`, `engine.pauseAll`, `engine.resumeAll`.",
         "properties": {
           "jobs": {
             "items": {
@@ -375,6 +397,31 @@
           "jobs"
         ],
         "type": "object"
+      },
+      "OnDuplicate": {
+        "description": "What `job.add` does with an input an existing job already has. An input\ngiven twice in one call counts once, except with `add`.",
+        "oneOf": [
+          {
+            "const": "error",
+            "description": "Adds nothing and fails with `duplicate` and that job's `jobId`.",
+            "type": "string"
+          },
+          {
+            "const": "add",
+            "description": "Adds it again.",
+            "type": "string"
+          },
+          {
+            "const": "skip",
+            "description": "Leaves it out, and lists the existing job in `skipped`.",
+            "type": "string"
+          },
+          {
+            "const": "replace",
+            "description": "Removes the existing job and adds it again. A finished file stays.",
+            "type": "string"
+          }
+        ]
       },
       "PausedReason": {
         "description": "Why a job is paused.",
@@ -874,6 +921,14 @@
           }
         },
         {
+          "name": "onDuplicate",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/OnDuplicate",
+            "default": "error"
+          }
+        },
+        {
           "name": "options",
           "required": false,
           "schema": {
@@ -885,7 +940,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/JobsResult"
+          "$ref": "#/components/schemas/AddResult"
         }
       },
       "summary": "Adds one job per input; adds none if any input is refused.",

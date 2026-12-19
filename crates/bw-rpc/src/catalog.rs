@@ -2,10 +2,11 @@
 //! needs and the schemas the OpenRPC document is built from.
 
 use bw_core::api::Scope;
+use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::job::{
-    AddParams, EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams,
+    EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams,
     ProbeResult, RemoveResult,
 };
 use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
@@ -96,7 +97,7 @@ pub const METHODS: [Method; 26] = [
     Method {
         is_capture: true,
         params: Some(inline::<AddParams>),
-        result: reference::<JobsResult>,
+        result: reference::<AddResult>,
         ..method(
             "job.add",
             "Adds one job per input; adds none if any input is refused.",

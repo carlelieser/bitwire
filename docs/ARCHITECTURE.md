@@ -666,7 +666,7 @@ Conventions:
 
 - Mutating job methods take `ids` or a `filter` (state, queue, category, tag),
   which is how bulk actions and "clear completed" work.
-- `job.add` takes `inputs[]`, shared `options`, and `on_duplicate`
+- `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). `job.remove` takes
   `delete_data`.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text

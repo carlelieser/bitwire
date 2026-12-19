@@ -5,8 +5,9 @@ mod support;
 
 use std::time::Duration;
 
+use bw_core::api::add::{AddOptions, AddParams, OnDuplicate};
 use bw_core::api::events::SubscribeParams;
-use bw_core::api::job::{AddOptions, AddParams, JobState};
+use bw_core::api::job::JobState;
 use bw_rpc_client::{Client, Event};
 use bw_testkit::server::{FaultServer, Resource};
 use support::{Daemon, client_info, config_in, connect, spawn};
@@ -31,6 +32,7 @@ async fn bitwired_downloads_an_added_url_to_disk() {
     let params = AddParams {
         inputs: vec![url],
         options: AddOptions::default(),
+        on_duplicate: OnDuplicate::default(),
     };
     let added = client.job_add(&params).await.expect("job.add");
     let finished = wait_until_finished(&mut client, &added.jobs[0].id).await;

@@ -36,7 +36,6 @@ State as of item 2.11 (detail pane).
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| `job.add` `on_duplicate` (`error`, `add`, `skip`, `replace`) | Planned in 2.10, not built | Unscheduled |
 | `job.remove` `delete_data` | Planned in 2.10, not built | Unscheduled |
 | Select jobs by `filter` as well as `ids` | Planned in 2.10, not built | Unscheduled |
 | `job.get` `include`: `log` and `request` | Stored job events; stored request and response headers | Unscheduled |

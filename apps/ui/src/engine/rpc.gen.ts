@@ -19,6 +19,17 @@ export interface AddOptions {
 }
 
 /**
+ * `job.add`'s result.
+ */
+export interface AddResult {
+  jobs: JobView[];
+  /**
+   * The existing jobs `onDuplicate: "skip"` left in place.
+   */
+  skipped?: JobView[];
+}
+
+/**
  * One running connection.
  */
 export interface ConnectionView {
@@ -150,7 +161,7 @@ export interface JobView {
 }
 
 /**
- * Results that list jobs: `job.add`, `job.pause`, `job.resume`, `job.move`,
+ * Results that list jobs: `job.pause`, `job.resume`, `job.move`,
  * `job.retry`, `engine.pauseAll`, `engine.resumeAll`.
  */
 export interface JobsResult {
@@ -164,6 +175,12 @@ export interface ListResult {
    */
   nextCursor?: string;
 }
+
+/**
+ * What `job.add` does with an input an existing job already has. An input
+ * given twice in one call counts once, except with `add`.
+ */
+export type OnDuplicate = "error" | "add" | "skip" | "replace";
 
 /**
  * Why a job is paused.
@@ -328,6 +345,7 @@ export interface JobAddParams {
    * URLs, magnet links, or absolute file paths; one job each.
    */
   inputs: string[];
+  onDuplicate?: OnDuplicate;
   options?: AddOptions;
 }
 
@@ -574,8 +592,8 @@ export class EngineApi {
   /**
    * Adds one job per input; adds none if any input is refused.
    */
-  jobAdd(params: JobAddParams): Promise<JobsResult> {
-    return this.caller.call("job.add", params) as Promise<JobsResult>;
+  jobAdd(params: JobAddParams): Promise<AddResult> {
+    return this.caller.call("job.add", params) as Promise<AddResult>;
   }
 
   /**

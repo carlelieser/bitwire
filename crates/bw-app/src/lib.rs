@@ -4,6 +4,7 @@
 //! missing over several connections, and finalizes.
 
 mod actor;
+mod add;
 mod checkpoint;
 mod commands;
 mod edit;
@@ -32,8 +33,9 @@ use std::time::Duration;
 
 use bw_core::ports::{ClockPort, EventSink, Preallocate, ProtocolPort, StatePort, StoragePort};
 
+pub use add::{AddJob, Added};
 pub use edit::JobChange;
-pub use engine::{AddJob, Engine};
+pub use engine::Engine;
 pub use error::AppError;
 pub use jobs::Placement;
 pub use live::{ConnectionInfo, Segments};

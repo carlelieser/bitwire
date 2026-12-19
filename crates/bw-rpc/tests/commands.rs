@@ -7,7 +7,9 @@ use support::{HANGING, Peer, URL};
 const OTHER: &str = "https://example.com/other.bin";
 
 async fn add(peer: &mut Peer, input: &str) -> Value {
-    let added = peer.ok("job.add", json!({ "inputs": [input] })).await;
+    let added = peer
+        .ok("job.add", json!({ "inputs": [input], "onDuplicate": "add" }))
+        .await;
     added["jobs"][0]["id"].clone()
 }
 

@@ -149,26 +149,6 @@ impl From<&JobRecord> for JobView {
     }
 }
 
-/// `job.add`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct AddParams {
-    /// URLs, magnet links, or absolute file paths; one job each.
-    pub inputs: Vec<String>,
-    #[serde(default)]
-    pub options: AddOptions,
-}
-
-/// Options shared by every input of one `job.add`.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct AddOptions {
-    /// Absolute folder for the files; defaults to the queue's, then `storage.default_dir`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub directory: Option<String>,
-    /// Queue id; defaults to the default queue.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub queue: Option<String>,
-}
-
 /// `job.move`: moves jobs to another queue, among the others, or both;
 /// moves none when an id is unknown. The jobs keep their order among
 /// themselves. Without `to` or `before`, jobs that change queue go last.
@@ -186,7 +166,7 @@ pub struct MoveParams {
     pub before: Option<String>,
 }
 
-/// Results that list jobs: `job.add`, `job.pause`, `job.resume`, `job.move`,
+/// Results that list jobs: `job.pause`, `job.resume`, `job.move`,
 /// `job.retry`, `engine.pauseAll`, `engine.resumeAll`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct JobsResult {

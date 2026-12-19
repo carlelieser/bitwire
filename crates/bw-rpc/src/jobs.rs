@@ -4,8 +4,9 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use bw_app::{AddJob, AppError, Engine};
+use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::job::{
-    AddParams, DEFAULT_PAGE, EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MAX_PAGE,
+    DEFAULT_PAGE, EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MAX_PAGE,
     ProbeParams, ProbeResult, RemoveResult,
 };
 use bw_core::api::{ErrorKind, RpcError};
@@ -92,26 +93,23 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
         .iter()
         .map(|input| locator(input))
         .collect::<Result<Vec<_>, _>>()?;
-    if let Some(refused) = inputs.iter().find(|input| !engine.accepts(input)) {
-        return Err(app_error(AppError::Unsupported(refused.to_string())));
-    }
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
-    if let Some(queue) = queue {
-        engine.queue(queue).await.map_err(app_error)?;
-    }
-    let mut added = Vec::with_capacity(inputs.len());
-    for input in inputs {
-        let job = engine
-            .add(AddJob {
-                input,
-                directory: directory.clone(),
-                queue,
-            })
-            .await
-            .map_err(app_error)?;
-        added.push(JobView::from(&job));
-    }
-    reply(&JobsResult { jobs: added })
+    let adds = inputs
+        .into_iter()
+        .map(|input| AddJob {
+            input,
+            directory: directory.clone(),
+            queue,
+        })
+        .collect();
+    let added = engine
+        .add_all(adds, params.on_duplicate)
+        .await
+        .map_err(app_error)?;
+    reply(&AddResult {
+        jobs: added.jobs.iter().map(JobView::from).collect(),
+        skipped: added.skipped.iter().map(JobView::from).collect(),
+    })
 }
 
 pub async fn pause(engine: &Engine, params: Value) -> Outcome {
@@ -172,6 +170,7 @@ pub fn invalid_params(message: impl Into<String>) -> RpcError {
 pub fn app_error(error: AppError) -> RpcError {
     let kind = match &error {
         AppError::UnknownJob(_) | AppError::UnknownQueue(_) => ErrorKind::NotFound,
+        AppError::Duplicate(_) => ErrorKind::Duplicate,
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
         AppError::InvalidInput(_) | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
@@ -181,6 +180,9 @@ pub fn app_error(error: AppError) -> RpcError {
     let mut rpc = RpcError::new(kind, error.to_string());
     if let AppError::Adapter(failure) = &error {
         rpc.data["error"] = json!({ "kind": failure.kind.name() });
+    }
+    if let AppError::Duplicate(job) = &error {
+        rpc.data["jobId"] = json!(job.to_string());
     }
     rpc
 }

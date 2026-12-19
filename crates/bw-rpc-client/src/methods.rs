@@ -1,8 +1,9 @@
 //! One typed method per engine call (ARCHITECTURE §9.2).
 
+use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
 use bw_core::api::job::{
-    AddParams, EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams,
+    EngineStatus, IdsParams, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams,
     ProbeResult, RemoveResult,
 };
 use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
@@ -74,7 +75,7 @@ impl Client {
     }
 
     /// Adds one job per input, or none when any input is refused.
-    pub async fn job_add(&mut self, params: &AddParams) -> Result<JobsResult, ClientError> {
+    pub async fn job_add(&mut self, params: &AddParams) -> Result<AddResult, ClientError> {
         self.request("job.add", params).await
     }
 
