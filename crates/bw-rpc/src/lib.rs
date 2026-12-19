@@ -16,6 +16,7 @@ mod session;
 mod settings;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bw_app::Engine;
 use bw_core::api::{ErrorKind, RpcError};
@@ -25,6 +26,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{broadcast, mpsc, watch};
+use tokio::task::JoinSet;
 
 pub use listener::Listener;
 pub use openrpc::document as openrpc_document;
@@ -35,6 +37,10 @@ pub type Subscribe = Arc<dyn Fn() -> broadcast::Receiver<DomainEvent> + Send + S
 /// Responses and notifications waiting for the writer; a subscriber that
 /// fills it falls behind and is told to resync.
 const OUTBOUND_BUFFER: usize = 256;
+
+/// How long a stopping server waits for calls in progress and for clients
+/// to take their answers.
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// What every connection is checked against.
 #[derive(Clone)]
@@ -60,7 +66,8 @@ impl std::fmt::Debug for ServerConfig {
     }
 }
 
-/// Serves one connection until the client hangs up or breaks framing.
+/// Serves one connection until the client hangs up or breaks framing, or
+/// the engine is asked to stop.
 pub async fn serve_connection<S>(stream: S, config: Arc<ServerConfig>) -> std::io::Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -86,7 +93,17 @@ async fn read_requests<R: AsyncRead + Unpin>(
     session: &mut session::Session,
     outbound: &mpsc::Sender<Vec<u8>>,
 ) -> std::io::Result<()> {
-    while let Some(message) = frame::read(reader).await? {
+    let mut shutdown = session.shutdown();
+    loop {
+        let message = tokio::select! {
+            biased;
+            // The session holds the sender, so the wait ends only when set.
+            _ = shutdown.wait_for(|is_set| *is_set) => return Ok(()),
+            message = frame::read(reader) => message?,
+        };
+        let Some(message) = message else {
+            return Ok(());
+        };
         let Some(response) = session.handle(&message).await else {
             continue;
         };
@@ -95,7 +112,6 @@ async fn read_requests<R: AsyncRead + Unpin>(
             return Ok(());
         }
     }
-    Ok(())
 }
 
 type Outcome = Result<Value, RpcError>;
@@ -114,23 +130,26 @@ fn reply(result: &impl Serialize) -> Outcome {
 }
 
 /// Accepts connections until `config.shutdown` is set, serving each on its
-/// own task.
+/// own task. Returns once they have sent what they owe, so the client that
+/// asked for the stop hears back before the process ends.
 pub async fn serve(mut listener: Listener, config: Arc<ServerConfig>) {
     let mut shutdown = config.shutdown.subscribe();
-    loop {
-        if *shutdown.borrow_and_update() {
-            return;
-        }
+    let mut connections = JoinSet::new();
+    while !*shutdown.borrow_and_update() {
         tokio::select! {
             accepted = listener.accept() => {
                 let Ok(stream) = accepted else { continue };
                 let config = Arc::clone(&config);
-                tokio::spawn(async move {
+                connections.spawn(async move {
                     // A client that breaks framing or hangs up only ends its own connection.
                     let _ = serve_connection(stream, config).await;
                 });
             }
-            _ = shutdown.changed() => return,
+            Some(_) = connections.join_next() => {}
+            _ = shutdown.changed() => {}
         }
     }
+    let drained = async { while connections.join_next().await.is_some() {} };
+    // A client that never reads its answer must not keep the engine running.
+    let _ = tokio::time::timeout(DRAIN_TIMEOUT, drained).await;
 }

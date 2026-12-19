@@ -85,28 +85,33 @@ pub fn folder() -> PathBuf {
     }
 }
 
+/// A server for an engine over `protocol` and `storage`.
+pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<ServerConfig> {
+    let (sender, _) = broadcast::channel(1_024);
+    let ports = Ports {
+        state: Arc::new(MemoryState::default()),
+        storage,
+        protocols: vec![protocol],
+        clock: Arc::new(FakeClock::new(Timestamp(1_700_000_000))),
+        events: Arc::new(Broadcast(sender.clone())),
+    };
+    let engine = Engine::start(ports, Settings::new(folder()))
+        .await
+        .expect("engine starts");
+    Arc::new(ServerConfig {
+        token: TOKEN.into(),
+        engine_version: "9.9.9".into(),
+        engine,
+        events: Arc::new(move || sender.subscribe()),
+        shutdown: tokio::sync::watch::Sender::new(false),
+    })
+}
+
 impl Peer {
     pub async fn start() -> Self {
-        let (sender, _) = broadcast::channel(1_024);
         let protocol = Arc::new(Example::default());
         let storage = Arc::new(MemoryStorage::default());
-        let ports = Ports {
-            state: Arc::new(MemoryState::default()),
-            storage: storage.clone(),
-            protocols: vec![protocol.clone()],
-            clock: Arc::new(FakeClock::new(Timestamp(1_700_000_000))),
-            events: Arc::new(Broadcast(sender.clone())),
-        };
-        let engine = Engine::start(ports, Settings::new(folder()))
-            .await
-            .expect("engine starts");
-        let config = Arc::new(ServerConfig {
-            token: TOKEN.into(),
-            engine_version: "9.9.9".into(),
-            engine,
-            events: Arc::new(move || sender.subscribe()),
-            shutdown: tokio::sync::watch::Sender::new(false),
-        });
+        let config = server(protocol.clone(), storage.clone()).await;
         let shutdown = config.shutdown.subscribe();
         let (client, server) = tokio::io::duplex(64 * 1024);
         tokio::spawn(serve_connection(server, config));

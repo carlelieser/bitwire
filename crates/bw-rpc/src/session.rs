@@ -6,7 +6,7 @@ use bw_core::api::{
     ErrorKind, HelloParams, HelloResult, Id, Request, Response, RpcError, Scope, select_version,
 };
 use serde_json::Value;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::feed::Feed;
@@ -30,6 +30,11 @@ impl Session {
             subscriptions: HashMap::new(),
             next_subscription: 0,
         }
+    }
+
+    /// Set once the engine is asked to stop.
+    pub fn shutdown(&self) -> watch::Receiver<bool> {
+        self.config.shutdown.subscribe()
     }
 
     /// The response to one message; `None` for notifications.
