@@ -1,0 +1,127 @@
+# Deferred work
+
+What finished v0.1 items left out. [ROADMAP](ROADMAP.md) has the plan and
+[FEATURES](FEATURES.md) has the full specs; this file tracks the gaps between
+them and the code. When you defer something, add it here; when you build it,
+delete its line in the same commit.
+
+"Target" is a v0.1 phase or item from the roadmap. "Unscheduled" means no one
+has decided yet.
+
+State as of item 2.11 (detail pane).
+
+## Remaining phase 2 items
+
+- [ ] 2.12 Settings window: General, Appearance, Downloads, Connections, Advanced
+- [ ] 2.13 Tray and menu bar, with Dock and taskbar progress
+- [ ] 2.14 Auto-update: Stable and Beta channels, test feed, throwaway test key
+
+## Engine
+
+| Item | Waiting on | Target |
+| --- | --- | --- |
+| Per-host (16) and global (64) connection caps | Per-host limits | Phase 3 |
+| Retry one failed connection instead of the whole attempt | Retry work | Phase 3 |
+| Per-queue speed limits | Bandwidth limiter | Phase 3 |
+| Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
+| Verify checksums | — | Phase 4 |
+| Full filename sanitizer; today only the last path part is kept and control characters and trailing dots are dropped | — | Phase 4 |
+| Faster no-overwrite rename (`renameat2`, `MoveFileExW`) | Finalize hardening | Phase 4 |
+| Skip host-profile writes for private jobs | Private jobs | Unscheduled |
+| `resume.on_remote_change`: `fail` and `trust`; today it always restarts | — | Unscheduled |
+| `engine.pauseAll` doesn't hold back jobs added later | Decide whether it should | Unscheduled |
+| Check for a name clash when renaming before the download starts; today it surfaces at finalize | — | Unscheduled |
+
+## API
+
+| Item | Waiting on | Target |
+| --- | --- | --- |
+| `job.add` `on_duplicate` (`error`, `add`, `skip`, `replace`) | Planned in 2.10, not built | Unscheduled |
+| `job.remove` `delete_data` | Planned in 2.10, not built | Unscheduled |
+| Select jobs by `filter` as well as `ids` | Planned in 2.10, not built | Unscheduled |
+| `job.get` `include`: `log` and `request` | Stored job events; stored request and response headers | Unscheduled |
+| `job.add` name and checksum options; per-job connections, speed limit, headers, sign-in, user agent, and referrer | Per-job request options | Phase 3 |
+| Edit those same fields with `job.update` | Per-job request options | Phase 3 |
+| Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
+| `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
+
+Job data the API doesn't report, which the detail pane needs:
+
+- [ ] The engine's error message (only the error `kind` is sent)
+- [ ] Space needed and volume name when the disk is full
+- [ ] Type, whether the download can resume, and category
+- [ ] Elapsed time and average speed
+- [ ] Each connection's host and retry count, and the host's learned limit
+- [ ] Sources, and checksum results
+
+## Settings
+
+| Item | Waiting on | Target |
+| --- | --- | --- |
+| `config.toml`, `BITWIRE_*` variables, and command-line flags as settings layers | — | Unscheduled |
+| Managed policy that locks keys | — | Unscheduled |
+| Reset to defaults; the settings window's **Restore defaults** has no API | Decide before 2.12 | 2.12 |
+| `bitwire config`, including `config show --effective` | CLI | Phase 4 |
+| Check that the download folder exists and is writable; today only that the path is absolute | — | Unscheduled |
+| Keys for features not built yet, such as speed limits and file conflicts | Their features | With each feature |
+
+Running downloads keep the settings they started with. This is by design for now.
+
+## Desktop
+
+### Window and job list
+
+| Item | Waiting on | Target |
+| --- | --- | --- |
+| Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
+| Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
+| "Engine stopped. Reconnecting…" banner; the shell sends `engine-events-closed`, nothing listens | — | Unscheduled |
+| Toasts; failed actions use a banner and **Copy** changes its own label | Toast component | Unscheduled |
+| Context menu, including the detail pane's **⋯** | — | Unscheduled |
+| Delete with its confirmation dialog | `delete_data` | Unscheduled |
+| Open and Reveal, including `Enter` on a finished job | Desktop shell commands | Unscheduled |
+| Resize and reorder columns; compact density | — | Unscheduled |
+| "Retry in" detail on waiting jobs; dim rows while the engine is disconnected | — | Unscheduled |
+| Search and filter | History search | Phase 4 |
+
+### Add dialog
+
+| Item | Waiting on | Target |
+| --- | --- | --- |
+| Queue field; `job.add` already accepts it | — | Unscheduled |
+| Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
+| **Choose…** for the folder | Folder picker in the desktop shell | Unscheduled |
+| Duplicate prompts (skip, add again, replace) | `on_duplicate` | Unscheduled |
+| Name-clash messages | Conflict handling | Phase 4 |
+| Free-space warning | — | Unscheduled |
+| Sign-in for protected links | Credentials | Phase 3 |
+| Open from drag and drop or the clipboard toast | F-1.2, F-1.3 | Phase 3 |
+| Quick add, and the standalone window when the main window is hidden | — | Unscheduled |
+
+### Detail pane
+
+| Item | Waiting on | Target |
+| --- | --- | --- |
+| Log and Request tabs | `include`: `log`, `request` | Unscheduled |
+| Sources tab | Source data in the API | Unscheduled |
+| Integrity tab; failed blocks in the segment map | Checksums | Phase 4 |
+| Post-processing rows | Post-processing (F-4.4) | v0.2 |
+| **Sign in…** for `auth_required`; it offers Retry today | Credentials | Phase 3 |
+| **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |
+
+## Not verified yet
+
+- [ ] CI has not run on these branches; nothing is pushed
+- [ ] `cargo-deny`: not installed locally, so licenses were checked by hand
+- [ ] `aws-lc-sys` builds on Windows arm64 and Linux arm64
+- [ ] The Windows storage code (sparse files) has been compiled but never run
+- [ ] The crash test on Windows and on CI hardware
+- [ ] The nightly 1,000-kill run: estimated at one hour and 4 GB of disk, never measured
+- [ ] The job list, add dialog, and detail pane inside the real desktop app; they were checked in a browser
+- [ ] Job list scrolling with real frame timing; it was measured from a script
+- [ ] Cookies stay off cross-host redirects; the test server can't redirect
+
+## Needs the maintainer
+
+- [ ] Signing: an Apple Developer ID, the secrets in [RELEASING](RELEASING.md), and a Windows signing route (phase 5, before the beta)
+- [ ] The real update signing key, generated by the maintainer with the private half kept as a CI secret (2.14)
