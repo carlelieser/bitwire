@@ -113,7 +113,7 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
     let settings = json!({
         "connections.per_job": 4, "connections.min_segment": "1MiB", "retry.max_attempts": 10,
         "retry.base": "1s", "retry.cap": "5m", "storage.preallocate": "auto",
-        "storage.default_dir": "/downloads"
+        "storage.default_dir": "/downloads", "update.check": true, "update.channel": "stable"
     });
     let reply = settings.clone();
     let script = tokio::spawn(async move {

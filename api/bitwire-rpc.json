@@ -742,6 +742,13 @@
           },
           "storage.preallocate": {
             "$ref": "#/components/schemas/Preallocate"
+          },
+          "update.channel": {
+            "$ref": "#/components/schemas/UpdateChannel"
+          },
+          "update.check": {
+            "description": "Whether the desktop app looks for updates by itself.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -751,7 +758,9 @@
           "retry.base",
           "retry.cap",
           "storage.preallocate",
-          "storage.default_dir"
+          "storage.default_dir",
+          "update.check",
+          "update.channel"
         ],
         "type": "object"
       },
@@ -767,6 +776,22 @@
           "subscription"
         ],
         "type": "object"
+      },
+      "UpdateChannel": {
+        "description": "Which releases the desktop app offers (`update.channel`).",
+        "oneOf": [
+          {
+            "enum": [
+              "stable"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "beta",
+            "description": "Earlier releases too, and stable ones once they are newer.",
+            "type": "string"
+          }
+        ]
       }
     }
   },
@@ -1636,6 +1661,30 @@
               {
                 "type": "null"
               }
+            ]
+          }
+        },
+        {
+          "name": "update.channel",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UpdateChannel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "name": "update.check",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
             ]
           }
         }

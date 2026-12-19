@@ -100,6 +100,8 @@ pub(crate) fn view(settings: &Settings) -> SettingsView {
         retry_cap: format_duration(settings.retry_cap),
         preallocate: settings.preallocate,
         default_dir: settings.default_dir.display().to_string(),
+        update_check: settings.update_check,
+        update_channel: settings.update_channel,
     }
 }
 
@@ -123,9 +125,9 @@ pub(crate) fn patched(settings: &Settings, patch: &SettingsPatch) -> Result<Sett
         next.retry_cap = within("retry.cap", duration("retry.cap", text)?, &RETRY_CAP)?;
     }
     check_retry(&next)?;
-    if let Some(mode) = patch.preallocate {
-        next.preallocate = mode;
-    }
+    next.preallocate = patch.preallocate.unwrap_or(next.preallocate);
+    next.update_check = patch.update_check.unwrap_or(next.update_check);
+    next.update_channel = patch.update_channel.unwrap_or(next.update_channel);
     if let Some(folder) = &patch.default_dir {
         next.default_dir = folder_setting(folder)?;
     }
@@ -141,6 +143,8 @@ fn restore(settings: &mut Settings, defaults: &Settings, key: &str) -> Result<()
         "retry.cap" => settings.retry_cap = defaults.retry_cap,
         "storage.preallocate" => settings.preallocate = defaults.preallocate,
         "storage.default_dir" => settings.default_dir.clone_from(&defaults.default_dir),
+        "update.check" => settings.update_check = defaults.update_check,
+        "update.channel" => settings.update_channel = defaults.update_channel,
         _ => return Err(invalid(key, "is not a setting")),
     }
     Ok(())

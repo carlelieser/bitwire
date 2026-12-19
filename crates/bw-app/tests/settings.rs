@@ -3,7 +3,7 @@ mod support;
 use std::sync::Arc;
 
 use bw_app::{AddJob, AppError, Settings};
-use bw_core::api::settings::SettingsPatch;
+use bw_core::api::settings::{SettingsPatch, UpdateChannel};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::{DomainEvent, Preallocate, StatePort, StateWrite};
@@ -31,6 +31,8 @@ async fn the_settings_in_effect_read_back_by_their_keys() {
     assert_eq!(json["retry.base"], "1s");
     assert_eq!(json["retry.cap"], "5m");
     assert_eq!(json["storage.preallocate"], "auto");
+    assert_eq!(json["update.check"], true);
+    assert_eq!(json["update.channel"], "stable");
     assert_eq!(json["storage.default_dir"], folder().display().to_string());
 }
 
@@ -42,6 +44,8 @@ async fn a_patch_changes_only_its_keys_and_outlives_a_restart() {
         connections_per_job: Some(4),
         min_segment: Some("4MiB".to_owned()),
         preallocate: Some(Preallocate::None),
+        update_check: Some(false),
+        update_channel: Some(UpdateChannel::Beta),
         ..patch()
     };
 
@@ -50,6 +54,8 @@ async fn a_patch_changes_only_its_keys_and_outlives_a_restart() {
     assert_eq!(view.connections_per_job, 4);
     assert_eq!(view.min_segment, "4MiB");
     assert_eq!(view.preallocate, Preallocate::None);
+    assert!(!view.update_check);
+    assert_eq!(view.update_channel, UpdateChannel::Beta);
     assert_eq!(
         view.max_attempts, 10,
         "keys the patch leaves out keep their value"
@@ -197,6 +203,8 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         retry_cap: Some("4s".to_owned()),
         preallocate: Some(Preallocate::Full),
         default_dir: Some(folder().join("elsewhere").display().to_string()),
+        update_check: Some(false),
+        update_channel: Some(UpdateChannel::Beta),
     };
     fixture.engine.patch_settings(&change).await.expect("patch");
     (state, fixture)

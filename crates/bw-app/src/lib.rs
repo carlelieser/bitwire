@@ -32,6 +32,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bw_core::api::settings::UpdateChannel;
 use bw_core::ports::{ClockPort, EventSink, Preallocate, ProtocolPort, StatePort, StoragePort};
 
 pub use add::{AddJob, Added};
@@ -71,6 +72,10 @@ pub struct Settings {
     pub min_segment: u64,
     /// `storage.preallocate`.
     pub preallocate: Preallocate,
+    /// `update.check` and `update.channel`: kept here for the desktop app,
+    /// which does the updating.
+    pub update_check: bool,
+    pub update_channel: UpdateChannel,
     pub tuning: Tuning,
 }
 
@@ -113,6 +118,8 @@ impl Settings {
             connections_per_job: 8,
             min_segment: 1024 * 1024,
             preallocate: Preallocate::Auto,
+            update_check: true,
+            update_channel: UpdateChannel::Stable,
             tuning: Tuning::default(),
         }
     }

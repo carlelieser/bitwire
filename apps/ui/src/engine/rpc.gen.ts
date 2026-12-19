@@ -306,11 +306,21 @@ export interface SettingsView {
   "retry.max_attempts": number;
   "storage.default_dir": string;
   "storage.preallocate": Preallocate;
+  "update.channel": UpdateChannel;
+  /**
+   * Whether the desktop app looks for updates by itself.
+   */
+  "update.check": boolean;
 }
 
 export interface SubscribeResult {
   subscription: number;
 }
+
+/**
+ * Which releases the desktop app offers (`update.channel`).
+ */
+export type UpdateChannel = "stable" | "beta";
 
 /**
  * `job.get` params.
@@ -565,6 +575,8 @@ export interface SettingsPatchParams {
   "retry.max_attempts"?: number;
   "storage.default_dir"?: string;
   "storage.preallocate"?: Preallocate;
+  "update.channel"?: UpdateChannel;
+  "update.check"?: boolean;
 }
 
 /**

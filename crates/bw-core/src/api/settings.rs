@@ -7,6 +7,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::ports::Preallocate;
 
+/// Which releases the desktop app offers (`update.channel`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    #[default]
+    Stable,
+    /// Earlier releases too, and stable ones once they are newer.
+    Beta,
+}
+
 /// Every engine setting in effect; also the `settings.changed` payload.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SettingsView {
@@ -24,6 +34,11 @@ pub struct SettingsView {
     pub preallocate: Preallocate,
     #[serde(rename = "storage.default_dir")]
     pub default_dir: String,
+    /// Whether the desktop app looks for updates by itself.
+    #[serde(rename = "update.check")]
+    pub update_check: bool,
+    #[serde(rename = "update.channel")]
+    pub update_channel: UpdateChannel,
 }
 
 /// `settings.patch`: the keys to change. Every value is checked before
@@ -65,6 +80,10 @@ pub struct SettingsPatch {
         skip_serializing_if = "Option::is_none"
     )]
     pub default_dir: Option<String>,
+    #[serde(rename = "update.check", default, skip_serializing_if = "Option::is_none")]
+    pub update_check: Option<bool>,
+    #[serde(rename = "update.channel", default, skip_serializing_if = "Option::is_none")]
+    pub update_channel: Option<UpdateChannel>,
 }
 
 /// `settings.reset`: back to the defaults.
