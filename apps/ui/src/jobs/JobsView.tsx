@@ -9,7 +9,7 @@ import { EngineApi, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import { sizeBase } from "./format";
 import { JobList } from "./JobList";
-import type { Command } from "./commands";
+import { type Command, send } from "./commands";
 import { JobSync } from "./sync";
 import { JobTable, type Sort } from "./table";
 import "./joblist.css";
@@ -105,12 +105,11 @@ export function JobsView(props: { transport: EngineTransport }) {
   );
 }
 
-/** Pause or resume; a failure shows in the banner until the next success. */
+/** Sends the command; a failure shows in the banner until the next success. */
 function commandRunner(api: EngineApi, setFailure: (message: string | null) => void) {
   return (command: Command, ids: string[]) => {
-    const call = command === "pause" ? api.jobPause({ ids }) : api.jobResume({ ids });
     const what = ids.length === 1 ? "the download" : `${ids.length} downloads`;
-    call.then(
+    send(api, { command, ids }).then(
       () => setFailure(null),
       (error: unknown) => setFailure(`Bitwire couldn't ${command} ${what}: ${describe(error)}`),
     );

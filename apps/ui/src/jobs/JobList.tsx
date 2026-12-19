@@ -4,7 +4,7 @@
 import { type Accessor, createEffect, createMemo, createSignal, For, Index, onCleanup, onMount } from "solid-js";
 
 import type { SizeBase } from "./format";
-import { type Command, nextSort, spaceCommand } from "./commands";
+import { type Command, nextSort, spaceActions } from "./commands";
 import { JobRow, ROW_HEIGHT } from "./JobRow";
 import { click, EMPTY, move, prune, type Selection, selectAll } from "./selection";
 import type { JobTable, Row, Sort, SortKey } from "./table";
@@ -84,10 +84,7 @@ function keyHandler(props: JobListProps, keys: Keys) {
       keys.select(selectAll(keys.selection(), keys.ids()));
     } else if (event.key === " ") {
       const rows = [...keys.selection().selected].flatMap((id) => props.table.row(id) ?? []);
-      const action = spaceCommand(rows);
-      if (action !== undefined) {
-        props.onCommand(action.command, action.ids);
-      }
+      spaceActions(rows).forEach((action) => props.onCommand(action.command, action.ids));
     } else {
       return;
     }

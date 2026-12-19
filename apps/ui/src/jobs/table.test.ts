@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { JobView } from "../engine/rpc.gen";
-import { nextSort, spaceCommand } from "./commands";
+import { EngineApi, type JobView } from "../engine/rpc.gen";
+import { nextSort, send, spaceActions } from "./commands";
 import { JobTable } from "./table";
 
 function job(id: string, overrides: Partial<JobView> = {}): JobView {
@@ -83,11 +83,27 @@ describe("list commands", () => {
     expect(nextSort(descending, "name")).toEqual({ key: "name", direction: "ascending" });
   });
 
-  it("pauses with Space when anything can pause, and resumes otherwise", () => {
+  it("pauses with Space when anything can pause, and resumes or retries otherwise", () => {
     const row = (id: string, state: JobView["state"]) => ({ job: job(id, { state }), speed: 0 });
 
-    expect(spaceCommand([row("j1", "active"), row("j2", "paused"), row("j3", "complete")])).toEqual({ command: "pause", ids: ["j1"] });
-    expect(spaceCommand([row("j2", "paused"), row("j4", "failed")])).toEqual({ command: "resume", ids: ["j2", "j4"] });
-    expect(spaceCommand([row("j3", "complete")])).toBeUndefined();
+    expect(spaceActions([row("j1", "active"), row("j2", "paused"), row("j3", "complete")])).toEqual([{ command: "pause", ids: ["j1"] }]);
+    expect(spaceActions([row("j2", "paused"), row("j4", "failed")])).toEqual([
+      { command: "resume", ids: ["j2"] },
+      { command: "retry", ids: ["j4"] },
+    ]);
+    expect(spaceActions([row("j3", "complete")])).toEqual([]);
+  });
+
+  it("retries through job.retry, since the engine resumes only paused jobs", async () => {
+    const calls: unknown[] = [];
+    const api = new EngineApi({ call: (method, params) => Promise.resolve(calls.push([method, params])) });
+
+    await send(api, { command: "retry", ids: ["j1"] });
+    await send(api, { command: "restart", ids: ["j1"] });
+
+    expect(calls).toEqual([
+      ["job.retry", { ids: ["j1"] }],
+      ["job.retry", { ids: ["j1"], isRestart: true }],
+    ]);
   });
 });

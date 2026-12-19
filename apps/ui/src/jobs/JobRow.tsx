@@ -34,7 +34,7 @@ export function rowAction(row: Row): { command: Command; label: string } | undef
     case "paused":
       return { command: "resume", label: "Resume" };
     case "failed":
-      return { command: "resume", label: "Retry" };
+      return { command: "retry", label: "Retry" };
     default:
       return undefined;
   }
