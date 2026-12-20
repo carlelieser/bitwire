@@ -1,6 +1,6 @@
 // The add dialog's state, apart from the screen (FEATURES §5 "Add dialog").
 
-import type { EngineApi, JobView, OnDuplicate, ProbeResult } from "../engine/rpc.gen";
+import type { AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult } from "../engine/rpc.gen";
 
 /** What the input box held: entries to probe, and lines that aren't inputs. */
 export interface Parsed {
@@ -100,6 +100,8 @@ export interface Submission {
   entries: readonly Entry[];
   /** Blank uses the folder resolution decides. */
   folder: string;
+  /** Queue id; absent leaves the engine's default queue to decide. */
+  queue?: string;
   isPaused: boolean;
 }
 
@@ -110,7 +112,10 @@ export interface Submission {
  */
 export async function submit(api: EngineApi, submission: Submission): Promise<JobView[]> {
   const folder = submission.folder.trim();
-  const options = folder === "" ? {} : { directory: folder };
+  const options: AddOptions = {
+    ...(folder === "" ? {} : { directory: folder }),
+    ...(submission.queue === undefined ? {} : { queue: submission.queue }),
+  };
   const added: JobView[] = [];
   for (const onDuplicate of ["skip", "replace", "add"] as const) {
     const chosen = toAdd(submission.entries).filter((entry) => (entry.duplicate?.choice ?? "skip") === onDuplicate);
