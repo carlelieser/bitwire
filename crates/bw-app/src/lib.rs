@@ -32,7 +32,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_core::api::settings::UpdateChannel;
+use bw_core::api::settings::{RemoteChange, UpdateChannel};
 use bw_core::ports::{ClockPort, EventSink, Preallocate, ProtocolPort, StatePort, StoragePort};
 
 pub use add::{AddJob, Added};
@@ -70,6 +70,8 @@ pub struct Settings {
     pub connections_per_job: usize,
     /// `connections.min_segment`: the smallest range worth a connection.
     pub min_segment: u64,
+    /// `resume.on_remote_change`.
+    pub on_remote_change: RemoteChange,
     /// `storage.preallocate`.
     pub preallocate: Preallocate,
     /// `update.check` and `update.channel`: kept here for the desktop app,
@@ -117,6 +119,7 @@ impl Settings {
             checkpoint_interval: Duration::from_secs(1),
             connections_per_job: 8,
             min_segment: 1024 * 1024,
+            on_remote_change: RemoteChange::Restart,
             preallocate: Preallocate::Auto,
             update_check: true,
             update_channel: UpdateChannel::Stable,

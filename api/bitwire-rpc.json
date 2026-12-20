@@ -636,6 +636,26 @@
         ],
         "type": "object"
       },
+      "RemoteChange": {
+        "description": "What to do when the stored bytes cannot be confirmed against the source\n(`resume.on_remote_change`, ARCHITECTURE §7.3).",
+        "oneOf": [
+          {
+            "const": "restart",
+            "description": "Fetch every byte again.",
+            "type": "string"
+          },
+          {
+            "const": "fail",
+            "description": "Fail the job with `remote_changed`.",
+            "type": "string"
+          },
+          {
+            "const": "trust",
+            "description": "Keep the stored bytes and fetch only what is missing.",
+            "type": "string"
+          }
+        ]
+      },
       "RemoveResult": {
         "properties": {
           "removed": {
@@ -726,6 +746,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "resume.on_remote_change": {
+            "$ref": "#/components/schemas/RemoteChange"
+          },
           "retry.base": {
             "type": "string"
           },
@@ -757,6 +780,7 @@
           "retry.max_attempts",
           "retry.base",
           "retry.cap",
+          "resume.on_remote_change",
           "storage.preallocate",
           "storage.default_dir",
           "update.check",
@@ -1605,6 +1629,20 @@
             "type": [
               "integer",
               "null"
+            ]
+          }
+        },
+        {
+          "name": "resume.on_remote_change",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RemoteChange"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },

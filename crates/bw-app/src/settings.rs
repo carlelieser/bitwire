@@ -98,6 +98,7 @@ pub(crate) fn view(settings: &Settings) -> SettingsView {
         max_attempts: settings.max_attempts,
         retry_base: format_duration(settings.retry_base),
         retry_cap: format_duration(settings.retry_cap),
+        on_remote_change: settings.on_remote_change,
         preallocate: settings.preallocate,
         default_dir: settings.default_dir.display().to_string(),
         update_check: settings.update_check,
@@ -125,6 +126,7 @@ pub(crate) fn patched(settings: &Settings, patch: &SettingsPatch) -> Result<Sett
         next.retry_cap = within("retry.cap", duration("retry.cap", text)?, &RETRY_CAP)?;
     }
     check_retry(&next)?;
+    next.on_remote_change = patch.on_remote_change.unwrap_or(next.on_remote_change);
     next.preallocate = patch.preallocate.unwrap_or(next.preallocate);
     next.update_check = patch.update_check.unwrap_or(next.update_check);
     next.update_channel = patch.update_channel.unwrap_or(next.update_channel);
@@ -141,6 +143,7 @@ fn restore(settings: &mut Settings, defaults: &Settings, key: &str) -> Result<()
         "retry.max_attempts" => settings.max_attempts = defaults.max_attempts,
         "retry.base" => settings.retry_base = defaults.retry_base,
         "retry.cap" => settings.retry_cap = defaults.retry_cap,
+        "resume.on_remote_change" => settings.on_remote_change = defaults.on_remote_change,
         "storage.preallocate" => settings.preallocate = defaults.preallocate,
         "storage.default_dir" => settings.default_dir.clone_from(&defaults.default_dir),
         "update.check" => settings.update_check = defaults.update_check,

@@ -262,6 +262,12 @@ export interface QueueView {
   name: string;
 }
 
+/**
+ * What to do when the stored bytes cannot be confirmed against the source
+ * (`resume.on_remote_change`, ARCHITECTURE §7.3).
+ */
+export type RemoteChange = "restart" | "fail" | "trust";
+
 export interface RemoveResult {
   removed: string[];
 }
@@ -301,6 +307,7 @@ export interface SettingsChangedEvent {
 export interface SettingsView {
   "connections.min_segment": string;
   "connections.per_job": number;
+  "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
   "retry.max_attempts": number;
@@ -570,6 +577,7 @@ export interface QueueResumeParams {
 export interface SettingsPatchParams {
   "connections.min_segment"?: string;
   "connections.per_job"?: number;
+  "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;
   "retry.cap"?: string;
   "retry.max_attempts"?: number;

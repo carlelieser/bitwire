@@ -3,7 +3,7 @@ mod support;
 use std::sync::Arc;
 
 use bw_app::{AddJob, AppError, Settings};
-use bw_core::api::settings::{SettingsPatch, UpdateChannel};
+use bw_core::api::settings::{RemoteChange, SettingsPatch, UpdateChannel};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::{DomainEvent, Preallocate, StatePort, StateWrite};
@@ -30,6 +30,7 @@ async fn the_settings_in_effect_read_back_by_their_keys() {
     assert_eq!(json["retry.max_attempts"], 10);
     assert_eq!(json["retry.base"], "1s");
     assert_eq!(json["retry.cap"], "5m");
+    assert_eq!(json["resume.on_remote_change"], "restart");
     assert_eq!(json["storage.preallocate"], "auto");
     assert_eq!(json["update.check"], true);
     assert_eq!(json["update.channel"], "stable");
@@ -44,6 +45,7 @@ async fn a_patch_changes_only_its_keys_and_outlives_a_restart() {
         connections_per_job: Some(4),
         min_segment: Some("4MiB".to_owned()),
         preallocate: Some(Preallocate::None),
+        on_remote_change: Some(RemoteChange::Trust),
         update_check: Some(false),
         update_channel: Some(UpdateChannel::Beta),
         ..patch()
@@ -54,6 +56,7 @@ async fn a_patch_changes_only_its_keys_and_outlives_a_restart() {
     assert_eq!(view.connections_per_job, 4);
     assert_eq!(view.min_segment, "4MiB");
     assert_eq!(view.preallocate, Preallocate::None);
+    assert_eq!(view.on_remote_change, RemoteChange::Trust);
     assert!(!view.update_check);
     assert_eq!(view.update_channel, UpdateChannel::Beta);
     assert_eq!(
@@ -201,6 +204,7 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         max_attempts: Some(3),
         retry_base: Some("2s".to_owned()),
         retry_cap: Some("4s".to_owned()),
+        on_remote_change: Some(RemoteChange::Fail),
         preallocate: Some(Preallocate::Full),
         default_dir: Some(folder().join("elsewhere").display().to_string()),
         update_check: Some(false),
