@@ -445,8 +445,7 @@ struct that implements the same trait (see
   memory.
 - **`Checkpointer` task** runs once per second: for every job with new
   blocks it syncs the part file, then commits all changed segment maps in one
-  SQLite transaction. With the write queue drained first, a kill loses at
-  most 2 s of progress (NFR-R1).
+  SQLite transaction. The write queue is drained first.
 - **`StateWriter` thread** is the only SQLite writer; reads use a small
   read-only connection pool.
 

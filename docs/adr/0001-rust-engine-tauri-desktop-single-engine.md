@@ -49,7 +49,7 @@ Positive:
   network and disk I/O.
 - One owner of state serves every client. Desktop, CLI, extension, and remote
   clients see the same jobs without any synchronization between them.
-- Crash safety (NFR-R1) is a property of one process and its checkpointer,
+- Crash safety is a property of one process and its checkpointer,
   not of every client.
 - Tauri gives small binaries and a native webview (ARCHITECTURE §13).
 

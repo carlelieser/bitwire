@@ -229,7 +229,6 @@ requirement is enforced in CI from the milestone in its **Gate** column.
 
 | ID      | Requirement                                                                                  | Verification                                                         |
 | ------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| NFR-R1  | Killing the engine with `SIGKILL` (or `TerminateProcess`) at any point loses at most the last 2 s of progress per job. | No automated test |
 | NFR-R2  | No completed job is ever reported with bytes that fail its known checksum.                   | 10,000 downloads against the byte-corrupting fault server; zero `Complete` jobs with a mismatching digest |
 | NFR-R3  | Transient network errors retry with exponential backoff and jitter; never a tight loop.      | Fault-server log shows ≥ 250 ms between attempts to one source and delays within the configured base/cap |
 | NFR-R4  | Database schema migrations are forward-only, transactional, and backed up before they run.   | Migration test from a fixture database of every prior release        |

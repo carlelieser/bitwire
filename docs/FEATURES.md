@@ -672,8 +672,9 @@ With crash reports enabled, an engine crash offers the report preview
 
 **Restart engine** runs, in order: `engine.shutdown`; after 5 s, SIGTERM
 (Windows: `TerminateProcess`) to the process holding `engine.lock`; after 5
-more seconds, SIGKILL; then a fresh start and reconnect. Killing is safe
-(NFR-R1). Progress shows in the banner as "Restarting engine…".
+more seconds, SIGKILL; then a fresh start and reconnect. Downloads resume
+from their last checkpoint. Progress shows in the banner as "Restarting
+engine…".
 
 | Place | Control | When |
 | --- | --- | --- |

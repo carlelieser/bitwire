@@ -5,10 +5,8 @@
 ## Context
 
 G2 requires every download to resume after a crash, sleep, network change, or
-reboot without re-fetching checkpointed bytes. NFR-R1 makes that concrete:
-killing the engine at any point loses at most the last 2 s of progress per
-job, with zero corrupt files. Principle 5 says every state transition is
-defined by what is on disk.
+reboot without re-fetching checkpointed bytes. Principle 5 says every state
+transition is defined by what is on disk.
 
 Progress is tracked per resource as a `SegmentMap`: a bitmap of completed
 64 KiB blocks plus in-flight ranges. Large files have many blocks, and the
