@@ -24,7 +24,6 @@ State as of item 2.14 (auto-update).
 | Undo for files moved to the Trash; the API can't restore them | Toasts | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
-| `resume.on_remote_change`: `fail` and `trust`; today it always restarts | — | Unscheduled |
 | `engine.pauseAll` doesn't hold back jobs added later | Decide whether it should | Unscheduled |
 | Check for a name clash when renaming before the download starts; today it surfaces at finalize | — | Unscheduled |
 
