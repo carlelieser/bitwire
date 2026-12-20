@@ -3,11 +3,12 @@
 
 import { createSignal, For, Show } from "solid-js";
 
-import { Button, FieldMessage, InlineAlert, Sheet, SplitButton } from "../components";
-import type { EngineApi, JobView } from "../engine/rpc.gen";
+import { Button, FieldMessage, InlineAlert, Select, Sheet, SplitButton } from "../components";
+import type { EngineApi, JobView, QueueView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { EntryList } from "./EntryList";
 import { type AddForm, createAddForm, type FindJob } from "./form";
+import { createQueues, folderSource, type Queues } from "./queues";
 import "./add.css";
 
 export interface AddDialogProps {
@@ -23,11 +24,12 @@ export interface AddDialogProps {
 
 export function AddDialog(props: AddDialogProps) {
   const form = createAddForm(props.api, props.initial, props.findJob);
+  const queues = createQueues(props.api, localStorage);
   const add = async (isPaused: boolean) => {
     if (!form.canSubmit()) {
       return;
     }
-    const jobs = await form.send(isPaused);
+    const jobs = await form.send(isPaused, queues.selected()?.id);
     if (jobs !== undefined) {
       props.onAdded(jobs);
     }
@@ -55,7 +57,13 @@ export function AddDialog(props: AddDialogProps) {
         <Show when={form.entries().length > 0}>
           <EntryList form={form} sizeBase={props.sizeBase} />
         </Show>
-        <FolderField form={form} />
+        <FolderField form={form} queue={queues.selected()} />
+        <Show when={queues.failure()}>
+          {(message) => <InlineAlert severity="warning">{`Bitwire couldn't load your queues: ${message()}`}</InlineAlert>}
+        </Show>
+        <Show when={queues.selected()}>
+          {(queue) => <QueueField queues={queues} queue={queue()} />}
+        </Show>
       </div>
     </Sheet>
   );
@@ -107,7 +115,7 @@ function Rejected(props: { lines: string[] }) {
   );
 }
 
-function FolderField(props: { form: AddForm }) {
+function FolderField(props: { form: AddForm; queue: QueueView | undefined }) {
   const isValid = () => props.form.isFolderValid();
   return (
     <div class="bw-field">
@@ -121,7 +129,23 @@ function FolderField(props: { form: AddForm }) {
         aria-describedby="add-folder-message"
         onInput={(event) => props.form.setFolder(event.currentTarget.value)}
       />
-      <FieldMessage id="add-folder-message" severity={isValid() ? "info" : "danger"} text={isValid() ? (props.form.folder().trim() === "" ? "Default folder" : "") : "Enter a full folder path."} />
+      <FieldMessage id="add-folder-message" severity={isValid() ? "info" : "danger"} text={isValid() ? folderSource(props.form.folder(), props.queue) : "Enter a full folder path."} />
+    </div>
+  );
+}
+
+/** The queue new jobs land in; the engine's default when none is chosen (FEATURES §5). */
+function QueueField(props: { queues: Queues; queue: QueueView }) {
+  return (
+    <div class="bw-field">
+      <label for="add-queue">Queue</label>
+      <Select
+        id="add-queue"
+        label="Queue"
+        value={props.queue.id}
+        options={props.queues.queues().map((queue) => ({ value: queue.id, label: queue.name }))}
+        onChange={(id) => props.queues.select(id)}
+      />
     </div>
   );
 }

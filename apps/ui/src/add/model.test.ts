@@ -58,6 +58,14 @@ describe("submit", () => {
     expect(calls).toEqual([["job.add", { inputs: ["https://a.example/x"], options: { directory: "/tmp/dl" }, onDuplicate: "skip" }]]);
   });
 
+  it("lets the dialog choose the queue, beside the folder", async () => {
+    const { caller, calls } = engine();
+
+    await submit(new EngineApi(caller), { entries: [checking("https://a.example/x")], folder: "/tmp/dl", queue: "q2", isPaused: false });
+
+    expect(calls).toEqual([["job.add", { inputs: ["https://a.example/x"], options: { directory: "/tmp/dl", queue: "q2" }, onDuplicate: "skip" }]]);
+  });
+
   it("leaves out skipped duplicates and tells the engine about the rest", async () => {
     const { caller, calls } = engine();
     const existing = { id: "j0", queue: "q", name: "x", input: "i", state: "complete" as const, completedBytes: 0, createdAt: 0 };

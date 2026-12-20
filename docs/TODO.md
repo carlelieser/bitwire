@@ -115,7 +115,6 @@ Running downloads keep the settings they started with. This is by design for now
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Queue field; `job.add` already accepts it | — | Unscheduled |
 | Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
 | **Choose…** for the folder; the shell command exists and the settings window uses it | — | Unscheduled |
 | Name-clash messages | Conflict handling | Phase 4 |

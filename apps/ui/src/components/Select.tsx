@@ -7,6 +7,8 @@ export interface SelectOption<Value extends string> {
 }
 
 export interface SelectProps<Value extends string> {
+  /** Links a field's `<label for>` to the trigger. */
+  id?: string;
   label: string;
   value: Value;
   options: SelectOption<Value>[];
@@ -35,7 +37,7 @@ export function Select<Value extends string>(props: SelectProps<Value>) {
         </Primitive.Item>
       )}
     >
-      <Primitive.Trigger class="bw-button bw-select" aria-label={props.label}>
+      <Primitive.Trigger id={props.id} class="bw-button bw-select" aria-label={props.label}>
         <Primitive.Value<SelectOption<Value>>>{(state) => state.selectedOption()?.label ?? selected().label}</Primitive.Value>
         <ChevronDown size={14} stroke-width={1.75} aria-hidden={true} />
       </Primitive.Trigger>
