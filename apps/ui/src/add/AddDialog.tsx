@@ -29,7 +29,7 @@ export function AddDialog(props: AddDialogProps) {
     if (!form.canSubmit()) {
       return;
     }
-    const jobs = await form.send(isPaused, queues.selected()?.id);
+    const jobs = await form.send(isPaused, queues.chosen);
     if (jobs !== undefined) {
       props.onAdded(jobs);
     }

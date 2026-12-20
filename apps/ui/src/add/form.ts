@@ -53,10 +53,11 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob)
   const [isSubmitting, setSubmitting] = createSignal(false);
   const isFolderValid = () => folder().trim() === "" || isAbsoluteFolder(folder());
   const canSubmit = () => toAdd(list.entries()).length > 0 && isFolderValid() && !isSubmitting();
-  const send = async (isPaused: boolean, queue: string | undefined): Promise<JobView[] | undefined> => {
+  const send = async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<JobView[] | undefined> => {
     setSubmitting(true);
     try {
-      const jobs = await submit(api, { entries: list.entries(), folder: folder(), queue, isPaused });
+      const submission = { entries: list.entries(), folder: folder(), isPaused };
+      const jobs = await submit(api, { ...submission, queue: await chosenQueue() });
       setFailure(null);
       return jobs;
     } catch (error: unknown) {

@@ -2,6 +2,7 @@ import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import { EngineApi, type QueueView } from "../engine/rpc.gen";
+import { createAddForm } from "./form";
 import { createQueues, folderSource, pickQueue } from "./queues";
 
 const settle = () => new Promise((done) => setTimeout(done));
@@ -87,5 +88,59 @@ describe("createQueues", () => {
 
     expect(hook.failure()).toBe("Internal");
     expect(hook.selected()).toBeUndefined();
+  });
+});
+
+describe("submitting before the queues load", () => {
+  /** An engine whose `queue.list` answers only when told to. */
+  function slowEngine() {
+    let resolve!: (result: { queues: QueueView[] }) => void;
+    let reject!: (error: Error) => void;
+    const pending = new Promise<{ queues: QueueView[] }>((onResolve, onReject) => {
+      resolve = onResolve;
+      reject = onReject;
+    });
+    const added: unknown[] = [];
+    const call = (method: string, params?: unknown): Promise<unknown> => {
+      if (method === "queue.list") {
+        return pending;
+      }
+      if (method === "job.add") {
+        added.push(params);
+      }
+      return Promise.resolve({ jobs: [], skipped: [] });
+    };
+    return { api: new EngineApi({ call }), list: { resolve, reject }, added };
+  }
+
+  function openDialog(api: EngineApi) {
+    return createRoot(() => ({
+      form: createAddForm(api, "https://a.example/x", () => undefined),
+      queues: createQueues(api, storageWith({ "add-dialog-queue": "q2" })),
+    }));
+  }
+
+  it("waits for the list, then adds to the remembered queue", async () => {
+    const { api, list, added } = slowEngine();
+    const { form, queues } = openDialog(api);
+
+    const sent = form.send(false, queues.chosen);
+    await settle();
+    expect(added).toEqual([]);
+    expect(form.canSubmit()).toBe(false);
+
+    list.resolve({ queues: [queue("q1", { isDefault: true }), queue("q2")] });
+    await sent;
+    expect(added).toEqual([{ inputs: ["https://a.example/x"], options: { queue: "q2" }, onDuplicate: "skip" }]);
+  });
+
+  it("still adds, to the engine's default queue, when the list fails", async () => {
+    const { api, list, added } = slowEngine();
+    const { form, queues } = openDialog(api);
+
+    const sent = form.send(false, queues.chosen);
+    list.reject(new Error("engine error -32603: internal"));
+    await sent;
+    expect(added).toEqual([{ inputs: ["https://a.example/x"], options: {}, onDuplicate: "skip" }]);
   });
 });

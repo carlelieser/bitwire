@@ -27,22 +27,28 @@ export function createQueues(api: EngineApi, storage: Pick<Storage, "getItem" | 
   const [picked, setPicked] = createSignal<string | undefined>(undefined);
   const [failure, setFailure] = createSignal<string | undefined>(undefined);
   const selected = createMemo(() => list().find((queue) => queue.id === picked()));
-  const load = () => {
+  const load = () =>
     api.queueList().then(
       (result) => {
         setList(result.queues);
         setPicked(pickQueue(result.queues, storage.getItem(QUEUE_KEY))?.id);
         setFailure(undefined);
       },
-      (error: unknown) => setFailure(reason(error)),
+      (error: unknown) => {
+        setFailure(reason(error));
+      },
     );
-  };
   const select = (id: string) => {
     setPicked(id);
     storage.setItem(QUEUE_KEY, id);
   };
-  load();
-  return { queues: list, selected, select, failure };
+  const loaded = load();
+  /** The selected queue's id once the list has loaded or failed, so a quick submit keeps the remembered queue. */
+  const chosen = async (): Promise<string | undefined> => {
+    await loaded;
+    return selected()?.id;
+  };
+  return { queues: list, selected, chosen, select, failure };
 }
 
 export type Queues = ReturnType<typeof createQueues>;
