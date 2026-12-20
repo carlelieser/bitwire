@@ -193,14 +193,3 @@ async fn ignore_range_and_status_faults() {
     assert_eq!((ignored.status, ignored.body.as_slice()), (200, BODY));
     assert_eq!(failed.status, 503);
 }
-
-#[tokio::test]
-async fn bytes_sent_counts_body_bytes_only() {
-    let server = FaultServer::start().await;
-    server.serve("/file", Resource::new(BODY));
-
-    get(&server, "/file", &[]).await;
-    get(&server, "/file", &[("Range", "bytes=10-19")]).await;
-
-    assert_eq!(server.bytes_sent(), BODY.len() as u64 + 10);
-}

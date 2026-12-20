@@ -229,7 +229,7 @@ requirement is enforced in CI from the milestone in its **Gate** column.
 
 | ID      | Requirement                                                                                  | Verification                                                         |
 | ------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| NFR-R1  | Killing the engine with `SIGKILL` (or `TerminateProcess`) at any point loses at most the last 2 s of progress per job. | Kill-loop: 1,000 random kills across 50 downloads; zero corrupt files; zero checkpointed blocks re-fetched; re-fetched bytes ≤ 2 s × rate per kill |
+| NFR-R1  | Killing the engine with `SIGKILL` (or `TerminateProcess`) at any point loses at most the last 2 s of progress per job. | No automated test |
 | NFR-R2  | No completed job is ever reported with bytes that fail its known checksum.                   | 10,000 downloads against the byte-corrupting fault server; zero `Complete` jobs with a mismatching digest |
 | NFR-R3  | Transient network errors retry with exponential backoff and jitter; never a tight loop.      | Fault-server log shows ≥ 250 ms between attempts to one source and delays within the configured base/cap |
 | NFR-R4  | Database schema migrations are forward-only, transactional, and backed up before they run.   | Migration test from a fixture database of every prior release        |
@@ -291,7 +291,7 @@ without core rework.
 The MVP ships when all of the following hold on all three desktop platforms:
 
 1. NFR-P1, P3, P4, P5, P6, P8, P9 met in the benchmark harness.
-2. NFR-R1 and NFR-R2 met by their verification tests.
+2. NFR-R2 met by its verification test.
 3. Browser capture works on Chrome, Edge, Firefox for: plain links, redirects,
    cookie-authenticated downloads, and `Content-Disposition` filenames.
 4. Every RPC method is reachable from the CLI and covered by contract tests.

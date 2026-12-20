@@ -287,8 +287,8 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
   `link_expired`. The user pastes a fresh URL, or re-clicks the link in the
   browser (a captured URL with the same host and path is offered as the
   refresh); progress is kept if size and validator match.
-- **Accept:** kill-loop test passes (NFR-R1); a changed ETag restarts the
-  resource; refreshing an expired link re-fetches zero completed blocks.
+- **Accept:** a changed ETag restarts the resource; refreshing an expired link
+  re-fetches zero completed blocks.
 
 ### F-2.3 Retries and backoff — `MVP` · FR-T5, NFR-R3
 

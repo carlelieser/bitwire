@@ -74,7 +74,6 @@ struct Shared {
     /// Bytes per second for each response body.
     rate: Option<u64>,
     connections: Connections,
-    bytes_sent: u64,
 }
 
 type State = Arc<Mutex<Shared>>;
@@ -152,11 +151,6 @@ impl FaultServer {
 
     pub fn connections(&self) -> Connections {
         self.lock().connections
-    }
-
-    /// Response body bytes handed to connections so far.
-    pub fn bytes_sent(&self) -> u64 {
-        self.lock().bytes_sent
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Shared> {
