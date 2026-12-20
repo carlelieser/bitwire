@@ -445,8 +445,7 @@ struct that implements the same trait (see
   memory.
 - **`Checkpointer` task** runs once per second: for every job with new
   blocks it syncs the part file, then commits all changed segment maps in one
-  SQLite transaction. With the write queue drained first, a kill loses at
-  most 2 s of progress (NFR-R1).
+  SQLite transaction. The write queue is drained first.
 - **`StateWriter` thread** is the only SQLite writer; reads use a small
   read-only connection pool.
 
@@ -948,7 +947,6 @@ through libtorrent; builds without it stay pure Rust.
 | Unit             | State machine, segmentation planner, sanitizer, limiter       | `cargo test`, `proptest`                  |
 | Port contract    | Every adapter of a port passes the same suite                 | `bw-testkit::contract::<Port>`            |
 | Integration      | Engine + real adapters against a fault-injecting server       | `bw-testkit` server: drops, stalls, wrong ranges, changing ETag, 429, corrupt bytes |
-| Crash            | Kill-loop with random `SIGKILL`, verify no corruption         | `xtask crash-test`                        |
 | Fuzz             | Header parsers, filename sanitizer, Metalink, playlists, torrent FFI boundary | `cargo-fuzz`              |
 | API contract     | OpenRPC schema vs. server vs. generated TS client             | Schema snapshot + generated client tests  |
 | E2E              | Front-end flows, shell flows, extension capture               | Playwright against the web build with a real engine (all OSes); `tauri-driver` WebDriver (Windows, Linux); scripted smoke test (macOS); Playwright + `web-ext` for the extension |

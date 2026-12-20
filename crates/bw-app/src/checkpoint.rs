@@ -1,6 +1,6 @@
-//! The checkpointer (ARCHITECTURE §7.1, NFR-R1): once per interval it syncs
-//! every running job's part, then stores all their segment maps and byte
-//! counts in one transaction, so a kill loses at most about two intervals.
+//! The checkpointer (ARCHITECTURE §7.1): once per interval it syncs every
+//! running job's part, then stores all their segment maps and byte counts in
+//! one transaction.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};

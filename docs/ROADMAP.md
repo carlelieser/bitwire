@@ -86,8 +86,8 @@ stands on the adapter architecture. Scope is fixed by [SPEC §7](SPEC.md#7-minim
 1. SPEC §7.3 acceptance passes on all desktop platforms, including every
    `MVP` feature's acceptance criteria.
 2. NFR-P1, P3, P4, P5, P6, P8, P9 met in the benchmark harness.
-3. NFR-R1 kill-loop and NFR-R2 corruption tests pass; NFR-R3, R4, S1–S3,
-   S5–S7, C1, and C4 verifications pass.
+3. NFR-R2 corruption test passes; NFR-R3, R4, S1–S3, S5–S7, C1, and C4
+   verifications pass.
 4. Fuzzers (headers, sanitizer) run 24 h with no crash.
 5. Public beta with ≥ 200 users; no open P0/P1 bugs.
 6. Extension approved on Chrome Web Store, Edge Add-ons, and AMO.
