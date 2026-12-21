@@ -78,7 +78,7 @@ Running downloads keep the settings they started with. This is by design for now
 | Advanced: **Skip certificate checks for** (`tls.insecure_hosts`) | Engine key | Phase 3 |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
-| "Cleared {n} downloads" as a toast with **Undo**; it shows under the button today | — | Unscheduled |
+| **Undo** on the "Cleared {n} downloads." toast | Engine restore API | Unscheduled |
 
 ### Tray and menu bar
 

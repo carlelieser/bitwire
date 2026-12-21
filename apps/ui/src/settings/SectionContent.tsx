@@ -144,7 +144,11 @@ function ClearCompleted(props: SectionsProps & { label: string }) {
       setCount(await countCompleted(props.api));
       return count() === 0 ? "There are no completed downloads." : undefined;
     });
-  const clear = () => result.run(async () => `Cleared ${downloads(await clearCompleted(props.api))}.`);
+  const clear = () =>
+    result.run(async () => {
+      await clearCompleted(props.api);
+      return undefined;
+    });
   return (
     <Row label={props.label} messageId="clear-message" problem={result.problem()} note={result.note()}>
       <Button disabled={!props.connection.isConnected()} onClick={() => void ask()}>
