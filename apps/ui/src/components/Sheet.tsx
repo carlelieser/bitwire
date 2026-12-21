@@ -3,6 +3,8 @@ import type { JSX } from "solid-js";
 
 export interface SheetProps {
   title: string;
+  /** Pixels; 640 unless given. */
+  width?: number;
   isOpen: boolean;
   onClose: () => void;
   children: JSX.Element;
@@ -16,7 +18,7 @@ export function Sheet(props: SheetProps) {
       <Dialog.Portal>
         <Dialog.Overlay class="bw-sheet-scrim" />
         <div class="bw-sheet-position">
-          <Dialog.Content class="bw-sheet">
+          <Dialog.Content class="bw-sheet" style={props.width === undefined ? undefined : { "--sheet-width": `${props.width}px` }}>
             <Dialog.Title class="bw-sheet-title">{props.title}</Dialog.Title>
             <div class="bw-sheet-body">{props.children}</div>
             <div class="bw-sheet-footer">{props.footer}</div>

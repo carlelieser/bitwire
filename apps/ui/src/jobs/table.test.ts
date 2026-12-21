@@ -8,8 +8,8 @@ function job(id: string, overrides: Partial<JobView> = {}): JobView {
   return { id, queue: "q", name: `${id}.iso`, input: `https://example.com/${id}.iso`, state: "queued", completedBytes: 0, createdAt: Number(id.slice(1)), position: 0, ...overrides };
 }
 
-function progress(id: string, completedBytes: number, bytesPerSecond: number) {
-  return { method: "job.progress", params: { seq: 1, jobs: [{ id, completedBytes, totalBytes: 100, bytesPerSecond }] } };
+function progress(id: string, completedBytes: number, bytesPerSecond: number, connections = 1) {
+  return { method: "job.progress", params: { seq: 1, jobs: [{ id, completedBytes, totalBytes: 100, bytesPerSecond, connections }] } };
 }
 
 describe("JobTable", () => {
@@ -41,6 +41,17 @@ describe("JobTable", () => {
 
     table.apply({ method: "job.state", params: { seq: 2, id: "j1", previous: "active", job: job("j1", { state: "paused" }) } });
     expect(table.row("j1")?.speed).toBe(0);
+  });
+
+  it("takes the connection count from progress and drops it when a job stops", () => {
+    const table = new JobTable();
+    table.load([job("j1", { state: "active" })]);
+
+    table.apply(progress("j1", 40, 1000, 6));
+    expect(table.row("j1")?.connections).toBe(6);
+
+    table.apply({ method: "job.state", params: { seq: 2, id: "j1", previous: "active", job: job("j1", { state: "paused" }) } });
+    expect(table.row("j1")?.connections).toBe(0);
   });
 
   it("sorts by a live column once and does not move rows as values change", () => {
@@ -92,7 +103,7 @@ describe("list commands", () => {
   });
 
   it("pauses with Space when anything can pause, and resumes or retries otherwise", () => {
-    const row = (id: string, state: JobView["state"]) => ({ job: job(id, { state }), speed: 0 });
+    const row = (id: string, state: JobView["state"]) => ({ job: job(id, { state }), speed: 0, connections: 0 });
 
     expect(spaceActions([row("j1", "active"), row("j2", "paused"), row("j3", "complete")])).toEqual([{ command: "pause", ids: ["j1"] }]);
     expect(spaceActions([row("j2", "paused"), row("j4", "failed")])).toEqual([

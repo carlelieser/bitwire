@@ -7,6 +7,7 @@ import { ProgressBar } from "../components";
 import {
   formatAbsolute,
   formatAdded,
+  formatConnections,
   formatEta,
   formatSize,
   formatSpeed,
@@ -85,6 +86,11 @@ const CELLS: Record<ColumnKey, Component<CellProps>> = {
   eta: (props) => (
     <div class="cell numeric end" role="gridcell">
       {formatEta(isDownloading(props.row) ? secondsLeft(props.row.job, props.row.speed) : undefined)}
+    </div>
+  ),
+  connections: (props) => (
+    <div class="cell numeric end" role="gridcell">
+      {formatConnections(isDownloading(props.row) ? props.row.connections : 0)}
     </div>
   ),
   state: (props) => <StateCell {...props} />,

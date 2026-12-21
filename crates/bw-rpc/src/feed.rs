@@ -72,12 +72,14 @@ impl Delivery {
                 completed_bytes,
                 total_bytes,
                 bytes_per_second,
+                connections,
             } => {
                 let progress = JobProgress {
                     id: job.to_string(),
                     completed_bytes,
                     total_bytes,
                     bytes_per_second,
+                    connections,
                 };
                 self.progress.insert(job, progress);
                 Ok(())

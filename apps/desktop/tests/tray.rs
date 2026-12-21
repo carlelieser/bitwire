@@ -101,8 +101,8 @@ fn lists_active_jobs_with_the_latest_start_first() {
     ]);
     state(&mut jobs, "queued", &job("two", "active", json!({})));
     let moved = json!({ "seq": 2, "jobs": [
-        { "id": "one", "completedBytes": 420, "totalBytes": 1000, "bytesPerSecond": 2 },
-        { "id": "two", "completedBytes": 7, "bytesPerSecond": 1 },
+        { "id": "one", "completedBytes": 420, "totalBytes": 1000, "bytesPerSecond": 2, "connections": 4 },
+        { "id": "two", "completedBytes": 7, "bytesPerSecond": 1, "connections": 1 },
     ] });
     send(&mut jobs, "job.progress", moved);
 
