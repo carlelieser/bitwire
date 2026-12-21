@@ -232,7 +232,7 @@ async fn ignore_range_and_status_faults() {
     assert_eq!(failed.status, 503);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn redirects_answer_with_their_status_and_location_ahead_of_the_resource() {
     let server = server().await;
     for status in [301, 302, 303, 307, 308] {
@@ -245,7 +245,7 @@ async fn redirects_answer_with_their_status_and_location_ahead_of_the_resource()
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_redirect_can_point_at_another_server() {
     let server = server().await;
     let other = FaultServer::start().await;
@@ -257,7 +257,7 @@ async fn a_redirect_can_point_at_another_server() {
     assert_eq!(reply.header("location"), Some(target.as_str()));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn requests_record_their_headers() {
     let server = server().await;
 
