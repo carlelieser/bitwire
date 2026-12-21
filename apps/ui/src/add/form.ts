@@ -48,7 +48,8 @@ function createEntries(api: EngineApi, initial: string, findJob: FindJob) {
 
 export function createAddForm(api: EngineApi, initial: string, findJob: FindJob) {
   const list = createEntries(api, initial, findJob);
-  const [folder, setFolder] = createSignal("");
+  const [folder, writeFolder] = createSignal("");
+  const [folderFailure, setFolderFailure] = createSignal<string | undefined>(undefined);
   const [failure, setFailure] = createSignal<string | null>(null);
   const [isSubmitting, setSubmitting] = createSignal(false);
   const isFolderValid = () => folder().trim() === "" || isAbsoluteFolder(folder());
@@ -67,7 +68,24 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob)
       setSubmitting(false);
     }
   };
-  return { ...list, folder, setFolder, failure, isFolderValid, canSubmit, send };
+  /** Typing in the field replaces the folder, so an earlier picker failure no longer applies. */
+  const setFolder = (next: string) => {
+    setFolderFailure(undefined);
+    writeFolder(next);
+  };
+  /** A cancelled pick leaves the folder as it was; a failed pick is shown under the folder field. */
+  const chooseFolder = async (pick: (current: string) => Promise<string | null>): Promise<void> => {
+    setFolderFailure(undefined);
+    try {
+      const picked = await pick(folder());
+      if (picked !== null) {
+        writeFolder(picked);
+      }
+    } catch (error: unknown) {
+      setFolderFailure(`Bitwire couldn't open the folder picker: ${reason(error)}`);
+    }
+  };
+  return { ...list, folder, setFolder, folderFailure, failure, isFolderValid, canSubmit, send, chooseFolder };
 }
 
 export type AddForm = ReturnType<typeof createAddForm>;

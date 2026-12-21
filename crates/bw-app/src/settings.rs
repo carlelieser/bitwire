@@ -3,12 +3,12 @@
 //! runs (ARCHITECTURE §12.4). Each key is stored as its JSON value; a
 //! change applies to transfers that start after it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use bw_core::api::settings::{SettingsPatch, SettingsView};
-use bw_core::ports::{DomainEvent, StateWrite};
+use bw_core::ports::{DomainEvent, StateWrite, StorageErrorKind, StoragePort};
 use bw_core::units::{format_duration, format_size, parse_duration, parse_size};
 use serde_json::{Map, Value};
 use tokio::sync::Mutex;
@@ -57,9 +57,17 @@ impl LiveSettings {
     }
 
     /// Checks every value, stores the changed keys, then puts them in effect.
-    pub async fn patch(&self, jobs: &Jobs, patch: &SettingsPatch) -> Result<Arc<Settings>, AppError> {
+    pub async fn patch(
+        &self,
+        jobs: &Jobs,
+        storage: &dyn StoragePort,
+        patch: &SettingsPatch,
+    ) -> Result<Arc<Settings>, AppError> {
         let _patching = self.patching.lock().await;
         let next = patched(&self.get(), patch)?;
+        if patch.default_dir.is_some() {
+            usable_folder(storage, &next.default_dir).await?;
+        }
         self.apply(jobs, next, writes(patch)).await
     }
 
@@ -98,6 +106,7 @@ pub(crate) fn view(settings: &Settings) -> SettingsView {
         max_attempts: settings.max_attempts,
         retry_base: format_duration(settings.retry_base),
         retry_cap: format_duration(settings.retry_cap),
+        on_remote_change: settings.on_remote_change,
         preallocate: settings.preallocate,
         default_dir: settings.default_dir.display().to_string(),
         update_check: settings.update_check,
@@ -125,6 +134,7 @@ pub(crate) fn patched(settings: &Settings, patch: &SettingsPatch) -> Result<Sett
         next.retry_cap = within("retry.cap", duration("retry.cap", text)?, &RETRY_CAP)?;
     }
     check_retry(&next)?;
+    next.on_remote_change = patch.on_remote_change.unwrap_or(next.on_remote_change);
     next.preallocate = patch.preallocate.unwrap_or(next.preallocate);
     next.update_check = patch.update_check.unwrap_or(next.update_check);
     next.update_channel = patch.update_channel.unwrap_or(next.update_channel);
@@ -141,6 +151,7 @@ fn restore(settings: &mut Settings, defaults: &Settings, key: &str) -> Result<()
         "retry.max_attempts" => settings.max_attempts = defaults.max_attempts,
         "retry.base" => settings.retry_base = defaults.retry_base,
         "retry.cap" => settings.retry_cap = defaults.retry_cap,
+        "resume.on_remote_change" => settings.on_remote_change = defaults.on_remote_change,
         "storage.preallocate" => settings.preallocate = defaults.preallocate,
         "storage.default_dir" => settings.default_dir.clone_from(&defaults.default_dir),
         "update.check" => settings.update_check = defaults.update_check,
@@ -155,6 +166,19 @@ fn check_retry(settings: &Settings) -> Result<(), AppError> {
         return Err(invalid("retry.base", "is longer than retry.cap"));
     }
     Ok(())
+}
+
+/// Refuses a folder that is missing or cannot be written to.
+async fn usable_folder(storage: &dyn StoragePort, folder: &Path) -> Result<(), AppError> {
+    let Err(error) = storage.check_folder(folder).await else {
+        return Ok(());
+    };
+    let reason = match error.kind {
+        StorageErrorKind::NotFound => "is not an existing folder",
+        StorageErrorKind::PermissionDenied => "is not writable",
+        _ => return Err(AppError::Storage(error)),
+    };
+    Err(invalid("storage.default_dir", reason))
 }
 
 fn folder_setting(text: &str) -> Result<PathBuf, AppError> {

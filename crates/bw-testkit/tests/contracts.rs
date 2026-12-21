@@ -22,7 +22,8 @@ async fn fake_clock_meets_the_contract() {
 
 #[tokio::test]
 async fn memory_storage_meets_the_contract() {
-    contract::storage::run(&MemoryStorage::default(), &std::env::temp_dir()).await;
+    let root = std::env::temp_dir();
+    contract::storage::run(&MemoryStorage::default().with_folder(&root), &root).await;
 }
 
 #[tokio::test]

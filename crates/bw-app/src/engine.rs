@@ -123,7 +123,10 @@ impl Engine {
     /// Applies `patch` to the settings, or changes nothing if any value is invalid.
     pub async fn patch_settings(&self, patch: &SettingsPatch) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;
-        let next = shared.settings.patch(&shared.jobs, patch).await?;
+        let next = shared
+            .settings
+            .patch(&shared.jobs, shared.storage.as_ref(), patch)
+            .await?;
         Ok(settings::view(&next))
     }
 
