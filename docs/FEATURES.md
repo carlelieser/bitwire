@@ -723,6 +723,11 @@ The Start failed screen adds one action for the cause the engine reports:
 | Data folder not writable | **Reveal data folder** |
 | Engine binary missing or corrupt | **Reinstall Bitwire** (opens the download page) |
 
+On the older-than-your-data screen the message is the heading and there is
+no restart, since only an update helps. **Check for updates** shows its
+result under the message as **Check now** does, and a found update replaces
+the button with **Restart to update**.
+
 After 3 failed restarts in a row the screen adds **Report a problem**; its
 **Copy diagnostics** bundle is assembled by the shell, since no engine is
 running.
