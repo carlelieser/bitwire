@@ -11,6 +11,7 @@ import { type AddForm, createAddForm, type FindJob } from "./form";
 import { toAdd } from "./model";
 import { createQueues, folderSource, type Queues } from "./queues";
 import { createFreeSpace, shortage, shortageText } from "./space";
+import { addsOnKey } from "./submitKey";
 import "./add.css";
 
 export interface AddDialogProps {
@@ -43,7 +44,7 @@ export function AddDialog(props: AddDialogProps) {
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const isModified = props.isMac ? event.metaKey : event.ctrlKey;
-    if (event.key === "Enter" && (isModified || !(event.target instanceof HTMLTextAreaElement))) {
+    if (addsOnKey({ key: event.key, isModified, target: event.target as Element })) {
       event.preventDefault();
       void add(isModified);
     }
