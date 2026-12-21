@@ -33,7 +33,6 @@ has decided yet.
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Per-queue speed limits, and the palette's speed-limit commands (**Set speed limit**, `limit 5`) | Bandwidth limiter | Phase 3 |
-| Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
 | The rest of checksum verification (F-4.1): `Content-Digest` checked on each `206`, with the bad chunk fetched again and its source demoted; the obsolete `Digest` and `Content-MD5` headers; sidecar discovery (`checksum.sidecar_discovery`) with **Use published checksum** in the add dialog; and the checksum status column in the job list | — | Phase 4 |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
@@ -43,8 +42,8 @@ has decided yet.
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | `job.get` `include`: `log` and `request` | Stored job events; stored request and response headers | Unscheduled |
-| `job.add` per-job connections, speed limit, headers, sign-in, user agent, and referrer | Per-job request options | Phase 3 |
-| Edit those same fields with `job.update`, and the Advanced section of the add dialog and the editor | Per-job request options | Phase 3 |
+| `job.add` per-job connections, speed limit, and sign-in | Per-job request options | Phase 3 |
+| Edit per-job connections, speed limit, headers, sign-in, user agent, and referrer with `job.update`, and the Advanced section of the add dialog and the editor | Per-job request options | Phase 3 |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
 
@@ -124,6 +123,7 @@ Running downloads keep the settings they started with. This is by design for now
 ## Not verified yet
 
 - [ ] The add dialog's free-space warning in the running desktop app: it was rendered in the browser preview only (the free space there is the fake engine's)
+- [ ] The OS keychain behind request contexts (`Keychain` in `bw-adapter-os`) on macOS, Windows, and Linux: it is tested over keyring's in-memory store and the engine over an in-memory keychain; no key was stored in or read from a real Keychain, Credential Manager, or Secret Service
 - [ ] Volume labels on Windows and Linux: the label readers are tested on text and an unlabeled runner volume, and no labeled volume was mounted on either system
 - [ ] `OsNetEnv` with the network really off on macOS, Windows, and Linux: the decision is tested with each system's own "no route" errors, but the real query ran only with the network on
 - [ ] The Recycle Bin on a developer's Windows machine: a developer's own Recycle Bin cannot be redirected, so the test runs only on CI runners, where it shows a file leaves its folder, is listed by the Recycle Bin under the handle Bitwire keeps, and comes back to its name through Bitwire's restore folder; no run outside CI

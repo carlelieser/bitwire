@@ -152,11 +152,18 @@ Job *───1 Profile
 
 **Request context.** Cookies, headers, referrer, user agent, and credential
 references are stored in `request_ctx`, encrypted per row with
-XChaCha20-Poly1305 (random nonce, job id as associated data). The 256-bit key
-is generated on first start and held in the OS keychain through
-`CredentialPort` (or the file vault, [§12.3](#123-security)). Rows are deleted
-when the job is removed or forgotten. If the key is lost, contexts are
-unreadable and affected jobs fail with `auth_required`.
+XChaCha20-Poly1305 (random nonce, job id as associated data). A job whose
+context is empty has no row. The 256-bit key is generated the first time the
+engine seals or opens a context, so an engine that never stores one never
+reaches the keychain, and held in the OS keychain through `CredentialPort`
+(or the file vault, [§12.3](#123-security)) as hex under the service
+`Bitwire` and the name `request-context-key`, one key per OS user. Rows are
+deleted when the job is removed or forgotten; while `job.restore` can bring
+a removed job back, the engine holds its sealed row in memory with it. If
+the key is lost, or the keychain cannot be read when an attempt starts,
+contexts are unreadable and affected jobs fail with `auth_required` before
+any request is sent. A `job.add` whose context the keychain cannot seal adds
+nothing and fails with `internal`.
 
 ### 5.1 Job state machine
 
@@ -485,7 +492,8 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    it. Every hop carries the same `Range` and `If-Range`. An eleventh redirect
    fails the request with a fatal `http_status` error; a loop ends the same
    way. Cookies and extra headers go only to the origin they were captured
-   for ([§12.3](#123-security)).
+   for ([§12.3](#123-security)); the user agent and referrer go to every
+   hop, as a browser sends them.
 2. **Initial plan**: `n = min(connections.per_job, host_budget, ceil(size / min_segment))`
    equal segments. If ranges are unsupported, the size is unknown, or the
    server applies a content coding anyway, the job uses a single stream that
@@ -766,6 +774,20 @@ Conventions:
   `job.remove` takes
   `deleteData`: `true` trashes finished files and deletes partial data, `false`
   keeps both, and by default only partial data is deleted.
+- `job.add`'s shared `options` also take the request options (F-2.6):
+  `headers` (`[{ name, value }]`, in order, a name may repeat), `cookies`
+  (the `Cookie` header's value), `userAgent` (replaces Bitwire's), and
+  `referrer`. A header name is an RFC 9110 token and is none of `Host`,
+  `Range`, `If-Range`, `Accept-Encoding`, `Want-Repr-Digest`,
+  `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `TE`,
+  `Trailer`, `Upgrade`, `Proxy-Authorization`, `Proxy-Connection`, which
+  Bitwire or the connection sets, nor `Cookie`, `User-Agent`, `Referer`,
+  which have their own options. Values hold only printable ASCII and tabs;
+  `cookies` and `userAgent` are not blank. `referrer` is an `http` or
+  `https` URL without a user name or password; its fragment is dropped.
+  Anything else is `invalid_input` with `data.field` and adds no jobs; the
+  message never quotes a value. The options are stored sealed
+  ([§5](#5-domain-model)), and no result or event reports them.
 - `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
   back with their ids, places, and files from the Trash (FEATURES §5.1
   "Confirmation dialogs"). The engine holds removed jobs in
@@ -803,7 +825,7 @@ refusals apart by `code` and `data`, never by the message;
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`) |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
