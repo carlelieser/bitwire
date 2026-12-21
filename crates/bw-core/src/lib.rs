@@ -5,6 +5,7 @@ pub mod checksum;
 pub mod exit;
 pub mod filename;
 pub mod ids;
+pub mod insecure_hosts;
 pub mod job;
 pub mod locator;
 pub mod path;

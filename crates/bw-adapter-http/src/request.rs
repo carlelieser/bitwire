@@ -8,6 +8,7 @@ use http::{HeaderName, HeaderValue, Request, header};
 use http_body_util::Empty;
 use url::Url;
 
+use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, Retry};
 use bw_core::request::{RangeRequest, RequestContext};
@@ -23,6 +24,7 @@ pub(crate) struct RequestPlan<'a> {
     pub context: &'a RequestContext,
     pub range: Range<u64>,
     pub validator: Option<&'a Validator>,
+    pub insecure_hosts: &'a InsecureHosts,
 }
 
 /// The request for `plan` sent to `url`, a redirect target or the original.

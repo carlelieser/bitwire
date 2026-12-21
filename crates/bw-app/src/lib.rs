@@ -162,6 +162,7 @@ impl Settings {
     pub(crate) fn request_options(&self) -> RequestOptions {
         RequestOptions {
             read_timeout: Some(self.read_timeout),
+            ..RequestOptions::default()
         }
     }
 }

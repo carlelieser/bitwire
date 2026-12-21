@@ -7,6 +7,7 @@ use std::time::Duration;
 use url::Url;
 
 use crate::ids::{ResourceId, SourceId};
+use crate::insecure_hosts::InsecureHosts;
 use crate::locator::Locator;
 use crate::validator::Validator;
 
@@ -74,11 +75,14 @@ impl fmt::Debug for SourceState {
 /// How the engine has a request made, from its settings when the attempt
 /// starts. Unlike the [`RequestContext`], it belongs to no job and is never
 /// stored (PLUGINS `request-options`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RequestOptions {
     /// How long the server may send nothing while the response or the next
     /// body bytes are due before the request fails; `None` waits forever.
     pub read_timeout: Option<Duration>,
+    /// Hosts whose certificate chain and name are not checked. Each hop of
+    /// a redirect is matched on its own host.
+    pub insecure_hosts: InsecureHosts,
 }
 
 /// A byte range to open from one source.

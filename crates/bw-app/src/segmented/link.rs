@@ -75,7 +75,7 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Rece
     let request = RangeRequest {
         source: fetch.source.clone(),
         context: RequestContext::default(),
-        options: fetch.options,
+        options: fetch.options.clone(),
         range: range.clone(),
         validator: (range.start > 0).then(|| fetch.validator.clone()).flatten(),
     };

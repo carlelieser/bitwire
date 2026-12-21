@@ -97,7 +97,16 @@ impl FaultServer {
     /// Serves HTTPS, offering HTTP/2 and HTTP/1.1; clients must trust
     /// [`FaultServer::root_certificate`].
     pub async fn start_tls() -> Self {
-        let tls = tls::generate();
+        Self::listen_tls(tls::generate()).await
+    }
+
+    /// Serves HTTPS with a self-signed certificate for `localhost` and
+    /// `127.0.0.1`, which a client checking certificates refuses.
+    pub async fn start_self_signed() -> Self {
+        Self::listen_tls(tls::self_signed()).await
+    }
+
+    async fn listen_tls(tls: tls::Tls) -> Self {
         let mut server = Self::listen(Some(tls.acceptor)).await;
         server.root = Some(tls.root);
         server
@@ -116,7 +125,8 @@ impl FaultServer {
         }
     }
 
-    /// The CA that signed the HTTPS certificate; `None` for plain HTTP.
+    /// The CA that signed the HTTPS certificate, or the self-signed
+    /// certificate itself; `None` for plain HTTP.
     pub fn root_certificate(&self) -> Option<CertificateDer<'static>> {
         self.root.clone()
     }
