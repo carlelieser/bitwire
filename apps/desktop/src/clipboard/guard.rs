@@ -40,9 +40,13 @@ pub fn is_private<'a>(formats: impl IntoIterator<Item = &'a str>) -> bool {
     formats.into_iter().any(|format| PRIVATE_MARKS.contains(&format))
 }
 
-/// Windows' `CanIncludeInClipboardHistory` format: a value of 0 keeps the
-/// content out of the clipboard history, and so out of the monitor too.
-pub fn is_kept_from_history(value: Option<u32>) -> bool {
+/// Windows' `CanIncludeInClipboardHistory` format, the bytes of its data
+/// when the copying app set it: a `DWORD` of 0 keeps the content out of the
+/// clipboard history, and so out of the monitor too.
+pub fn is_kept_from_history(data: Option<&[u8]>) -> bool {
+    let value = data
+        .and_then(|bytes| bytes.first_chunk::<4>())
+        .map(|word| u32::from_le_bytes(*word));
     value == Some(0)
 }
 
@@ -52,6 +56,17 @@ pub fn admit_utf8(bytes: Vec<u8>) -> Copied {
         return Copied::Skipped(Skip::TooLong);
     }
     String::from_utf8(bytes).map_or(Copied::Skipped(Skip::NoText), Copied::Text)
+}
+
+/// Windows' `CF_UNICODETEXT`: the bytes of a buffer of the system's, of
+/// which only as many units as can make an admitted text are read.
+pub fn admit_utf16_bytes(bytes: &[u8]) -> Copied {
+    let units: Vec<u16> = bytes
+        .chunks_exact(2)
+        .take(MAX_BYTES + 1)
+        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .collect();
+    admit_utf16(&units)
 }
 
 /// UTF-16 text in a buffer of the system's that may or may not end in a NUL:

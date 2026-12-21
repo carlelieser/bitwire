@@ -93,29 +93,17 @@ fn format(name: &str) -> u32 {
 fn is_private() -> bool {
     // SAFETY: only asks about a format.
     let is_excluded = unsafe { IsClipboardFormatAvailable(format(EXCLUDE)) } != 0;
-    is_excluded || guard::is_kept_from_history(history_value())
-}
-
-/// The `DWORD` in `CanIncludeInClipboardHistory`, if the copying app set one.
-fn history_value() -> Option<u32> {
-    let mut value = None;
+    let mut is_kept = false;
     with_data(format(HISTORY), |bytes| {
-        value = bytes
-            .get(..4)
-            .map(|word| u32::from_le_bytes([word[0], word[1], word[2], word[3]]));
+        is_kept = guard::is_kept_from_history(Some(bytes))
     });
-    value
+    is_excluded || is_kept
 }
 
 fn unicode_text() -> Copied {
     let mut copied = Copied::Skipped(Skip::NoText);
     with_data(u32::from(CF_UNICODETEXT), |bytes| {
-        let units: Vec<u16> = bytes
-            .chunks_exact(2)
-            .take(guard::MAX_BYTES + 1)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .collect();
-        copied = guard::admit_utf16(&units);
+        copied = guard::admit_utf16_bytes(bytes)
     });
     copied
 }

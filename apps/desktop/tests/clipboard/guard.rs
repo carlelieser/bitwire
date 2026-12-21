@@ -1,5 +1,5 @@
 use bitwire_desktop::clipboard::guard::{
-    Copied, MAX_BYTES, Skip, admit_utf8, admit_utf16, is_kept_from_history, is_private,
+    Copied, MAX_BYTES, Skip, admit_utf8, admit_utf16, admit_utf16_bytes, is_kept_from_history, is_private,
 };
 
 #[test]
@@ -65,7 +65,40 @@ fn the_marks_of_a_password_manager_make_the_content_private_on_every_system() {
 
 #[test]
 fn content_kept_out_of_the_windows_clipboard_history_is_private() {
-    assert!(is_kept_from_history(Some(0)));
-    assert!(!is_kept_from_history(Some(1)));
+    assert!(is_kept_from_history(Some(&[0, 0, 0, 0])));
+    assert!(is_kept_from_history(Some(&[0, 0, 0, 0, 0xAB, 0xCD, 0xEF, 0x01])));
+    assert!(!is_kept_from_history(Some(&[1, 0, 0, 0])));
+    assert!(!is_kept_from_history(Some(&[0, 0, 0, 1])));
+    assert!(!is_kept_from_history(Some(&[0, 0])));
     assert!(!is_kept_from_history(None));
+}
+
+fn utf16_bytes(text: &str) -> Vec<u8> {
+    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+#[test]
+fn windows_text_is_read_from_its_bytes_up_to_its_nul() {
+    let mut bytes = utf16_bytes("https://example.com/é.iso");
+    bytes.extend([0, 0, 0x41, 0]);
+
+    assert_eq!(
+        admit_utf16_bytes(&bytes),
+        Copied::Text("https://example.com/é.iso".to_owned())
+    );
+}
+
+#[test]
+fn a_last_odd_byte_of_windows_text_is_not_part_of_it() {
+    let mut bytes = utf16_bytes("a.iso");
+    bytes.push(0x41);
+
+    assert_eq!(admit_utf16_bytes(&bytes), Copied::Text("a.iso".to_owned()));
+}
+
+#[test]
+fn windows_text_longer_than_the_limit_is_not_let_out() {
+    let bytes = utf16_bytes(&"a".repeat(MAX_BYTES + 1));
+
+    assert_eq!(admit_utf16_bytes(&bytes), Copied::Skipped(Skip::TooLong));
 }
