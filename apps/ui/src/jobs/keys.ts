@@ -12,7 +12,8 @@ export type KeyIntent =
   | { type: "select-all" }
   | { type: "space" }
   | { type: "enter" }
-  | { type: "reveal" };
+  | { type: "reveal" }
+  | { type: "remove" };
 
 /** `undefined` for keys the list leaves alone. */
 export function keyIntent(input: KeyInput, isMac: boolean): KeyIntent | undefined {
@@ -28,6 +29,10 @@ export function keyIntent(input: KeyInput, isMac: boolean): KeyIntent | undefine
       return { type: "space" };
     case "r":
       return hasToggleKey ? { type: "reveal" } : undefined;
+    case "Delete":
+      return { type: "remove" };
+    case "Backspace":
+      return isMac ? { type: "remove" } : undefined;
     case "Enter":
       return { type: "enter" };
     default:

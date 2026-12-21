@@ -20,6 +20,7 @@ State as of item 2.14 (auto-update).
 | Verify checksums | — | Phase 4 |
 | Faster no-overwrite rename (`renameat2`, `MoveFileExW`) | Finalize hardening | Phase 4 |
 | Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
+| **Undo** on the toasts after **Remove**, which should bring back the rows (and, for "Moved {n} files to the Trash.", the files); `job.remove` has no inverse | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
 | Number a job whose server-suggested name (`probe.suggested_name`, `crates/bw-app/src/plan.rs` `plan`) is taken by a file or another unfinished job; today only the name given at add is numbered, and a clash at start fails with a storage error | Name check at plan time, shared with `job.add` numbering in `claims.rs` | Unscheduled |
@@ -62,7 +63,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Signal the process that holds `engine.lock` (SIGTERM at 5 s, SIGKILL at 10 s), which also covers an engine this shell did not start and one an update waits on; **Restart engine** kills only the engine the shell started, 10 s after asking it to stop | — | Unscheduled |
 | Context menu, including the detail pane's **⋯** | — | Unscheduled |
-| Delete with its confirmation dialog | — | Unscheduled |
 | Resize and reorder columns | — | Unscheduled |
 | "Retry in" detail on waiting jobs; dim rows while the engine is disconnected | — | Unscheduled |
 | Search and filter | History search | Phase 4 |

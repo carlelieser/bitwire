@@ -10,8 +10,9 @@ import { EngineApi, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import type { Shell } from "../shell";
 import { sizeBase } from "./format";
-import { actionRunner, createAddOpener, createRefresh } from "./hooks";
+import { actionRunner, createAddOpener, createRefresh, createRemoval } from "./hooks";
 import { ListAndDetails } from "./ListAndDetails";
+import { RemoveDialog } from "./RemoveDialog";
 import { describe } from "./failure";
 import { JobSync } from "./sync";
 import { JobTable } from "./table";
@@ -40,7 +41,8 @@ export function JobsView(props: { transport: EngineTransport; shell: Shell; rowH
   const onAdd = () => adder.open("");
   onCleanup(props.shell.onAddDownload(() => adder.initial() === null && onAdd()));
   onCleanup(props.shell.onShowJob((id) => setReveal([id])));
-  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onAction: actionRunner(api, props.shell) };
+  const removal = createRemoval(api, table);
+  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onAction: actionRunner(api, props.shell, removal.ask) };
   return (
     <>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>
@@ -50,6 +52,7 @@ export function JobsView(props: { transport: EngineTransport; shell: Shell; rowH
           <EmptyState onAdd={onAdd} />
         </Show>
       </ListAndDetails>
+      <RemoveDialog removal={removal} sizeBase={base} />
       <Show when={adder.initial() !== null}>
         <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />
       </Show>

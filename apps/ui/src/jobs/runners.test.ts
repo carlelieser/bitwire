@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
 import type { Shell } from "../shell";
-import { fileRunner } from "./runners";
+import { EngineApi, type JobRemoveParams, type JobState, type JobView } from "../engine/rpc.gen";
+import type { EngineTransport } from "../engine/transport";
+import { planRemoval } from "./removal";
+import { fileRunner, removalRunner } from "./runners";
+import type { Row } from "./table";
 
 function shellThat(answer: (id: string) => Promise<void>): { shell: Shell; calls: string[] } {
   const calls: string[] = [];
@@ -39,5 +43,41 @@ describe("fileRunner", () => {
     await fileRunner(shell, queue)("reveal", ["a", "b", "c"]);
 
     expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't reveal 2 of 3 files: gone"]);
+  });
+});
+
+function engineThat(answer: (params: JobRemoveParams) => Promise<unknown>): EngineApi {
+  const transport = { call: (_method: string, params: JobRemoveParams) => answer(params) } as unknown as EngineTransport;
+  return new EngineApi(transport);
+}
+
+const rows = (...states: JobState[]): Row[] => states.map((state, index) => ({ job: { id: `j${index}`, state } as JobView, speed: 0 }));
+
+describe("removalRunner", () => {
+  it("removes finished jobs, then says so", async () => {
+    const sent: JobRemoveParams[] = [];
+    const queue = new ToastQueue();
+    const api = engineThat((params) => {
+      sent.push(params);
+      return Promise.resolve({ removed: params.ids });
+    });
+    await removalRunner(api, queue)(planRemoval(rows("complete", "complete")), new Set(["trash"]));
+
+    expect(sent).toEqual([{ ids: ["j0", "j1"], deleteData: true }]);
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Moved 2 files to the Trash."]);
+  });
+
+  it("shows nothing after cancelling unfinished jobs", async () => {
+    const queue = new ToastQueue();
+    await removalRunner(engineThat((params) => Promise.resolve({ removed: params.ids })), queue)(planRemoval(rows("active")), new Set(["data"]));
+
+    expect(queue.items).toEqual([]);
+  });
+
+  it("names the reason when the engine refuses", async () => {
+    const queue = new ToastQueue();
+    await removalRunner(engineThat(() => Promise.reject(new Error("no such job"))), queue)(planRemoval(rows("active", "paused")), new Set());
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't cancel 2 downloads: no such job"]);
   });
 });

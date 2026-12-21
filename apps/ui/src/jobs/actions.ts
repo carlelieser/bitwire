@@ -5,7 +5,7 @@ import type { Command } from "./commands";
 import type { Row } from "./table";
 
 /** A job-list action: an engine command or one the window runs itself. */
-export type JobAction = Command | "open" | "reveal";
+export type JobAction = Command | "open" | "reveal" | "cancel" | "remove";
 
 const isComplete = (row: Row) => row.job.state === "complete";
 

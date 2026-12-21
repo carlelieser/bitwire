@@ -2,8 +2,10 @@
 // (FEATURES §5 "Messages").
 
 import { toasts, type ToastQueue } from "../components/toasts";
+import type { EngineApi } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { describe } from "./failure";
+import { type RemovalPlan, removalRequests, removalToast } from "./removal";
 
 export type FileAction = "open" | "reveal";
 
@@ -19,5 +21,24 @@ export function fileRunner(shell: Shell, queue: ToastQueue = toasts) {
     }
     const what = ids.length === 1 ? "the file" : `${failures.length} of ${ids.length} files`;
     queue.show({ message: `Bitwire couldn't ${action} ${what}: ${describe(first.reason)}` });
+  };
+}
+
+/** Cancels the unfinished jobs and removes the finished ones as the person chose. */
+export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
+  return async (plan: RemovalPlan, checked: ReadonlySet<string>) => {
+    for (const { isFinished, params } of removalRequests(plan, checked)) {
+      try {
+        const { removed } = await api.jobRemove(params);
+        const message = isFinished ? removalToast(removed.length, params.deleteData === true) : undefined;
+        if (message !== undefined) {
+          queue.show({ message });
+        }
+      } catch (error) {
+        const count = params.ids?.length ?? 0;
+        const what = count === 1 ? "the download" : `${count} downloads`;
+        queue.show({ message: `Bitwire couldn't ${isFinished ? "remove" : "cancel"} ${what}: ${describe(error)}` });
+      }
+    }
   };
 }

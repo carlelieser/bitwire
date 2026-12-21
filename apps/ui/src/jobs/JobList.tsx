@@ -84,7 +84,7 @@ interface Keys {
   ids: Accessor<readonly string[]>;
 }
 
-/** Arrows move, ⌘/Ctrl+A selects all, Space pauses or resumes, ⌘/Ctrl+R reveals. */
+/** Arrows move, ⌘/Ctrl+A selects all, Space pauses or resumes, ⌘/Ctrl+R reveals, Delete removes. */
 function keyHandler(props: JobListProps, keys: Keys) {
   const selectedRows = () => [...keys.selection().selected].flatMap((id) => props.table.row(id) ?? []);
   return (event: KeyboardEvent) => {
@@ -107,6 +107,9 @@ function keyHandler(props: JobListProps, keys: Keys) {
         break;
       case "reveal":
         props.onAction("reveal", finishedIds(selectedRows()));
+        break;
+      case "remove":
+        props.onAction("remove", [...keys.selection().selected]);
         break;
     }
     event.preventDefault();

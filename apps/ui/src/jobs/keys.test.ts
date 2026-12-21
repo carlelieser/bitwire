@@ -23,6 +23,12 @@ describe("keyIntent", () => {
     expect(keyIntent(press("r"), false)).toBeUndefined();
   });
 
+  it("removes with Delete, and with Backspace on macOS where that key is labelled delete", () => {
+    expect(keyIntent(press("Delete"), false)).toEqual({ type: "remove" });
+    expect(keyIntent(press("Backspace"), true)).toEqual({ type: "remove" });
+    expect(keyIntent(press("Backspace"), false)).toBeUndefined();
+  });
+
   it("maps Space and Enter, and ignores other keys", () => {
     expect(keyIntent(press(" "), false)).toEqual({ type: "space" });
     expect(keyIntent(press("Enter"), false)).toEqual({ type: "enter" });

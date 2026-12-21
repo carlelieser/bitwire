@@ -6,7 +6,9 @@ import type { EngineApi } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import type { JobAction } from "./actions";
 import { commandRunner } from "./failure";
-import { fileRunner } from "./runners";
+import { planRemoval, type RemovalPlan } from "./removal";
+import { fileRunner, removalRunner } from "./runners";
+import type { JobTable } from "./table";
 
 /** Visible rows refresh at 4 Hz (FEATURES §5 "Live updates"). */
 const REFRESH_MS = 250;
@@ -60,8 +62,8 @@ export function createClock() {
   return now;
 }
 
-/** Sends each action where it is done: the engine, or the shell for files. */
-export function actionRunner(api: EngineApi, shell: Shell) {
+/** Sends each action where it is done: the engine, the shell for files, or `ask` for the removal question. */
+export function actionRunner(api: EngineApi, shell: Shell, ask: (ids: string[]) => void) {
   const command = commandRunner(api);
   const file = fileRunner(shell);
   return (action: JobAction, ids: string[]) => {
@@ -72,6 +74,22 @@ export function actionRunner(api: EngineApi, shell: Shell) {
       void file(action, ids);
       return;
     }
+    if (action === "cancel" || action === "remove") {
+      ask(ids);
+      return;
+    }
     command(action, ids);
+  };
+}
+
+/** The removal question: the jobs it is about while it is open, and what confirming does. */
+export function createRemoval(api: EngineApi, table: JobTable) {
+  const [plan, setPlan] = createSignal<RemovalPlan | null>(null);
+  const remove = removalRunner(api);
+  return {
+    plan,
+    ask: (ids: string[]) => setPlan(planRemoval(ids.flatMap((id) => table.row(id) ?? []))),
+    close: () => setPlan(null),
+    confirm: (asked: RemovalPlan, checked: ReadonlySet<string>) => void remove(asked, checked),
   };
 }
