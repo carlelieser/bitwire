@@ -51,6 +51,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "host": {
+            "description": "The host it fetches from, with the port when not the scheme's default.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "isRacer": {
             "description": "It races another connection over the same range.",
             "type": "boolean"
@@ -132,6 +139,13 @@
           "kind": {
             "description": "A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).",
             "type": "string"
+          },
+          "message": {
+            "description": "What the engine said about it; absent when it gave no message.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -310,6 +324,13 @@
               "null"
             ]
           },
+          "elapsedSeconds": {
+            "default": 0,
+            "description": "Seconds spent running, not counting the run in progress.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "error": {
             "anyOf": [
               {
@@ -321,6 +342,13 @@
             ],
             "description": "Set when `state` is `failed`."
           },
+          "hasRanges": {
+            "description": "Whether the download can resume and run segmented; absent until the\nsource has been probed.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "id": {
             "description": "ULID.",
             "type": "string"
@@ -328,6 +356,13 @@
           "input": {
             "description": "The URL, magnet link, or file the job was added with.",
             "type": "string"
+          },
+          "mime": {
+            "description": "The media type the source reported.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "name": {
             "type": "string"
@@ -362,6 +397,14 @@
               }
             ],
             "description": "Only from `job.get` with `include: [\"segments\"]`."
+          },
+          "startedAt": {
+            "description": "Unix seconds the run in progress began; absent while the job is not running.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "state": {
             "$ref": "#/components/schemas/JobState"

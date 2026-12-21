@@ -48,14 +48,11 @@ async fn settled(fixture: &Fixture, id: JobId, expected: &[std::ops::Range<u64>]
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         let segments = fixture.engine.segments(id).await.expect("segments");
-        let connections = fixture.engine.connections(id).await.expect("connections");
-        if segments.complete == expected && connections.len() == 1 {
+        let open = fixture.engine.connections(id).await.expect("connections");
+        if segments.complete == expected && open.connections.len() == 1 {
             return segments;
         }
-        assert!(
-            Instant::now() < deadline,
-            "never held: {segments:?} {connections:?}"
-        );
+        assert!(Instant::now() < deadline, "never held: {segments:?} {open:?}");
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
@@ -68,9 +65,10 @@ async fn a_running_job_shows_what_it_wrote_and_what_its_connections_fetch() {
     let segments = held(&fixture, id).await;
 
     assert_eq!(segments.size, Some(4 * BLOCK));
-    let connections = fixture.engine.connections(id).await.expect("connections");
-    assert_eq!(connections[0].remaining, BLOCK..2 * BLOCK);
-    assert!(!connections[0].is_racer);
+    let open = fixture.engine.connections(id).await.expect("connections");
+    assert_eq!(open.connections[0].remaining, BLOCK..2 * BLOCK);
+    assert!(!open.connections[0].is_racer);
+    assert_eq!(open.host.as_deref(), Some("example.com"));
 }
 
 #[tokio::test]
@@ -90,6 +88,7 @@ async fn a_paused_job_shows_its_stored_blocks_and_no_connections() {
         .connections(id)
         .await
         .expect("connections")
+        .connections
         .is_empty()
     {
         assert!(Instant::now() < deadline, "connections outlived the pause");

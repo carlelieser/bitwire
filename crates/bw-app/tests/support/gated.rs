@@ -171,6 +171,7 @@ impl ProtocolPort for GatedProtocol {
             has_ranges: self.has_ranges,
             validator: Some(self.validator.lock().expect("lock").clone()),
             suggested_name: Some("file.bin".to_owned()),
+            mime: "application/octet-stream".parse().ok(),
             ..Probe::default()
         })
     }

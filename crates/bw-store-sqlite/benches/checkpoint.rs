@@ -26,6 +26,11 @@ fn job(completed_bytes: u64) -> JobRecord {
         completed_bytes,
         created_at: Timestamp(1_700_000_000),
         completed_at: None,
+        error_message: None,
+        mime: None,
+        has_ranges: None,
+        started_at: None,
+        elapsed_seconds: 0,
         position: 0,
     }
 }
@@ -36,7 +41,7 @@ fn checkpoint(completed_bytes: u64) -> Vec<StateWrite> {
         resource: ResourceId::from_parts(n, 1),
         map: vec![fill; MAP_LEN],
     });
-    std::iter::once(StateWrite::PutJob(job(completed_bytes)))
+    std::iter::once(StateWrite::put_job(job(completed_bytes)))
         .chain(maps)
         .collect()
 }
@@ -49,7 +54,7 @@ fn setup(store: &SqliteStore, runtime: &tokio::runtime::Runtime) {
         directory: None,
         is_paused: false,
     };
-    let mut writes = vec![StateWrite::PutQueue(queue), StateWrite::PutJob(job(0))];
+    let mut writes = vec![StateWrite::PutQueue(queue), StateWrite::put_job(job(0))];
     writes.extend((0..RESOURCES).map(|n| {
         StateWrite::PutResource(ResourceRecord {
             id: ResourceId::from_parts(n, 1),

@@ -44,8 +44,10 @@ pub(crate) async fn requeue_interrupted(jobs: &Jobs) -> Result<(), AppError> {
         .filter(|job| holds_slot(job.state));
     let writes: Vec<StateWrite> = interrupted
         .map(|job| {
-            StateWrite::PutJob(JobRecord {
+            StateWrite::put_job(JobRecord {
                 state: State::Queued,
+                // When the crash ended the run is unknown, so it adds no time.
+                started_at: None,
                 ..job
             })
         })

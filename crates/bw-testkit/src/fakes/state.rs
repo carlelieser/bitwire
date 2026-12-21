@@ -50,7 +50,7 @@ impl Data {
                     .iter()
                     .find(|q| q.id == job.queue)
                     .ok_or_else(|| missing("queue"))?;
-                put(&mut self.jobs, job.clone(), |j| j.id == job.id);
+                put(&mut self.jobs, (*job).clone(), |j| j.id == job.id);
             }
             StateWrite::DeleteJob(id) => self.delete_job(id),
             StateWrite::PutResource(resource) => {
