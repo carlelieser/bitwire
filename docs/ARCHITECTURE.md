@@ -659,7 +659,9 @@ implementations where available.
 - So that a held response is never large, checked ranges are asked for in
   pieces. Pieces lie on a grid of `Tuning::checked_piece` bytes from the
   file's start (a tuning value like the other §7.2 tunables, not a
-  setting; 16 MiB, 256 segment-map blocks: a drop costs at most 16 MiB,
+  setting; a whole, non-zero number of segment-map blocks, or the engine
+  refuses to start, so every piece ends on a block boundary; 16 MiB, 256
+  segment-map blocks: a drop costs at most 16 MiB,
   and at the 12 MB/s one of eight connections gets on a 100 MB/s link a
   piece lasts over a second, so its one extra request costs a few
   percent). Once any response of the attempt gives a content digest worth

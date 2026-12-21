@@ -99,6 +99,9 @@ impl Engine {
     /// `settings` are the built-in defaults, under `layers`.
     pub async fn start(ports: Ports, settings: Settings, layers: Layers) -> Result<Self, AppError> {
         absolute(&settings.default_dir)?;
+        if let Some(problem) = settings.tuning.invalid() {
+            return Err(AppError::InvalidInput(problem));
+        }
         let jobs = Arc::new(Jobs::new(ports.state, ports.events, ports.clock));
         let settings = LiveSettings::load(&jobs, settings, layers).await?;
         let default_queue = default_queue(&jobs).await?;

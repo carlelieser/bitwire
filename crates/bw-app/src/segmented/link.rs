@@ -152,8 +152,7 @@ fn asked(fetch: &Fetch, rest: &Range<u64>) -> Range<u64> {
     if !fetch.can_split || !fetch.range_checks.has_seen_digests() {
         return rest.clone();
     }
-    let piece = fetch.piece.max(1);
-    let end = (rest.start / piece + 1).saturating_mul(piece);
+    let end = (rest.start / fetch.piece + 1).saturating_mul(fetch.piece);
     rest.start..end.min(rest.end)
 }
 
