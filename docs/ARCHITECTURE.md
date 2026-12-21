@@ -676,6 +676,12 @@ implementations where available.
   Re-download, which starts from an empty map. Hashing during the
   transfer reads only bytes that count as complete, so it never hashes
   bytes a check rejects.
+- Sidecar discovery (F-4.1) answers within the `job.probe` reply rather
+  than in a later notification: the reply already carries the probe, and
+  the add dialog fills its field from it. So the lookup has an overall
+  deadline of 2 seconds on the injected clock, and `job.probe` waits for
+  it no longer. Its requests take connection permits and honor the
+  host's quiet period as a job's requests do.
 - Metalink and torrent piece hashes, and demoting the source of a failed
   chunk among several sources, come with multi-source jobs (F-2.2).
 - A whole-file mismatch restarts the resource once. A second mismatch fails

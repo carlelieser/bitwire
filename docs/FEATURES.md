@@ -531,8 +531,14 @@ Free-form tags on jobs; filter and rules can match on tags.
 - **Sidecar files.** While `checksum.sidecar_discovery` is on, probing a
   link looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder,
   without the URL's query, through the same adapter and settings as the
-  download. A `.sha256` file is read up to 64 KiB and a `SHA256SUMS` up to
-  1 MiB; a longer one, a failed request, or no entry for the file means
+  download. The lookup runs alongside the probe and ends within 2
+  seconds on the engine's clock; past that nothing is published, so
+  `job.probe` replies at most 2 seconds after its probe would have. Each
+  sidecar request counts against the host's and the global connection
+  limits, waiting in line for a free connection within those 2 seconds,
+  and none is sent while the host is quiet after a `Retry-After`; a
+  `Retry-After` reply quiets the host for every job. A `.sha256` file is
+  read up to 64 KiB and a `SHA256SUMS` up to 1 MiB; a longer one, a failed request, or no entry for the file means
   nothing is published. Lines are read as `sha256sum` writes them
   (`<hex>  <name>`, `<hex> *<name>`) or BSD-style (`SHA256 (<name>) =
   <hex>`), skipping `#` comments and a leading `./`. A `.sha256` file may

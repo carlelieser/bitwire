@@ -26,6 +26,7 @@ pub const SIZE: u64 = 1024 * 1024;
 
 pub struct Download {
     pub server: FaultServer,
+    pub clock: Arc<ManualClock>,
     pub engine: Engine,
     pub body: Vec<u8>,
     pub folder: tempfile::TempDir,
@@ -60,6 +61,7 @@ impl Download {
             .expect("engine starts");
         Self {
             server,
+            clock,
             engine,
             body,
             folder,
@@ -99,6 +101,12 @@ pub async fn until<F: Future<Output = bool>>(condition: impl Fn() -> F) {
     while !condition().await {
         tokio::task::yield_now().await;
     }
+}
+
+/// The paths the server was asked for, in order.
+pub fn paths(server: &FaultServer) -> Vec<String> {
+    let requests = server.requests().into_iter();
+    requests.map(|request| request.path).collect()
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {

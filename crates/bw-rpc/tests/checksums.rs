@@ -4,7 +4,7 @@ use bw_core::api::ErrorKind;
 use bw_core::ports::VerifyPort;
 use bw_testkit::fakes::{FNV1A_64, FnvVerifier};
 use serde_json::{Value, json};
-use support::{HANGING, Peer, URL};
+use support::{HANGING, Peer, SLOW, URL};
 
 const BODY: &[u8] = b"twelve bytes";
 const OTHER: &str = "https://example.com/other.bin";
@@ -175,4 +175,38 @@ async fn md5_and_sha1_are_marked_weak() {
         .map(|job| &job["checksums"][0]["isWeak"])
         .collect();
     assert_eq!(weak, [&json!(true), &json!(true)]);
+}
+
+async fn discovering() -> Peer {
+    let mut peer = Peer::ready().await;
+    peer.ok("settings.patch", json!({ "checksum.sidecar_discovery": true }))
+        .await;
+    peer
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_probe_offers_the_checksum_published_next_to_the_file() {
+    let mut peer = discovering().await;
+    peer.serve(URL, BODY);
+    let hex = "ab".repeat(32);
+    peer.serve(&format!("{URL}.sha256"), format!("{hex}  file.bin\n").as_bytes());
+
+    let probe = peer.ok("job.probe", json!({ "input": URL })).await;
+
+    let published = &probe["publishedChecksum"];
+    assert_eq!(published["checksum"], format!("sha256:{hex}"));
+    assert_eq!(published["url"], format!("{URL}.sha256"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_probe_replies_by_the_deadline_while_a_sidecar_never_answers() {
+    let mut peer = discovering().await;
+    peer.serve(SLOW, BODY);
+    let started = tokio::time::Instant::now();
+
+    let probe = peer.ok("job.probe", json!({ "input": SLOW })).await;
+
+    assert_eq!(probe["size"], BODY.len());
+    assert!(probe.get("publishedChecksum").is_none(), "{probe}");
+    assert_eq!(started.elapsed(), bw_app::SIDECAR_DEADLINE);
 }

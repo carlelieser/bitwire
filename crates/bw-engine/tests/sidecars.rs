@@ -1,12 +1,36 @@
 //! A checksum published next to the URL, over the real HTTP adapter: found
-//! only while `checksum.sidecar_discovery` is on.
+//! only while `checksum.sidecar_discovery` is on, within a deadline on the
+//! engine's clock, and only over a connection the host's limits allow.
 
 mod support;
 
-use bw_app::Settings;
-use bw_core::checksum::ChecksumOrigin;
-use bw_testkit::server::Resource;
-use support::{Download, PATH, sha256_hex};
+use std::time::Duration;
+
+use bw_app::{SIDECAR_DEADLINE, Settings};
+use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin};
+use bw_testkit::server::{Fault, Gate, Resource};
+use support::{Download, PATH, paths, sha256_hex};
+
+const SIDECAR: &str = "/files/data.bin.sha256";
+
+async fn discovering() -> Download {
+    Download::start(|settings| Settings {
+        sidecar_discovery: true,
+        connections_per_host: 1,
+        ..settings
+    })
+    .await
+}
+
+/// Moves the clock to the lookup's deadline once `ready` completes.
+async fn deadline_after(download: &Download, ready: impl std::future::Future<Output = ()>) {
+    ready.await;
+    let deadline = download
+        .clock
+        .sleeping(|sleeper| sleeper.due == SIDECAR_DEADLINE)
+        .await;
+    download.clock.advance_to(deadline.due);
+}
 
 fn sidecar_resource(text: String) -> Resource {
     Resource::new(text.into_bytes())
@@ -48,13 +72,7 @@ async fn a_list_in_the_folder_is_read_when_no_sibling_answers() {
     let published = download.engine.published_checksum(&download.locator(PATH)).await;
 
     assert_eq!(published.map(|found| found.checksum.expected.to_hex()), Some(hex));
-    let paths: Vec<String> = download
-        .server
-        .requests()
-        .into_iter()
-        .map(|request| request.path)
-        .collect();
-    assert_eq!(paths, ["/files/data.bin.sha256", "/files/SHA256SUMS"]);
+    assert_eq!(paths(&download.server), [SIDECAR, "/files/SHA256SUMS"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -87,4 +105,78 @@ async fn a_sidecar_longer_than_its_limit_is_not_read() {
     let published = download.engine.published_checksum(&download.locator(PATH)).await;
 
     assert_eq!(published, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sidecar_that_never_answers_publishes_nothing_by_the_deadline() {
+    let download = discovering().await;
+    let gate = Gate::new();
+    download.server.inject(SIDECAR, Fault::HeldHeaders(gate.clone()));
+
+    let input = download.locator(PATH);
+    let lookup = download.engine.published_checksum(&input);
+    let (published, ()) = tokio::join!(lookup, deadline_after(&download, gate.held()));
+
+    assert_eq!(published, None);
+    assert_eq!(
+        paths(&download.server),
+        [SIDECAR],
+        "the lookup went on past its deadline"
+    );
+    gate.open();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retry_after_from_a_sidecar_quiets_the_host() {
+    let download = discovering().await;
+    let retry_after = Duration::from_secs(60);
+    download
+        .server
+        .serve(SIDECAR, sidecar_resource("no checksum here\n".to_owned()));
+    download
+        .server
+        .inject(SIDECAR, Fault::TooManyRequests { retry_after });
+
+    let published = download.engine.published_checksum(&download.locator(PATH)).await;
+
+    assert_eq!(published, None);
+    assert_eq!(
+        paths(&download.server),
+        [SIDECAR],
+        "a request went to a quiet host"
+    );
+}
+
+/// The host allows one connection, and a download holds it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sidecar_waits_for_a_free_connection_to_its_host() {
+    let download = discovering().await;
+    let gate = Gate::new();
+    download.server.inject(
+        PATH,
+        Fault::Held {
+            after: 0,
+            gate: gate.clone(),
+        },
+    );
+    let user = Checksum::whole_file(
+        Algorithm::Sha256,
+        &sha256_hex(&download.body),
+        ChecksumOrigin::User,
+    );
+    download.add(user.expect("checksum")).await;
+    gate.held().await;
+    let asked = paths(&download.server).len();
+
+    let input = download.locator(PATH);
+    let lookup = download.engine.published_checksum(&input);
+    let (published, ()) = tokio::join!(lookup, deadline_after(&download, async {}));
+
+    assert_eq!(published, None);
+    assert_eq!(
+        paths(&download.server)[asked..],
+        [] as [&str; 0],
+        "over the host's limit"
+    );
+    gate.open();
 }

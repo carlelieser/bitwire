@@ -35,12 +35,14 @@ impl EventSink for Broadcast {
 }
 
 /// Claims every `https://example.com` URL: serves registered bodies,
-/// answers 404 for the rest, and never answers a probe under `/hang/`, so
-/// those jobs stay running until a command stops them.
+/// answers 404 for the rest, never answers a probe under `/hang/`, so
+/// those jobs stay running until a command stops them, and never answers a
+/// request for a file under `/slow/` other than [`SLOW`] itself.
 #[derive(Default)]
 pub struct Example(MemoryProtocol);
 
 pub const HANGING: &str = "https://example.com/hang/file.bin";
+pub const SLOW: &str = "https://example.com/slow/file.bin";
 
 fn hangs(locator: &Locator) -> bool {
     matches!(locator, Locator::Url(url) if url.path().starts_with("/hang/"))
@@ -70,6 +72,12 @@ impl ProtocolPort for Example {
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
+        let locator = &request.source.locator;
+        let is_slow =
+            matches!(locator, Locator::Url(url) if url.path().starts_with("/slow/") && url.as_str() != SLOW);
+        if is_slow {
+            std::future::pending::<()>().await;
+        }
         self.0.open(request).await
     }
 }
