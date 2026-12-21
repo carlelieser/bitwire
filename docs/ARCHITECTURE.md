@@ -110,6 +110,7 @@ bitwire/
 │   ├── bw-adapter-resolve/   ResolverPort: direct, metalink (v0.2)
 │   ├── bw-adapter-post/      PostProcessPort: move, extract, exec, scan (v0.2)
 │   ├── bw-adapter-fs/        StoragePort: preallocation, sparse, rename
+│   ├── bw-adapter-digest/    VerifyPort: MD5, SHA-1, SHA-256, SHA-512, BLAKE3
 │   ├── bw-adapter-os/        CredentialPort, NotifyPort, PowerPort, NetEnvPort per OS
 │   ├── bw-plugin-host/       Wasmtime host, WIT bindings, capability broker (v0.2)
 │   └── bw-testkit/           fake ports, fault-injecting HTTP server, fixtures
@@ -133,9 +134,9 @@ bitwire/
 
 ```text
 Queue 1───* Job 1───* Resource 1───* Source
-                         │
-                         └──1 SegmentMap ───* Segment
-                         └──* Checksum
+             │           │
+             │           └──1 SegmentMap ───* Segment
+             └──* Checksum
 Job *───1 Profile
 ```
 
@@ -145,7 +146,7 @@ Job *───1 Profile
 | `Resource`    | `id`, `job_id`, `name`, `relative_path`, `size: Option<u64>`, `mime`, `validator`, `state`, `is_selected` |
 | `Source`      | `id`, `resource_id`, `locator`, `protocol` (adapter id), `health` (EWMA speed, error count), `request_context` ref |
 | `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges               |
-| `Checksum`    | `algorithm`, `expected`, `scope` (whole file or piece range), `origin` (user, header, metalink, sidecar, plugin), `verified_at` |
+| `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `origin` (user, header, metalink, sidecar, plugin), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists. Jobs with several resources (torrents, v0.3) will name the resource in `scope` |
 | `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
 
@@ -579,7 +580,10 @@ Unlimited levels short-circuit. Limits update live through a `watch` channel.
 
 Hashing runs incrementally as contiguous prefixes complete, so most of the
 cost is paid during transfer. Remaining ranges are hashed on a blocking pool
-at the end. BLAKE3 uses its SIMD path; SHA-2 uses platform-accelerated
+at the end. The hasher reads the prefix back from the part file in 4 MiB
+chunks, so no write waits for it. Every attempt hashes from the first byte:
+a download resumed after the engine restarts is still verified whole. While
+hashing, the job is `verifying` and `job.progress` reports `verifiedBytes`. BLAKE3 uses its SIMD path; SHA-2 uses platform-accelerated
 implementations where available.
 
 - `Repr-Digest` covers the whole file; `Content-Digest` covers one response
@@ -589,7 +593,12 @@ implementations where available.
   `Content-Digest`) re-fetches only the bad chunk and demotes its source.
 - A whole-file mismatch restarts the resource once. A second mismatch fails
   the job with `checksum_mismatch`; the part file is kept for inspection and
-  never renamed to the final path.
+  never renamed to the final path. The computed digest is stored as
+  `actual`; a stored mismatch is how the engine knows the restart happened.
+  Re-download (`job.retry` with `isRestart`) clears `actual`, so the fresh
+  download gets its own restart; a plain retry verifies the kept bytes again.
+- A checksum changed with `job.update` while the job runs applies to the
+  verification that follows; hashing starts over when its algorithm is new.
 - Algorithms and signature schemes come from `VerifyPort` adapters; plugin
   verifiers hash after the transfer completes, not incrementally. A checksum
   whose algorithm no adapter provides is shown as unsupported and not
@@ -619,7 +628,7 @@ implementations where available.
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
-| `checksums`     | Expected/actual digests                               |
+| `checksums`     | Expected and computed digests, per job and in order   |
 | `request_ctx`   | Encrypted request contexts                            |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins, granted capabilities, settings     |
