@@ -1,11 +1,16 @@
-//! `/proc/locks` names the process behind each `flock`; a pidfd pins it, so
-//! a process id reused after the holder exits is never signalled.
+//! Each process's descriptors are read through `/proc`; the `fdinfo` of one
+//! that took a `flock` names the lock. A pidfd pins the process, so a process
+//! id reused after the holder exits is never signalled.
+//!
+//! `/proc/locks` is not used: read in more than one call, it skips an entry
+//! whenever a lock listed before it is released between calls.
 
+use std::ffi::OsStr;
 use std::fs::{self, Metadata};
 use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rustix::io::Errno;
 use rustix::process::{self, Pid, PidfdFlags};
@@ -37,14 +42,19 @@ impl Holder {
 pub fn find(lock: &Path, _engine: &Path) -> io::Result<Vec<Holder>> {
     let file = fs::metadata(lock)?;
     let mut holders = Vec::new();
-    for pid in lockers(&file)? {
+    for pid in processes()?.filter(|&pid| holds(pid, &file)) {
         let Some(process) = pin(pid)? else { continue };
         // Checked again once pinned: the id may have passed to another process.
-        if lockers(&file)?.contains(&pid) {
+        if holds(pid, &file) {
             holders.push(Holder { pid, process });
         }
     }
     Ok(holders)
+}
+
+fn processes() -> io::Result<impl Iterator<Item = u32>> {
+    let entries = fs::read_dir("/proc")?.flatten();
+    Ok(entries.filter_map(|entry| entry.file_name().to_str()?.parse().ok()))
 }
 
 fn pin(pid: u32) -> io::Result<Option<OwnedFd>> {
@@ -58,33 +68,27 @@ fn pin(pid: u32) -> io::Result<Option<OwnedFd>> {
     }
 }
 
-/// The processes with a `flock` on the file that also have it open.
-fn lockers(file: &Metadata) -> io::Result<Vec<u32>> {
-    let table = fs::read_to_string("/proc/locks")?;
-    let pids = table.lines().filter_map(|line| flock_owner(line, file.ino()));
-    Ok(pids.filter(|&pid| has_open(pid, file)).collect())
-}
-
-/// `1: FLOCK  ADVISORY  WRITE 4242 08:02:131 0 EOF`; a waiter has `->`
-/// where the kind is.
-fn flock_owner(line: &str, inode: u64) -> Option<u32> {
-    let fields: Vec<&str> = line.split_whitespace().collect();
-    let [_, kind, _, _, pid, place, ..] = fields.as_slice() else {
-        return None;
-    };
-    let locked = place.rsplit(':').next()?.parse::<u64>().ok()?;
-    let is_match = *kind == "FLOCK" && locked == inode;
-    is_match.then(|| pid.parse().ok()).flatten()
-}
-
-/// Device numbers in `/proc/locks` differ from `stat` on some file systems,
-/// so the device is compared through the process's own descriptors. One
-/// that can't be read is not counted.
-fn has_open(pid: u32, file: &Metadata) -> bool {
-    let Ok(descriptors) = fs::read_dir(format!("/proc/{pid}/fd")) else {
+/// Whether a descriptor of `pid` open on `file` took a `flock`. A process
+/// whose descriptors can't be read, such as another user's, is not counted.
+fn holds(pid: u32, file: &Metadata) -> bool {
+    let process = PathBuf::from(format!("/proc/{pid}"));
+    let Ok(descriptors) = fs::read_dir(process.join("fd")) else {
         return false;
     };
     descriptors.flatten().any(|descriptor| {
-        fs::metadata(descriptor.path()).is_ok_and(|open| open.dev() == file.dev() && open.ino() == file.ino())
+        let is_file = fs::metadata(descriptor.path())
+            .is_ok_and(|open| open.dev() == file.dev() && open.ino() == file.ino());
+        is_file && is_flocked(&process, &descriptor.file_name())
     })
+}
+
+/// `lock:\t1: FLOCK  ADVISORY  WRITE 4242 08:02:131 0 EOF` in the
+/// descriptor's `fdinfo`, which lists only locks taken through it.
+fn is_flocked(process: &Path, descriptor: &OsStr) -> bool {
+    let Ok(info) = fs::read_to_string(process.join("fdinfo").join(descriptor)) else {
+        return false;
+    };
+    info.lines()
+        .filter_map(|line| line.strip_prefix("lock:"))
+        .any(|lock| lock.split_whitespace().nth(1) == Some("FLOCK"))
 }
