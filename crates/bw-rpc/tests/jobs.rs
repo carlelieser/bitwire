@@ -1,6 +1,7 @@
 mod support;
 
 use bw_core::api::ErrorKind;
+use bw_testkit::fakes::MemoryStorage;
 use serde_json::{Value, json};
 use support::{HANGING, Peer, URL};
 
@@ -252,6 +253,29 @@ async fn a_name_another_job_holds_is_refused_with_that_name() {
         error.message,
         format!("a file named {name} already exists in this folder")
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_folder_that_cannot_be_written_is_refused_with_the_disk_problem() {
+    let locked = support::folder().join("locked");
+    let storage = MemoryStorage::default()
+        .with_folder(support::folder())
+        .with_read_only_folder(&locked);
+    let mut peer = Peer::ready_on(storage).await;
+    let id = add(&mut peer, &[HANGING]).await[0]["id"].clone();
+
+    let refused = peer
+        .call("job.update", json!({ "id": id, "directory": locked }))
+        .await;
+
+    assert_eq!(error_kind(&refused), Some(ErrorKind::Storage));
+    let error = refused.error.expect("error");
+    assert_eq!(
+        error.data,
+        json!({ "kind": "storage", "storage": "permission_denied" })
+    );
+    let reason = format!("check_folder failed for {}: PermissionDenied", locked.display());
+    assert_eq!(error.message, reason);
 }
 
 #[tokio::test(start_paused = true)]
