@@ -44,8 +44,9 @@ thing. The add dialog is probed with fake links: a link containing `big` is
 answers 404, `unresolvable` has a host that does not resolve, `untrusted` has a
 certificate that is not trusted, and `unsupported` is refused when added. The fake engine refuses as the real one
 does, with the same codes, data, and wording: renaming a download to another's
-name, moving one to a folder with `read-only` in its path, and setting the
-download folder to a path with `missing` or `read-only` in it.
+name, moving one to a folder with `read-only` in its path or renaming
+`paused-all.bin`, which sits in such a folder, and setting the download folder
+to a path with `missing` or `read-only` in it.
 
 Scenarios (`src/preview/scenario.ts`):
 

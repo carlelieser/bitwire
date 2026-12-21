@@ -161,7 +161,16 @@ describe("refusals", () => {
 
     const moved = engine.jobUpdate({ id: running?.id ?? "", directory: "/Volumes/read-only" });
 
-    await expect(moved).rejects.toMatchObject({ code: 1301, data: { kind: "storage", storage: "permission_denied" } });
+    await expect(moved).rejects.toMatchObject({ code: 1301, message: "check_folder failed for /Volumes/read-only: PermissionDenied", data: { kind: "storage", storage: "permission_denied" } });
+  });
+
+  it("refuses renaming a download that sits in a read-only folder", async () => {
+    const { engine, find } = start();
+    const paused = await find("paused-all.bin");
+
+    const renamed = engine.jobUpdate({ id: paused?.id ?? "", name: "renamed.bin" });
+
+    await expect(renamed).rejects.toMatchObject({ code: 1301, data: { kind: "storage", storage: "permission_denied" } });
   });
 
   it("refuses a link no adapter downloads, and a missing download folder", async () => {
