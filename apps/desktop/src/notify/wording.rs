@@ -1,6 +1,9 @@
 //! What each notification says (FEATURES F-1.2, §5 "Job list" and "Add
-//! dialog"). The body of a failure is the State column's text, as
-//! `apps/ui/src/jobs/format.ts` writes it.
+//! dialog"). The body of a failure is the State column's text, from the
+//! words `apps/ui/src/jobs/format.ts` uses.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use bw_core::api::job::JobView;
 use serde::Deserialize;
@@ -8,18 +11,13 @@ use serde::Deserialize;
 use super::content::{Action, Content, Effect};
 use crate::clipboard::CopiedLink;
 
-/// The State column's detail for each job error kind; any other kind reads as its words.
-const ERROR_DETAILS: [(&str, &str); 9] = [
-    ("network", "network error"),
-    ("http_status", "server error"),
-    ("tls", "secure connection failed"),
-    ("auth_required", "sign-in required"),
-    ("link_expired", "link expired"),
-    ("remote_changed", "file changed on the server"),
-    ("no_source", "no working source"),
-    ("checksum_mismatch", "checksum mismatch"),
-    ("storage", "can't write the file"),
-];
+/// The State column's detail for each job error kind, in the file the job
+/// list reads; any other kind reads as its words.
+const ERROR_DETAILS_FILE: &str = include_str!("../../../ui/src/jobs/errorDetails.json");
+
+static ERROR_DETAILS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    serde_json::from_str(ERROR_DETAILS_FILE).expect("errorDetails.json maps each error kind to its words")
+});
 
 /// A job the add window just added.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -120,9 +118,8 @@ pub fn copied_links(links: &[CopiedLink]) -> Content {
 fn failure_text(kind: Option<&str>) -> String {
     let kind = kind.unwrap_or_default();
     let detail = ERROR_DETAILS
-        .iter()
-        .find(|(known, _)| *known == kind)
-        .map_or_else(|| kind.replace('_', " "), |(_, detail)| (*detail).to_owned());
+        .get(kind)
+        .map_or_else(|| kind.replace('_', " "), Clone::clone);
     if detail.is_empty() {
         "Failed".to_owned()
     } else {

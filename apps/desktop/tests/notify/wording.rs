@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use bitwire_desktop::clipboard::CopiedLink;
 use bitwire_desktop::notify::content::{Effect, Response};
 use bitwire_desktop::notify::wording::{AddedJob, added, copied_links, failed, finished};
@@ -67,6 +69,17 @@ fn a_failure_says_why_in_the_words_of_the_state_column() {
     );
     assert_eq!(failed_with(Some("disk_full")), "Failed · disk full");
     assert_eq!(failed_with(None), "Failed");
+}
+
+#[test]
+fn every_error_kind_reads_as_the_job_list_words_it() {
+    let words: HashMap<String, String> =
+        serde_json::from_str(include_str!("../../../ui/src/jobs/errorDetails.json")).expect("a map");
+
+    assert!(words.len() >= 9);
+    for (kind, detail) in words {
+        assert_eq!(failed_with(Some(&kind)), format!("Failed · {detail}"));
+    }
 }
 
 #[test]
