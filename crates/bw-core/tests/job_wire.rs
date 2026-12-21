@@ -3,7 +3,7 @@ use bw_core::api::job::{JobView, ListParams};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::JobRecord;
+use bw_core::ports::{DiskFull, JobRecord};
 use bw_core::time::Timestamp;
 use serde_json::json;
 
@@ -20,6 +20,7 @@ fn record(state: State) -> JobRecord {
         created_at: Timestamp(1_700_000_000),
         completed_at: None,
         error_message: None,
+        disk_full: None,
         mime: None,
         has_ranges: None,
         started_at: None,
@@ -41,6 +42,37 @@ fn a_paused_job_names_its_reason_in_camel_case() {
     assert_eq!(wire["pausedReason"], "disk_full");
     assert_eq!(wire["completedBytes"], 4);
     assert!(wire.get("error").is_none(), "a paused job has no error");
+}
+
+#[test]
+fn a_full_disk_pause_carries_the_volume_and_the_room_it_needs() {
+    let paused = State::Paused {
+        reason: PauseReason::DiskFull,
+        resume_step: None,
+    };
+    let job = JobRecord {
+        disk_full: Some(DiskFull {
+            volume: "Backup".to_owned(),
+            needed_bytes: 6,
+        }),
+        ..record(paused)
+    };
+
+    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+
+    assert_eq!(wire["diskFull"], json!({ "volume": "Backup", "neededBytes": 6 }));
+}
+
+#[test]
+fn a_pause_without_a_shortfall_has_no_disk_full_field() {
+    let paused = State::Paused {
+        reason: PauseReason::DiskFull,
+        resume_step: None,
+    };
+
+    let wire = serde_json::to_value(JobView::from(&record(paused))).expect("serializes");
+
+    assert!(wire.get("diskFull").is_none(), "{wire}");
 }
 
 #[test]

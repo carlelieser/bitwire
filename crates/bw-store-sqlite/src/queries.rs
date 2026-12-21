@@ -1,6 +1,6 @@
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::locator::Locator;
-use bw_core::ports::{HostProfile, JobRecord, QueueRecord, ResourceRecord, StateWrite};
+use bw_core::ports::{DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, StateWrite};
 use bw_core::time::Timestamp;
 use bw_core::validator::Validator;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
@@ -72,15 +72,16 @@ fn put_resource(transaction: &Transaction<'_>, resource: &ResourceRecord) -> rus
 
 fn put_job(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
     transaction.execute(
-        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
          ON CONFLICT (id) DO UPDATE SET
              queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
              state = excluded.state, total_bytes = excluded.total_bytes,
              completed_bytes = excluded.completed_bytes, created_at = excluded.created_at,
              completed_at = excluded.completed_at, options = excluded.options, position = excluded.position,
              error_message = excluded.error_message, mime = excluded.mime, has_ranges = excluded.has_ranges,
-             started_at = excluded.started_at, elapsed_seconds = excluded.elapsed_seconds",
+             started_at = excluded.started_at, elapsed_seconds = excluded.elapsed_seconds,
+             disk_full_volume = excluded.disk_full_volume, disk_full_needed = excluded.disk_full_needed",
         params![
             job.id.to_string(),
             job.queue.to_string(),
@@ -98,6 +99,8 @@ fn put_job(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
             job.has_ranges,
             job.started_at.map(|at| at.0),
             to_sql_int(job.elapsed_seconds),
+            job.disk_full.as_ref().map(|full| &full.volume),
+            job.disk_full.as_ref().map(|full| to_sql_int(full.needed_bytes)),
         ],
     )
 }
@@ -122,7 +125,7 @@ fn optional_validator(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<V
         .ok_or_else(|| corrupt(column, "validator", &text))
 }
 
-const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds";
+const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed";
 
 fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
@@ -132,6 +135,7 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         input: parsed(row, 3, "locator", |text| Locator::parse(text).ok())?,
         state: parsed(row, 4, "state", decode_state)?,
         error_message: row.get(11)?,
+        disk_full: disk_full(row)?,
         directory: parsed(row, 9, "job options", decode_directory)?,
         total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
         completed_bytes: from_sql_int(row.get(6)?),
@@ -143,6 +147,15 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         elapsed_seconds: from_sql_int(row.get(15)?),
         position: row.get(10)?,
     })
+}
+
+fn disk_full(row: &Row<'_>) -> rusqlite::Result<Option<DiskFull>> {
+    let volume: Option<String> = row.get(16)?;
+    let needed: Option<i64> = row.get(17)?;
+    Ok(volume.zip(needed).map(|(volume, needed)| DiskFull {
+        volume,
+        needed_bytes: from_sql_int(needed),
+    }))
 }
 
 pub fn queues(connection: &mut Connection) -> rusqlite::Result<Vec<QueueRecord>> {

@@ -30,7 +30,7 @@ export function Overview(props: OverviewProps) {
   const job = () => props.row.job;
   return (
     <div class="detail-sections">
-      <ProblemAlert api={props.api} job={job()} isDisabled={props.isDisabled} onCommand={props.onCommand} />
+      <ProblemAlert api={props.api} job={job()} sizeBase={props.sizeBase} isDisabled={props.isDisabled} onCommand={props.onCommand} />
       <Progress row={props.row} sizeBase={props.sizeBase} />
       <Show when={props.detail?.segments}>
         {(segments) => <SegmentMap segments={segments()} connections={props.detail?.connections ?? []} sizeBase={props.sizeBase} />}
@@ -40,10 +40,18 @@ export function Overview(props: OverviewProps) {
   );
 }
 
-function ProblemAlert(props: { api: EngineApi; job: JobView; isDisabled: boolean; onCommand: (command: Command) => void }) {
+interface ProblemAlertProps {
+  api: EngineApi;
+  job: JobView;
+  sizeBase: SizeBase;
+  isDisabled: boolean;
+  onCommand: (command: Command) => void;
+}
+
+function ProblemAlert(props: ProblemAlertProps) {
   const [isUpdating, setUpdating] = createSignal(false);
   const action = () => {
-    const fix = problem(props.job)?.action;
+    const fix = problem(props.job, props.sizeBase)?.action;
     if (fix === undefined) {
       return undefined;
     }
@@ -52,7 +60,7 @@ function ProblemAlert(props: { api: EngineApi; job: JobView; isDisabled: boolean
   };
   return (
     <>
-      <Show when={problem(props.job)}>
+      <Show when={problem(props.job, props.sizeBase)}>
         {(found) => (
           <InlineAlert severity="danger" action={action()}>
             {found().text}

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use bitwire_desktop::link;
+use bitwire_desktop::link::{self, Folders};
 use bw_engine::{Engine, EngineConfig};
 
 #[tokio::test(flavor = "multi_thread")]
@@ -13,7 +13,7 @@ async fn connects_to_a_running_engine_without_starting_another() {
         .await
         .expect("engine");
 
-    let (_client, info) = link::open(&data_dir, Path::new("no-such-engine"))
+    let (_client, info) = link::open(&Folders::in_data(data_dir.clone()), Path::new("no-such-engine"))
         .await
         .expect("connect");
 
@@ -26,10 +26,13 @@ async fn connects_to_a_running_engine_without_starting_another() {
 async fn says_why_when_the_engine_cannot_be_started() {
     let dir = tempfile::tempdir().expect("temp dir");
 
-    let error = link::open(&dir.path().join("data"), Path::new("no-such-engine"))
-        .await
-        .map(|(_, info)| info)
-        .expect_err("nothing to start");
+    let error = link::open(
+        &Folders::in_data(dir.path().join("data")),
+        Path::new("no-such-engine"),
+    )
+    .await
+    .map(|(_, info)| info)
+    .expect_err("nothing to start");
 
     assert!(
         error
@@ -44,7 +47,7 @@ async fn says_why_when_the_engine_cannot_be_started() {
 async fn says_why_when_the_engine_exits_while_starting() {
     let dir = tempfile::tempdir().expect("temp dir");
 
-    let error = link::open(&dir.path().join("data"), Path::new("false"))
+    let error = link::open(&Folders::in_data(dir.path().join("data")), Path::new("false"))
         .await
         .map(|(_, info)| info)
         .expect_err("engine exits");
@@ -62,7 +65,7 @@ async fn the_event_connection_receives_job_events() {
     let mut config = EngineConfig::for_data_dir(data_dir.clone());
     config.download_dir = dir.path().join("downloads");
     let engine = Engine::start(config).await.expect("engine");
-    let (mut client, _) = link::open(&data_dir, Path::new("no-such-engine"))
+    let (mut client, _) = link::open(&Folders::in_data(data_dir.clone()), Path::new("no-such-engine"))
         .await
         .expect("connect");
     let events = link::open_events(&data_dir).await.expect("events");
@@ -99,7 +102,7 @@ async fn stop_returns_once_the_engine_no_longer_listens() {
     link::stop(&data_dir).await.expect("stop");
 
     running.await.expect("the engine was asked to stop");
-    let gone = link::open(&data_dir, Path::new("no-such-engine")).await;
+    let gone = link::open(&Folders::in_data(data_dir.clone()), Path::new("no-such-engine")).await;
     assert!(gone.is_err(), "the engine still listens");
     link::stop(&data_dir).await.expect("nothing left to stop");
 }
@@ -117,7 +120,7 @@ async fn an_engine_that_found_the_folder_taken_is_tried_again() {
     );
     write_executable(&script, &text);
 
-    let error = link::open(&dir.path().join("data"), &script)
+    let error = link::open(&Folders::in_data(dir.path().join("data")), &script)
         .await
         .map(|(_, info)| info)
         .expect_err("the second try stops with another status");

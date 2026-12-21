@@ -38,7 +38,7 @@ State as of item 2.14 (auto-update).
 
 Job data the API doesn't report, which the detail pane needs:
 
-- [ ] Space needed and volume name when the disk is full; `StoragePort` reports neither free space nor the volume, and a `disk_full` pause keeps no details
+- [ ] The `disk_full` alert for a job of unknown size, or on a volume that has room again: FEATURES words it only with {volume} and {n}, so the pause keeps no details and the pane says "The disk is full."
 - [ ] Category; categories are not built yet
 - [ ] The host's learned connection limit, which `HostProfile` holds but the spec gives no field for
 - [ ] The Stalled connection status: FEATURES lists it (Connections tab) without saying when a connection is stalled. The only related rule is slow-connection replacement below 25% of the job median (ARCHITECTURE 7.2), and `bw-adapter-http` has no timeout for a read that gets no data, so a silent connection stays open and shows "Waiting for data" while Downloading at speed 0
@@ -49,7 +49,7 @@ Job data the API doesn't report, which the detail pane needs:
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | `settings.get` saying which layer each value comes from (default, `config.toml`, stored, `BITWIRE_*`, `--set`), for `config show --effective` and the Settings window | — | Unscheduled |
-| `config.toml` in the config folder of ARCHITECTURE §8.2 on Linux and Windows for the desktop app, which passes `--data-dir`, so the engine reads it from the data folder | — | Unscheduled |
+| Telling the user in the app that a `config.toml` is left in the data folder of a Linux or Windows install, which the engine no longer reads (it only says so on stderr) | — | Unscheduled |
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
 | Keys for features not built yet, such as speed limits and file conflicts | Their features | With each feature |
@@ -109,7 +109,7 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
 | Name-clash messages | Conflict handling | Phase 4 |
-| Free-space warning | — | Unscheduled |
+| Free-space warning when the folder's free space can't be read, such as a folder that doesn't exist yet; the dialog shows nothing, since FEATURES words no message and doesn't say whether to measure the nearest folder that exists | A decision on the wording | Unscheduled |
 | Sign-in for protected links | Credentials | Phase 3 |
 | Open from drag and drop or the clipboard toast | F-1.2, F-1.3 | Phase 3 |
 | Quick add, and the standalone window when the main window is hidden | — | Unscheduled |
@@ -127,6 +127,8 @@ Running downloads keep the settings they started with. This is by design for now
 
 ## Not verified yet
 
+- [ ] The add dialog's free-space warning in the running desktop app and in a browser: it was tested through its model only
+- [ ] Free space and the volume name on Windows and Linux: the Windows drive letter and the Linux mount point were not run on those systems, and the volume's label is not read on either; only macOS was run
 - [ ] Windows sparse files: CI runs the call, but a failure falls back to a plain resize, so no test shows a part file ends up sparse
 - [ ] Moving files to the Trash on Windows and Linux; the only test of the system Trash is ignored in CI, and it was run on macOS
 - [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start

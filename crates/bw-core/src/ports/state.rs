@@ -97,6 +97,13 @@ pub struct QueueRecord {
     pub is_paused: bool,
 }
 
+/// The volume a job found full and how much more room it needs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiskFull {
+    pub volume: String,
+    pub needed_bytes: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JobRecord {
     pub id: JobId,
@@ -107,6 +114,9 @@ pub struct JobRecord {
     /// What the engine said about the failure the job is in; `None` in
     /// any other state, or when the failure came without a message.
     pub error_message: Option<String>,
+    /// What a `disk_full` pause ran into; `None` in any other state, or
+    /// when the volume or the job's size was unknown.
+    pub disk_full: Option<DiskFull>,
     /// The folder the job's files go to; `None` means `storage.default_dir`.
     pub directory: Option<PathBuf>,
     pub total_bytes: Option<u64>,

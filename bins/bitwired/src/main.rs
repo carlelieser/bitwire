@@ -1,8 +1,10 @@
 //! Bitwire engine daemon.
 //!
-//! `bitwired [--data-dir <path>] [--download-dir <path>] [--set <key>=<value>]...`
+//! `bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...`
 //! starts the engine, prints where it listens, and runs until interrupted
-//! or terminated. Each `--set` sets one setting over `config.toml`, the
+//! or terminated. `config.toml` is read from `--config-dir`, else from the
+//! data folder when `--data-dir` is given, else from the platform's config
+//! folder. Each `--set` sets one setting over `config.toml`, the
 //! stored settings, and `BITWIRE_*` variables. A refused start exits with
 //! `bw_core::exit` codes: 3 when another engine runs, 78 when a settings
 //! layer is invalid, 1 otherwise; 2 is a usage error.
@@ -10,14 +12,15 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use bw_core::paths::Endpoint;
+use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig};
 
-const USAGE: &str = "usage: bitwired [--data-dir <path>] [--download-dir <path>] [--set <key>=<value>]...";
+const USAGE: &str = "usage: bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...";
 
 #[derive(Default)]
 struct Args {
     data_dir: Option<PathBuf>,
+    config_dir: Option<PathBuf>,
     download_dir: Option<PathBuf>,
     settings: Vec<(String, String)>,
 }
@@ -29,6 +32,7 @@ fn parse_args() -> Result<Args, String> {
         let value = args.next().ok_or(USAGE)?;
         let slot = match flag.as_str() {
             "--data-dir" => &mut parsed.data_dir,
+            "--config-dir" => &mut parsed.config_dir,
             "--download-dir" => &mut parsed.download_dir,
             "--set" => {
                 add_setting(&mut parsed.settings, &value)?;
@@ -65,8 +69,25 @@ fn config_from_args() -> Result<EngineConfig, String> {
     if let Some(dir) = args.download_dir {
         config.download_dir = std::path::absolute(dir).map_err(|error| error.to_string())?;
     }
+    if let Some(dir) = args.config_dir {
+        config.config_dir = std::path::absolute(dir).map_err(|error| error.to_string())?;
+    }
     config.settings_flags = args.settings;
     Ok(config)
+}
+
+/// A `config.toml` left in the data folder is not read once the settings
+/// folder is another; it is neither moved nor deleted.
+fn warn_of_old_config(config: &EngineConfig) {
+    let old = paths::config_file(&config.data_dir);
+    if config.config_dir != config.data_dir && old.is_file() {
+        let current = paths::config_file(&config.config_dir);
+        eprintln!(
+            "bitwired: notice: {} is not read; settings come from {}",
+            old.display(),
+            current.display()
+        );
+    }
 }
 
 #[tokio::main]
@@ -78,6 +99,7 @@ async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    warn_of_old_config(&config);
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
         Err(error) => {

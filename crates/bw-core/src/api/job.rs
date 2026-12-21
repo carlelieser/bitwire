@@ -26,6 +26,10 @@ pub struct JobView {
     /// Set when `state` is `paused`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_reason: Option<PausedReason>,
+    /// Set when `pausedReason` is `disk_full` and the engine could tell
+    /// which volume ran out and by how much.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_full: Option<DiskFullView>,
     /// Set when `state` is `failed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<JobErrorView>,
@@ -70,6 +74,16 @@ pub struct JobErrorView {
     /// What the engine said about it; absent when it gave no message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+}
+
+/// The volume a `disk_full` pause found full.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskFullView {
+    /// The volume's label, else its mount point or drive.
+    pub volume: String,
+    /// Bytes the download needs beyond what the volume had free.
+    pub needed_bytes: u64,
 }
 
 /// A job's state on the wire.
@@ -154,6 +168,10 @@ impl From<&JobRecord> for JobView {
             input: job.input.to_string(),
             state: job.state.into(),
             paused_reason,
+            disk_full: job.disk_full.as_ref().map(|full| DiskFullView {
+                volume: full.volume.clone(),
+                needed_bytes: full.needed_bytes,
+            }),
             error,
             directory: job.directory.as_ref().map(|folder| folder.display().to_string()),
             total_bytes: job.total_bytes,

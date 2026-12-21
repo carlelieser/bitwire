@@ -42,6 +42,17 @@ pub trait StoragePort: Send + Sync {
     /// in. Fails with `NotFound` when it is missing or not a folder, and
     /// with `PermissionDenied` when it cannot be written.
     async fn check_folder(&self, folder: &Path) -> Result<(), StorageError>;
+    /// What the volume holding `folder` has left for this user. Fails with
+    /// `NotFound` when `folder` does not exist.
+    async fn free_space(&self, folder: &Path) -> Result<FreeSpace, StorageError>;
+}
+
+/// The room a volume has left, and the name people know it by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FreeSpace {
+    /// The volume's label, else its mount point or drive.
+    pub volume: String,
+    pub available_bytes: u64,
 }
 
 /// How much a part reserves up front (`storage.preallocate`).
