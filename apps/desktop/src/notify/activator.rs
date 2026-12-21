@@ -72,10 +72,15 @@ impl IClassFactory_Impl for Factory_Impl {
         interface: *const GUID,
         object: *mut *mut c_void,
     ) -> windows::core::Result<()> {
+        if object.is_null() {
+            return Err(E_POINTER.into());
+        }
+        // SAFETY: checked above; COM expects no object back from a call that fails.
+        unsafe { *object = std::ptr::null_mut() };
         if outer.is_some() {
             return Err(CLASS_E_NOAGGREGATION.into());
         }
-        if interface.is_null() || object.is_null() {
+        if interface.is_null() {
             return Err(E_POINTER.into());
         }
         let callback: INotificationActivationCallback = Callback {
