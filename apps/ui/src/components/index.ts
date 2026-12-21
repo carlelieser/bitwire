@@ -12,6 +12,7 @@ export { Tabs, type TabsProps } from "./Tabs";
 export { SegmentedControl, type SegmentedControlProps } from "./SegmentedControl";
 export { Checkbox, type CheckboxProps } from "./Checkbox";
 export { ConfirmDialog, type ConfirmCheck, type ConfirmDialogProps } from "./ConfirmDialog";
+export { Menu, type MenuAnchor, type MenuItemSpec, type MenuProps } from "./Menu";
 export { Select, type SelectOption, type SelectProps } from "./Select";
 export { Stepper, type StepperProps } from "./Stepper";
 export { Switch, type SwitchProps } from "./Switch";
