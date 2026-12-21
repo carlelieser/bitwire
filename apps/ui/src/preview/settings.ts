@@ -22,6 +22,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "retry.max_attempts": 10,
   "storage.default_dir": "/Users/preview/Downloads",
   "storage.preallocate": "auto",
+  "tls.insecure_hosts": [],
   "update.channel": "stable",
   "update.check": true,
 };
@@ -37,6 +38,7 @@ const LAYERED: { values: Partial<SettingsValues>; sources: Partial<Record<Settin
     "retry.max_attempts": 20,
     "connections.read_timeout": "1m",
     "storage.default_dir": "/Users/preview/Stored",
+    "tls.insecure_hosts": ["192.168.1.20", "nas.local"],
     "update.channel": "beta",
   },
   sources: {
@@ -46,6 +48,7 @@ const LAYERED: { values: Partial<SettingsValues>; sources: Partial<Record<Settin
     "retry.max_attempts": { layer: "stored" },
     "connections.read_timeout": { layer: "stored" },
     "storage.default_dir": { layer: "stored" },
+    "tls.insecure_hosts": { layer: "stored" },
     "update.channel": { layer: "environment", origin: "BITWIRE_UPDATE_CHANNEL" },
   },
 };
@@ -54,4 +57,12 @@ export function sampleSettings(): SettingsView {
   const keys = Object.keys(SETTING_DEFAULTS) as SettingsKey[];
   const sources = Object.fromEntries(keys.map((key) => [key, LAYERED.sources[key] ?? DEFAULT_SOURCE]));
   return { ...SETTING_DEFAULTS, ...LAYERED.values, sources } as SettingsView;
+}
+
+/** The sample settings with `hosts` as the insecure hosts, set by `source`. */
+export function withInsecureHosts(hosts: string[], source: SettingSource): () => SettingsView {
+  return () => {
+    const settings = sampleSettings();
+    return { ...settings, "tls.insecure_hosts": hosts, sources: { ...settings.sources, "tls.insecure_hosts": source } };
+  };
 }

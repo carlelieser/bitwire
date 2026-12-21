@@ -1,10 +1,10 @@
-//! The checks a setting's value passes: each turns JSON into the typed value
-//! or says why it cannot.
+//! Reading one setting's JSON value, without its key.
 
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::units::{parse_duration, parse_size};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -39,19 +39,22 @@ pub(super) fn choice<T: DeserializeOwned>(value: &Value) -> Result<T, Reason> {
     serde_json::from_value(value.clone()).map_err(|error| error.to_string())
 }
 
+pub(super) fn hosts(value: &Value) -> Result<InsecureHosts, Reason> {
+    let not_a_list = "must be a list of host names";
+    let entries = value.as_array().ok_or(not_a_list)?;
+    let names = entries
+        .iter()
+        .map(|entry| entry.as_str().ok_or(not_a_list))
+        .collect::<Result<Vec<_>, _>>()?;
+    InsecureHosts::parse(names).map_err(|invalid| invalid.to_string())
+}
+
 pub(super) fn folder(value: &Value) -> Result<PathBuf, Reason> {
     let folder = PathBuf::from(value.as_str().ok_or("must be text")?);
     if folder.is_absolute() {
         return Ok(folder);
     }
     Err("is not an absolute path".to_owned())
-}
-
-fn within<T: PartialOrd + std::fmt::Debug>(value: T, range: &RangeInclusive<T>) -> Result<T, Reason> {
-    if range.contains(&value) {
-        return Ok(value);
-    }
-    Err(format!("must be from {:?} to {:?}", range.start(), range.end()))
 }
 
 const MAX_EXTENSIONS: usize = 64;
@@ -81,4 +84,11 @@ pub(super) fn extensions(value: &Value) -> Result<Vec<String>, Reason> {
 fn is_extension(text: &str) -> bool {
     let is_short = (1..=MAX_EXTENSION_LENGTH).contains(&text.len());
     is_short && text.chars().all(|letter| letter.is_ascii_alphanumeric())
+}
+
+fn within<T: PartialOrd + std::fmt::Debug>(value: T, range: &RangeInclusive<T>) -> Result<T, Reason> {
+    if range.contains(&value) {
+        return Ok(value);
+    }
+    Err(format!("must be from {:?} to {:?}", range.start(), range.end()))
 }

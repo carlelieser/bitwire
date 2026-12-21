@@ -102,6 +102,10 @@ pub struct SettingsView {
     pub update_check: bool,
     #[serde(rename = "update.channel")]
     pub update_channel: UpdateChannel,
+    /// Hosts whose certificates are not checked: exact host names or IP
+    /// addresses in canonical form, sorted.
+    #[serde(rename = "tls.insecure_hosts")]
+    pub insecure_hosts: Vec<String>,
     /// The layer each setting above comes from, by its key.
     pub sources: SettingSources,
 }
@@ -193,6 +197,13 @@ pub struct SettingsPatch {
     pub update_check: Option<bool>,
     #[serde(rename = "update.channel", default, skip_serializing_if = "Option::is_none")]
     pub update_channel: Option<UpdateChannel>,
+    /// The whole list, replacing the one in effect.
+    #[serde(
+        rename = "tls.insecure_hosts",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub insecure_hosts: Option<Vec<String>>,
 }
 
 /// `settings.reset`: back to the defaults.

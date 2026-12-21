@@ -436,6 +436,11 @@ export interface SettingsView {
   sources: Record<string, SettingSource>;
   "storage.default_dir": string;
   "storage.preallocate": Preallocate;
+  /**
+   * Hosts whose certificates are not checked: exact host names or IP
+   * addresses in canonical form, sorted.
+   */
+  "tls.insecure_hosts": string[];
   "update.channel": UpdateChannel;
   /**
    * Whether the desktop app looks for updates by itself.
@@ -739,6 +744,10 @@ export interface SettingsPatchParams {
   "retry.max_attempts"?: number;
   "storage.default_dir"?: string;
   "storage.preallocate"?: Preallocate;
+  /**
+   * The whole list, replacing the one in effect.
+   */
+  "tls.insecure_hosts"?: string[];
   "update.channel"?: UpdateChannel;
   "update.check"?: boolean;
 }

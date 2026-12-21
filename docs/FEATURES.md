@@ -1348,13 +1348,28 @@ warning, "This code is shown only once."; **Done**.
 | --- | --- | --- | --- |
 | Reserve disk space up front | Select: Automatic, Always, Never | Automatic | `storage.preallocate` |
 | If the server's file changes | Select: Restart, Fail, Keep going | Restart | `resume.on_remote_change` |
-| Skip certificate checks for | Host list under an inline alert, warning: "Downloads from these hosts aren't protected against tampering." | Empty | `tls.insecure_hosts` |
+| Skip certificate checks for | Host list under an inline alert, warning: "Downloads from these hosts aren't protected against tampering."; see below | Empty | `tls.insecure_hosts` |
 | Stop engine when idle | Select: 5 min, 10 min, 30 min, Never | 10 min | `engine.idle_exit` |
 | Restart engine | Button ([Engine connection](#engine-connection)) | — | — |
 | Data folder | Read-only path, **Reveal** | — | — |
 | Export diagnostics | Button; saves the `engine.diagnostics` bundle; toast "Diagnostics saved" with **Reveal** | — | — |
 | Experimental features | A switch per flag with its description | Off | `experimental.*` |
 | Reset all settings | Button, confirmation dialog | — | — |
+
+*Skip certificate checks for* lists one host per row with **Remove**, or
+"No hosts." when empty, then a text field (placeholder "Host name or IP
+address") and **Add…**. Add checks the text first, with the reason as a field message:
+"Enter a host name, such as nas.local." (blank), "Enter each host by its
+full name. Wildcards aren't allowed.", "Enter the host name alone, without
+https://, a port, or a path.", "Enter a host name or IP address, such as
+nas.local or 192.168.1.20.", "{host} is already on the list."; the
+engine's reason when it refuses. Then it confirms (NFR-S1): "Skip
+certificate checks for {host}?" / "Bitwire won't check {host}'s
+certificate. Downloads from it aren't protected against tampering." /
+**Cancel**, **Skip checks**. **Remove** does not ask. A list from
+`config.toml` shows an info line "Set in {path}." so the file that turns
+checks off is always named. Matching rules are in
+[ARCHITECTURE §12.3](ARCHITECTURE.md#123-security) ("Insecure hosts").
 
 `credentials.backend` is not shown on desktop installs, which always use
 the OS keychain; the file vault is for headless installs.

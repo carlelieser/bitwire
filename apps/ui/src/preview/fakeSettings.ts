@@ -7,6 +7,25 @@ import { SETTING_DEFAULTS, type SettingsKey } from "./settings";
 const DEFAULT_SOURCE: SettingSource = { layer: "default" };
 const ALL_KEYS = Object.keys(SETTING_DEFAULTS) as SettingsKey[];
 
+/** A host name or a bracketed IPv6 address, as the engine keeps them. */
+const HOST = /^([a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])$/;
+
+/** A name of numbers alone is an IPv4 address to the engine, refused when a part is over 255. */
+function isBadAddress(host: string): boolean {
+  const parts = host.split(".");
+  return parts.every((part) => /^\d+$/.test(part)) && parts.some((part) => Number(part) > 255);
+}
+
+/** The list as the engine keeps it: lower case, sorted, each once; refuses what is not a host. */
+function canonicalHosts(entries: readonly string[]): string[] {
+  const hosts = entries.map((entry) => entry.toLowerCase());
+  const invalid = hosts.find((host) => !HOST.test(host) || isBadAddress(host));
+  if (invalid !== undefined) {
+    throw new Error(`tls.insecure_hosts "${invalid}" is not a host name or IP address`);
+  }
+  return [...new Set(hosts)].sort();
+}
+
 /** Layers a change cannot override. */
 const FIXED: ReadonlySet<string> = new Set(["environment", "flag"]);
 
@@ -46,8 +65,13 @@ export class FakeSettings {
       sources[key] = { layer: "stored" };
     }
     const extensions = params["clipboard.extensions"];
-    const checked = extensions === undefined ? params : { ...params, "clipboard.extensions": normalizeExtensions(extensions) };
-    return this.publish({ ...this.view, ...checked, sources });
+    const hosts = params["tls.insecure_hosts"];
+    const normalized = {
+      ...params,
+      ...(extensions === undefined ? {} : { "clipboard.extensions": normalizeExtensions(extensions) }),
+      ...(hosts === undefined ? {} : { "tls.insecure_hosts": canonicalHosts(hosts) }),
+    };
+    return this.publish({ ...this.view, ...normalized, sources });
   }
 
   /** Every setting when no keys are given; a fixed one is left as it is. */

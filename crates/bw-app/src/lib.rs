@@ -41,6 +41,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::api::settings::{RemoteChange, UpdateChannel};
+use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::ports::{ClockPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort};
 use bw_core::request::RequestOptions;
 
@@ -111,6 +112,8 @@ pub struct Settings {
     /// which does the updating.
     pub update_check: bool,
     pub update_channel: UpdateChannel,
+    /// `tls.insecure_hosts`: hosts whose certificates are not checked.
+    pub insecure_hosts: InsecureHosts,
     pub tuning: Tuning,
 }
 
@@ -163,6 +166,7 @@ impl Settings {
             clipboard_extensions: DEFAULT_CLIPBOARD_EXTENSIONS.map(str::to_owned).to_vec(),
             update_check: true,
             update_channel: UpdateChannel::Stable,
+            insecure_hosts: InsecureHosts::default(),
             tuning: Tuning::default(),
         }
     }
@@ -171,6 +175,7 @@ impl Settings {
     pub(crate) fn request_options(&self) -> RequestOptions {
         RequestOptions {
             read_timeout: Some(self.read_timeout),
+            insecure_hosts: self.insecure_hosts.clone(),
         }
     }
 }

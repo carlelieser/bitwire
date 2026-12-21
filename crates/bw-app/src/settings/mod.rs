@@ -3,8 +3,8 @@
 //! stored per key as its JSON value, in the layer between `config.toml` and
 //! the `BITWIRE_*` variables; it applies to transfers that start after it.
 
-mod checks;
 mod layers;
+mod parse;
 mod values;
 
 use std::sync::{Arc, RwLock};

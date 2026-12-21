@@ -39,6 +39,7 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         clipboard_extensions: Some(vec!["pdf".to_owned()]),
         update_check: Some(false),
         update_channel: Some(UpdateChannel::Beta),
+        insecure_hosts: Some(vec!["nas.local".to_owned()]),
     };
     fixture.engine.patch_settings(&change).await.expect("patch");
     (state, fixture)
