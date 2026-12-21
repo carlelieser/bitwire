@@ -52,18 +52,7 @@ impl Data {
                 }
                 self.queues.retain(|queue| queue.id != id);
             }
-            StateWrite::PutJob(job) => {
-                self.queues
-                    .iter()
-                    .find(|q| q.id == job.queue)
-                    .ok_or_else(|| missing("queue"))?;
-                // Checksums are stored by their own write, as on disk.
-                let stored = self.jobs.iter().find(|j| j.id == job.id);
-                let checksums = stored.map(|j| j.checksums.clone()).unwrap_or_default();
-                put(&mut self.jobs, JobRecord { checksums, ..*job }, |j| {
-                    j.id == job.id
-                });
-            }
+            StateWrite::PutJob(job) => self.put_job(*job)?,
             StateWrite::PutChecksums { job, checksums } => self.put_checksums(job, checksums)?,
             StateWrite::DeleteJob(id) => self.delete_job(id),
             StateWrite::PutResource(resource) => {
@@ -88,6 +77,19 @@ impl Data {
                 self.hosts.insert(host, profile);
             }
         }
+        Ok(())
+    }
+
+    fn put_job(&mut self, job: JobRecord) -> Result<(), StateError> {
+        self.queues
+            .iter()
+            .find(|q| q.id == job.queue)
+            .ok_or_else(|| missing("queue"))?;
+        // Checksums are stored by their own write, as on disk.
+        let stored = self.jobs.iter().find(|j| j.id == job.id);
+        let checksums = stored.map(|j| j.checksums.clone()).unwrap_or_default();
+        let id = job.id;
+        put(&mut self.jobs, JobRecord { checksums, ..job }, |j| j.id == id);
         Ok(())
     }
 
