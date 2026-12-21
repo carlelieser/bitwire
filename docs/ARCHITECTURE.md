@@ -651,7 +651,7 @@ the connection's scope, or fails with `version_unsupported`.
 | `job`      | `job.add`, `job.update`, `job.pause`, `job.resume`, `job.retry`, `job.move`, `job.remove`, `job.refreshSource`, `job.forget` | `control` | v0.1 |
 | `job`      | `job.setFiles` (resource selection and priority)                                             | `control` | v0.3  |
 | `queue`    | `queue.list`                                                                                 | `read`    | v0.1  |
-| `queue`    | `queue.create`, `queue.update`, `queue.remove`, `queue.pause`, `queue.resume`                | `control` | v0.1  |
+| `queue`    | `queue.create`, `queue.update`, `queue.remove`, `queue.pause`, `queue.resume`, `queue.move`  | `control` | v0.1  |
 | `engine`   | `engine.status`                                                                              | `read`    | v0.1  |
 | `engine`   | `engine.setLimits`, `engine.pauseAll`, `engine.resumeAll`                                    | `control` | v0.1  |
 | `engine`   | `engine.diagnostics`, `engine.shutdown`                                                      | `admin`   | v0.1  |

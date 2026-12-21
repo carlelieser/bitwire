@@ -1,5 +1,6 @@
-//! `StatePort` queues: a queue's folder and paused flag read back, queues
-//! list oldest first, and a queue jobs are still in cannot be deleted.
+//! `StatePort` queues: a queue's folder, paused flag, and position read
+//! back, queues list by position and then oldest first, and a queue jobs
+//! are still in cannot be deleted.
 
 use std::path::PathBuf;
 
@@ -19,6 +20,7 @@ fn queue(id: QueueId, name: &str) -> QueueRecord {
         max_active: 2,
         directory: None,
         is_paused: false,
+        position: 7,
     }
 }
 
@@ -45,13 +47,14 @@ fn job(queue: QueueId) -> JobRecord {
     }
 }
 
-/// `state` may hold other suites' queues, all older than these.
+/// `state` may hold other suites' queues, all older than these and at
+/// lower positions.
 pub async fn run(state: &dyn StatePort) {
-    queues_read_back_oldest_first(state).await;
+    queues_read_back_by_position_then_oldest_first(state).await;
     a_queue_with_jobs_is_not_deleted(state).await;
 }
 
-async fn queues_read_back_oldest_first(state: &dyn StatePort) {
+async fn queues_read_back_by_position_then_oldest_first(state: &dyn StatePort) {
     let folder = if cfg!(windows) { r"C:\nightly" } else { "/nightly" };
     let newer = QueueRecord {
         directory: Some(PathBuf::from(folder)),
@@ -68,8 +71,23 @@ async fn queues_read_back_oldest_first(state: &dyn StatePort) {
     let queues = state.queues().await.expect("queues");
     assert_eq!(
         queues[queues.len() - 2..],
-        [older, newer],
-        "oldest first, read back exactly"
+        [older.clone(), newer.clone()],
+        "the same position lists oldest first, read back exactly"
+    );
+
+    let first = QueueRecord {
+        position: 6,
+        ..newer.clone()
+    };
+    state
+        .commit(vec![StateWrite::PutQueue(first.clone())])
+        .await
+        .expect("commit");
+    let queues = state.queues().await.expect("queues");
+    assert_eq!(
+        queues[queues.len() - 2..],
+        [first, older],
+        "a lower position lists first"
     );
 }
 

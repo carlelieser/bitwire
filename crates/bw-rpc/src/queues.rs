@@ -2,10 +2,12 @@
 
 use std::path::PathBuf;
 
-use bw_app::{Engine, NewQueue, Placement, QueueChange};
+use bw_app::{Engine, NewQueue, Placement, QueueChange, QueuePlacement};
 use bw_core::api::commands::Edge;
 use bw_core::api::job::{JobView, JobsResult, MoveParams};
-use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
+use bw_core::api::queue::{
+    QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
+};
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::ids::QueueId;
 use bw_core::ports::QueueRecord;
@@ -38,6 +40,7 @@ pub async fn call(engine: &Engine, method: &str, params: Value) -> Outcome {
         "queue.remove" => remove(engine, params).await,
         "queue.pause" => pause(engine, params).await,
         "queue.resume" => resume(engine, params).await,
+        "queue.move" => move_queue(engine, params).await,
         _ => Err(RpcError::new(
             ErrorKind::Internal,
             format!("{method} has no handler"),
@@ -47,6 +50,27 @@ pub async fn call(engine: &Engine, method: &str, params: Value) -> Outcome {
 
 async fn list(engine: &Engine) -> Outcome {
     let queues = engine.queues().await.map_err(app_error)?;
+    listed(engine, &queues)
+}
+
+/// `queue.move`.
+async fn move_queue(engine: &Engine, params: Value) -> Outcome {
+    let params: QueueMoveParams = parse(params)?;
+    let placement = match (params.to, params.before.as_deref()) {
+        (Some(Edge::Top), None) => QueuePlacement::Top,
+        (Some(Edge::Bottom), None) => QueuePlacement::Bottom,
+        (None, Some(before)) => QueuePlacement::Before(queue_id(before)?),
+        (Some(_), Some(_)) => return Err(invalid_params("give to or before, not both")),
+        (None, None) => return Err(invalid_params("give to or before")),
+    };
+    let queues = engine
+        .move_queue(queue_id(&params.id)?, placement)
+        .await
+        .map_err(app_error)?;
+    listed(engine, &queues)
+}
+
+fn listed(engine: &Engine, queues: &[QueueRecord]) -> Outcome {
     let default = engine.default_queue();
     let queues = queues.iter().map(|queue| view(queue, default)).collect();
     reply(&QueueListResult { queues })

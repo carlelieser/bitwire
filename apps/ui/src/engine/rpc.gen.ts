@@ -300,7 +300,8 @@ export interface QueueChangedEvent {
 }
 
 /**
- * `queue.list`: the default queue first, then the others oldest first.
+ * `queue.list` and `queue.move`: the default queue first, then the others
+ * in the order `queue.move` gave them; a new queue goes last.
  */
 export interface QueueListResult {
   queues: QueueView[];
@@ -656,6 +657,18 @@ export interface QueueResumeParams {
 }
 
 /**
+ * `queue.move` params.
+ */
+export interface QueueMoveParams {
+  /**
+   * Queue id; not with `to`.
+   */
+  before?: string;
+  id: string;
+  to?: Edge;
+}
+
+/**
  * `settings.patch` params.
  */
 export interface SettingsPatchParams {
@@ -841,7 +854,7 @@ export class EngineApi {
   }
 
   /**
-   * Every queue, the default first.
+   * Every queue, the default first, then in the user's order.
    */
   queueList(): Promise<QueueListResult> {
     return this.caller.call("queue.list") as Promise<QueueListResult>;
@@ -880,6 +893,13 @@ export class EngineApi {
    */
   queueResume(params: QueueResumeParams): Promise<QueueView> {
     return this.caller.call("queue.resume", params) as Promise<QueueView>;
+  }
+
+  /**
+   * Moves a queue among the user queues; the default queue stays first.
+   */
+  queueMove(params: QueueMoveParams): Promise<QueueListResult> {
+    return this.caller.call("queue.move", params) as Promise<QueueListResult>;
   }
 
   /**

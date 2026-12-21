@@ -4,6 +4,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::commands::Edge;
+
 /// A queue as clients see it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -21,7 +23,8 @@ pub struct QueueView {
     pub is_default: bool,
 }
 
-/// `queue.list`: the default queue first, then the others oldest first.
+/// `queue.list` and `queue.move`: the default queue first, then the others
+/// in the order `queue.move` gave them; a new queue goes last.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct QueueListResult {
     pub queues: Vec<QueueView>,
@@ -62,6 +65,18 @@ pub struct QueueUpdateParams {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct QueueIdParams {
     pub id: String,
+}
+
+/// `queue.move`: puts a queue other than the default one first or last of
+/// the user queues, or just before another of them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct QueueMoveParams {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Edge>,
+    /// Queue id; not with `to`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
 }
 
 /// The `queue.changed` notification; `queue` is absent once it is removed.
