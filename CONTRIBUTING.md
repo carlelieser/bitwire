@@ -9,6 +9,22 @@ this. If no scenario can show the change, extend the fake engine under
 `apps/ui/src/preview/`. [apps/ui/README.md](apps/ui/README.md) explains the
 scenarios.
 
+## Running the desktop app
+
+Build the engine once, then start the app with the engine and data folder
+kept apart from your own:
+
+```sh
+cargo build -p bitwired
+BITWIRE_DATA_DIR=/tmp/bitwire-dev pnpm tauri dev
+```
+
+Run both from the repository root. `tauri dev` starts the UI dev server on
+port 1420 and the app finds `bitwired` beside its own binary. The running app
+is unpackaged, so macOS has no bundle for it: OS notifications there need
+`pnpm tauri build --debug --bundles app`, and the app in
+`target/debug/bundle/macos`.
+
 ## Tests
 
 A test must pass or fail the same way on any machine, however slow. So an

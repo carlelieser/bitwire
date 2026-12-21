@@ -82,11 +82,11 @@ Running downloads keep the settings they started with. This is by design for now
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| General: category folders, open at login, clipboard watching, language | Their features | With each feature |
+| General: category folders, open at login, language | Their features | With each feature |
 | Downloads: file conflicts, checksum discovery, history retention; only **Clear completed** is there | Their features | With each feature |
 | Advanced: **Skip certificate checks for** (`tls.insecure_hosts`) | Engine key | Phase 3 |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
-| Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
+| Sections for Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 
 ### Tray and menu bar
 
@@ -112,8 +112,7 @@ Running downloads keep the settings they started with. This is by design for now
 | Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
 | Name-clash messages | Conflict handling | Phase 4 |
 | Sign-in for protected links | Credentials | Phase 3 |
-| The clipboard monitor and its offer (F-1.2), with the **Clipboard monitor** setting; the OS notification for it and for "Added {name}" while the main window is hidden | Native clipboard reading for each OS; OS notifications | Phase 3 |
-| Drops of `.torrent` and `.metalink` files (the web view cannot pass a file's path), and of links on the macOS menu bar icon | Torrent and metalink adapters; a tray library with drop events | v0.2 |
+| Drops of `.torrent` and `.metalink` files (the web view cannot pass a file's path), and of links on the macOS menu bar icon | Torrent and metalink adapters; drop events in `tray-icon` (0.27.0 has none) | v0.2 |
 
 ### Detail pane
 
@@ -133,7 +132,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] `OsNetEnv` with the network really off on macOS, Windows, and Linux: the decision is tested with each system's own "no route" errors, but the real query ran only with the network on
 - [ ] Moving files to the Recycle Bin on Windows: the test runs only in CI, since a developer's own Recycle Bin cannot be redirected, and checks that the file left its folder, not that the Recycle Bin holds it
 - [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start
-- [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
+- [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only; and the clipboard monitor and OS notifications on all three: the macOS pasteboard detect methods and permission prompt (an unpackaged `tauri dev` app has no bundle, which notifications need), the Windows clipboard and toasts, and the Linux clipboard and D-Bus notifications with their buttons, all built and tested by their logic but never shown
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, theme changes reaching the other window, the standalone add window (size, place, focus, above other windows) while the main window is hidden, links and text dropped on the main window, and links and files dropped on the Dock icon, which also needs the Info.plist types of a built app, the settings window opening on a section from the palette, and the older-than-your-data screen with a real newer database
 - [ ] **Reveal** for the data folder in the settings window: the file manager showing it on each OS, and the message when it cannot
 - [ ] Installing an update on Windows and Linux; it was run on macOS with a throwaway key

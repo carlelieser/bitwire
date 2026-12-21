@@ -54,6 +54,9 @@ Scenarios (`src/preview/scenario.ts`):
 | `engine-stops` | The engine goes away after 3 s and stays away |
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `start-failed`, `start-failed-config`, `start-failed-newer` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update |
+| `clipboard-on` | The clipboard monitor on, with its extension list |
+| `clipboard-blocked`, `clipboard-focused-only` | The monitor on where the system refuses every look, or shows the clipboard to a focused window only |
+| `notifications-denied`, `notifications-unknown` | The Notifications section where the system has turned notifications off, or has not been asked |
 
 Progress and state changes arrive on a timer: downloads advance and finish, and
 two waiting jobs retry when their time comes, run for 8 s, and wait again. The
@@ -65,6 +68,10 @@ window) are recorded in `bitwirePreview.shellCalls` in the console.
 `bitwirePreview.sendToAdd(text)` sends text to the add dialog the way a drop on
 the Dock icon does. A drop on the page itself is a real browser drop, or a
 `drop` event dispatched with a `DataTransfer`.
+`bitwirePreview.desktop` is the fake clipboard and notification center:
+`copy(text)` copies as another app does, `setAttended(false)` makes the window
+count as hidden, `shown` lists the notifications posted, and
+`activate(id, action)` activates one (`default` is the notification itself).
 
 ### How it stays in step and out of the build
 

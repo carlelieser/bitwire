@@ -104,6 +104,26 @@ Optional. Detects copied URLs matching configured extensions
   once give one offer, "Copied {n} links", opening the add dialog with a row
   each. A URL is not offered again within 10 minutes, nor when it matches
   an existing job.
+- **What counts as a link.** The copied text, at most 64 KiB and 100 lines,
+  where every non-empty line is an `http`, `https`, `ftp`, `ftps`, or
+  `sftp` link whose path ends in one of the extensions (the query and
+  fragment are ignored). Anything else is ignored, so copying a sentence
+  with a link in it offers nothing. Repeated lines count once.
+- **When it looks.** The monitor checks the change count every 250 ms while
+  the setting is on. What was on the clipboard when the setting turned on,
+  or at launch, is not offered. A read that fails is tried again on the
+  next look.
+- **Which switch.** The in-app toast shows whenever the monitor is on.
+  *Clipboard link detected* in Settings → Notifications governs the OS
+  notification only.
+- **Activating the notification** brings the main window forward and then
+  does what **Download** does.
+- **Linux:** the system has no change count, so the count moves when the
+  text differs from the last look. A Wayland desktop with neither the
+  `ext-data-control` nor the `wlr-data-control` protocol shows the clipboard
+  to a focused window only; the Settings switch then shows a field message,
+  note: "Your desktop only lets Bitwire see the clipboard while its window
+  is focused."
 - **macOS:** before reading, check the pasteboard with the `NSPasteboard`
   detect methods, which do not trigger the paste-privacy alert, and read
   only when a URL is detected. When `accessBehavior` is *always deny*, the
@@ -884,6 +904,7 @@ on those jobs only. Inapplicable actions are hidden, not disabled.
 | Remove with files moved to the Trash | Toast | "Moved {n} files to the Trash." | **Undo** |
 | Engine disconnected | Engine connection banner | — | — |
 | Job completes while the window is hidden or unfocused | OS notification | "{name} finished" | **Open**, **Reveal** |
+| Job fails while the window is hidden or unfocused | OS notification | "{name} failed", body the State column text | **Show** |
 
 **Live updates:** visible rows refresh at 4 Hz; rows outside the viewport
 are not updated until scrolled into view.
@@ -1130,7 +1151,10 @@ switch is on. A newer release downloads by itself; then the status bar says
 **Notifications** (client): a switch per event, all on by default —
 Download finished, Download failed, Added while the window is hidden,
 Clipboard link detected — and an **Open system notification settings**
-link.
+link. Where the system lets an app ask, the link row's inline alert says
+when notifications are off for Bitwire (warning) or not asked yet (info).
+Activating a notification itself shows the jobs it names. The first
+notification asks for permission on macOS, which needs the packaged app.
 
 **Downloads**
 

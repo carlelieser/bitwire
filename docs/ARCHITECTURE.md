@@ -997,6 +997,8 @@ is inspectable via `bitwire config show --effective`.
 | Desktop        | Tauri 2, SolidJS, Vite               | Small binaries, native webview, fast UI      |
 | UI components  | Kobalte, TanStack Virtual            | Accessible, actively maintained Solid primitives; virtualized lists (ADR-0012) |
 | Serialization  | `serde`, `schemars`                  | API schema generation                        |
+| OS notifications | `mac-usernotifications` 0.3 (macOS), `notify-rust` 4.19 (Windows, Linux) | Action buttons and click activation on all three; macOS reports the permission state. `tauri-plugin-notification` has actions on mobile only |
+| Clipboard      | `objc2-app-kit` (macOS), `windows-sys` (Windows), `arboard` with `wayland-data-control` (Linux) | A change count and the `NSPasteboard` detect methods where the system has them |
 
 The `torrent` cargo feature pulls in Boost and OpenSSL (for HTTPS trackers)
 through libtorrent; builds without it stay pure Rust.
