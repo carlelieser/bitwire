@@ -1,8 +1,7 @@
 /* Job list (DESIGN §4.2). Columns share one grid template. */
 
 .job-grid {
-  /* At the 880 px minimum window the list gets 660 px less a scrollbar; these minimums fit it. */
-  --job-columns: minmax(112px, 1fr) 76px minmax(96px, 168px) 84px 64px minmax(124px, 220px) 88px;
+  --job-columns: 1fr;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -28,6 +27,10 @@
   font: var(--type-label-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-label-family);
 }
 
+.job-header .cell {
+  position: relative;
+}
+
 .job-header button {
   width: 100%;
   padding: var(--space-1) var(--space-2);
@@ -37,6 +40,42 @@
   font: inherit;
   text-align: inherit;
   cursor: default;
+}
+
+.job-header button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.column-edge {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.column-edge::after {
+  content: "";
+  position: absolute;
+  inset: 25% 3px;
+  background: var(--border);
+}
+
+.column-edge:hover::after {
+  background: var(--accent);
+}
+
+.job-header [data-dragging] {
+  opacity: 0.6;
+}
+
+.job-header [data-drop="before"] {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.job-header [data-drop="after"] {
+  box-shadow: inset -2px 0 0 var(--accent);
 }
 
 .job-header [aria-sort="ascending"] button::after {
@@ -210,39 +249,8 @@
   margin-top: var(--space-2);
 }
 
-/* The list drops its least telling columns as the detail pane takes its room. */
-@container (width < 660px) {
-  .job-header,
-  .job-row {
-    --job-columns: minmax(112px, 1fr) 76px minmax(96px, 168px) 84px 64px minmax(124px, 220px);
-  }
-
-  .job-header > :nth-child(7),
-  .job-row > :nth-child(7) {
-    display: none;
-  }
-}
-
-@container (width < 570px) {
-  .job-header,
-  .job-row {
-    --job-columns: minmax(112px, 1fr) minmax(96px, 168px) 84px minmax(124px, 220px);
-  }
-
-  .job-header > :is(:nth-child(2), :nth-child(5)),
-  .job-row > :is(:nth-child(2), :nth-child(5)) {
-    display: none;
-  }
-}
-
+/* The columns shown follow the room (columns.ts); below this width the bar gives way to the percentage. */
 @container (width < 430px) {
-  .job-header,
-  .job-row {
-    --job-columns: minmax(112px, 1fr) 64px minmax(124px, 160px);
-  }
-
-  .job-header > :nth-child(4),
-  .job-row > :nth-child(4),
   .job-row .bw-progress {
     display: none;
   }

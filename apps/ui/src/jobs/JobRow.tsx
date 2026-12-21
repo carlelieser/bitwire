@@ -1,6 +1,7 @@
 import { FolderOpen, Pause, Play, RotateCcw } from "lucide-solid";
 import type { Component } from "solid-js";
-import { Show } from "solid-js";
+import { For, Show } from "solid-js";
+import { Dynamic } from "solid-js/web";
 
 import { ProgressBar } from "../components";
 import {
@@ -17,6 +18,7 @@ import {
   viewState,
 } from "./format";
 import { isAvailable, type JobAction } from "./actions";
+import type { ColumnKey } from "./columns";
 import { FileIcon, StateIcon } from "./icons";
 import type { Row } from "./table";
 
@@ -45,6 +47,8 @@ export function rowAction(row: Row): { action: JobAction; label: string } | unde
 
 export interface JobRowProps {
   row: Row;
+  /** The columns shown, in order. */
+  columns: readonly ColumnKey[];
   index: number;
   /** Pixels, from the density setting. */
   height: number;
@@ -60,13 +64,53 @@ export interface JobRowProps {
   onActivate: () => void;
 }
 
+type CellProps = Pick<JobRowProps, "row" | "now" | "sizeBase" | "isDimmed" | "onAction">;
+
+const CELLS: Record<ColumnKey, Component<CellProps>> = {
+  name: (props) => <NameCell name={props.row.job.name} />,
+  size: (props) => (
+    <div class="cell numeric end" role="gridcell">
+      {formatSize(props.row.job.totalBytes, props.sizeBase)}
+    </div>
+  ),
+  progress: (props) => <ProgressCell job={props.row.job} sizeBase={props.sizeBase} />,
+  speed: (props) => (
+    <div class="cell numeric end" role="gridcell">
+      {isDownloading(props.row) && props.row.speed > 0 ? formatSpeed(props.row.speed, props.sizeBase) : ""}
+    </div>
+  ),
+  eta: (props) => (
+    <div class="cell numeric end" role="gridcell">
+      {formatEta(isDownloading(props.row) ? secondsLeft(props.row.job, props.row.speed) : undefined)}
+    </div>
+  ),
+  state: (props) => <StateCell {...props} />,
+  added: (props) => (
+    <div class="cell added" role="gridcell" title={formatAbsolute(props.row.job.createdAt)}>
+      {formatAdded(props.row.job.createdAt, props.now)}
+    </div>
+  ),
+};
+
+function isDownloading(row: Row): boolean {
+  return viewState(row.job.state) === "downloading";
+}
+
+function StateCell(props: CellProps) {
+  const state = () => stateText(props.row.job);
+  return (
+    <div class={`cell state tone-${state().tone}`} role="gridcell">
+      <StateIcon state={viewState(props.row.job.state)} />
+      <span class="label">{state().label}</span>
+      <ActionButton row={props.row} isDisabled={props.isDimmed} onAction={props.onAction} />
+    </div>
+  );
+}
+
 export function JobRow(props: JobRowProps) {
-  const job = () => props.row.job;
-  const isDownloading = () => viewState(job().state) === "downloading";
-  const state = () => stateText(job());
   return (
     <div
-      id={`job-${job().id}`}
+      id={`job-${props.row.job.id}`}
       class="job-row"
       role="row"
       aria-rowindex={props.index + 2}
@@ -76,25 +120,9 @@ export function JobRow(props: JobRowProps) {
       onDblClick={() => props.onActivate()}
       onContextMenu={(event) => props.onContextMenu(event)}
     >
-      <NameCell name={job().name} />
-      <div class="cell numeric end" role="gridcell">
-        {formatSize(job().totalBytes, props.sizeBase)}
-      </div>
-      <ProgressCell job={job()} sizeBase={props.sizeBase} />
-      <div class="cell numeric end" role="gridcell">
-        {isDownloading() && props.row.speed > 0 ? formatSpeed(props.row.speed, props.sizeBase) : ""}
-      </div>
-      <div class="cell numeric end" role="gridcell">
-        {formatEta(isDownloading() ? secondsLeft(job(), props.row.speed) : undefined)}
-      </div>
-      <div class={`cell state tone-${state().tone}`} role="gridcell">
-        <StateIcon state={viewState(job().state)} />
-        <span class="label">{state().label}</span>
-        <ActionButton row={props.row} isDisabled={props.isDimmed} onAction={props.onAction} />
-      </div>
-      <div class="cell added" role="gridcell" title={formatAbsolute(job().createdAt)}>
-        {formatAdded(job().createdAt, props.now)}
-      </div>
+      <For each={props.columns}>
+        {(key) => <Dynamic component={CELLS[key]} row={props.row} now={props.now} sizeBase={props.sizeBase} isDimmed={props.isDimmed} onAction={props.onAction} />}
+      </For>
     </div>
   );
 }
