@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bw_core::ids::JobId;
 use bw_core::job::{Event, JobErrorKind};
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{AdapterFailure, Preallocate, ProtocolPort, ResourceRecord, Retry};
+use bw_core::ports::{AdapterFailure, JobRecord, Preallocate, ProtocolPort, ResourceRecord, Retry};
 use bw_core::request::{RangeRequest, RequestContext, SourceRef};
 use bw_core::segment::initial;
 use tokio::sync::watch;
@@ -15,6 +15,7 @@ use crate::actor::{Halt, Stop};
 use crate::engine::Shared;
 use crate::halt::{app_failure, no_adapter, protocol_failure, storage_halt};
 use crate::hosts;
+use crate::jobs::Change;
 use crate::plan::Plan;
 use crate::progress::{Coverage, Progress};
 use crate::segmented::{Connections, Fetch, Limits};
@@ -47,11 +48,17 @@ impl Attempt<'_> {
         let probe = probe.map_err(protocol_failure)?;
         let plan = self.plan(&job, previous, &probe).await?;
         self.record(&plan).await?;
-        self.shared
-            .jobs
-            .apply(self.id, Event::ProbeSucceeded, "probe")
-            .await
-            .map_err(|_| Halt::Gone)?;
+        let change = Change {
+            event: Event::ProbeSucceeded,
+            command: "probe",
+            edit: |job: &mut JobRecord| {
+                job.mime = probe.mime.as_ref().map(ToString::to_string);
+                job.has_ranges = Some(probe.has_ranges);
+            },
+            extra: Vec::new(),
+        };
+        let jobs = &self.shared.jobs;
+        jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)?;
         let prepared = self.prepare(plan).await?;
         self.transfer(protocol, source, &prepared).await?;
         self.finish(&prepared).await

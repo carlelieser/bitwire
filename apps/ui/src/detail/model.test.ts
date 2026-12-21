@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
-import { combine, connectionStatus, formatRange, problem } from "./model";
+import { averageSpeed, combine, connectionStatus, formatRange, problem, resumable, runSeconds } from "./model";
 
 const row = (overrides: Partial<JobView>) => ({
   job: { id: "j", queue: "q", name: "a.iso", input: "https://example.com/a.iso", state: "active", completedBytes: 0, createdAt: 0, ...overrides } as JobView,
@@ -19,11 +19,40 @@ describe("problem", () => {
     expect(fix("a_kind_from_a_newer_engine")).toBe("retry");
   });
 
+  it("says what the engine said about failures without words of their own", () => {
+    const text = (error: { kind: string; message?: string }) => problem({ state: "failed", error })?.text;
+
+    expect(text({ kind: "http_status", message: "example.com answered 500" })).toBe("example.com answered 500");
+    expect(text({ kind: "http_status" })).toBe("The server answered with an error.");
+    expect(text({ kind: "link_expired", message: "example.com answered 410" })).toBe("The link no longer works.");
+  });
+
   it("stays quiet about pauses the user made and running jobs", () => {
     expect(problem({ state: "paused", pausedReason: "user" })).toBeUndefined();
     expect(problem({ state: "paused", pausedReason: "queue" })).toBeUndefined();
     expect(problem({ state: "active" })).toBeUndefined();
     expect(problem({ state: "paused", pausedReason: "disk_full" })?.action?.does).toBe("resume");
+  });
+});
+
+describe("resumable", () => {
+  it("answers from range support once the source has been asked", () => {
+    expect(resumable({ hasRanges: true })).toBe("Yes");
+    expect(resumable({ hasRanges: false })).toBe("No");
+    expect(resumable({})).toBeUndefined();
+  });
+});
+
+describe("run time", () => {
+  it("adds the run in progress to the runs before it", () => {
+    expect(runSeconds({ elapsedSeconds: 30, startedAt: 1_000 }, 1_045)).toBe(75);
+    expect(runSeconds({ elapsedSeconds: 30 }, 1_045)).toBe(30);
+    expect(runSeconds({}, 1_045)).toBe(0);
+  });
+
+  it("averages the bytes over the time the job ran", () => {
+    expect(averageSpeed({ completedBytes: 1_000, elapsedSeconds: 4 })).toBe(250);
+    expect(averageSpeed({ completedBytes: 1_000, elapsedSeconds: 0 })).toBe(1_000);
   });
 });
 

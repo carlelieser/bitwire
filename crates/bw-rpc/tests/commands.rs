@@ -57,6 +57,19 @@ async fn a_failed_job_is_retried_or_given_a_new_link() {
 }
 
 #[tokio::test]
+async fn a_failed_job_reports_the_engine_message() {
+    let mut peer = Peer::ready().await;
+    let missing = failed(&mut peer, URL).await;
+
+    let job = peer.ok("job.get", json!({ "id": missing })).await;
+
+    assert_eq!(
+        job["error"],
+        json!({ "kind": "http_status", "message": "404 not found" })
+    );
+}
+
+#[tokio::test]
 async fn get_includes_the_written_ranges_and_the_connections() {
     let mut peer = Peer::ready().await;
     peer.serve(URL, b"twelve bytes");
@@ -76,6 +89,34 @@ async fn get_includes_the_written_ranges_and_the_connections() {
     assert!(plain.get("segments").is_none());
     assert_eq!(detailed["segments"], json!({ "size": 12, "complete": [[0, 12]] }));
     assert_eq!(detailed["connections"], json!([]));
+}
+
+#[tokio::test]
+async fn a_started_job_says_whether_it_can_resume() {
+    let mut peer = Peer::ready().await;
+    peer.serve(URL, b"twelve bytes");
+    peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
+        .await;
+    let id = add(&mut peer, URL).await;
+    wait_for_state(&mut peer, &id, "complete").await;
+
+    let job = peer.ok("job.get", json!({ "id": id })).await;
+
+    assert_eq!(job["hasRanges"], true);
+}
+
+#[tokio::test]
+async fn a_running_job_says_when_its_run_began() {
+    let mut peer = Peer::ready().await;
+    peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
+        .await;
+    let id = add(&mut peer, HANGING).await;
+    wait_for_state(&mut peer, &id, "starting").await;
+
+    let job = peer.ok("job.get", json!({ "id": id })).await;
+
+    assert!(job["startedAt"].is_i64(), "{job}");
+    assert_eq!(job["elapsedSeconds"], 0);
 }
 
 #[tokio::test]

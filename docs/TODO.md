@@ -40,12 +40,10 @@ State as of item 2.14 (auto-update).
 
 Job data the API doesn't report, which the detail pane needs:
 
-- [ ] The engine's error message (only the error `kind` is sent)
-- [ ] Space needed and volume name when the disk is full
-- [ ] Type, whether the download can resume, and category
-- [ ] Elapsed time and average speed
-- [ ] Each connection's host and retry count, and the host's learned limit
-- [ ] Sources, and checksum results
+- [ ] Space needed and volume name when the disk is full; `StoragePort` reports neither free space nor the volume, and a `disk_full` pause keeps no details
+- [ ] Category; categories are not built yet
+- [ ] Each connection's retry count, waiting on retrying one connection; and the host's learned limit, which `HostProfile` holds but the spec gives no field for
+- [ ] Sources, and checksum results; jobs have no source records (multi-source) or checksums yet
 
 ## Settings
 
@@ -67,7 +65,6 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
-| Reconnect by itself when the engine stops (after 1, 2, and 4 s); today the banner only offers **Restart engine** | — | Unscheduled |
 | Force a stuck engine to quit; **Restart engine** only asks it to stop | — | Unscheduled |
 | Toasts; failed actions use a banner and **Copy** changes its own label | Toast component | Unscheduled |
 | Context menu, including the detail pane's **⋯** | — | Unscheduled |
@@ -135,15 +132,9 @@ Running downloads keep the settings they started with. This is by design for now
 
 ## Not verified yet
 
-- [ ] CI has not run on these branches; nothing is pushed
-- [ ] `cargo-deny`: not installed locally, so licenses were checked by hand
-- [ ] `aws-lc-sys` builds on Windows arm64 and Linux arm64
-- [ ] The Windows storage code (sparse files) has been compiled but never run
-- [ ] Moving files to the Trash on Windows and Linux; it was run on macOS
-- [ ] The crash test on Windows and on CI hardware
-- [ ] The nightly 1,000-kill run: estimated at one hour and 4 GB of disk, never measured
+- [ ] Windows sparse files: CI runs the call, but a failure falls back to a plain resize, so no test shows a part file ends up sparse
+- [ ] Moving files to the Trash on Windows and Linux; the only test of the system Trash is ignored in CI, and it was run on macOS
 - [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
-- [ ] The Linux desktop code has never been compiled
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, and theme changes reaching the other window
 - [ ] Installing an update on Windows and Linux; it was run on macOS with a throwaway key
 - [ ] The signed packages and feed steps of the release workflow
