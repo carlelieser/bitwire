@@ -1,6 +1,7 @@
 //! Domain types, job state machine, and port traits. No async runtime, no I/O.
 
 pub mod api;
+pub mod bandwidth;
 pub mod checksum;
 pub mod exit;
 pub mod filename;

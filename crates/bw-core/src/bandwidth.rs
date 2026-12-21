@@ -1,0 +1,93 @@
+//! Token buckets for the download limiter (ARCHITECTURE §7.4), kept as byte
+//! positions: a reservation is the position its last byte reaches, and it
+//! passes once the bucket has earned that far. A rate change rebases what
+//! was earned, so reservations already waiting keep their place and wait
+//! at the new rate for the rest.
+
+use std::num::NonZeroU64;
+use std::ops::RangeInclusive;
+use std::time::{Duration, Instant};
+
+/// The rates a limit may take, in bytes per second: 1 KB/s to 100 GB/s.
+pub const RATES: RangeInclusive<u64> = 1_000..=100_000_000_000;
+
+/// The most one reservation takes, so bursts stay small.
+const MAX_PIECE: u64 = 64 * 1024;
+/// At low rates a piece is this share of a second, so a connection still
+/// delivers several times a second.
+const PIECES_PER_SECOND: u64 = 4;
+const NANOS_PER_SECOND: u128 = 1_000_000_000;
+/// The furthest ahead [`Bucket::ready_at`] looks; a caller looks again then.
+const LONGEST_WAIT: Duration = Duration::from_secs(86_400);
+
+/// The most bytes one reservation takes at `rate`; also the credit an idle
+/// bucket keeps.
+pub fn piece(rate: NonZeroU64) -> u64 {
+    (rate.get() / PIECES_PER_SECOND).clamp(1, MAX_PIECE)
+}
+
+/// One level of the limiter: the engine, or a queue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bucket {
+    /// Bytes per second; `None` is unlimited.
+    rate: Option<NonZeroU64>,
+    /// When `earned` was last set.
+    since: Instant,
+    /// The position earned by `since`.
+    earned: u64,
+    /// The position the last reservation reaches.
+    granted: u64,
+}
+
+impl Bucket {
+    pub fn new(rate: Option<NonZeroU64>, now: Instant) -> Self {
+        Self {
+            rate,
+            since: now,
+            earned: 0,
+            granted: 0,
+        }
+    }
+
+    pub fn rate(&self) -> Option<NonZeroU64> {
+        self.rate
+    }
+
+    /// Changes the rate from `now` on. A bucket that was unlimited starts
+    /// from what it granted, so no reservation made before waits on it.
+    pub fn set_rate(&mut self, rate: Option<NonZeroU64>, now: Instant) {
+        self.earned = self.earned_at(now);
+        self.since = now;
+        self.rate = rate;
+    }
+
+    /// Reserves `bytes` and returns the position they reach; `None` when
+    /// unlimited, so nothing waits. Credit left unused keeps one piece at
+    /// most.
+    pub fn reserve(&mut self, bytes: u64, now: Instant) -> Option<u64> {
+        let rate = self.rate?;
+        let floor = self.earned_at(now).saturating_sub(piece(rate));
+        self.granted = self.granted.max(floor).saturating_add(bytes);
+        Some(self.granted)
+    }
+
+    /// When the bucket has earned `position`, but at most a day after the
+    /// last rate change; `None` when unlimited.
+    pub fn ready_at(&self, position: u64) -> Option<Instant> {
+        let rate = self.rate?;
+        let owed = u128::from(position.saturating_sub(self.earned));
+        let nanos = (owed * NANOS_PER_SECOND).div_ceil(u128::from(rate.get()));
+        let wait = u64::try_from(nanos).map_or(LONGEST_WAIT, Duration::from_nanos);
+        Some(self.since + wait.min(LONGEST_WAIT))
+    }
+
+    fn earned_at(&self, at: Instant) -> u64 {
+        let Some(rate) = self.rate else {
+            return self.granted;
+        };
+        let nanos = at.saturating_duration_since(self.since).as_nanos();
+        let gained = nanos * u128::from(rate.get()) / NANOS_PER_SECOND;
+        self.earned
+            .saturating_add(u64::try_from(gained).unwrap_or(u64::MAX))
+    }
+}
