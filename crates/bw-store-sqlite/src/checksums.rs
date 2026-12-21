@@ -49,7 +49,10 @@ pub fn by_job(connection: &Connection) -> rusqlite::Result<HashMap<String, Vec<C
     let mut rows = statement.query([])?;
     let mut grouped: HashMap<String, Vec<Checksum>> = HashMap::new();
     while let Some(row) = rows.next()? {
-        grouped.entry(row.get(0)?).or_default().push(checksum_from_row(row)?);
+        grouped
+            .entry(row.get(0)?)
+            .or_default()
+            .push(checksum_from_row(row)?);
     }
     Ok(grouped)
 }

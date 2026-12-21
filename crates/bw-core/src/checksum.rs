@@ -131,7 +131,13 @@ pub enum ChecksumOrigin {
 }
 
 impl ChecksumOrigin {
-    pub const ALL: [Self; 5] = [Self::User, Self::Header, Self::Metalink, Self::Sidecar, Self::Plugin];
+    pub const ALL: [Self; 5] = [
+        Self::User,
+        Self::Header,
+        Self::Metalink,
+        Self::Sidecar,
+        Self::Plugin,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -189,10 +195,12 @@ impl Checksum {
         let expected_len = algorithm.digest_len();
         let is_named = !algorithm.name().is_empty();
         let is_valid = |digest: &Digest| expected_len.is_none_or(|len| digest.as_bytes().len() == len);
-        let expected = digest.filter(|digest| is_named && is_valid(digest)).ok_or_else(|| ChecksumError {
-            algorithm: algorithm.clone(),
-            input: hex.to_owned(),
-        })?;
+        let expected = digest
+            .filter(|digest| is_named && is_valid(digest))
+            .ok_or_else(|| ChecksumError {
+                algorithm: algorithm.clone(),
+                input: hex.to_owned(),
+            })?;
         Ok(Self {
             algorithm,
             expected,
@@ -224,21 +232,30 @@ impl Checksum {
 
     /// Whether the last verification found a different digest.
     pub fn is_mismatch(&self) -> bool {
-        self.actual.as_ref().is_some_and(|actual| *actual != self.expected)
+        self.actual
+            .as_ref()
+            .is_some_and(|actual| *actual != self.expected)
     }
 }
 
 /// Letters, digits, and dashes, as in `sha-256` or `xxh3`.
 fn is_algorithm_name(name: &str) -> bool {
-    let is_named = name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+    let is_named = name
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
     is_named && name.bytes().any(|byte| byte.is_ascii_alphabetic())
 }
 
 /// The built-in algorithm a bare hex digest of `length` digits is taken for.
 fn algorithm_of_length(length: usize) -> Algorithm {
-    let guessed = [Algorithm::Md5, Algorithm::Sha1, Algorithm::Sha256, Algorithm::Sha512]
-        .into_iter()
-        .find(|algorithm| algorithm.digest_len().is_some_and(|bytes| bytes * 2 == length));
+    let guessed = [
+        Algorithm::Md5,
+        Algorithm::Sha1,
+        Algorithm::Sha256,
+        Algorithm::Sha512,
+    ]
+    .into_iter()
+    .find(|algorithm| algorithm.digest_len().is_some_and(|bytes| bytes * 2 == length));
     guessed.unwrap_or_else(|| Algorithm::Other(String::new()))
 }
 
@@ -248,7 +265,10 @@ pub fn with_found(existing: &[Checksum], found: &[Checksum], origin: ChecksumOri
     let is_same = |old: &Checksum, new: &Checksum| {
         (&old.algorithm, &old.expected, &old.scope) == (&new.algorithm, &new.expected, &new.scope)
     };
-    let kept = existing.iter().filter(|checksum| checksum.origin != origin).cloned();
+    let kept = existing
+        .iter()
+        .filter(|checksum| checksum.origin != origin)
+        .cloned();
     let fresh = found.iter().map(|new| {
         let earlier = existing
             .iter()

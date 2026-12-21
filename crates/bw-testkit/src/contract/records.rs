@@ -152,14 +152,15 @@ async fn a_retry_time_reads_back(state: &dyn StatePort) {
 async fn checksums_read_back_in_order(state: &dyn StatePort) {
     let mut mismatched = Checksum::from_text(&"ab".repeat(32), ChecksumOrigin::User).expect("SHA-256");
     mismatched.actual = Some(Digest::from_bytes(vec![0xcd; 32]));
-    let mut verified = Checksum::from_text("blake3:00ff", ChecksumOrigin::Sidecar).unwrap_or_else(|_| Checksum {
-        algorithm: Algorithm::from_name("xxh3"),
-        expected: Digest::from_bytes(vec![0, 0xff]),
-        scope: ChecksumScope::Range(64..128),
-        origin: ChecksumOrigin::Plugin,
-        actual: None,
-        verified_at: None,
-    });
+    let mut verified =
+        Checksum::from_text("blake3:00ff", ChecksumOrigin::Sidecar).unwrap_or_else(|_| Checksum {
+            algorithm: Algorithm::from_name("xxh3"),
+            expected: Digest::from_bytes(vec![0, 0xff]),
+            scope: ChecksumScope::Range(64..128),
+            origin: ChecksumOrigin::Plugin,
+            actual: None,
+            verified_at: None,
+        });
     verified.verified_at = Some(Timestamp(1_700_000_040));
     let mut checked = job(33, MAIN, "checked.iso", "https://example.com/checked.iso");
     checked.checksums = vec![mismatched, verified];
@@ -173,7 +174,14 @@ async fn checksums_read_back_in_order(state: &dyn StatePort) {
     checked.checksums.truncate(1);
     commit(state, vec![StateWrite::put_job(checked.clone())]).await;
     let listed = state.jobs(Some(MAIN)).await.expect("jobs");
-    let stored = listed.iter().find(|job| job.id == checked.id).map(|job| &job.checksums);
-    assert_eq!(stored, Some(&checked.checksums), "a rewritten job kept old checksums");
+    let stored = listed
+        .iter()
+        .find(|job| job.id == checked.id)
+        .map(|job| &job.checksums);
+    assert_eq!(
+        stored,
+        Some(&checked.checksums),
+        "a rewritten job kept old checksums"
+    );
     commit(state, vec![StateWrite::DeleteJob(checked.id)]).await;
 }

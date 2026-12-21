@@ -34,6 +34,10 @@ async fn every_algorithm_matches_its_published_digest() {
         hasher.update(b"ab");
         hasher.update(b"c");
 
-        assert_eq!(hasher.finish(), Digest::from_hex(expected).expect("hex"), "{algorithm}");
+        assert_eq!(
+            hasher.finish(),
+            Digest::from_hex(expected).expect("hex"),
+            "{algorithm}"
+        );
     }
 }
