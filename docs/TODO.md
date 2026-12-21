@@ -22,7 +22,6 @@ State as of item 2.14 (auto-update).
 | Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
-| Number a job whose server-suggested name (`probe.suggested_name`, `crates/bw-app/src/plan.rs` `plan`) is taken by a file or another unfinished job; today only the name given at add is numbered, and a clash at start fails with a storage error | Name check at plan time, shared with `job.add` numbering in `claims.rs` | Unscheduled |
 
 ## API
 

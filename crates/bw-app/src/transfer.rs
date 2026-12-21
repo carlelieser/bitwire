@@ -46,8 +46,12 @@ impl Attempt<'_> {
             .until_stopped(protocol.probe(&source, &RequestContext::default()))
             .await?;
         let probe = probe.map_err(protocol_failure)?;
-        let plan = self.plan(&job, previous, &probe).await?;
-        self.record(&plan).await?;
+        let plan = {
+            let _naming = self.shared.naming.lock().await;
+            let plan = self.plan(&job, previous, &probe).await?;
+            self.record(&plan).await?;
+            plan
+        };
         let change = Change {
             event: Event::ProbeSucceeded,
             command: "probe",

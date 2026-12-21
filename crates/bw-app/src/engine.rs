@@ -31,6 +31,9 @@ pub(crate) struct Shared {
     pub settings: LiveSettings,
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
+    /// Held from picking a job's file name to storing it, so two jobs
+    /// planned together cannot pick one name.
+    pub naming: tokio::sync::Mutex<()>,
 }
 
 impl Shared {
@@ -94,6 +97,7 @@ impl Engine {
             settings,
             checkpointer: Checkpointer::default(),
             caps,
+            naming: tokio::sync::Mutex::default(),
         };
         let core = Arc::new(Core {
             shared,

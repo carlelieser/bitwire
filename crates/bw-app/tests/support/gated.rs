@@ -39,6 +39,8 @@ pub struct GatedProtocol {
     /// Opens after the first `.0` take `.1` to answer.
     late_opens: Option<(usize, Duration)>,
     validator: Mutex<Validator>,
+    /// The name the probe suggests per URL; `file.bin` for the rest.
+    suggestions: Mutex<HashMap<String, String>>,
     gate: watch::Sender<bool>,
     opens: Mutex<Vec<Range<u64>>>,
     failures: Mutex<VecDeque<AdapterFailure>>,
@@ -57,6 +59,7 @@ impl GatedProtocol {
             slow_first_at: None,
             late_opens: None,
             validator: Mutex::new(Validator::StrongEtag("\"v1\"".to_owned())),
+            suggestions: Mutex::default(),
             gate: watch::Sender::new(false),
             opens: Mutex::new(Vec::new()),
             failures: Mutex::new(VecDeque::new()),
@@ -123,6 +126,17 @@ impl GatedProtocol {
             stall_first_at: Some(offset),
             ..self
         }
+    }
+
+    /// Probes of `url` suggest `name`.
+    pub fn suggest(&self, url: &str, name: &str) {
+        let mut suggestions = self.suggestions.lock().expect("lock");
+        suggestions.insert(url.to_owned(), name.to_owned());
+    }
+
+    /// Closes the gate again for streams that start later.
+    pub fn hold(&self) {
+        self.gate.send_replace(false);
     }
 
     pub fn release(&self) {
@@ -245,12 +259,16 @@ impl ProtocolPort for GatedProtocol {
         }
     }
 
-    async fn probe(&self, _source: &SourceRef, _context: &RequestContext) -> Result<Probe, ProtocolError> {
+    async fn probe(&self, source: &SourceRef, _context: &RequestContext) -> Result<Probe, ProtocolError> {
+        let suggested = {
+            let suggestions = self.suggestions.lock().expect("lock");
+            suggestions.get(&source.locator.to_string()).cloned()
+        };
         Ok(Probe {
             size: Some(body().len() as u64),
             has_ranges: self.has_ranges,
             validator: Some(self.validator.lock().expect("lock").clone()),
-            suggested_name: Some("file.bin".to_owned()),
+            suggested_name: Some(suggested.unwrap_or_else(|| "file.bin".to_owned())),
             mime: "application/octet-stream".parse().ok(),
             ..Probe::default()
         })
