@@ -30,16 +30,15 @@ const PROGRAMS: [(&str, &[&str]); 2] = [
     ("systemsettings", &["kcm_notifications"]),
 ];
 
+/// The first program there is; a thread collects its exit, whenever the person closes it.
 #[cfg(target_os = "linux")]
 fn open_in_desktop(_app: &AppHandle) -> Result<(), String> {
     for (program, arguments) in PROGRAMS {
-        if std::process::Command::new(program)
-            .args(arguments)
-            .spawn()
-            .is_ok()
-        {
-            return Ok(());
-        }
+        let Ok(mut child) = std::process::Command::new(program).args(arguments).spawn() else {
+            continue;
+        };
+        std::thread::spawn(move || drop(child.wait()));
+        return Ok(());
     }
     Err("This desktop has no notification settings Bitwire knows how to open.".to_owned())
 }
