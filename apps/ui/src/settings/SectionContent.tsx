@@ -11,6 +11,7 @@ import { canRestore, clearCompleted, countCompleted, downloads, resetAll, restor
 import type { ClientSettingsStore } from "./client";
 import { DurationSetting } from "./DurationSetting";
 import { ChoiceSetting, FolderSetting, NumberSetting } from "./EngineFields";
+import { InsecureHostsSetting } from "./InsecureHosts";
 import { createLeftOver, leftOverText } from "./leftOver";
 import { Row } from "./Row";
 import { CHANNELS, CheckNow, UpdateCheckSetting } from "./UpdateFields";
@@ -72,6 +73,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
         <Match when={props.section.id === "advanced"}>
           {row("preallocate", (label) => <ChoiceSetting engine={props.engine} setting="storage.preallocate" label={label} options={() => PREALLOCATE} />)}
           {row("onRemoteChange", (label) => <ChoiceSetting engine={props.engine} setting="resume.on_remote_change" label={label} options={() => REMOTE_CHANGE} />)}
+          {row("insecureHosts", (label) => <InsecureHostsSetting engine={props.engine} label={label} />)}
           {row("restart", (label) => <RestartEngine connection={props.connection} label={label} />)}
           {row("dataFolder", (label) => <DataFolder shell={props.shell} dataDir={props.dataDir} label={label} />)}
           {row("resetAll", (label) => <ResetAll {...props} label={label} />)}
