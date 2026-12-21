@@ -183,7 +183,7 @@ fn nothing_is_offered_for_content_the_system_code_held_back() {
 #[test]
 fn the_clipboard_is_not_looked_at_while_the_system_refuses_access() {
     let (mut setup, desk) = (setup(), FakeDesk::default());
-    *setup.board.access.lock().expect("access") = Access::Blocked;
+    *setup.board.access.lock().expect("access") = Ok(Access::Blocked);
 
     look(&mut setup, &desk);
     setup.board.copy(LINK);
@@ -195,7 +195,7 @@ fn the_clipboard_is_not_looked_at_while_the_system_refuses_access() {
 #[test]
 fn a_clipboard_shown_to_a_focused_window_only_is_looked_at_only_while_focused() {
     let mut setup = setup();
-    *setup.board.access.lock().expect("access") = Access::FocusedOnly;
+    *setup.board.access.lock().expect("access") = Ok(Access::FocusedOnly);
     let behind = FakeDesk {
         is_focused: false,
         ..FakeDesk::default()
@@ -273,4 +273,20 @@ fn the_monitor_looks_every_quarter_second_on_its_clock() {
     ));
 
     assert_eq!(board.clipboard().looks, 4);
+}
+
+#[test]
+fn a_system_that_cant_be_asked_is_told_once_and_counts_anew_once_it_answers() {
+    let (mut setup, desk) = (setup(), FakeDesk::default());
+    look(&mut setup, &desk);
+    *setup.board.access.lock().expect("access") = Err("The compositor went away.".to_owned());
+
+    look(&mut setup, &desk);
+    look(&mut setup, &desk);
+    setup.board.copy(LINK);
+    *setup.board.access.lock().expect("access") = Ok(Access::Allowed);
+    look(&mut setup, &desk);
+
+    assert_eq!(desk.failures(), ["The compositor went away."]);
+    assert_eq!((setup.board.clipboard().reads, desk.offered()), (0, vec![]));
 }

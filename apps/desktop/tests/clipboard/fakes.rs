@@ -19,14 +19,14 @@ pub struct Clipboard {
 
 /// A clipboard the test copies to, counting how often the monitor looks and reads.
 pub struct FakeBoard {
-    pub access: Mutex<Access>,
+    pub access: Mutex<Result<Access, String>>,
     clipboard: Mutex<Clipboard>,
 }
 
 impl FakeBoard {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
-            access: Mutex::new(Access::Allowed),
+            access: Mutex::new(Ok(Access::Allowed)),
             clipboard: Mutex::default(),
         })
     }
@@ -52,8 +52,8 @@ impl Board for FakeBoard {
         self.clipboard().watched.push(is_on);
     }
 
-    async fn access(&self) -> Access {
-        *self.access.lock().unwrap_or_else(PoisonError::into_inner)
+    async fn access(&self) -> Result<Access, String> {
+        self.access.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     async fn change_count(&self) -> Result<u64, String> {

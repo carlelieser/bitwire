@@ -14,6 +14,7 @@ mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 pub mod monitor;
+pub mod watcher;
 #[cfg(windows)]
 mod windows;
 
@@ -135,5 +136,5 @@ pub fn on_engine_event(app: &AppHandle, event: &Request) {
 /// What the system lets the monitor do, for the Settings switch.
 #[tauri::command]
 pub async fn clipboard_access(system: State<'_, System>) -> Result<Access, String> {
-    Ok(system.0.access().await)
+    system.0.access().await
 }

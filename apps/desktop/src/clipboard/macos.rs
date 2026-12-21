@@ -32,12 +32,12 @@ pub struct Pasteboard;
 
 #[async_trait]
 impl Board for Pasteboard {
-    async fn access(&self) -> Access {
+    async fn access(&self) -> Result<Access, String> {
         let board = NSPasteboard::generalPasteboard();
         if !board.respondsToSelector(sel!(accessBehavior)) {
-            return Access::Allowed;
+            return Ok(Access::Allowed);
         }
-        access_of(board.accessBehavior())
+        Ok(access_of(board.accessBehavior()))
     }
 
     async fn change_count(&self) -> Result<u64, String> {

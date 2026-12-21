@@ -36,8 +36,8 @@ impl Clipboard {
 
 #[async_trait]
 impl Board for Clipboard {
-    async fn access(&self) -> Access {
-        Access::Allowed
+    async fn access(&self) -> Result<Access, String> {
+        Ok(Access::Allowed)
     }
 
     async fn change_count(&self) -> Result<u64, String> {

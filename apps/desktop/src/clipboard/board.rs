@@ -24,7 +24,8 @@ pub trait Board: Send + Sync {
     /// changes is watched only then.
     fn watch(&self, _is_on: bool) {}
 
-    async fn access(&self) -> Access;
+    /// Fails with the reason when the system can't be asked.
+    async fn access(&self) -> Result<Access, String>;
 
     /// A number the system moves whenever the clipboard changes. Looking at
     /// it reads nothing.

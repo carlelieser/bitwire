@@ -92,10 +92,12 @@ impl Monitor {
     }
 
     async fn observe(&mut self, desk: &dyn Desk, extensions: &[String]) -> Result<(), String> {
-        if !may_look(self.board.access().await, desk.is_focused()) {
+        let access = self.board.access().await;
+        if !may_look(access.inspect_err(|_| self.last = None)?, desk.is_focused()) {
             return Ok(());
         }
-        let count = self.board.change_count().await?;
+        // A watcher that failed counts anew once it is started again.
+        let count = self.board.change_count().await.inspect_err(|_| self.last = None)?;
         let has_moved = self.last.is_some_and(|last| last != count);
         // Counted before the read, so a read that fails or is refused is not
         // tried again, which on macOS would ask the person again.
