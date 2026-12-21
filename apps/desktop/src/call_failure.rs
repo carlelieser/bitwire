@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use bw_core::api::RpcError;
+use bw_core::api::{ErrorKind, RpcError};
 use bw_rpc_client::ClientError;
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +18,13 @@ pub enum CallFailure {
     Closed { cause: String },
     /// The engine's reply was not valid for the call.
     BadReply { cause: String },
+}
+
+impl CallFailure {
+    /// The engine has nothing under the id the call named, as a job removed since.
+    pub fn is_not_found(&self) -> bool {
+        matches!(self, Self::Engine { error } if error.code == ErrorKind::NotFound.code())
+    }
 }
 
 impl From<ClientError> for CallFailure {

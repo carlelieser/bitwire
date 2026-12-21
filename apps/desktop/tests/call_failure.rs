@@ -1,7 +1,7 @@
 //! What a window receives when an engine call fails.
 
 use bitwire_desktop::call_failure::CallFailure;
-use bw_core::api::RpcError;
+use bw_core::api::{ErrorKind, RpcError};
 use bw_rpc_client::ClientError;
 use serde_json::json;
 
@@ -50,4 +50,13 @@ fn the_shell_words_each_failure_as_the_window_does() {
         assert_eq!(serde_json::to_value(&failure).expect("JSON"), case["failure"]);
         assert_eq!(failure.to_string(), case["text"].as_str().expect("text"));
     }
+}
+
+#[test]
+fn only_the_engine_having_nothing_under_the_id_counts_as_not_found() {
+    let refusal = |kind| CallFailure::from(ClientError::Rpc(RpcError::new(kind, "no job 01J")));
+
+    assert!(refusal(ErrorKind::NotFound).is_not_found());
+    assert!(!refusal(ErrorKind::InvalidState).is_not_found());
+    assert!(!CallFailure::NotConnected.is_not_found());
 }

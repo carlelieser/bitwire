@@ -33,9 +33,22 @@ fn cannot_open(error: &tauri_plugin_opener::Error) -> String {
 
 async fn file_of_job(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
     let view = session::request(app, "job.get", json!({ "id": id })).await?;
+    file_of_view(id, view)
+}
+
+fn file_of_view(id: &str, view: serde_json::Value) -> Result<PathBuf, String> {
     let job: JobView = serde_json::from_value(view)
         .map_err(|error| format!("The engine's answer for download {id} makes no sense: {error}."))?;
     existing(&job)
+}
+
+/// The file of the finished job with this id; none when the engine has no such job any more.
+pub async fn file_if_job(app: &AppHandle, id: &str) -> Result<Option<PathBuf>, String> {
+    match session::request(app, "job.get", json!({ "id": id })).await {
+        Ok(view) => file_of_view(id, view).map(Some),
+        Err(failure) if failure.is_not_found() => Ok(None),
+        Err(failure) => Err(failure.into()),
+    }
 }
 
 /// Opens the file of the finished job with this id.
