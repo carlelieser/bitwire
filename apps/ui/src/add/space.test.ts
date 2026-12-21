@@ -1,9 +1,12 @@
 import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 
+import { EngineError } from "../engine/errors";
 import { EngineApi, type FsFreeSpaceParams } from "../engine/rpc.gen";
 import { checking, type Entry, probed } from "./model";
 import { createFreeSpace, shortage, shortageText, type SpaceState } from "./space";
+
+const MISSING = "free_space failed (NotFound) for /nowhere: no such folder";
 
 const GB = 1_000_000_000;
 const settle = () => new Promise((done) => setTimeout(done));
@@ -117,13 +120,13 @@ describe("createFreeSpace", () => {
   });
 
   it("reports why the engine could not say, and asks nothing when the folder is not a path", async () => {
-    const { api, asked } = asking(() => Promise.reject(new Error("engine error -32000: no such folder")));
+    const { api, asked } = asking(() => Promise.reject(new EngineError({ code: 1301, message: MISSING, data: { kind: "storage", storage: "not_found" } })));
     const failed = createRoot(() => createFreeSpace(api, () => ({ directory: "/nowhere" }), () => ""));
     const invalid = createRoot(() => createFreeSpace(api, () => undefined, () => ""));
 
     await settle();
 
-    expect(failed()).toEqual({ kind: "unavailable", reason: "No such folder" });
+    expect(failed()).toEqual({ kind: "unavailable", reason: MISSING });
     expect(invalid()).toEqual({ kind: "unavailable" });
     expect(asked).toEqual([{ directory: "/nowhere" }]);
   });

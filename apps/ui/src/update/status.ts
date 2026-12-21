@@ -3,7 +3,7 @@
 
 import { createSignal, onCleanup } from "solid-js";
 
-import { reason } from "../add/model";
+import { reasonOf } from "../engine/errors";
 import type { Shell } from "../shell";
 
 export type UpdateStatus =
@@ -56,14 +56,14 @@ export function createUpdates(shell: Pick<Shell, "updateStatus" | "onUpdateStatu
   // An event that overtook the answer is newer than it.
   shell.updateStatus().then(
     (first) => hasNews || setStatus(first),
-    (error: unknown) => setRefusal(reason(error)),
+    (error: unknown) => setRefusal(reasonOf(error)),
   );
   const attempt = async (action: () => Promise<void>) => {
     setRefusal(undefined);
     try {
       await action();
     } catch (error) {
-      setRefusal(reason(error));
+      setRefusal(reasonOf(error));
     }
   };
   const failure = () => {

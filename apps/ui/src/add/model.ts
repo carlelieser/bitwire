@@ -85,13 +85,6 @@ export function typeLabel(mime: string | undefined): string {
   return noun === undefined ? essence : `${(subtype ?? "").toUpperCase()} ${noun}`;
 }
 
-/** The engine's message without the code the transport puts in front of it. */
-export function reason(error: unknown): string {
-  const text = typeof error === "string" ? error : error instanceof Error ? error.message : "";
-  const message = text.replace(/^engine error -?\d+:\s*/, "").trim();
-  return message.length > 0 ? message.charAt(0).toUpperCase() + message.slice(1) : "The engine gave no reason.";
-}
-
 export function isAbsoluteFolder(folder: string): boolean {
   return ABSOLUTE_PATH.test(folder.trim());
 }

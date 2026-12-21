@@ -1,6 +1,7 @@
 import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
+import { EngineError } from "../engine/errors";
 import { EngineApi } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { createEngineSettings } from "./engine";
@@ -29,10 +30,11 @@ describe("engine settings", () => {
   });
 
   it("keeps the value in effect and says why when refused", async () => {
-    const { settings, send } = subject(() => Promise.reject(new Error("Too many.")));
+    const refusal = "invalid input: connections.per_job must be from 1 to 32";
+    const { settings, send } = subject(() => Promise.reject(new EngineError({ code: 1104, message: refusal, data: { kind: "invalid_input" } })));
     send({ method: "settings.changed", params: { seq: 1, settings: { "connections.per_job": 8 } } });
 
-    expect(await settings.patch({ "connections.per_job": 99 })).toContain("Too many.");
+    expect(await settings.patch({ "connections.per_job": 99 })).toBe(refusal);
     expect(settings.view()?.["connections.per_job"]).toBe(8);
     await settings.reset();
     expect(settings.resets()).toBe(0);

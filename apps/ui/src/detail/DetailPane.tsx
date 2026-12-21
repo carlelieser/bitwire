@@ -4,7 +4,7 @@
 import { Ellipsis } from "lucide-solid";
 import { type Accessor, Match, Show, Switch } from "solid-js";
 
-import { reason } from "../add/model";
+import { reasonOf } from "../engine/errors";
 import { InlineAlert, type MenuAnchor, Tabs } from "../components";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { JobAction } from "../jobs/actions";
@@ -87,7 +87,7 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
     <>
       <Header row={props.row} isDimmed={props.pane.isDimmed} hasMenu={props.pane.hasMenu} onAction={(action) => props.pane.onAction(action, [job().id])} onMenu={props.pane.onMenu} />
       <Show when={live.failure()}>
-        {(failure) => <InlineAlert severity="danger">Bitwire couldn't load the details: {reason(failure())}</InlineAlert>}
+        {(failure) => <InlineAlert severity="danger">Bitwire couldn't load the details: {reasonOf(failure())}</InlineAlert>}
       </Show>
       <Tabs label="Details" value={layout.tab()} onChange={layout.show} tabs={tabs} />
     </>

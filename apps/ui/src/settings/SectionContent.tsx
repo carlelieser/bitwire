@@ -2,7 +2,7 @@
 
 import { createResource, createSignal, type JSX, Match, Show, Switch } from "solid-js";
 
-import { reason } from "../add/model";
+import { reasonOf } from "../engine/errors";
 import { Button, ConfirmDialog, InlineAlert, SegmentedControl, Switch as Toggle } from "../components";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { EngineConnection } from "../engine/session";
@@ -151,7 +151,7 @@ function createResult() {
     try {
       setNote(await action());
     } catch (error) {
-      setProblem(reason(error));
+      setProblem(reasonOf(error));
     }
   };
   return { problem, note, run };

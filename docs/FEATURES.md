@@ -757,6 +757,22 @@ position, text, and action for each message.
 - Modal alert dialogs are reserved for destructive confirmations (Cancel,
   Remove with the delete-file question, F-3.2).
 
+**Engine errors.** A refused call reaches the window as the engine's code,
+message, and data ([ARCHITECTURE §9.3](ARCHITECTURE.md#93-errors)), never as
+one line of text.
+
+- Where a screen gives the wording for a case, the window builds that
+  sentence from the code and data alone, never from the message.
+- Everywhere else, `{reason}` and "the engine's reason" are the engine's
+  message exactly as sent: no letter changes case and nothing is cut from it.
+  A template that ends in "{reason}." adds no second period to a reason that
+  already ends in one.
+- A call that never got the engine's answer is worded by the window:
+  "Bitwire isn't connected to the engine." when no session is open, "The
+  engine connection closed: {cause}." when it closed during the call, and
+  "The engine's reply made no sense: {cause}." for a reply that is not valid.
+  An empty message reads "The engine gave no reason."
+
 #### Job list
 
 **Header**, above the list:

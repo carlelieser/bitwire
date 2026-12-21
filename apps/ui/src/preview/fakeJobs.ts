@@ -5,6 +5,7 @@ import type { EventBus } from "./events";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
+import { refused } from "./refusals";
 
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
 const PAGE = 1000;
@@ -52,13 +53,13 @@ export class FakeJobs {
   }
 
   get(params: JobGetParams): JobView {
-    const entry = this.require(params.id, "job.get");
+    const entry = this.require(params.id);
     return params.include === undefined ? entry : { ...entry, ...detailOf(entry) };
   }
 
   /** Applies the changes and tells listeners: a state change when the state moved, else an update. */
   change(id: string, changes: Partial<JobView>): JobView {
-    const before = this.require(id, "change");
+    const before = this.require(id);
     const after = { ...before, ...changes };
     this.jobs.set(id, after);
     if (after.state === before.state) {
@@ -71,7 +72,7 @@ export class FakeJobs {
 
   /** Changes a job without telling anyone, as progress does between events. */
   quietly(id: string, changes: Partial<JobView>): JobView {
-    const after = { ...this.require(id, "update"), ...changes };
+    const after = { ...this.require(id), ...changes };
     this.jobs.set(id, after);
     return after;
   }
@@ -88,6 +89,10 @@ export class FakeJobs {
     const added: JobView[] = [];
     const skipped: JobView[] = [];
     const policy = params.onDuplicate ?? "error";
+    const unsupported = params.inputs.find((input) => input.includes("unsupported"));
+    if (unsupported !== undefined) {
+      throw refused({ kind: "unsupported_locator" }, `no adapter downloads ${unsupported}`);
+    }
     for (const input of params.inputs) {
       const existing = this.all().find((entry) => entry.input === input);
       if (existing === undefined || policy === "add") {
@@ -98,7 +103,7 @@ export class FakeJobs {
         this.remove([existing.id]);
         added.push(this.create(input, params.options?.queue ?? this.defaultQueue));
       } else {
-        throw new Error(`job.add: ${input} is already a download`);
+        throw refused({ kind: "duplicate", jobId: existing.id }, `job ${existing.id} already downloads this`);
       }
     }
     return skipped.length === 0 ? { jobs: added } : { jobs: added, skipped };
@@ -141,7 +146,7 @@ export class FakeJobs {
       const moving = targets.filter((entry) => (params.queue ?? entry.queue) === queue).map((entry) => entry.id);
       this.renumber(queue, placed(this.orderOf(queue), moving, params));
     }
-    return targets.map((entry) => this.require(entry.id, "job.move"));
+    return targets.map((entry) => this.require(entry.id));
   }
 
   /** Ids of a queue's unfinished jobs, first in line first. */
@@ -164,7 +169,7 @@ export class FakeJobs {
 
   private renumber(queue: string, order: readonly string[]): void {
     order.forEach((id, position) => {
-      const current = this.require(id, "job.move");
+      const current = this.require(id);
       if (current.queue !== queue || current.position !== position) {
         this.change(id, { queue, position });
       }
@@ -182,10 +187,10 @@ export class FakeJobs {
     return entry;
   }
 
-  private require(id: string, operation: string): JobView {
+  private require(id: string): JobView {
     const entry = this.jobs.get(id);
     if (entry === undefined) {
-      throw new Error(`${operation}: no download with id ${id}`);
+      throw refused({ kind: "not_found" }, `no job ${id}`);
     }
     return entry;
   }

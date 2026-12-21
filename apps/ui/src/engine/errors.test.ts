@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+
+import { callError, EngineError, engineData, LinkError, reasonOf } from "./errors";
+
+describe("callError", () => {
+  it("keeps the engine's code, message, and data as sent", () => {
+    const sent = { code: 1103, message: "job j1 already downloads this", data: { kind: "duplicate" as const, jobId: "j1" } };
+
+    const error = callError({ kind: "engine", error: sent });
+
+    expect(error).toBeInstanceOf(EngineError);
+    expect(error).toMatchObject({ code: 1103, message: sent.message, data: sent.data });
+    expect(engineData(error)).toEqual(sent.data);
+  });
+
+  it("words a call that never got the engine's answer", () => {
+    expect(reasonOf(callError({ kind: "notConnected" }))).toBe("Bitwire isn't connected to the engine.");
+    expect(reasonOf(callError({ kind: "closed", cause: "broken pipe (os error 32)" }))).toBe("The engine connection closed: broken pipe (os error 32).");
+    expect(reasonOf(callError({ kind: "badReply", cause: "missing field `jobs`" }))).toBe("The engine's reply made no sense: missing field `jobs`.");
+    expect(callError({ kind: "notConnected" })).toBeInstanceOf(LinkError);
+  });
+
+  it("passes on what is not the shell's call failure", () => {
+    const thrown = new Error("command engine_call not allowed");
+
+    expect(callError(thrown)).toBe(thrown);
+    expect(callError("plain text")).toBe("plain text");
+  });
+});
+
+describe("reasonOf", () => {
+  const refused = (message: string) => new EngineError({ code: 1104, message, data: { kind: "invalid_input" } });
+
+  it("shows the engine's message exactly as it was sent", () => {
+    const messages = [
+      "retry.base is longer than retry.cap",
+      "tls.insecure_hosts lists *.example.com, which is a pattern",
+      "https://a.example/file.zip answered 404 Not Found",
+      "/etc/bitwire/config.toml: connections.per_job must be from 1 to 32",
+      "invalid input: a file named b.zip already exists in this folder",
+      "link expired",
+    ];
+
+    expect(messages.map((message) => reasonOf(refused(message)))).toEqual(messages);
+  });
+
+  it("shows the shell's own text as written, and says so when there is none", () => {
+    expect(reasonOf("Bitwire can't find its folders.")).toBe("Bitwire can't find its folders.");
+    expect(reasonOf(refused(""))).toBe("The engine gave no reason.");
+    expect(reasonOf(undefined)).toBe("The engine gave no reason.");
+  });
+});

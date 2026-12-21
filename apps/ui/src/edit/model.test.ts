@@ -72,9 +72,9 @@ describe("problems", () => {
 
 describe("refusal", () => {
   it("shows under the name when only the name changed", () => {
-    const found = refusal({ name: "b.zip" }, new Error("engine error -32602: a file named b.zip already exists in this folder"));
+    const found = refusal({ name: "b.zip" }, new Error("a file named b.zip already exists in this folder"));
 
-    expect(found).toEqual({ field: "name", text: "A file named b.zip already exists in this folder." });
+    expect(found).toEqual({ field: "name", text: "a file named b.zip already exists in this folder." });
   });
 
   it("shows under the folder when only the folder changed", () => {
@@ -82,7 +82,7 @@ describe("refusal", () => {
   });
 
   it("shows at the top as a failed move when several fields changed", () => {
-    expect(refusal({ name: "b", folder: "/x" }, "disk gone")).toEqual({ field: "sheet", text: "Couldn't move the file: Disk gone." });
+    expect(refusal({ name: "b", folder: "/x" }, "disk gone")).toEqual({ field: "sheet", text: "Couldn't move the file: disk gone." });
   });
 });
 

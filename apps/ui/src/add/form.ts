@@ -2,8 +2,9 @@
 
 import { createSignal, onCleanup } from "solid-js";
 
+import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
-import { checking, type DuplicateChoice, type Entry, isAbsoluteFolder, parseInputs, probed, reason, submit, toAdd } from "./model";
+import { checking, type DuplicateChoice, type Entry, isAbsoluteFolder, parseInputs, probed, submit, toAdd } from "./model";
 
 /** Typing settles this long before the dialog probes what changed. */
 const PROBE_DELAY_MS = 300;
@@ -22,7 +23,7 @@ function createEntries(api: EngineApi, initial: string, findJob: FindJob) {
     update(input, (entry) => probed(entry, { kind: "checking" }));
     api.jobProbe({ input }).then(
       (result) => update(input, (entry) => probed(entry, { kind: "ready", probe: result })),
-      (error: unknown) => update(input, (entry) => probed(entry, { kind: "failed", reason: reason(error) })),
+      (error: unknown) => update(input, (entry) => probed(entry, { kind: "failed", reason: reasonOf(error) })),
     );
   };
   const parse = () => {
@@ -68,7 +69,7 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob)
       setFailure(null);
       return jobs;
     } catch (error: unknown) {
-      setFailure(reason(error));
+      setFailure(reasonOf(error));
       return undefined;
     } finally {
       setSubmitting(false);
@@ -88,7 +89,7 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob)
         writeFolder(picked);
       }
     } catch (error: unknown) {
-      setFolderFailure(`Bitwire couldn't open the folder picker: ${reason(error)}`);
+      setFolderFailure(`Bitwire couldn't open the folder picker: ${reasonOf(error)}`);
     }
   };
   return { ...list, folder, setFolder, folderFailure, failure, isFolderValid, canSubmit, send, chooseFolder };

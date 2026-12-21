@@ -7,6 +7,7 @@ import { EventBus } from "./events";
 import { FakeJobs } from "./fakeJobs";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
+import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
 
@@ -82,7 +83,7 @@ export class FakeEngine implements EngineMethods {
 
   private freeSpace(): FreeSpaceResult {
     if (this.space.kind === "unreadable") {
-      throw new Error("fs.freeSpace: the volume could not be read");
+      throw refused({ kind: "storage", storage: "other" }, "free_space failed (Other): the volume could not be read");
     }
     return { freeBytes: this.space.freeBytes, volume: VOLUME };
   }

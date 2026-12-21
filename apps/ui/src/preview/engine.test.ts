@@ -61,7 +61,7 @@ describe("jobs", () => {
     const { engine } = start();
     const input = "https://downloads.example.com/queued-example.zip";
 
-    await expect(engine.jobAdd({ inputs: [input] })).rejects.toThrow(/already a download/);
+    await expect(engine.jobAdd({ inputs: [input] })).rejects.toMatchObject({ code: 1103, data: { kind: "duplicate" } });
     expect((await engine.jobAdd({ inputs: [input], onDuplicate: "skip" })).skipped).toHaveLength(1);
   });
 
@@ -132,9 +132,23 @@ describe("queues", () => {
   });
 });
 
+describe("refusals", () => {
+  it("refuses a link no adapter downloads, and a missing download folder", async () => {
+    const { engine } = start();
+
+    await expect(engine.jobAdd({ inputs: ["https://a.example/unsupported.bin"] })).rejects.toMatchObject({ code: 1201, message: "no adapter downloads https://a.example/unsupported.bin" });
+    await expect(engine.settingsPatch({ "storage.default_dir": "/Users/preview/missing" })).rejects.toMatchObject({
+      message: "invalid input: storage.default_dir is not an existing folder",
+    });
+  });
+});
+
 describe("settings", () => {
   it("refuses a value an environment variable fixes", async () => {
-    await expect(start().engine.settingsPatch({ "connections.per_host": 2 })).rejects.toThrow(/fixed by environment/);
+    await expect(start().engine.settingsPatch({ "connections.per_host": 2 })).rejects.toMatchObject({
+      code: 1104,
+      message: "invalid input: connections.per_host is set by BITWIRE_CONNECTIONS_PER_HOST, which takes precedence",
+    });
   });
 
   it("stores a patch and tells listeners", async () => {

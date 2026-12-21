@@ -1,6 +1,7 @@
 // What the fake server says about a link, chosen by words in it.
 
 import type { ProbeResult } from "../engine/rpc.gen";
+import { refused } from "./refusals";
 
 const MB = 1_000_000;
 const GB = 1_000 * MB;
@@ -17,7 +18,8 @@ const DEFAULT_SIZE = 700 * MB;
 
 export function probeOf(input: string): ProbeResult {
   if (input.includes("broken")) {
-    throw new Error("The server answered 404 Not Found.");
+    const host = URL.parse(input)?.host ?? input;
+    throw refused({ kind: "invalid_input", error: { kind: "no_source" } }, `no_source (ChangeSource): ${host} answered 404 Not Found`);
   }
   const found = BY_WORD.find(([word]) => input.includes(word));
   const size = found === undefined ? DEFAULT_SIZE : found[1];

@@ -1,6 +1,7 @@
 // What the edit sheet changes and how a save is sent (FEATURES §5 "Job editor").
 
-import { isAbsoluteFolder, reason } from "../add/model";
+import { isAbsoluteFolder } from "../add/model";
+import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobUpdateParams, JobView } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "../jobs/format";
 
@@ -76,7 +77,7 @@ export type Refusal = { field: Field | "sheet"; text: string };
 
 export function refusal(draft: Draft, error: unknown): Refusal {
   const fields = touched(draft).filter((field) => field !== "queue");
-  const found = reason(error);
+  const found = reasonOf(error);
   const text = found.endsWith(".") ? found : `${found}.`;
   if (fields.length === 1 && fields[0] !== undefined) {
     return { field: fields[0], text };
