@@ -145,7 +145,7 @@ Job *───1 Profile
 | `Job`         | `id: JobId (ULID)`, `gid: u64` (random; aria2 shim handle), `queue_id`, `input: Locator`, `options`, `state`, `priority`, `is_private`, `tags`, `meta` (namespaced key/value set by adapters), `created_at`, `error` |
 | `Resource`    | `id`, `job_id`, `name`, `relative_path`, `size: Option<u64>`, `mime`, `validator`, `state`, `is_selected` |
 | `Source`      | `id`, `resource_id`, `locator`, `protocol` (adapter id), `health` (EWMA speed, error count), `request_context` ref |
-| `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges               |
+| `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges, and a bitmap of blocks whose bytes failed a per-chunk checksum and are not written again yet (never complete) |
 | `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `resource` (none for the job's only resource; jobs with several, such as torrents in v0.3, name theirs), `origin` (user, header, metalink, sidecar, plugin), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists |
 | `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
@@ -295,13 +295,16 @@ pub struct Probe {
     pub validator: Option<Validator>,
     pub suggested_name: Option<String>,
     pub mime: Option<Mime>,
-    pub digests: Vec<Checksum>,                  // Repr-Digest, Content-MD5, ...
+    pub digests: Vec<Checksum>,                  // whole file: Repr-Digest, else Digest
     pub max_connections_hint: Option<u16>,
 }
 
 #[async_trait]
 pub trait ByteStream: Send {
     async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError>;
+    /// This response's own digests and the bytes of the resource they
+    /// cover: Content-Digest, else Content-MD5.
+    fn content_digests(&self) -> Option<&ContentDigests> { None }
 }
 ```
 
@@ -610,13 +613,40 @@ a download resumed after the engine restarts is still verified whole. While
 hashing, the job is `verifying` and `job.progress` reports `verifiedBytes`. BLAKE3 uses its SIMD path; SHA-2 uses platform-accelerated
 implementations where available.
 
-- `Repr-Digest` covers the whole file; `Content-Digest` covers one response
-  and so verifies a single segment on a `206`. Probes send
-  `Want-Repr-Digest: sha-256=10, sha-512=5`. Each member's parameters are
-  ignored, and its byte sequence is read with or without `=` padding, as
-  RFC 8941 §4.2.7 asks.
-- A mismatch with per-chunk hashes (Metalink pieces, torrent pieces,
-  `Content-Digest`) re-fetches only the bad chunk and demotes its source.
+- Digest fields, one parser for all:
+  - `Repr-Digest` (RFC 9530) and the obsolete `Digest` (RFC 3230, an
+    instance digest) describe the whole file and join the probe's
+    checksums. `Content-Digest` (RFC 9530) and the obsolete `Content-MD5`
+    (RFC 1864) describe the content of one response, so on a `206` they
+    cover only its `Content-Range`; a response with a `Content-Encoding`
+    other than `identity` has no usable content digest.
+  - An obsolete field is read only when its replacement is absent:
+    `Digest` without `Repr-Digest`, `Content-MD5` without
+    `Content-Digest`.
+  - Several field lines are joined with `,` (RFC 9110 §5.3). Dictionary
+    members' parameters are ignored, and byte sequences are read with or
+    without `=` padding, as RFC 8941 §4.2.7 asks. `Digest` is read only
+    for `md5`, `sha`, `sha-256`, `sha-512`, and their `id-` forms, whose
+    values are digests too; `sha` is SHA-1.
+  - Probes send `Want-Repr-Digest` and ranges send `Want-Content-Digest`,
+    both `sha-256=10, sha-512=5`.
+- A response with a content digest is hashed as it is read, every byte,
+  on the verifier's hashers in `spawn_blocking` batches of up to 1 MiB, and
+  checked when its last covered byte is read. A response read only in part
+  (its segment was split, raced, paused, or stopped, or the connection
+  failed) is not checked; its bytes rest on the whole-file checksums.
+- When the check fails, the blocks the range touches are marked failed in
+  the segment map and dropped from what is written, and only that range is
+  queued again after the retry policy's backoff, counting a retry. With no
+  other connection left, or once `retry.max_attempts` runs out, the attempt
+  fails with `checksum_mismatch` (transient), and the job retries the
+  attempt or fails with that kind. The file never takes its final name with
+  failed blocks: they are missing, so the transfer is not complete. Failed
+  blocks are cleared as they are written again, and by Re-download, which
+  starts from an empty map. Hashing during the transfer that already read
+  dropped bytes is discarded, and verification hashes from the start.
+- Metalink and torrent piece hashes, and demoting the source of a failed
+  chunk among several sources, come with multi-source jobs (F-2.2).
 - A whole-file mismatch restarts the resource once. A second mismatch fails
   the job with `checksum_mismatch`; the part file is kept for inspection and
   never renamed to the final path. The computed digest is stored as
@@ -655,7 +685,9 @@ implementations where available.
   engine that finds a matching backup offers to restore it
   (`bitwired --restore-backup`); part files then resume from the older map.
 - Segment maps are stored as Roaring bitmaps of block indices in a `BLOB`
-  column, updated by the Checkpointer.
+  column, updated by the Checkpointer: the completed blocks and, only when
+  there are any, the failed blocks after them, so a map without failures is
+  stored as before.
 
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
@@ -1024,7 +1056,7 @@ is the empty list.
 | `storage.conflict`             | `"rename"`    | `rename`, `overwrite`, `skip`, `fail`                |
 | `storage.default_dir`          | OS Downloads folder | Download folder when no queue or category folder applies |
 | `storage.sort_by_category`     | `false`       | Use category folders (F-3.3)                         |
-| `checksum.sidecar_discovery`   | `false`       | Probe for `.sha256` / `SHA256SUMS` next to the URL   |
+| `checksum.sidecar_discovery`   | `false`       | `job.probe` looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder (FEATURES F-4.1) |
 | `history.retention`            | `"forever"`   | `forever`, `"<N>d"`, `"<N> items"`                   |
 | `capture.min_size`             | `"1MiB"`      | Browser downloads below this stay in the browser     |
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |

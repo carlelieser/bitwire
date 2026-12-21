@@ -506,7 +506,33 @@ Free-form tags on jobs; filter and rules can match on tags.
   obsolete but still common `Digest` and `Content-MD5` headers, Metalink
   (v0.2), sidecar files (`.sha256`, `SHA256SUMS`) discovered next to the URL
   (opt-in).
-- Status shown in list: unverified / verified / mismatch.
+- Status shown in list: unverified / verified / mismatch, in the job list's
+  Checksum column ([Job list](#job-list)). A job with no checksum the
+  engine can compute shows none.
+- **Server digests.** `Repr-Digest` and `Digest` describe the whole file;
+  `Content-Digest` and `Content-MD5` describe one response, so on a range
+  they check only that range. The obsolete field counts only without its
+  replacement ([ARCHITECTURE §7.6](ARCHITECTURE.md#76-verification)).
+- **Per-chunk check.** A range whose response fails its `Content-Digest`
+  is checked when the response ends and fetched again alone, through the
+  retry policy; its blocks show as failed in the segment map until written
+  again. Once retries run out the job fails with `checksum_mismatch`. A
+  response read only in part is not checked; its bytes rest on the
+  whole-file checksums.
+- **Sidecar files.** While `checksum.sidecar_discovery` is on, probing a
+  link looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder,
+  without the URL's query, through the same adapter and settings as the
+  download. A `.sha256` file is read up to 64 KiB and a `SHA256SUMS` up to
+  1 MiB; a longer one, a failed request, or no entry for the file means
+  nothing is published. Lines are read as `sha256sum` writes them
+  (`<hex>  <name>`, `<hex> *<name>`) or BSD-style (`SHA256 (<name>) =
+  <hex>`), skipping `#` comments and a leading `./`. A `.sha256` file may
+  also hold the bare digest, or a single entry for a file of any name;
+  `SHA256SUMS` counts only the entry for the URL's last path segment,
+  percent-decoded. The add dialog offers what it finds with **Use
+  published checksum**; the filled field reads "SHA-256 from
+  {sidecar file}", and the job keeps the sidecar file as the checksum's
+  origin. Edited, it is the user's own checksum.
 - **Accept:** a server sending a wrong `Repr-Digest` yields a job `Failed`
   with `checksum_mismatch` after one automatic restart, the part file is kept
   for inspection, and nothing appears at the final path.
@@ -785,6 +811,7 @@ position, text, and action for each message.
 | State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting" | — |
 | Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
 | Connections | Hidden | Active connection count | Blank when not downloading |
+| Checksum | Hidden | "Mismatch" in the error color, "Unverified" muted, or "Verified" (F-4.1); sorts mismatches first | Blank without a checksum the engine computes |
 | Plugin columns | Hidden | Per the plugin's ui-schema document | — |
 
 - Header context menu (right-click, `Shift+F10`, or the Menu key on a
@@ -796,7 +823,8 @@ position, text, and action for each message.
   to its place and width. The switches keep the menu open so several columns
   can change at once; `Esc` or **Reset columns** closes it.
 - When the list is too narrow for every shown column, Added goes first, then
-  ETA, Size, Speed, and Connections; Name, Progress, and State always stay.
+  ETA, Size, Speed, Checksum, and Connections; Name, Progress, and State
+  always stay.
 - Connections counts the connections open now, from `job.progress`, so it
   follows the 4 Hz refresh; those waiting out a retry backoff are not open.
 - Row height: 36 pt comfortable, 28 pt compact.
@@ -926,9 +954,10 @@ are not updated until scrolled into view.
 3. **Segment map**: 6 × 6 pt cells with 1 pt gaps, filling the pane width,
    at most 8 rows; each cell is an equal byte slice. Colors: complete =
    accent, in flight = accent at 40%, missing = neutral, failed chunk
-   verification = error. Hover shows the cell's byte range and status.
-   Exposed as `role="img"` labeled with a summary ("1,204 of 1,800 blocks
-   complete, 6 in progress"). With size unknown, replaced by "Shown once the
+   verification = error. A cell with any failed byte shows as failed, ahead
+   of complete and in flight. Hover shows the cell's byte range and status
+   ("Failed verification"). Exposed as `role="img"` labeled with a summary
+   ("1,204 of 1,800 blocks complete, 6 in progress, 2 failed"). With size unknown, replaced by "Shown once the
    file size is known."
 4. **Post-processing** (when steps are configured): one row per step with
    status Pending, Running {n}% (with the step's progress message), Waiting
