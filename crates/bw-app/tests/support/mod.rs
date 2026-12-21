@@ -2,6 +2,7 @@
 #![allow(dead_code, reason = "each test binary uses part of the shared support")]
 
 mod gated;
+mod streams;
 
 use std::path::PathBuf;
 use std::sync::Arc;

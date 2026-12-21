@@ -1,7 +1,7 @@
 //! An in-memory protocol whose streams can be held at a gate, slowed,
 //! stalled, or failed.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -17,6 +17,7 @@ use bytes::Bytes;
 use tokio::sync::watch;
 
 use super::body;
+use super::streams::{Streams, Tracked};
 
 const CHUNK: usize = 4 * 1024;
 
@@ -151,35 +152,6 @@ impl GatedProtocol {
     /// The most streams that were ever open at once, over every URL.
     pub fn peak(&self) -> usize {
         self.streams.lock().expect("lock").peak
-    }
-}
-
-/// Which streams are open, by URL.
-#[derive(Default)]
-struct Streams {
-    live: HashMap<String, usize>,
-    peak: usize,
-}
-
-impl Streams {
-    fn opened(&mut self, url: &str) {
-        *self.live.entry(url.to_owned()).or_default() += 1;
-        self.peak = self.peak.max(self.live.values().sum());
-    }
-}
-
-/// Counts a stream as open until it is dropped.
-struct Tracked {
-    streams: Arc<Mutex<Streams>>,
-    url: String,
-}
-
-impl Drop for Tracked {
-    fn drop(&mut self) {
-        let mut streams = self.streams.lock().expect("lock");
-        if let Some(live) = streams.live.get_mut(&self.url) {
-            *live -= 1;
-        }
     }
 }
 
