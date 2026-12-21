@@ -69,6 +69,10 @@ ulid_id!(
     /// A source of a resource.
     SourceId
 );
+ulid_id!(
+    /// A `job.remove` that Undo can still take back.
+    RemovalId
+);
 
 /// The id an adapter registers under, such as `http` or `plugin:<id>`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

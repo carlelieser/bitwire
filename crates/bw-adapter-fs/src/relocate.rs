@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use bw_core::ports::{StorageError, StorageErrorKind};
 
 use crate::io::storage_error;
-use crate::part_path;
+use crate::part::part_path;
 
 pub fn taken(target: &Path, message: &str) -> StorageError {
     StorageError {

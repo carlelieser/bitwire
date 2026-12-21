@@ -21,6 +21,7 @@ use crate::jobs::Jobs;
 use crate::schedule;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, requeue_interrupted};
+use crate::undo::Removals;
 use crate::{AppError, Ports, Settings};
 
 /// What the job actors share.
@@ -40,6 +41,7 @@ pub(crate) struct Shared {
     /// Held from reading a queue record to storing it, so a reorder, an
     /// edit, and a removal never undo each other.
     pub queues: tokio::sync::Mutex<()>,
+    pub removals: Removals,
 }
 
 impl Shared {
@@ -107,6 +109,7 @@ impl Engine {
             net_env: ports.net_env,
             naming: tokio::sync::Mutex::default(),
             queues: tokio::sync::Mutex::default(),
+            removals: Removals::default(),
         };
         let core = Arc::new(Core {
             shared,

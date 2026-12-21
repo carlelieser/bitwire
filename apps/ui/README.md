@@ -52,6 +52,8 @@ Scenarios (`src/preview/scenario.ts`):
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
 | `low-space` | 2 GB free, for the add dialog's warning |
 | `space-unreadable` | The engine cannot read the free space |
+| `undo-files-gone` | **Undo** brings rows back, but the Trash was emptied of their files |
+| `undo-expired` | **Undo** comes too late: the engine has made the removal final |
 | `engine-stops` | The engine goes away after 3 s and stays away |
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
@@ -60,7 +62,8 @@ Scenarios (`src/preview/scenario.ts`):
 Progress and state changes arrive on a timer: downloads advance and finish, and
 two waiting jobs retry when their time comes, run for 8 s, and wait again. The
 fake engine answers every RPC method, and changes it is asked for (pause, move,
-queue and settings edits, adds) persist until the page reloads. The settings
+queue and settings edits, adds, removals and their undo) persist until the page
+reloads. The settings
 window opens in its own tab with its own engine, so the two do not share state.
 Shell calls that would leave the page (reveal, open, update, closing the add
 window) are recorded in `bitwirePreview.shellCalls` in the console.

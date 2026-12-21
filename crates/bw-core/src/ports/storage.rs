@@ -35,7 +35,13 @@ pub trait StoragePort: Send + Sync {
     async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError>;
     /// Moves a finished file to the Trash or Recycle Bin, and never deletes
     /// it outright. Fails with `NotFound` when there is no such file.
-    async fn trash(&self, file: &TargetPath) -> Result<(), StorageError>;
+    async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError>;
+    /// Moves the file the Trash holds as `trashed` back to `file`, the name
+    /// it had, making its folder again if it was deleted, and never replaces
+    /// a file there: fails with `AlreadyExists` when `file` is taken, leaving
+    /// the file in the Trash, and with `NotFound` when the Trash no longer
+    /// holds it.
+    async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError>;
     /// Whether a finished file already has the name `file`; parts do not count.
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError>;
     /// Checks that `folder` is an existing folder that files can be created
@@ -45,6 +51,16 @@ pub trait StoragePort: Send + Sync {
     /// What the volume holding `folder` has left for this user. Fails with
     /// `NotFound` when `folder` does not exist.
     async fn free_space(&self, folder: &Path) -> Result<FreeSpace, StorageError>;
+}
+
+/// Whether a file [`StoragePort::trash`] took can be brought back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Trashed {
+    /// With [`StoragePort::restore`], by this name for it, which only the
+    /// storage that trashed it understands.
+    Restorable(String),
+    /// Not by Bitwire: the Trash did not say where it put the file.
+    Final,
 }
 
 /// The room a volume has left, and the name people know it by.
