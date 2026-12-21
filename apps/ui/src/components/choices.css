@@ -215,3 +215,44 @@
 .bw-switch-track[data-disabled] {
   opacity: 0.5;
 }
+
+.bw-checkbox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.bw-checkbox-box {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--on-accent);
+}
+
+.bw-checkbox-box[data-checked] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.bw-checkbox-input:focus-visible + .bw-checkbox-box {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.bw-checkbox-box[data-disabled] {
+  opacity: 0.5;
+}
+
+.bw-confirm-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}

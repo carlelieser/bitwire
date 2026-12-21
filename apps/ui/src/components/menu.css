@@ -1,0 +1,29 @@
+/* Menus (DESIGN §4.3): 150 ms fade and 4 px rise. Every value comes from a token (DESIGN §3). */
+
+.bw-menu {
+  outline: none;
+}
+
+.bw-menu[data-expanded] {
+  animation: bw-menu-in var(--motion-popover);
+}
+
+.bw-menu-separator {
+  height: 1px;
+  margin: var(--space-1) 0;
+  border: 0;
+  background: var(--border);
+}
+
+@keyframes bw-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-menu[data-expanded] {
+    animation: none;
+  }
+}

@@ -19,6 +19,7 @@ State as of item 2.14 (auto-update).
 | Verify checksums | — | Phase 4 |
 | Faster no-overwrite rename (`renameat2`, `MoveFileExW`) | Finalize hardening | Phase 4 |
 | Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
+| **Undo** on the toasts after **Remove** and **Clear completed**, which should bring back the rows (and, for "Moved {n} files to the Trash.", the files); `job.remove` has no inverse | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
 | Honor `Retry-After` across jobs: only the job that got the reply holds back its new requests, and F-2.3's acceptance asks for no request to that host from any job until it is over | A per-host request gate shared by jobs | Unscheduled |
@@ -62,9 +63,8 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
-| Context menu, including the detail pane's **⋯** | — | Unscheduled |
-| Delete with its confirmation dialog | — | Unscheduled |
-| Open and Reveal in the list, including `Enter` on a finished job; the tray menu has both | Commands for the window | Unscheduled |
+| Context menu entries **Copy URL**, **Edit…**, **Move to queue ▸**, **Move to top**, **Move to bottom**, and plugin actions; the menu lists the rest | Copy URL shortcut, edit sheet, queue moves, plugins | Unscheduled |
+| Confirm **Re-download** with "Download {name} again?"; Retry and Re-download run at once today | — | Unscheduled |
 | Resize and reorder columns | — | Unscheduled |
 | "Retry in" detail on waiting jobs; dim rows while the engine is disconnected | — | Unscheduled |
 | Search and filter | History search | Phase 4 |
@@ -78,7 +78,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Advanced: **Skip certificate checks for** (`tls.insecure_hosts`) | Engine key | Phase 3 |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
-| "Cleared {n} downloads" as a toast with **Undo**; it shows under the button today | — | Unscheduled |
 
 ### Tray and menu bar
 
