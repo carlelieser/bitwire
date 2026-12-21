@@ -1,24 +1,21 @@
 // The All view: title, the job list or its empty state, and job commands.
 
 import { Download, Plus } from "lucide-solid";
-import { type Accessor, createMemo, createSignal, type JSX, onCleanup, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 
 import { AddDialog } from "../add/AddDialog";
 import { Banner, Button } from "../components";
-import { DetailPane } from "../detail/DetailPane";
-import { createLayout } from "../detail/layout";
 import { createQueueNames } from "../detail/live";
 import { EngineApi, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import type { Shell } from "../shell";
-import { type SizeBase, sizeBase } from "./format";
-import { createAddOpener, createClock, createRefresh } from "./hooks";
-import { JobList } from "./JobList";
-import type { Command } from "./commands";
-import { commandRunner, describe } from "./failure";
-import { EMPTY, type Selection } from "./selection";
+import { sizeBase } from "./format";
+import { actionRunner, createAddOpener, createRefresh, createRemoval } from "./hooks";
+import { ListAndDetails } from "./ListAndDetails";
+import { RemoveDialog } from "./RemoveDialog";
+import { describe } from "./failure";
 import { JobSync } from "./sync";
-import { JobTable, type Sort } from "./table";
+import { JobTable } from "./table";
 import "./joblist.css";
 
 const countFormat = new Intl.NumberFormat();
@@ -44,7 +41,8 @@ export function JobsView(props: { transport: EngineTransport; shell: Shell; rowH
   const onAdd = () => adder.open("");
   onCleanup(props.shell.onAddDownload(() => adder.initial() === null && onAdd()));
   onCleanup(props.shell.onShowJob((id) => setReveal([id])));
-  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onCommand: commandRunner(api) };
+  const removal = createRemoval(api, table);
+  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onAction: actionRunner(api, props.shell, removal.ask) };
   return (
     <>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>
@@ -54,75 +52,11 @@ export function JobsView(props: { transport: EngineTransport; shell: Shell; rowH
           <EmptyState onAdd={onAdd} />
         </Show>
       </ListAndDetails>
+      <RemoveDialog removal={removal} sizeBase={base} />
       <Show when={adder.initial() !== null}>
         <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />
       </Show>
     </>
-  );
-}
-
-interface ListAndDetailsProps {
-  api: EngineApi;
-  table: JobTable;
-  refresh: ReturnType<typeof createRefresh>;
-  queueNames: Accessor<ReadonlyMap<string, string>>;
-  reveal: Accessor<readonly string[]>;
-  sizeBase: SizeBase;
-  isMac: boolean;
-  rowHeight: number;
-  onCommand: (command: Command, ids: string[]) => void;
-  /** Above the list. */
-  children: JSX.Element;
-}
-
-/** The list, with the selected jobs' details beside it; Enter and Esc move between the two. */
-function ListAndDetails(props: ListAndDetailsProps) {
-  const { table, refresh } = props;
-  const now = createClock();
-  const layout = createLayout(localStorage);
-  const [selection, setSelection] = createSignal<Selection>(EMPTY);
-  const selected = createMemo(() => (refresh.revision(), [...selection().selected].flatMap((id) => table.row(id) ?? [])));
-  let grid: HTMLDivElement | undefined;
-  let pane: HTMLElement | undefined;
-  const sort = (next: Sort | null) => {
-    table.setSort(next);
-    refresh.now();
-  };
-  return (
-    <div class="jobs-area">
-      <div class="jobs-column">
-        {props.children}
-        <Show when={(refresh.revision(), table.size) > 0}>
-          <JobList
-            table={table}
-            rowHeight={props.rowHeight}
-            revision={refresh.revision}
-            now={now}
-            selection={selection}
-            sizeBase={props.sizeBase}
-            isMac={props.isMac}
-            onCommand={props.onCommand}
-            onSort={sort}
-            reveal={props.reveal}
-            onSelect={setSelection}
-            onEnter={() => pane?.focus()}
-            attach={(element) => (grid = element)}
-          />
-        </Show>
-      </div>
-      <Show when={selected().length > 0}>
-        <DetailPane
-          api={props.api}
-          rows={selected()}
-          queueNames={props.queueNames}
-          layout={layout}
-          sizeBase={props.sizeBase}
-          onCommand={props.onCommand}
-          onLeave={() => grid?.focus()}
-          attach={(element) => (pane = element)}
-        />
-      </Show>
-    </div>
   );
 }
 

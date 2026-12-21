@@ -3,6 +3,7 @@
 //! (ARCHITECTURE §10.1).
 
 mod data_folder;
+pub mod job_file;
 pub mod link;
 mod session;
 mod settings_window;
@@ -30,19 +31,24 @@ async fn choose_folder(window: WebviewWindow, current: Option<PathBuf>) -> Optio
     Some(folder.into_path().ok()?.display().to_string())
 }
 
+/// The state the commands share.
+fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder
+        .manage(session::Connection::default())
+        .manage(tray::Tray::default())
+        .manage(window::Dock::default())
+        .manage(update::Updates::default())
+}
+
 /// Opens the main window and runs until the user quits. The engine keeps
 /// running unless they asked to stop it.
 pub fn run() {
-    let builder = tauri::Builder::default()
+    let builder = with_state(tauri::Builder::default())
         // First, so a second start ends before it does anything else.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| window::show(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(session::Connection::default())
-        .manage(tray::Tray::default())
-        .manage(window::Dock::default())
-        .manage(update::Updates::default())
         .setup(|app| {
             update::start(app.handle());
             Ok(tray::start(app.handle())?)
@@ -55,6 +61,8 @@ pub fn run() {
             session::engine_call,
             settings_window::open_settings,
             choose_folder,
+            job_file::open_job_file,
+            job_file::reveal_job_file,
             window::apply_shell_settings,
             window::has_tray,
             update::update_status,
