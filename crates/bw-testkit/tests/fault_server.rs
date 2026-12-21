@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use bw_testkit::server::{Fault, FaultServer, Gate, Resource};
+use bw_testkit::server::{Fault, FaultServer, Gate, Redirect, Resource};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -230,4 +230,41 @@ async fn ignore_range_and_status_faults() {
 
     assert_eq!((ignored.status, ignored.body.as_slice()), (200, BODY));
     assert_eq!(failed.status, 503);
+}
+
+#[tokio::test(start_paused = true)]
+async fn redirects_answer_with_their_status_and_location_ahead_of_the_resource() {
+    let server = server().await;
+    for status in [301, 302, 303, 307, 308] {
+        server.redirect("/file", Redirect::new(status, "/elsewhere"));
+
+        let reply = get(&server, "/file", &[]).await;
+
+        assert_eq!(reply.status, status);
+        assert_eq!(reply.header("location"), Some("/elsewhere"));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_redirect_can_point_at_another_server() {
+    let server = server().await;
+    let other = FaultServer::start().await;
+    let target = other.url("/file");
+    server.redirect("/go", Redirect::new(302, target.as_str()));
+
+    let reply = get(&server, "/go", &[]).await;
+
+    assert_eq!(reply.header("location"), Some(target.as_str()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn requests_record_their_headers() {
+    let server = server().await;
+
+    get(&server, "/file", &[("Cookie", "id=1"), ("X-Token", "abc")]).await;
+
+    let sent = server.requests().pop().expect("a request");
+    assert_eq!(sent.header("cookie"), Some("id=1"));
+    assert_eq!(sent.header("X-TOKEN"), Some("abc"));
+    assert_eq!(sent.header("authorization"), None);
 }

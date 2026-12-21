@@ -515,6 +515,7 @@ Free-form tags on jobs; filter and rules can match on tags.
 
 - Name precedence: user-supplied → `Content-Disposition` (RFC 6266,
   `filename*` first) → last URL path segment, percent-decoded → `download`.
+  The URL is the one that answered, after redirects.
   Every candidate passes the sanitizer.
 - Files appear at their final name only when complete and verified.
 - Conflict policy when the name exists: rename (`name (1).ext`, default),
