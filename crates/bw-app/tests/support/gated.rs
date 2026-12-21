@@ -1,15 +1,16 @@
 //! An in-memory protocol whose streams can be held at a gate, slowed,
 //! stalled, or failed.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use bw_core::ids::AdapterId;
+use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort};
+use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort, Retry};
 use bw_core::request::{RangeRequest, RequestContext, SourceRef};
 use bw_core::validator::Validator;
 use bytes::Bytes;
@@ -24,6 +25,11 @@ const CHUNK: usize = 4 * 1024;
 /// [`GatedProtocol::release`]; queued failures answer the next opens.
 pub struct GatedProtocol {
     gate_at: u64,
+    /// Every stream waits at its first byte until the release.
+    is_holding_starts: bool,
+    /// Streams of this URL fail once past the gate.
+    failing_url: Option<String>,
+    streams: Arc<Mutex<Streams>>,
     has_ranges: bool,
     chunk_delay: Duration,
     /// The first stream to start here never delivers a byte.
@@ -41,6 +47,9 @@ impl GatedProtocol {
     pub fn gated_at(gate_at: u64) -> Self {
         Self {
             gate_at,
+            is_holding_starts: false,
+            failing_url: None,
+            streams: Arc::default(),
             has_ranges: true,
             chunk_delay: Duration::ZERO,
             stall_first_at: None,
@@ -56,6 +65,22 @@ impl GatedProtocol {
         let protocol = Self::gated_at(0);
         protocol.release();
         protocol
+    }
+
+    /// Holds every stream before its first byte until the release.
+    pub fn held() -> Self {
+        Self {
+            is_holding_starts: true,
+            ..Self::gated_at(0)
+        }
+    }
+
+    /// Streams of `url` fail once the gate opens.
+    pub fn failing_streams_of(self, url: &str) -> Self {
+        Self {
+            failing_url: Some(url.to_owned()),
+            ..self
+        }
     }
 
     /// Reports that the source ignores range requests.
@@ -109,6 +134,46 @@ impl GatedProtocol {
     pub fn opens(&self) -> Vec<Range<u64>> {
         self.opens.lock().expect("lock").clone()
     }
+
+    /// Streams of `url` open now.
+    pub fn live(&self, url: &str) -> usize {
+        let streams = self.streams.lock().expect("lock");
+        streams.live.get(url).copied().unwrap_or(0)
+    }
+
+    /// The most streams that were ever open at once, over every URL.
+    pub fn peak(&self) -> usize {
+        self.streams.lock().expect("lock").peak
+    }
+}
+
+/// Which streams are open, by URL.
+#[derive(Default)]
+struct Streams {
+    live: HashMap<String, usize>,
+    peak: usize,
+}
+
+impl Streams {
+    fn opened(&mut self, url: &str) {
+        *self.live.entry(url.to_owned()).or_default() += 1;
+        self.peak = self.peak.max(self.live.values().sum());
+    }
+}
+
+/// Counts a stream as open until it is dropped.
+struct Tracked {
+    streams: Arc<Mutex<Streams>>,
+    url: String,
+}
+
+impl Drop for Tracked {
+    fn drop(&mut self) {
+        let mut streams = self.streams.lock().expect("lock");
+        if let Some(live) = streams.live.get_mut(&self.url) {
+            *live -= 1;
+        }
+    }
 }
 
 struct GatedStream {
@@ -119,7 +184,18 @@ struct GatedStream {
     started_at: u64,
     delay: Duration,
     is_stalled: bool,
+    is_holding_start: bool,
+    is_failing: bool,
     gate: watch::Receiver<bool>,
+    _tracked: Tracked,
+}
+
+impl GatedStream {
+    fn is_at_gate(&self) -> bool {
+        let is_at_start = self.is_holding_start && self.position == self.started_at;
+        let is_at_offset = self.started_at <= self.gate_at && self.position >= self.gate_at;
+        is_at_start || is_at_offset
+    }
 }
 
 #[async_trait]
@@ -132,11 +208,15 @@ impl ByteStream for GatedStream {
             std::future::pending::<()>().await;
         }
         tokio::time::sleep(self.delay).await;
-        if self.started_at <= self.gate_at && self.position >= self.gate_at {
+        if self.is_at_gate() {
             self.gate
                 .wait_for(|is_open| *is_open)
                 .await
                 .expect("gate sender lives");
+        }
+        if self.is_failing {
+            let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "reset");
+            return Err(failure.into());
         }
         let start = usize::try_from(self.position).expect("small");
         let end = (start + CHUNK).min(usize::try_from(self.end).expect("small"));
@@ -187,6 +267,12 @@ impl ProtocolPort for GatedProtocol {
         if let Some(failure) = self.failures.lock().expect("lock").pop_front() {
             return Err(failure.into());
         }
+        let url = request.source.locator.to_string();
+        self.streams.lock().expect("lock").opened(&url);
+        let tracked = Tracked {
+            streams: Arc::clone(&self.streams),
+            url: url.clone(),
+        };
         let len = body().len() as u64;
         Ok(Box::new(GatedStream {
             body: body(),
@@ -196,7 +282,10 @@ impl ProtocolPort for GatedProtocol {
             started_at: request.range.start,
             delay,
             is_stalled,
+            is_holding_start: self.is_holding_starts,
+            is_failing: self.failing_url.as_ref() == Some(&url),
             gate: self.gate.subscribe(),
+            _tracked: tracked,
         }))
     }
 }

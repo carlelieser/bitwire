@@ -1,0 +1,115 @@
+mod support;
+
+use bw_app::{AddJob, Data, Settings};
+use bw_core::ids::JobId;
+use bw_core::job::State;
+use bw_core::locator::Locator;
+use support::{BLOCK, Fixture, GatedProtocol, Setup, folder, until};
+
+const FIRST: &str = "https://example.com/first/file.bin";
+const SECOND: &str = "https://example.com/second/file.bin";
+const ELSEWHERE: &str = "https://example.org/other/file.bin";
+
+/// Two connections per job over single-block ranges, under the given caps.
+fn capped(per_host: usize, global: usize) -> Setup {
+    Setup {
+        settings: Settings {
+            connections_per_job: 2,
+            connections_per_host: per_host,
+            connections_global: global,
+            min_segment: BLOCK,
+            ..support::settings()
+        },
+        ..Setup::default()
+    }
+}
+
+/// Adds `url` into a folder of its own.
+async fn add(fixture: &Fixture, url: &str) -> JobId {
+    let add = AddJob {
+        input: Locator::parse(url).expect("fixture URL"),
+        directory: Some(folder().join(url.replace(['/', ':'], "_"))),
+        queue: None,
+    };
+    fixture.engine.add(add).await.expect("add").id
+}
+
+/// Two jobs that want four connections between them, under a cap of three.
+async fn under_a_cap_of_three(setup: Setup, urls: [&str; 2]) -> Fixture {
+    let fixture = Fixture::start_with(setup, GatedProtocol::held()).await;
+    let ids = [add(&fixture, urls[0]).await, add(&fixture, urls[1]).await];
+    let protocol = &fixture.protocol;
+
+    until("both jobs connected", || {
+        let is_each_connected = urls.iter().all(|url| protocol.live(url) > 0);
+        is_each_connected && protocol.peak() >= 3
+    })
+    .await;
+    protocol.release();
+    for id in ids {
+        fixture.wait_for_state(id, State::Complete).await;
+    }
+    fixture
+}
+
+#[tokio::test]
+async fn jobs_on_one_host_share_its_cap() {
+    let fixture = under_a_cap_of_three(capped(3, 64), [FIRST, SECOND]).await;
+
+    assert_eq!(fixture.protocol.peak(), 3);
+}
+
+#[tokio::test]
+async fn jobs_on_different_hosts_share_the_global_cap() {
+    let fixture = under_a_cap_of_three(capped(16, 3), [FIRST, ELSEWHERE]).await;
+
+    assert_eq!(fixture.protocol.peak(), 3);
+}
+
+#[tokio::test]
+async fn a_job_alone_opens_every_connection_it_may() {
+    let fixture = Fixture::start_with(capped(2, 2), GatedProtocol::held()).await;
+    let id = add(&fixture, FIRST).await;
+
+    until("two connections", || fixture.protocol.live(FIRST) == 2).await;
+    fixture.protocol.release();
+    fixture.wait_for_state(id, State::Complete).await;
+}
+
+/// How a job lets go of its connections.
+#[derive(Clone, Copy, Debug)]
+enum Ending {
+    Pause,
+    Removal,
+    Failure,
+}
+
+#[tokio::test]
+async fn a_waiting_job_takes_the_connections_another_lets_go_of() {
+    for ending in [Ending::Pause, Ending::Removal, Ending::Failure] {
+        let protocol = GatedProtocol::held().failing_streams_of(FIRST);
+        let fixture = Fixture::start_with(capped(2, 64), protocol).await;
+        let holder = add(&fixture, FIRST).await;
+        until("the cap taken", || fixture.protocol.live(FIRST) == 2).await;
+        let waiter = add(&fixture, SECOND).await;
+        fixture.wait_for_state(waiter, State::Active).await;
+
+        end(&fixture, holder, ending).await;
+        fixture.protocol.release();
+
+        fixture.wait_for_state(waiter, State::Complete).await;
+        assert_eq!(fixture.protocol.peak(), 2, "{ending:?}");
+    }
+}
+
+/// Ends `id`'s connections; a failure is the gate opening on streams that fail.
+async fn end(fixture: &Fixture, id: JobId, ending: Ending) {
+    match ending {
+        Ending::Pause => {
+            fixture.engine.pause(id).await.expect("pause");
+        }
+        Ending::Removal => fixture.engine.remove(id, Data::Keep).await.expect("remove"),
+        Ending::Failure => return,
+    }
+    until("the connections closed", || fixture.protocol.live(FIRST) == 0).await;
+}

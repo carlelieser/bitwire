@@ -1,7 +1,8 @@
 //! Several connections per job, each fetching its own range (ARCHITECTURE
 //! §7.2). A connection that finishes takes half of the largest remaining
 //! range; a slow one hands its range to a new connection; the count adapts
-//! to the host; near the end the slowest range is raced.
+//! to the host; near the end the slowest range is raced. Each connection
+//! first waits its turn under the per-host and global caps.
 
 mod adapt;
 mod link;
@@ -24,6 +25,7 @@ use self::link::Link;
 use self::segment::Segment;
 use crate::Tuning;
 use crate::actor::Halt;
+use crate::caps::{Acquiring, HostCaps, Permit};
 use crate::live::ConnectionInfo;
 use crate::progress::Progress;
 
@@ -44,6 +46,15 @@ pub(crate) struct Limits {
     pub max: usize,
     pub min_segment: u64,
     pub tuning: Tuning,
+    pub caps: HostCaps,
+}
+
+/// What the coordinator wakes for.
+pub(crate) enum Turn {
+    /// A connection ended.
+    Ended(Id, Result<(), Halt>),
+    /// A connection may open.
+    Permitted(Permit),
 }
 
 /// The running connections of one attempt.
@@ -57,6 +68,9 @@ pub(crate) struct Connections {
     /// Ranges no connection holds, opened as connections free up.
     unassigned: Vec<Range<u64>>,
     sampled_at: Instant,
+    caps: HostCaps,
+    /// At most one wait at a time, so jobs take turns under a full cap.
+    acquiring: Option<Acquiring>,
 }
 
 impl Connections {
@@ -70,6 +84,8 @@ impl Connections {
             tasks: JoinSet::new(),
             unassigned: Vec::new(),
             sampled_at: now,
+            caps: limits.caps.clone(),
+            acquiring: None,
         }
     }
 
@@ -91,17 +107,48 @@ impl Connections {
         self.adapt.target
     }
 
-    /// The next connection to end; `None` once all have.
-    pub async fn next(&mut self) -> Option<(Id, Result<(), Halt>)> {
-        let joined = self.tasks.join_next_with_id().await?;
-        // Tasks are only cancelled by `close`, so an error here is a panic; it propagates.
-        Some(joined.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic())))
+    /// The next connection to end or permit to arrive; `None` once no
+    /// connection runs and none is waited for.
+    pub async fn next(&mut self) -> Option<Turn> {
+        let (has_tasks, is_acquiring) = (!self.tasks.is_empty(), self.acquiring.is_some());
+        let acquiring = &mut self.acquiring;
+        tokio::select! {
+            permit = async { acquiring.as_mut().expect("checked").await }, if is_acquiring => {
+                Some(Turn::Permitted(permit))
+            }
+            Some(joined) = self.tasks.join_next_with_id(), if has_tasks => {
+                // Tasks are only cancelled by `close`, so an error here is a panic; it propagates.
+                let (id, outcome) = joined.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()));
+                Some(Turn::Ended(id, outcome))
+            }
+            else => None,
+        }
+    }
+
+    pub fn on_turn(&mut self, turn: Turn, now: Instant) -> Result<(), Halt> {
+        match turn {
+            Turn::Ended(id, outcome) => self.on_ended(id, outcome, now),
+            Turn::Permitted(permit) => {
+                self.on_permitted(permit, now);
+                Ok(())
+            }
+        }
+    }
+
+    /// Opens a connection with the permit waited for, unless the count
+    /// has since dropped.
+    fn on_permitted(&mut self, permit: Permit, now: Instant) {
+        self.acquiring = None;
+        if self.running() < self.adapt.target && self.open_next(permit, now) {
+            self.fill(now);
+        }
+        self.publish();
     }
 
     /// Hands the ended connection's slot on. Fails the attempt when a
     /// connection that still held a range failed, unless the server only
     /// pushed back while others still run.
-    pub fn on_ended(&mut self, (id, outcome): (Id, Result<(), Halt>), now: Instant) -> Result<(), Halt> {
+    fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
         let link = self.links.remove(&id).expect("every task has a link");
         match outcome {
             Ok(()) => self.retire_segment(&link.segment),
@@ -158,10 +205,17 @@ impl Connections {
         self.tasks.shutdown().await;
     }
 
-    fn open(&mut self, segment: Arc<Segment>, now: Instant, is_racer: bool) {
-        let link = Link::new(Arc::clone(&segment), now, is_racer);
-        let task = link::run(Arc::clone(&self.fetch), segment, Arc::clone(&link.read));
-        let id = self.tasks.spawn(task).id();
+    /// Starts a connection; it holds `permit` until it ends.
+    fn open(&mut self, link: Link, permit: Permit) {
+        let (segment, read) = (Arc::clone(&link.segment), Arc::clone(&link.read));
+        let task = link::run(Arc::clone(&self.fetch), segment, read);
+        let id = self
+            .tasks
+            .spawn(async move {
+                let _permit = permit;
+                task.await
+            })
+            .id();
         self.links.insert(id, link);
     }
 
@@ -174,16 +228,36 @@ impl Connections {
         self.active().count()
     }
 
-    /// Opens connections up to the count: unassigned ranges first, then
-    /// halves of the largest, then in the endgame a race.
+    /// Opens connections up to the count while the caps have room, and
+    /// otherwise waits in line for the next permit.
     fn fill(&mut self, now: Instant) {
-        while self.running() < self.adapt.target {
-            let Some(range) = self.unassigned.pop().or_else(|| self.steal()) else {
-                self.race(now);
+        while self.wants_connection() {
+            let Some(permit) = self.caps.try_acquire() else {
+                self.acquiring = Some(self.caps.acquire());
                 return;
             };
-            self.open(Arc::new(Segment::new(range)), now, false);
+            if !self.open_next(permit, now) {
+                return;
+            }
         }
+    }
+
+    fn wants_connection(&self) -> bool {
+        let has_work = !self.unassigned.is_empty() || self.running() > 0;
+        let has_room = self.running() < self.adapt.target;
+        has_work && has_room && self.acquiring.is_none()
+    }
+
+    /// Opens an unassigned range, else half of the largest; false once
+    /// neither is left, after trying a race with the permit.
+    fn open_next(&mut self, permit: Permit, now: Instant) -> bool {
+        let Some(range) = self.unassigned.pop().or_else(|| self.steal()) else {
+            self.race(permit, now);
+            return false;
+        };
+        let link = Link::new(Arc::new(Segment::new(range)), now, false);
+        self.open(link, permit);
+        true
     }
 
     fn steal(&self) -> Option<Range<u64>> {

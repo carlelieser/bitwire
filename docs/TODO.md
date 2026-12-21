@@ -14,7 +14,6 @@ State as of item 2.14 (auto-update).
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Per-host (16) and global (64) connection caps | Per-host limits | Phase 3 |
 | Retry one failed connection instead of the whole attempt | Retry work | Phase 3 |
 | Per-queue speed limits | Bandwidth limiter | Phase 3 |
 | Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
@@ -83,7 +82,7 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | General: category folders, open at login, clipboard watching, language | Their features | With each feature |
 | Downloads: file conflicts, checksum discovery, history retention; only **Clear completed** is there | Their features | With each feature |
-| Connections: per-server and total limits, changed remote files, insecure hosts | Per-host limits; engine keys | Phase 3 |
+| Connections: per-server and total limits, changed remote files, insecure hosts | Engine keys | Phase 3 |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 | **Reveal** for the data folder; it only shows the path | Desktop shell command | Unscheduled |

@@ -148,3 +148,12 @@ impl Fixture {
         self.wait_for(id, |job| job.state == state).await
     }
 }
+
+/// Polls until `condition` holds, for at most five seconds.
+pub async fn until(what: &str, condition: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !condition() {
+        assert!(Instant::now() < deadline, "never saw {what}");
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+}

@@ -96,7 +96,7 @@ impl Attempt<'_> {
         prepared: &Prepared,
     ) -> Result<(), Halt> {
         let host = hosts::key(&source.locator).filter(|_| prepared.can_split);
-        let limits = self.limits(prepared, host.as_deref()).await;
+        let limits = self.limits(prepared, &source).await;
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
         let missing = prepared.progress.coverage().missing(open_end);
         let fetch = Fetch {
@@ -121,8 +121,11 @@ impl Attempt<'_> {
     }
 
     /// One connection unless the source serves ranges of a known size;
-    /// otherwise start from what was learned about the host.
-    async fn limits(&self, prepared: &Prepared, host: Option<&str>) -> Limits {
+    /// otherwise start from what was learned about the host. Either way the
+    /// connections count against the host's caps.
+    async fn limits(&self, prepared: &Prepared, source: &SourceRef) -> Limits {
+        let server = hosts::key(&source.locator);
+        let host = server.as_deref().filter(|_| prepared.can_split);
         let settings = self.shared.settings.get();
         let max = if prepared.can_split {
             settings.connections_per_job
@@ -138,6 +141,7 @@ impl Attempt<'_> {
             max,
             min_segment: settings.min_segment,
             tuning: settings.tuning,
+            caps: self.shared.caps.for_host(server.as_deref()),
         }
     }
 
@@ -152,9 +156,9 @@ impl Attempt<'_> {
             tokio::select! {
                 biased;
                 stop = stopped(self.stop) => break Err(Halt::Stopped(stop)),
-                ended = connections.next() => {
-                    let Some(ended) = ended else { break Ok(()) };
-                    if let Err(halt) = connections.on_ended(ended, clock.now()) {
+                turn = connections.next() => {
+                    let Some(turn) = turn else { break Ok(()) };
+                    if let Err(halt) = connections.on_turn(turn, clock.now()) {
                         break Err(halt);
                     }
                     if connections.is_finished() {

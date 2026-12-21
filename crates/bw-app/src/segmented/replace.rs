@@ -10,12 +10,13 @@ use super::Connections;
 use super::adapt::{is_slow, median};
 use super::link::Link;
 use super::segment::Segment;
+use crate::caps::Permit;
 
 impl Connections {
     /// Races the slowest range when little is left, so one stalled
     /// connection cannot hold up the whole job. A connection is raced only
     /// once it has run for a sample.
-    pub(super) fn race(&mut self, now: Instant) {
+    pub(super) fn race(&mut self, permit: Permit, now: Instant) {
         if !self.is_endgame() {
             return;
         }
@@ -28,7 +29,7 @@ impl Connections {
         }
         let segment = Arc::clone(&link.segment);
         if !segment.is_done() && segment.start_race() {
-            self.open(segment, now, true);
+            self.open(Link::new(segment, now, true), permit);
         }
     }
 

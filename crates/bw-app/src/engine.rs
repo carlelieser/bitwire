@@ -15,6 +15,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::actor::Stop;
+use crate::caps::ConnectionCaps;
 use crate::checkpoint::{self, Checkpointer};
 use crate::jobs::Jobs;
 use crate::schedule;
@@ -29,6 +30,7 @@ pub(crate) struct Shared {
     pub protocols: Vec<Arc<dyn ProtocolPort>>,
     pub settings: LiveSettings,
     pub checkpointer: Checkpointer,
+    pub caps: ConnectionCaps,
 }
 
 impl Shared {
@@ -84,12 +86,14 @@ impl Engine {
         let default_queue = default_queue(&jobs).await?;
         requeue_interrupted(&jobs).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
+        let caps = ConnectionCaps::new(&settings.get());
         let shared = Shared {
             jobs,
             storage: ports.storage,
             protocols: ports.protocols,
             settings,
             checkpointer: Checkpointer::default(),
+            caps,
         };
         let core = Arc::new(Core {
             shared,

@@ -5,6 +5,7 @@
 
 mod actor;
 mod add;
+mod caps;
 mod checkpoint;
 mod commands;
 mod edit;
@@ -68,6 +69,11 @@ pub struct Settings {
     pub checkpoint_interval: Duration,
     /// `connections.per_job`: concurrent range requests per job.
     pub connections_per_job: usize,
+    /// `connections.per_host` and `connections.global`: concurrent range
+    /// requests to one host, and overall, across jobs. Read once, as the
+    /// engine starts.
+    pub connections_per_host: usize,
+    pub connections_global: usize,
     /// `connections.min_segment`: the smallest range worth a connection.
     pub min_segment: u64,
     /// `storage.preallocate`.
@@ -116,6 +122,8 @@ impl Settings {
             retry_cap: Duration::from_secs(300),
             checkpoint_interval: Duration::from_secs(1),
             connections_per_job: 8,
+            connections_per_host: 16,
+            connections_global: 64,
             min_segment: 1024 * 1024,
             preallocate: Preallocate::Auto,
             update_check: true,
