@@ -6,7 +6,7 @@ import { search, SECTIONS, sectionsFor } from "./catalog";
 import { applyTo, createClientSettings, DEFAULTS, parseClientSettings, ROW_HEIGHTS } from "./client";
 import { createDraft } from "./draft";
 import { shared } from "../design/tokens";
-import { segmentSizes, wholeNumber } from "./values";
+import { REMOTE_CHANGE, segmentSizes, wholeNumber } from "./values";
 
 function memory(text: string | null = null) {
   let stored = text;
@@ -56,6 +56,14 @@ describe("values", () => {
     }
   });
 
+  it("names each reaction to a changed file as the spec does", () => {
+    expect(REMOTE_CHANGE).toEqual([
+      { value: "restart", label: "Restart" },
+      { value: "fail", label: "Fail" },
+      { value: "trust", label: "Keep going" },
+    ]);
+  });
+
   it("offers a segment size set elsewhere beside its own", () => {
     expect(segmentSizes("1MiB").map((size) => size.label)).toEqual(["256 KiB", "512 KiB", "1 MiB", "4 MiB", "16 MiB"]);
     expect(segmentSizes("2MiB")[0]).toEqual({ value: "2MiB", label: "2 MiB" });
@@ -68,6 +76,24 @@ describe("search", () => {
     expect(search(SECTIONS, "retries").map((section) => [section.id, Object.keys(section.settings)])).toEqual([["connections", ["maxAttempts"]]]);
     expect(Object.keys(search(SECTIONS, "appear")[0]?.settings ?? {})).toEqual(["theme", "density"]);
     expect(search(SECTIONS, "zzz")).toEqual([]);
+  });
+
+  it("lists the connection limits in the order of the spec", () => {
+    const connections = SECTIONS.find((section) => section.id === "connections");
+    expect(connections?.settings).toEqual({
+      perJob: "Per download",
+      perHost: "Per server",
+      total: "Total",
+      minSegment: "Smallest segment",
+      maxAttempts: "Retries per source",
+    });
+    expect(search(SECTIONS, "per server").map((section) => Object.keys(section.settings))).toEqual([["perHost"]]);
+  });
+
+  it("finds the changed-file setting under Advanced", () => {
+    const found = search(SECTIONS, "file changes");
+    expect(found.map((section) => [section.id, Object.keys(section.settings)])).toEqual([["advanced", ["onRemoteChange"]]]);
+    expect(found[0]?.settings.onRemoteChange).toBe("If the server's file changes");
   });
 });
 
@@ -135,11 +161,21 @@ describe("actions", () => {
     const subject = stores();
 
     await restore(subject.stores, "advanced");
-    expect(subject.resets).toEqual([["storage.preallocate"]]);
+    expect(subject.resets).toEqual([["storage.preallocate", "resume.on_remote_change"]]);
     expect(subject.client.settings().theme).toBe("dark");
     await restore(subject.stores, "appearance");
     expect(subject.resets).toHaveLength(1);
     expect(subject.client.settings()).toEqual(DEFAULTS);
+  });
+
+  it("restores every connection setting together", async () => {
+    const subject = stores();
+
+    await restore(subject.stores, "connections");
+
+    expect(subject.resets).toEqual([
+      ["connections.per_job", "connections.per_host", "connections.global", "connections.min_segment", "retry.max_attempts"],
+    ]);
   });
 
   it("restores both kinds of settings in a section that mixes them", async () => {
