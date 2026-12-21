@@ -33,6 +33,17 @@ pub struct Delivered {
     pub age: Duration,
 }
 
+/// The part a response's action names: the notification itself for the
+/// system's `default_action`, else the button with that id.
+pub fn part_of_action(action: &str, default_action: &str) -> String {
+    let part = if action == default_action {
+        DEFAULT_PART
+    } else {
+        action
+    };
+    part.to_owned()
+}
+
 /// What `heard` answers: the arguments must be exactly Bitwire's, for this
 /// very notification and part, and within the time it can be answered.
 pub fn answer_of(heard: &Heard) -> Option<Answer> {

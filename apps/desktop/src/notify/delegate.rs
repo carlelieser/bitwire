@@ -19,7 +19,6 @@ use objc2_user_notifications::{
 };
 use tauri::AppHandle;
 
-use super::activation::DEFAULT_PART;
 use super::center::{self, Heard};
 use super::macos::{age_since_delivered, remove_expired};
 use super::requests::arguments_in;
@@ -79,14 +78,9 @@ pub fn install(app: AppHandle) {
 
 fn heard_of(response: &UNNotificationResponse) -> Heard {
     let notification = response.notification();
-    let action = response.actionIdentifier();
     // SAFETY: the constant is the system's own and lives as long as the process.
-    let is_default = action.isEqualToString(unsafe { UNNotificationDefaultActionIdentifier });
-    let part = if is_default {
-        DEFAULT_PART.to_owned()
-    } else {
-        action.to_string()
-    };
+    let default_action = unsafe { UNNotificationDefaultActionIdentifier }.to_string();
+    let part = center::part_of_action(&response.actionIdentifier().to_string(), &default_action);
     let request = notification.request();
     Heard {
         id: request.identifier().to_string(),
