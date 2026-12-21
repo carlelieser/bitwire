@@ -54,11 +54,30 @@ impl Coverage {
         }
     }
 
+    /// The bytes of blocks dropped after failing a per-chunk checksum.
+    pub fn failed(&self) -> Vec<Range<u64>> {
+        match self {
+            Self::Blocks(map) => map.failed(),
+            Self::Prefix(_) => Vec::new(),
+        }
+    }
+
     fn mark(&mut self, range: Range<u64>) {
         match self {
             Self::Blocks(map) => map.mark_complete(range),
             Self::Prefix(end) if range.start <= *end => *end = (*end).max(range.end),
             Self::Prefix(_) => {}
+        }
+    }
+
+    /// Drops `range`; returns the bytes to fetch again, whole blocks.
+    fn reject(&mut self, range: Range<u64>) -> Range<u64> {
+        match self {
+            Self::Blocks(map) => map.mark_failed(range),
+            Self::Prefix(end) => {
+                *end = (*end).min(range.start);
+                range
+            }
         }
     }
 }
@@ -89,6 +108,9 @@ struct Tracked {
     links: Vec<ConnectionInfo>,
     /// The connection count the transfer aims for; `None` until it reports one.
     target: Option<usize>,
+    /// The lowest byte dropped since hashing last asked, which may have
+    /// hashed it already.
+    rewound_to: Option<u64>,
 }
 
 /// What one checkpoint stores for a job.
@@ -109,6 +131,7 @@ impl Progress {
             failure: None,
             links: Vec::new(),
             target: None,
+            rewound_to: None,
         };
         Self {
             job,
@@ -132,6 +155,24 @@ impl Progress {
         tracked.is_dirty = true;
         drop(tracked);
         self.wrote.notify_one();
+    }
+
+    /// Drops `range`, whose bytes failed a per-chunk checksum, and returns
+    /// the bytes to fetch again; the next checkpoint stores the change.
+    pub fn reject(&self, range: Range<u64>) -> Range<u64> {
+        let mut tracked = self.lock();
+        let refetch = tracked.coverage.reject(range);
+        tracked.is_dirty = true;
+        let lowest = tracked
+            .rewound_to
+            .map_or(refetch.start, |at| at.min(refetch.start));
+        tracked.rewound_to = Some(lowest);
+        refetch
+    }
+
+    /// The lowest byte dropped since the last call, if any was.
+    pub fn take_rewind(&self) -> Option<u64> {
+        self.lock().rewound_to.take()
     }
 
     /// Completes once bytes were written since the last call returned.

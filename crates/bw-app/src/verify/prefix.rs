@@ -74,6 +74,12 @@ impl Follower {
             if !matches!(stopped.try_recv(), Err(TryRecvError::Empty)) {
                 return Ok(self.digests);
             }
+            self.digests.rewind(self.progress.take_rewind());
+            if self.digests.is_spoiled() {
+                // Verification hashes the file again from its start.
+                drop(stopped.await);
+                return Ok(self.digests);
+            }
             let ready = self.progress.coverage().prefix_end();
             let hashed = self.digests.hashed();
             if ready >= hashed.saturating_add(CHUNK) {

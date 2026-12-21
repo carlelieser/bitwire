@@ -165,6 +165,7 @@ impl Attempt<'_> {
             size: prepared.resource.size,
             options: self.shared.settings.get().request_options(),
             clock: Arc::clone(&self.shared.jobs.clock),
+            verifiers: self.shared.verifiers.clone(),
         };
         let now = self.shared.jobs.clock.now();
         let mut connections = Connections::new(fetch, &limits, now);

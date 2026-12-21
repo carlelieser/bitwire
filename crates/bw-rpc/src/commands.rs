@@ -25,13 +25,12 @@ pub async fn get(engine: &Engine, params: Value) -> Outcome {
     let mut view = job_view(engine, &engine.job(id).await.map_err(app_error)?);
     if params.include.contains(&Include::Segments) {
         let segments = engine.segments(id).await.map_err(app_error)?;
+        let pairs =
+            |ranges: &[std::ops::Range<u64>]| ranges.iter().map(|range| [range.start, range.end]).collect();
         view.segments = Some(SegmentsView {
             size: segments.size,
-            complete: segments
-                .complete
-                .iter()
-                .map(|range| [range.start, range.end])
-                .collect(),
+            complete: pairs(&segments.complete),
+            failed: pairs(&segments.failed),
         });
     }
     if params.include.contains(&Include::Connections) {

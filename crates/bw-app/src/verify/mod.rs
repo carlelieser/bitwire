@@ -15,7 +15,7 @@ use tokio::sync::MutexGuard;
 
 pub(crate) use self::digests::Digests;
 use self::digests::{PartFile, is_covered};
-use self::hashers::HasherFailure;
+pub(crate) use self::hashers::{HasherFailure, Hashers};
 pub(crate) use self::prefix::Prefix;
 use crate::actor::Halt;
 use crate::engine::Shared;
@@ -57,6 +57,7 @@ impl<'a> Attempt<'a> {
         let shared = self.shared;
         let verifiers = &shared.verifiers;
         let mut digests = self.until_stopped(prefix.stop()).await?.map_err(storage_halt)?;
+        digests.rewind(progress.take_rewind());
         let job = shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         if !digests.covers(verifiers, &job.checksums) {
             digests = hashers_for(verifiers, &job.checksums).await?;

@@ -6,6 +6,7 @@
 //! fails while others run is retried on its own.
 
 mod adapt;
+mod content_check;
 mod link;
 mod measure;
 mod open;
@@ -19,7 +20,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort};
+use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort, VerifyPort};
 use bw_core::request::{RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use tokio::task::{Id, JoinSet};
@@ -47,6 +48,8 @@ pub(crate) struct Fetch {
     pub options: RequestOptions,
     /// Times each chunk as it arrives.
     pub clock: Arc<dyn ClockPort>,
+    /// Hash each response that gives digests of its content.
+    pub verifiers: Vec<Arc<dyn VerifyPort>>,
 }
 
 /// How many connections, how small a range may get, and how a failed
@@ -221,6 +224,7 @@ impl Connections {
             // retiring it would let `close` cancel the write.
             Ok(()) if link.segment.is_writing() => {}
             Ok(()) => self.retire_segment(&link.segment),
+            Err(halt) if link.read.rejected().is_some() => self.on_rejected(&link, halt, now)?,
             Err(_) if link.is_retired || link.is_racer => {}
             Err(halt) => self.on_failed(&link, halt, now)?,
         }

@@ -1,15 +1,18 @@
 //! A server that serves one body with chosen digests, and the helpers
 //! verification tests build their bodies and checksums with.
 
-use std::sync::Arc;
+use std::ops::Range;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::ids::AdapterId;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort, Retry, VerifyPort};
+use bw_core::ports::{
+    AdapterFailure, ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort, Retry, VerifyPort,
+};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use bw_testkit::fakes::{FNV1A_64, FnvVerifier};
@@ -70,6 +73,14 @@ pub struct Served {
     pub gate: watch::Sender<bool>,
     /// Set once a stream waits at `gate_at`.
     pub reached: Arc<watch::Sender<bool>>,
+    /// Each stream gives the digest of its correct bytes in this algorithm,
+    /// as `Content-Digest` does.
+    pub content_digest: Option<Algorithm>,
+    /// Streams starting at one of these offsets give a wrong content
+    /// digest, once per entry.
+    pub wrong_content_at: Mutex<Vec<u64>>,
+    /// Where each stream started, in order.
+    pub opened_at: Mutex<Vec<u64>>,
 }
 
 impl Served {
@@ -88,7 +99,32 @@ impl Served {
             downloads: AtomicUsize::new(0),
             gate: watch::Sender::new(false),
             reached: Arc::new(watch::Sender::new(false)),
+            content_digest: None,
+            wrong_content_at: Mutex::new(Vec::new()),
+            opened_at: Mutex::new(Vec::new()),
         }
+    }
+
+    /// Where each stream started, in order.
+    pub fn opens(&self) -> Vec<u64> {
+        self.opened_at.lock().expect("opens").clone()
+    }
+
+    /// The content digests a stream of `range` gives.
+    async fn content_digests(&self, range: Range<u64>) -> Option<ContentDigests> {
+        let algorithm = self.content_digest.clone()?;
+        let is_wrong = {
+            let mut wrong = self.wrong_content_at.lock().expect("wrong digests");
+            let at = wrong.iter().position(|at| *at == range.start);
+            at.map(|at| wrong.remove(at))
+        };
+        let mut hasher = FnvVerifier::default().hasher(&algorithm).await.expect("fnv");
+        hasher.update(&self.body[range.start as usize..range.end as usize]);
+        hasher.update(if is_wrong.is_some() { b"wrong" } else { b"" });
+        Some(ContentDigests {
+            covers: range,
+            digests: vec![(algorithm, hasher.finish())],
+        })
     }
 
     pub fn downloads(&self) -> usize {
@@ -145,6 +181,8 @@ impl ProtocolPort for Served {
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
         let range = request.range.start..request.range.end.min(self.body.len() as u64);
+        self.opened_at.lock().expect("opens").push(range.start);
+        let digests = self.content_digests(range.clone()).await;
         let mut bytes = self.body.slice(range.start as usize..range.end as usize).to_vec();
         let download = if range.start == 0 {
             self.downloads.fetch_add(1, Ordering::SeqCst)
@@ -166,6 +204,7 @@ impl ProtocolPort for Served {
             gate_at,
             gate: self.gate.subscribe(),
             reached: Arc::clone(&self.reached),
+            digests,
         };
         Ok(Box::new(stream))
     }
@@ -177,6 +216,7 @@ struct Stream {
     gate_at: u64,
     gate: watch::Receiver<bool>,
     reached: Arc<watch::Sender<bool>>,
+    digests: Option<ContentDigests>,
 }
 
 #[async_trait]
@@ -196,5 +236,9 @@ impl ByteStream for Stream {
         let length = (64 * 1024).min(self.bytes.len()).min(until_gate as usize);
         self.at += length as u64;
         Ok(Some(self.bytes.split_to(length)))
+    }
+
+    fn content_digests(&self) -> Option<&ContentDigests> {
+        self.digests.as_ref()
     }
 }

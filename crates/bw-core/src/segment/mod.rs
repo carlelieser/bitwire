@@ -13,11 +13,13 @@ pub use plan::{Halves, initial, split};
 /// resource may be shorter.
 pub const BLOCK_SIZE: u64 = 64 * 1024;
 
-/// The completed blocks of one resource of known size.
+/// The completed blocks of one resource of known size, and those dropped
+/// after failing a per-chunk checksum and not yet written again.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SegmentMap {
     size: u64,
     complete: RoaringBitmap,
+    failed: RoaringBitmap,
 }
 
 /// Block totals for the detail pane's segment map label.
@@ -63,28 +65,42 @@ impl SegmentMap {
         Ok(Self {
             size,
             complete: RoaringBitmap::new(),
+            failed: RoaringBitmap::new(),
         })
     }
 
-    /// Reads a map that [`SegmentMap::encode`] wrote for a resource of `size`.
+    /// Reads a map that [`SegmentMap::encode`] wrote for a resource of
+    /// `size`: the complete blocks, then the failed ones if any follow.
     pub fn decode(size: u64, bytes: &[u8]) -> Result<Self, SegmentMapError> {
         let mut map = Self::new(size)?;
-        map.complete = RoaringBitmap::deserialize_from(bytes)
+        let mut reader = bytes;
+        map.complete = map.read_blocks(&mut reader)?;
+        if !reader.is_empty() {
+            map.failed = map.read_blocks(&mut reader)?;
+        }
+        Ok(map)
+    }
+
+    fn read_blocks(&self, reader: &mut &[u8]) -> Result<RoaringBitmap, SegmentMapError> {
+        let blocks = RoaringBitmap::deserialize_from(reader)
             .map_err(|error| SegmentMapError::Corrupt(error.to_string()))?;
-        let block_count = map.block_count();
-        match map.complete.max() {
+        let block_count = self.block_count();
+        match blocks.max() {
             Some(block) if u64::from(block) >= block_count => {
                 Err(SegmentMapError::BlockOutOfRange { block, block_count })
             }
-            _ => Ok(map),
+            _ => Ok(blocks),
         }
     }
 
+    /// The complete blocks, followed by the failed ones when there are any,
+    /// so a map without failures reads as it always did.
     pub fn encode(&self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(self.complete.serialized_size());
-        self.complete
-            .serialize_into(&mut bytes)
-            .expect("writing to a Vec cannot fail");
+        write_blocks(&self.complete, &mut bytes);
+        if !self.failed.is_empty() {
+            write_blocks(&self.failed, &mut bytes);
+        }
         bytes
     }
 
@@ -107,8 +123,34 @@ impl SegmentMap {
             end / BLOCK_SIZE
         };
         if first < last {
-            self.complete.insert_range(block_index(first)..block_index(last));
+            let blocks = block_index(first)..block_index(last);
+            self.complete.insert_range(blocks.clone());
+            self.failed.remove_range(blocks);
         }
+    }
+
+    /// Drops every block `range` touches, after its bytes failed a per-chunk
+    /// checksum, and returns the bytes of those blocks, to fetch again.
+    pub fn mark_failed(&mut self, range: Range<u64>) -> Range<u64> {
+        let end = range.end.min(self.size);
+        let first = range.start / BLOCK_SIZE;
+        let last = end.div_ceil(BLOCK_SIZE);
+        if first < last {
+            let blocks = block_index(first)..block_index(last);
+            self.complete.remove_range(blocks.clone());
+            self.failed.insert_range(blocks);
+        }
+        first * BLOCK_SIZE..(last * BLOCK_SIZE).min(self.size)
+    }
+
+    /// The bytes of the failed blocks, in order, not touching.
+    pub fn failed(&self) -> Vec<Range<u64>> {
+        runs(&self.failed)
+            .into_iter()
+            .map(|(first, last)| {
+                u64::from(first) * BLOCK_SIZE..((u64::from(last) + 1) * BLOCK_SIZE).min(self.size)
+            })
+            .collect()
     }
 
     pub fn is_complete(&self) -> bool {
@@ -162,6 +204,12 @@ impl SegmentMap {
             total: self.block_count(),
         }
     }
+}
+
+fn write_blocks(blocks: &RoaringBitmap, bytes: &mut Vec<u8>) {
+    blocks
+        .serialize_into(bytes)
+        .expect("writing to a Vec cannot fail");
 }
 
 /// Maximal runs of consecutive blocks, as inclusive `(first, last)` pairs.

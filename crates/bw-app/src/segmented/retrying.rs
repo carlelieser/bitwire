@@ -55,6 +55,37 @@ impl Connections {
         Ok(())
     }
 
+    /// Fetches again, after a backoff, the bytes of a response that failed
+    /// its content digest, even when another connection still holds the
+    /// segment. Each failure uses a try; the last fails the attempt, and
+    /// with no other connection running the attempt retries them itself.
+    pub(super) fn on_rejected(&mut self, link: &Link, halt: Halt, now: Instant) -> Result<(), Halt> {
+        let (Some(range), Halt::Failure { failure, .. }) = (link.read.rejected(), &halt) else {
+            return Err(halt);
+        };
+        if self.running() == 0 {
+            return Err(halt);
+        }
+        let retries = link.retries + 1;
+        let Some(delay) = self.backoff.delay(failure, retries) else {
+            return Err(standing(halt));
+        };
+        // A response shorter than its request leaves the segment's rest.
+        let rest = Some(link.segment.take_rest()).filter(|rest| !rest.is_empty());
+        for range in std::iter::once(range).chain(rest) {
+            let pending = Pending {
+                first: range.start,
+                range,
+                retries,
+            };
+            self.retrying.push(Retrying {
+                pending,
+                due: now + delay,
+            });
+        }
+        Ok(())
+    }
+
     /// How many tries the range has used once `failure` ends one. A network
     /// failure while the machine is offline uses none (FEATURES F-2.3).
     fn retries_after(&self, link: &Link, failure: &AdapterFailure) -> u32 {

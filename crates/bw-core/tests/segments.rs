@@ -63,6 +63,34 @@ proptest! {
     }
 
     #[test]
+    fn failed_blocks_survive_encoding(size in 1..400 * BLOCK_SIZE, written in ranges_within(400 * BLOCK_SIZE), failed in ranges_within(400 * BLOCK_SIZE)) {
+        let mut map = SegmentMap::new(size).unwrap();
+        for range in written {
+            map.mark_complete(range);
+        }
+        for range in failed {
+            map.mark_failed(range);
+        }
+
+        prop_assert_eq!(SegmentMap::decode(size, &map.encode()).unwrap(), map);
+    }
+
+    #[test]
+    fn a_failed_range_is_missing_whole_blocks_until_written_again(size in 1..40 * BLOCK_SIZE, failed in (0..40 * BLOCK_SIZE, 1..4 * BLOCK_SIZE)) {
+        let mut map = SegmentMap::new(size).unwrap();
+        map.mark_complete(0..size);
+        let start = failed.0.min(size - 1);
+        let refetch = map.mark_failed(start..(start + failed.1).min(size));
+
+        prop_assert!(refetch.start <= start && is_boundary(refetch.start, size) && is_boundary(refetch.end, size));
+        prop_assert_eq!(map.missing(), vec![refetch.clone()]);
+        prop_assert_eq!(map.failed(), vec![refetch.clone()]);
+        map.mark_complete(refetch);
+        prop_assert!(map.is_complete());
+        prop_assert!(map.failed().is_empty());
+    }
+
+    #[test]
     fn splits_are_block_aligned_halves(start in 0..1_000 * BLOCK_SIZE, len in 0..1_000 * BLOCK_SIZE, min_segment in 1..64 * BLOCK_SIZE) {
         let range = start..start + len;
 
@@ -162,6 +190,17 @@ fn decoding_refuses_damage_and_blocks_past_the_end() {
             block_count: 5
         })
     );
+}
+
+#[test]
+fn a_map_without_failures_encodes_as_the_complete_blocks_alone() {
+    let mut map = SegmentMap::new(10 * BLOCK_SIZE).unwrap();
+    map.mark_complete(0..4 * BLOCK_SIZE);
+    let plain = map.encode();
+    map.mark_failed(BLOCK_SIZE..BLOCK_SIZE + 1);
+    map.mark_complete(BLOCK_SIZE..2 * BLOCK_SIZE);
+
+    assert_eq!(map.encode(), plain, "an older engine reads it unchanged");
 }
 
 #[test]
