@@ -48,8 +48,9 @@ pub enum StateWrite {
     PutQueue(QueueRecord),
     /// Removes a queue; fails while any job is still in it.
     DeleteQueue(QueueId),
-    /// Inserts or replaces a job; its queue must exist.
-    PutJob(JobRecord),
+    /// Inserts or replaces a job; its queue must exist. Boxed, since a job
+    /// record is much larger than any other write.
+    PutJob(Box<JobRecord>),
     /// Removes a job with its resources and segment maps.
     DeleteJob(JobId),
     /// Inserts or replaces a resource; its job must exist.
@@ -69,6 +70,12 @@ pub enum StateWrite {
         host: String,
         profile: HostProfile,
     },
+}
+
+impl StateWrite {
+    pub fn put_job(job: JobRecord) -> Self {
+        Self::PutJob(Box::new(job))
+    }
 }
 
 /// What the engine learned about one `scheme://host:port` (ARCHITECTURE §5).
@@ -97,12 +104,24 @@ pub struct JobRecord {
     pub name: String,
     pub input: Locator,
     pub state: State,
+    /// What the engine said about the failure the job is in; `None` in
+    /// any other state, or when the failure came without a message.
+    pub error_message: Option<String>,
     /// The folder the job's files go to; `None` means `storage.default_dir`.
     pub directory: Option<PathBuf>,
     pub total_bytes: Option<u64>,
     pub completed_bytes: u64,
+    /// The media type the last probe reported.
+    pub mime: Option<String>,
+    /// Whether the last probe found range support, so the download can
+    /// resume; `None` until the job has been probed.
+    pub has_ranges: Option<bool>,
     pub created_at: Timestamp,
     pub completed_at: Option<Timestamp>,
+    /// When the run in progress began; `None` while the job holds no queue slot.
+    pub started_at: Option<Timestamp>,
+    /// Seconds spent holding a queue slot in runs that have ended.
+    pub elapsed_seconds: u64,
     /// Order among jobs; within a queue, lower starts first.
     pub position: i64,
 }

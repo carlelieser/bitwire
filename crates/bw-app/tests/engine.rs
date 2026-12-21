@@ -110,6 +110,17 @@ async fn removing_a_running_job_deletes_it_and_its_part() {
 }
 
 #[tokio::test]
+async fn a_job_keeps_what_the_probe_said_about_its_source() {
+    let fixture = Fixture::start(GatedProtocol::open().without_ranges()).await;
+
+    let job = fixture.engine.add(add()).await.expect("add");
+    let done = fixture.wait_for_state(job.id, State::Complete).await;
+
+    assert_eq!(done.mime.as_deref(), Some("application/octet-stream"));
+    assert_eq!(done.has_ranges, Some(false));
+}
+
+#[tokio::test]
 async fn a_transient_failure_waits_and_retries() {
     let protocol = GatedProtocol::open();
     protocol.fail_next_open(AdapterFailure::new(
@@ -152,6 +163,24 @@ async fn a_fatal_failure_fails_the_job_with_its_kind() {
         failed_step: None,
     });
     assert_eq!(failed.state, expected);
+    assert_eq!(failed.error_message.as_deref(), Some("403"));
+}
+
+#[tokio::test]
+async fn retrying_a_failed_job_drops_its_message() {
+    let protocol = GatedProtocol::gated_at(BLOCK);
+    protocol.fail_next_open(AdapterFailure::new(
+        JobErrorKind::HttpStatus,
+        Retry::Fatal,
+        "example.com answered 500",
+    ));
+    let fixture = Fixture::start(protocol).await;
+    let job = fixture.engine.add(add()).await.expect("add");
+    fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+
+    let retried = fixture.engine.retry(job.id, false).await.expect("retry");
+
+    assert_eq!(retried.error_message, None);
 }
 
 #[tokio::test]
@@ -175,6 +204,11 @@ async fn a_job_left_active_by_a_crash_runs_again() {
         completed_bytes: 0,
         created_at: Timestamp(1),
         completed_at: None,
+        error_message: None,
+        mime: None,
+        has_ranges: None,
+        started_at: None,
+        elapsed_seconds: 0,
         position: 0,
     };
     let setting = StateWrite::PutSetting {
@@ -184,7 +218,7 @@ async fn a_job_left_active_by_a_crash_runs_again() {
     let writes = vec![
         StateWrite::PutQueue(queue),
         setting,
-        StateWrite::PutJob(interrupted.clone()),
+        StateWrite::put_job(interrupted.clone()),
     ];
     state.commit(writes).await.expect("seed");
 

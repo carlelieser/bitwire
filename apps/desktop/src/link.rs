@@ -16,8 +16,9 @@ use serde::Serialize;
 /// How long a freshly started engine may take to listen.
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(100);
-/// How long an engine asked to stop may take to save its work.
-const STOP_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long an engine asked to stop may take to save its work; one this shell
+/// started is killed after that.
+pub const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 /// Between tries while another engine still holds the data folder.
 const RESPAWN: Duration = Duration::from_millis(500);
 /// `bitwired` exits with this when another engine holds the data folder.
@@ -51,34 +52,77 @@ pub fn engine_binary() -> PathBuf {
 
 /// Connects to the engine for `data_dir`, starting `engine` if none listens.
 pub async fn open(data_dir: &Path, engine: &Path) -> Result<(Client, EngineInfo), String> {
+    let (client, info, _) = open_owned(data_dir, engine).await?;
+    Ok((client, info))
+}
+
+/// As [`open`], and the engine process too when this call started it.
+pub async fn open_owned(
+    data_dir: &Path,
+    engine: &Path,
+) -> Result<(Client, EngineInfo, Option<Child>), String> {
     let endpoint = endpoint(data_dir);
-    let client = match Client::connect(&endpoint).await {
-        Ok(client) => client,
+    let (client, process) = match Client::connect(&endpoint).await {
+        Ok(client) => (client, None),
         Err(_) => start(data_dir, &endpoint, engine).await?,
     };
-    hello(data_dir, client).await
+    let (client, info) = hello(data_dir, client).await?;
+    Ok((client, info, process))
 }
 
 /// Stops the engine for `data_dir`, if one listens, and waits until it no
 /// longer does.
 pub async fn stop(data_dir: &Path) -> Result<(), String> {
+    stop_owned(data_dir, None, STOP_TIMEOUT).await
+}
+
+/// As [`stop`]. An engine process this shell started that is still running
+/// after `grace` is killed, listening or not.
+pub async fn stop_owned(data_dir: &Path, process: Option<&mut Child>, grace: Duration) -> Result<(), String> {
     let endpoint = endpoint(data_dir);
-    let Ok(client) = Client::connect(&endpoint).await else {
+    let asked = ask_to_stop(data_dir, &endpoint).await;
+    let Some(process) = process else {
+        asked?;
+        return wait_until_unreachable(&endpoint, grace).await;
+    };
+    // A refusal or silence is what a stuck engine does; the kill answers it.
+    wait_or_kill(process, grace).await?;
+    wait_until_unreachable(&endpoint, grace).await
+}
+
+async fn ask_to_stop(data_dir: &Path, endpoint: &Endpoint) -> Result<(), String> {
+    let Ok(client) = Client::connect(endpoint).await else {
         return Ok(());
     };
     let (mut client, _) = hello(data_dir, client).await?;
     client
         .engine_shutdown()
         .await
-        .map_err(|error| format!("The engine refused to stop: {error}."))?;
-    let deadline = Instant::now() + STOP_TIMEOUT;
-    while Client::connect(&endpoint).await.is_ok() {
+        .map_err(|error| format!("The engine refused to stop: {error}."))
+}
+
+async fn wait_until_unreachable(endpoint: &Endpoint, grace: Duration) -> Result<(), String> {
+    let deadline = Instant::now() + grace;
+    while Client::connect(endpoint).await.is_ok() {
         if Instant::now() > deadline {
             return Err("The engine didn't stop in time.".into());
         }
         tokio::time::sleep(POLL).await;
     }
     Ok(())
+}
+
+async fn wait_or_kill(process: &mut Child, grace: Duration) -> Result<(), String> {
+    let lost = |error: std::io::Error| format!("Bitwire lost track of the engine: {error}.");
+    let deadline = Instant::now() + grace;
+    while Instant::now() <= deadline {
+        if process.try_wait().map_err(lost)?.is_some() {
+            return Ok(());
+        }
+        tokio::time::sleep(POLL).await;
+    }
+    process.kill().map_err(lost)?;
+    process.wait().map(drop).map_err(lost)
 }
 
 /// A second connection to a running engine that receives every event.
@@ -163,12 +207,16 @@ fn spawn(data_dir: &Path, engine: &Path) -> Result<Child, String> {
         .map_err(|error| format!("Bitwire can't start the engine at {}: {error}.", engine.display()))
 }
 
-async fn start(data_dir: &Path, endpoint: &Endpoint, engine: &Path) -> Result<Client, String> {
+async fn start(
+    data_dir: &Path,
+    endpoint: &Endpoint,
+    engine: &Path,
+) -> Result<(Client, Option<Child>), String> {
     let mut child = spawn(data_dir, engine)?;
     let deadline = Instant::now() + START_TIMEOUT;
     while Instant::now() < deadline {
         if let Ok(client) = Client::connect(endpoint).await {
-            return Ok(client);
+            return Ok((client, still_running(child)));
         }
         match child.try_wait() {
             // Another engine has the data folder: either one that is still
@@ -185,6 +233,11 @@ async fn start(data_dir: &Path, endpoint: &Endpoint, engine: &Path) -> Result<Cl
         }
     }
     Err("The engine didn't start listening in time.".into())
+}
+
+/// The process, unless it already left: then another engine answered.
+fn still_running(mut process: Child) -> Option<Child> {
+    matches!(process.try_wait(), Ok(None)).then_some(process)
 }
 
 #[cfg(windows)]

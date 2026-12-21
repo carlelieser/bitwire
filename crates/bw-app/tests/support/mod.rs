@@ -5,6 +5,7 @@ mod gated;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
@@ -28,6 +29,35 @@ pub fn body() -> Bytes {
         .map(|index| (index % 251) as u8)
         .collect::<Vec<u8>>()
         .into()
+}
+
+/// Real monotonic time and sleeps, with a wall time that moves only when
+/// set, so a test can say how many seconds pass between two steps.
+pub struct SetWallClock(AtomicI64);
+
+impl SetWallClock {
+    pub fn at(seconds: i64) -> Self {
+        Self(AtomicI64::new(seconds))
+    }
+
+    pub fn set(&self, seconds: i64) {
+        self.0.store(seconds, Ordering::SeqCst);
+    }
+}
+
+#[async_trait]
+impl ClockPort for SetWallClock {
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+
+    fn wall(&self) -> Timestamp {
+        Timestamp(self.0.load(Ordering::SeqCst))
+    }
+
+    async fn sleep(&self, duration: Duration) {
+        tokio::time::sleep(duration).await;
+    }
 }
 
 /// Wall and monotonic time from the system, with Tokio sleeps.
@@ -76,6 +106,7 @@ pub struct Setup {
     pub state: Arc<MemoryState>,
     pub storage: Arc<MemoryStorage>,
     pub settings: Settings,
+    pub clock: Arc<dyn ClockPort>,
 }
 
 impl Default for Setup {
@@ -88,6 +119,7 @@ impl Default for Setup {
                     .with_folder(folder().join("elsewhere")),
             ),
             settings: settings(),
+            clock: Arc::new(RealClock),
         }
     }
 }
@@ -113,6 +145,7 @@ impl Fixture {
             state,
             storage,
             settings,
+            clock,
         } = setup;
         let events = Arc::new(RecordingSink::default());
         let protocol = Arc::new(protocol);
@@ -120,7 +153,7 @@ impl Fixture {
             state,
             storage: storage.clone(),
             protocols: vec![protocol.clone()],
-            clock: Arc::new(RealClock),
+            clock,
             events: events.clone(),
         };
         let engine = Engine::start(ports, settings).await.expect("engine starts");

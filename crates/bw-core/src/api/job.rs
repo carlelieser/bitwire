@@ -35,10 +35,23 @@ pub struct JobView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_bytes: Option<u64>,
     pub completed_bytes: u64,
+    /// The media type the source reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+    /// Whether the download can resume and run segmented; absent until the
+    /// source has been probed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_ranges: Option<bool>,
     /// Unix seconds.
     pub created_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed_at: Option<i64>,
+    /// Unix seconds the run in progress began; absent while the job is not running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<i64>,
+    /// Seconds spent running, not counting the run in progress.
+    #[serde(default)]
+    pub elapsed_seconds: u64,
     /// Order among jobs; within a queue, lower starts first.
     #[serde(default)]
     pub position: i64,
@@ -54,6 +67,9 @@ pub struct JobView {
 pub struct JobErrorView {
     /// A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).
     pub kind: String,
+    /// What the engine said about it; absent when it gave no message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 /// A job's state on the wire.
@@ -126,6 +142,7 @@ impl From<&JobRecord> for JobView {
                 None,
                 Some(JobErrorView {
                     kind: kind.name().to_owned(),
+                    message: job.error_message.clone(),
                 }),
             ),
             _ => (None, None),
@@ -141,8 +158,12 @@ impl From<&JobRecord> for JobView {
             directory: job.directory.as_ref().map(|folder| folder.display().to_string()),
             total_bytes: job.total_bytes,
             completed_bytes: job.completed_bytes,
+            mime: job.mime.clone(),
+            has_ranges: job.has_ranges,
             created_at: job.created_at.0,
             completed_at: job.completed_at.map(|at| at.0),
+            started_at: job.started_at.map(|at| at.0),
+            elapsed_seconds: job.elapsed_seconds,
             position: job.position,
             segments: None,
             connections: None,
