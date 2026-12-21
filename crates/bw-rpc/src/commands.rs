@@ -3,9 +3,11 @@
 
 use std::path::PathBuf;
 
+use bw_app::ConnectionStatus as Live;
 use bw_app::{Engine, JobChange};
 use bw_core::api::commands::{
-    ConnectionView, GetParams, Include, RefreshParams, RetryParams, SegmentsView, UpdateParams,
+    ConnectionStatus, ConnectionView, GetParams, Include, RefreshParams, RetryParams, SegmentsView,
+    UpdateParams,
 };
 use bw_core::api::job::{JobView, JobsResult, RemoveResult};
 use bw_core::ports::JobRecord;
@@ -34,6 +36,7 @@ pub async fn get(engine: &Engine, params: Value) -> Outcome {
     if params.include.contains(&Include::Connections) {
         let open = engine.connections(id).await.map_err(app_error)?;
         let views = open.connections.iter().map(|connection| ConnectionView {
+            status: status(connection.status),
             host: open.host.clone(),
             remaining: [connection.remaining.start, connection.remaining.end],
             bytes_per_second: connection.bytes_per_second,
@@ -103,4 +106,12 @@ pub fn jobs_result(jobs: &[JobRecord]) -> Outcome {
     reply(&JobsResult {
         jobs: jobs.iter().map(JobView::from).collect(),
     })
+}
+
+fn status(live: Live) -> ConnectionStatus {
+    match live {
+        Live::Connecting => ConnectionStatus::Connecting,
+        Live::Downloading => ConnectionStatus::Downloading,
+        Live::Retrying => ConnectionStatus::Retrying,
+    }
 }

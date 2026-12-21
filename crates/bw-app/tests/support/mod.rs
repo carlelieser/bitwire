@@ -7,7 +7,9 @@
 
 mod breaking;
 mod gated;
+pub mod held;
 mod paused;
+mod streams;
 
 use std::path::PathBuf;
 use std::sync::Arc;

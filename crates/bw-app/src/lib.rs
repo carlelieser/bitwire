@@ -44,7 +44,7 @@ pub use edit::JobChange;
 pub use engine::Engine;
 pub use error::AppError;
 pub use jobs::Placement;
-pub use live::{ConnectionInfo, OpenConnections, Segments};
+pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
 pub use queues::{NewQueue, QueueChange};
 pub use remove::Data;
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { click, EMPTY, move, prune, selectAll } from "./selection";
+import { click, contextTarget, EMPTY, move, prune, selectAll } from "./selection";
 
 const ids = ["a", "b", "c", "d"];
 const plain = { toggle: false, range: false };
@@ -33,5 +33,21 @@ describe("selection", () => {
     expect(all.selected.size).toBe(4);
     expect(pruned.focus).toBeNull();
     expect(pruned.selected.has("c")).toBe(false);
+  });
+});
+
+describe("contextTarget", () => {
+  it("keeps the selection when the clicked row is in it", () => {
+    const several = selectAll(EMPTY, ids);
+
+    expect([...contextTarget(several, "c").selected]).toEqual(ids);
+    expect(contextTarget(several, "c").focus).toBe("c");
+  });
+
+  it("selects only the clicked row when it was not selected", () => {
+    const chosen = contextTarget(click(EMPTY, "a", plain, ids), "c");
+
+    expect([...chosen.selected]).toEqual(["c"]);
+    expect(chosen.anchor).toBe("c");
   });
 });

@@ -17,6 +17,7 @@ use bytes::Bytes;
 use tokio::sync::watch;
 
 use super::body;
+use super::streams::{Streams, Tracked};
 
 const CHUNK: usize = 4 * 1024;
 
@@ -152,6 +153,11 @@ impl GatedProtocol {
         self.failures.lock().expect("lock").push_back(failure);
     }
 
+    /// Streams waiting at the gate now.
+    pub fn at_gate(&self) -> usize {
+        self.streams.lock().expect("lock").waiting
+    }
+
     pub fn opens(&self) -> Vec<Range<u64>> {
         self.opens.lock().expect("lock").clone()
     }
@@ -168,35 +174,6 @@ impl GatedProtocol {
     }
 }
 
-/// Which streams are open, by URL.
-#[derive(Default)]
-struct Streams {
-    live: HashMap<String, usize>,
-    peak: usize,
-}
-
-impl Streams {
-    fn opened(&mut self, url: &str) {
-        *self.live.entry(url.to_owned()).or_default() += 1;
-        self.peak = self.peak.max(self.live.values().sum());
-    }
-}
-
-/// Counts a stream as open until it is dropped.
-struct Tracked {
-    streams: Arc<Mutex<Streams>>,
-    url: String,
-}
-
-impl Drop for Tracked {
-    fn drop(&mut self) {
-        let mut streams = self.streams.lock().expect("lock");
-        if let Some(live) = streams.live.get_mut(&self.url) {
-            *live -= 1;
-        }
-    }
-}
-
 struct GatedStream {
     body: Bytes,
     position: u64,
@@ -208,7 +185,7 @@ struct GatedStream {
     is_holding_start: bool,
     is_failing: bool,
     gate: watch::Receiver<bool>,
-    _tracked: Tracked,
+    tracked: Tracked,
 }
 
 impl GatedStream {
@@ -230,10 +207,12 @@ impl ByteStream for GatedStream {
         }
         tokio::time::sleep(self.delay).await;
         if self.is_at_gate() {
+            self.tracked.reach_gate();
             self.gate
                 .wait_for(|is_open| *is_open)
                 .await
                 .expect("gate sender lives");
+            self.tracked.pass_gate();
         }
         if self.is_failing {
             let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "reset");
@@ -311,7 +290,7 @@ impl ProtocolPort for GatedProtocol {
             is_holding_start: self.is_holding_starts,
             is_failing: self.failing_url.as_ref() == Some(&url),
             gate: self.gate.subscribe(),
-            _tracked: tracked,
+            tracked,
         }))
     }
 }

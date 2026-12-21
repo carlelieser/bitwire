@@ -96,7 +96,14 @@ export function formatRange(start: number, end: number, base: SizeBase): string 
   return unit === to.split(" ")[1] ? `${value}–${to}` : `${from}–${to}`;
 }
 
+/** The Status column: Connecting and Retrying as reported; a downloading connection that gets no data says so. */
 export function connectionStatus(connection: ConnectionView): string {
+  if (connection.status === "connecting") {
+    return "Connecting";
+  }
+  if (connection.status === "retrying") {
+    return "Retrying";
+  }
   if (connection.bytesPerSecond === 0) {
     return "Waiting for data";
   }

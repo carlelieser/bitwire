@@ -200,6 +200,9 @@ impl Connections {
             quiet.hold_back(failure, now);
         }
         match outcome {
+            // The connection still writing the last claim ends on its own;
+            // retiring it would let `close` cancel the write.
+            Ok(()) if link.segment.is_writing() => {}
             Ok(()) => self.retire_segment(&link.segment),
             Err(_) if link.is_retired || link.is_racer => {}
             Err(halt) => self.on_failed(&link, halt, now)?,

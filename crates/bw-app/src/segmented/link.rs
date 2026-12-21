@@ -13,6 +13,7 @@ use super::Fetch;
 use super::segment::Segment;
 use crate::actor::Halt;
 use crate::halt::{protocol_failure, storage_halt};
+use crate::live::ConnectionStatus;
 
 /// What the coordinator knows about a running connection.
 #[derive(Debug)]
@@ -48,6 +49,14 @@ impl Link {
         }
     }
 
+    pub fn status(&self) -> ConnectionStatus {
+        if self.has_progressed() {
+            ConnectionStatus::Downloading
+        } else {
+            ConnectionStatus::Connecting
+        }
+    }
+
     /// Its stream delivered bytes before it ended.
     pub fn has_progressed(&self) -> bool {
         self.read.load(Ordering::Relaxed) > 0
@@ -56,6 +65,10 @@ impl Link {
 
 pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<AtomicU64>) -> Result<(), Halt> {
     let range = segment.remaining();
+    // A racer that starts after the last bytes were claimed has nothing to ask for.
+    if range.is_empty() {
+        return Ok(());
+    }
     let request = RangeRequest {
         source: fetch.source.clone(),
         context: RequestContext::default(),

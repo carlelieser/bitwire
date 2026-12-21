@@ -3,7 +3,7 @@
 
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
-import { InlineAlert } from "../components";
+import { InlineAlert, ToastHost, toasts } from "../components";
 import { EngineApi } from "../engine/rpc.gen";
 import { createConnection, type EngineConnection } from "../engine/session";
 import type { EngineTransport } from "../engine/transport";
@@ -39,6 +39,7 @@ export function SettingsWindow(props: SettingsWindowProps) {
   };
   return (
     <div class="settings-window">
+      <ToastHost queue={toasts} />
       <nav class="settings-nav" aria-label="Settings sections">
         <input class="bw-input" type="search" placeholder="Search settings" aria-label="Search settings" value={query()} onInput={(event) => setQuery(event.currentTarget.value)} />
         <For each={found()}>
