@@ -11,7 +11,7 @@ use bw_core::ids::AdapterId;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort, Retry};
-use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use bytes::Bytes;
 use tokio::sync::watch;
@@ -238,7 +238,12 @@ impl ProtocolPort for GatedProtocol {
         }
     }
 
-    async fn probe(&self, source: &SourceRef, _context: &RequestContext) -> Result<Probe, ProtocolError> {
+    async fn probe(
+        &self,
+        source: &SourceRef,
+        _context: &RequestContext,
+        _options: RequestOptions,
+    ) -> Result<Probe, ProtocolError> {
         let suggested = {
             let suggestions = self.suggestions.lock().expect("lock");
             suggestions.get(&source.locator.to_string()).cloned()

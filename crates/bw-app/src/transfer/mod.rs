@@ -9,7 +9,7 @@ use std::sync::Arc;
 use bw_core::ids::JobId;
 use bw_core::job::Event;
 use bw_core::ports::{JobRecord, Preallocate, Probe, ProtocolError, ProtocolPort, ResourceRecord};
-use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::segment::initial;
 use tokio::sync::watch;
 
@@ -79,7 +79,9 @@ impl Attempt<'_> {
             self.wait_for_host(quiet).await?;
         }
         let context = RequestContext::default();
-        let probe = self.until_stopped(protocol.probe(source, &context)).await?;
+        let probe = self
+            .until_stopped(protocol.probe(source, &context, RequestOptions::default()))
+            .await?;
         if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&probe, &quiet) {
             let backoff = Backoff::from(&*self.shared.settings.get());
             quiet.hold_back(failure, clock.now(), &backoff);

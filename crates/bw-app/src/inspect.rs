@@ -3,7 +3,7 @@
 use bw_core::ids::{JobId, ResourceId, SourceId};
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, Probe, ProtocolError};
-use bw_core::request::{RequestContext, SourceRef};
+use bw_core::request::{RequestContext, RequestOptions, SourceRef};
 
 use crate::{AppError, Engine, fresh};
 
@@ -40,7 +40,10 @@ impl Engine {
             locator: input,
             state: None,
         };
-        match protocol.probe(&source, &RequestContext::default()).await {
+        match protocol
+            .probe(&source, &RequestContext::default(), RequestOptions::default())
+            .await
+        {
             Ok(probe) => Ok(probe),
             Err(ProtocolError::Failed(failure)) => Err(AppError::Adapter(failure)),
             Err(ProtocolError::NeedsInput(_)) => {

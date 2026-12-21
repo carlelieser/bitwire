@@ -8,7 +8,7 @@ use bw_core::ids::{ResourceId, SourceId};
 use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
 use bw_core::ports::{ByteStream, ProtocolError, ProtocolPort};
-use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_testkit::server::{FaultServer, Resource};
 use bytes::Bytes;
 
@@ -32,6 +32,7 @@ fn request(source: &SourceRef, range: Range<u64>) -> RangeRequest {
     RangeRequest {
         source: source.clone(),
         context: RequestContext::default(),
+        options: RequestOptions::default(),
         range,
         validator: None,
     }
@@ -76,7 +77,7 @@ async fn https_ranges_share_one_http2_connection() {
     let source = source(&server);
     let port =
         HttpProtocol::trusting(server.root_certificate().into_iter().collect()).expect("client builds");
-    port.probe(&source, &RequestContext::default())
+    port.probe(&source, &RequestContext::default(), RequestOptions::default())
         .await
         .expect("probe connects");
 
@@ -105,7 +106,11 @@ async fn a_certificate_from_an_unknown_ca_is_refused() {
     let port = HttpProtocol::new().expect("client builds");
 
     let error = port
-        .probe(&source(&server), &RequestContext::default())
+        .probe(
+            &source(&server),
+            &RequestContext::default(),
+            RequestOptions::default(),
+        )
         .await
         .expect_err("an untrusted certificate must fail");
 

@@ -253,9 +253,12 @@ pub enum Validator { StrongEtag(String), LastModified(Timestamp), InfoHash(InfoH
 
 pub struct SourceRef { pub id: SourceId, pub resource: ResourceId, pub locator: Locator }
 
+pub struct RequestOptions { pub read_timeout: Option<Duration> }   // per attempt, from settings; never stored
+
 pub struct RangeRequest {
     pub source: SourceRef,
     pub context: RequestContext,
+    pub options: RequestOptions,
     pub range: Range<u64>,                       // end == u64::MAX when the size is unknown
     pub validator: Option<Validator>,
 }
@@ -276,7 +279,7 @@ pub trait ProtocolPort: Send + Sync {
     fn handles(&self, locator: &Locator) -> Handles;
     fn swarm(&self) -> Option<&dyn SwarmPort> { None }
 
-    async fn probe(&self, source: &SourceRef, context: &RequestContext)
+    async fn probe(&self, source: &SourceRef, context: &RequestContext, options: RequestOptions)
         -> Result<Probe, ProtocolError>;
 
     async fn open(&self, request: RangeRequest)

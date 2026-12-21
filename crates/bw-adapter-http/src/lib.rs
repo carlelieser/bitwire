@@ -17,7 +17,7 @@ use bw_core::ids::AdapterId;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort, Retry};
-use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 
 pub use client::SetupError;
 
@@ -72,7 +72,12 @@ impl ProtocolPort for HttpProtocol {
         }
     }
 
-    async fn probe(&self, source: &SourceRef, context: &RequestContext) -> Result<Probe, ProtocolError> {
+    async fn probe(
+        &self,
+        source: &SourceRef,
+        context: &RequestContext,
+        _options: RequestOptions,
+    ) -> Result<Probe, ProtocolError> {
         let plan = RequestPlan {
             url: url_of(&source.locator)?,
             context,
