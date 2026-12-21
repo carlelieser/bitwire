@@ -9,7 +9,7 @@ use bw_core::api::commands::{
     ConnectionStatus, ConnectionView, GetParams, Include, RefreshParams, RetryParams, SegmentsView,
     UpdateParams,
 };
-use bw_core::api::job::JobsResult;
+use bw_core::api::job::{JobLogView, JobsResult};
 use bw_core::api::remove::RemoveResult;
 use bw_core::ports::JobRecord;
 use serde_json::Value;
@@ -47,6 +47,10 @@ pub async fn get(engine: &Engine, params: Value) -> Outcome {
         view.connections = Some(views.collect());
         view.target_connections = open.target.map(wire_count);
         view.host_connection_limit = open.host_limit.map(wire_count);
+    }
+    if params.include.contains(&Include::Log) {
+        let log = engine.log(id, params.log_after).await.map_err(app_error)?;
+        view.log = Some(JobLogView::from(&log));
     }
     reply(&view)
 }

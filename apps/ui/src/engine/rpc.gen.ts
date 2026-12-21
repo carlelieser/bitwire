@@ -219,7 +219,7 @@ export interface FreeSpaceResult {
   volume: string;
 }
 
-export type Include = "segments" | "connections";
+export type Include = "segments" | "connections" | "log";
 
 /**
  * Stable kinds a failed job reports in `error.kind` (ARCHITECTURE §9.3).
@@ -254,6 +254,17 @@ export interface JobFilter {
    */
   queue?: string;
   state?: JobState;
+}
+
+export interface JobLogView {
+  /**
+   * Oldest first.
+   */
+  entries: LogEntryView[];
+  /**
+   * Older entries were dropped to keep the log within its bounds.
+   */
+  hasEarlier: boolean;
 }
 
 export interface JobProgress {
@@ -352,6 +363,10 @@ export interface JobView {
    */
   input: string;
   /**
+   * Only from `job.get` with `include: ["log"]`.
+   */
+  log?: JobLogView;
+  /**
    * The media type the source reported.
    */
   mime?: string;
@@ -402,6 +417,23 @@ export interface ListResult {
    */
   nextCursor?: string;
 }
+
+/**
+ * One thing that happened to a job.
+ */
+export interface LogEntryView {
+  /**
+   * Unix seconds.
+   */
+  at: number;
+  level: LogLevel;
+  /**
+   * Grows with every entry; `logAfter` takes it to fetch only newer ones.
+   */
+  seq: number;
+}
+
+export type LogLevel = "info" | "warning" | "error";
 
 /**
  * What `job.add` does with an input an existing job already has. An input
@@ -632,6 +664,10 @@ export interface JobGetParams {
    * Extra parts of the job to return.
    */
   include?: Include[];
+  /**
+   * With `include: ["log"]`: only entries whose `seq` is greater.
+   */
+  logAfter?: number;
 }
 
 /**
