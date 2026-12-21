@@ -68,7 +68,10 @@ async fn removing_while_hashing_catches_up_deletes_the_part() {
     let removed = within(fixture.engine.remove(id, Data::KeepFinished)).await;
 
     assert!(removed.is_some(), "the removal waited for hashing");
-    assert!(fixture.reads.released_parts() > released, "the attempt still holds the part");
+    assert!(
+        fixture.reads.released_parts() > released,
+        "the attempt still holds the part"
+    );
     assert!(fixture.engine.job(id).await.is_err(), "the job is still there");
 }
 

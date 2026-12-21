@@ -42,6 +42,10 @@ pub(crate) struct Shared {
     /// Held from reading a queue record to storing it, so a reorder, an
     /// edit, and a removal never undo each other.
     pub queues: tokio::sync::Mutex<()>,
+    /// Held from judging a verified job's checksums to storing the verdict,
+    /// and while `job.update` changes a checksum, so a file is never placed
+    /// against checksums older than the job's.
+    pub placing: tokio::sync::Mutex<()>,
 }
 
 impl Shared {
@@ -110,6 +114,7 @@ impl Engine {
             verifiers: ports.verifiers,
             naming: tokio::sync::Mutex::default(),
             queues: tokio::sync::Mutex::default(),
+            placing: tokio::sync::Mutex::default(),
         };
         let core = Arc::new(Core {
             shared,

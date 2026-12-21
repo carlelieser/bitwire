@@ -8,11 +8,12 @@ mod prefix;
 use std::sync::Arc;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumScope, Digest};
-use bw_core::ports::{DomainEvent, StorageError};
+use bw_core::ports::{DomainEvent, StorageError, VerifyPort};
 use bw_core::time::Timestamp;
+use tokio::sync::MutexGuard;
 
 pub(crate) use self::digests::Digests;
-use self::digests::{HasherFailure, PartFile};
+use self::digests::{HasherFailure, PartFile, is_covered};
 pub(crate) use self::prefix::Prefix;
 use crate::actor::Halt;
 use crate::engine::Shared;
@@ -29,41 +30,62 @@ pub(crate) struct Verdict {
     pub has_restarted: bool,
 }
 
-impl Attempt<'_> {
+impl<'a> Attempt<'a> {
     /// Starts hashing what the transfer writes in order, for `checksums`.
     pub(crate) async fn start_hashing(
         &self,
         progress: &Arc<Progress>,
         checksums: &[Checksum],
     ) -> Result<Prefix, Halt> {
-        let digests = Digests::new(&self.shared.verifiers, checksums)
-            .await
-            .map_err(HasherFailure::halt)?;
+        let digests = hashers_for(&self.shared.verifiers, checksums).await?;
         let storage = Arc::clone(&self.shared.storage);
         Ok(Prefix::start(storage, Arc::clone(progress), digests))
     }
 
-    /// Hashes what the transfer has not, and compares. Checksums changed
-    /// during the transfer are hashed from the start.
-    pub(crate) async fn verify(&mut self, progress: &Progress, prefix: Prefix) -> Result<Verdict, Halt> {
-        let job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
-        let verifiers = &self.shared.verifiers;
-        let mut digests = self.until_stopped(prefix.stop()).await?.map_err(storage_halt)?;
-        if !digests.covers(verifiers, &job.checksums) {
-            digests = Digests::new(verifiers, &job.checksums)
-                .await
-                .map_err(HasherFailure::halt)?;
-        }
+    /// Hashes what the transfer has not, then judges the job's checksums
+    /// as they are once hashing ends. The judgement is made holding
+    /// `Shared::placing`, returned for the caller to hold until the verdict
+    /// is stored, so no `job.update` slips in between. A checksum changed
+    /// meanwhile in an algorithm not hashed has the file hashed again.
+    pub(crate) async fn verify(
+        &mut self,
+        progress: &Progress,
+        prefix: Prefix,
+    ) -> Result<(Verdict, MutexGuard<'a, ()>), Halt> {
         let shared = self.shared;
-        let hashing = hash_rest(shared, progress, digests);
-        let found = self.until_stopped(hashing).await?.map_err(storage_halt)?.finish();
-        let has_restarted = job.checksums.iter().any(Checksum::is_mismatch);
-        let checksums = checked(job.checksums, &found, shared.jobs.clock.wall());
-        Ok(Verdict {
-            is_mismatch: checksums.iter().any(Checksum::is_mismatch),
-            checksums,
-            has_restarted,
-        })
+        let verifiers = &shared.verifiers;
+        let mut digests = self.until_stopped(prefix.stop()).await?.map_err(storage_halt)?;
+        let job = shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
+        if !digests.covers(verifiers, &job.checksums) {
+            digests = hashers_for(verifiers, &job.checksums).await?;
+        }
+        loop {
+            let hashing = hash_rest(shared, progress, digests);
+            let found = self.until_stopped(hashing).await?.map_err(storage_halt)?.finish();
+            let placing = shared.placing.lock().await;
+            let job = shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
+            if is_covered(verifiers, &job.checksums, &found) {
+                return Ok((verdict(job.checksums, &found, shared.jobs.clock.wall()), placing));
+            }
+            drop(placing);
+            digests = hashers_for(verifiers, &job.checksums).await?;
+        }
+    }
+}
+
+async fn hashers_for(verifiers: &[Arc<dyn VerifyPort>], checksums: &[Checksum]) -> Result<Digests, Halt> {
+    Digests::new(verifiers, checksums)
+        .await
+        .map_err(HasherFailure::halt)
+}
+
+fn verdict(checksums: Vec<Checksum>, found: &[(Algorithm, Digest)], now: Timestamp) -> Verdict {
+    let has_restarted = checksums.iter().any(Checksum::is_mismatch);
+    let checksums = checked(checksums, found, now);
+    Verdict {
+        is_mismatch: checksums.iter().any(Checksum::is_mismatch),
+        checksums,
+        has_restarted,
     }
 }
 

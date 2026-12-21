@@ -607,7 +607,9 @@ implementations where available.
   Re-download (`job.retry` with `isRestart`) clears `actual`, so the fresh
   download gets its own restart; a plain retry verifies the kept bytes again.
 - A checksum changed with `job.update` while the job runs applies to the
-  verification that follows; hashing starts over when its algorithm is new.
+  verification that follows, or to the one under way: the verdict is
+  taken against the checksums the job has when hashing ends, and hashing
+  starts over when an algorithm is new.
 - Algorithms and signature schemes come from `VerifyPort` adapters; plugin
   verifiers hash after the transfer completes, not incrementally. A checksum
   whose algorithm no adapter provides is shown as unsupported and not

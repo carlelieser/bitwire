@@ -70,9 +70,11 @@ impl Engine {
         self.job(id).await
     }
 
-    /// Replaces the user's checksum. A running transfer verifies against
-    /// the checksums stored when its last byte arrives.
+    /// Replaces the user's checksum. A verifying job is judged against the
+    /// checksums it has once hashing ends, so this waits while a verdict
+    /// is being stored.
     async fn set_checksum(&self, id: JobId, checksum: Option<Checksum>) -> Result<(), AppError> {
+        let _placing = self.core.shared.placing.lock().await;
         let jobs = &self.core.shared.jobs;
         let replace = |job: &mut JobRecord| {
             job.checksums.retain(|kept| kept.origin != ChecksumOrigin::User);

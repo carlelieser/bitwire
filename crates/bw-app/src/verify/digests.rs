@@ -113,6 +113,17 @@ impl Digests {
     }
 }
 
+/// Whether `found` has a digest for every checksum some verifier computes.
+pub(super) fn is_covered(
+    verifiers: &[Arc<dyn VerifyPort>],
+    checksums: &[Checksum],
+    found: &[(Algorithm, Digest)],
+) -> bool {
+    enforced(verifiers, checksums)
+        .iter()
+        .all(|algorithm| found.iter().any(|(hashed, _)| hashed == algorithm))
+}
+
 /// The algorithms of whole-file checksums that a verifier computes, once each.
 fn enforced(verifiers: &[Arc<dyn VerifyPort>], checksums: &[Checksum]) -> Vec<Algorithm> {
     let mut algorithms: Vec<Algorithm> = Vec::new();

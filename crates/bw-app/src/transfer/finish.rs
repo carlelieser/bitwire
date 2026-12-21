@@ -38,8 +38,8 @@ impl Attempt<'_> {
         jobs.apply(self.id, Event::BytesComplete, "transfer")
             .await
             .map_err(|_| Halt::Gone)?;
-        let verdict = match self.verify(progress, prefix).await {
-            Ok(verdict) => verdict,
+        let (verdict, _placing) = match self.verify(progress, prefix).await {
+            Ok(judged) => judged,
             Err(halt) => return Err(self.release(prepared, halt).await),
         };
         match verdict {
