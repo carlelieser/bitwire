@@ -55,7 +55,7 @@ async fn finished(fixture: &Fixture) -> Vec<std::ops::Range<u64>> {
     opens
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_stalled_connection_hands_its_range_to_a_new_one() {
     let protocol = GatedProtocol::open()
         .with_chunk_delay(Duration::from_millis(5))
@@ -70,7 +70,7 @@ async fn a_stalled_connection_hands_its_range_to_a_new_one() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn in_the_endgame_a_stalled_range_is_raced() {
     let tuning = Tuning {
         endgame_permille: 1_000,
@@ -88,7 +88,7 @@ async fn in_the_endgame_a_stalled_range_is_raced() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_racer_writes_its_bytes_where_its_request_started() {
     let tuning = Tuning {
         endgame_permille: 1_000,
@@ -107,7 +107,7 @@ async fn a_racer_writes_its_bytes_where_its_request_started() {
     assert_eq!(opens.len(), 3, "one race: {opens:?}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_server_pushing_back_lowers_the_count_without_failing_the_job() {
     let state = Arc::new(MemoryState::default());
     let protocol = GatedProtocol::open().with_chunk_delay(Duration::from_millis(5));
@@ -135,7 +135,7 @@ async fn a_server_pushing_back_lowers_the_count_without_failing_the_job() {
     assert_eq!(profile.connections, 1, "the host learned to take one connection");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_learned_count_is_where_the_next_download_starts() {
     let state = Arc::new(MemoryState::default());
     let profile = HostProfile {

@@ -8,12 +8,10 @@ use bw_app::{AddJob, Settings, Tuning};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{AdapterFailure, ClockPort, Retry};
+use bw_core::ports::{AdapterFailure, Retry};
 use tokio::time::Instant;
 
-use super::{
-    BLOCK, Break, Breaking, Fixture, GatedProtocol, PausedClock, Request, Setup, URL, folder, until,
-};
+use super::{BLOCK, Break, Breaking, Fixture, GatedProtocol, PausedClock, Request, Setup, URL, folder};
 
 pub const SAME_HOST: &str = "https://example.com/second/file.bin";
 pub const OTHER_HOST: &str = "https://other.example/file.bin";
@@ -47,17 +45,14 @@ pub async fn start_on(protocol: GatedProtocol) -> (Fixture, Arc<Breaking>) {
     start_with_clock(protocol, Arc::new(PausedClock::default())).await
 }
 
-pub async fn start_with_clock(
-    protocol: GatedProtocol,
-    clock: Arc<dyn ClockPort>,
-) -> (Fixture, Arc<Breaking>) {
+pub async fn start_with_clock(protocol: GatedProtocol, clock: Arc<PausedClock>) -> (Fixture, Arc<Breaking>) {
     start_with(settings(), protocol, clock).await
 }
 
 pub async fn start_with(
     settings: Settings,
     protocol: GatedProtocol,
-    clock: Arc<dyn ClockPort>,
+    clock: Arc<PausedClock>,
 ) -> (Fixture, Arc<Breaking>) {
     let setup = Setup {
         settings,
@@ -101,8 +96,9 @@ pub async fn add(fixture: &Fixture, url: &str) -> JobId {
 }
 
 /// When the `count`th failure was answered, once it was.
-pub async fn failure(breaking: &Breaking, count: usize) -> Instant {
-    until("the failure", || breaking.failed_at().len() >= count).await;
+pub async fn failure(fixture: &Fixture, breaking: &Breaking, count: usize) -> Instant {
+    let has_failed = || breaking.failed_at().len() >= count;
+    fixture.until("the failure", has_failed).await;
     breaking.failed_at()[count - 1]
 }
 

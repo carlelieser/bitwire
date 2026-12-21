@@ -1,4 +1,4 @@
-//! A real-time clock and an engine wired to fakes and the gated protocol.
+//! An engine on paused time, wired to fakes and the gated protocol.
 #![allow(
     dead_code,
     unused_imports,
@@ -11,24 +11,23 @@ pub mod held;
 mod paused;
 pub mod quiet_host;
 mod streams;
+mod wait;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-use async_trait::async_trait;
 use bw_app::{AppError, Engine, Layers, Ports, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::ports::{ClockPort, JobRecord};
-use bw_core::time::Timestamp;
+use bw_core::ports::JobRecord;
 use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, RecordingSink};
 use bytes::Bytes;
 
 pub use breaking::{Break, Breaking, Request};
 pub use gated::GatedProtocol;
 pub use paused::PausedClock;
+pub use wait::{Watch, idle, within};
 
 pub const URL: &str = "https://example.com/files/file.bin";
 /// One segment-map block.
@@ -42,59 +41,10 @@ pub fn body() -> Bytes {
         .into()
 }
 
-/// Real monotonic time and sleeps, with a wall time that moves only when
-/// set, so a test can say how many seconds pass between two steps.
-pub struct SetWallClock(AtomicI64);
-
-impl SetWallClock {
-    pub fn at(seconds: i64) -> Self {
-        Self(AtomicI64::new(seconds))
-    }
-
-    pub fn set(&self, seconds: i64) {
-        self.0.store(seconds, Ordering::SeqCst);
-    }
-}
-
-#[async_trait]
-impl ClockPort for SetWallClock {
-    fn now(&self) -> Instant {
-        Instant::now()
-    }
-
-    fn wall(&self) -> Timestamp {
-        Timestamp(self.0.load(Ordering::SeqCst))
-    }
-
-    async fn sleep(&self, duration: Duration) {
-        tokio::time::sleep(duration).await;
-    }
-}
-
-/// Wall and monotonic time from the system, with Tokio sleeps.
-pub struct RealClock;
-
-#[async_trait]
-impl ClockPort for RealClock {
-    fn now(&self) -> Instant {
-        Instant::now()
-    }
-
-    fn wall(&self) -> Timestamp {
-        let seconds = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("after 1970")
-            .as_secs();
-        Timestamp(i64::try_from(seconds).expect("fits"))
-    }
-
-    async fn sleep(&self, duration: Duration) {
-        tokio::time::sleep(duration).await;
-    }
-}
-
 pub struct Fixture {
     pub engine: Engine,
+    pub state: Arc<MemoryState>,
+    pub clock: Arc<PausedClock>,
     pub storage: Arc<MemoryStorage>,
     pub events: Arc<RecordingSink>,
     pub protocol: Arc<GatedProtocol>,
@@ -119,7 +69,7 @@ pub struct Setup {
     pub storage: Arc<MemoryStorage>,
     pub settings: Settings,
     pub layers: Layers,
-    pub clock: Arc<dyn ClockPort>,
+    pub clock: Arc<PausedClock>,
     pub net_env: Arc<FakeNetEnv>,
 }
 
@@ -134,7 +84,7 @@ impl Default for Setup {
             ),
             settings: settings(),
             layers: Layers::default(),
-            clock: Arc::new(RealClock),
+            clock: Arc::default(),
             net_env: Arc::default(),
         }
     }
@@ -174,16 +124,18 @@ impl Fixture {
         let events = Arc::new(RecordingSink::default());
         let protocol = Arc::new(protocol);
         let ports = Ports {
-            state,
+            state: state.clone(),
             storage: storage.clone(),
             protocols: vec![protocol.clone()],
-            clock,
+            clock: clock.clone(),
             events: events.clone(),
             net_env: net_env.clone(),
         };
         let engine = Engine::start(ports, settings, layers).await?;
         Ok(Self {
             engine,
+            state,
+            clock,
             storage,
             events,
             protocol,
@@ -197,10 +149,10 @@ impl Fixture {
         let breaking = Arc::new(Breaking::new(Arc::clone(&protocol), rule));
         let events = Arc::new(RecordingSink::default());
         let ports = Ports {
-            state: setup.state,
+            state: setup.state.clone(),
             storage: setup.storage.clone(),
             protocols: vec![breaking.clone()],
-            clock: setup.clock,
+            clock: setup.clock.clone(),
             events: events.clone(),
             net_env: setup.net_env.clone(),
         };
@@ -209,6 +161,8 @@ impl Fixture {
             .expect("engine starts");
         let fixture = Self {
             engine,
+            state: setup.state,
+            clock: setup.clock,
             storage: setup.storage,
             events,
             protocol,
@@ -217,32 +171,43 @@ impl Fixture {
         (fixture, breaking)
     }
 
-    /// Polls until the job satisfies `condition`, for at most five seconds.
+    /// Every change the engine's fakes report: commits, events, streams,
+    /// and the engine's timers.
+    pub fn watch(&self) -> Watch {
+        Watch::new(vec![
+            self.state.commits(),
+            self.events.published(),
+            self.protocol.changes(),
+            self.clock.woke(),
+        ])
+    }
+
+    /// Waits until the job satisfies `condition`.
     pub async fn wait_for(&self, id: JobId, condition: impl Fn(&JobRecord) -> bool) -> JobRecord {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
+        let look = async || {
             let job = self.engine.job(id).await.expect("job exists");
             if condition(&job) {
-                return job;
+                Ok(job)
+            } else {
+                Err(format!("{job:?}"))
             }
-            assert!(
-                Instant::now() < deadline,
-                "job never got there; last seen {job:?}"
-            );
-            tokio::time::sleep(Duration::from_millis(2)).await;
-        }
+        };
+        self.watch().until("the job get there", look).await
     }
 
     pub async fn wait_for_state(&self, id: JobId, state: State) -> JobRecord {
         self.wait_for(id, |job| job.state == state).await
     }
-}
 
-/// Polls until `condition` holds, for at most five seconds.
-pub async fn until(what: &str, condition: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !condition() {
-        assert!(Instant::now() < deadline, "never saw {what}");
-        tokio::time::sleep(Duration::from_millis(2)).await;
+    /// Waits until `condition` holds.
+    pub async fn until(&self, what: &str, condition: impl Fn() -> bool) {
+        let look = async || {
+            if condition() {
+                Ok(())
+            } else {
+                Err("nothing".to_owned())
+            }
+        };
+        self.watch().until(what, look).await;
     }
 }

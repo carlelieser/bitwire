@@ -1,13 +1,11 @@
 mod support;
 
-use std::time::Duration;
-
 use bw_app::{AddJob, Data, Settings};
 use bw_core::api::settings::SettingsPatch;
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, folder, until};
+use support::{BLOCK, Fixture, GatedProtocol, Setup, folder, idle};
 
 const FIRST: &str = "https://example.com/first/file.bin";
 const SECOND: &str = "https://example.com/second/file.bin";
@@ -43,11 +41,12 @@ async fn under_a_cap_of_three(setup: Setup, urls: [&str; 2]) -> Fixture {
     let ids = [add(&fixture, urls[0]).await, add(&fixture, urls[1]).await];
     let protocol = &fixture.protocol;
 
-    until("both jobs connected", || {
-        let is_each_connected = urls.iter().all(|url| protocol.live(url) > 0);
-        is_each_connected && protocol.peak() >= 3
-    })
-    .await;
+    fixture
+        .until("both jobs connected", || {
+            let is_each_connected = urls.iter().all(|url| protocol.live(url) > 0);
+            is_each_connected && protocol.peak() >= 3
+        })
+        .await;
     protocol.release();
     for id in ids {
         fixture.wait_for_state(id, State::Complete).await;
@@ -55,26 +54,28 @@ async fn under_a_cap_of_three(setup: Setup, urls: [&str; 2]) -> Fixture {
     fixture
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn jobs_on_one_host_share_its_cap() {
     let fixture = under_a_cap_of_three(capped(3, 64), [FIRST, SECOND]).await;
 
     assert_eq!(fixture.protocol.peak(), 3);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn jobs_on_different_hosts_share_the_global_cap() {
     let fixture = under_a_cap_of_three(capped(16, 3), [FIRST, ELSEWHERE]).await;
 
     assert_eq!(fixture.protocol.peak(), 3);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_alone_opens_every_connection_it_may() {
     let fixture = Fixture::start_with(capped(2, 2), GatedProtocol::held()).await;
     let id = add(&fixture, FIRST).await;
 
-    until("two connections", || fixture.protocol.live(FIRST) == 2).await;
+    fixture
+        .until("two connections", || fixture.protocol.live(FIRST) == 2)
+        .await;
     fixture.protocol.release();
     fixture.wait_for_state(id, State::Complete).await;
 }
@@ -87,13 +88,15 @@ enum Ending {
     Failure,
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_waiting_job_takes_the_connections_another_lets_go_of() {
     for ending in [Ending::Pause, Ending::Removal, Ending::Failure] {
         let protocol = GatedProtocol::held().failing_streams_of(FIRST);
         let fixture = Fixture::start_with(capped(2, 64), protocol).await;
         let holder = add(&fixture, FIRST).await;
-        until("the cap taken", || fixture.protocol.live(FIRST) == 2).await;
+        fixture
+            .until("the cap taken", || fixture.protocol.live(FIRST) == 2)
+            .await;
         let waiter = add(&fixture, SECOND).await;
         fixture.wait_for_state(waiter, State::Active).await;
 
@@ -114,7 +117,9 @@ async fn end(fixture: &Fixture, id: JobId, ending: Ending) {
         Ending::Removal => fixture.engine.remove(id, Data::Keep).await.expect("remove"),
         Ending::Failure => return,
     }
-    until("the connections closed", || fixture.protocol.live(FIRST) == 0).await;
+    fixture
+        .until("the connections closed", || fixture.protocol.live(FIRST) == 0)
+        .await;
 }
 
 fn limits(per_host: Option<u16>, global: Option<u16>) -> SettingsPatch {
@@ -125,17 +130,14 @@ fn limits(per_host: Option<u16>, global: Option<u16>) -> SettingsPatch {
     }
 }
 
-/// Lets the engine act on what it was given before the next look.
-async fn settle() {
-    tokio::time::sleep(Duration::from_millis(100)).await;
-}
-
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_raised_host_limit_opens_connections_a_job_was_waiting_for() {
     let fixture = Fixture::start_with(capped(1, 64), GatedProtocol::held()).await;
     let id = add(&fixture, FIRST).await;
-    until("one connection", || fixture.protocol.live(FIRST) == 1).await;
-    settle().await;
+    fixture
+        .until("one connection", || fixture.protocol.live(FIRST) == 1)
+        .await;
+    idle().await;
     assert_eq!(fixture.protocol.live(FIRST), 1);
 
     fixture
@@ -144,16 +146,20 @@ async fn a_raised_host_limit_opens_connections_a_job_was_waiting_for() {
         .await
         .expect("patch");
 
-    until("two connections", || fixture.protocol.live(FIRST) == 2).await;
+    fixture
+        .until("two connections", || fixture.protocol.live(FIRST) == 2)
+        .await;
     fixture.protocol.release();
     fixture.wait_for_state(id, State::Complete).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_lowered_host_limit_keeps_open_connections_and_caps_the_next() {
     let fixture = Fixture::start_with(capped(2, 64), GatedProtocol::held()).await;
     let holder = add(&fixture, FIRST).await;
-    until("the cap taken", || fixture.protocol.live(FIRST) == 2).await;
+    fixture
+        .until("the cap taken", || fixture.protocol.live(FIRST) == 2)
+        .await;
 
     fixture
         .engine
@@ -161,23 +167,27 @@ async fn a_lowered_host_limit_keeps_open_connections_and_caps_the_next() {
         .await
         .expect("patch");
     let waiter = add(&fixture, SECOND).await;
-    settle().await;
+    idle().await;
     assert_eq!(fixture.protocol.live(FIRST), 2, "open connections stay");
     assert_eq!(fixture.protocol.live(SECOND), 0);
 
     fixture.engine.pause(holder).await.expect("pause");
-    until("the waiter connected", || fixture.protocol.live(SECOND) >= 1).await;
-    settle().await;
+    fixture
+        .until("the waiter connected", || fixture.protocol.live(SECOND) >= 1)
+        .await;
+    idle().await;
     assert_eq!(fixture.protocol.live(SECOND), 1);
     fixture.protocol.release();
     fixture.wait_for_state(waiter, State::Complete).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn raising_a_limit_again_before_connections_close_loses_no_place() {
     let fixture = Fixture::start_with(capped(2, 64), GatedProtocol::held()).await;
     let holder = add(&fixture, FIRST).await;
-    until("the cap taken", || fixture.protocol.live(FIRST) == 2).await;
+    fixture
+        .until("the cap taken", || fixture.protocol.live(FIRST) == 2)
+        .await;
     fixture
         .engine
         .patch_settings(&limits(Some(1), None))
@@ -190,7 +200,7 @@ async fn raising_a_limit_again_before_connections_close_loses_no_place() {
         .expect("patch");
 
     let waiter = add(&fixture, SECOND).await;
-    settle().await;
+    idle().await;
     assert_eq!(
         fixture.protocol.live(SECOND),
         0,
@@ -198,16 +208,20 @@ async fn raising_a_limit_again_before_connections_close_loses_no_place() {
     );
     fixture.engine.pause(holder).await.expect("pause");
 
-    until("the waiter has both", || fixture.protocol.live(SECOND) == 2).await;
+    fixture
+        .until("the waiter has both", || fixture.protocol.live(SECOND) == 2)
+        .await;
     fixture.protocol.release();
     fixture.wait_for_state(waiter, State::Complete).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_lowered_total_limit_caps_connections_opened_afterwards() {
     let fixture = Fixture::start_with(capped(16, 4), GatedProtocol::held()).await;
     let holder = add(&fixture, FIRST).await;
-    until("two connections", || fixture.protocol.live(FIRST) == 2).await;
+    fixture
+        .until("two connections", || fixture.protocol.live(FIRST) == 2)
+        .await;
     fixture
         .engine
         .patch_settings(&limits(None, Some(1)))
@@ -215,12 +229,14 @@ async fn a_lowered_total_limit_caps_connections_opened_afterwards() {
         .expect("patch");
 
     let waiter = add(&fixture, ELSEWHERE).await;
-    settle().await;
+    idle().await;
     assert_eq!(fixture.protocol.live(ELSEWHERE), 0, "the total is already past 1");
     fixture.engine.pause(holder).await.expect("pause");
 
-    until("the waiter connected", || fixture.protocol.live(ELSEWHERE) >= 1).await;
-    settle().await;
+    fixture
+        .until("the waiter connected", || fixture.protocol.live(ELSEWHERE) >= 1)
+        .await;
+    idle().await;
     assert_eq!(fixture.protocol.live(ELSEWHERE), 1);
     fixture.protocol.release();
     fixture.wait_for_state(waiter, State::Complete).await;

@@ -47,7 +47,7 @@ async fn full_disk(setup: Setup) -> (Fixture, JobRecord) {
     (fixture, paused)
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_full_disk_pause_names_the_volume_and_the_room_it_lacks() {
     let (_fixture, job) = full_disk(setup(Arc::default(), AVAILABLE)).await;
 
@@ -55,7 +55,7 @@ async fn a_full_disk_pause_names_the_volume_and_the_room_it_lacks() {
     assert_eq!(job.disk_full, Some(shortfall()));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_shortfall_survives_a_restart() {
     let state = Arc::new(MemoryState::default());
     let (first, job) = full_disk(setup(state.clone(), AVAILABLE)).await;
@@ -68,7 +68,7 @@ async fn the_shortfall_survives_a_restart() {
     assert_eq!(reloaded.disk_full, Some(shortfall()));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_volume_with_room_leaves_the_shortfall_unknown() {
     let (_fixture, job) = full_disk(setup(Arc::default(), 10 * BLOCK)).await;
 
@@ -76,7 +76,7 @@ async fn a_volume_with_room_leaves_the_shortfall_unknown() {
     assert_eq!(job.disk_full, None);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn resuming_drops_the_shortfall() {
     let (fixture, job) = full_disk(setup(Arc::default(), AVAILABLE)).await;
     assert_eq!(job.disk_full, Some(shortfall()));

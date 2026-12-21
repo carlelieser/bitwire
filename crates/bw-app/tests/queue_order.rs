@@ -35,7 +35,7 @@ async fn three(fixture: &Fixture) -> [QueueId; 3] {
     [a, b, c]
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn new_queues_list_after_the_others() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let [_, b, _] = three(&fixture).await;
@@ -47,7 +47,7 @@ async fn new_queues_list_after_the_others() {
     assert_eq!(names(engine).await, ["Default", "B", "A", "C", "D"]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_queue_moves_first_last_or_before_another_with_the_default_first() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let [a, b, c] = three(&fixture).await;
@@ -80,7 +80,7 @@ async fn a_queue_moves_first_last_or_before_another_with_the_default_first() {
     assert_eq!(listed(&moved), ["Default", "C", "B", "A"]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn each_queue_whose_place_changed_is_announced() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let [a, b, c] = three(&fixture).await;
@@ -103,7 +103,7 @@ async fn each_queue_whose_place_changed_is_announced() {
     assert!(changed.contains(&a) && changed.contains(&b) && !changed.contains(&c));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_default_queue_stays_first_and_bad_moves_change_nothing() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let [a, _, _] = three(&fixture).await;
@@ -126,7 +126,7 @@ async fn the_default_queue_stays_first_and_bad_moves_change_nothing() {
     assert_eq!(names(engine).await, ["Default", "A", "B", "C"]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_order_survives_a_restart() {
     let state = Arc::new(MemoryState::default());
     let fixture = Fixture::start_on(Arc::clone(&state), GatedProtocol::open()).await;
