@@ -1,4 +1,5 @@
-import { Pause, Play, RotateCcw } from "lucide-solid";
+import { FolderOpen, Pause, Play, RotateCcw } from "lucide-solid";
+import type { Component } from "solid-js";
 import { Show } from "solid-js";
 
 import { ProgressBar } from "../components";
@@ -15,23 +16,30 @@ import {
   stateText,
   viewState,
 } from "./format";
-import type { Command } from "./commands";
+import type { JobAction } from "./actions";
 import { FileIcon, StateIcon } from "./icons";
 import type { Row } from "./table";
 
+const ACTION_ICONS: Partial<Record<JobAction, Component<{ size: number; "stroke-width": number }>>> = {
+  pause: Pause,
+  resume: Play,
+  retry: RotateCcw,
+  reveal: FolderOpen,
+};
+
 /** The row's one action button (FEATURES §5 "Row action button"). */
-export function rowAction(row: Row): { command: Command; label: string } | undefined {
+export function rowAction(row: Row): { action: JobAction; label: string } | undefined {
   switch (viewState(row.job.state)) {
     case "downloading":
     case "queued":
     case "waiting":
-      return { command: "pause", label: "Pause" };
+      return { action: "pause", label: "Pause" };
     case "paused":
-      return { command: "resume", label: "Resume" };
+      return { action: "resume", label: "Resume" };
     case "failed":
-      return { command: "retry", label: "Retry" };
-    default:
-      return undefined;
+      return { action: "retry", label: "Retry" };
+    case "completed":
+      return { action: "reveal", label: "Reveal" };
   }
 }
 
@@ -45,7 +53,9 @@ export interface JobRowProps {
   now: number;
   sizeBase: SizeBase;
   onPointer: (event: MouseEvent) => void;
-  onAction: (command: Command) => void;
+  onContextMenu: (event: MouseEvent) => void;
+  onAction: (action: JobAction) => void;
+  onActivate: () => void;
 }
 
 export function JobRow(props: JobRowProps) {
@@ -61,6 +71,8 @@ export function JobRow(props: JobRowProps) {
       aria-selected={props.isSelected}
       style={{ transform: `translateY(${props.index * props.height}px)` }}
       onMouseDown={(event) => props.onPointer(event)}
+      onDblClick={() => props.onActivate()}
+      onContextMenu={(event) => props.onContextMenu(event)}
     >
       <NameCell name={job().name} />
       <div class="cell numeric end" role="gridcell">
@@ -111,24 +123,25 @@ function ProgressCell(props: { job: Row["job"]; sizeBase: SizeBase }) {
 }
 
 /** In the grid, Space does its work, so it is a tab stop only elsewhere. */
-export function ActionButton(props: { row: Row; isTabStop?: boolean; onAction: (command: Command) => void }) {
+export function ActionButton(props: { row: Row; isTabStop?: boolean; onAction: (action: JobAction) => void }) {
   return (
     <Show when={rowAction(props.row)}>
-      {(action) => (
-        <button
-          type="button"
-          class="row-action"
-          aria-label={action().label}
-          title={action().label}
-          tabIndex={props.isTabStop ? 0 : -1}
-          onMouseDown={(event) => event.stopPropagation()}
-          onClick={() => props.onAction(action().command)}
-        >
-          <Show when={action().label === "Pause"} fallback={action().label === "Retry" ? <RotateCcw size={16} stroke-width={1.75} /> : <Play size={16} stroke-width={1.75} />}>
-            <Pause size={16} stroke-width={1.75} />
-          </Show>
-        </button>
-      )}
+      {(action) => {
+        const Icon = ACTION_ICONS[action().action] as Component<{ size: number; "stroke-width": number }>;
+        return (
+          <button
+            type="button"
+            class="row-action"
+            aria-label={action().label}
+            title={action().label}
+            tabIndex={props.isTabStop ? 0 : -1}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={() => props.onAction(action().action)}
+          >
+            <Icon size={16} stroke-width={1.75} />
+          </button>
+        );
+      }}
     </Show>
   );
 }
