@@ -9,9 +9,11 @@ mod breaking;
 mod counting;
 mod gated;
 pub mod held;
+pub mod held_reads;
 pub mod quiet_host;
 pub mod served;
 mod streams;
+pub mod verifying;
 mod wait;
 
 use std::path::PathBuf;
