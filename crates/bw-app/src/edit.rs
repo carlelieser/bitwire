@@ -13,7 +13,7 @@ use bw_core::scheduler::holds_slot;
 use crate::actor::Stop;
 use crate::engine::absolute;
 use crate::jobs::Placement;
-use crate::{AppError, Engine, fresh, name};
+use crate::{AppError, Engine, claims, fresh, name};
 
 const COMMAND: &str = "job.update";
 
@@ -82,7 +82,7 @@ impl Engine {
             name,
             directory,
         };
-        self.refuse_taken(&planned).await?;
+        self.refuse_taken(job.id, &planned).await?;
         let is_active = holds_slot(job.state);
         if is_active {
             shared
@@ -102,27 +102,17 @@ impl Engine {
         Ok(())
     }
 
-    /// Refuses a move onto a name a finished file already holds, before the
-    /// job is touched.
-    async fn refuse_taken(&self, planned: &Move) -> Result<(), AppError> {
+    /// Refuses a move onto a name a finished file or another job holds,
+    /// before the job is touched.
+    async fn refuse_taken(&self, id: JobId, planned: &Move) -> Result<(), AppError> {
         if planned.from == planned.to {
             return Ok(());
         }
-        let is_taken = self
-            .core
-            .shared
-            .storage
-            .exists(&planned.to)
-            .await
-            .map_err(AppError::Storage)?;
-        if is_taken {
-            let name = planned.to.as_path().file_name().unwrap_or_default();
-            return Err(AppError::InvalidInput(format!(
-                "a file named {} already exists in this folder",
-                name.to_string_lossy()
-            )));
+        let storage = &self.core.shared.storage;
+        if storage.exists(&planned.to).await.map_err(AppError::Storage)? {
+            return Err(claims::taken(&planned.to));
         }
-        Ok(())
+        self.refuse_claimed(id, &planned.to).await
     }
 
     /// Moves the part, then stores the job's new name and folder.

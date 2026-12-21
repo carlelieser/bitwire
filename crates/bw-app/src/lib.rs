@@ -6,6 +6,7 @@
 mod actor;
 mod add;
 mod checkpoint;
+mod claims;
 mod commands;
 mod edit;
 mod engine;
