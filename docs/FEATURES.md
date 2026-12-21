@@ -1660,9 +1660,10 @@ resolver as answers.
 **Checksum:** one field; the algorithm is detected from length or an
 `algo:` prefix (MD5, SHA-1, SHA-256, SHA-512, BLAKE3; bare BLAKE3 digests are
 as long as SHA-256's, so it needs its prefix). A prefix the engine does not
-know is taken as a verifier plugin's name and shown as typed. When a
-`{url}.sha256` sibling exists and `checksum.sidecar_discovery` is on, the field
-shows a **Use published checksum** button.
+know is taken as a verifier plugin's name and shown as typed. When
+`checksum.sidecar_discovery` is on and the probe finds a published checksum
+(a `{url}.sha256` sibling, or the file's entry in `SHA256SUMS` in its
+folder; F-4.1), the field shows a **Use published checksum** button.
 
 **Name clashes** with an existing file in the target folder follow
 `storage.conflict` (default `rename`: `name (1).ext`); overwriting is
