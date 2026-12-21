@@ -102,9 +102,9 @@ export interface EngineStatus {
  */
 export interface ErrorCause {
   /**
-   * A job error kind such as `network` or `tls` (ARCHITECTURE §9.3).
+   * The kind a failed job would report (ARCHITECTURE §9.3).
    */
-  kind: string;
+  kind: JobErrorKind;
 }
 
 /**
@@ -149,6 +149,11 @@ export interface FreeSpaceResult {
 }
 
 export type Include = "segments" | "connections";
+
+/**
+ * Stable kinds a failed job reports in `error.kind` (ARCHITECTURE §9.3).
+ */
+export type JobErrorKind = "network" | "http_status" | "tls" | "auth_required" | "link_expired" | "remote_changed" | "no_source" | "checksum_mismatch" | "storage" | "signature_invalid" | "post_process" | "archive_password" | "archive_incomplete" | "scan_rejected" | "plugin_fault" | "host_key_unknown";
 
 export interface JobErrorView {
   /**

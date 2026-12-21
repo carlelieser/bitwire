@@ -179,9 +179,7 @@ pub fn app_error(error: AppError) -> RpcError {
     let mut data = ErrorData::of(kind);
     match &error {
         AppError::Adapter(failure) => {
-            data.error = Some(ErrorCause {
-                kind: failure.kind.name().to_owned(),
-            });
+            data.error = Some(ErrorCause { kind: failure.kind });
         }
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),

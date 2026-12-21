@@ -1,6 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::job::JobErrorKind;
 use crate::ports::StorageErrorKind;
 
 /// Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -119,6 +120,6 @@ impl ErrorData {
 /// Why a probe failed, as a failed job would say it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ErrorCause {
-    /// A job error kind such as `network` or `tls` (ARCHITECTURE §9.3).
-    pub kind: String,
+    /// The kind a failed job would report (ARCHITECTURE §9.3).
+    pub kind: JobErrorKind,
 }
