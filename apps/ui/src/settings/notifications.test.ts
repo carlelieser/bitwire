@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { accessMessage } from "../clipboard/accessMessage";
+import { PERMISSION_TEXTS, permissionMessage } from "../notify/permissionMessage";
 import { canRestore } from "./actions";
 import { search, SECTIONS, sectionsFor } from "./catalog";
 import { DEFAULTS, parseClientSettings } from "./client";
@@ -47,5 +48,22 @@ describe("what the system's refusal says under the clipboard switch", () => {
   it("says nothing when the clipboard can be read, or before the system answered", () => {
     expect(accessMessage({ kind: "known", value: "allowed" })).toBeUndefined();
     expect(accessMessage({ kind: "waiting" })).toBeUndefined();
+  });
+});
+
+describe("what the system allows of notifications, above the switches", () => {
+  it("warns when notifications are off for Bitwire, and informs before the system asked", () => {
+    expect(permissionMessage({ kind: "known", value: "denied" })).toEqual({ severity: "warning", text: PERMISSION_TEXTS.denied });
+    expect(permissionMessage({ kind: "known", value: "unknown" })).toEqual({ severity: "info", text: PERMISSION_TEXTS.unknown });
+  });
+
+  it("warns, with why, when the system can't be asked", () => {
+    expect(permissionMessage({ kind: "failed", reason: "No bundle." })).toEqual({ severity: "warning", text: "Bitwire can't tell whether it may show notifications: No bundle." });
+  });
+
+  it("says nothing when the system allows all, does not say, or has not answered", () => {
+    expect(permissionMessage({ kind: "known", value: "granted" })).toBeUndefined();
+    expect(permissionMessage({ kind: "known", value: "unreported" })).toBeUndefined();
+    expect(permissionMessage({ kind: "waiting" })).toBeUndefined();
   });
 });
