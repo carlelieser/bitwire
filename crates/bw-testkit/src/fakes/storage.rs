@@ -194,6 +194,10 @@ impl StoragePort for MemoryStorage {
         Ok(())
     }
 
+    async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
+        Ok(self.lock().files.contains_key(file.as_path()))
+    }
+
     async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
         match self.lock().folders.get(folder) {
             None => Err(error(StorageErrorKind::NotFound, "check_folder", Some(folder))),

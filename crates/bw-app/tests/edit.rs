@@ -7,6 +7,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::path::{ConflictPolicy, TargetPath};
+use bw_core::ports::JobRecord;
 use bw_core::ports::{Preallocate, StoragePort};
 use support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
 
@@ -90,10 +91,7 @@ async fn a_job_whose_file_cannot_move_stays_where_it_was() {
         .prepare(&taken, None, Preallocate::None)
         .await
         .expect("prepare");
-    storage
-        .finalize(part, ConflictPolicy::Fail)
-        .await
-        .expect("finalize");
+    storage.close(part).await.expect("close");
     let change = JobChange {
         directory: Some(place("taken")),
         ..JobChange::default()
@@ -111,6 +109,150 @@ async fn a_job_whose_file_cannot_move_stays_where_it_was() {
             ..
         }
     ));
+}
+
+async fn finished_file(fixture: &Fixture, path: PathBuf) {
+    let taken = TargetPath::new(path).expect("absolute");
+    let storage: &dyn StoragePort = &*fixture.storage;
+    let part = storage
+        .prepare(&taken, None, Preallocate::None)
+        .await
+        .expect("prepare");
+    storage
+        .finalize(part, ConflictPolicy::Fail)
+        .await
+        .expect("finalize");
+}
+
+#[tokio::test]
+async fn a_queued_job_cannot_take_a_name_a_file_holds() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let new = NewQueue {
+        name: "Held".to_owned(),
+        max_active: 1,
+        directory: None,
+    };
+    let held = fixture.engine.create_queue(new).await.expect("queue").id;
+    fixture.engine.pause_queue(held).await.expect("pause");
+    let id = add(&fixture, place("queued"), Some(held)).await;
+    finished_file(&fixture, place("queued").join("taken.bin")).await;
+    let change = JobChange {
+        name: Some("taken.bin".to_owned()),
+        ..JobChange::default()
+    };
+
+    let refused = fixture.engine.update_job(id, change).await;
+
+    let Err(AppError::InvalidInput(reason)) = refused else {
+        panic!("{refused:?}");
+    };
+    assert!(reason.contains("taken.bin"), "{reason}");
+    let job = fixture.engine.job(id).await.expect("job");
+    assert_ne!(job.name, "taken.bin");
+}
+
+#[tokio::test]
+async fn a_refused_rename_leaves_an_active_job_running() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
+    let id = halfway(&fixture, place("running")).await;
+    finished_file(&fixture, place("running").join("taken.bin")).await;
+    let change = JobChange {
+        name: Some("taken.bin".to_owned()),
+        ..JobChange::default()
+    };
+
+    let refused = fixture.engine.update_job(id, change).await;
+
+    assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{refused:?}");
+    let job = fixture.engine.job(id).await.expect("job");
+    assert_eq!(job.state, State::Active);
+    assert_eq!(job.directory, Some(place("running")));
+    fixture.protocol.release();
+    fixture.wait_for_state(id, State::Complete).await;
+}
+
+async fn held_queue(fixture: &Fixture) -> QueueId {
+    let new = NewQueue {
+        name: "Held".to_owned(),
+        max_active: 1,
+        directory: None,
+    };
+    let held = fixture.engine.create_queue(new).await.expect("queue").id;
+    fixture.engine.pause_queue(held).await.expect("pause");
+    held
+}
+
+async fn rename(fixture: &Fixture, id: JobId, name: &str) -> Result<JobRecord, AppError> {
+    let change = JobChange {
+        name: Some(name.to_owned()),
+        ..JobChange::default()
+    };
+    fixture.engine.update_job(id, change).await
+}
+
+#[tokio::test]
+async fn a_queued_jobs_name_is_refused_to_another_job() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let held = held_queue(&fixture).await;
+    let first = add(&fixture, place("claimed"), Some(held)).await;
+    let second = add(&fixture, place("claimed"), Some(held)).await;
+    rename(&fixture, first, "alpha.bin").await.expect("rename");
+
+    let refused = rename(&fixture, second, "alpha.bin").await;
+
+    let Err(AppError::InvalidInput(reason)) = refused else {
+        panic!("{refused:?}");
+    };
+    assert!(reason.contains("alpha.bin"), "{reason}");
+    assert_eq!(fixture.engine.job(second).await.expect("job").name, "file.bin");
+}
+
+#[tokio::test]
+async fn an_active_or_paused_jobs_name_is_refused_to_another_job() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
+    let running = halfway(&fixture, place("busy")).await;
+    let held = held_queue(&fixture).await;
+    let other = add(&fixture, place("busy"), Some(held)).await;
+    rename(&fixture, other, "alpha.bin").await.expect("rename");
+
+    let active = rename(&fixture, other, "file.bin").await;
+    fixture.engine.pause(running).await.expect("pause");
+    let paused = rename(&fixture, other, "file.bin").await;
+
+    assert!(matches!(active, Err(AppError::InvalidInput(_))), "{active:?}");
+    assert!(matches!(paused, Err(AppError::InvalidInput(_))), "{paused:?}");
+}
+
+#[tokio::test]
+async fn a_job_refused_for_a_name_keeps_running() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
+    let running = halfway(&fixture, place("steady")).await;
+    let held = held_queue(&fixture).await;
+    let other = add(&fixture, place("steady"), Some(held)).await;
+    rename(&fixture, other, "alpha.bin").await.expect("rename");
+
+    let refused = rename(&fixture, running, "alpha.bin").await;
+
+    assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{refused:?}");
+    assert_eq!(
+        fixture.engine.job(running).await.expect("job").state,
+        State::Active
+    );
+}
+
+#[tokio::test]
+async fn a_name_is_free_in_another_folder_and_for_its_own_job() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let held = held_queue(&fixture).await;
+    let first = add(&fixture, place("here"), Some(held)).await;
+    let second = add(&fixture, place("there"), Some(held)).await;
+    rename(&fixture, first, "alpha.bin").await.expect("rename");
+
+    let elsewhere = rename(&fixture, second, "alpha.bin").await;
+    let own = rename(&fixture, first, "alpha.bin").await;
+
+    assert!(elsewhere.is_ok(), "{elsewhere:?}");
+    assert!(own.is_ok(), "{own:?}");
 }
 
 #[tokio::test]

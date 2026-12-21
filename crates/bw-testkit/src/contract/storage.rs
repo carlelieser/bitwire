@@ -16,6 +16,7 @@ pub async fn run(storage: &dyn StoragePort, root: &Path) {
     discarded_parts_are_unknown(storage, root).await;
     a_closed_part_moves_with_its_bytes(storage, root).await;
     a_trashed_file_leaves_its_folder(storage, root).await;
+    only_a_finished_file_takes_a_name(storage, root).await;
     only_an_existing_folder_passes_the_check(storage, root).await;
 }
 
@@ -201,6 +202,24 @@ async fn a_trashed_file_leaves_its_folder(storage: &dyn StoragePort, root: &Path
     let part = part_with(storage, &target, b"second").await;
     let placed = storage.finalize(part, ConflictPolicy::Fail).await;
     assert!(placed.is_ok(), "a trashed file still held its name");
+}
+
+async fn only_a_finished_file_takes_a_name(storage: &dyn StoragePort, root: &Path) {
+    let target = target(root, "named.iso");
+    assert_eq!(storage.exists(&target).await, Ok(false), "a free name was taken");
+    let part = part_with(storage, &target, b"partial").await;
+    assert_eq!(storage.exists(&target).await, Ok(false), "a part took the name");
+
+    storage
+        .finalize(part, ConflictPolicy::Fail)
+        .await
+        .expect("finalize");
+
+    assert_eq!(
+        storage.exists(&target).await,
+        Ok(true),
+        "a file did not take the name"
+    );
 }
 
 async fn only_an_existing_folder_passes_the_check(storage: &dyn StoragePort, root: &Path) {

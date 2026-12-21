@@ -259,6 +259,15 @@ impl StoragePort for FsStorage {
         blocking("trash", move || trash.take(&file)).await
     }
 
+    async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
+        let file = file.as_path().to_owned();
+        blocking("exists", move || {
+            file.try_exists()
+                .map_err(|error| storage_error("exists", &file, &error))
+        })
+        .await
+    }
+
     async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
         let folder = folder.to_owned();
         blocking("check_folder", move || folder::check(&folder)).await
