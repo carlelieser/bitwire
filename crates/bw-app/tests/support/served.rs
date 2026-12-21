@@ -146,67 +146,6 @@ impl Served {
         self.opened_at.lock().expect("opens").clone()
     }
 
-    /// The content digests a stream of `range` gives.
-    async fn content_digests(&self, range: Range<u64>) -> Option<ContentDigests> {
-        let algorithm = self.content_digest.clone()?;
-        if range.start < self.undigested_before {
-            return None;
-        }
-        if self.is_digesting_as_whole_file {
-            let whole = self.digests.first()?;
-            return Some(ContentDigests {
-                covers: range,
-                digests: vec![(whole.algorithm.clone(), whole.expected.clone())],
-            });
-        }
-        let range = if self.is_digesting_whole_body {
-            0..self.body.len() as u64
-        } else {
-            range
-        };
-        let is_wrong = {
-            let mut wrong = self.wrong_content_at.lock().expect("wrong digests");
-            let at = wrong.iter().position(|at| *at == range.start);
-            at.map(|at| wrong.remove(at))
-        };
-        let mut hasher = FnvVerifier::default().hasher(&algorithm).await.expect("fnv");
-        hasher.update(&self.body[range.start as usize..range.end as usize]);
-        hasher.update(if is_wrong.is_some() { b"wrong" } else { b"" });
-        // A body of unknown length is digested to its end, as a `200`
-        // without `Content-Length` covers it.
-        let end = if self.is_size_known {
-            range.end
-        } else {
-            RangeRequest::OPEN_END
-        };
-        Some(ContentDigests {
-            covers: range.start..end,
-            digests: vec![(algorithm, hasher.finish())],
-        })
-    }
-
-    /// Waits for the gate before answering a request from `held_open_at`.
-    async fn hold_open(&self, start: u64) {
-        if start == self.held_open_at {
-            self.reached.send_replace(true);
-            let mut gate = self.gate.subscribe();
-            drop(gate.wait_for(|is_open| *is_open).await);
-        }
-    }
-
-    /// Spoils the first of `bytes`, a stream from `at`, if one is due.
-    fn spoil(&self, at: u64, bytes: &mut [u8]) {
-        let mut bad = self.bad_bytes_at.lock().expect("bad bytes");
-        let Some(index) = bad.iter().position(|start| *start == at) else {
-            return;
-        };
-        bad.remove(index);
-        let left = bad.iter().filter(|start| **start == at).count();
-        if let Some(first) = bytes.first_mut() {
-            *first = FLIPPED - left as u8;
-        }
-    }
-
     pub fn downloads(&self) -> usize {
         self.downloads.load(Ordering::SeqCst)
     }
