@@ -17,11 +17,13 @@ import {
   viewState,
 } from "./format";
 import { isAvailable, type JobAction } from "./actions";
+import { checksumStatusLabel, listChecksumStatus } from "./checksumStatus";
 import type { ColumnKey } from "./columns";
 import { FileIcon, StateIcon } from "./icons";
 import { shownProgress } from "./progress";
 import { createStateLine } from "./stateLine";
 import type { Row } from "./table";
+import type { ChecksumView } from "../engine/rpc.gen";
 
 const ACTION_ICONS: Partial<Record<JobAction, Component<{ size: number; "stroke-width": number }>>> = {
   pause: Pause,
@@ -96,6 +98,7 @@ const CELLS: Record<ColumnKey, Component<CellProps>> = {
       {formatConnections(isDownloading(props.row) ? props.row.connections : 0)}
     </div>
   ),
+  checksum: (props) => <ChecksumCell checksums={props.row.job.checksums} />,
   state: (props) => <StateCell {...props} />,
   added: (props) => (
     <div class="cell added" role="gridcell" title={formatAbsolute(props.row.job.createdAt)}>
@@ -106,6 +109,16 @@ const CELLS: Record<ColumnKey, Component<CellProps>> = {
 
 function isDownloading(row: Row): boolean {
   return viewState(row.job.state) === "downloading";
+}
+
+/** A mismatch is in the danger color, with its word (DESIGN §2). */
+function ChecksumCell(props: { checksums: readonly ChecksumView[] | undefined }) {
+  const status = () => listChecksumStatus(props.checksums);
+  return (
+    <div class="cell checksum" role="gridcell" data-checksum={status()}>
+      {checksumStatusLabel(status())}
+    </div>
+  );
 }
 
 function StateCell(props: CellProps) {

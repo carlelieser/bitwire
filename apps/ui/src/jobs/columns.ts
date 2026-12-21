@@ -35,12 +35,13 @@ const SPECS: Record<ColumnKey, ColumnSpec> = {
   state: { label: "State", width: 216, min: 124, isEnd: false },
   added: { label: "Added", width: 88, min: 80, isEnd: false },
   connections: { label: "Connections", width: 104, min: 96, isEnd: true, isHiddenByDefault: true },
+  checksum: { label: "Checksum", width: 112, min: 104, isEnd: false, isHiddenByDefault: true },
 };
 
 export const MAX_WIDTH = 640;
 
-/** Shown only while the list is wide enough; the first goes first. Connections is last: it is shown only because the person asked for it. */
-const DROP_ORDER: readonly ColumnKey[] = ["added", "eta", "size", "speed", "connections"];
+/** Shown only while the list is wide enough; the first goes first. Checksum and Connections are last: they are shown only because the person asked for them. */
+const DROP_ORDER: readonly ColumnKey[] = ["added", "eta", "size", "speed", "checksum", "connections"];
 
 const KEYS = Object.keys(SPECS) as ColumnKey[];
 
