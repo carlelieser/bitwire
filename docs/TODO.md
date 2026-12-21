@@ -21,7 +21,7 @@ State as of item 2.14 (auto-update).
 | Verify checksums | — | Phase 4 |
 | Full filename sanitizer; today only the last path part is kept and control characters and trailing dots are dropped | — | Phase 4 |
 | Faster no-overwrite rename (`renameat2`, `MoveFileExW`) | Finalize hardening | Phase 4 |
-| Undo for files moved to the Trash; the API can't restore them | Toasts | Unscheduled |
+| Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
 | `resume.on_remote_change`: `fail` and `trust`; today it always restarts | — | Unscheduled |
@@ -69,7 +69,7 @@ Running downloads keep the settings they started with. This is by design for now
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Reconnect by itself when the engine stops (after 1, 2, and 4 s); today the banner only offers **Restart engine** | — | Unscheduled |
 | Force a stuck engine to quit; **Restart engine** only asks it to stop | — | Unscheduled |
-| Toasts; failed actions use a banner and **Copy** changes its own label | Toast component | Unscheduled |
+| **Copy** in the detail pane changes its own label; it should confirm with a toast | — | Unscheduled |
 | Context menu, including the detail pane's **⋯** | — | Unscheduled |
 | Delete with its confirmation dialog | — | Unscheduled |
 | Open and Reveal in the list, including `Enter` on a finished job; the tray menu has both | Commands for the window | Unscheduled |
@@ -87,7 +87,7 @@ Running downloads keep the settings they started with. This is by design for now
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 | **Reveal** for the data folder; it only shows the path | Desktop shell command | Unscheduled |
-| "Cleared {n} downloads" as a toast with **Undo**; it shows under the button today | Toasts | Unscheduled |
+| "Cleared {n} downloads" as a toast with **Undo**; it shows under the button today | — | Unscheduled |
 
 ### Tray and menu bar
 

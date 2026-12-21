@@ -1,6 +1,6 @@
 import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 
-import { Banner, Button, ProgressBar } from "./components";
+import { Banner, Button, ProgressBar, ToastHost, toasts } from "./components";
 import { banner, type Connection } from "./engine/connection";
 import { createConnection, type EngineConnection } from "./engine/session";
 import type { EngineInfo, EngineTransport } from "./engine/transport";
@@ -53,6 +53,7 @@ function Window(props: AppProps & { engine: EngineConnection }) {
   });
   return (
     <div class="window">
+      <ToastHost queue={toasts} />
       <nav class="sidebar" aria-label="Views">
         <span class="wordmark">Bitwire</span>
       </nav>
