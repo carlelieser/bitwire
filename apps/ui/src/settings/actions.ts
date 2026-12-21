@@ -2,6 +2,7 @@
 
 import type { EngineApi } from "../engine/rpc.gen";
 import { reason } from "../add/model";
+import { toasts, type ToastQueue } from "../components/toasts";
 import { loadAll } from "../jobs/sync";
 import type { Shell } from "../shell";
 import type { ClientSettings, ClientSettingsStore } from "./client";
@@ -55,9 +56,10 @@ export async function countCompleted(api: EngineApi): Promise<number> {
   return jobs.filter((job) => job.state === "complete").length;
 }
 
-/** Takes finished downloads off the list, leaving their files; returns how many. */
-export async function clearCompleted(api: EngineApi): Promise<number> {
+/** Takes finished downloads off the list, leaving their files; a toast says how many. */
+export async function clearCompleted(api: EngineApi, queue: ToastQueue = toasts): Promise<number> {
   const result = await api.jobRemove({ filter: { state: "complete" } });
+  queue.show({ message: `Cleared ${downloads(result.removed.length)}.` });
   return result.removed.length;
 }
 

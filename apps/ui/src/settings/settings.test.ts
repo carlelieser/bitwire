@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { ToastQueue } from "../components/toasts";
 import { EngineApi, type JobView, type SettingsView } from "../engine/rpc.gen";
 import { clearCompleted, countCompleted, downloads, resetAll, restore, revealDataFolder, type Stores } from "./actions";
 import { search, SECTIONS, sectionsFor } from "./catalog";
@@ -207,7 +208,7 @@ describe("actions", () => {
     });
 
     expect(await countCompleted(api)).toBe(2);
-    expect(await clearCompleted(api)).toBe(2);
+    expect(await clearCompleted(api, new ToastQueue())).toBe(2);
     expect(calls.at(-1)).toEqual(["job.remove", { filter: { state: "complete" } }]);
     expect(downloads(1, "completed ")).toBe("1 completed download");
     expect(downloads(2)).toBe("2 downloads");
@@ -227,5 +228,32 @@ describe("revealDataFolder", () => {
     const shell = { revealDataFolder: () => Promise.reject("Bitwire can't show the data folder: no file manager.") };
 
     expect(await revealDataFolder(shell)).toBe("Bitwire can't show the data folder: no file manager.");
+  });
+});
+
+describe("clearCompleted toast", () => {
+  it("says how many downloads were cleared in a toast", async () => {
+    const queue = new ToastQueue();
+    const api = new EngineApi({ call: () => Promise.resolve({ removed: ["a", "b", "c"] }) });
+
+    await clearCompleted(api, queue);
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Cleared 3 downloads."]);
+  });
+
+  it("uses the singular and the zero count in the toast", async () => {
+    const queue = new ToastQueue();
+    await clearCompleted(new EngineApi({ call: () => Promise.resolve({ removed: ["a"] }) }), queue);
+    await clearCompleted(new EngineApi({ call: () => Promise.resolve({ removed: [] }) }), queue);
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Cleared 1 download.", "Cleared 0 downloads."]);
+  });
+
+  it("shows no toast and passes the failure on when clearing fails", async () => {
+    const queue = new ToastQueue();
+    const api = new EngineApi({ call: () => Promise.reject(new Error("Engine unavailable.")) });
+
+    await expect(clearCompleted(api, queue)).rejects.toThrow("Engine unavailable.");
+    expect(queue.items).toEqual([]);
   });
 });
