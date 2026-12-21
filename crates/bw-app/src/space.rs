@@ -1,9 +1,9 @@
 //! Asking how much room a download's folder has.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use bw_core::ids::QueueId;
-use bw_core::ports::FreeSpace;
+use bw_core::ports::{FreeSpace, StorageError, StorageErrorKind, StoragePort};
 
 use crate::engine::absolute;
 use crate::{AppError, Engine};
@@ -11,6 +11,8 @@ use crate::{AppError, Engine};
 impl Engine {
     /// The room on the volume of the folder `job.add` would pick for these
     /// options: `directory`, else the queue's folder, else `storage.default_dir`.
+    /// A folder that does not exist yet is measured by the nearest folder
+    /// above it that does, the volume the download will land on.
     pub async fn free_space(
         &self,
         directory: Option<PathBuf>,
@@ -24,10 +26,21 @@ impl Engine {
         let folder = directory
             .or(queue.directory)
             .unwrap_or_else(|| shared.settings.get().default_dir.clone());
-        shared
-            .storage
-            .free_space(&folder)
+        nearest(shared.storage.as_ref(), &folder)
             .await
             .map_err(AppError::Storage)
     }
+}
+
+async fn nearest(storage: &dyn StoragePort, folder: &Path) -> Result<FreeSpace, StorageError> {
+    let mut missing = None;
+    for candidate in folder.ancestors() {
+        match storage.free_space(candidate).await {
+            Err(error) if error.kind == StorageErrorKind::NotFound => {
+                missing.get_or_insert(error);
+            }
+            found => return found,
+        }
+    }
+    Err(missing.expect("a path's ancestors start with itself"))
 }

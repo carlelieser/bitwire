@@ -51,4 +51,25 @@ describe("engine settings", () => {
     expect(settings.view()?.["retry.max_attempts"]).toBe(5);
     expect(settings.isReady()).toBe(true);
   });
+
+  it("fixes a value that a variable or a flag sets and no other", async () => {
+    const sources = {
+      "connections.per_job": { layer: "environment", origin: "BITWIRE_CONNECTIONS_PER_JOB" },
+      "update.check": { layer: "flag", origin: "--set" },
+      "retry.cap": { layer: "file", origin: "/home/me/config.toml" },
+      "retry.base": { layer: "stored" },
+      "connections.global": { layer: "default" },
+    };
+    const { settings } = subject(() => Promise.resolve({ sources }));
+    await settle();
+
+    expect(settings.fixedBy("connections.per_job")).toBe("Set by the BITWIRE_CONNECTIONS_PER_JOB variable.");
+    expect(settings.fixedBy("update.check")).toBe("Set by the --set flag the engine started with.");
+    expect(settings.isEditable("connections.per_job")).toBe(false);
+    expect(settings.isEditable("update.check")).toBe(false);
+    for (const key of ["retry.cap", "retry.base", "connections.global"] as const) {
+      expect(settings.fixedBy(key)).toBeUndefined();
+      expect(settings.isEditable(key)).toBe(true);
+    }
+  });
 });
