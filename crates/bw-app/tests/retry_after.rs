@@ -45,6 +45,7 @@ async fn a_retry_after_past_the_limit_holds_the_host_only_for_the_limit() {
 
     let added = add(&fixture, SAME_HOST).await;
     fixture.protocol.release();
+    tokio::time::sleep_until(replied + Duration::from_secs(61)).await;
     complete(&fixture, &[added]).await;
 
     let probes = probes_of_second_file(&breaking);
@@ -109,6 +110,7 @@ async fn a_new_retry_after_to_the_retried_job_quiets_the_host_again() {
     let replied = failure(&breaking, 3).await;
     let other = add(&fixture, SAME_HOST).await;
     fixture.protocol.release();
+    tokio::time::sleep_until(replied + Duration::from_secs(31)).await;
     complete(&fixture, &[failed, other]).await;
 
     let probes = probes_of_second_file(&breaking);

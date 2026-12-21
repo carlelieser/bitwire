@@ -104,6 +104,7 @@ async fn another_host_is_not_held_back() {
     let requests = requests_to(&breaking, OTHER_HOST);
     assert!(requests.len() >= 2, "it probed and opened: {requests:?}");
     assert!(requests.iter().all(|request| request.at < over), "{requests:?}");
+    tokio::time::sleep_until(over).await;
     complete(&fixture, &[busy]).await;
 }
 
@@ -188,12 +189,13 @@ async fn a_job_waiting_for_the_host_says_when_the_quiet_period_ends() {
     let (fixture, breaking) = start_with_clock(GatedProtocol::gated_at(GATE), clock.clone()).await;
     breaking.break_streams_of(URL, at(BLOCK, busy_for(30)));
     let busy = add(&fixture, URL).await;
-    failure(&breaking, 1).await;
+    let replied_at = failure(&breaking, 1).await;
     let replied = clock.wall().0;
 
     let added = add(&fixture, SAME_HOST).await;
     let waiting = fixture.wait_for_state(added, State::Waiting).await;
     fixture.protocol.release();
+    tokio::time::sleep_until(replied_at + Duration::from_secs(31)).await;
     let done = fixture.wait_for_state(added, State::Complete).await;
     complete(&fixture, &[busy]).await;
 
@@ -222,10 +224,13 @@ async fn a_longer_retry_after_moves_the_time_a_waiting_job_reports() {
 
     tokio::time::sleep_until(first + Duration::from_secs(10)).await;
     fixture.protocol.release();
+    failure(&breaking, 2).await;
+    tokio::time::sleep_until(first + Duration::from_secs(31)).await;
     let after = fixture
         .wait_for(added, |job| job.retry_at > Some(Timestamp(before + 60)))
         .await;
 
     assert_eq!(after.state, State::Waiting);
+    tokio::time::sleep_until(first + Duration::from_secs(140)).await;
     complete(&fixture, &[busy, added]).await;
 }
