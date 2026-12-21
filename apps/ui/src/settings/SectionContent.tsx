@@ -48,6 +48,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           <TrayNotice shell={props.shell} />
           <LeftOverNotice shell={props.shell} />
           {row("folder", (label) => <FolderSetting engine={props.engine} label={label} chooseFolder={props.shell.chooseFolder} />)}
+          {row("skipAddDialog", (label) => <SwitchSetting client={props.client} label={label} setting="skipAddDialog" />)}
           {row("updateCheck", (label) => <UpdateCheckSetting engine={props.engine} label={label} />)}
           {row("updateChannel", (label) => <ChoiceSetting engine={props.engine} setting="update.channel" label={label} options={() => CHANNELS} />)}
           {row("updateNow", (label) => <CheckNow shell={props.shell} engine={props.engine} label={label} />)}
@@ -97,7 +98,7 @@ function AppearanceChoice(props: SectionsProps & { label: string; setting: "them
   );
 }
 
-function SwitchSetting(props: { client: ClientSettingsStore; label: string; setting: "showSpeed" | "alwaysInDock" }) {
+function SwitchSetting(props: { client: ClientSettingsStore; label: string; setting: "showSpeed" | "alwaysInDock" | "skipAddDialog" }) {
   return (
     <Row label={props.label} messageId={`${props.setting}-message`}>
       <Toggle label={props.label} isOn={props.client.settings()[props.setting]} onChange={(isOn) => props.client.patch({ [props.setting]: isOn })} />

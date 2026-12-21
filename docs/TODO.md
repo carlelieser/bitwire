@@ -116,7 +116,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Name-clash messages | Conflict handling | Phase 4 |
 | Sign-in for protected links | Credentials | Phase 3 |
 | Open from drag and drop or the clipboard toast | F-1.2, F-1.3 | Phase 3 |
-| Quick add, and the standalone window when the main window is hidden | — | Unscheduled |
 
 ### Detail pane
 

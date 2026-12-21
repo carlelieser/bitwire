@@ -15,6 +15,8 @@ export interface PreviewQuery {
   view: string | undefined;
   /** Opens the add dialog once the window is up. */
   isAddOpen: boolean;
+  /** Starts with *Skip the add dialog* on. */
+  isSkippingAdd: boolean;
   /** What the standalone add window starts with. */
   text: string;
 }
@@ -41,6 +43,7 @@ export function parseQuery(search: string): PreviewQuery {
     density: choice(params, "density", DENSITIES, "comfortable"),
     view: params.get("view") ?? undefined,
     isAddOpen: params.get("add") === "1",
+    isSkippingAdd: params.get("skip") === "1",
     text: params.get("text") ?? "",
   };
 }
@@ -48,7 +51,7 @@ export function parseQuery(search: string): PreviewQuery {
 /** Starts from empty storage so a link always shows the same thing. */
 export function seedStorage(storage: Pick<Storage, "clear" | "setItem">, query: PreviewQuery): void {
   storage.clear();
-  storage.setItem("client-settings", JSON.stringify({ theme: query.theme, density: query.density }));
+  storage.setItem("client-settings", JSON.stringify({ theme: query.theme, density: query.density, skipAddDialog: query.isSkippingAdd }));
   if (query.view !== undefined) {
     storage.setItem("sidebar-view", query.view);
   }

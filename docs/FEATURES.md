@@ -1538,7 +1538,15 @@ when rows are checked or unchecked.
 **Quick add:** Settings → General → *Skip the add dialog*, off by default.
 When on, a single URL from paste, the clipboard toast, or drag and drop is
 added with resolved defaults and confirmed by the Quick add toast. Deep
-links always open the dialog.
+links always open the dialog, and so do `⌘/Ctrl+N` and the tray's **Add
+download…**, which ask for the dialog. The defaults are the dialog's: the
+remembered queue, and the folder that folder resolution gives. The dialog
+opens instead when the text holds several entries or a line that isn't a
+URL, when the URL is already a job (which only the dialog's **Skip / Add
+again / Replace** can answer), when the dialog is already open (the entry
+joins its list), and when the engine refuses the add (the dialog then shows
+why). **Undo** removes the job and its unfinished data, as **Remove** does,
+and says so in a toast if the engine refuses.
 
 **Captured downloads:** Settings → Browser integration → *Show the add
 dialog for captured downloads*: **Always**, **Only when needed** (default:

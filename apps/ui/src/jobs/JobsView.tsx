@@ -5,6 +5,7 @@ import { onCleanup, Show } from "solid-js";
 
 import { AddDialog } from "../add/AddDialog";
 import { receiveAddRequests } from "../add/incoming";
+import { routeToAdd } from "../add/quick";
 import { createAddSession } from "../add/session";
 import { createAddTriggers } from "../add/triggers";
 import { Banner } from "../components";
@@ -34,6 +35,8 @@ export interface JobsViewProps {
   shell: Shell;
   sidebar: SidebarState;
   rowHeight: number;
+  /** *Skip the add dialog* is on. */
+  skipAddDialog: () => boolean;
   isDimmed: () => boolean;
 }
 
@@ -43,14 +46,15 @@ export function JobsView(props: JobsViewProps) {
   const isMac = /mac/i.test(navigator.platform);
   const base = sizeBase(navigator.platform);
   const adder = createAddSession();
-  createAddTriggers(adder, isMac, adder.open);
+  const route = routeToAdd({ api, session: adder, findJob: (input) => table.withInput(input)?.job, isSkipping: props.skipAddDialog, storage: localStorage });
+  createAddTriggers(adder, isMac, route);
   const reveal = createReveal(props.sidebar, table);
   const added = (jobs: JobView[]) => {
     adder.close();
     reveal.showJobs(jobs);
   };
   const onAdd = (queue?: string) => adder.open("", queue);
-  receiveAddRequests(props.shell, adder.offer);
+  receiveAddRequests(props.shell, (text) => (text === "" ? adder.offer(text) : route(text)));
   onCleanup(props.shell.onShowJob(reveal.showId));
   const { removal, redownload, edit, handlers } = createDialogs(api, table);
   const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, handlers));

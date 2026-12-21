@@ -4,13 +4,13 @@ import { parseQuery, previewHref, seedStorage } from "./query";
 
 describe("parseQuery", () => {
   it("defaults to the full scenario in light theme with no window", () => {
-    expect(parseQuery("")).toEqual({ window: undefined, scenario: "all", theme: "light", density: "comfortable", view: undefined, isAddOpen: false, text: "" });
+    expect(parseQuery("")).toEqual({ window: undefined, scenario: "all", theme: "light", density: "comfortable", view: undefined, isAddOpen: false, isSkippingAdd: false, text: "" });
   });
 
   it("reads each choice", () => {
     const query = parseQuery("?window=settings&scenario=low-space&theme=dark&density=compact&view=state:waiting&add=1");
 
-    expect(query).toEqual({ window: "settings", scenario: "low-space", theme: "dark", density: "compact", view: "state:waiting", isAddOpen: true, text: "" });
+    expect(query).toEqual({ window: "settings", scenario: "low-space", theme: "dark", density: "compact", view: "state:waiting", isAddOpen: true, isSkippingAdd: false, text: "" });
   });
 
   it("names the choices when a scenario is unknown", () => {
@@ -25,6 +25,11 @@ describe("parseQuery add window", () => {
     expect(query.window).toBe("add");
     expect(query.text).toBe("https://a.example/x.iso");
   });
+
+  it("can start with the add dialog skipped", () => {
+    expect(parseQuery("?skip=1").isSkippingAdd).toBe(true);
+    expect(parseQuery("").isSkippingAdd).toBe(false);
+  });
 });
 
 describe("seedStorage", () => {
@@ -35,7 +40,7 @@ describe("seedStorage", () => {
     seedStorage(storage, parseQuery("?theme=dark&view=queue:q-work"));
 
     expect([...stored.keys()]).toEqual(["client-settings", "sidebar-view"]);
-    expect(JSON.parse(stored.get("client-settings") ?? "")).toEqual({ theme: "dark", density: "comfortable" });
+    expect(JSON.parse(stored.get("client-settings") ?? "")).toEqual({ theme: "dark", density: "comfortable", skipAddDialog: false });
   });
 });
 

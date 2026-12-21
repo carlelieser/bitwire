@@ -13,9 +13,11 @@ export interface ClientSettings {
   showSpeed: boolean;
   /** Keeps the Dock icon while the main window is closed; macOS only. */
   alwaysInDock: boolean;
+  /** A single new link from a paste or a drop is added with the usual defaults (FEATURES §5 "Quick add"). */
+  skipAddDialog: boolean;
 }
 
-export const DEFAULTS: ClientSettings = { theme: "system", density: "comfortable", showSpeed: false, alwaysInDock: false };
+export const DEFAULTS: ClientSettings = { theme: "system", density: "comfortable", showSpeed: false, alwaysInDock: false, skipAddDialog: false };
 
 /** Job list row heights, as the tokens `row-comfortable` and `row-compact`. */
 export const ROW_HEIGHTS: Record<ClientSettings["density"], number> = { comfortable: 36, compact: 28 };
@@ -36,6 +38,7 @@ export function parseClientSettings(text: string | null): ClientSettings {
     density: DENSITIES.find((density) => density === stored.density) ?? DEFAULTS.density,
     showSpeed: stored.showSpeed === true,
     alwaysInDock: stored.alwaysInDock === true,
+    skipAddDialog: stored.skipAddDialog === true,
   };
 }
 

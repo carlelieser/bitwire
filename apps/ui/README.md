@@ -33,6 +33,7 @@ with these query parameters:
 | `density` | `comfortable`, `compact` | `comfortable` |
 | `view` | a sidebar view key: `all`, `state:waiting`, `queue:q-work` | `all` |
 | `add` | `1` opens the add dialog | off |
+| `skip` | `1` starts with *Skip the add dialog* on | off |
 | `text` | What the add window starts with, as the Dock icon or the tray would send it | empty |
 
 Example: `/preview.html?window=main&scenario=low-space&theme=dark&view=state:waiting&add=1`.
