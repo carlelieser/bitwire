@@ -12,6 +12,14 @@ pub enum Kind {
     Clipboard,
 }
 
+impl Kind {
+    /// Whether a later run can act on its activation: a job's notification
+    /// carries the job; the others hold what only the run that showed them knows.
+    pub fn can_outlive_run(self) -> bool {
+        matches!(self, Self::Finished | Self::Failed)
+    }
+}
+
 /// The person's switches, which the windows keep with the client settings.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -58,6 +66,13 @@ pub enum Effect {
     Add { text: String },
 }
 
+impl Effect {
+    /// Whether it asks the engine, which a run that a notification started has not connected to yet.
+    pub fn needs_engine(&self) -> bool {
+        matches!(self, Self::OpenJob { .. } | Self::RevealJob { .. })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Action {
     pub id: &'static str,
@@ -79,6 +94,7 @@ pub struct Content {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notification {
     pub id: String,
+    pub kind: Kind,
     pub content: Content,
 }
 
@@ -91,6 +107,27 @@ pub enum Response {
     Default,
     /// Dismissed, or closed some other way; nothing more will come of it.
     Closed,
+}
+
+/// What the shell heard of notification `id`. An activation that carries
+/// its effect, as a job's toast does on Windows, can be acted on by a run
+/// that did not show it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Answer {
+    pub id: String,
+    pub response: Response,
+    pub carried: Option<Effect>,
+}
+
+impl Answer {
+    /// An answer that only the run that showed the notification can act on.
+    pub fn in_run(id: String, response: Response) -> Self {
+        Self {
+            id,
+            response,
+            carried: None,
+        }
+    }
 }
 
 impl Content {

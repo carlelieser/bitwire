@@ -1,8 +1,8 @@
 //! Windows toasts, shown and answered through the `windows` crate. The
 //! shell registers its own AppUserModelID and COM activator for the current
 //! user at every start (`registration`), so the buttons and the click work
-//! from the screen and from the Action Center, installed or not
-//! (ARCHITECTURE §13).
+//! from the screen and from the Action Center, installed or not, and a
+//! job's toast after Bitwire quit too (ARCHITECTURE §13).
 
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -17,7 +17,7 @@ use windows::UI::Notifications::{
 use windows::core::{HSTRING, IInspectable, Interface, Ref};
 use windows_registry::CURRENT_USER;
 
-use super::content::Notification;
+use super::content::{Answer, Notification};
 use super::notifier::ANSWERABLE;
 use super::registration::{self, App, Identity};
 use super::toast::{self, Dismissal};
@@ -30,7 +30,30 @@ static REGISTERED: OnceLock<Result<Identity, String>> = OnceLock::new();
 
 /// Registers the app for toasts; whether that worked is what Settings shows.
 pub fn start(app: &AppHandle) {
-    drop(REGISTERED.set(register(app)));
+    let registered = register(app);
+    if let Ok(identity) = &registered {
+        sweep(identity);
+    }
+    drop(REGISTERED.set(registered));
+}
+
+/// Bitwire quits: the toasts only this run could answer leave the Action Center.
+pub fn stop(_app: &AppHandle) {
+    if let Ok(identity) = identity() {
+        sweep(identity);
+    }
+}
+
+/// Removes the toasts that no later run can answer: those of the run group,
+/// left by this run or, when it is starting, by one that did not quit
+/// cleanly. A failure leaves them there, where activating one does nothing.
+fn sweep(identity: &Identity) {
+    let removed = ToastNotificationManager::History().and_then(|history| {
+        history.RemoveGroupWithId(&HSTRING::from(toast::RUN_GROUP), &HSTRING::from(&identity.app_id))
+    });
+    if let Err(error) = removed {
+        eprintln!("bitwire: can't remove the notifications only this run could answer: {error}");
+    }
 }
 
 fn register(app: &AppHandle) -> Result<Identity, String> {
@@ -45,13 +68,6 @@ fn register(app: &AppHandle) -> Result<Identity, String> {
             .map_err(|error| failed(&error))?;
     }
     activator::register(app.clone(), identity.activator)?;
-    // What the Action Center still holds from an earlier run names notifications this run never showed.
-    // Left there, they do nothing when activated; the registration stands either way.
-    let cleared = ToastNotificationManager::History()
-        .and_then(|history| history.ClearWithId(&HSTRING::from(&identity.app_id)));
-    if let Err(error) = cleared {
-        eprintln!("bitwire: can't clear the notifications of an earlier run: {error}");
-    }
     Ok(identity)
 }
 
@@ -115,6 +131,7 @@ fn show_now(app: &AppHandle, notification: &Notification, app_id: &str) -> windo
     document.LoadXml(&HSTRING::from(toast::xml_of(notification)))?;
     let toast = ToastNotification::CreateToastNotification(&document)?;
     toast.SetExpirationTime(&expiration()?)?;
+    toast.SetGroup(&HSTRING::from(toast::group_of(notification.kind)))?;
     let activated = app.clone();
     toast.Activated(&TypedEventHandler::new(move |_, args: Ref<IInspectable>| {
         if let Some(arguments) = arguments_of(&args) {
@@ -127,7 +144,7 @@ fn show_now(app: &AppHandle, notification: &Notification, app_id: &str) -> windo
         move |_, args: Ref<ToastDismissedEventArgs>| {
             let reason = args.ok().and_then(ToastDismissedEventArgs::Reason).ok();
             if let Some(response) = toast::response_of(reason.and_then(dismissal_of)) {
-                answer(&dismissed, &id, response);
+                answer(&dismissed, &Answer::in_run(id.clone(), response));
             }
             Ok(())
         },
@@ -137,8 +154,8 @@ fn show_now(app: &AppHandle, notification: &Notification, app_id: &str) -> windo
 
 /// The toast's activation while it is on the screen; the activator hears it too, and the notifier answers once.
 fn activate(app: &AppHandle, arguments: &str) {
-    if let Some((id, response)) = toast::activation_of(arguments) {
-        answer(app, &id, response);
+    if let Some(heard) = toast::activation_of(arguments) {
+        answer(app, &heard);
     }
 }
 

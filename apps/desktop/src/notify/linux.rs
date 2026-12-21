@@ -12,7 +12,7 @@ use tokio::sync::OnceCell;
 use zbus::zvariant::Value;
 use zbus::{Connection, MatchRule, MessageStream};
 
-use super::content::{Notification, Response};
+use super::content::{Answer, Notification, Response};
 use super::notifier::ANSWERABLE;
 use super::shown::{DEFAULT_ACTION, Heard, Shown, response_of};
 use super::{Permission, answer};
@@ -33,6 +33,8 @@ fn failed(error: &zbus::Error) -> String {
 
 /// Nothing to ready: the system knows the app from its bundle or its bus name.
 pub fn start(_app: &AppHandle) {}
+
+pub fn stop(_app: &AppHandle) {}
 
 /// The specification gives no way to ask whether notifications are on.
 #[allow(clippy::unused_async)]
@@ -120,6 +122,6 @@ fn hear(app: &AppHandle, message: &zbus::Message) {
     };
     let id = shown().bitwire_id(&heard);
     if let Some(id) = id {
-        answer(app, &id, heard.response);
+        answer(app, &Answer::in_run(id, heard.response));
     }
 }

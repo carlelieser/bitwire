@@ -1,4 +1,4 @@
-use bitwire_desktop::notify::content::{Content, Effect, Kind, Response, Switches};
+use bitwire_desktop::notify::content::{Answer, Content, Effect, Kind, Response, Switches};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -23,6 +23,21 @@ fn open(name: &str) -> Effect {
 fn button(id: &str) -> Response {
     Response::Action(id.to_owned())
 }
+
+/// An answer only the run that showed the notification can act on.
+fn heard(id: &str, response: &Response) -> Answer {
+    Answer::in_run(id.to_owned(), response.clone())
+}
+
+/// An answer that carries `effect`, as a job's toast on Windows does.
+fn carrying(id: &str, response: &Response, effect: Effect) -> Answer {
+    Answer {
+        carried: Some(effect),
+        ..heard(id, response)
+    }
+}
+
+const EARLIER_RUN: &str = "bitwire-0123456789abcdef0123456789abcdef";
 
 /// A notifier on a clock of its own, which heard no switches yet.
 fn unswitched() -> Notifier {
@@ -118,9 +133,9 @@ fn an_answer_does_what_it_names_once_and_another_notifications_answer_does_nothi
     let mut notifier = notifier();
     let shown = notifier.prepare(Kind::Finished, done("a.iso")).expect("an id").expect("shown");
 
-    assert_eq!(notifier.respond("bitwire-unknown", &button("open")), None);
-    assert_eq!(notifier.respond(&shown.id, &button("open")), Some(open("a.iso")));
-    assert_eq!(notifier.respond(&shown.id, &button("open")), None);
+    assert_eq!(notifier.respond(&heard("bitwire-unknown", &button("open"))), None);
+    assert_eq!(notifier.respond(&heard(&shown.id, &button("open"))), Some(open("a.iso")));
+    assert_eq!(notifier.respond(&heard(&shown.id, &button("open"))), None);
 }
 
 #[test]
@@ -128,8 +143,8 @@ fn a_closed_notification_does_nothing_and_is_forgotten() {
     let mut notifier = notifier();
     let shown = notifier.prepare(Kind::Finished, done("a.iso")).expect("an id").expect("shown");
 
-    assert_eq!(notifier.respond(&shown.id, &Response::Closed), None);
-    assert_eq!(notifier.respond(&shown.id, &button("open")), None);
+    assert_eq!(notifier.respond(&heard(&shown.id, &Response::Closed)), None);
+    assert_eq!(notifier.respond(&heard(&shown.id, &button("open"))), None);
 }
 
 #[test]
@@ -143,9 +158,9 @@ fn only_the_latest_notifications_are_remembered() {
             .expect("an id").expect("shown");
     }
 
-    assert_eq!(notifier.respond(&oldest.id, &button("open")), None);
+    assert_eq!(notifier.respond(&heard(&oldest.id, &button("open"))), None);
     let name = format!("{}.iso", MAX_WAITING - 1);
-    assert_eq!(notifier.respond(&newest.id, &button("open")), Some(open(&name)));
+    assert_eq!(notifier.respond(&heard(&newest.id, &button("open"))), Some(open(&name)));
 }
 
 #[test]
@@ -158,7 +173,7 @@ fn a_refusal_is_told_only_the_first_time_and_the_refused_one_is_forgotten() {
         [notifier.refused(Some(&first.id)), notifier.refused(Some(&second.id))],
         [true, false]
     );
-    assert_eq!(notifier.respond(&first.id, &Response::Default), None);
+    assert_eq!(notifier.respond(&heard(&first.id, &Response::Default)), None);
 }
 
 #[test]
@@ -197,8 +212,61 @@ fn a_notification_can_be_answered_for_a_day_and_is_then_forgotten() {
         .build()
         .expect("a runtime");
     runtime.block_on(clock.run(clock.sleep(ANSWERABLE - Duration::from_secs(1)), |_| {}));
-    assert_eq!(notifier.respond(&older.id, &button("open")), Some(open("a.iso")));
+    assert_eq!(notifier.respond(&heard(&older.id, &button("open"))), Some(open("a.iso")));
     runtime.block_on(clock.run(clock.sleep(Duration::from_secs(1)), |_| {}));
 
-    assert_eq!(notifier.respond(&newer.id, &button("open")), None);
+    assert_eq!(notifier.respond(&heard(&newer.id, &button("open"))), None);
+}
+
+#[test]
+fn an_answer_to_a_notification_this_run_did_not_show_does_what_it_carries_once() {
+    let mut notifier = notifier();
+
+    let first = notifier.respond(&carrying(EARLIER_RUN, &button("open"), open("a.iso")));
+    let again = notifier.respond(&carrying(EARLIER_RUN, &button("open"), open("a.iso")));
+
+    assert_eq!((first, again), (Some(open("a.iso")), None));
+}
+
+#[test]
+fn a_notification_this_run_showed_does_what_it_was_shown_with_whatever_its_activation_carries() {
+    let mut notifier = notifier();
+    let shown = notifier.prepare(Kind::Finished, done("a.iso")).expect("an id").expect("shown");
+
+    let answered = notifier.respond(&carrying(&shown.id, &button("open"), open("other.iso")));
+
+    assert_eq!(answered, Some(open("a.iso")));
+}
+
+#[test]
+fn an_activation_told_twice_is_acted_on_once_even_past_the_latest_remembered() {
+    let mut notifier = notifier();
+    let oldest = notifier.prepare(Kind::Finished, done("old.iso")).expect("an id").expect("shown");
+    for index in 0..MAX_WAITING {
+        notifier
+            .prepare(Kind::Finished, done(&format!("{index}.iso")))
+            .expect("an id")
+            .expect("shown");
+    }
+
+    let screen = notifier.respond(&carrying(&oldest.id, &button("open"), open("old.iso")));
+    let activator = notifier.respond(&carrying(&oldest.id, &button("open"), open("old.iso")));
+
+    assert_eq!((screen, activator), (Some(open("old.iso")), None));
+}
+
+#[test]
+fn closing_a_notification_this_run_did_not_show_does_nothing() {
+    let mut notifier = notifier();
+
+    let closed = notifier.respond(&carrying(EARLIER_RUN, &Response::Closed, open("a.iso")));
+
+    assert_eq!(closed, None);
+}
+
+#[test]
+fn an_answer_that_carries_nothing_does_nothing_for_a_notification_this_run_did_not_show() {
+    let mut notifier = notifier();
+
+    assert_eq!(notifier.respond(&heard(EARLIER_RUN, &Response::Default)), None);
 }

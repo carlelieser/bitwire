@@ -116,8 +116,8 @@ impl INotificationActivationCallback_Impl for Callback_Impl {
         let Ok(arguments) = (unsafe { arguments.to_string() }) else {
             return Ok(());
         };
-        if let Some((id, response)) = activation_of(&arguments) {
-            super::answer(&self.app, &id, response);
+        if let Some(answer) = activation_of(&arguments) {
+            super::answer(&self.app, &answer);
         }
         Ok(())
     }

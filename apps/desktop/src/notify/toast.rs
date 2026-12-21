@@ -1,17 +1,32 @@
-//! A Windows toast apart from the system: the XML it is shown from, and
-//! what comes back when it is activated, from the screen or the Action
-//! Center. Both name Bitwire's notification, since an activation from the
-//! Action Center reaches the shell through its COM activator with nothing
-//! but these arguments (ARCHITECTURE §13).
+//! A Windows toast apart from the system: the XML it is shown from, the
+//! group it is shown in, and what comes back when it is activated, from the
+//! screen or the Action Center. An activation from the Action Center
+//! reaches the shell through its COM activator with nothing but these
+//! arguments, possibly in a run that did not show the toast, so a job's
+//! toast carries its job (ARCHITECTURE §13). The arguments come from
+//! outside the process and are taken only in exactly the form given here.
 
 use std::time::Duration;
 
-use super::content::{Notification, Response};
+use super::carried;
+use super::content::{Answer, Effect, Kind, Notification, Response};
+use super::ids;
 
-/// Between the notification's id and a button's in the arguments.
+/// Between the words of the arguments: the notification's id, the part
+/// activated, and for a job's toast the verb and the job.
 const SEPARATOR: char = ' ';
+/// The part that is the toast itself rather than a button.
+const DEFAULT_PART: &str = "default";
+/// The longest button id an activation may name.
+const MAX_PART: usize = 16;
 /// From 1601-01-01, where Windows counts time from, to 1970-01-01.
 const UNIX_EPOCH_SINCE_1601: Duration = Duration::from_secs(11_644_473_600);
+
+/// The toasts only the run that showed them can answer, removed when it
+/// quits and at the next start.
+pub const RUN_GROUP: &str = "run";
+/// The toasts of jobs, which a later run can answer.
+pub const JOBS_GROUP: &str = "jobs";
 
 /// Why a toast left the screen, as Windows says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +34,10 @@ pub enum Dismissal {
     UserCanceled,
     ApplicationHidden,
     TimedOut,
+}
+
+pub fn group_of(kind: Kind) -> &'static str {
+    if kind.can_outlive_run() { JOBS_GROUP } else { RUN_GROUP }
 }
 
 /// The toast for `notification`. Its activations are foreground ones, so
@@ -33,30 +52,55 @@ pub fn xml_of(notification: &Notification) -> String {
         .actions
         .iter()
         .map(|action| {
-            let arguments = format!("{}{SEPARATOR}{}", notification.id, action.id);
             format!(
                 r#"<action content="{}" arguments="{}" activationType="foreground"/>"#,
                 escaped(action.label),
-                escaped(&arguments)
+                escaped(&arguments_of(notification, action.id, &action.effect))
             )
         })
         .collect();
     format!(
         r#"<toast launch="{}" activationType="foreground"><visual><binding template="ToastGeneric">{texts}</binding></visual><actions>{actions}</actions></toast>"#,
-        escaped(&notification.id)
+        escaped(&arguments_of(notification, DEFAULT_PART, &content.effect))
     )
 }
 
-/// Which notification an activation's arguments answer, and how; `None`
-/// for arguments that are not a toast's of Bitwire's.
-pub fn activation_of(arguments: &str) -> Option<(String, Response)> {
-    if arguments.is_empty() {
+/// `{id} {part}`, and for a job's toast ` {verb} {job}` after them.
+fn arguments_of(notification: &Notification, part: &str, effect: &Effect) -> String {
+    let mut arguments = format!("{}{SEPARATOR}{part}", notification.id);
+    let carried = carried::words_of(effect).filter(|_| notification.kind.can_outlive_run());
+    if let Some((verb, job)) = carried {
+        arguments.push_str(&format!("{SEPARATOR}{verb}{SEPARATOR}{job}"));
+    }
+    arguments
+}
+
+/// What an activation's arguments answer; `None` for any arguments that are
+/// not exactly a toast's of Bitwire's.
+pub fn activation_of(arguments: &str) -> Option<Answer> {
+    let words: Vec<&str> = arguments.split(SEPARATOR).collect();
+    let (id, part, carried) = match words.as_slice() {
+        [id, part] => (*id, *part, None),
+        [id, part, verb, job] => (*id, *part, Some(carried::effect_of(verb, job)?)),
+        _ => return None,
+    };
+    if !ids::is_valid(id) {
         return None;
     }
-    Some(match arguments.split_once(SEPARATOR) {
-        Some((id, action)) => (id.to_owned(), Response::Action(action.to_owned())),
-        None => (arguments.to_owned(), Response::Default),
+    Some(Answer {
+        id: id.to_owned(),
+        response: response_of_part(part)?,
+        carried,
     })
+}
+
+fn response_of_part(part: &str) -> Option<Response> {
+    if part == DEFAULT_PART {
+        return Some(Response::Default);
+    }
+    let is_word = part.bytes().all(|byte| byte.is_ascii_lowercase());
+    let is_button = is_word && (1..=MAX_PART).contains(&part.len());
+    is_button.then(|| Response::Action(part.to_owned()))
 }
 
 /// What a dismissal comes to. A toast that timed out is in the Action

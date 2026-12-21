@@ -1,7 +1,8 @@
 //! The notifications shown and not answered yet: each under an id of its
 //! own, until the person activates or closes it, it is among the oldest, or
 //! it can no longer be answered. Until a window tells the person's
-//! switches, those due wait for them.
+//! switches, those due wait for them. An answer is acted on once, though
+//! Windows tells it twice for a toast on the screen.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -9,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use bw_core::ports::ClockPort;
 
-use super::content::{Content, Effect, Kind, Notification, Response, Switches};
+use super::content::{Answer, Content, Effect, Kind, Notification, Response, Switches};
 use super::ids;
 
 /// Notifications nobody answers are remembered only so many.
@@ -25,6 +26,8 @@ pub struct Notifier {
     held: VecDeque<(Kind, Content)>,
     /// Oldest first, each with when it was shown.
     waiting: VecDeque<(Notification, Instant)>,
+    /// The ids answered in this run, the latest last.
+    answered: VecDeque<String>,
     has_complained: bool,
 }
 
@@ -35,6 +38,7 @@ impl Notifier {
             switches: None,
             held: VecDeque::new(),
             waiting: VecDeque::new(),
+            answered: VecDeque::new(),
             has_complained: false,
         }
     }
@@ -65,6 +69,7 @@ impl Notifier {
         self.forget_expired();
         let notification = Notification {
             id: ids::fresh()?,
+            kind,
             content,
         };
         self.waiting.push_back((notification.clone(), self.clock.now()));
@@ -74,16 +79,33 @@ impl Notifier {
         Ok(Some(notification))
     }
 
-    /// What answering notification `id` with `response` does, once; nothing
-    /// for a notification closed, forgotten, or never shown.
-    pub fn respond(&mut self, id: &str, response: &Response) -> Option<Effect> {
+    /// What `answer` does, once. A notification this run showed does what
+    /// it was shown with; one it never showed, as an earlier run's, does what
+    /// its activation carries, if anything. Nothing for one that was closed
+    /// or forgotten.
+    pub fn respond(&mut self, answer: &Answer) -> Option<Effect> {
         self.forget_expired();
-        let at = self
+        if self.answered.contains(&answer.id) {
+            return None;
+        }
+        let shown = self
             .waiting
             .iter()
-            .position(|(notification, _)| notification.id == id)?;
+            .position(|(notification, _)| notification.id == answer.id);
+        self.answered.push_back(answer.id.clone());
+        if self.answered.len() > MAX_WAITING {
+            self.answered.pop_front();
+        }
+        let Some(at) = shown else {
+            return answer.carried.clone().filter(|_| answer.response != Response::Closed);
+        };
         let (answered, _) = self.waiting.remove(at)?;
-        answered.content.effect_of(response).cloned()
+        answered.content.effect_of(&answer.response).cloned()
+    }
+
+    /// The notifications shown and not answered yet, oldest first.
+    pub fn unanswered(&self) -> Vec<String> {
+        self.waiting.iter().map(|(notification, _)| notification.id.clone()).collect()
     }
 
     /// The system refused to show notification `id`, or one could not be

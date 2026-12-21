@@ -6,8 +6,10 @@
 #[cfg(windows)]
 mod activator;
 pub mod alerts;
+pub mod carried;
 pub mod content;
 mod effect;
+pub mod held;
 pub mod ids;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -37,7 +39,8 @@ use macos as platform;
 use windows as platform;
 
 use crate::window;
-use content::{Content, Kind, Notification, Response, Switches};
+use content::{Answer, Content, Effect, Kind, Notification, Switches};
+use held::BeforeEngine;
 use notifier::Notifier;
 use wording::AddedJob;
 
@@ -60,6 +63,7 @@ pub struct Alerts {
     notifier: Mutex<Notifier>,
     /// The jobs a notification asked the main window to show, until it takes them.
     shown_jobs: Mutex<Vec<String>>,
+    before_engine: Mutex<BeforeEngine>,
 }
 
 impl Alerts {
@@ -67,6 +71,7 @@ impl Alerts {
         Self {
             notifier: Mutex::new(Notifier::new(clock)),
             shown_jobs: Mutex::default(),
+            before_engine: Mutex::default(),
         }
     }
 
@@ -78,11 +83,21 @@ impl Alerts {
     fn shown_jobs(&self) -> MutexGuard<'_, Vec<String>> {
         self.shown_jobs.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn before_engine(&self) -> MutexGuard<'_, BeforeEngine> {
+        self.before_engine.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
-/// Readies the system's notifications; on Windows, registers the app for them.
+/// Readies the system's notifications; on Windows, registers the app for
+/// them. What an earlier run left that no run can answer is removed.
 pub fn start(app: &AppHandle) {
     platform::start(app);
+}
+
+/// Bitwire quits: what no later run can answer is removed (ARCHITECTURE §13).
+pub fn stop(app: &AppHandle) {
+    platform::stop(app);
 }
 
 /// Follows the person's switches, and shows what waited for them.
@@ -122,11 +137,26 @@ fn refused(app: &AppHandle, id: Option<&str>, cause: &str) {
     }
 }
 
-/// The person answered notification `id`; from any thread.
-fn answer(app: &AppHandle, id: &str, response: Response) {
-    let Some(effect) = app.state::<Alerts>().notifier().respond(id, &response) else {
+/// The person answered a notification; from any thread.
+fn answer(app: &AppHandle, heard: &Answer) {
+    let alerts = app.state::<Alerts>();
+    let Some(effect) = alerts.notifier().respond(heard) else {
         return;
     };
+    if let Some(effect) = alerts.before_engine().pass(effect) {
+        run(app, effect);
+    }
+}
+
+/// The run connected to the engine: what notifications asked of it meanwhile is done now.
+pub fn on_engine_connected(app: &AppHandle) {
+    let due = app.state::<Alerts>().before_engine().connected();
+    for effect in due {
+        run(app, effect);
+    }
+}
+
+fn run(app: &AppHandle, effect: Effect) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move { effect::run(&app, &effect).await });
 }

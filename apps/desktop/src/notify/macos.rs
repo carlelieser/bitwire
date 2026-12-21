@@ -5,7 +5,7 @@ use mac_usernotifications as center;
 use mac_usernotifications::AuthorizationStatus;
 use tauri::AppHandle;
 
-use super::content::{Notification, Response};
+use super::content::{Answer, Notification, Response};
 use super::notifier::ANSWERABLE;
 use super::{Permission, answer};
 
@@ -22,6 +22,8 @@ pub fn permission_of(status: AuthorizationStatus) -> Permission {
 
 /// Nothing to ready: the system knows the app from its bundle or its bus name.
 pub fn start(_app: &AppHandle) {}
+
+pub fn stop(_app: &AppHandle) {}
 
 pub async fn permission(_app: &AppHandle) -> Result<Permission, String> {
     let settings = center::get_notification_settings().await.map_err(failed)?;
@@ -54,7 +56,7 @@ pub async fn show(app: &AppHandle, notification: &Notification) -> Result<(), St
     let waiting = request.send().await.map_err(failed)?;
     let (app, id) = (app.clone(), notification.id.clone());
     tauri::async_runtime::spawn(async move {
-        answer(&app, &id, response_of(waiting.response().await));
+        answer(&app, &Answer::in_run(id, response_of(waiting.response().await)));
     });
     Ok(())
 }
