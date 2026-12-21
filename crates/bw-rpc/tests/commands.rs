@@ -57,6 +57,19 @@ async fn a_failed_job_is_retried_or_given_a_new_link() {
 }
 
 #[tokio::test]
+async fn a_failed_job_reports_the_engine_message() {
+    let mut peer = Peer::ready().await;
+    let missing = failed(&mut peer, URL).await;
+
+    let job = peer.ok("job.get", json!({ "id": missing })).await;
+
+    assert_eq!(
+        job["error"],
+        json!({ "kind": "http_status", "message": "404 not found" })
+    );
+}
+
+#[tokio::test]
 async fn get_includes_the_written_ranges_and_the_connections() {
     let mut peer = Peer::ready().await;
     peer.serve(URL, b"twelve bytes");

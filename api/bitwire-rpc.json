@@ -132,6 +132,13 @@
           "kind": {
             "description": "A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).",
             "type": "string"
+          },
+          "message": {
+            "description": "What the engine said about it; absent when it gave no message.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [

@@ -34,6 +34,7 @@ fn job(queue: QueueId) -> JobRecord {
         completed_bytes: 0,
         created_at: Timestamp(5),
         completed_at: None,
+        error_message: None,
         position: 0,
     }
 }

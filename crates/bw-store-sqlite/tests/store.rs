@@ -133,6 +133,7 @@ async fn a_purged_job_leaves_nothing_in_the_files() {
         completed_bytes: 0,
         created_at: Timestamp(1),
         completed_at: None,
+        error_message: None,
         position: 0,
     };
     let writes = vec![StateWrite::PutQueue(queue), StateWrite::PutJob(job.clone())];

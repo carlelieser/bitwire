@@ -5,10 +5,11 @@ use std::time::Duration;
 
 use bw_core::ids::JobId;
 use bw_core::job::{Event, PauseReason};
-use bw_core::ports::{AdapterFailure, Retry};
+use bw_core::ports::{AdapterFailure, JobRecord, Retry};
 use tokio::sync::watch;
 
 use crate::engine::Shared;
+use crate::jobs::Change;
 use crate::transfer::{Attempt, stopped};
 
 /// Never retry one source sooner than this (NFR-R3).
@@ -66,7 +67,7 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
         };
         attempts = if has_progressed { 1 } else { attempts + 1 };
         let Some(delay) = backoff(shared, &failure, attempts) else {
-            return settle(shared, id, Event::Fatal(failure.kind)).await;
+            return fail(shared, id, failure).await;
         };
         if !wait(&mut attempt, delay).await {
             return;
@@ -79,6 +80,17 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
 async fn settle(shared: &Shared, id: JobId, event: Event) {
     let outcome = shared.jobs.apply(id, event, "job actor").await;
     drop(outcome);
+}
+
+/// Fails the job with `failure`, keeping its message for the detail pane.
+async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
+    let change = Change {
+        event: Event::Fatal(failure.kind),
+        command: "job actor",
+        edit: |job: &mut JobRecord| job.error_message = Some(failure.message),
+        extra: Vec::new(),
+    };
+    drop(shared.jobs.apply_change(id, change).await);
 }
 
 /// Spends `delay` in `Waiting`; false when the job was stopped or moved on.

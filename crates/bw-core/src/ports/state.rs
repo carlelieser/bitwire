@@ -97,6 +97,9 @@ pub struct JobRecord {
     pub name: String,
     pub input: Locator,
     pub state: State,
+    /// What the engine said about the failure the job is in; `None` in
+    /// any other state, or when the failure came without a message.
+    pub error_message: Option<String>,
     /// The folder the job's files go to; `None` means `storage.default_dir`.
     pub directory: Option<PathBuf>,
     pub total_bytes: Option<u64>,

@@ -18,6 +18,7 @@ fn record(state: State) -> JobRecord {
         completed_bytes: 4,
         created_at: Timestamp(1_700_000_000),
         completed_at: None,
+        error_message: None,
         position: 0,
     }
 }
@@ -48,6 +49,25 @@ fn a_failed_job_carries_its_error_kind() {
 
     assert_eq!(wire["state"], "failed");
     assert_eq!(wire["error"], json!({ "kind": "link_expired" }));
+}
+
+#[test]
+fn a_failed_job_carries_the_engine_message() {
+    let failed = State::Failed(Failure {
+        kind: JobErrorKind::HttpStatus,
+        failed_step: None,
+    });
+    let job = JobRecord {
+        error_message: Some("example.com answered 500".to_owned()),
+        ..record(failed)
+    };
+
+    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+
+    assert_eq!(
+        wire["error"],
+        json!({ "kind": "http_status", "message": "example.com answered 500" })
+    );
 }
 
 #[test]

@@ -152,6 +152,24 @@ async fn a_fatal_failure_fails_the_job_with_its_kind() {
         failed_step: None,
     });
     assert_eq!(failed.state, expected);
+    assert_eq!(failed.error_message.as_deref(), Some("403"));
+}
+
+#[tokio::test]
+async fn retrying_a_failed_job_drops_its_message() {
+    let protocol = GatedProtocol::gated_at(BLOCK);
+    protocol.fail_next_open(AdapterFailure::new(
+        JobErrorKind::HttpStatus,
+        Retry::Fatal,
+        "example.com answered 500",
+    ));
+    let fixture = Fixture::start(protocol).await;
+    let job = fixture.engine.add(add()).await.expect("add");
+    fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
+
+    let retried = fixture.engine.retry(job.id, false).await.expect("retry");
+
+    assert_eq!(retried.error_message, None);
 }
 
 #[tokio::test]
@@ -175,6 +193,7 @@ async fn a_job_left_active_by_a_crash_runs_again() {
         completed_bytes: 0,
         created_at: Timestamp(1),
         completed_at: None,
+        error_message: None,
         position: 0,
     };
     let setting = StateWrite::PutSetting {

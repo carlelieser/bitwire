@@ -72,13 +72,14 @@ fn put_resource(transaction: &Transaction<'_>, resource: &ResourceRecord) -> rus
 
 fn put_job(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
     transaction.execute(
-        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
          ON CONFLICT (id) DO UPDATE SET
              queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
              state = excluded.state, total_bytes = excluded.total_bytes,
              completed_bytes = excluded.completed_bytes, created_at = excluded.created_at,
-             completed_at = excluded.completed_at, options = excluded.options, position = excluded.position",
+             completed_at = excluded.completed_at, options = excluded.options, position = excluded.position,
+             error_message = excluded.error_message",
         params![
             job.id.to_string(),
             job.queue.to_string(),
@@ -91,6 +92,7 @@ fn put_job(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
             job.completed_at.map(|at| at.0),
             encode_options(job.directory.as_deref()),
             job.position,
+            job.error_message,
         ],
     )
 }
@@ -115,7 +117,7 @@ fn optional_validator(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<V
         .ok_or_else(|| corrupt(column, "validator", &text))
 }
 
-const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position";
+const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message";
 
 fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
@@ -124,6 +126,7 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         name: row.get(2)?,
         input: parsed(row, 3, "locator", |text| Locator::parse(text).ok())?,
         state: parsed(row, 4, "state", decode_state)?,
+        error_message: row.get(11)?,
         directory: parsed(row, 9, "job options", decode_directory)?,
         total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
         completed_bytes: from_sql_int(row.get(6)?),

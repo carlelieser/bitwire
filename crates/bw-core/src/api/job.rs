@@ -54,6 +54,9 @@ pub struct JobView {
 pub struct JobErrorView {
     /// A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).
     pub kind: String,
+    /// What the engine said about it; absent when it gave no message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 /// A job's state on the wire.
@@ -126,6 +129,7 @@ impl From<&JobRecord> for JobView {
                 None,
                 Some(JobErrorView {
                     kind: kind.name().to_owned(),
+                    message: job.error_message.clone(),
                 }),
             ),
             _ => (None, None),

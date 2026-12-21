@@ -65,6 +65,7 @@ impl Jobs {
 
     /// Like [`Jobs::apply`], also editing the record and storing `extra`
     /// writes in the same batch; nothing changes when the event does not apply.
+    /// A change of state drops the previous failure's message.
     pub async fn apply_change(
         &self,
         id: JobId,
@@ -78,6 +79,9 @@ impl Jobs {
             state: previous,
             command: change.command,
         })?;
+        if previous != current {
+            job.error_message = None;
+        }
         (change.edit)(&mut job);
         job.state = current;
         if current == State::Complete {

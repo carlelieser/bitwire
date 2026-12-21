@@ -19,6 +19,14 @@ describe("problem", () => {
     expect(fix("a_kind_from_a_newer_engine")).toBe("retry");
   });
 
+  it("says what the engine said about failures without words of their own", () => {
+    const text = (error: { kind: string; message?: string }) => problem({ state: "failed", error })?.text;
+
+    expect(text({ kind: "http_status", message: "example.com answered 500" })).toBe("example.com answered 500");
+    expect(text({ kind: "http_status" })).toBe("The server answered with an error.");
+    expect(text({ kind: "link_expired", message: "example.com answered 410" })).toBe("The link no longer works.");
+  });
+
   it("stays quiet about pauses the user made and running jobs", () => {
     expect(problem({ state: "paused", pausedReason: "user" })).toBeUndefined();
     expect(problem({ state: "paused", pausedReason: "queue" })).toBeUndefined();

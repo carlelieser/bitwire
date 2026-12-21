@@ -69,6 +69,10 @@ export interface JobErrorView {
    * A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).
    */
   kind: string;
+  /**
+   * What the engine said about it; absent when it gave no message.
+   */
+  message?: string;
 }
 
 /**
