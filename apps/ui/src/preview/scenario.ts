@@ -3,6 +3,7 @@
 import type { FailureReason } from "../engine/transport";
 import type { LeftOver } from "../settings/leftOver";
 import { type SampleJobs, sampleJobs } from "./jobs";
+import { manyJobs } from "./manyJobs";
 import { sampleQueues } from "./queues";
 import { sampleSettings } from "./settings";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
@@ -28,6 +29,8 @@ export interface Scenario {
   connection: ConnectionPlan;
   /** The engine has had a download before, even when none is left. */
   hasHadJobs: boolean;
+  /** How often running downloads advance and report; the engine batches progress every 250 ms. */
+  progressEveryMs: number;
 }
 
 const LEFT_OVER: LeftOver = { found: "/Users/preview/Library/Application Support/Bitwire/config.toml", readFrom: "/Users/preview/.config/bitwire/config.toml" };
@@ -41,6 +44,7 @@ const EVERYTHING: Scenario = {
   space: { kind: "free", freeBytes: 200 * GB },
   connection: { kind: "up" },
   hasHadJobs: true,
+  progressEveryMs: 1_000,
 };
 
 export const SCENARIOS = {
@@ -49,6 +53,7 @@ export const SCENARIOS = {
   "empty-cleared": { ...EVERYTHING, description: "No downloads left after a cleared history.", jobs: () => ({ jobs: [], retrying: [] }), leftOver: null },
   "low-space": { ...EVERYTHING, description: "2 GB free: the add dialog warns for 4.7 GB (a link with `big`).", space: { kind: "free", freeBytes: 2 * GB } },
   "space-unreadable": { ...EVERYTHING, description: "The engine cannot read the volume's free space.", space: { kind: "unreadable" } },
+  "many-jobs": { ...EVERYTHING, description: "10,000 downloads, 100 of them running and reporting progress every 250 ms: for measuring scrolling (`bitwirePreview.measureScroll`).", jobs: manyJobs, progressEveryMs: 250 },
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
   "engine-reconnects": { ...EVERYTHING, description: "The engine goes away after 3 s and answers the second reconnect.", connection: { kind: "drops", afterMs: 3_000, recoversOn: 2 } },
   "start-failed": { ...EVERYTHING, description: "The engine does not start.", connection: { kind: "refused", cause: "Another engine holds the data folder." } },

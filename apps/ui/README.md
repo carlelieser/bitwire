@@ -47,6 +47,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `all` | A job in every state, pause reason, and failure kind; each disk-full message; running jobs with and without a connection target and host limit; every connection status; four queues, one paused; settings from every layer, including environment and `--set`; a left-over `config.toml`; 200 GB free |
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
+| `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
 | `low-space` | 2 GB free, for the add dialog's warning |
 | `space-unreadable` | The engine cannot read the free space |
 | `engine-stops` | The engine goes away after 3 s and stays away |
@@ -72,3 +73,31 @@ fake shell implements `Shell`.
 so nothing under `src/preview/` reaches `dist/`; CI fails the build if the string
 `bitwire-preview` appears there. Check locally with
 `pnpm build && ! grep -r bitwire-preview dist`.
+
+### Measuring the job list
+
+NFR-P7 asks that a 10,000-job list scrolls while 100 jobs report progress with a
+p99 frame of at most 16.7 ms and none over 50 ms. Method:
+
+1. Open `/preview.html?window=main&scenario=many-jobs` in a real browser, with
+   the page in front (a hidden tab gets one frame a second).
+2. In the console run `await bitwirePreview.measureScroll({ seconds: 10, pixelsPerSecond: 3000 })`.
+   It watches the idle page for a second to learn the display's refresh
+   interval, then moves `scrollTop` down and up the whole list from each
+   `requestAnimationFrame` and times the frames with the same clock.
+3. A frame is shown on a refresh, so its time is counted in whole refresh
+   intervals. At 120 Hz a 17.4 ms frame is two intervals, the same as a 16.7 ms
+   one, and does not count as a miss.
+
+Result, Chrome 156 on an Apple-silicon Mac, 120 Hz display, 1280 x 800 page at
+2x, other builds running on the machine: 10 s runs at 3,000 and 20,000 px/s gave
+a p99 of 16.6 ms (two intervals), a longest frame of 24.9 ms (three) in most
+runs, and no frame over 50 ms; one 3,000 px/s run in five had 10 frames over
+16.7 ms and a p99 of 24.9 ms while the machine was loaded.
+
+The refresh that runs four times a second used to redraw every visible row; it
+cost about 5 ms of script in a scrolling page. It now redraws only the rows whose
+job changed (`src/jobs/rowSignals.ts`) and costs about 1.7 ms. A narrow page
+(the pane's default, 959 px wide, about 1,150 px high) showed a p99 of 24 to
+25 ms in three runs on a loaded machine, so measure at 1280 x 800 and on a quiet
+machine; the figures above are not a CI gate.

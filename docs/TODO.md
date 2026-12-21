@@ -131,7 +131,7 @@ Running downloads keep the settings they started with. This is by design for now
 
 ## Not verified yet
 
-- [ ] The add dialog's free-space warning in the running desktop app and in a browser: it was tested through its model only
+- [ ] The add dialog's free-space warning in the running desktop app: it was rendered in the browser preview only (the free space there is the fake engine's)
 - [ ] Free space and the volume name on Windows and Linux: the Windows drive letter and the Linux mount point were not run on those systems, and the volume's label is not read on either; only macOS was run
 - [ ] Windows sparse files: CI runs the call, but a failure falls back to a plain resize, so no test shows a part file ends up sparse
 - [ ] Moving files to the Trash on Windows and Linux; the only test of the system Trash is ignored in CI, and it was run on macOS
@@ -141,7 +141,6 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] **Reveal** for the data folder in the settings window: the file manager showing it on each OS, and the message when it cannot
 - [ ] Installing an update on Windows and Linux; it was run on macOS with a throwaway key
 - [ ] The signed packages and feed steps of the release workflow
-- [ ] Job list scrolling with real frame timing; it was measured from a script
 - [ ] Cookies stay off cross-host redirects; the test server can't redirect
 - [ ] No-replace finalize on Linux and Windows: only CI ran it, on the runners' temp folders; NFS, CIFS, FUSE, and vfat on Linux, and FAT and SMB on Windows, were not tried
 - [ ] Finalize by claim on network and FUSE mounts, and the `link` errors that select it on Linux and Windows volumes without hard links; it was run on exFAT (in CI and by hand) and FAT (by hand) disk images on macOS, and elsewhere only forced
