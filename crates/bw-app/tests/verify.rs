@@ -6,7 +6,7 @@ mod support;
 
 use std::sync::Arc;
 
-use bw_core::checksum::{Algorithm, Digest};
+use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, Digest};
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, Preallocate, StatePort, StoragePort};
@@ -253,4 +253,27 @@ async fn a_verifier_that_makes_no_hasher_fails_the_job_instead_of_skipping_the_c
     );
     let message = failed.error_message.unwrap_or_default();
     assert!(message.contains("fnv1a64"), "message {message:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn checkpoints_during_a_download_leave_its_checksums_alone() {
+    let body = body(4 * MIB);
+    let protocol = Arc::new(Served::new(body.clone(), Vec::new()));
+    let state = Arc::new(MemoryState::default());
+    let fixture = Fixture::start(Setup {
+        state: state.clone(),
+        ..Setup::new(protocol)
+    })
+    .await;
+    let mine = Checksum::whole_file(FNV1A_64.clone(), &fnv(&body).await.to_hex(), ChecksumOrigin::User);
+
+    let id = fixture.add_checked(Some(mine.expect("valid"))).await;
+    let done = fixture.settled(id).await;
+
+    assert_eq!(done.state, State::Complete);
+    assert_eq!(
+        state.checksum_writes(),
+        2,
+        "checksums were written other than when added and when verified"
+    );
 }

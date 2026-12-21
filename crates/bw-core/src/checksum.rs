@@ -3,6 +3,7 @@
 use std::fmt;
 use std::ops::Range;
 
+use crate::ids::ResourceId;
 use crate::time::Timestamp;
 
 /// A checksum algorithm. Algorithms outside the built-in set are carried by
@@ -160,6 +161,9 @@ pub struct Checksum {
     pub algorithm: Algorithm,
     pub expected: Digest,
     pub scope: ChecksumScope,
+    /// The resource whose bytes it covers; `None` for the job's only one.
+    /// Jobs with several resources (torrents, v0.3) name it.
+    pub resource: Option<ResourceId>,
     pub origin: ChecksumOrigin,
     /// The digest the file had when last hashed; differs from `expected`
     /// after a mismatch.
@@ -205,6 +209,7 @@ impl Checksum {
             algorithm,
             expected,
             scope: ChecksumScope::WholeFile,
+            resource: None,
             origin,
             actual: None,
             verified_at: None,
@@ -261,7 +266,8 @@ fn algorithm_of_length(length: usize) -> Algorithm {
 
 /// Whether two checksums expect the same digest of the same bytes.
 fn is_same(old: &Checksum, new: &Checksum) -> bool {
-    (&old.algorithm, &old.expected, &old.scope) == (&new.algorithm, &new.expected, &new.scope)
+    let covered = |checksum: &Checksum| (checksum.scope.clone(), checksum.resource);
+    (&old.algorithm, &old.expected) == (&new.algorithm, &new.expected) && covered(old) == covered(new)
 }
 
 /// `existing` with the checksums of `origin` replaced by those just

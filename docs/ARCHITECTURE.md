@@ -146,7 +146,7 @@ Job *───1 Profile
 | `Resource`    | `id`, `job_id`, `name`, `relative_path`, `size: Option<u64>`, `mime`, `validator`, `state`, `is_selected` |
 | `Source`      | `id`, `resource_id`, `locator`, `protocol` (adapter id), `health` (EWMA speed, error count), `request_context` ref |
 | `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges               |
-| `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `origin` (user, header, metalink, sidecar, plugin), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists. Jobs with several resources (torrents, v0.3) will name the resource in `scope` |
+| `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `resource` (none for the job's only resource; jobs with several, such as torrents in v0.3, name theirs), `origin` (user, header, metalink, sidecar, plugin), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists |
 | `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
 
@@ -649,7 +649,7 @@ implementations where available.
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
-| `checksums`     | Expected and computed digests, per job and in order   |
+| `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins, granted capabilities, settings     |

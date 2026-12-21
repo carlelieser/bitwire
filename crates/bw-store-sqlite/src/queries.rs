@@ -33,7 +33,10 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
             ],
         ),
         StateWrite::DeleteQueue(id) => transaction.execute("DELETE FROM queues WHERE id = ?1", [id.to_string()]),
-        StateWrite::PutJob(job) => jobs::put(transaction, &job).and_then(|_| checksums::put(transaction, &job).map(|()| 1)),
+        StateWrite::PutJob(job) => jobs::put(transaction, &job),
+        StateWrite::PutChecksums { job, checksums } => {
+            checksums::put(transaction, job, &checksums).map(|()| checksums.len())
+        }
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
         StateWrite::PutResource(resource) => put_resource(transaction, &resource),
         StateWrite::PutSegmentMap { resource, map } => transaction.execute(

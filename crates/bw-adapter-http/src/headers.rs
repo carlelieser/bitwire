@@ -122,6 +122,7 @@ fn repr_digest(member: &str) -> Option<Checksum> {
         algorithm,
         expected: Digest::from_bytes(bytes),
         scope: ChecksumScope::WholeFile,
+        resource: None,
         origin: ChecksumOrigin::Header,
         actual: None,
         verified_at: None,

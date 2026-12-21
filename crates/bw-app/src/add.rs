@@ -12,7 +12,7 @@ use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite};
 
 use crate::edit::valid_name;
 use crate::engine::absolute;
-use crate::{AppError, Data, Engine, fresh, history, name};
+use crate::{AppError, Data, Engine, fresh, history, jobs, name};
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -184,7 +184,10 @@ impl Engine {
         for (position, record) in (jobs.next_position().await?..).zip(records.iter_mut()) {
             record.position = position;
         }
-        let mut writes: Vec<StateWrite> = records.iter().cloned().map(StateWrite::put_job).collect();
+        let mut writes: Vec<StateWrite> = records
+            .iter()
+            .flat_map(|record| jobs::stored(record, &[]))
+            .collect();
         let chosen = records.iter().filter(|record| named.contains(&record.id));
         writes.extend(chosen.map(|record| {
             StateWrite::PutResource(ResourceRecord {

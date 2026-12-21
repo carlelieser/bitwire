@@ -9,6 +9,8 @@ DROP TABLE checksums;
 CREATE TABLE checksums (
     job_id       TEXT NOT NULL REFERENCES jobs (id) ON DELETE CASCADE,
     position     INTEGER NOT NULL,
+    -- NULL for the job's only resource; torrents (v0.3) name theirs.
+    resource_id  TEXT REFERENCES resources (id) ON DELETE CASCADE,
     algorithm    TEXT NOT NULL,
     expected     BLOB NOT NULL,
     actual       BLOB,

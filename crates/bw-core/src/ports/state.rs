@@ -50,8 +50,15 @@ pub enum StateWrite {
     /// Removes a queue; fails while any job is still in it.
     DeleteQueue(QueueId),
     /// Inserts or replaces a job; its queue must exist. Boxed, since a job
-    /// record is much larger than any other write.
+    /// record is much larger than any other write. Its checksums are not
+    /// written: `PutChecksums` stores them, so a checkpoint never rewrites them.
     PutJob(Box<JobRecord>),
+    /// Replaces a job's checksums, in order; the job, and each resource a
+    /// checksum names, must exist.
+    PutChecksums {
+        job: JobId,
+        checksums: Vec<Checksum>,
+    },
     /// Removes a job with its resources and segment maps.
     DeleteJob(JobId),
     /// Inserts or replaces a resource; its job must exist.

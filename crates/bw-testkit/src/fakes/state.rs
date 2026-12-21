@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
+use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::ports::{
     HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
@@ -16,6 +18,7 @@ use super::Changes;
 pub struct MemoryState {
     data: Mutex<Data>,
     commits: Changes,
+    checksum_writes: AtomicUsize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -54,8 +57,14 @@ impl Data {
                     .iter()
                     .find(|q| q.id == job.queue)
                     .ok_or_else(|| missing("queue"))?;
-                put(&mut self.jobs, (*job).clone(), |j| j.id == job.id);
+                // Checksums are stored by their own write, as on disk.
+                let stored = self.jobs.iter().find(|j| j.id == job.id);
+                let checksums = stored.map(|j| j.checksums.clone()).unwrap_or_default();
+                put(&mut self.jobs, JobRecord { checksums, ..*job }, |j| {
+                    j.id == job.id
+                });
             }
+            StateWrite::PutChecksums { job, checksums } => self.put_checksums(job, checksums)?,
             StateWrite::DeleteJob(id) => self.delete_job(id),
             StateWrite::PutResource(resource) => {
                 self.jobs
@@ -79,6 +88,19 @@ impl Data {
                 self.hosts.insert(host, profile);
             }
         }
+        Ok(())
+    }
+
+    fn put_checksums(&mut self, id: JobId, checksums: Vec<Checksum>) -> Result<(), StateError> {
+        let named = checksums.iter().filter_map(|checksum| checksum.resource);
+        for resource in named {
+            self.resources
+                .iter()
+                .find(|r| r.id == resource)
+                .ok_or_else(|| missing("resource"))?;
+        }
+        let job = self.jobs.iter_mut().find(|j| j.id == id);
+        job.ok_or_else(|| missing("job"))?.checksums = checksums;
         Ok(())
     }
 
@@ -124,6 +146,11 @@ impl MemoryState {
         self.commits.subscribe()
     }
 
+    /// How many `PutChecksums` writes committed.
+    pub fn checksum_writes(&self) -> usize {
+        self.checksum_writes.load(Ordering::SeqCst)
+    }
+
     fn read<T>(&self, read: impl FnOnce(&Data) -> T) -> Result<T, StateError> {
         Ok(read(&self.data.lock().expect("state lock")))
     }
@@ -134,8 +161,11 @@ impl StatePort for MemoryState {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
         let mut data = self.data.lock().expect("state lock");
         let mut next = data.clone();
+        let is_checksums = |write: &StateWrite| matches!(write, StateWrite::PutChecksums { .. });
+        let checksum_writes = writes.iter().filter(|write| is_checksums(write)).count();
         writes.into_iter().try_for_each(|write| next.apply(write))?;
         *data = next;
+        self.checksum_writes.fetch_add(checksum_writes, Ordering::SeqCst);
         drop(data);
         self.commits.report();
         Ok(())

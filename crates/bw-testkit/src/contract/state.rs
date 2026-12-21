@@ -11,6 +11,7 @@ use bw_core::validator::{InfoHash, Validator};
 /// Runs the suite; `state` must start empty.
 pub async fn run(state: &dyn StatePort) {
     super::records::run(state).await;
+    super::checksums::run(state).await;
     resources_read_back_exactly(state).await;
     failed_batches_change_nothing(state).await;
     deleting_a_job_removes_its_resources(state).await;
@@ -59,7 +60,7 @@ pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
     }
 }
 
-fn resource(n: u64, job: JobId) -> ResourceRecord {
+pub(super) fn resource(n: u64, job: JobId) -> ResourceRecord {
     ResourceRecord {
         id: ResourceId::from_parts(n, u128::from(n)),
         job,

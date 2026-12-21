@@ -8,6 +8,7 @@
 //! }
 //! ```
 
+pub mod checksums;
 pub mod clock;
 pub mod events;
 pub mod hosts;

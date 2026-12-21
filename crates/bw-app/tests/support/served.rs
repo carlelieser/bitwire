@@ -41,6 +41,7 @@ pub fn checksum(algorithm: Algorithm, expected: Digest) -> Checksum {
         algorithm,
         expected,
         scope: ChecksumScope::WholeFile,
+        resource: None,
         origin: ChecksumOrigin::Header,
         actual: None,
         verified_at: None,

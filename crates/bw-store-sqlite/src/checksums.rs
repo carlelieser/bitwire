@@ -1,25 +1,25 @@
-//! A job's checksum rows. Scopes are stored as `whole` or `<start>-<end>`.
+//! A job's checksum rows, written apart from the job's row. Scopes are
+//! stored as `whole` or `<start>-<end>`.
 
 use std::collections::HashMap;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
-use bw_core::ids::JobId;
-use bw_core::ports::JobRecord;
+use bw_core::ids::{JobId, ResourceId};
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, Row, Transaction, params};
 
 use crate::codec::{corrupt, from_sql_int, to_sql_int};
 
-const COLUMNS: &str = "job_id, algorithm, expected, actual, scope, origin, verified_at";
+const COLUMNS: &str = "job_id, algorithm, expected, actual, scope, origin, verified_at, resource_id";
 
-/// Replaces the job's rows with its checksums, in order.
-pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<()> {
-    let id = job.id.to_string();
+/// Replaces the job's rows with `checksums`, in order.
+pub fn put(transaction: &Transaction<'_>, job: JobId, checksums: &[Checksum]) -> rusqlite::Result<()> {
+    let id = job.to_string();
     transaction.execute("DELETE FROM checksums WHERE job_id = ?1", [&id])?;
-    for (position, checksum) in (0_i64..).zip(&job.checksums) {
+    for (position, checksum) in (0_i64..).zip(checksums) {
         transaction.execute(
-            "INSERT INTO checksums (job_id, position, algorithm, expected, actual, scope, origin, verified_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO checksums (job_id, position, algorithm, expected, actual, scope, origin, verified_at, resource_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 id,
                 position,
@@ -29,6 +29,7 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<(
                 encode_scope(&checksum.scope),
                 checksum.origin.name(),
                 checksum.verified_at.map(|at| at.0),
+                checksum.resource.map(|resource| resource.to_string()),
             ],
         )?;
     }
@@ -67,7 +68,17 @@ fn checksum_from_row(row: &Row<'_>) -> rusqlite::Result<Checksum> {
         scope: decode_scope(&scope).ok_or_else(|| corrupt(4, "checksum scope", &scope))?,
         origin: ChecksumOrigin::from_name(&origin).ok_or_else(|| corrupt(5, "checksum origin", &origin))?,
         verified_at: row.get::<_, Option<i64>>(6)?.map(Timestamp),
+        resource: resource(row)?,
     })
+}
+
+fn resource(row: &Row<'_>) -> rusqlite::Result<Option<ResourceId>> {
+    let Some(text) = row.get::<_, Option<String>>(7)? else {
+        return Ok(None);
+    };
+    text.parse()
+        .map(Some)
+        .map_err(|_| corrupt(7, "resource id", &text))
 }
 
 fn encode_scope(scope: &ChecksumScope) -> String {
