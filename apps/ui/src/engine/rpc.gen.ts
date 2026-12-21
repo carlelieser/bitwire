@@ -137,6 +137,18 @@ export interface DiskFullView {
 export type Edge = "top" | "bottom";
 
 /**
+ * `engine.setLimits`, and what it answers. The engine's limits are the
+ * settings `limits.download`; a queue's is set with `queue.update`.
+ */
+export interface EngineLimits {
+  /**
+   * 1,000 to 100,000,000,000 bytes per second; absent or `null` is
+   * unlimited.
+   */
+  download?: number;
+}
+
+/**
  * `engine.status`.
  */
 export interface EngineStatus {
@@ -464,6 +476,11 @@ export interface QueueView {
    */
   directory?: string;
   /**
+   * Bytes per second its jobs download at most together; absent is
+   * unlimited.
+   */
+  downloadLimit?: number;
+  /**
    * ULID.
    */
   id: string;
@@ -586,6 +603,15 @@ export interface SettingsView {
   "connections.per_job": number;
   "connections.read_timeout": string;
   "connections.stall_after": string;
+  /**
+   * The engine's download limit per second, such as `"5MB"`; absent is
+   * unlimited.
+   */
+  "limits.download"?: string;
+  /**
+   * The limits per second the tray and status bar offer, slowest first.
+   */
+  "limits.presets": string[];
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
@@ -622,6 +648,17 @@ export interface SubscribeResult {
  * Which releases the desktop app offers (`update.channel`).
  */
 export type UpdateChannel = "stable" | "beta";
+
+/**
+ * `engine.setLimits` params.
+ */
+export interface EngineSetLimitsParams {
+  /**
+   * 1,000 to 100,000,000,000 bytes per second; absent or `null` is
+   * unlimited.
+   */
+  download?: number;
+}
 
 /**
  * `job.get` params.
@@ -852,6 +889,10 @@ export interface QueueCreateParams {
    */
   directory?: string;
   /**
+   * 1,000 to 100,000,000,000 bytes per second; absent is unlimited.
+   */
+  downloadLimit?: number;
+  /**
    * 1 to 32.
    */
   maxActive: number;
@@ -869,6 +910,10 @@ export interface QueueUpdateParams {
    * An absolute folder, or `null` to use `storage.default_dir`.
    */
   directory?: string | null;
+  /**
+   * 1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.
+   */
+  downloadLimit?: number | null;
   id: string;
   maxActive?: number;
   name?: string;
@@ -919,6 +964,15 @@ export interface SettingsPatchParams {
   "connections.per_job"?: number;
   "connections.read_timeout"?: string;
   "connections.stall_after"?: string;
+  /**
+   * 1KB to 100GB per second, or `null` for unlimited.
+   */
+  "limits.download"?: string | null;
+  /**
+   * At most 8 limits, each 1KB to 100GB per second; the whole list,
+   * replacing the one in effect.
+   */
+  "limits.presets"?: string[];
   "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;
   "retry.cap"?: string;
@@ -1001,6 +1055,13 @@ export class EngineApi {
    */
   engineResumeAll(): Promise<JobsResult> {
     return this.caller.call("engine.resumeAll") as Promise<JobsResult>;
+  }
+
+  /**
+   * Sets the engine's download limit, which applies to running jobs at once.
+   */
+  engineSetLimits(params: EngineSetLimitsParams = {}): Promise<EngineLimits> {
+    return this.caller.call("engine.setLimits", params) as Promise<EngineLimits>;
   }
 
   /**

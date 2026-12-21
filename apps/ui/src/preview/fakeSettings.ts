@@ -74,8 +74,10 @@ export class FakeSettings {
     }
     const extensions = params["clipboard.extensions"];
     const hosts = params["tls.insecure_hosts"];
+    const { "limits.download": limit, ...rest } = params;
     const normalized = {
-      ...params,
+      ...rest,
+      ...(limit === undefined ? {} : { "limits.download": limit === null || limit === "unlimited" ? undefined : limit }),
       ...(extensions === undefined ? {} : { "clipboard.extensions": normalizeExtensions(extensions) }),
       ...(hosts === undefined ? {} : { "tls.insecure_hosts": canonicalHosts(hosts) }),
     };

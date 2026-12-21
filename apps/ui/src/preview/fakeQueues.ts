@@ -31,19 +31,24 @@ export class FakeQueues {
   }
 
   create(params: QueueCreateParams): QueueView {
-    const queue: QueueView = { id: `q-new-${this.nextId++}`, name: params.name, isDefault: false, isPaused: false, maxActive: params.maxActive, ...(params.directory === undefined ? {} : { directory: params.directory }) };
+    const queue: QueueView = { id: `q-new-${this.nextId++}`, name: params.name, isDefault: false, isPaused: false, maxActive: params.maxActive, ...(params.directory === undefined ? {} : { directory: params.directory }), ...(params.downloadLimit === undefined ? {} : { downloadLimit: params.downloadLimit }) };
     this.queues.push(queue);
     return this.announce(queue);
   }
 
   update(params: QueueUpdateParams): QueueView {
-    const { id, directory, ...changes } = params;
+    const { id, directory, downloadLimit, ...changes } = params;
     const current = this.require(id);
     const next: QueueView = { ...current, ...changes };
     if (directory === null) {
       delete next.directory;
     } else if (directory !== undefined) {
       next.directory = directory;
+    }
+    if (downloadLimit === null) {
+      delete next.downloadLimit;
+    } else if (downloadLimit !== undefined) {
+      next.downloadLimit = downloadLimit;
     }
     return this.replace(next);
   }

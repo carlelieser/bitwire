@@ -4,7 +4,7 @@ use super::{Method, inline, method, reference};
 use bw_core::api::Scope;
 use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
-use bw_core::api::engine::EngineStatus;
+use bw_core::api::engine::{EngineLimits, EngineStatus};
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
 use bw_core::api::job::{JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult};
@@ -15,7 +15,7 @@ use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreRes
 use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 
-pub const METHODS: [Method; 30] = [
+pub const METHODS: [Method; 31] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
@@ -34,6 +34,15 @@ pub const METHODS: [Method; 30] = [
         ..method(
             "engine.resumeAll",
             "Queues again the jobs engine.pauseAll paused.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<EngineLimits>),
+        result: reference::<EngineLimits>,
+        ..method(
+            "engine.setLimits",
+            "Sets the engine's download limit, which applies to running jobs at once.",
             Scope::Control,
         )
     },

@@ -284,6 +284,21 @@
         ],
         "type": "string"
       },
+      "EngineLimits": {
+        "description": "`engine.setLimits`, and what it answers. The engine's limits are the\nsettings `limits.download`; a queue's is set with `queue.update`.",
+        "properties": {
+          "download": {
+            "description": "1,000 to 100,000,000,000 bytes per second; absent or `null` is\nunlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "EngineStatus": {
         "description": "`engine.status`.",
         "properties": {
@@ -1069,6 +1084,15 @@
               "null"
             ]
           },
+          "downloadLimit": {
+            "description": "Bytes per second its jobs download at most together; absent is\nunlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "id": {
             "description": "ULID.",
             "type": "string"
@@ -1346,6 +1370,20 @@
           "connections.stall_after": {
             "type": "string"
           },
+          "limits.download": {
+            "description": "The engine's download limit per second, such as `\"5MB\"`; absent is\nunlimited.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limits.presets": {
+            "description": "The limits per second the tray and status bar offer, slowest first.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "resume.on_remote_change": {
             "$ref": "#/components/schemas/RemoteChange"
           },
@@ -1410,6 +1448,7 @@
           "update.check",
           "update.channel",
           "tls.insecure_hosts",
+          "limits.presets",
           "sources"
         ],
         "type": "object"
@@ -1507,6 +1546,33 @@
         }
       },
       "summary": "Queues again the jobs engine.pauseAll paused.",
+      "x-scope": "control"
+    },
+    {
+      "name": "engine.setLimits",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "download",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second; absent or `null` is\nunlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/EngineLimits"
+        }
+      },
+      "summary": "Sets the engine's download limit, which applies to running jobs at once.",
       "x-scope": "control"
     },
     {
@@ -2162,6 +2228,19 @@
           }
         },
         {
+          "name": "downloadLimit",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "maxActive",
           "required": true,
           "schema": {
@@ -2201,6 +2280,20 @@
             "description": "An absolute folder, or `null` to use `storage.default_dir`.",
             "type": [
               "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "downloadLimit",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
               "null"
             ],
             "x-clearable": true
@@ -2460,6 +2553,32 @@
           "schema": {
             "type": [
               "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "limits.download",
+          "required": false,
+          "schema": {
+            "description": "1KB to 100GB per second, or `null` for unlimited.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "limits.presets",
+          "required": false,
+          "schema": {
+            "description": "At most 8 limits, each 1KB to 100GB per second; the whole list,\nreplacing the one in effect.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
               "null"
             ]
           }

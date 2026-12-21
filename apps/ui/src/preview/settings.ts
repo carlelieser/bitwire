@@ -15,6 +15,8 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "connections.per_job": 8,
   "connections.read_timeout": "30s",
   "connections.stall_after": "10s",
+  "limits.download": undefined,
+  "limits.presets": ["1MB", "5MB", "10MB"],
   "resume.on_remote_change": "restart",
   "retry.base": "1s",
   "retry.cap": "5m",
