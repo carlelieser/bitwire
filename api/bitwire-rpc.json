@@ -117,10 +117,13 @@
         "description": "The volume a `disk_full` pause found full.",
         "properties": {
           "neededBytes": {
-            "description": "Bytes the download needs beyond what the volume had free.",
+            "description": "Bytes the download needs beyond what the volume had free; absent\nwhen the size is unknown or the volume had room again.",
             "format": "uint64",
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "volume": {
             "description": "The volume's label, else its mount point or drive.",
@@ -128,8 +131,7 @@
           }
         },
         "required": [
-          "volume",
-          "neededBytes"
+          "volume"
         ],
         "type": "object"
       },
@@ -410,7 +412,7 @@
                 "type": "null"
               }
             ],
-            "description": "Set when `pausedReason` is `disk_full` and the engine could tell\nwhich volume ran out and by how much."
+            "description": "Set when `pausedReason` is `disk_full` and the engine could tell\nwhich volume ran out."
           },
           "elapsedSeconds": {
             "default": 0,

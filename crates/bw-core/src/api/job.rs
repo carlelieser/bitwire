@@ -27,7 +27,7 @@ pub struct JobView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_reason: Option<PausedReason>,
     /// Set when `pausedReason` is `disk_full` and the engine could tell
-    /// which volume ran out and by how much.
+    /// which volume ran out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk_full: Option<DiskFullView>,
     /// Set when `state` is `failed`.
@@ -86,8 +86,10 @@ pub struct JobErrorView {
 pub struct DiskFullView {
     /// The volume's label, else its mount point or drive.
     pub volume: String,
-    /// Bytes the download needs beyond what the volume had free.
-    pub needed_bytes: u64,
+    /// Bytes the download needs beyond what the volume had free; absent
+    /// when the size is unknown or the volume had room again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needed_bytes: Option<u64>,
 }
 
 /// A job's state on the wire.

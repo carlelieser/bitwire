@@ -874,6 +874,8 @@ are not updated until scrolled into view.
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
    | `disk_full` | "{volume} is full. Needs {n} more." | **Resume** |
+   | `disk_full`, size unknown or room freed since | "{volume} ran out of space." | **Resume** |
+   | `disk_full`, volume unreadable | "The disk ran out of space." | **Resume** |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
 

@@ -36,13 +36,17 @@ const UNEXPLAINED: Partial<Record<string, string>> = {
   storage: "Bitwire couldn't write the file.",
 };
 
-/** The volume and the room it lacks when the engine knew them (FEATURES §5 "Overview"). */
+/** The volume, and the room it lacks, when the engine knew them (FEATURES §5 "Overview"). */
 function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
   const action = { label: "Resume", does: "resume" } as const;
-  if (job.diskFull === undefined) {
-    return { text: "The disk is full.", action };
+  const full = job.diskFull;
+  if (full === undefined) {
+    return { text: "The disk ran out of space.", action };
   }
-  return { text: `${job.diskFull.volume} is full. Needs ${formatSize(job.diskFull.neededBytes, base)} more.`, action };
+  if (full.neededBytes === undefined) {
+    return { text: `${full.volume} ran out of space.`, action };
+  }
+  return { text: `${full.volume} is full. Needs ${formatSize(full.neededBytes, base)} more.`, action };
 }
 
 /** Failed jobs, and paused jobs that wait on something other than the user's own pause. */

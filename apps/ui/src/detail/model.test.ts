@@ -43,8 +43,15 @@ describe("problem", () => {
     expect(problem(full, 1000)?.action?.does).toBe("resume");
   });
 
-  it("says only that the disk is full when the engine could not tell more", () => {
-    expect(problem({ state: "paused", pausedReason: "disk_full" }, 1000)?.text).toBe("The disk is full.");
+  it("names the volume alone when the room it lacks is unknown", () => {
+    const full = { state: "paused", pausedReason: "disk_full", diskFull: { volume: "Backup" } } as const;
+
+    expect(problem(full, 1000)?.text).toBe("Backup ran out of space.");
+    expect(problem(full, 1000)?.action?.does).toBe("resume");
+  });
+
+  it("says only that the disk ran out of space when the engine could not read the volume", () => {
+    expect(problem({ state: "paused", pausedReason: "disk_full" }, 1000)?.text).toBe("The disk ran out of space.");
   });
 });
 

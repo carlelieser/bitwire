@@ -32,6 +32,8 @@ pub struct GatedProtocol {
     failing_url: Option<String>,
     streams: Arc<Mutex<Streams>>,
     has_ranges: bool,
+    /// The probe reports the body's size.
+    has_size: bool,
     chunk_delay: Duration,
     /// The first stream to start here never delivers a byte.
     stall_first_at: Option<u64>,
@@ -55,6 +57,7 @@ impl GatedProtocol {
             failing_url: None,
             streams: Arc::default(),
             has_ranges: true,
+            has_size: true,
             chunk_delay: Duration::ZERO,
             stall_first_at: None,
             slow_first_at: None,
@@ -93,6 +96,14 @@ impl GatedProtocol {
     pub fn without_ranges(self) -> Self {
         Self {
             has_ranges: false,
+            ..self
+        }
+    }
+
+    /// Reports no size, as a server that sends no length.
+    pub fn without_size(self) -> Self {
+        Self {
+            has_size: false,
             ..self
         }
     }
@@ -244,7 +255,7 @@ impl ProtocolPort for GatedProtocol {
             suggestions.get(&source.locator.to_string()).cloned()
         };
         Ok(Probe {
-            size: Some(body().len() as u64),
+            size: self.has_size.then(|| body().len() as u64),
             has_ranges: self.has_ranges,
             validator: Some(self.validator.lock().expect("lock").clone()),
             suggested_name: Some(suggested.unwrap_or_else(|| "file.bin".to_owned())),
