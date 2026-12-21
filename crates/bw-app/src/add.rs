@@ -83,6 +83,11 @@ impl Engine {
             completed_bytes: 0,
             created_at: shared.jobs.clock.wall(),
             completed_at: None,
+            error_message: None,
+            mime: None,
+            has_ranges: None,
+            started_at: None,
+            elapsed_seconds: 0,
             position: 0,
         })
     }
@@ -127,7 +132,7 @@ impl Engine {
         for (position, record) in (jobs.next_position().await?..).zip(records.iter_mut()) {
             record.position = position;
         }
-        jobs.commit(records.iter().cloned().map(StateWrite::PutJob).collect())
+        jobs.commit(records.iter().cloned().map(StateWrite::put_job).collect())
             .await?;
         for record in records.iter() {
             jobs.events.publish(DomainEvent::JobAdded {

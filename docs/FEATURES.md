@@ -969,6 +969,8 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
 5. **Pause all** while any job is Downloading, Queued, or Waiting;
    **Resume all** when every remaining job has pause reason `all`. Resume
    all resumes only jobs with that reason.
+   Pause all applies to the jobs active when it is used; a download added
+   afterwards starts normally.
 6. **Speed limit ▸**: **Unlimited**, the presets from Settings → Limits,
    **Custom…** (small window with a number field and KB/s or MB/s);
    the active choice is checked.

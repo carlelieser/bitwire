@@ -38,6 +38,9 @@ pub struct SegmentsView {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionView {
+    /// The host it fetches from, with the port when not the scheme's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
     /// `[start, end)` of the bytes it has still to fetch.
     pub remaining: [u64; 2],
     pub bytes_per_second: u64,
