@@ -68,4 +68,17 @@ describe("ToastQueue", () => {
 
     expect(seen).toEqual([1, 0]);
   });
+
+  it("runs the newest action with a label, as its button would", () => {
+    const queue = new ToastQueue();
+    const ran: string[] = [];
+    queue.show({ message: "first", action: { label: "Undo", onClick: () => ran.push("first") } });
+    queue.show({ message: "second", action: { label: "Undo", onClick: () => ran.push("second") } });
+    queue.show({ message: "third" });
+
+    expect(queue.runNewest("Undo")).toBe(true);
+    expect(ran).toEqual(["second"]);
+    expect(messages(queue)).toEqual(["first", "third"]);
+    expect(queue.runNewest("Details")).toBe(false);
+  });
 });

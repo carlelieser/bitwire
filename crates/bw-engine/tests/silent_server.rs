@@ -63,6 +63,7 @@ impl Download {
             clock: clock.clone(),
             events: Arc::new(RecordingSink::default()),
             net_env: Arc::new(FakeNetEnv::default()),
+            verifiers: Vec::new(),
         };
         let settings = Settings {
             checkpoint_interval: Duration::from_secs(3_600),

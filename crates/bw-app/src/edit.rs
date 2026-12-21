@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::filename::sanitize;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope, State};
@@ -26,6 +27,8 @@ pub struct JobChange {
     /// Absolute folder.
     pub directory: Option<PathBuf>,
     pub queue: Option<QueueId>,
+    /// The user's checksum; `Some(None)` removes it.
+    pub checksum: Option<Option<Checksum>>,
 }
 
 /// Where the job's file is now and where it goes.
@@ -61,7 +64,25 @@ impl Engine {
         if let Some(queue) = change.queue.filter(|queue| *queue != job.queue) {
             self.move_jobs(&[id], queue, Placement::Bottom).await?;
         }
+        if let Some(checksum) = change.checksum {
+            self.set_checksum(id, checksum).await?;
+        }
         self.job(id).await
+    }
+
+    /// Replaces the user's checksum. A verifying job is judged against the
+    /// checksums it has once hashing ends, so this waits while a verdict
+    /// is being stored.
+    async fn set_checksum(&self, id: JobId, checksum: Option<Checksum>) -> Result<(), AppError> {
+        let _placing = self.core.shared.placing.lock().await;
+        let jobs = &self.core.shared.jobs;
+        let replace = |job: &mut JobRecord| {
+            job.checksums.retain(|kept| kept.origin != ChecksumOrigin::User);
+            job.checksums.splice(0..0, checksum);
+        };
+        jobs.update(id, replace, Vec::new()).await?;
+        jobs.events.publish(DomainEvent::JobUpdated { job: id });
+        Ok(())
     }
 
     async fn relocate(
@@ -173,7 +194,7 @@ impl Engine {
 }
 
 /// A name that is a file name as given, apart from surrounding spaces.
-fn valid_name(text: &str) -> Result<String, AppError> {
+pub(crate) fn valid_name(text: &str) -> Result<String, AppError> {
     let trimmed = text.trim();
     let cleaned = sanitize(trimmed);
     if trimmed.is_empty() || cleaned != trimmed {

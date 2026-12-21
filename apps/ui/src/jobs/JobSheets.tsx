@@ -3,7 +3,7 @@
 import { Show } from "solid-js";
 
 import { AddDialog } from "../add/AddDialog";
-import type { FindJob } from "../add/form";
+import type { FindJob } from "../add/entries";
 import type { createAddSession } from "../add/session";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { EditSheet } from "../edit/EditSheet";
@@ -33,7 +33,7 @@ export function JobSheets(props: JobSheetsProps) {
       <RemoveDialog removal={removal} sizeBase={props.sizeBase} />
       <RedownloadDialog redownload={redownload} sizeBase={props.sizeBase} />
       <Show when={edit.jobs()}>
-        {(jobs) => <EditSheet api={props.api} jobs={jobs()} queues={props.queueNames()} sizeBase={props.sizeBase} chooseFolder={props.shell.chooseFolder} onClose={edit.close} />}
+        {(jobs) => <EditSheet api={props.api} jobs={jobs()} focus={edit.focus()} queues={props.queueNames()} sizeBase={props.sizeBase} chooseFolder={props.shell.chooseFolder} onClose={edit.close} />}
       </Show>
       <Show when={adder.initial() !== null}>
         <AddDialog api={props.api} findJob={props.findJob} initial={adder.initial() ?? ""} queue={adder.queue()} arrival={adder.arrival} sizeBase={props.sizeBase} isMac={props.isMac} onClose={adder.close} onAdded={props.onAdded} chooseFolder={props.shell.chooseFolder} />

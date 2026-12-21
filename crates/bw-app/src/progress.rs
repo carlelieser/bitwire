@@ -8,6 +8,7 @@ use bw_core::ids::{JobId, ResourceId};
 use bw_core::path::PartHandle;
 use bw_core::ports::StorageError;
 use bw_core::segment::SegmentMap;
+use tokio::sync::Notify;
 
 use crate::live::{ConnectionInfo, ConnectionStatus};
 
@@ -37,6 +38,14 @@ impl Coverage {
         }
     }
 
+    /// Where the bytes written in order from the start end.
+    pub fn prefix_end(&self) -> u64 {
+        self.complete()
+            .first()
+            .filter(|range| range.start == 0)
+            .map_or(0, |range| range.end)
+    }
+
     /// The ranges still to fetch; a prefix runs to the open end.
     pub fn missing(&self, open_end: u64) -> Vec<Range<u64>> {
         match self {
@@ -62,6 +71,8 @@ pub(crate) struct Progress {
     pub resource: ResourceId,
     pub part: PartHandle,
     state: Mutex<Tracked>,
+    /// Woken as bytes are written, for the hashing that follows them.
+    wrote: Notify,
 }
 
 #[derive(Debug)]
@@ -104,6 +115,7 @@ impl Progress {
             resource,
             part,
             state: Mutex::new(tracked),
+            wrote: Notify::new(),
         }
     }
 
@@ -118,6 +130,13 @@ impl Progress {
         tracked.coverage.mark(range);
         tracked.fresh_bytes += fresh_bytes;
         tracked.is_dirty = true;
+        drop(tracked);
+        self.wrote.notify_one();
+    }
+
+    /// Completes once bytes were written since the last call returned.
+    pub async fn written(&self) {
+        self.wrote.notified().await;
     }
 
     pub fn coverage(&self) -> Coverage {

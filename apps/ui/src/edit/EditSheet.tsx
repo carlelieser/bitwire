@@ -1,9 +1,10 @@
-// The edit sheet (FEATURES §5 "Job editor"): name, folder, and queue of
-// unfinished jobs.
+// The edit sheet (FEATURES §5 "Job editor"): name, folder, queue, and
+// checksum of unfinished jobs.
 
 import { Show } from "solid-js";
 
 import { createFreeSpace } from "../add/space";
+import { ChecksumField } from "../checksum/ChecksumField";
 import { Button, FieldMessage, InlineAlert, Select, Sheet } from "../components";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
@@ -18,12 +19,15 @@ export interface EditSheetProps {
   queues: ReadonlyMap<string, string>;
   sizeBase: SizeBase;
   chooseFolder: (current: string) => Promise<string | null>;
+  /** The field focused on opening: Name, or Checksum for **Add checksum…**. */
+  focus?: "name" | "checksum";
   onClose: () => void;
 }
 
 export function EditSheet(props: EditSheetProps) {
   const form = createEditForm(props.api, props.jobs, () => props.onClose());
   const fields = fieldsFor(props.jobs.length);
+  const isChecksumFocused = props.focus === "checksum" && fields.includes("checksum");
   const title = props.jobs.length === 1 ? "Edit download" : `Edit ${props.jobs.length} downloads`;
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) {
@@ -36,10 +40,13 @@ export function EditSheet(props: EditSheetProps) {
       <div class="edit-form" onKeyDown={onKeyDown}>
         <Show when={form.refused()?.field === "sheet" ? form.refused() : undefined}>{(refused) => <InlineAlert severity="danger">{refused().text}</InlineAlert>}</Show>
         <Show when={fields.includes("name")}>
-          <NameField form={form} />
+          <NameField form={form} isFocused={!isChecksumFocused} />
         </Show>
         <FolderField form={form} sheet={props} />
         <QueueField form={form} sheet={props} />
+        <Show when={fields.includes("checksum")}>
+          <ChecksumField value={form.value("checksum")} refusal={form.refused()?.field === "checksum" ? form.refused()?.text : undefined} onInput={(text) => form.set("checksum", text)} autofocus={isChecksumFocused} />
+        </Show>
       </div>
     </Sheet>
   );
@@ -61,12 +68,12 @@ function message(form: EditForm, field: "name" | "folder"): string | undefined {
   return form.problems()[field] ?? (refused?.field === field ? refused.text : undefined);
 }
 
-function NameField(props: { form: EditForm }) {
+function NameField(props: { form: EditForm; isFocused: boolean }) {
   const text = () => message(props.form, "name");
   return (
     <div class="bw-field">
       <label for="edit-name">Name</label>
-      <input id="edit-name" class="bw-input" spellcheck={false} value={props.form.value("name")} aria-invalid={text() !== undefined} aria-describedby="edit-name-message" onInput={(event) => props.form.set("name", event.currentTarget.value)} autofocus />
+      <input id="edit-name" class="bw-input" spellcheck={false} value={props.form.value("name")} aria-invalid={text() !== undefined} aria-describedby="edit-name-message" onInput={(event) => props.form.set("name", event.currentTarget.value)} autofocus={props.isFocused} />
       <Show when={text()}>{(shown) => <FieldMessage id="edit-name-message" severity="danger" text={shown()} />}</Show>
     </div>
   );

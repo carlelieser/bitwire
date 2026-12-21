@@ -12,7 +12,8 @@ use crate::{AppError, Data, Engine};
 
 impl Engine {
     /// Queues a failed job again. With `is_restart`, its progress is
-    /// dropped and every byte is fetched again (Re-download).
+    /// dropped and every byte is fetched again (Re-download), so what an
+    /// earlier verification found no longer counts.
     pub async fn retry(&self, id: JobId, is_restart: bool) -> Result<JobRecord, AppError> {
         let extra = if is_restart {
             self.empty_maps(id).await?
@@ -26,6 +27,11 @@ impl Engine {
                 if is_restart {
                     job.completed_bytes = 0;
                     job.elapsed_seconds = 0;
+                    job.mismatch_restarts = 0;
+                    for checksum in &mut job.checksums {
+                        checksum.actual = None;
+                        checksum.verified_at = None;
+                    }
                 }
             },
             extra,

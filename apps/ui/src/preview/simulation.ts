@@ -3,13 +3,17 @@
 
 import type { JobProgress, JobView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
+import { isHashed, judge } from "./fakeChecksums";
 import type { FakeJobs } from "./fakeJobs";
+import type { SampleJobs } from "./jobs";
 
 const MB = 1_000_000;
 const CONNECTIONS = 4;
 /** A retry that runs this long fails again. */
 const RETRY_RUNS_SECONDS = 8;
 const RETRY_WAIT_SECONDS = 30;
+/** A file is hashed in this many seconds. */
+const VERIFY_SECONDS = 5;
 
 export class Simulation {
   private readonly jobs: FakeJobs;
@@ -17,11 +21,16 @@ export class Simulation {
   private readonly retrying: ReadonlySet<string>;
   /** When each retrying job that runs fails again. */
   private readonly failsAt = new Map<string, number>();
+  /** Bytes hashed so far by each job that is being verified. */
+  private readonly hashed = new Map<string, number>();
+  /** Jobs that stay part-way through verifying, so the state can be looked at. */
+  private readonly held: ReadonlyMap<string, number>;
 
-  constructor(jobs: FakeJobs, bus: EventBus, retrying: readonly string[]) {
+  constructor(jobs: FakeJobs, bus: EventBus, sample: Pick<SampleJobs, "retrying" | "held">) {
     this.jobs = jobs;
     this.bus = bus;
-    this.retrying = new Set(retrying);
+    this.retrying = new Set(sample.retrying);
+    this.held = new Map(sample.held.map((held) => [held.id, held.verifiedBytes]));
   }
 
   /** One second passes; `now` is Unix seconds. */
@@ -43,6 +52,8 @@ export class Simulation {
     } else if (entry.state === "waiting" && this.isRetryDue(entry, now)) {
       this.failsAt.set(entry.id, now + RETRY_RUNS_SECONDS);
       this.jobs.change(entry.id, { state: "active", retryAt: undefined, startedAt: now });
+    } else if (entry.state === "verifying") {
+      this.verify(entry, now, progress);
     }
   }
 
@@ -61,12 +72,53 @@ export class Simulation {
     const total = entry.totalBytes;
     const completedBytes = total === undefined ? entry.completedBytes + bytesPerSecond : Math.min(total, entry.completedBytes + bytesPerSecond);
     if (total !== undefined && completedBytes >= total) {
-      this.jobs.change(entry.id, { state: "complete", completedBytes, completedAt: now, startedAt: undefined, position: undefined });
+      this.finishDownload(entry, completedBytes, now);
       return;
     }
     this.jobs.quietly(entry.id, { completedBytes });
     progress.push({ id: entry.id, bytesPerSecond, completedBytes, connections: CONNECTIONS, ...(total === undefined ? {} : { totalBytes: total }) });
   }
+
+  /** A file with a checksum to check is hashed before it is complete. */
+  private finishDownload(entry: JobView, completedBytes: number, now: number): void {
+    if (isHashed(entry.checksums)) {
+      this.hashed.set(entry.id, 0);
+      this.jobs.change(entry.id, { state: "verifying", completedBytes, startedAt: undefined });
+      return;
+    }
+    this.jobs.change(entry.id, { state: "complete", completedBytes, completedAt: now, startedAt: undefined, position: undefined });
+  }
+
+  private verify(entry: JobView, now: number, progress: JobProgress[]): void {
+    const held = this.held.get(entry.id);
+    const before = this.hashed.get(entry.id);
+    if (held !== undefined) {
+      progress.push(hashing(entry, held));
+    } else if (before !== undefined) {
+      const verifiedBytes = before + Math.ceil(entry.completedBytes / VERIFY_SECONDS);
+      this.hashed.set(entry.id, verifiedBytes);
+      if (verifiedBytes >= entry.completedBytes) {
+        this.conclude(entry, now);
+      } else {
+        progress.push(hashing(entry, verifiedBytes));
+      }
+    }
+  }
+
+  private conclude(entry: JobView, now: number): void {
+    this.hashed.delete(entry.id);
+    const { checksums, isMismatch } = judge(entry.checksums, now);
+    if (isMismatch) {
+      this.jobs.change(entry.id, { state: "failed", checksums, error: { kind: "checksum_mismatch" }, position: undefined });
+      return;
+    }
+    this.jobs.change(entry.id, { state: "complete", checksums, completedAt: now, position: undefined });
+  }
+}
+
+function hashing(entry: JobView, verifiedBytes: number): JobProgress {
+  const total = entry.totalBytes === undefined ? {} : { totalBytes: entry.totalBytes };
+  return { id: entry.id, bytesPerSecond: 0, completedBytes: entry.completedBytes, connections: 0, verifiedBytes, ...total };
 }
 
 /** A steady, distinct speed per job. */

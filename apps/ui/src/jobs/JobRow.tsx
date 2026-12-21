@@ -11,7 +11,6 @@ import {
   formatEta,
   formatSize,
   formatSpeed,
-  percent,
   type SizeBase,
   secondsLeft,
   splitName,
@@ -20,6 +19,7 @@ import {
 import { isAvailable, type JobAction } from "./actions";
 import type { ColumnKey } from "./columns";
 import { FileIcon, StateIcon } from "./icons";
+import { shownProgress } from "./progress";
 import { createStateLine } from "./stateLine";
 import type { Row } from "./table";
 
@@ -80,7 +80,7 @@ const CELLS: Record<ColumnKey, Component<CellProps>> = {
       {formatSize(props.row.job.totalBytes, props.sizeBase)}
     </div>
   ),
-  progress: (props) => <ProgressCell job={props.row.job} sizeBase={props.sizeBase} />,
+  progress: (props) => <ProgressCell row={props.row} sizeBase={props.sizeBase} />,
   speed: (props) => (
     <div class="cell numeric end" role="gridcell">
       {isDownloading(props.row) && props.row.speed > 0 ? formatSpeed(props.row.speed, props.sizeBase) : ""}
@@ -165,12 +165,12 @@ function NameCell(props: { name: string; onDragStart: ((event: PointerEvent) => 
 }
 
 /** Without a known size the bar is indeterminate and the label shows bytes so far. */
-function ProgressCell(props: { job: Row["job"]; sizeBase: SizeBase }) {
-  const done = () => percent(props.job);
+function ProgressCell(props: { row: Row; sizeBase: SizeBase }) {
+  const shown = () => shownProgress(props.row, props.sizeBase);
   return (
     <div class="cell progress" role="gridcell">
-      <ProgressBar label={`${props.job.name} progress`} value={done()} />
-      <span class="numeric">{done() === undefined ? formatSize(props.job.completedBytes, props.sizeBase) : `${done()}%`}</span>
+      <ProgressBar label={`${props.row.job.name} progress`} value={shown().value} />
+      <span class="numeric">{shown().label}</span>
     </div>
   );
 }

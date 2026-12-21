@@ -6,8 +6,10 @@ import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
 import { Button, FieldMessage, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
 import type { EngineApi, FsFreeSpaceParams, JobView, QueueView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
+import { EntryChecksum, EntryDetail, EntryName } from "./EntryDetail";
 import { EntryList } from "./EntryList";
-import { type AddForm, createAddForm, type FindJob } from "./form";
+import type { FindJob } from "./entries";
+import { type AddForm, createAddForm } from "./form";
 import { toAdd } from "./model";
 import { createQueues, folderSource, type Queues } from "./queues";
 import type { Arrival } from "./session";
@@ -76,6 +78,10 @@ interface AddBodyProps extends AddDialogProps {
 /** Enter downloads, ⌘/Ctrl+Enter adds paused. */
 function AddBody(props: AddBodyProps) {
   const { form, queues } = props;
+  // One row's Name and Checksum sit apart, as "Layout, one URL" puts them.
+  const isAlone = () => form.entries().length === 1;
+  const alone = () => (isAlone() ? form.selected() : undefined);
+  const amongSeveral = () => (isAlone() ? undefined : form.selected());
   const onKeyDown = (event: KeyboardEvent) => {
     const isModified = props.isMac ? event.metaKey : event.ctrlKey;
     if (addsOnKey({ key: event.key, isModified, target: event.target as Element })) {
@@ -97,11 +103,14 @@ function AddBody(props: AddBodyProps) {
       <Show when={form.entries().length > 0}>
         <EntryList form={form} sizeBase={props.sizeBase} />
       </Show>
+      <Show when={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} />}</Show>
+      <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} />}</Show>
       <FolderField form={form} queue={queues.selected()} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
       <Show when={queues.failure()}>
         {(message) => <InlineAlert severity="warning">{`Bitwire couldn't load your queues: ${message()}`}</InlineAlert>}
       </Show>
       <Show when={queues.selected()}>{(queue) => <QueueField queues={queues} queue={queue()} />}</Show>
+      <Show when={alone()}>{(entry) => <EntryChecksum form={form} entry={entry()} />}</Show>
       <Show when={shortage(form.entries(), props.space())}>
         {(found) => (
           <InlineAlert severity="warning" action={{ label: "Change folder", onClick: () => void form.chooseFolder(props.chooseFolder) }}>

@@ -52,6 +52,17 @@ export class ToastQueue {
     return toast.id;
   }
 
+  /** Runs the newest showing action named `label`, as its button would; whether there was one. */
+  runNewest(label: string): boolean {
+    const toast = [...this.visible].reverse().find((candidate) => candidate.action?.label === label);
+    if (toast?.action === undefined) {
+      return false;
+    }
+    toast.action.onClick();
+    this.dismiss(toast.id);
+    return true;
+  }
+
   dismiss(id: number): void {
     this.remove(id);
     this.notify();

@@ -1,6 +1,7 @@
 // The add dialog's state, apart from the screen (FEATURES §5 "Add dialog").
 
-import type { AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult } from "../engine/rpc.gen";
+import { readChecksum, trimEdge } from "../checksum/text";
+import type { AddInput, AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult } from "../engine/rpc.gen";
 
 /** What the input box held: entries to probe, and lines that aren't inputs. */
 export interface Parsed {
@@ -33,6 +34,10 @@ export interface Entry {
   input: string;
   status: Status;
   isChecked: boolean;
+  /** What was typed in the Name field; blank keeps the server's name. */
+  name?: string;
+  /** What was typed in the Checksum field. */
+  checksum?: string;
   /** Set when a job already has this input. */
   duplicate?: { of: JobView; choice: DuplicateChoice };
 }
@@ -47,19 +52,45 @@ export function toAdd(entries: readonly Entry[]): Entry[] {
   return entries.filter((entry) => entry.isChecked && entry.duplicate?.choice !== "skip");
 }
 
+/** Whether the row carries a checksum the engine refuses. */
+export function hasBadChecksum(entry: Entry): boolean {
+  return readChecksum(entry.checksum ?? "").kind === "malformed";
+}
+
+/** Whether the row is to be added with a checksum the engine refuses, which keeps Download disabled. */
+export function blocksAdding(entry: Entry): boolean {
+  return toAdd([entry]).length > 0 && hasBadChecksum(entry);
+}
+
+/** The input alone, or with the name and checksum its row carries. */
+export function addInput(entry: Entry): AddInput {
+  const name = (entry.name ?? "").trim();
+  const checksum = trimEdge(entry.checksum ?? "");
+  if (name === "" && checksum === "") {
+    return entry.input;
+  }
+  return { input: entry.input, ...(name === "" ? {} : { name }), ...(checksum === "" ? {} : { checksum }) };
+}
+
 /** A failed probe unchecks its row (FEATURES §5 "Probe failed"). */
 export function probed(entry: Entry, status: Status): Entry {
   return { ...entry, status, isChecked: status.kind === "failed" ? false : entry.isChecked };
 }
 
 /** The probe's name, else the URL's last path segment, else the input. */
-export function displayName(entry: Entry): string {
+export function suggestedName(entry: Entry): string {
   if (entry.status.kind === "ready" && entry.status.probe.suggestedName !== undefined) {
     return entry.status.probe.suggestedName;
   }
   const url = URL.parse(entry.input);
   const segment = url?.pathname.split("/").filter((part) => part.length > 0).pop();
   return segment === undefined ? entry.input : decodeURIComponent(segment);
+}
+
+/** The name typed for the row, else the suggested one. */
+export function displayName(entry: Entry): string {
+  const typed = (entry.name ?? "").trim();
+  return typed === "" ? suggestedName(entry) : typed;
 }
 
 const FRIENDLY_TYPES: Record<string, string> = {
@@ -120,7 +151,7 @@ export async function submit(api: EngineApi, submission: Submission): Promise<Jo
   for (const onDuplicate of ["skip", "replace", "add"] as const) {
     const chosen = toAdd(submission.entries).filter((entry) => (entry.duplicate?.choice ?? "skip") === onDuplicate);
     if (chosen.length > 0) {
-      const result = await api.jobAdd({ inputs: chosen.map((entry) => entry.input), options, onDuplicate });
+      const result = await api.jobAdd({ inputs: chosen.map(addInput), options, onDuplicate });
       added.push(...result.jobs);
     }
   }

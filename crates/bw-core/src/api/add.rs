@@ -9,12 +9,49 @@ use super::job::JobView;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddParams {
-    /// URLs, magnet links, or absolute file paths; one job each.
-    pub inputs: Vec<String>,
+    /// URLs, magnet links, or absolute file paths, one job each; an entry
+    /// also gives that job's name or checksum.
+    pub inputs: Vec<AddInput>,
     #[serde(default)]
     pub options: AddOptions,
     #[serde(default)]
     pub on_duplicate: OnDuplicate,
+}
+
+/// One input of `job.add`: the input alone, or with options of its own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum AddInput {
+    Input(String),
+    Entry(AddEntry),
+}
+
+impl AddInput {
+    pub fn input(&self) -> &str {
+        match self {
+            Self::Input(input) | Self::Entry(AddEntry { input, .. }) => input,
+        }
+    }
+}
+
+impl From<&str> for AddInput {
+    fn from(input: &str) -> Self {
+        Self::Input(input.to_owned())
+    }
+}
+
+/// An input with the options only its own job takes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AddEntry {
+    pub input: String,
+    /// The file's name, instead of the one the server suggests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `algorithm:hex`, or bare hex named by its length: 32 digits MD5, 40
+    /// SHA-1, 64 SHA-256, 128 SHA-512. BLAKE3 needs its prefix.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checksum: Option<String>,
 }
 
 /// What `job.add` does with an input an existing job already has. An input

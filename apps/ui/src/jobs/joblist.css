@@ -159,12 +159,14 @@
 
 .cell.progress .bw-progress {
   flex: 1;
+  min-width: 0;
 }
 
 .cell.progress .numeric {
   flex: none;
-  width: 3.5em;
+  min-width: 3.5em;
   text-align: right;
+  white-space: nowrap;
 }
 
 .cell.state .label {

@@ -32,7 +32,7 @@ export class FakeEngine implements EngineMethods {
     this.jobs = new FakeJobs(sample.jobs, this.bus, queueList.find((queue) => queue.isDefault)?.id ?? "");
     this.queues = new FakeQueues(queueList, this.bus, this.jobs);
     this.settings = new FakeSettings(scenario.settings(), this.bus);
-    this.simulation = new Simulation(this.jobs, this.bus, sample.retrying);
+    this.simulation = new Simulation(this.jobs, this.bus, sample);
     this.undo = new FakeUndo(this.jobs, scenario.undo);
     this.space = scenario.space;
     this.hadJobsAtStart = scenario.hasHadJobs;

@@ -1,0 +1,200 @@
+//! A server that serves one body with chosen digests, and the helpers
+//! verification tests build their bodies and checksums with.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use async_trait::async_trait;
+use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
+use bw_core::ids::AdapterId;
+use bw_core::job::JobErrorKind;
+use bw_core::locator::{Handles, Locator};
+use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort, Retry, VerifyPort};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
+use bw_core::validator::Validator;
+use bw_testkit::fakes::{FNV1A_64, FnvVerifier};
+use bytes::Bytes;
+use tokio::sync::watch;
+
+pub use super::counting::Counting;
+pub use super::verifying::{Events, Fixture, Setup, stopped_at, storage};
+
+pub const MIB: u64 = 1024 * 1024;
+/// Served after the first byte of a corrupted download.
+pub const FLIPPED: u8 = 0xff;
+
+pub fn body(len: u64) -> Bytes {
+    (0..len)
+        .map(|index| (index % 251) as u8)
+        .collect::<Vec<u8>>()
+        .into()
+}
+
+pub async fn fnv(bytes: &[u8]) -> Digest {
+    let mut hasher = FnvVerifier::default().hasher(&FNV1A_64).await.expect("fnv");
+    hasher.update(bytes);
+    hasher.finish()
+}
+
+pub fn checksum(algorithm: Algorithm, expected: Digest) -> Checksum {
+    Checksum {
+        algorithm,
+        expected,
+        scope: ChecksumScope::WholeFile,
+        resource: None,
+        origin: ChecksumOrigin::Header,
+        actual: None,
+        verified_at: None,
+    }
+}
+
+/// Serves one body with the digests its probe reports; can corrupt the
+/// first downloads, hold streams at an offset until released, and expire.
+pub struct Served {
+    pub body: Bytes,
+    /// What the first probe reports.
+    pub digests: Vec<Checksum>,
+    /// What later probes report; `None` repeats `digests`.
+    pub later_digests: Option<Vec<Checksum>>,
+    pub is_size_known: bool,
+    /// Probes after this many fail with `link_expired`.
+    pub expires_after: usize,
+    pub probes: AtomicUsize,
+    pub suggested_name: Option<String>,
+    /// Downloads, counted by opens at offset 0, that get a flipped first byte.
+    pub corrupt_downloads: usize,
+    pub downloads: AtomicUsize,
+    pub gate_at: u64,
+    /// Downloads before this one, counted from 0, are not held.
+    pub gate_downloads_from: usize,
+    pub gate: watch::Sender<bool>,
+    /// Set once a stream waits at `gate_at`.
+    pub reached: Arc<watch::Sender<bool>>,
+}
+
+impl Served {
+    pub fn new(body: Bytes, digests: Vec<Checksum>) -> Self {
+        Self {
+            gate_at: u64::MAX,
+            gate_downloads_from: 0,
+            body,
+            digests,
+            later_digests: None,
+            is_size_known: true,
+            expires_after: usize::MAX,
+            probes: AtomicUsize::new(0),
+            suggested_name: None,
+            corrupt_downloads: 0,
+            downloads: AtomicUsize::new(0),
+            gate: watch::Sender::new(false),
+            reached: Arc::new(watch::Sender::new(false)),
+        }
+    }
+
+    pub fn downloads(&self) -> usize {
+        self.downloads.load(Ordering::SeqCst)
+    }
+
+    pub fn probes(&self) -> usize {
+        self.probes.load(Ordering::SeqCst)
+    }
+
+    /// The digests probe number `probe`, from 0, reports.
+    fn digests_for(&self, probe: usize) -> Vec<Checksum> {
+        match (&self.later_digests, probe) {
+            (Some(later), 1..) => later.clone(),
+            _ => self.digests.clone(),
+        }
+    }
+}
+
+fn expired() -> ProtocolError {
+    let failure = AdapterFailure::new(JobErrorKind::LinkExpired, Retry::Fatal, "the link expired");
+    ProtocolError::Failed(failure)
+}
+
+#[async_trait]
+impl ProtocolPort for Served {
+    fn id(&self) -> AdapterId {
+        AdapterId::new("served")
+    }
+
+    fn handles(&self, _: &Locator) -> Handles {
+        Handles::Host
+    }
+
+    async fn probe(
+        &self,
+        _: &SourceRef,
+        _: &RequestContext,
+        _: RequestOptions,
+    ) -> Result<Probe, ProtocolError> {
+        let probe = self.probes.fetch_add(1, Ordering::SeqCst);
+        if probe >= self.expires_after {
+            return Err(expired());
+        }
+        Ok(Probe {
+            size: self.is_size_known.then_some(self.body.len() as u64),
+            has_ranges: self.is_size_known,
+            validator: Some(Validator::StrongEtag("\"v1\"".to_owned())),
+            digests: self.digests_for(probe),
+            suggested_name: self.suggested_name.clone(),
+            ..Probe::default()
+        })
+    }
+
+    async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
+        let range = request.range.start..request.range.end.min(self.body.len() as u64);
+        let mut bytes = self.body.slice(range.start as usize..range.end as usize).to_vec();
+        let download = if range.start == 0 {
+            self.downloads.fetch_add(1, Ordering::SeqCst)
+        } else {
+            self.downloads().saturating_sub(1)
+        };
+        let first = bytes.first_mut().filter(|_| download < self.corrupt_downloads);
+        if let Some(first) = first.filter(|_| range.start == 0) {
+            *first = FLIPPED;
+        }
+        let gate_at = if download >= self.gate_downloads_from {
+            self.gate_at
+        } else {
+            u64::MAX
+        };
+        let stream = Stream {
+            at: range.start,
+            bytes: bytes.into(),
+            gate_at,
+            gate: self.gate.subscribe(),
+            reached: Arc::clone(&self.reached),
+        };
+        Ok(Box::new(stream))
+    }
+}
+
+struct Stream {
+    at: u64,
+    bytes: Bytes,
+    gate_at: u64,
+    gate: watch::Receiver<bool>,
+    reached: Arc<watch::Sender<bool>>,
+}
+
+#[async_trait]
+impl ByteStream for Stream {
+    async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError> {
+        if self.bytes.is_empty() {
+            return Ok(None);
+        }
+        if self.at >= self.gate_at {
+            self.reached.send_replace(true);
+            // A closed sender leaves the stream held, as an engine stop expects.
+            if self.gate.wait_for(|is_open| *is_open).await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        }
+        let until_gate = self.gate_at.saturating_sub(self.at).max(1);
+        let length = (64 * 1024).min(self.bytes.len()).min(until_gate as usize);
+        self.at += length as u64;
+        Ok(Some(self.bytes.split_to(length)))
+    }
+}

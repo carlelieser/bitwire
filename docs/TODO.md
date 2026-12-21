@@ -34,8 +34,7 @@ has decided yet.
 | --- | --- | --- |
 | Per-queue speed limits, and the palette's speed-limit commands (**Set speed limit**, `limit 5`) | Bandwidth limiter | Phase 3 |
 | Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
-| Verify checksums | — | Phase 4 |
-| **Undo** on the toasts after **Remove** and **Clear completed**, which should bring back the rows (and, for "Moved {n} files to the Trash.", the files); `job.remove` has no inverse | Engine restore API | Unscheduled |
+| The rest of checksum verification (F-4.1): `Content-Digest` checked on each `206`, with the bad chunk fetched again and its source demoted; the obsolete `Digest` and `Content-MD5` headers; sidecar discovery (`checksum.sidecar_discovery`) with **Use published checksum** in the add dialog; and the checksum status column in the job list | — | Phase 4 |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
 
@@ -44,15 +43,15 @@ has decided yet.
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | `job.get` `include`: `log` and `request` | Stored job events; stored request and response headers | Unscheduled |
-| `job.add` name and checksum options; per-job connections, speed limit, headers, sign-in, user agent, and referrer | Per-job request options | Phase 3 |
-| Edit those same fields with `job.update` | Per-job request options | Phase 3 |
+| `job.add` per-job connections, speed limit, headers, sign-in, user agent, and referrer | Per-job request options | Phase 3 |
+| Edit those same fields with `job.update`, and the Advanced section of the add dialog and the editor | Per-job request options | Phase 3 |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
 
 Job data the API doesn't report, which the detail pane needs:
 
 - [ ] Category; categories are not built yet
-- [ ] Sources, and checksum results; jobs have no source records (multi-source) or checksums yet
+- [ ] Sources; jobs have no source records (multi-source) yet
 
 ## Settings
 
@@ -107,7 +106,6 @@ Running downloads keep the settings they started with. This is by design for now
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
 | Name-clash messages | Conflict handling | Phase 4 |
 | Sign-in for protected links | Credentials | Phase 3 |
 | Drops of `.torrent` and `.metalink` files (the web view cannot pass a file's path), and of links on the macOS menu bar icon | Torrent and metalink adapters; drop events in `tray-icon` (0.27.0 has none) | v0.2 |
@@ -118,7 +116,7 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Log and Request tabs | `include`: `log`, `request` | Unscheduled |
 | Sources tab | Source data in the API | Unscheduled |
-| Integrity tab; failed blocks in the segment map | Checksums | Phase 4 |
+| Failed blocks in the segment map | Per-chunk checksums (`Content-Digest` on each `206`, F-4.1) | Phase 4 |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
 | **Sign in…** for `auth_required`; it offers Retry today | Credentials | Phase 3 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |

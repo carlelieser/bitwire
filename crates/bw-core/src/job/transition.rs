@@ -100,7 +100,7 @@ fn advance(state: State, event: Event) -> Option<State> {
         (State::Starting, Event::ProbeSucceeded) => Some(State::Active),
         (State::Starting | State::Resolving | State::Active, Event::Stalled) => Some(State::Waiting),
         (State::Waiting, Event::WaitEnded) => Some(State::Starting),
-        (State::Active, Event::BytesComplete) => Some(State::Verifying),
+        (State::Starting | State::Active, Event::BytesComplete) => Some(State::Verifying),
         (State::Verifying, event) => after_verification(event),
         (State::PostProcessing { step }, event) => after_post_processing(step, event),
         _ => None,

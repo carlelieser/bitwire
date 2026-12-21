@@ -2,6 +2,7 @@
 
 import type { FailureReason } from "../engine/transport";
 import type { LeftOver } from "../settings/leftOver";
+import { integrityJobs } from "./integrityJobs";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { manyJobs } from "./manyJobs";
 import type { UpdateStatus } from "../update/status";
@@ -63,8 +64,9 @@ const watching = () => ({ ...sampleSettings(), "clipboard.enabled": true });
 
 export const SCENARIOS = {
   all: EVERYTHING,
-  empty: { ...EVERYTHING, description: "First run: no downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [] }), leftOver: null, hasHadJobs: false },
-  "empty-cleared": { ...EVERYTHING, description: "No downloads left after a cleared history.", jobs: () => ({ jobs: [], retrying: [] }), leftOver: null },
+  empty: { ...EVERYTHING, description: "First run: no downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null, hasHadJobs: false },
+  integrity: { ...EVERYTHING, description: "Checksums in every state: unverified, verifying 63%, verified, mismatch, unsupported, weak, none; two downloads go on to verify. A digest ending in dead never matches.", jobs: integrityJobs },
+  "empty-cleared": { ...EVERYTHING, description: "No downloads left after a cleared history.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null },
   "low-space": { ...EVERYTHING, description: "2 GB free: the add dialog warns for 4.7 GB (a link with `big`).", space: { kind: "free", freeBytes: 2 * GB } },
   "space-unreadable": { ...EVERYTHING, description: "The engine cannot read the volume's free space.", space: { kind: "unreadable" } },
   "undo-files-gone": { ...EVERYTHING, description: "Undo brings rows back, but the Trash was emptied of their files.", undo: "filesGone" },

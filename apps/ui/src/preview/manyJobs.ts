@@ -28,5 +28,5 @@ function idleJob(index: number, now: number): JobView {
 export function manyJobs(now: number): SampleJobs {
   const spacing = MANY_JOBS / RUNNING_JOBS;
   const jobs = Array.from({ length: MANY_JOBS }, (_, index) => (index % spacing === 0 ? runningJob(index, now) : idleJob(index, now)));
-  return { jobs, retrying: [] };
+  return { jobs, retrying: [], held: [] };
 }
