@@ -87,7 +87,7 @@ describe("insecure hosts", () => {
     await editor.add("999.1.1.1");
 
     expect(editor.text()).toBe("999.1.1.1");
-    expect(editor.problem()).toContain("is not a host name or IP address");
+    expect(editor.problem()).toBe('tls.insecure_hosts "999.1.1.1" is not a host name or IP address');
   });
 
   it("drops what was typed when the settings are reset", async () => {

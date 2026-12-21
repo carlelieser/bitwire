@@ -36,6 +36,22 @@ describe("entries", () => {
     expect(reason(new Error(""))).toBe("The engine gave no reason.");
   });
 
+  it("keeps a setting key or other identifier at the start of an engine error as written", () => {
+    const refusals = [
+      'tls.insecure_hosts "*.example.com" is a wildcard; list each host name',
+      "retry.base is longer than retry.cap",
+      "storage.default_dir must be a full folder path",
+      "https://a.example/file.zip was not found",
+      "/etc/bitwire/config.toml: tls.insecure_hosts must be a list of host names",
+      "connections.per_job is set by BITWIRE_CONNECTIONS_PER_JOB, which takes precedence",
+    ];
+    for (const refusal of refusals) {
+      expect(reason(`engine error -32602: ${refusal}`)).toBe(refusal);
+    }
+    expect(reason("engine error 1104: link expired.")).toBe("Link expired.");
+    expect(reason("can't reach the server: refused")).toBe("Can't reach the server: refused");
+  });
+
   it("accepts only full folder paths", () => {
     expect(isAbsoluteFolder("/Users/me/Downloads")).toBe(true);
     expect(isAbsoluteFolder("C:\\Downloads")).toBe(true);

@@ -85,11 +85,21 @@ export function typeLabel(mime: string | undefined): string {
   return noun === undefined ? essence : `${(subtype ?? "").toUpperCase()} ${noun}`;
 }
 
-/** The engine's message without the code the transport puts in front of it. */
+/** A lowercase word ending where a word in a sentence ends; `tls.insecure_hosts`, a URL, or a path does not. */
+const PLAIN_WORD = /^\p{Ll}[\p{L}'’-]*(?=\s|[,;!?]|[.:](?!\S)|$)/u;
+
+/**
+ * The engine's message without the code the transport puts in front of it.
+ * A message that starts with a plain word starts with a capital; one that
+ * starts with a setting key or other identifier keeps its exact spelling.
+ */
 export function reason(error: unknown): string {
   const text = typeof error === "string" ? error : error instanceof Error ? error.message : "";
   const message = text.replace(/^engine error -?\d+:\s*/, "").trim();
-  return message.length > 0 ? message.charAt(0).toUpperCase() + message.slice(1) : "The engine gave no reason.";
+  if (message.length === 0) {
+    return "The engine gave no reason.";
+  }
+  return PLAIN_WORD.test(message) ? message.charAt(0).toUpperCase() + message.slice(1) : message;
 }
 
 export function isAbsoluteFolder(folder: string): boolean {
