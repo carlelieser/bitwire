@@ -74,10 +74,12 @@ async fn a_content_md5_the_same_bytes_fail_twice_stops_being_checked() {
     assert_eq!(std::fs::read(file).expect("downloaded file"), download.body);
 }
 
-/// Pieces are requests of their own, each read to its end, so they all
-/// go over the connection the probe opened.
+/// The first request asks for the whole file, as no response has given a
+/// digest yet; closed at its headers, it takes its connection with it.
+/// Pieces are requests of their own, each read to its end, so they all go
+/// over one connection after that.
 #[tokio::test(flavor = "multi_thread")]
-async fn every_piece_reuses_the_probes_connection() {
+async fn every_piece_reuses_one_connection() {
     let download = Download::start(|settings| Settings {
         connections_per_job: 1,
         tuning: Tuning {
@@ -96,13 +98,12 @@ async fn every_piece_reuses_the_probes_connection() {
     assert_eq!(download.state(id).await, State::Complete);
     let piece = SIZE / 4;
     let pieces = (0..4).map(|index| Some(format!("bytes={}-{}", index * piece, (index + 1) * piece - 1)));
-    let expected: Vec<_> = std::iter::once(Some("bytes=0-0".to_owned()))
-        .chain(pieces)
-        .collect();
+    let first = ["bytes=0-0".to_owned(), format!("bytes=0-{}", SIZE - 1)].map(Some);
+    let expected: Vec<_> = first.into_iter().chain(pieces).collect();
     assert_eq!(download.ranges_asked(), expected);
     assert_eq!(
         download.server.connections().accepted,
-        1,
+        2,
         "a piece opened a connection"
     );
 }
