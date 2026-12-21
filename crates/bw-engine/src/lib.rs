@@ -13,6 +13,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use bw_core::exit;
 use bw_core::paths::{self, Endpoint};
 use bw_core::ports::StateError;
 use bw_rpc::{Listener, ServerConfig};
@@ -88,6 +89,17 @@ impl std::fmt::Display for StartError {
             Self::State(error) => write!(formatter, "could not open engine state: {error}"),
             Self::Settings(reason) => write!(formatter, "invalid settings: {reason}"),
             Self::Setup(reason) => write!(formatter, "could not start the engine: {reason}"),
+        }
+    }
+}
+
+impl StartError {
+    /// The exit status `bitwired` ends with for this refusal.
+    pub fn exit_code(&self) -> u8 {
+        match self {
+            Self::AlreadyRunning(_) => exit::ALREADY_RUNNING,
+            Self::Settings(_) => exit::INVALID_SETTINGS,
+            _ => 1,
         }
     }
 }
