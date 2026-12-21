@@ -10,6 +10,8 @@
 
 pub mod checksums;
 pub mod clock;
+pub mod contexts;
+pub mod credentials;
 pub mod events;
 pub mod hosts;
 pub mod protocol;

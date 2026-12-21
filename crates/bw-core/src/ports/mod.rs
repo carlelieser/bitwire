@@ -1,11 +1,12 @@
 //! Interfaces the core depends on; adapters implement them (ARCHITECTURE §6).
 //!
 //! Ports are used as trait objects, so async methods go through
-//! `async_trait`. Further ports (`CredentialPort`, `NotifyPort`,
-//! `PowerPort`, `RequestSignerPort`, `PostProcessPort`,
-//! `SwarmPort`) are added with their first adapters.
+//! `async_trait`. Further ports (`NotifyPort`, `PowerPort`,
+//! `RequestSignerPort`, `PostProcessPort`, `SwarmPort`) are added with
+//! their first adapters.
 
 mod clock;
+mod credentials;
 mod events;
 mod failure;
 mod net_env;
@@ -16,14 +17,15 @@ mod storage;
 mod verify;
 
 pub use clock::ClockPort;
+pub use credentials::{CredentialError, CredentialPort};
 pub use events::{DomainEvent, EventSink};
 pub use failure::{AdapterFailure, FailureDetail, InputForm, Retry};
 pub use net_env::NetEnvPort;
 pub use protocol::{ByteStream, Probe, ProtocolError, ProtocolPort};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{
-    DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort,
-    StateWrite,
+    DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
+    StatePort, StateWrite,
 };
 pub use storage::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
 pub use verify::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};

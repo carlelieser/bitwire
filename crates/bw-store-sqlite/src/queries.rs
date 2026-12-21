@@ -1,5 +1,5 @@
 use bw_core::ids::{JobId, ResourceId};
-use bw_core::ports::{HostProfile, QueueRecord, ResourceRecord, StateWrite};
+use bw_core::ports::{HostProfile, QueueRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::time::Timestamp;
 use bw_core::validator::Validator;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
@@ -37,6 +37,7 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::PutChecksums { job, checksums } => {
             checksums::put(transaction, job, &checksums).map(|()| checksums.len())
         }
+        StateWrite::PutRequestContext { job, sealed } => put_request_context(transaction, job, &sealed),
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
         StateWrite::PutResource(resource) => put_resource(transaction, &resource),
         StateWrite::PutSegmentMap { resource, map } => transaction.execute(
@@ -56,6 +57,18 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         ),
     }
     .map(|_| ())
+}
+
+fn put_request_context(
+    transaction: &Transaction<'_>,
+    job: JobId,
+    sealed: &SealedContext,
+) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO request_ctx (job_id, nonce, ciphertext) VALUES (?1, ?2, ?3)
+         ON CONFLICT (job_id) DO UPDATE SET nonce = excluded.nonce, ciphertext = excluded.ciphertext",
+        params![job.to_string(), sealed.nonce, sealed.ciphertext],
+    )
 }
 
 fn put_resource(transaction: &Transaction<'_>, resource: &ResourceRecord) -> rusqlite::Result<usize> {
@@ -121,6 +134,21 @@ pub fn segment_map(connection: &mut Connection, resource: ResourceId) -> rusqlit
             "SELECT map FROM segment_maps WHERE resource_id = ?1",
             [resource.to_string()],
             |row| row.get(0),
+        )
+        .optional()
+}
+
+pub fn request_context(connection: &mut Connection, job: JobId) -> rusqlite::Result<Option<SealedContext>> {
+    connection
+        .query_row(
+            "SELECT nonce, ciphertext FROM request_ctx WHERE job_id = ?1",
+            [job.to_string()],
+            |row| {
+                Ok(SealedContext {
+                    nonce: row.get(0)?,
+                    ciphertext: row.get(1)?,
+                })
+            },
         )
         .optional()
 }

@@ -2,6 +2,7 @@
 
 mod changes;
 mod clock;
+mod credentials;
 mod events;
 mod manual_clock;
 mod net_env;
@@ -14,6 +15,7 @@ mod verify;
 
 pub use changes::Changes;
 pub use clock::FakeClock;
+pub use credentials::MemoryCredentials;
 pub use events::RecordingSink;
 pub use manual_clock::{ManualClock, Sleeper};
 pub use net_env::FakeNetEnv;

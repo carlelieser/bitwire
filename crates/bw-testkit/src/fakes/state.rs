@@ -6,7 +6,8 @@ use async_trait::async_trait;
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::ports::{
-    HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
+    HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
+    StatePort, StateWrite,
 };
 use tokio::sync::watch;
 
@@ -29,6 +30,7 @@ struct Data {
     maps: HashMap<ResourceId, Vec<u8>>,
     settings: HashMap<String, String>,
     hosts: HashMap<String, HostProfile>,
+    contexts: HashMap<JobId, SealedContext>,
 }
 
 fn missing(what: &str) -> StateError {
@@ -54,12 +56,13 @@ impl Data {
             }
             StateWrite::PutJob(job) => self.put_job(*job)?,
             StateWrite::PutChecksums { job, checksums } => self.put_checksums(job, checksums)?,
+            StateWrite::PutRequestContext { job, sealed } => {
+                self.require_job(job)?;
+                self.contexts.insert(job, sealed);
+            }
             StateWrite::DeleteJob(id) => self.delete_job(id),
             StateWrite::PutResource(resource) => {
-                self.jobs
-                    .iter()
-                    .find(|j| j.id == resource.job)
-                    .ok_or_else(|| missing("job"))?;
+                self.require_job(resource.job)?;
                 put(&mut self.resources, resource.clone(), |r| r.id == resource.id);
             }
             StateWrite::PutSegmentMap { resource, map } => {
@@ -78,6 +81,11 @@ impl Data {
             }
         }
         Ok(())
+    }
+
+    fn require_job(&self, id: JobId) -> Result<(), StateError> {
+        let is_known = self.jobs.iter().any(|job| job.id == id);
+        if is_known { Ok(()) } else { Err(missing("job")) }
     }
 
     fn put_job(&mut self, job: JobRecord) -> Result<(), StateError> {
@@ -108,6 +116,7 @@ impl Data {
 
     fn delete_job(&mut self, id: JobId) {
         self.jobs.retain(|job| job.id != id);
+        self.contexts.remove(&id);
         let (gone, kept) = std::mem::take(&mut self.resources)
             .into_iter()
             .partition(|r| r.job == id);
@@ -208,6 +217,10 @@ impl StatePort for MemoryState {
 
     async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
         self.read(|data| data.settings.get(key).cloned())
+    }
+
+    async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
+        self.read(|data| data.contexts.get(&job).cloned())
     }
 
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
