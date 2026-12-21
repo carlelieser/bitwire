@@ -72,8 +72,16 @@ pub fn windows_ticks(since_unix_epoch: Duration) -> i64 {
     i64::try_from(since_1601.as_nanos() / 100).unwrap_or(i64::MAX)
 }
 
+/// Characters XML 1.0 has no place for, which would make `LoadXml` refuse the toast.
+fn is_allowed_in_xml(character: char) -> bool {
+    let is_control = character < ' ' && !matches!(character, '\t' | '\n' | '\r');
+    !is_control && !matches!(character, '\u{FFFE}' | '\u{FFFF}')
+}
+
 fn escaped(text: &str) -> String {
-    text.replace('&', "&amp;")
+    let allowed: String = text.chars().filter(|&character| is_allowed_in_xml(character)).collect();
+    allowed
+        .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")

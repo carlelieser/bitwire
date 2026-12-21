@@ -37,6 +37,15 @@ fn text_that_looks_like_markup_shows_as_written() {
 }
 
 #[test]
+fn characters_xml_cannot_hold_are_left_out_and_tabs_and_line_breaks_kept() {
+    let name = "a\u{0}\u{1}\u{8}\u{1F}\u{FFFE}\u{FFFF}\tb\n\rc.iso";
+
+    let xml = xml_of(&shown("bitwire-5", failed(&job(name, "failed"))));
+
+    assert!(xml.contains("<text>a\tb\n\rc.iso failed</text>"), "{xml}");
+}
+
+#[test]
 fn an_activation_answers_the_notification_its_arguments_name() {
     assert_eq!(
         activation_of("bitwire-3"),
