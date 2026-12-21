@@ -37,6 +37,8 @@ pub fn command(config: &EngineConfig) -> Command {
         .arg(&config.data_dir)
         .arg("--download-dir")
         .arg(&config.download_dir)
+        .args(["--config-dir"])
+        .arg(&config.config_dir)
         .stderr(Stdio::piped());
     command
 }
