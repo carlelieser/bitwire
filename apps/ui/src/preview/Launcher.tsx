@@ -16,7 +16,7 @@ export function Launcher(props: { query: PreviewQuery }) {
           {(name) => (
             <li>
               <strong>{name}</strong>: {SCENARIOS[name].description}{" "}
-              <a href={previewHref({ ...props.query, scenario: name }, "main")}>main</a> · <a href={previewHref({ ...props.query, scenario: name }, "settings")}>settings</a>
+              <a href={previewHref({ ...props.query, scenario: name }, "main")}>main</a> · <a href={previewHref({ ...props.query, scenario: name }, "settings")}>settings</a> · <a href={previewHref({ ...props.query, scenario: name }, "add")}>add window</a>
             </li>
           )}
         </For>

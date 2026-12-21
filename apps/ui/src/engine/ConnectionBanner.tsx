@@ -11,6 +11,13 @@ export function ConnectionBanner(props: { connection: Connection; onRestart: () 
   const state = () => banner(props.connection, now());
   return (
     <Switch>
+      <Match when={props.connection.kind === "failed" && props.connection}>
+        {(failed) => (
+          <Banner severity="danger" actions={<Button onClick={props.onRestart}>Restart engine</Button>}>
+            {(failed() as Extract<Connection, { kind: "failed" }>).cause}
+          </Banner>
+        )}
+      </Match>
       <Match when={state() === "starting"}>
         <Banner severity="info" actions={<ProgressBar label="Starting engine" />}>
           Starting engine…

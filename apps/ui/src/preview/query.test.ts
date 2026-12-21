@@ -4,17 +4,26 @@ import { parseQuery, previewHref, seedStorage } from "./query";
 
 describe("parseQuery", () => {
   it("defaults to the full scenario in light theme with no window", () => {
-    expect(parseQuery("")).toEqual({ window: undefined, scenario: "all", theme: "light", density: "comfortable", view: undefined, isAddOpen: false });
+    expect(parseQuery("")).toEqual({ window: undefined, scenario: "all", theme: "light", density: "comfortable", view: undefined, isAddOpen: false, text: "" });
   });
 
   it("reads each choice", () => {
     const query = parseQuery("?window=settings&scenario=low-space&theme=dark&density=compact&view=state:waiting&add=1");
 
-    expect(query).toEqual({ window: "settings", scenario: "low-space", theme: "dark", density: "compact", view: "state:waiting", isAddOpen: true });
+    expect(query).toEqual({ window: "settings", scenario: "low-space", theme: "dark", density: "compact", view: "state:waiting", isAddOpen: true, text: "" });
   });
 
   it("names the choices when a scenario is unknown", () => {
     expect(() => parseQuery("?scenario=nope")).toThrow(/\?scenario=nope is not one of all, empty/);
+  });
+});
+
+describe("parseQuery add window", () => {
+  it("starts the standalone add window with the text in the address", () => {
+    const query = parseQuery("?window=add&text=https%3A%2F%2Fa.example%2Fx.iso");
+
+    expect(query.window).toBe("add");
+    expect(query.text).toBe("https://a.example/x.iso");
   });
 });
 

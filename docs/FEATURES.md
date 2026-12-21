@@ -1446,8 +1446,14 @@ toast (F-1.2), browser capture (see *Captured downloads* below), and
 `bitwire://add` deep links.
 
 **Form.** A modal sheet attached to the main window, 640 pt wide. When the
-main window is hidden (tray, deep link, capture), it opens as a standalone
-640 pt window centered on the active display, above other windows.
+main window is hidden or minimized (tray, deep link, capture), it opens as a
+standalone window, 640 pt wide and 640 pt high (at least 420 pt), centered on
+the display under the pointer, above other windows, with the URL field
+focused. The window is the same dialog: **Esc** or **Cancel** closes it,
+and so does a successful add. A second request while it is open brings it
+forward and adds the new entries to its list. The standalone window takes
+drops like the main window does, and it never quick adds: with nothing to
+show a toast in, it opens the dialog.
 
 **Layout, one URL**, top to bottom:
 

@@ -2,6 +2,7 @@
 //! reach the engine only through these commands, never the socket
 //! (ARCHITECTURE §10.1).
 
+pub mod add;
 mod data_folder;
 pub mod job_file;
 pub mod left_over;
@@ -39,6 +40,7 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
         .manage(session::Connection::default())
         .manage(tray::Tray::default())
         .manage(window::Dock::default())
+        .manage(add::Pending::default())
         .manage(update::Updates::default())
 }
 
@@ -52,6 +54,8 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         left_over::left_over_settings,
         session::engine_call,
         settings_window::open_settings,
+        add::window::take_add_text,
+        add::window::close_add,
         choose_folder,
         job_file::open_job_file,
         job_file::reveal_job_file,

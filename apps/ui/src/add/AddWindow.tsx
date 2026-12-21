@@ -1,0 +1,67 @@
+// The add dialog in a window of its own, for when the main window is hidden
+// (FEATURES §5 "Add dialog"). The dialog is the one the main window shows.
+
+import { createMemo, onCleanup, Show } from "solid-js";
+
+import { EngineApi } from "../engine/rpc.gen";
+import { ConnectionBanner } from "../engine/ConnectionBanner";
+import { createConnection } from "../engine/session";
+import type { EngineInfo, EngineTransport } from "../engine/transport";
+import { sizeBase } from "../jobs/format";
+import { JobSync } from "../jobs/sync";
+import { JobTable } from "../jobs/table";
+import type { Shell } from "../shell";
+import { ToastHost, toasts } from "../components";
+import { AddDialog } from "./AddDialog";
+import { receiveAddRequests } from "./incoming";
+import { createAddSession } from "./session";
+
+export interface AddWindowProps {
+  transport: EngineTransport;
+  shell: Shell;
+}
+
+export function AddWindow(props: AddWindowProps) {
+  const engine = createConnection(props.transport);
+  /** The last session, so the dialog and what was typed stay while the engine is away. */
+  const session = createMemo<EngineInfo | undefined>((previous) => {
+    const current = engine.connection();
+    return current.kind === "connected" ? current.info : previous;
+  });
+  return (
+    <>
+      <ToastHost queue={toasts} />
+      <ConnectionBanner connection={engine.connection()} onRestart={engine.restart} />
+      <Show when={session()} keyed>
+        <StandaloneDialog {...props} />
+      </Show>
+    </>
+  );
+}
+
+function StandaloneDialog(props: AddWindowProps) {
+  const api = new EngineApi(props.transport);
+  const table = new JobTable();
+  const sync = new JobSync(api, table, () => undefined);
+  onCleanup(() => sync.stop());
+  void sync.start(props.transport);
+  const added = createAddSession();
+  receiveAddRequests(props.shell, (text) => (added.isOpen() ? added.offer(text) : added.open(text)));
+  const close = () => void props.shell.closeAddWindow();
+  return (
+    <Show when={added.isOpen()}>
+      <AddDialog
+          api={api}
+          isStandalone
+          initial={added.initial() ?? ""}
+          arrival={added.arrival}
+          findJob={(input) => table.withInput(input)?.job}
+          sizeBase={sizeBase(navigator.platform)}
+          isMac={/mac/i.test(navigator.platform)}
+          onClose={close}
+          onAdded={close}
+          chooseFolder={props.shell.chooseFolder}
+        />
+    </Show>
+  );
+}

@@ -4,6 +4,7 @@
 import { onCleanup, Show } from "solid-js";
 
 import { AddDialog } from "../add/AddDialog";
+import { receiveAddRequests } from "../add/incoming";
 import { createAddSession } from "../add/session";
 import { createAddTriggers } from "../add/triggers";
 import { Banner } from "../components";
@@ -49,7 +50,7 @@ export function JobsView(props: JobsViewProps) {
     reveal.showJobs(jobs);
   };
   const onAdd = (queue?: string) => adder.open("", queue);
-  onCleanup(props.shell.onAddDownload(() => adder.initial() === null && onAdd()));
+  receiveAddRequests(props.shell, adder.offer);
   onCleanup(props.shell.onShowJob(reveal.showId));
   const { removal, redownload, edit, handlers } = createDialogs(api, table);
   const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, handlers));
@@ -73,7 +74,7 @@ export function JobsView(props: JobsViewProps) {
         {(jobs) => <EditSheet api={api} jobs={jobs()} queues={data.queueNames()} sizeBase={base} chooseFolder={props.shell.chooseFolder} onClose={edit.close} />}
       </Show>
       <Show when={adder.initial() !== null}>
-        <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} queue={adder.queue()} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />
+        <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} queue={adder.queue()} arrival={adder.arrival} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />
       </Show>
     </>
   );
