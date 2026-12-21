@@ -68,6 +68,11 @@ export const SCENARIOS = {
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
   "engine-reconnects": { ...EVERYTHING, description: "The engine goes away after 3 s and answers the second reconnect.", connection: { kind: "drops", afterMs: 3_000, recoversOn: 2 } },
   "start-failed": { ...EVERYTHING, description: "The engine does not start.", connection: { kind: "refused", cause: "Another engine holds the data folder." } },
+  "connection-refused": {
+    ...EVERYTHING,
+    description: "The engine refuses the shell's token, as the shell words it.",
+    connection: { kind: "refused", cause: "The engine refused the connection: invalid token." },
+  },
   "insecure-hosts-none": {
     ...EVERYTHING,
     description: "No host skips certificate checks.",

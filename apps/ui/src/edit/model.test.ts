@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { EngineApi, type JobUpdateParams, type JobView } from "../engine/rpc.gen";
+import { EngineError } from "../engine/errors";
+import { EngineApi, type ErrorData, type JobUpdateParams, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import { fieldsFor, isMixed, problems, refusal, remainingBytes, save, spaceWarning, startValue, updates } from "./model";
 
@@ -73,9 +74,11 @@ describe("checksum", () => {
   });
 
   it("shows a refusal under the checksum when only it changed", () => {
-    expect(refusal({ checksum: "x" }, new Error("invalid checksum")).field).toBe("checksum");
-    expect(refusal({ checksum: "x", queue: "q2" }, "no").field).toBe("checksum");
-    expect(refusal({ checksum: "x", name: "b" }, "no").field).toBe("sheet");
+    const unrecognized = refused('"x" is not a recognized checksum', { kind: "invalid_input" });
+
+    expect(refusal({ checksum: "x" }, unrecognized)).toEqual({ field: "checksum", text: '"x" is not a recognized checksum.' });
+    expect(refusal({ checksum: "x", queue: "q2" }, unrecognized).field).toBe("checksum");
+    expect(refusal({ checksum: "x", name: "b" }, unrecognized).field).toBe("sheet");
   });
 });
 
@@ -115,19 +118,52 @@ describe("problems", () => {
   });
 });
 
+function refused(message: string, data: ErrorData): EngineError {
+  const codes: Partial<Record<ErrorData["kind"], number>> = { invalid_input: 1104, storage: 1301, not_found: 1101 };
+  return new EngineError({ code: codes[data.kind] ?? -32603, message, data });
+}
+
+const TAKEN = refused("a file named b.zip already exists in this folder", { kind: "invalid_input", takenName: "b.zip" });
+
 describe("refusal", () => {
-  it("shows under the name when only the name changed", () => {
-    const found = refusal({ name: "b.zip" }, new Error("engine error -32602: a file named b.zip already exists in this folder"));
+  it("words a taken name from the name the engine sends, under the name when only the name changed", () => {
+    const found = refusal({ name: "b.zip" }, TAKEN);
 
     expect(found).toEqual({ field: "name", text: "A file named b.zip already exists in this folder." });
   });
 
-  it("shows under the folder when only the folder changed", () => {
-    expect(refusal({ folder: "/x" }, new Error("not writable")).field).toBe("folder");
+  it("says Bitwire can't write to the folder, under the folder, when the engine is denied it", () => {
+    const denied = refused("relocate failed for /x/a.zip: permission denied", { kind: "storage", storage: "permission_denied" });
+
+    expect(refusal({ folder: "/x" }, denied)).toEqual({ field: "folder", text: "Bitwire can't write to this folder." });
   });
 
-  it("shows at the top as a failed move when several fields changed", () => {
-    expect(refusal({ name: "b", folder: "/x" }, "disk gone")).toEqual({ field: "sheet", text: "Couldn't move the file: Disk gone." });
+  it("shows any other refused check under the field that changed, as the engine wrote it, ending the sentence", () => {
+    const bad = refused('"a/b" is not a file name', { kind: "invalid_input" });
+    const relative = refused("downloads/x is not a full folder path.", { kind: "invalid_input" });
+
+    expect(refusal({ name: "a/b" }, bad)).toEqual({ field: "name", text: '"a/b" is not a file name.' });
+    expect(refusal({ folder: "downloads/x" }, relative)).toEqual({ field: "folder", text: "downloads/x is not a full folder path." });
+  });
+
+  it("shows a folder Bitwire can't write to at the top when only the name changed", () => {
+    const denied = refused("relocate failed for /x/b.zip: permission denied", { kind: "storage", storage: "permission_denied" });
+
+    expect(refusal({ name: "b.zip" }, denied)).toEqual({ field: "sheet", text: "Couldn't move the file: Bitwire can't write to this folder." });
+  });
+
+  it("shows a name taken in the new folder at the top when only the folder changed", () => {
+    expect(refusal({ folder: "/x" }, TAKEN)).toEqual({ field: "sheet", text: "Couldn't move the file: a file named b.zip already exists in this folder." });
+  });
+
+  it("shows a refusal at the top as a failed move when several fields changed", () => {
+    expect(refusal({ name: "b.zip", folder: "/x" }, TAKEN)).toEqual({ field: "sheet", text: "Couldn't move the file: a file named b.zip already exists in this folder." });
+  });
+
+  it("shows a move that failed at the top, with the engine's reason as written", () => {
+    const gone = refused("relocate failed for /old/a.zip: no such file", { kind: "storage", storage: "not_found" });
+
+    expect(refusal({ folder: "/x" }, gone)).toEqual({ field: "sheet", text: "Couldn't move the file: relocate failed for /old/a.zip: no such file." });
   });
 });
 

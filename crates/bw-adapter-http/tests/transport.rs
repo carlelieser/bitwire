@@ -8,7 +8,7 @@ use bw_adapter_http::HttpProtocol;
 use bw_core::ids::{ResourceId, SourceId};
 use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
-use bw_core::ports::{ByteStream, ProtocolError, ProtocolPort};
+use bw_core::ports::{ByteStream, FailureDetail, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::time::Timestamp;
 use bw_runtime::TokioClock;
@@ -125,6 +125,8 @@ async fn a_certificate_from_an_unknown_ca_is_refused() {
         panic!("http never asks for input");
     };
     assert_eq!(failure.kind, JobErrorKind::Tls, "{}", failure.message);
+    let detail = Some(FailureDetail::UntrustedCertificate);
+    assert_eq!(failure.detail, detail, "{}", failure.message);
 }
 
 /// A server that caps each connection's rate cannot cap the total when

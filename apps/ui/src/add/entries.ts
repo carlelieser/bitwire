@@ -3,7 +3,8 @@
 import { createSignal, onCleanup } from "solid-js";
 
 import type { EngineApi, JobView } from "../engine/rpc.gen";
-import { checking, type DuplicateChoice, type Entry, parseInputs, probed, reason } from "./model";
+import { checking, type DuplicateChoice, type Entry, parseInputs, probed } from "./model";
+import { probeFailure } from "./probeFailure";
 
 /** Typing settles this long before the dialog probes what changed. */
 const PROBE_DELAY_MS = 300;
@@ -43,7 +44,7 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
     update(input, (entry) => probed(entry, { kind: "checking" }));
     api.jobProbe({ input }).then(
       (result) => update(input, (entry) => probed(entry, { kind: "ready", probe: result })),
-      (error: unknown) => update(input, (entry) => probed(entry, { kind: "failed", reason: reason(error) })),
+      (error: unknown) => update(input, (entry) => probed(entry, { kind: "failed", reason: probeFailure(error) })),
     );
   };
   const parse = () => {

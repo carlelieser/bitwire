@@ -1,9 +1,12 @@
 import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
+import { EngineError } from "../engine/errors";
 import { EngineApi, type QueueView } from "../engine/rpc.gen";
 import { createAddForm } from "./form";
 import { createQueues, folderSource, pickQueue } from "./queues";
+
+const INTERNAL = new EngineError({ code: -32603, message: "state store failed: disk I/O error", data: { kind: "internal" } });
 
 const settle = () => new Promise((done) => setTimeout(done));
 
@@ -101,10 +104,10 @@ describe("createQueues", () => {
   });
 
   it("says why when the engine refuses", async () => {
-    const hook = createRoot(() => createQueues(new EngineApi({ call: () => Promise.reject(new Error("engine error -32603: internal")) }), storageWith()));
+    const hook = createRoot(() => createQueues(new EngineApi({ call: () => Promise.reject(INTERNAL) }), storageWith()));
     await settle();
 
-    expect(hook.failure()).toBe("Internal");
+    expect(hook.failure()).toBe("state store failed: disk I/O error");
     expect(hook.selected()).toBeUndefined();
   });
 });
@@ -157,7 +160,7 @@ describe("submitting before the queues load", () => {
     const { form, queues } = openDialog(api);
 
     const sent = form.send(false, queues.chosen);
-    list.reject(new Error("engine error -32603: internal"));
+    list.reject(INTERNAL);
     await sent;
     expect(added).toEqual([{ inputs: ["https://a.example/x"], options: {}, onDuplicate: "skip" }]);
   });

@@ -1,6 +1,7 @@
 import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
+import { EngineError } from "../engine/errors";
 import { EngineApi, type SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { SECTIONS } from "./catalog";
@@ -81,13 +82,14 @@ describe("insecure hosts", () => {
   });
 
   it("keeps the typed host and shows the engine's reason when it refuses", async () => {
-    const { editor } = subject([], () => Promise.reject(new Error('tls.insecure_hosts "999.1.1.1" is not a host name or IP address')));
+    const message = 'tls.insecure_hosts "999.1.1.1" is not a host name or IP address';
+    const { editor } = subject([], () => Promise.reject(new EngineError({ code: 1104, message, data: { kind: "invalid_input" } })));
     editor.setText("999.1.1.1");
 
     await editor.add("999.1.1.1");
 
     expect(editor.text()).toBe("999.1.1.1");
-    expect(editor.problem()).toContain("is not a host name or IP address");
+    expect(editor.problem()).toBe(message);
   });
 
   it("drops what was typed when the settings are reset", async () => {

@@ -3,9 +3,10 @@
 // toast confirms it.
 
 import { toasts, type ToastQueue } from "../components/toasts";
+import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { FindJob } from "./entries";
-import { parseInputs, reason } from "./model";
+import { parseInputs } from "./model";
 import { pickQueue, QUEUE_KEY } from "./queues";
 import type { AddSession } from "./session";
 
@@ -72,6 +73,6 @@ async function undo(api: EngineApi, job: JobView, queue: ToastQueue): Promise<vo
   try {
     await api.jobRemove({ ids: [job.id] });
   } catch (error) {
-    queue.show({ message: `Bitwire couldn't undo adding ${job.name}: ${reason(error)}` });
+    queue.show({ message: `Bitwire couldn't undo adding ${job.name}: ${reasonOf(error)}` });
   }
 }

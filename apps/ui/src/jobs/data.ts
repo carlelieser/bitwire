@@ -8,7 +8,7 @@ import { EngineApi } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import { countJobs, countOf, sameCounts } from "../sidebar/counts";
 import type { SidebarState } from "../sidebar/state";
-import { describe } from "./failure";
+import { reasonOf } from "../engine/errors";
 import { createRefresh } from "./hooks";
 import { createHistory } from "./history";
 import { JobSync } from "./sync";
@@ -24,9 +24,9 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
   onCleanup(() => sync.stop());
   sync.start(transport).then(
     () => setLoaded(true),
-    (error: unknown) => setFailure(`Bitwire couldn't load your downloads: ${describe(error)}`),
+    (error: unknown) => setFailure(`Bitwire couldn't load your downloads: ${reasonOf(error)}`),
   );
-  const queues = createQueues(api, transport, (error) => setFailure(`Bitwire couldn't load your queues: ${describe(error)}`));
+  const queues = createQueues(api, transport, (error) => setFailure(`Bitwire couldn't load your queues: ${reasonOf(error)}`));
   const queueNames = createMemo(() => new Map((queues() ?? []).map((queue) => [queue.id, queue.name])));
   const counts = createMemo(() => (isLoaded() ? (refresh.revision(), countJobs(table.jobs())) : null), null, {
     equals: (left, right) => left === right || (left !== null && right !== null && sameCounts(left, right)),
@@ -35,7 +35,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
     const current = counts();
     return current === null ? undefined : countOf(current, sidebar.view());
   };
-  const hasHadJobs = createHistory(api, () => (counts()?.all ?? 0) > 0, (error) => setFailure(`Bitwire couldn't load your download history: ${describe(error)}`));
+  const hasHadJobs = createHistory(api, () => (counts()?.all ?? 0) > 0, (error) => setFailure(`Bitwire couldn't load your download history: ${reasonOf(error)}`));
   const pausedIds = () => [...table.jobs()].filter((job) => job.state === "paused").map((job) => job.id);
   createEffect(() => sidebar.setQueues(queues()));
   createEffect(() => sidebar.setCounts(counts()));

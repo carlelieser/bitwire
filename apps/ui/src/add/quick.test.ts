@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
+import { EngineError } from "../engine/errors";
 import { EngineApi, type JobView, type QueueView } from "../engine/rpc.gen";
 import { QUEUE_KEY } from "./queues";
 import { createAddSession } from "./session";
@@ -23,7 +24,7 @@ function engine(fail?: string) {
     call: (method: string, params?: unknown) => {
       calls.push([method, params]);
       if (fail === method) {
-        return Promise.reject(new Error(`engine error 1: ${method} failed`));
+        return Promise.reject(new EngineError({ code: -32603, message: `${method} failed`, data: { kind: "internal" } }));
       }
       const answers: Record<string, unknown> = {
         "queue.list": { queues: [queue("q1", true), queue("q2")] },

@@ -48,8 +48,11 @@ async fn free_space_with_no_folder_above_that_exists_is_a_storage_error() {
 
     let refused = peer.call("fs.freeSpace", json!({ "directory": missing })).await;
 
-    let kind = refused.error.as_ref().and_then(|error| error.kind());
-    assert_eq!(kind, Some(ErrorKind::Storage));
+    let error = refused.error.expect("an error");
+    assert_eq!(error.kind(), Some(ErrorKind::Storage));
+    assert_eq!(error.data["storage"], "not_found");
+    let reason = format!("free_space failed for {}: NotFound", missing.display());
+    assert_eq!(error.message, reason, "the kind is in the data, not the message");
 }
 
 #[tokio::test(start_paused = true)]

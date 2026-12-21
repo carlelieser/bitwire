@@ -4,7 +4,7 @@
 
 import { toasts, type ToastQueue, type ToastSpec } from "../components/toasts";
 import type { EngineApi } from "../engine/rpc.gen";
-import { describe } from "./failure";
+import { reasonOf } from "../engine/errors";
 import { UNDO } from "../components/undoKey";
 
 /** "Bitwire couldn't bring back 1 file from the Trash.", and so on for more. */
@@ -21,7 +21,7 @@ export async function undoRemoval(api: EngineApi, undo: string, queue: ToastQueu
       queue.show({ message: notBroughtBack(filesNotRestored.length) });
     }
   } catch (error) {
-    queue.show({ message: `Bitwire couldn't undo: ${describe(error)}` });
+    queue.show({ message: `Bitwire couldn't undo: ${reasonOf(error)}` });
   }
 }
 

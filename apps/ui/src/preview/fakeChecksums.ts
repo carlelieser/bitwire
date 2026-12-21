@@ -4,16 +4,17 @@
 import { digestBytes } from "../checksum/algorithm";
 import { parseChecksum } from "../checksum/text";
 import type { ChecksumOriginView, ChecksumView } from "../engine/rpc.gen";
+import { refused } from "./refusals";
 
 /** A digest ending in this does not match the file; every other one does. */
 export const MISMATCH_ENDING = "dead";
 
 const WEAK = new Set(["md5", "sha1"]);
 
-export function viewOf(text: string, origin: ChecksumOriginView, operation: string): ChecksumView {
+export function viewOf(text: string, origin: ChecksumOriginView): ChecksumView {
   const parsed = parseChecksum(text);
   if (parsed === undefined) {
-    throw new Error(`${operation}: not a recognized checksum: ${text.trim()}`);
+    throw refused({ kind: "invalid_input" }, `${JSON.stringify(text)} is not a recognized checksum`);
   }
   const isBuiltIn = digestBytes(parsed.algorithm) !== undefined;
   return { algorithm: parsed.algorithm, expected: parsed.expected, origin, status: isBuiltIn ? "unverified" : "unsupported", isWeak: WEAK.has(parsed.algorithm) };
@@ -22,7 +23,7 @@ export function viewOf(text: string, origin: ChecksumOriginView, operation: stri
 /** The checksums with the user's replaced by `text`, or removed by `null`. */
 export function withUser(existing: readonly ChecksumView[] | undefined, text: string | null): ChecksumView[] {
   const others = (existing ?? []).filter((checksum) => checksum.origin !== "user");
-  return text === null ? others : [viewOf(text, "user", "job.update"), ...others];
+  return text === null ? others : [viewOf(text, "user"), ...others];
 }
 
 /** Whether the engine would hash the file: some checksum is in an algorithm it has. */

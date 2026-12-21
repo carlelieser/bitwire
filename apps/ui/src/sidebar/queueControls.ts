@@ -6,7 +6,7 @@ import { createSignal } from "solid-js";
 import type { MenuAnchor } from "../components";
 import { toasts, type ToastQueue } from "../components/toasts";
 import type { EngineApi, QueueMoveParams, QueueView } from "../engine/rpc.gen";
-import { describe } from "../jobs/failure";
+import { reasonOf } from "../engine/errors";
 import type { QueueAction } from "./queueMenu";
 import { createParams, type QueueDraft, updateParams } from "./queueForm";
 import type { SidebarState } from "./state";
@@ -21,7 +21,7 @@ export function createQueueControls(api: EngineApi, sidebar: SidebarState, notic
   const [editing, setEditing] = createSignal<Editing | null>(null);
   const [deleting, setDeleting] = createSignal<QueueView | null>(null);
   const failed = (what: string) => (error: unknown) => {
-    notices.show({ message: `Bitwire couldn't ${what}: ${describe(error)}` });
+    notices.show({ message: `Bitwire couldn't ${what}: ${reasonOf(error)}` });
   };
   const run = (action: QueueAction, queue: QueueView) => {
     const id = { id: queue.id };

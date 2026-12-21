@@ -70,7 +70,7 @@ function pausedSeeds(): Seed[] {
   const paused = (name: string, extra: Partial<JobView>): Seed => ({ name, state: "paused", totalBytes: GB, completedBytes: 200 * MB, ...extra });
   return [
     paused(NAME_OF_STATE.paused, { pausedReason: "user" }),
-    paused("paused-all.bin", { pausedReason: "all" }),
+    paused("paused-all.bin", { pausedReason: "all", directory: "/Volumes/read-only/Archive" }),
     paused("paused-queue.bin", { pausedReason: "queue", queue: QUEUE_NIGHT }),
     paused("paused-disk-full-with-shortfall.bin", { pausedReason: "disk_full", diskFull: { volume: "Macintosh HD", neededBytes: 3 * GB } }),
     paused("paused-disk-full-volume-only.bin", { pausedReason: "disk_full", diskFull: { volume: "Macintosh HD" } }),

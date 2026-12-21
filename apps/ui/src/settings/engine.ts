@@ -3,7 +3,7 @@
 
 import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
 
-import { reason } from "../add/model";
+import { reasonOf } from "../engine/errors";
 import type { EngineApi, SettingSource, SettingsChangedEvent, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 
@@ -26,7 +26,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
   const load = () => {
     api.settingsGet().then(
       (settings) => (setView(settings), setFailure(undefined)),
-      (error: unknown) => setFailure(reason(error)),
+      (error: unknown) => setFailure(reasonOf(error)),
     );
   };
   const receive = (notification: EngineNotification) => {
@@ -51,7 +51,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
       setView(await call);
       return undefined;
     } catch (error) {
-      return reason(error);
+      return reasonOf(error);
     }
   };
   const isReady = () => isConnected() && view() !== undefined;

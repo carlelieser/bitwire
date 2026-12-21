@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+import { callError } from "./errors";
 import type { EngineChange, EngineInfo, EngineNotification, EngineTransport } from "./transport";
 
 /** Reaches the engine through the desktop shell; the web view never opens the socket. */
@@ -18,7 +19,9 @@ export class TauriTransport implements EngineTransport {
   }
 
   call(method: string, params?: unknown): Promise<unknown> {
-    return invoke("engine_call", { method, params: params ?? null });
+    return invoke("engine_call", { method, params: params ?? null }).catch((rejection: unknown) => {
+      throw callError(rejection);
+    });
   }
 
   listen(listener: (notification: EngineNotification) => void): () => void {

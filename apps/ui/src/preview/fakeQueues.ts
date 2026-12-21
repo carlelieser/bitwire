@@ -4,6 +4,7 @@ import type { QueueCreateParams, QueueMoveParams, QueueUpdateParams, QueueView }
 import type { EventBus } from "./events";
 import type { FakeJobs } from "./fakeJobs";
 import { placed } from "./order";
+import { refused } from "./refusals";
 
 export class FakeQueues {
   private queues: QueueView[];
@@ -26,7 +27,7 @@ export class FakeQueues {
   }
 
   isPaused(id: string): boolean {
-    return this.require(id, "queue.list").isPaused;
+    return this.require(id).isPaused;
   }
 
   create(params: QueueCreateParams): QueueView {
@@ -37,7 +38,7 @@ export class FakeQueues {
 
   update(params: QueueUpdateParams): QueueView {
     const { id, directory, ...changes } = params;
-    const current = this.require(id, "queue.update");
+    const current = this.require(id);
     const next: QueueView = { ...current, ...changes };
     if (directory === null) {
       delete next.directory;
@@ -48,9 +49,9 @@ export class FakeQueues {
   }
 
   remove(id: string): null {
-    const removed = this.require(id, "queue.remove");
+    const removed = this.require(id);
     if (removed.isDefault) {
-      throw new Error(`queue.remove: ${removed.name} is the default queue`);
+      throw refused({ kind: "invalid_input" }, "the default queue cannot be removed");
     }
     const target = this.defaultId();
     for (const entry of this.jobs.select({ filter: { queue: id } })) {
@@ -63,7 +64,7 @@ export class FakeQueues {
 
   /** Holds back the queue's jobs that are running or waiting their turn. */
   pause(id: string): QueueView {
-    const queue = this.replace({ ...this.require(id, "queue.pause"), isPaused: true });
+    const queue = this.replace({ ...this.require(id), isPaused: true });
     for (const entry of this.jobs.select({ filter: { queue: id } })) {
       if (entry.state === "queued" || entry.state === "active") {
         this.jobs.change(entry.id, { state: "paused", pausedReason: "queue", startedAt: undefined });
@@ -73,7 +74,7 @@ export class FakeQueues {
   }
 
   resume(id: string): QueueView {
-    const queue = this.replace({ ...this.require(id, "queue.resume"), isPaused: false });
+    const queue = this.replace({ ...this.require(id), isPaused: false });
     for (const entry of this.jobs.select({ filter: { queue: id, state: "paused" } })) {
       if (entry.pausedReason === "queue") {
         this.jobs.start(entry.id);
@@ -83,10 +84,10 @@ export class FakeQueues {
   }
 
   move(params: QueueMoveParams): QueueView[] {
-    this.require(params.id, "queue.move");
+    this.require(params.id);
     const order = placed(this.queues.map((queue) => queue.id), [params.id], params);
-    this.queues = order.map((id) => this.require(id, "queue.move"));
-    this.bus.emit("queue.changed", { id: params.id, queue: this.require(params.id, "queue.move") });
+    this.queues = order.map((id) => this.require(id));
+    this.bus.emit("queue.changed", { id: params.id, queue: this.require(params.id) });
     return this.list();
   }
 
@@ -100,10 +101,10 @@ export class FakeQueues {
     return queue;
   }
 
-  private require(id: string, operation: string): QueueView {
+  private require(id: string): QueueView {
     const queue = this.queues.find((candidate) => candidate.id === id);
     if (queue === undefined) {
-      throw new Error(`${operation}: no queue with id ${id}`);
+      throw refused({ kind: "not_found" }, `no queue ${id}`);
     }
     return queue;
   }

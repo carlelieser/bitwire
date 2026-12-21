@@ -540,6 +540,7 @@ dependencies = [
  "rustls",
  "rustls-platform-verifier",
  "tokio",
+ "tower-service",
  "url",
 ]
 
