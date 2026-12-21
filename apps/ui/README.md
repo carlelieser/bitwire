@@ -67,7 +67,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `start-failed`, `start-failed-config`, `start-failed-newer` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update |
 | `clipboard-on` | The clipboard monitor on, with its extension list |
 | `clipboard-blocked`, `clipboard-focused-only`, `clipboard-unreadable` | The monitor on where the system refuses every look, shows the clipboard to a focused window only, or can't be asked |
-| `notifications-denied`, `notifications-unknown`, `notifications-unreported`, `notifications-unreadable` | The Notifications section where the system has turned notifications off, has not been asked, does not say (Linux), or can't be asked |
+| `notifications-denied`, `notifications-unknown`, `notifications-unreported`, `notifications-screen-only`, `notifications-unreadable` | The Notifications section where the system has turned notifications off, has not been asked, does not say (Linux), answers them only on the screen (Windows, run as administrator), or can't be asked |
 | `connection-refused` | The engine refuses the shell's token: the start-failed screen with the engine's reason |
 
 Checksums: the add dialog's Name and Checksum fields and the editor's Checksum
