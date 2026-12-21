@@ -12,6 +12,14 @@ use super::segment::Segment;
 use super::{Connections, Pending};
 use crate::caps::Permit;
 
+/// A retired connection's range, held back while that connection still
+/// writes to the segment.
+#[derive(Debug)]
+pub(super) struct Handover {
+    pub segment: Arc<Segment>,
+    pub pending: Pending,
+}
+
 impl Connections {
     /// Races the slowest range when little is left, so one stalled
     /// connection cannot hold up the whole job. A connection is raced only
@@ -45,6 +53,11 @@ impl Connections {
                 self.retrying
                     .iter()
                     .map(|retrying| retrying.pending.range.clone()),
+            )
+            .chain(
+                self.handovers
+                    .iter()
+                    .map(|handover| handover.pending.range.clone()),
             )
             .map(|range| range.end - range.start)
             .sum();
@@ -91,18 +104,35 @@ impl Connections {
         }
     }
 
-    /// Takes the connection's range away; it goes to the next one to open.
+    /// Takes the connection's range away; it goes to the next one to open
+    /// once the connection's last write has landed.
     pub(super) fn retire(&mut self, id: Id) {
         let link = &self.links[&id];
         let (segment, retries) = (Arc::clone(&link.segment), link.retries);
         let range = segment.take_rest();
         if !range.is_empty() {
-            self.unassigned.push(Pending {
+            let first = segment.first;
+            let pending = Pending {
+                range,
                 retries,
-                ..Pending::fresh(range)
-            });
+                first,
+            };
+            let segment = Arc::clone(&segment);
+            self.handovers.push(Handover { segment, pending });
         }
         self.retire_segment(&segment);
+    }
+
+    /// Queues each retired range whose segment has no write in flight. Its
+    /// next connection reports progress from where the segment began, so
+    /// the block holding the cut is marked, and only bytes on disk count.
+    pub(super) fn hand_over(&mut self) {
+        let (ready, waiting) = std::mem::take(&mut self.handovers)
+            .into_iter()
+            .partition::<Vec<_>, _>(|handover| !handover.segment.is_writing());
+        self.handovers = waiting;
+        self.unassigned
+            .extend(ready.into_iter().map(|handover| handover.pending));
     }
 
     /// Every other connection on a finished or retired segment ends soon.
