@@ -26,17 +26,35 @@ export interface AddEntry {
 export type AddInput = string | AddEntry;
 
 /**
- * Options shared by every input of one `job.add`.
+ * Options shared by every input of one `job.add`. The request options are
+ * stored encrypted and never reported back; cookies and headers go only to
+ * each input's own origin (scheme, host, and port).
  */
 export interface AddOptions {
+  /**
+   * The `Cookie` header's value, such as `session=abc; theme=dark`.
+   */
+  cookies?: Secret;
   /**
    * Absolute folder for the files; defaults to the queue's, then `storage.default_dir`.
    */
   directory?: string;
   /**
+   * Extra request headers, in order; a name may repeat.
+   */
+  headers?: RequestHeader[];
+  /**
    * Queue id; defaults to the default queue.
    */
   queue?: string;
+  /**
+   * An `http` or `https` URL sent as `Referer`, without its fragment.
+   */
+  referrer?: string;
+  /**
+   * Replaces Bitwire's own `User-Agent`.
+   */
+  userAgent?: string;
 }
 
 /**
@@ -181,6 +199,10 @@ export interface ErrorData {
    * A probe that reached the source and failed.
    */
   error?: ErrorCause;
+  /**
+   * `invalid_input`: the request option that was refused.
+   */
+  field?: RequestField;
   /**
    * `duplicate`: the job that already has the input.
    */
@@ -495,6 +517,26 @@ export interface RemoveResult {
   undo?: string;
 }
 
+/**
+ * The request option a refusal is about.
+ */
+export type RequestField = "headers" | "cookies" | "userAgent" | "referrer";
+
+/**
+ * One extra request header.
+ */
+export interface RequestHeader {
+  /**
+   * A token, such as `Authorization`; not a header Bitwire sets itself,
+   * nor `Cookie`, `User-Agent`, or `Referer`, which have their own options.
+   */
+  name: string;
+  /**
+   * Printable ASCII.
+   */
+  value: Secret;
+}
+
 export interface RestoreResult {
   /**
    * Ids of restored jobs whose files did not come back: a file has the
@@ -528,6 +570,11 @@ export interface RpcError {
    */
   message: string;
 }
+
+/**
+ * A secret: stored encrypted, never logged or reported back.
+ */
+export type Secret = string;
 
 /**
  * The bytes of a job's file that are written.

@@ -24,7 +24,9 @@ use bw_app::{AppError, Engine, Layers, Ports, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::ports::{ClockPort, JobRecord};
-use bw_testkit::fakes::{FakeNetEnv, FnvVerifier, MemoryState, MemoryStorage, RecordingSink};
+use bw_testkit::fakes::{
+    FakeNetEnv, FnvVerifier, MemoryCredentials, MemoryState, MemoryStorage, RecordingSink,
+};
 use bytes::Bytes;
 use tokio::sync::watch;
 
@@ -54,6 +56,7 @@ pub struct Fixture {
     pub events: Arc<RecordingSink>,
     pub protocol: Arc<GatedProtocol>,
     pub net_env: Arc<FakeNetEnv>,
+    pub credentials: Arc<MemoryCredentials>,
 }
 
 pub fn folder() -> PathBuf {
@@ -78,6 +81,7 @@ pub struct Setup {
     /// The clock's wakes; a clock the test moves itself reports none.
     pub woke: watch::Receiver<u64>,
     pub net_env: Arc<FakeNetEnv>,
+    pub credentials: Arc<MemoryCredentials>,
 }
 
 impl Default for Setup {
@@ -95,6 +99,7 @@ impl Default for Setup {
             woke: clock.woke(),
             clock,
             net_env: Arc::default(),
+            credentials: Arc::default(),
         }
     }
 }
@@ -141,6 +146,7 @@ impl Fixture {
             clock,
             woke,
             net_env,
+            credentials,
         } = setup;
         let events = Arc::new(RecordingSink::default());
         let protocol = Arc::new(protocol);
@@ -152,6 +158,7 @@ impl Fixture {
             events: events.clone(),
             net_env: net_env.clone(),
             verifiers: vec![Arc::new(FnvVerifier::default())],
+            credentials: credentials.clone(),
         };
         let engine = Engine::start(ports, settings, layers).await?;
         Ok(Self {
@@ -162,6 +169,7 @@ impl Fixture {
             events,
             protocol,
             net_env,
+            credentials,
         })
     }
 
@@ -178,6 +186,7 @@ impl Fixture {
             events: events.clone(),
             net_env: setup.net_env.clone(),
             verifiers: vec![Arc::new(FnvVerifier::default())],
+            credentials: setup.credentials.clone(),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await
@@ -190,6 +199,7 @@ impl Fixture {
             events,
             protocol,
             net_env: setup.net_env,
+            credentials: setup.credentials,
         };
         (fixture, breaking)
     }

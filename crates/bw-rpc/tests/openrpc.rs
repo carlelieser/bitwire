@@ -90,6 +90,7 @@ fn the_error_shape_is_described_and_resolves() {
         "JobErrorKind",
         "FailureDetail",
         "StorageErrorKind",
+        "RequestField",
     ] {
         assert!(
             seen.iter().any(|found| found == name),
@@ -98,4 +99,38 @@ fn the_error_shape_is_described_and_resolves() {
     }
     let error = &document["components"]["schemas"]["RpcError"];
     assert_eq!(error["required"], serde_json::json!(["code", "message"]));
+}
+
+/// Every value the document offers a client as a sample or a fallback.
+fn samples<'a>(value: &'a Value, found: &mut Vec<&'a Value>) {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                if matches!(key.as_str(), "default" | "example" | "examples") {
+                    found.push(child);
+                }
+                samples(child, found);
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|child| samples(child, found)),
+        _ => {}
+    }
+}
+
+#[test]
+fn no_sample_or_default_value_holds_a_request_option() {
+    let document = bw_rpc::openrpc_document();
+    let mut found = Vec::new();
+
+    samples(&document, &mut found);
+
+    for sample in found {
+        let text = sample.to_string();
+        for option in ["cookies", "headers", "userAgent", "referrer"] {
+            assert!(!text.contains(option), "a sample holds {option}: {text}");
+        }
+    }
+    let secret = &document["components"]["schemas"]["Secret"];
+    assert_eq!(secret["type"], "string");
+    assert!(secret.get("default").is_none() && secret.get("examples").is_none());
 }

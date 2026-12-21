@@ -8,7 +8,11 @@ use bw_core::request::{CredentialRef, Secret};
 pub async fn run(credentials: &dyn CredentialPort) {
     let key = CredentialRef("bitwire-contract-key".to_owned());
     let other = CredentialRef("bitwire-contract-other".to_owned());
-    assert_eq!(fetch(credentials, &key).await, None, "an unknown reference has no secret");
+    assert_eq!(
+        fetch(credentials, &key).await,
+        None,
+        "an unknown reference has no secret"
+    );
 
     for value in ["first secret", "second secret"] {
         let secret = Secret::new(value);

@@ -95,6 +95,7 @@ impl Fixture {
             events: events.clone(),
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![verifier],
+            credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
         };
         let settings = Settings {
             connections_per_job: connections,
@@ -123,9 +124,8 @@ impl Fixture {
             queue: None,
         };
         let new = NewJob {
-            job,
-            name: None,
             checksum,
+            ..job.into()
         };
         self.engine.add(new).await.expect("add").id
     }

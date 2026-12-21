@@ -8,7 +8,9 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite};
+use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
+use bw_core::request::RequestContext;
+use bw_core::request_rules;
 
 use crate::edit::valid_name;
 use crate::engine::absolute;
@@ -24,7 +26,7 @@ pub struct AddJob {
     pub queue: Option<QueueId>,
 }
 
-/// A new download with options only it takes.
+/// A new download with the options beyond its folder and queue.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewJob {
     pub job: AddJob,
@@ -32,6 +34,8 @@ pub struct NewJob {
     pub name: Option<String>,
     /// What the user says the file's digest is.
     pub checksum: Option<Checksum>,
+    /// What its requests carry; stored sealed, and only when not empty.
+    pub context: RequestContext,
 }
 
 impl From<AddJob> for NewJob {
@@ -40,8 +44,17 @@ impl From<AddJob> for NewJob {
             job,
             name: None,
             checksum: None,
+            context: RequestContext::default(),
         }
     }
+}
+
+/// The jobs one add stores, besides their records.
+#[derive(Default)]
+struct Extras {
+    /// Jobs whose name was chosen.
+    named: HashSet<JobId>,
+    sealed: HashMap<JobId, SealedContext>,
 }
 
 /// What `Engine::add_all` did.
@@ -69,10 +82,17 @@ impl Engine {
     ) -> Result<Added, AppError> {
         let _adding = self.core.adding.lock().await;
         let mut records = Vec::with_capacity(adds.len());
-        let mut named = HashSet::new();
+        let mut extras = Extras::default();
         for add in adds {
-            let (record, chosen_name) = self.record(add.into()).await?;
-            named.extend(chosen_name);
+            let new: NewJob = add.into();
+            request_rules::check(&new.context).map_err(AppError::RequestOption)?;
+            let context = new.context.clone();
+            let (record, chosen_name) = self.record(new).await?;
+            extras.named.extend(chosen_name);
+            if context != RequestContext::default() {
+                let sealed = self.core.shared.contexts.seal(record.id, &context).await?;
+                extras.sealed.insert(record.id, sealed);
+            }
             records.push(record);
         }
         let skipped = if on_duplicate == OnDuplicate::Add {
@@ -82,7 +102,7 @@ impl Engine {
         };
         let _naming = self.core.shared.naming.lock().await;
         self.number_taken(&mut records).await?;
-        self.store_new(&mut records, &named).await?;
+        self.store_new(&mut records, &extras).await?;
         Ok(Added {
             jobs: records,
             skipped,
@@ -96,6 +116,7 @@ impl Engine {
             job: add,
             name,
             checksum,
+            ..
         } = new;
         let name = name.as_deref().map(valid_name).transpose()?;
         self.check(&add)?;
@@ -177,9 +198,9 @@ impl Engine {
         }
     }
 
-    /// Stores the jobs; a chosen name is stored as the job's resource, so
-    /// the server's suggestion does not replace it.
-    async fn store_new(&self, records: &mut [JobRecord], named: &HashSet<JobId>) -> Result<(), AppError> {
+    /// Stores the jobs with their sealed contexts; a chosen name is stored
+    /// as the job's resource, so the server's suggestion does not replace it.
+    async fn store_new(&self, records: &mut [JobRecord], extras: &Extras) -> Result<(), AppError> {
         let jobs = &self.core.shared.jobs;
         for (position, record) in (jobs.next_position().await?..).zip(records.iter_mut()) {
             record.position = position;
@@ -188,7 +209,7 @@ impl Engine {
             .iter()
             .flat_map(|record| jobs::stored(record, &[]))
             .collect();
-        let chosen = records.iter().filter(|record| named.contains(&record.id));
+        let chosen = records.iter().filter(|record| extras.named.contains(&record.id));
         writes.extend(chosen.map(|record| {
             StateWrite::PutResource(ResourceRecord {
                 id: fresh::id(&*jobs.clock, ResourceId::from_parts),
@@ -197,6 +218,13 @@ impl Engine {
                 size: None,
                 validator: None,
             })
+        }));
+        let sealed = records
+            .iter()
+            .filter_map(|record| extras.sealed.get(&record.id).map(|sealed| (record.id, sealed)));
+        writes.extend(sealed.map(|(job, sealed)| StateWrite::PutRequestContext {
+            job,
+            sealed: sealed.clone(),
         }));
         writes.push(history::started());
         jobs.commit(writes).await?;

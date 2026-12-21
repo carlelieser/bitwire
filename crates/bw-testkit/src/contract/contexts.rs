@@ -19,7 +19,11 @@ pub async fn run(state: &dyn StatePort) {
     commit(state, vec![StateWrite::put_job(owner.clone()), put(owner.id, 1)]).await;
     assert_eq!(read(state, owner.id).await, Some(sealed(1)), "reads back exactly");
     commit(state, vec![put(owner.id, 2)]).await;
-    assert_eq!(read(state, owner.id).await, Some(sealed(2)), "a later one replaces it");
+    assert_eq!(
+        read(state, owner.id).await,
+        Some(sealed(2)),
+        "a later one replaces it"
+    );
     let moved = bw_core::ports::JobRecord {
         completed_bytes: 99,
         ..owner.clone()

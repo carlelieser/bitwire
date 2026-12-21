@@ -3,7 +3,8 @@ use std::fmt;
 use bw_core::api::job::JobState;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
-use bw_core::ports::{AdapterFailure, StateError, StorageError};
+use bw_core::ports::{AdapterFailure, CredentialError, StateError, StorageError};
+use bw_core::request_rules::RequestRefusal;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -22,6 +23,8 @@ pub enum AppError {
     },
     /// The input or folder cannot be downloaded, with the reason.
     InvalidInput(String),
+    /// A request option the job could not send.
+    RequestOption(RequestRefusal),
     /// A file of this name is already in the folder.
     NameTaken(String),
     /// This job already has the input.
@@ -32,6 +35,8 @@ pub enum AppError {
     Adapter(AdapterFailure),
     Storage(StorageError),
     State(StateError),
+    /// The credential store holding the request-context key failed.
+    Credentials(CredentialError),
 }
 
 impl From<StateError> for AppError {
@@ -52,6 +57,7 @@ impl fmt::Display for AppError {
                 JobState::from(*state).name()
             ),
             Self::InvalidInput(reason) => formatter.write_str(reason),
+            Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
             Self::NameTaken(name) => {
                 write!(formatter, "a file named {name} already exists in this folder")
             }
@@ -60,6 +66,7 @@ impl fmt::Display for AppError {
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
+            Self::Credentials(error) => write!(formatter, "{error}"),
         }
     }
 }

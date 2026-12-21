@@ -20,8 +20,9 @@ use crate::{AppError, Engine, fresh, jobs};
 pub struct Removed {
     pub(crate) job: JobRecord,
     pub(crate) resources: Vec<ResourceRecord>,
-    /// Its segment maps, as `PutSegmentMap` writes.
-    pub(crate) maps: Vec<StateWrite>,
+    /// Its segment maps and sealed request context, as the writes that put
+    /// them back.
+    pub(crate) stored: Vec<StateWrite>,
     /// Where its file is or will be; no other job takes this name meanwhile.
     pub(crate) target: TargetPath,
     /// How its file left for the Trash, when it did.
@@ -189,6 +190,6 @@ fn writes(removed: &Removed, job: &JobRecord) -> Vec<StateWrite> {
     // The removal deleted the job's checksums with it.
     let mut writes = jobs::stored(job, &[]);
     writes.extend(removed.resources.iter().cloned().map(StateWrite::PutResource));
-    writes.extend(removed.maps.iter().cloned());
+    writes.extend(removed.stored.iter().cloned());
     writes
 }

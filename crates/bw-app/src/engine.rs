@@ -18,6 +18,7 @@ use tokio::task::JoinHandle;
 use crate::actor::Stop;
 use crate::caps::ConnectionCaps;
 use crate::checkpoint::{self, Checkpointer};
+use crate::contexts::Contexts;
 use crate::jobs::Jobs;
 use crate::schedule;
 use crate::settings::{Layers, LiveSettings};
@@ -35,6 +36,7 @@ pub(crate) struct Shared {
     pub caps: ConnectionCaps,
     pub net_env: Arc<dyn NetEnvPort>,
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
+    pub contexts: Contexts,
     /// Held from picking a job's file name to storing it, so no two jobs
     /// pick one name: by `job.add`, by `job.update`, and by an attempt's
     /// plan. Taken after `adding`, never before it. Held only across state
@@ -114,6 +116,7 @@ impl Engine {
             caps,
             net_env: ports.net_env,
             verifiers: ports.verifiers,
+            contexts: Contexts::new(ports.credentials),
             naming: tokio::sync::Mutex::default(),
             queues: tokio::sync::Mutex::default(),
             placing: tokio::sync::Mutex::default(),

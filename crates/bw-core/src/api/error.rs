@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::job::JobErrorKind;
 use crate::ports::{FailureDetail, StorageErrorKind};
+use crate::request_rules::RequestField;
 
 /// Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
 /// Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
@@ -103,6 +104,9 @@ pub struct ErrorData {
     /// `storage`: what went wrong on disk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<StorageErrorKind>,
+    /// `invalid_input`: the request option that was refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<RequestField>,
 }
 
 impl ErrorData {
@@ -113,6 +117,7 @@ impl ErrorData {
             error: None,
             taken_name: None,
             storage: None,
+            field: None,
         }
     }
 }

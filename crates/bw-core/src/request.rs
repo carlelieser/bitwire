@@ -4,6 +4,8 @@ use std::fmt;
 use std::ops::Range;
 use std::time::Duration;
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::ids::{ResourceId, SourceId};
@@ -12,8 +14,11 @@ use crate::locator::Locator;
 use crate::validator::Validator;
 
 /// A value that must never reach logs. `Debug` prints a placeholder, so
-/// secrets are redacted by type (ARCHITECTURE §12.2).
-#[derive(Clone, PartialEq, Eq, Hash)]
+/// secrets are redacted by type (ARCHITECTURE §12.2). On the wire it is a
+/// plain string.
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+#[schemars(description = "A secret: stored encrypted, never logged or reported back.")]
 pub struct Secret(String);
 
 impl Secret {

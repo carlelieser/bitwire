@@ -4,23 +4,25 @@
 mod finish;
 mod host_wait;
 mod probe;
+mod remote;
 
 use std::sync::Arc;
 
 use bw_core::ids::JobId;
-use bw_core::ports::{Preallocate, ProtocolPort, ResourceRecord};
+use bw_core::ports::{Preallocate, ResourceRecord};
 use bw_core::request::{RangeRequest, SourceRef};
 use bw_core::segment::initial;
 use tokio::sync::watch;
 
 use crate::actor::{Halt, Stop};
 use crate::engine::Shared;
-use crate::halt::{no_adapter, storage_halt};
+use crate::halt::storage_halt;
 use crate::hosts;
 use crate::plan::Plan;
 use crate::progress::Progress;
 use crate::retry::Backoff;
 use crate::segmented::{Connections, Fetch, Limits};
+use remote::Remote;
 
 /// A plan with its part file open and its progress tracked.
 struct Prepared {
@@ -48,8 +50,8 @@ impl Attempt<'_> {
         if let Some(plan) = self.downloaded(&job, &previous).await? {
             return self.verify_downloaded(plan, &job.checksums).await;
         }
-        let protocol = self.shared.protocol_for(&job).ok_or_else(no_adapter)?;
-        let probe = self.probe(&*protocol, &source).await?;
+        let remote = self.remote(&job, source).await?;
+        let probe = self.probe(&remote).await?;
         let plan = {
             let _naming = self.shared.naming.lock().await;
             let plan = self.plan(&job, previous, &probe).await?;
@@ -62,7 +64,7 @@ impl Attempt<'_> {
             Ok(prefix) => prefix,
             Err(halt) => return Err(self.release(&prepared, halt).await),
         };
-        if let Err(halt) = self.transfer(protocol, source, &prepared).await {
+        if let Err(halt) = self.transfer(remote, &prepared).await {
             prefix.abort();
             return Err(halt);
         }
@@ -101,21 +103,17 @@ impl Attempt<'_> {
 
     /// Fetches every missing range over the job's connections; on a halt,
     /// releases the part.
-    async fn transfer(
-        &mut self,
-        protocol: Arc<dyn ProtocolPort>,
-        source: SourceRef,
-        prepared: &Prepared,
-    ) -> Result<(), Halt> {
-        let host = hosts::key(&source.locator).filter(|_| prepared.can_split);
-        let limits = self.limits(prepared, &source).await;
+    async fn transfer(&mut self, remote: Remote, prepared: &Prepared) -> Result<(), Halt> {
+        let host = hosts::key(&remote.source.locator).filter(|_| prepared.can_split);
+        let limits = self.limits(prepared, &remote.source).await;
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
         let missing = prepared.progress.coverage().missing(open_end);
         let fetch = Fetch {
-            protocol,
+            protocol: remote.protocol,
             storage: Arc::clone(&self.shared.storage),
             progress: Arc::clone(&prepared.progress),
-            source,
+            source: remote.source,
+            context: remote.context,
             validator: prepared.resource.validator.clone(),
             size: prepared.resource.size,
             options: self.shared.settings.get().request_options(),

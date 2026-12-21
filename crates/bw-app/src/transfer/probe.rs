@@ -3,10 +3,10 @@
 
 use bw_core::checksum::{ChecksumOrigin, with_added, with_found};
 use bw_core::job::Event;
-use bw_core::ports::{JobRecord, Probe, ProtocolError, ProtocolPort};
-use bw_core::request::{RequestContext, SourceRef};
+use bw_core::ports::{JobRecord, Probe, ProtocolError};
 
 use super::Attempt;
+use super::remote::Remote;
 use crate::actor::Halt;
 use crate::halt::protocol_failure;
 use crate::hosts;
@@ -37,18 +37,15 @@ impl Attempt<'_> {
 
     /// Probes once the host's quiet period is over, waiting in `Waiting`
     /// until then. A `Retry-After` reply quiets the host for every job.
-    pub(super) async fn probe(&mut self, protocol: &dyn ProtocolPort, source: &SourceRef) -> Result<Probe, Halt> {
+    pub(super) async fn probe(&mut self, remote: &Remote) -> Result<Probe, Halt> {
         let (caps, clock) = (&self.shared.caps, &*self.shared.jobs.clock);
-        let quiet = hosts::key(&source.locator).map(|host| caps.quiet(&host));
+        let quiet = hosts::key(&remote.source.locator).map(|host| caps.quiet(&host));
         if let Some(quiet) = quiet.as_ref().filter(|_| !self.is_quiet_waived) {
             self.wait_for_host(quiet).await?;
         }
-        let (context, options) = (
-            RequestContext::default(),
-            self.shared.settings.get().request_options(),
-        );
+        let options = self.shared.settings.get().request_options();
         let probe = self
-            .until_stopped(protocol.probe(source, &context, options))
+            .until_stopped(remote.protocol.probe(&remote.source, &remote.context, options))
             .await?;
         if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&probe, &quiet) {
             let backoff = Backoff::from(&*self.shared.settings.get());

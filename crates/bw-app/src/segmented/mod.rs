@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort};
-use bw_core::request::{RequestOptions, SourceRef};
+use bw_core::request::{RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use tokio::task::{Id, JoinSet};
 
@@ -40,6 +40,8 @@ pub(crate) struct Fetch {
     pub storage: Arc<dyn StoragePort>,
     pub progress: Arc<Progress>,
     pub source: SourceRef,
+    /// What every request of the attempt carries.
+    pub context: RequestContext,
     pub validator: Option<Validator>,
     /// `None` when the size is unknown; a range may then end early.
     pub size: Option<u64>,

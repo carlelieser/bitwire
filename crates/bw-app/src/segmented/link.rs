@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, ByteStream, Retry};
-use bw_core::request::{RangeRequest, RequestContext};
+use bw_core::request::RangeRequest;
 
 use super::Fetch;
 use super::received::Received;
@@ -74,7 +74,7 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Rece
     }
     let request = RangeRequest {
         source: fetch.source.clone(),
-        context: RequestContext::default(),
+        context: fetch.context.clone(),
         options: fetch.options.clone(),
         range: range.clone(),
         validator: (range.start > 0).then(|| fetch.validator.clone()).flatten(),

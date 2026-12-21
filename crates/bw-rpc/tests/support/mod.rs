@@ -103,6 +103,7 @@ pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<
         events: Arc::new(Broadcast(sender.clone())),
         net_env: Arc::new(bw_testkit::fakes::FakeNetEnv::default()),
         verifiers: vec![Arc::new(bw_testkit::fakes::FnvVerifier::default())],
+        credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
     };
     let engine = Engine::start(ports, Settings::new(folder()), Layers::default())
         .await

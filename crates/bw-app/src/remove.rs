@@ -57,14 +57,17 @@ impl Engine {
     async fn removed(&self, job: JobRecord, data: Data) -> Result<Removed, AppError> {
         let shared = &self.core.shared;
         let resources = shared.jobs.state.resources(job.id).await?;
-        let mut maps = Vec::new();
+        let mut stored = Vec::new();
         for resource in &resources {
             if let Some(map) = shared.jobs.state.segment_map(resource.id).await? {
-                maps.push(StateWrite::PutSegmentMap {
+                stored.push(StateWrite::PutSegmentMap {
                     resource: resource.id,
                     map,
                 });
             }
+        }
+        if let Some(sealed) = shared.jobs.state.request_context(job.id).await? {
+            stored.push(StateWrite::PutRequestContext { job: job.id, sealed });
         }
         let is_complete = job.state == State::Complete;
         let target = if is_complete {
@@ -80,7 +83,7 @@ impl Engine {
         Ok(Removed {
             job,
             resources,
-            maps,
+            stored,
             target,
             trashed,
         })

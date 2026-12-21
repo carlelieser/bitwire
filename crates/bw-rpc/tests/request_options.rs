@@ -1,0 +1,88 @@
+//! `job.add`'s request options: accepted, never reported back, and refused
+//! with the option they are about, without quoting a secret.
+
+mod support;
+
+use serde_json::{Value, json};
+use support::{Peer, URL};
+
+const BODY: &[u8] = b"twelve bytes";
+const COOKIE: &str = "session=c00k1e-s3cret";
+const TOKEN: &str = "Bearer t0ken-s3cret";
+
+fn options() -> Value {
+    json!({
+        "cookies": COOKIE,
+        "headers": [{ "name": "Authorization", "value": TOKEN }],
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64)",
+        "referrer": "https://example.com/page",
+    })
+}
+
+fn assert_hidden(what: &str, value: &Value) {
+    let text = value.to_string();
+    assert!(!text.contains("c00k1e-s3cret"), "{what} shows the cookie: {text}");
+    assert!(!text.contains("t0ken-s3cret"), "{what} shows the header: {text}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn request_options_are_accepted_and_never_reported_back() {
+    let mut peer = Peer::ready().await;
+    peer.serve(URL, BODY);
+    peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
+        .await;
+
+    let added = peer
+        .ok("job.add", json!({ "inputs": [URL], "options": options() }))
+        .await;
+    let id = added["jobs"][0]["id"].clone();
+    loop {
+        let event = peer.notification_named("job.state").await;
+        assert_hidden("job.state", &event);
+        if event["id"] == id && event["job"]["state"] == "complete" {
+            break;
+        }
+    }
+
+    assert_hidden("job.add", &added);
+    let fetched = peer
+        .ok(
+            "job.get",
+            json!({ "id": id, "include": ["segments", "connections"] }),
+        )
+        .await;
+    assert_hidden("job.get", &fetched);
+    assert_hidden("job.list", &peer.ok("job.list", json!({})).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_option_names_its_field_and_adds_nothing() {
+    let mut peer = Peer::ready().await;
+    peer.serve(URL, BODY);
+    let refusals = [
+        (
+            json!({ "headers": [{ "name": "Range", "value": TOKEN }] }),
+            "headers",
+        ),
+        (
+            json!({ "headers": [{ "name": "X-Token", "value": format!("{TOKEN}\r\n") }] }),
+            "headers",
+        ),
+        (json!({ "cookies": format!("{COOKIE}\n") }), "cookies"),
+        (json!({ "userAgent": "" }), "userAgent"),
+        (json!({ "referrer": "ftp://example.com/" }), "referrer"),
+    ];
+
+    for (options, field) in refusals {
+        let response = peer
+            .call("job.add", json!({ "inputs": [URL], "options": options }))
+            .await;
+
+        let error = response.error.expect("refused");
+        assert_eq!(error.code, 1104, "{options}");
+        assert_eq!(error.data, json!({ "kind": "invalid_input", "field": field }));
+        assert_hidden("the refusal", &json!(error.message));
+    }
+    let listed = peer.ok("job.list", json!({})).await;
+    assert_eq!(listed["jobs"], json!([]));
+}
