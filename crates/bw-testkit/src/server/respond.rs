@@ -14,7 +14,7 @@ use hyper::body::{Frame, Incoming};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 
-use super::{Fault, Open, Recorded, Resource, State};
+use super::{Fault, Gate, Open, Recorded, Resource, State};
 
 type Body = BoxBody<Bytes, io::Error>;
 
@@ -25,6 +25,9 @@ pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<
     let open = Open::response(&state);
     let (fault, resource) = take(&state, &request);
     let rate = state.lock().expect("fault server lock").rate;
+    if let Some(Fault::HeldHeaders(gate)) = &fault {
+        gate.pass().await;
+    }
     let response = match (fault, resource) {
         (_, None) => empty(StatusCode::NOT_FOUND),
         (Some(Fault::Status(code)), _) => empty(StatusCode::from_u16(code).expect("valid injected status")),
@@ -183,9 +186,9 @@ type Sender = mpsc::Sender<Result<Frame<Bytes>, io::Error>>;
 fn stream(body: Bytes, sending: Sending) -> Body {
     let (sender, receiver) = mpsc::channel(4);
     let cut = match &sending.fault {
-        Some(Fault::DropAfter(bytes) | Fault::StallAfter { bytes, .. }) => {
-            Some(index(*bytes).min(body.len()))
-        }
+        Some(
+            Fault::DropAfter(bytes) | Fault::StallAfter { bytes, .. } | Fault::Held { after: bytes, .. },
+        ) => Some(index(*bytes).min(body.len())),
         _ => None,
     };
     tokio::spawn(async move {
@@ -194,10 +197,14 @@ fn stream(body: Bytes, sending: Sending) -> Body {
             send(&sender, body, &mut pace).await;
             return;
         };
-        if send(&sender, body.slice(..cut), &mut pace).await
-            && misbehave(sending.fault.as_ref(), &sender).await
-        {
-            send(&sender, body.slice(cut..), &mut pace).await;
+        if !send(&sender, body.slice(..cut), &mut pace).await {
+            return;
+        }
+        let rest = body.slice(cut..);
+        if let Some(Fault::Held { gate, .. }) = &sending.fault {
+            send_held(&sender, rest, gate).await;
+        } else if misbehave(sending.fault.as_ref(), &sender).await {
+            send(&sender, rest, &mut pace).await;
         }
     });
     StreamBody::new(ReceiverStream::new(receiver)).boxed()
@@ -242,6 +249,21 @@ async fn send(sender: &Sender, body: Bytes, pace: &mut Pace) -> bool {
         pace.after(frame.len()).await;
     }
     true
+}
+
+/// Sends `body` in frames, each once the gate lets it through.
+async fn send_held(sender: &Sender, body: Bytes, gate: &Gate) {
+    let mut is_open = false;
+    for frame in body.chunks(FRAME_LEN) {
+        is_open = is_open || gate.pass().await;
+        if sender
+            .send(Ok(Frame::data(Bytes::copy_from_slice(frame))))
+            .await
+            .is_err()
+        {
+            return;
+        }
+    }
 }
 
 /// How long a drop waits so bytes already sent reach the socket first.

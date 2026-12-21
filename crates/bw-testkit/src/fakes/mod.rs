@@ -2,6 +2,7 @@
 
 mod clock;
 mod events;
+mod manual_clock;
 mod net_env;
 mod protocol;
 mod resolver;
@@ -11,6 +12,7 @@ mod verify;
 
 pub use clock::FakeClock;
 pub use events::RecordingSink;
+pub use manual_clock::{ManualClock, Sleeper};
 pub use net_env::FakeNetEnv;
 pub use protocol::MemoryProtocol;
 pub use resolver::StaticResolver;
