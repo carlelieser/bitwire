@@ -22,11 +22,12 @@ use bw_core::ports::AdapterFailure;
 use crate::failure;
 use crate::patience::Patience;
 use crate::request::{RequestPlan, build};
+use crate::resolver::Resolver;
 use crate::unchecked::UncheckedChain;
 
 const MAX_REDIRECTS: usize = 10;
 
-type Pool = Client<HttpsConnector<HttpConnector>, Empty<Bytes>>;
+type Pool = Client<HttpsConnector<HttpConnector<Resolver>>, Empty<Bytes>>;
 
 /// Two clients with a connection pool each, so a connection made without
 /// checking the certificate never carries a request to a host that is not
@@ -83,12 +84,14 @@ fn pool(provider: Arc<CryptoProvider>, verifier: Arc<dyn ServerCertVerifier>) ->
         .dangerous()
         .with_custom_certificate_verifier(verifier)
         .with_no_client_auth();
+    let mut http = HttpConnector::new_with_resolver(Resolver::new());
+    http.enforce_http(false);
     let connector = hyper_rustls::HttpsConnectorBuilder::new()
         .with_tls_config(tls)
         .https_or_http()
         .enable_http1()
         .enable_http2()
-        .build();
+        .wrap_connector(http);
     Ok(Client::builder(TokioExecutor::new()).build(connector))
 }
 

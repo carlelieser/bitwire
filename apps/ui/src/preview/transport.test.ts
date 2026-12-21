@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { LinkError } from "../engine/errors";
 import { EngineApi } from "../engine/rpc.gen";
 import type { EngineChange } from "../engine/transport";
 import { FakeEngine } from "./engine";
@@ -45,8 +46,8 @@ describe("FakeTransport", () => {
     expect(queues.queues.map((queue) => queue.name)).toContain("Overnight");
   });
 
-  it("names the method when the engine is not connected", async () => {
-    await expect(transportFor("all").call("job.list")).rejects.toThrow("job.list: the engine is not connected");
+  it("rejects as the shell does when the engine is not connected", async () => {
+    await expect(transportFor("all").call("job.list")).rejects.toEqual(new LinkError({ kind: "notConnected" }));
   });
 
   it("refuses a start with the cause and reason", async () => {

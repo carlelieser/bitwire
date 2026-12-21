@@ -49,3 +49,53 @@ fn every_method_names_its_scope_and_result() {
         );
     }
 }
+
+/// Every `$ref` under `value`, resolved against the document, with the
+/// names of the schemas it reached.
+fn reached(document: &Value, value: &Value, seen: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            if let Some(Value::String(target)) = map.get("$ref") {
+                let name = target
+                    .strip_prefix("#/components/schemas/")
+                    .unwrap_or_else(|| panic!("{target} is not a shared schema"));
+                if seen.iter().any(|known| known == name) {
+                    return;
+                }
+                seen.push(name.to_owned());
+                let schema = &document["components"]["schemas"][name];
+                assert!(schema.is_object(), "{target} does not resolve");
+                reached(document, schema, seen);
+            }
+            map.values().for_each(|child| reached(document, child, seen));
+        }
+        Value::Array(items) => items.iter().for_each(|child| reached(document, child, seen)),
+        _ => {}
+    }
+}
+
+#[test]
+fn the_error_shape_is_described_and_resolves() {
+    let document: Value =
+        serde_json::from_str(&std::fs::read_to_string(committed_path()).expect("read")).expect("valid JSON");
+    let mut seen = Vec::new();
+
+    reached(&document, &document["x-error"], &mut seen);
+
+    for name in [
+        "RpcError",
+        "ErrorData",
+        "ErrorKind",
+        "ErrorCause",
+        "JobErrorKind",
+        "FailureDetail",
+        "StorageErrorKind",
+    ] {
+        assert!(
+            seen.iter().any(|found| found == name),
+            "x-error does not reach {name}: {seen:?}"
+        );
+    }
+    let error = &document["components"]["schemas"]["RpcError"];
+    assert_eq!(error["required"], serde_json::json!(["code", "message"]));
+}

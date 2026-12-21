@@ -8,6 +8,7 @@ import { FakeJobs } from "./fakeJobs";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
 import { FakeUndo } from "./fakeUndo";
+import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
 
@@ -61,7 +62,7 @@ export class FakeEngine implements EngineMethods {
   jobResume: EngineApi["jobResume"] = async (params = {}) => ({ jobs: this.jobs.resume(params, (queue) => this.queues.isPaused(queue)) });
   jobRemove: EngineApi["jobRemove"] = async (params = {}) => this.undo.remove(params);
   jobRestore: EngineApi["jobRestore"] = async (params) => this.undo.restore(params);
-  jobUpdate: EngineApi["jobUpdate"] = async ({ id, ...changes }) => this.jobs.update(id, changes);
+  jobUpdate: EngineApi["jobUpdate"] = async ({ id, ...changes }) => this.jobs.edit(id, changes);
   jobRetry: EngineApi["jobRetry"] = async (params = {}) => ({ jobs: this.jobs.retry(params, params.isRestart === true) });
   jobRefreshSource: EngineApi["jobRefreshSource"] = async ({ id, input }) => this.jobs.update(id, { input });
   jobForget: EngineApi["jobForget"] = async (params = {}) => ({ removed: this.jobs.remove(this.jobs.select(params).map((entry) => entry.id)) });
@@ -86,7 +87,7 @@ export class FakeEngine implements EngineMethods {
 
   private freeSpace(): FreeSpaceResult {
     if (this.space.kind === "unreadable") {
-      throw new Error("fs.freeSpace: the volume could not be read");
+      throw refused({ kind: "storage", storage: "other" }, "free_space failed: the volume could not be read");
     }
     return { freeBytes: this.space.freeBytes, volume: VOLUME };
   }

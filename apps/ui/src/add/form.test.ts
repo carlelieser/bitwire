@@ -89,7 +89,7 @@ describe("chooseFolder", () => {
 
     await form.chooseFolder(() => Promise.reject(new Error("dialog unavailable")));
 
-    expect(form.folderFailure()).toBe("Bitwire couldn't open the folder picker: Dialog unavailable");
+    expect(form.folderFailure()).toBe("Bitwire couldn't open the folder picker: dialog unavailable");
     expect(form.folder()).toBe("/Users/me/Downloads");
     expect(form.failure()).toBeNull();
   });

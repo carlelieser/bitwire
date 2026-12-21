@@ -13,10 +13,7 @@ use crate::{AppError, Engine};
 /// The refusal for a name that is already in the folder.
 pub(crate) fn taken(target: &TargetPath) -> AppError {
     let name = target.as_path().file_name().unwrap_or_default();
-    AppError::InvalidInput(format!(
-        "a file named {} already exists in this folder",
-        name.to_string_lossy()
-    ))
+    AppError::NameTaken(name.to_string_lossy().into_owned())
 }
 
 impl Engine {

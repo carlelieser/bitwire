@@ -8,8 +8,11 @@ use http::{HeaderMap, StatusCode, header};
 use url::Url;
 
 use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, Retry};
+use bw_core::ports::{AdapterFailure, FailureDetail, Retry};
 use bw_core::units::format_duration;
+use rustls::CertificateError;
+
+use crate::resolver::Unresolved;
 
 /// The failure for a non-success status from `url`.
 pub(crate) fn from_status(url: &Url, status: StatusCode, headers: &HeaderMap) -> AdapterFailure {
@@ -26,7 +29,7 @@ pub(crate) fn from_status(url: &Url, status: StatusCode, headers: &HeaderMap) ->
         status if status.is_server_error() => (JobErrorKind::HttpStatus, Retry::Transient),
         _ => (JobErrorKind::HttpStatus, Retry::Fatal),
     };
-    AdapterFailure::new(kind, retry, format!("{} answered {status}", host(url)))
+    AdapterFailure::new(kind, retry, format!("{} answered {status}", host(url))).with_status(status.as_u16())
 }
 
 /// `Retry-After` as seconds or an HTTP date; plain backoff without it.
@@ -51,18 +54,28 @@ fn retry_after(headers: &HeaderMap) -> Retry {
 
 /// The failure for a request to `url` that got no response.
 pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> AdapterFailure {
-    if is_tls(error) {
-        return AdapterFailure::new(
+    if let Some(tls) = find::<rustls::Error>(error) {
+        let failure = AdapterFailure::new(
             JobErrorKind::Tls,
             Retry::Fatal,
             format!("TLS with {} failed: {}", host(url), chain(error)),
         );
+        return match tls {
+            rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer) => {
+                failure.with_detail(FailureDetail::UntrustedCertificate)
+            }
+            _ => failure,
+        };
     }
-    AdapterFailure::new(
+    let failure = AdapterFailure::new(
         JobErrorKind::Network,
         Retry::Transient,
         format!("request to {} failed: {}", host(url), chain(error)),
-    )
+    );
+    match find::<Unresolved>(error) {
+        Some(_) => failure.with_detail(FailureDetail::UnresolvedHost),
+        None => failure,
+    }
 }
 
 /// `url` sent nothing for `timeout` while a response or body bytes were due.
@@ -95,8 +108,9 @@ fn host(url: &Url) -> &str {
     url.host_str().unwrap_or("the server")
 }
 
-fn is_tls(error: &(dyn Error + 'static)) -> bool {
-    causes(error).any(|cause| unwrap_io(cause).is::<rustls::Error>())
+/// The first cause of type `T`, through the io errors that wrap it.
+fn find<'a, T: Error + 'static>(error: &'a (dyn Error + 'static)) -> Option<&'a T> {
+    causes(error).find_map(|cause| unwrap_io(cause).downcast_ref::<T>())
 }
 
 /// What an `io::Error` wraps, through any number of nested ones: its

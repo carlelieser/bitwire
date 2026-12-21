@@ -2,6 +2,7 @@
 
 import type { SettingSource, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
+import { settingRefused } from "./refusals";
 import { SETTING_DEFAULTS, type SettingsKey } from "./settings";
 
 const DEFAULT_SOURCE: SettingSource = { layer: "default" };
@@ -21,7 +22,7 @@ function canonicalHosts(entries: readonly string[]): string[] {
   const hosts = entries.map((entry) => entry.toLowerCase());
   const invalid = hosts.find((host) => !HOST.test(host) || isBadAddress(host));
   if (invalid !== undefined) {
-    throw new Error(`tls.insecure_hosts "${invalid}" is not a host name or IP address`);
+    throw settingRefused("tls.insecure_hosts", `"${invalid}" is not a host name or IP address`);
   }
   return [...new Set(hosts)].sort();
 }
@@ -42,6 +43,12 @@ function normalizeExtensions(values: readonly string[]): string[] {
   return [...kept];
 }
 
+/** Why the engine would refuse a download folder, chosen by words in its path. */
+const FOLDER_REFUSALS: readonly (readonly [string, string])[] = [
+  ["missing", "is not an existing folder"],
+  ["read-only", "is not writable"],
+];
+
 export class FakeSettings {
   private view: SettingsView;
   private readonly baseline: SettingsView;
@@ -59,7 +66,8 @@ export class FakeSettings {
 
   patch(params: SettingsPatchParams): SettingsView {
     const keys = Object.keys(params) as SettingsKey[];
-    keys.forEach((key) => this.refuseIfFixed(key, "settings.patch"));
+    keys.forEach((key) => this.refuseIfFixed(key));
+    refuseFolder(params["storage.default_dir"]);
     const sources = { ...this.view.sources };
     for (const key of keys) {
       sources[key] = { layer: "stored" };
@@ -77,7 +85,7 @@ export class FakeSettings {
   /** Every setting when no keys are given; a fixed one is left as it is. */
   reset(keys?: readonly string[]): SettingsView {
     const named = keys?.filter((key) => key in SETTING_DEFAULTS) as SettingsKey[] | undefined;
-    named?.forEach((key) => this.refuseIfFixed(key, "settings.reset"));
+    named?.forEach((key) => this.refuseIfFixed(key));
     const targets = named ?? ALL_KEYS.filter((key) => !this.isFixed(key));
     const sources = { ...this.view.sources };
     const values: Record<string, unknown> = {};
@@ -93,9 +101,10 @@ export class FakeSettings {
     return FIXED.has(this.view.sources[key]?.layer ?? "default");
   }
 
-  private refuseIfFixed(key: string, operation: string): void {
+  private refuseIfFixed(key: string): void {
+    const source = this.view.sources[key];
     if (this.isFixed(key)) {
-      throw new Error(`${operation}: ${key} is fixed by ${this.view.sources[key]?.layer}`);
+      throw settingRefused(key, `is set by ${source?.origin ?? "--set"}, which takes precedence`);
     }
   }
 
@@ -103,5 +112,12 @@ export class FakeSettings {
     this.view = next;
     this.bus.emit("settings.changed", { settings: next });
     return next;
+  }
+}
+
+function refuseFolder(folder: string | undefined): void {
+  const refusal = FOLDER_REFUSALS.find(([word]) => folder?.includes(word) === true);
+  if (refusal !== undefined) {
+    throw settingRefused("storage.default_dir", refusal[1]);
   }
 }

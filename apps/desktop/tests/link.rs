@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use bitwire_desktop::link::{self, Folders};
+use bw_core::paths;
 use bw_engine::{Engine, EngineConfig};
 
 #[tokio::test(flavor = "multi_thread")]
@@ -19,6 +20,24 @@ async fn connects_to_a_running_engine_without_starting_another() {
 
     assert_eq!(info.api_version, 1);
     assert!(!info.engine.is_empty());
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_hello_gives_the_engines_reason_alone() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()))
+        .await
+        .expect("engine");
+    std::fs::write(paths::token(&data_dir), "not-the-token").expect("write a wrong token");
+
+    let error = link::open(&Folders::in_data(data_dir), Path::new("no-such-engine"))
+        .await
+        .map(|(_, info)| info)
+        .expect_err("a wrong token is refused");
+
+    assert_eq!(error.cause, "The engine refused the connection: invalid token.");
     engine.shutdown().await;
 }
 

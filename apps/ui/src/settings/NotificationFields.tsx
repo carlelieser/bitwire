@@ -3,7 +3,7 @@
 
 import { createSignal, Match, Switch as Branch } from "solid-js";
 
-import { reason } from "../add/model";
+import { reasonOf } from "../engine/errors";
 import { Button, InlineAlert } from "../components";
 import type { Shell } from "../shell";
 import { createAsked, known, type OnForward, windowForward } from "./asked";
@@ -45,7 +45,7 @@ export function NotificationSwitch(props: { client: ClientSettingsStore; label: 
 
 export function SystemSettingsLink(props: { shell: Shell; label: string }) {
   const [problem, setProblem] = createSignal<string>();
-  const open = () => props.shell.openNotificationSettings().then(() => setProblem(undefined), (error: unknown) => setProblem(reason(error)));
+  const open = () => props.shell.openNotificationSettings().then(() => setProblem(undefined), (error: unknown) => setProblem(reasonOf(error)));
   return (
     <Row label="System" messageId="notification-settings-message" problem={problem()}>
       <Button onClick={() => void open()}>{props.label}</Button>

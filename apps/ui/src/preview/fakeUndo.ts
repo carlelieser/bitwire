@@ -3,6 +3,7 @@
 
 import type { JobRemoveParams, JobRestoreParams, RemoveResult, RestoreResult } from "../engine/rpc.gen";
 import type { FakeJobs, Taken } from "./fakeJobs";
+import { refused } from "./refusals";
 
 /** What Undo does: everything comes back, the rows come back without files the Trash no longer holds, or the removal is final already. */
 export type UndoPlan = "restores" | "filesGone" | "expired";
@@ -37,7 +38,7 @@ export class FakeUndo {
   restore({ undo }: JobRestoreParams): RestoreResult {
     const held = this.held.get(undo);
     if (held === undefined || this.plan === "expired") {
-      throw new Error("that removal is final now");
+      throw refused({ kind: "not_found" }, "that removal is final now");
     }
     this.held.delete(undo);
     const jobs = this.jobs.putBack(held.taken);

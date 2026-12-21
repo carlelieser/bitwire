@@ -94,6 +94,9 @@ async fn an_unrecognized_checksum_adds_no_jobs() {
     let listed = peer.ok("job.list", json!({})).await;
 
     assert_eq!(kind(&refused), Some(ErrorKind::InvalidInput));
+    let error = refused.error.expect("error");
+    assert_eq!(error.message, r#""abc" is not a recognized checksum"#);
+    assert_eq!(error.data, json!({ "kind": "invalid_input" }));
     assert_eq!(listed["jobs"], json!([]));
 }
 
@@ -121,6 +124,9 @@ async fn an_update_replaces_and_removes_the_users_checksum() {
     assert_eq!(algorithms, [&json!("sha256")]);
     assert_eq!(removed.get("checksums"), None);
     assert_eq!(kind(&refused), Some(ErrorKind::InvalidInput));
+    let error = refused.error.expect("error");
+    assert_eq!(error.message, r#""sha256:xyz" is not a recognized checksum"#);
+    assert_eq!(error.data, json!({ "kind": "invalid_input" }));
 }
 
 #[tokio::test(start_paused = true)]

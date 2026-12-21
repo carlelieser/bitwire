@@ -3,6 +3,7 @@
 //! (ARCHITECTURE §10.1).
 
 pub mod add;
+pub mod call_failure;
 pub mod clipboard;
 mod complaint;
 mod data_folder;

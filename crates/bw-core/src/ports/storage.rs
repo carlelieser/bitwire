@@ -86,7 +86,8 @@ pub enum Preallocate {
 }
 
 /// What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum StorageErrorKind {
     NoSpace,
     PermissionDenied,
@@ -106,9 +107,10 @@ pub struct StorageError {
     pub message: String,
 }
 
+/// What failed and why; `kind` is a field of its own.
 impl fmt::Display for StorageError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{} failed ({:?})", self.operation, self.kind)?;
+        write!(formatter, "{} failed", self.operation)?;
         if let Some(path) = &self.path {
             write!(formatter, " for {}", path.display())?;
         }

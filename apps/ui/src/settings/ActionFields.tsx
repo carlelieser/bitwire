@@ -2,7 +2,7 @@
 
 import { createSignal, Show } from "solid-js";
 
-import { reason } from "../add/model";
+import { reasonOf } from "../engine/errors";
 import { Button, ConfirmDialog } from "../components";
 import type { EngineConnection } from "../engine/session";
 import type { Shell } from "../shell";
@@ -31,7 +31,7 @@ function createResult() {
     try {
       setNote(await action());
     } catch (error) {
-      setProblem(reason(error));
+      setProblem(reasonOf(error));
     }
   };
   return { problem, note, run };

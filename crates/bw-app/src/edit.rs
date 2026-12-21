@@ -2,14 +2,14 @@
 //! another folder or queue. An active job is paused while its partial file
 //! moves, then resumed.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::filename::sanitize;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope, State};
 use bw_core::path::TargetPath;
-use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite};
+use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite, StorageErrorKind, StoragePort};
 use bw_core::scheduler::holds_slot;
 
 use crate::actor::Stop;
@@ -56,6 +56,9 @@ impl Engine {
         }
         if let Some(directory) = &change.directory {
             absolute(directory)?;
+            if job.directory.as_ref() != Some(directory) {
+                writable(self.core.shared.storage.as_ref(), directory).await?;
+            }
         }
         let name = change.name.as_deref().map(valid_name).transpose()?;
         if name.is_some() || change.directory.is_some() {
@@ -191,6 +194,23 @@ impl Engine {
         shared.jobs.events.publish(DomainEvent::JobUpdated { job: id });
         Ok(())
     }
+}
+
+/// Refuses a folder the job's file could not go in: the folder itself, or,
+/// as `relocate` creates a missing one, the nearest folder above it.
+async fn writable(storage: &dyn StoragePort, folder: &Path) -> Result<(), AppError> {
+    let mut missing = None;
+    for candidate in folder.ancestors() {
+        match storage.check_folder(candidate).await {
+            Err(error) if error.kind == StorageErrorKind::NotFound => {
+                missing.get_or_insert(error);
+            }
+            checked => return checked.map_err(AppError::Storage),
+        }
+    }
+    Err(AppError::Storage(
+        missing.expect("a path's ancestors start with itself"),
+    ))
 }
 
 /// A name that is a file name as given, apart from surrounding spaces.

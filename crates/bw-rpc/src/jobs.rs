@@ -8,14 +8,14 @@ use bw_core::api::add::{AddInput, AddParams, AddResult};
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult};
 use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
-use bw_core::api::{ErrorKind, RpcError};
+use bw_core::api::{ErrorCause, ErrorData, ErrorKind, RpcError};
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
 use bw_core::scheduler::holds_slot;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::commands::jobs_result;
 use crate::queues::queue_id;
@@ -220,17 +220,24 @@ pub fn app_error(error: AppError) -> RpcError {
         }
         AppError::Duplicate(_) => ErrorKind::Duplicate,
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
-        AppError::InvalidInput(_) | AppError::Adapter(_) => ErrorKind::InvalidInput,
+        AppError::InvalidInput(_) | AppError::NameTaken(_) | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
         AppError::Storage(_) => ErrorKind::Storage,
         AppError::State(_) => ErrorKind::Internal,
     };
-    let mut rpc = RpcError::new(kind, error.to_string());
-    if let AppError::Adapter(failure) = &error {
-        rpc.data["error"] = json!({ "kind": failure.kind.name() });
+    let mut data = ErrorData::of(kind);
+    match &error {
+        AppError::Adapter(failure) => {
+            data.error = Some(ErrorCause {
+                kind: failure.kind,
+                status: failure.status,
+                detail: failure.detail,
+            });
+        }
+        AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
+        AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
+        AppError::Storage(storage) => data.storage = Some(storage.kind),
+        _ => {}
     }
-    if let AppError::Duplicate(job) = &error {
-        rpc.data["jobId"] = json!(job.to_string());
-    }
-    rpc
+    RpcError::with_data(data, error.to_string())
 }

@@ -1,8 +1,10 @@
 // The engine transport over the fake engine: the same promises and
 // notifications the shell gives the real one.
 
+import { LinkError } from "../engine/errors";
 import type { EngineChange, EngineInfo, EngineNotification, EngineTransport } from "../engine/transport";
 import type { FakeEngine } from "./engine";
+import { refused } from "./refusals";
 import type { ConnectionPlan } from "./scenario";
 
 export const ENGINE_INFO: EngineInfo = { engine: "0.1.0-preview", apiVersion: 1, dataDir: "/Users/preview/Library/Application Support/Bitwire" };
@@ -68,11 +70,11 @@ export class FakeTransport implements EngineTransport {
 
   async call(method: string, params?: unknown): Promise<unknown> {
     if (!this.isUp) {
-      throw new Error(`${method}: the engine is not connected`);
+      throw new LinkError({ kind: "notConnected" });
     }
     const handler = Reflect.get(this.engine, handlerName(method)) as Handler | undefined;
     if (typeof handler !== "function") {
-      throw new Error(`${method}: the fake engine has no such method`);
+      throw refused({ kind: "method_not_found" }, `unknown method ${method}`);
     }
     return handler.call(this.engine, params);
   }

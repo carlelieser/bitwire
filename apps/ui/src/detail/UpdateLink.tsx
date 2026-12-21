@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 
-import { parseInputs, reason } from "../add/model";
+import { parseInputs } from "../add/model";
+import { reasonOf } from "../engine/errors";
 import { Button, FieldMessage, Sheet } from "../components";
 import type { EngineApi } from "../engine/rpc.gen";
 
@@ -25,7 +26,7 @@ export function UpdateLink(props: UpdateLinkProps) {
       await props.api.jobRefreshSource({ id: props.jobId, input: link().trim() });
       props.onClose();
     } catch (error: unknown) {
-      setFailure(reason(error));
+      setFailure(reasonOf(error));
     } finally {
       setSending(false);
     }

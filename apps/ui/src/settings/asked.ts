@@ -4,7 +4,7 @@
 
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 
-import { reason } from "../add/model";
+import { reasonOf } from "../engine/errors";
 
 export type Asked<T> = { kind: "waiting" } | { kind: "known"; value: T } | { kind: "failed"; reason: string };
 
@@ -31,7 +31,7 @@ export function createAsked<T>(ask: () => Promise<T>, isAsking: () => boolean, o
     const isLatest = () => ticket === latest;
     untrack(ask).then(
       (value) => isLatest() && setAsked({ kind: "known", value }),
-      (error: unknown) => isLatest() && setAsked({ kind: "failed", reason: reason(error) }),
+      (error: unknown) => isLatest() && setAsked({ kind: "failed", reason: reasonOf(error) }),
     );
   };
   createEffect(run);

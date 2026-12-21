@@ -1,7 +1,8 @@
 // What the edit sheet changes and how a save is sent (FEATURES §5 "Job editor").
 
-import { isAbsoluteFolder, reason } from "../add/model";
+import { isAbsoluteFolder } from "../add/model";
 import { MALFORMED_TEXT, readChecksum, trimEdge } from "../checksum/text";
+import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { EngineApi, JobUpdateParams, JobView } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "../jobs/format";
 
@@ -101,17 +102,38 @@ export function touched(draft: Draft): Field[] {
   return (Object.keys(draft) as Field[]).filter((field) => draft[field] !== undefined);
 }
 
-/** A refusal shows under the one field that changed, else at the top of the sheet. */
+/** A refused check shows under the field it concerns when that is the one field that changed; anything else at the top of the sheet. */
 export type Refusal = { field: Field | "sheet"; text: string };
+
+/** A refused check in the sheet's words: `clause` is how the alert's "{reason}" says it, and `field` the field it concerns when the data says which. */
+type Check = { field?: Field; clause: string };
+
+/** What the checks on **Save** refused; `undefined` when the move itself failed. */
+function checkRefusal(error: unknown): Check | undefined {
+  const data = engineData(error);
+  if (data?.takenName !== undefined) {
+    return { field: "name", clause: `a file named ${data.takenName} already exists in this folder` };
+  }
+  if (data?.storage === "permission_denied") {
+    return { field: "folder", clause: "Bitwire can't write to this folder" };
+  }
+  return data?.kind === "invalid_input" ? { clause: reasonOf(error) } : undefined;
+}
+
+/** A clause as a field message: its own sentence, capitalized. */
+function asSentence(clause: string): string {
+  return endSentence(clause.charAt(0).toUpperCase() + clause.slice(1));
+}
 
 export function refusal(draft: Draft, error: unknown): Refusal {
   const fields = touched(draft).filter((field) => field !== "queue");
-  const found = reason(error);
-  const text = found.endsWith(".") ? found : `${found}.`;
-  if (fields.length === 1 && fields[0] !== undefined) {
-    return { field: fields[0], text };
+  const only = fields.length === 1 ? fields[0] : undefined;
+  const check = checkRefusal(error);
+  const concerns = check?.field ?? only;
+  if (check !== undefined && only !== undefined && concerns === only) {
+    return { field: only, text: check.field === undefined ? endSentence(check.clause) : asSentence(check.clause) };
   }
-  return { field: "sheet", text: `Couldn't move the file: ${text}` };
+  return { field: "sheet", text: `Couldn't move the file: ${endSentence(check?.clause ?? reasonOf(error))}` };
 }
 
 /** Saves each job in turn and stops at the first the engine refuses. */

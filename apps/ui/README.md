@@ -40,7 +40,13 @@ Example: `/preview.html?window=main&scenario=low-space&theme=dark&view=state:wai
 
 Every load starts from empty browser storage, so an address always shows the same
 thing. The add dialog is probed with fake links: a link containing `big` is
-4.7 GB, `huge` 40 GB, `small` 3 MB, `unknown-size` has no size, `broken` fails.
+4.7 GB, `huge` 40 GB, `small` 3 MB, `unknown-size` has no size; `broken`
+answers 404, `unresolvable` has a host that does not resolve, `untrusted` has a
+certificate that is not trusted, and `unsupported` is refused when added; a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
+does, with the same codes, data, and wording: renaming a download to another's
+name, moving one to a folder with `read-only` in its path or renaming
+`paused-all.bin`, which sits in such a folder, and setting the download folder
+to a path with `missing` or `read-only` in it.
 
 Scenarios (`src/preview/scenario.ts`):
 
@@ -62,6 +68,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `clipboard-on` | The clipboard monitor on, with its extension list |
 | `clipboard-blocked`, `clipboard-focused-only`, `clipboard-unreadable` | The monitor on where the system refuses every look, shows the clipboard to a focused window only, or can't be asked |
 | `notifications-denied`, `notifications-unknown`, `notifications-unreported`, `notifications-unreadable` | The Notifications section where the system has turned notifications off, has not been asked, does not say (Linux), or can't be asked |
+| `connection-refused` | The engine refuses the shell's token: the start-failed screen with the engine's reason |
 
 Checksums: the add dialog's Name and Checksum fields and the editor's Checksum
 field work against the fake engine, which refuses a text the real engine would

@@ -33,8 +33,10 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
       <span class="add-entry-name" title={props.entry.input}>
         {name()}
       </span>
-      <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
-      <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
+      <Show when={props.entry.status.kind !== "failed"}>
+        <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
+        <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
+      </Show>
       <EntryStatus entry={props.entry} onRetry={() => props.form.probe(props.entry.input)} />
       <Show when={props.form.entries().length > 1 && blocksAdding(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
@@ -53,7 +55,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
 
 function EntryStatus(props: { entry: Entry; onRetry: () => void }) {
   return (
-    <span class="add-entry-status" role="status">
+    <span class="add-entry-status" classList={{ "is-failed": props.entry.status.kind === "failed" }} role="status">
       <Switch>
         <Match when={props.entry.status.kind === "checking"}>
           <span class="add-spinner" aria-hidden={true} />
