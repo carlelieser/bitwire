@@ -3,7 +3,9 @@
 
 use std::collections::HashMap;
 use std::io::Cursor;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use minisign::{KeyAlgorithm, KeyPair};
@@ -27,6 +29,8 @@ pub struct UpdateServer {
     files: Files,
     /// Each request's head.
     requests: Arc<Mutex<Vec<String>>>,
+    /// Whether packages go without a stated size.
+    hides_size: Arc<AtomicBool>,
 }
 
 impl UpdateServer {
@@ -34,10 +38,11 @@ impl UpdateServer {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("listen");
         let address = format!("http://{}", listener.local_addr().expect("address"));
         let (files, requests) = (Files::default(), Arc::<Mutex<Vec<String>>>::default());
-        let (served, seen) = (Arc::clone(&files), Arc::clone(&requests));
+        let hides_size = Arc::<AtomicBool>::default();
+        let (served, seen, hidden) = (Arc::clone(&files), Arc::clone(&requests), Arc::clone(&hides_size));
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
-                answer(stream, &served, &seen).await;
+                answer(stream, &served, &seen, hidden.load(Ordering::Relaxed)).await;
             }
         });
         Self {
@@ -45,7 +50,13 @@ impl UpdateServer {
             key: KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).expect("key"),
             files,
             requests,
+            hides_size,
         }
+    }
+
+    /// Serves packages without saying how big they are.
+    pub fn hide_size(&self) {
+        self.hides_size.store(true, Ordering::Relaxed);
     }
 
     pub fn publish(&self, channel: &str, release: &Release) {
@@ -84,7 +95,12 @@ impl UpdateServer {
     }
 }
 
-async fn answer(mut stream: TcpStream, files: &Files, requests: &Mutex<Vec<String>>) {
+/// How much of a package goes out at once, and the pause between pieces so
+/// that the client sees them as separate chunks.
+const PIECE: usize = 4_096;
+const PAUSE: Duration = Duration::from_millis(1);
+
+async fn answer(mut stream: TcpStream, files: &Files, requests: &Mutex<Vec<String>>, hides_size: bool) {
     let mut head = Vec::new();
     while !head.ends_with(b"\r\n\r\n") {
         head.push(stream.read_u8().await.expect("a request"));
@@ -95,10 +111,17 @@ async fn answer(mut stream: TcpStream, files: &Files, requests: &Mutex<Vec<Strin
     let body = files.lock().expect("files").get(&path).cloned();
     let status = if body.is_some() { "200 OK" } else { "404 Not Found" };
     let body = body.unwrap_or_default();
-    let head = format!(
-        "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
-        body.len()
-    );
+    let is_package = !path.ends_with(".json");
+    let length = if hides_size && is_package {
+        String::new()
+    } else {
+        format!("content-length: {}\r\n", body.len())
+    };
+    let head = format!("HTTP/1.1 {status}\r\n{length}connection: close\r\n\r\n");
     stream.write_all(head.as_bytes()).await.expect("head");
-    stream.write_all(&body).await.expect("body");
+    for piece in body.chunks(PIECE) {
+        stream.write_all(piece).await.expect("body");
+        stream.flush().await.expect("flush");
+        tokio::time::sleep(PAUSE).await;
+    }
 }

@@ -1034,7 +1034,7 @@ switch is on. A newer release downloads by itself; then the status bar says
 | Result under **Check now** | Text |
 | --- | --- |
 | Nothing newer | "Bitwire is up to date." |
-| Downloading | "Downloading Bitwire {version}…" |
+| Downloading | "Downloading Bitwire {version}…", then " {n}%" once the size is known (whole percent, never over 100) |
 | Ready | "Bitwire {version} is ready. It installs the next time Bitwire starts." |
 | Failed | The reason; nothing was installed |
 | Built without an update key | "This build doesn't get updates." |
