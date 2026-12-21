@@ -108,9 +108,6 @@ struct Tracked {
     links: Vec<ConnectionInfo>,
     /// The connection count the transfer aims for; `None` until it reports one.
     target: Option<usize>,
-    /// The lowest byte dropped since hashing last asked, which may have
-    /// hashed it already.
-    rewound_to: Option<u64>,
 }
 
 /// What one checkpoint stores for a job.
@@ -132,7 +129,6 @@ impl Progress {
             failure: None,
             links: Vec::new(),
             target: None,
-            rewound_to: None,
         };
         Self {
             job,
@@ -173,11 +169,6 @@ impl Progress {
             tracked.coverage.reject(claim.clone());
         }
         tracked.is_dirty = true;
-    }
-
-    /// The lowest byte dropped since the last call, if any was.
-    pub fn take_rewind(&self) -> Option<u64> {
-        self.lock().rewound_to.take()
     }
 
     /// Completes once bytes were written since the last call returned.

@@ -57,7 +57,6 @@ impl<'a> Attempt<'a> {
         let shared = self.shared;
         let verifiers = &shared.verifiers;
         let mut digests = self.until_stopped(prefix.stop()).await?.map_err(storage_halt)?;
-        digests.rewind(progress.take_rewind());
         let job = shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         if !digests.covers(verifiers, &job.checksums) {
             digests = hashers_for(shared, &job.checksums).await?;

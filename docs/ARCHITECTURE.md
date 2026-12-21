@@ -659,8 +659,8 @@ implementations where available.
   attempt or fails with that kind. The file never takes its final name with
   failed blocks: they are missing, so the transfer is not complete. Failed
   blocks are cleared as they are written again, and by Re-download, which
-  starts from an empty map. Hashing during the transfer that already read
-  dropped bytes is discarded, and verification hashes from the start.
+  starts from an empty map. Hashing during the transfer reads only bytes
+  that count as complete, so it never hashes bytes a check rejects.
 - Metalink and torrent piece hashes, and demoting the source of a failed
   chunk among several sources, come with multi-source jobs (F-2.2).
 - A whole-file mismatch restarts the resource once. A second mismatch fails

@@ -21,8 +21,6 @@ pub(crate) struct Digests {
     /// How much of the part is read and hashed at a time.
     chunk: u64,
     hashed: u64,
-    /// Bytes they hashed were dropped since, so their digests are wrong.
-    is_spoiled: bool,
 }
 
 impl Digests {
@@ -39,7 +37,6 @@ impl Digests {
             hashers,
             chunk: chunk.max(1),
             hashed: 0,
-            is_spoiled: false,
         })
     }
 
@@ -56,25 +53,11 @@ impl Digests {
         self.chunk
     }
 
-    /// Spoils the digests when the part was dropped from `rewound_to` on,
-    /// before where they got.
-    pub fn rewind(&mut self, rewound_to: Option<u64>) {
-        if rewound_to.is_some_and(|at| at < self.hashed) {
-            self.is_spoiled = true;
-        }
-    }
-
-    pub fn is_spoiled(&self) -> bool {
-        self.is_spoiled
-    }
-
-    /// Whether these hashers compute every algorithm `checksums` needs,
-    /// from bytes still on disk.
+    /// Whether these hashers compute every algorithm `checksums` needs.
     pub fn covers(&self, verifiers: &[Arc<dyn VerifyPort>], checksums: &[Checksum]) -> bool {
-        let computes_all = enforced(verifiers, checksums)
+        enforced(verifiers, checksums)
             .iter()
-            .all(|algorithm| self.hashers.computes(algorithm));
-        computes_all && !self.is_spoiled
+            .all(|algorithm| self.hashers.computes(algorithm))
     }
 
     /// Hashes the next chunk of the part before `end` on the blocking pool;
