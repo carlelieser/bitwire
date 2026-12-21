@@ -1,6 +1,7 @@
 //! Concurrent ranges: HTTP/2 multiplexing, rate-capped servers, and TLS trust.
 
 use std::ops::Range;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bw_adapter_http::HttpProtocol;
@@ -9,6 +10,7 @@ use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
 use bw_core::ports::{ByteStream, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
+use bw_runtime::TokioClock;
 use bw_testkit::server::{FaultServer, Resource};
 use bytes::Bytes;
 
@@ -75,8 +77,11 @@ async fn https_ranges_share_one_http2_connection() {
     let data = body(2048 * KIB);
     server.serve(PATH, Resource::new(data.clone()));
     let source = source(&server);
-    let port =
-        HttpProtocol::trusting(server.root_certificate().into_iter().collect()).expect("client builds");
+    let port = HttpProtocol::trusting(
+        server.root_certificate().into_iter().collect(),
+        Arc::new(TokioClock),
+    )
+    .expect("client builds");
     port.probe(&source, &RequestContext::default(), RequestOptions::default())
         .await
         .expect("probe connects");
@@ -103,7 +108,7 @@ async fn https_ranges_share_one_http2_connection() {
 async fn a_certificate_from_an_unknown_ca_is_refused() {
     let server = FaultServer::start_tls().await;
     server.serve(PATH, Resource::new(body(KIB)));
-    let port = HttpProtocol::new().expect("client builds");
+    let port = HttpProtocol::new(Arc::new(TokioClock)).expect("client builds");
 
     let error = port
         .probe(
@@ -128,7 +133,7 @@ async fn a_rate_cap_holds_each_connection_and_not_the_total() {
     server.serve(PATH, Resource::new(data.clone()));
     server.limit_rate(Some(RATE));
     let source = source(&server);
-    let port = HttpProtocol::new().expect("client builds");
+    let port = HttpProtocol::new(Arc::new(TokioClock)).expect("client builds");
 
     let started = Instant::now();
     let parts = fetch_all(&port, &source, &quarters(data.len() as u64)).await;

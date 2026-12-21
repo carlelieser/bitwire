@@ -404,6 +404,7 @@ export interface SettingsView {
   "connections.min_segment": string;
   "connections.per_host": number;
   "connections.per_job": number;
+  "connections.read_timeout": string;
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
@@ -707,6 +708,7 @@ export interface SettingsPatchParams {
   "connections.min_segment"?: string;
   "connections.per_host"?: number;
   "connections.per_job"?: number;
+  "connections.read_timeout"?: string;
   "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;
   "retry.cap"?: string;

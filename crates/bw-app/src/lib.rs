@@ -42,6 +42,7 @@ use std::time::Duration;
 
 use bw_core::api::settings::{RemoteChange, UpdateChannel};
 use bw_core::ports::{ClockPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort};
+use bw_core::request::RequestOptions;
 
 pub use add::{AddJob, Added};
 pub use edit::JobChange;
@@ -88,6 +89,10 @@ pub struct Settings {
     pub connections_global: usize,
     /// `connections.min_segment`: the smallest range worth a connection.
     pub min_segment: u64,
+    /// `connections.read_timeout`: how long a server may send nothing,
+    /// while a response or the next body bytes are due, before the request
+    /// fails and is retried.
+    pub read_timeout: Duration,
     /// `resume.on_remote_change`.
     pub on_remote_change: RemoteChange,
     /// `storage.preallocate`.
@@ -140,11 +145,19 @@ impl Settings {
             connections_per_host: 16,
             connections_global: 64,
             min_segment: 1024 * 1024,
+            read_timeout: Duration::from_secs(30),
             on_remote_change: RemoteChange::Restart,
             preallocate: Preallocate::Auto,
             update_check: true,
             update_channel: UpdateChannel::Stable,
             tuning: Tuning::default(),
+        }
+    }
+
+    /// How an attempt's requests are made, fixed as the attempt starts.
+    pub(crate) fn request_options(&self) -> RequestOptions {
+        RequestOptions {
+            read_timeout: Some(self.read_timeout),
         }
     }
 }

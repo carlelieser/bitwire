@@ -27,7 +27,9 @@ async fn engine(folder: &std::path::Path) -> Engine {
     let ports = Ports {
         state: Arc::new(MemoryState::default()),
         storage: Arc::new(FsStorage::new()),
-        protocols: vec![Arc::new(HttpProtocol::new().expect("client builds"))],
+        protocols: vec![Arc::new(
+            HttpProtocol::new(Arc::new(TokioClock)).expect("client builds"),
+        )],
         clock: Arc::new(TokioClock),
         events: Arc::new(RecordingSink::default()),
         net_env: Arc::new(FakeNetEnv::default()),

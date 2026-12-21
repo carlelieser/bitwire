@@ -16,21 +16,33 @@ use bw_core::request::RangeRequest;
 use crate::client::Fetched;
 use crate::failure::{from_status, from_transport, wrong_response};
 use crate::headers::{content_range, text};
+use crate::patience::Patience;
 
 pub(crate) struct HttpStream {
     body: Incoming,
     url: Url,
     /// Bytes still owed for a closed range; `None` for an open-ended one.
     remaining: Option<u64>,
+    /// How long each wait for the next frame may last.
+    patience: Patience,
 }
 
 /// The stream for `fetched`, or why the response is not the requested range.
-pub(crate) fn accept(request: &RangeRequest, fetched: Fetched) -> Result<HttpStream, AdapterFailure> {
+pub(crate) fn accept(
+    request: &RangeRequest,
+    fetched: Fetched,
+    patience: Patience,
+) -> Result<HttpStream, AdapterFailure> {
     let Fetched { response, url } = fetched;
     let (parts, body) = response.into_parts();
     check(request, &parts, &url)?;
     let remaining = (!request.is_open_ended()).then(|| request.range.end - request.range.start);
-    Ok(HttpStream { body, url, remaining })
+    Ok(HttpStream {
+        body,
+        url,
+        remaining,
+        patience,
+    })
 }
 
 /// Why the response in `parts` is not the requested range, if it is not.
@@ -93,7 +105,8 @@ impl ByteStream for HttpStream {
             if self.remaining == Some(0) {
                 return Ok(None);
             }
-            let Some(frame) = self.body.frame().await else {
+            let next = self.patience.wait(&self.url, self.body.frame()).await?;
+            let Some(frame) = next else {
                 return self.finish();
             };
             let frame = frame.map_err(|error| from_transport(&self.url, &error))?;

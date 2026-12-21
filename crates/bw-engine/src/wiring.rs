@@ -7,6 +7,7 @@ use bw_adapter_fs::FsStorage;
 use bw_adapter_http::HttpProtocol;
 use bw_adapter_os::OsNetEnv;
 use bw_app::{AppError, Layers, Ports, Settings};
+use bw_core::ports::ClockPort;
 use bw_rpc::Subscribe;
 use bw_runtime::{BroadcastEvents, TokioClock};
 use bw_store_sqlite::SqliteStore;
@@ -18,7 +19,8 @@ pub async fn app(
     download_dir: PathBuf,
     layers: Layers,
 ) -> Result<(bw_app::Engine, Subscribe), StartError> {
-    let http = HttpProtocol::new().map_err(|error| StartError::Setup(error.to_string()))?;
+    let clock: Arc<dyn ClockPort> = Arc::new(TokioClock);
+    let http = HttpProtocol::new(Arc::clone(&clock)).map_err(|error| StartError::Setup(error.to_string()))?;
     let events = BroadcastEvents::new();
     let subscribe: Subscribe = {
         let events = events.clone();
@@ -28,7 +30,7 @@ pub async fn app(
         state: Arc::new(store),
         storage: Arc::new(FsStorage::new()),
         protocols: vec![Arc::new(http)],
-        clock: Arc::new(TokioClock),
+        clock,
         events: Arc::new(events),
         net_env: Arc::new(OsNetEnv),
     };

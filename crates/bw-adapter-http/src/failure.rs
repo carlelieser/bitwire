@@ -9,6 +9,7 @@ use url::Url;
 
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, Retry};
+use bw_core::units::format_duration;
 
 /// The failure for a non-success status from `url`.
 pub(crate) fn from_status(url: &Url, status: StatusCode, headers: &HeaderMap) -> AdapterFailure {
@@ -61,6 +62,15 @@ pub(crate) fn from_transport(url: &Url, error: &(dyn Error + 'static)) -> Adapte
         JobErrorKind::Network,
         Retry::Transient,
         format!("request to {} failed: {}", host(url), chain(error)),
+    )
+}
+
+/// `url` sent nothing for `timeout` while a response or body bytes were due.
+pub(crate) fn silent(url: &Url, timeout: Duration) -> AdapterFailure {
+    AdapterFailure::new(
+        JobErrorKind::Network,
+        Retry::Transient,
+        format!("{} sent nothing for {}", host(url), format_duration(timeout)),
     )
 }
 

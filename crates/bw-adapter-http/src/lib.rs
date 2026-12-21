@@ -6,9 +6,13 @@
 mod client;
 mod failure;
 mod headers;
+mod patience;
 mod probe;
 mod request;
 mod stream;
+
+use std::fmt;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use url::Url;
@@ -16,34 +20,56 @@ use url::Url;
 use bw_core::ids::AdapterId;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort, Retry};
+use bw_core::ports::{AdapterFailure, ByteStream, ClockPort, Probe, ProtocolError, ProtocolPort, Retry};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 
 pub use client::SetupError;
 
 use crate::client::{HttpClient, build_client, fetch};
+use crate::patience::Patience;
 use crate::request::RequestPlan;
 pub use rustls::pki_types::CertificateDer;
 
 const SCHEMES: [&str; 2] = ["http", "https"];
 
-/// Downloads over HTTP(S) with one shared connection pool.
-#[derive(Clone, Debug)]
+/// Downloads over HTTP(S) with one shared connection pool. A request whose
+/// server sends nothing for its read timeout, while the response or the
+/// next body bytes are due, fails with a transient `network` error; the
+/// timeout runs on `clock`.
+#[derive(Clone)]
 pub struct HttpProtocol {
     client: HttpClient,
+    clock: Arc<dyn ClockPort>,
 }
 
 impl HttpProtocol {
-    pub fn new() -> Result<Self, SetupError> {
-        Self::trusting(Vec::new())
+    pub fn new(clock: Arc<dyn ClockPort>) -> Result<Self, SetupError> {
+        Self::trusting(Vec::new(), clock)
     }
 
     /// Also trusts `roots` beside the OS trust store, such as a private or
     /// test CA.
-    pub fn trusting(roots: Vec<CertificateDer<'static>>) -> Result<Self, SetupError> {
+    pub fn trusting(
+        roots: Vec<CertificateDer<'static>>,
+        clock: Arc<dyn ClockPort>,
+    ) -> Result<Self, SetupError> {
         Ok(Self {
             client: build_client(roots)?,
+            clock,
         })
+    }
+
+    fn patience(&self, options: RequestOptions) -> Patience {
+        Patience {
+            clock: Arc::clone(&self.clock),
+            read_timeout: options.read_timeout,
+        }
+    }
+}
+
+impl fmt::Debug for HttpProtocol {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("HttpProtocol").finish_non_exhaustive()
     }
 }
 
@@ -76,7 +102,7 @@ impl ProtocolPort for HttpProtocol {
         &self,
         source: &SourceRef,
         context: &RequestContext,
-        _options: RequestOptions,
+        options: RequestOptions,
     ) -> Result<Probe, ProtocolError> {
         let plan = RequestPlan {
             url: url_of(&source.locator)?,
@@ -84,7 +110,7 @@ impl ProtocolPort for HttpProtocol {
             range: 0..1,
             validator: None,
         };
-        let fetched = fetch(&self.client, &plan).await?;
+        let fetched = fetch(&self.client, &plan, &self.patience(options)).await?;
         let (status, headers) = (fetched.response.status(), fetched.response.headers());
         if let Some(empty) = probe::read_empty(status, headers) {
             return Ok(empty);
@@ -102,8 +128,9 @@ impl ProtocolPort for HttpProtocol {
             range: request.range.clone(),
             validator: request.validator.as_ref(),
         };
-        let fetched = fetch(&self.client, &plan).await?;
-        let stream = stream::accept(&request, fetched)?;
+        let patience = self.patience(request.options);
+        let fetched = fetch(&self.client, &plan, &patience).await?;
+        let stream = stream::accept(&request, fetched, patience)?;
         Ok(Box::new(stream))
     }
 }

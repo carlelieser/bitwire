@@ -9,7 +9,7 @@ use std::sync::Arc;
 use bw_core::ids::JobId;
 use bw_core::job::Event;
 use bw_core::ports::{JobRecord, Preallocate, Probe, ProtocolError, ProtocolPort, ResourceRecord};
-use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, SourceRef};
 use bw_core::segment::initial;
 use tokio::sync::watch;
 
@@ -78,9 +78,12 @@ impl Attempt<'_> {
         if let Some(quiet) = quiet.as_ref().filter(|_| !self.is_quiet_waived) {
             self.wait_for_host(quiet).await?;
         }
-        let context = RequestContext::default();
+        let (context, options) = (
+            RequestContext::default(),
+            self.shared.settings.get().request_options(),
+        );
         let probe = self
-            .until_stopped(protocol.probe(source, &context, RequestOptions::default()))
+            .until_stopped(protocol.probe(source, &context, options))
             .await?;
         if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&probe, &quiet) {
             let backoff = Backoff::from(&*self.shared.settings.get());
@@ -138,6 +141,7 @@ impl Attempt<'_> {
             source,
             validator: prepared.resource.validator.clone(),
             size: prepared.resource.size,
+            options: self.shared.settings.get().request_options(),
         };
         let now = self.shared.jobs.clock.now();
         let mut connections = Connections::new(fetch, &limits, now);

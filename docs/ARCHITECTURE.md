@@ -474,11 +474,20 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    stream is reset there; an HTTP/1.1 connection is closed there.
 4. **Slow-connection replacement**: a connection below 25% of the job median
    speed for 10 s is closed and its range is re-split.
-5. **Adaptive connection count**: increase connections while aggregate speed
+5. **Silent connections**: a request whose server sends nothing for
+   `connections.read_timeout` (30 s), while its response or the next body
+   bytes are due, fails with a transient `network` error; the
+   per-connection retry reopens its range from the last byte written
+   ([§5.1](#51-job-state-machine)). The timeout runs per wait, so a slow
+   body that keeps sending never trips it. The engine passes the value in
+   each request's `RequestOptions`, read from settings as the attempt
+   starts, and adapters time it on `ClockPort`: running connections keep the
+   value they started with, and the next attempt uses a changed one.
+6. **Adaptive connection count**: increase connections while aggregate speed
    rises by ≥ 5% per added connection; stop and drop one when the server
    returns 429/503 or speed falls. The result is stored in the `HostProfile`
    so the next download starts at the learned value.
-6. **Endgame**: in the last 2% the slowest range may be raced by a second
+7. **Endgame**: in the last 2% the slowest range may be raced by a second
    connection; the first to finish wins and the loser is cancelled before its
    bytes reach the writer.
 
@@ -909,6 +918,7 @@ is inspectable via `bitwire config show --effective`.
 | `connections.per_host`         | `16`          | Max connections to one host across jobs              |
 | `connections.global`           | `64`          | Max connections overall                              |
 | `connections.min_segment`      | `"1MiB"`      | Smallest range worth a connection                    |
+| `connections.read_timeout`     | `"30s"`       | Silence, 5 s to 10 min, after which a request fails and is retried ([§7.2](#72-segmentation)) |
 | `limits.download`, `limits.upload` | unlimited | Global rate caps                                     |
 | `limits.presets`               | `["1MB", "5MB", "10MB"]` | Speed limit presets for tray and status bar (per second) |
 | `limits.auto`                  | `false`       | Delay-based yield ([§7.4](#74-bandwidth-control))    |

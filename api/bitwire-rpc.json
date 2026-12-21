@@ -951,6 +951,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "connections.read_timeout": {
+            "type": "string"
+          },
           "resume.on_remote_change": {
             "$ref": "#/components/schemas/RemoteChange"
           },
@@ -994,6 +997,7 @@
           "connections.per_host",
           "connections.global",
           "connections.min_segment",
+          "connections.read_timeout",
           "retry.max_attempts",
           "retry.base",
           "retry.cap",
@@ -1956,6 +1960,16 @@
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "connections.read_timeout",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
               "null"
             ]
           }

@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, ByteStream, Retry};
-use bw_core::request::{RangeRequest, RequestContext, RequestOptions};
+use bw_core::request::{RangeRequest, RequestContext};
 
 use super::Fetch;
 use super::segment::Segment;
@@ -72,7 +72,7 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Atom
     let request = RangeRequest {
         source: fetch.source.clone(),
         context: RequestContext::default(),
-        options: RequestOptions::default(),
+        options: fetch.options,
         range: range.clone(),
         validator: (range.start > 0).then(|| fetch.validator.clone()).flatten(),
     };

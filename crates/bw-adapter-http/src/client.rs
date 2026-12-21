@@ -18,6 +18,7 @@ use url::Url;
 use bw_core::ports::AdapterFailure;
 
 use crate::failure;
+use crate::patience::Patience;
 use crate::request::{RequestPlan, build};
 
 const MAX_REDIRECTS: usize = 10;
@@ -63,14 +64,19 @@ pub(crate) struct Fetched {
     pub url: Url,
 }
 
-/// Sends `plan`, following up to ten redirects.
-pub(crate) async fn fetch(client: &HttpClient, plan: &RequestPlan<'_>) -> Result<Fetched, AdapterFailure> {
+/// Sends `plan`, following up to ten redirects, each waiting for its
+/// response as long as `patience` allows.
+pub(crate) async fn fetch(
+    client: &HttpClient,
+    plan: &RequestPlan<'_>,
+    patience: &Patience,
+) -> Result<Fetched, AdapterFailure> {
     let mut url = plan.url.clone();
     for _ in 0..=MAX_REDIRECTS {
         let request = build(plan, &url)?;
-        let response = client
-            .request(request)
-            .await
+        let response = patience
+            .wait(&url, client.request(request))
+            .await?
             .map_err(|error| failure::from_transport(&url, &error))?;
         match redirect_target(&url, &response) {
             Some(next) => url = next,
