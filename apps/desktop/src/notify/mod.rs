@@ -24,6 +24,8 @@ mod linux;
 pub mod macos;
 pub mod notifier;
 pub mod registration;
+#[cfg(target_os = "macos")]
+pub mod requests;
 mod settings;
 pub mod shown;
 pub mod toast;

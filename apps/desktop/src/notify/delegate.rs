@@ -21,7 +21,8 @@ use tauri::AppHandle;
 
 use super::activation::DEFAULT_PART;
 use super::center::{self, Heard};
-use super::macos::{age_since_delivered, arguments_in};
+use super::macos::age_since_delivered;
+use super::requests::arguments_in;
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements, and `Delegate` does not implement `Drop`.
