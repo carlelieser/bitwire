@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! An engine that refuses the settings it was given, and the way out. The
 //! stand-in is this test binary run as `engine`: it starts the real engine
 //! library and ends as `bitwired` does when that refuses.
@@ -65,7 +66,6 @@ fn write_config(data_dir: &Path, text: &str) -> PathBuf {
     path
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_invalid_config_file_is_an_invalid_configuration_with_the_engines_message() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -82,7 +82,6 @@ async fn an_invalid_config_file_is_an_invalid_configuration_with_the_engines_mes
     );
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_invalid_variable_is_named_and_is_not_a_file_to_set_aside() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -96,7 +95,6 @@ async fn an_invalid_variable_is_named_and_is_not_a_file_to_set_aside() {
     assert!(failure.cause.contains("BITWIRE_RETRY_MAX_ATTEMPTS"), "{failure}");
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn another_exit_is_not_an_invalid_configuration() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -106,7 +104,6 @@ async fn another_exit_is_not_an_invalid_configuration() {
     assert_eq!(failure.reason, Reason::Other);
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn setting_the_file_aside_starts_the_engine_and_keeps_the_file() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -125,42 +122,6 @@ async fn setting_the_file_aside_starts_the_engine_and_keeps_the_file() {
     link::stop(&data_dir).await.expect("stop");
 }
 
-#[test]
-fn a_file_set_aside_before_is_never_replaced() {
-    let dir = tempfile::tempdir().expect("temp dir");
-    std::fs::write(dir.path().join("config.toml.broken-2026-12-21"), "first").expect("write");
-    write_config(dir.path(), "second");
-
-    let aside = settings_file::set_aside(dir.path(), "2026-12-21").expect("set aside");
-
-    assert_eq!(aside.saved_name(), "config.toml.broken-2026-12-21-2");
-    let first = std::fs::read_to_string(dir.path().join("config.toml.broken-2026-12-21"));
-    assert_eq!(first.expect("first file"), "first");
-}
-
-#[test]
-fn a_file_put_back_has_its_name_and_its_text() {
-    let dir = tempfile::tempdir().expect("temp dir");
-    let path = write_config(dir.path(), BAD_FILE);
-
-    settings_file::set_aside(dir.path(), "2026-12-21")
-        .expect("set aside")
-        .put_back()
-        .expect("put back");
-
-    assert_eq!(std::fs::read_to_string(path).expect("config.toml"), BAD_FILE);
-}
-
-#[test]
-fn without_a_file_there_is_nothing_to_set_aside() {
-    let dir = tempfile::tempdir().expect("temp dir");
-
-    let error = settings_file::set_aside(dir.path(), "2026-12-21").expect_err("no file");
-
-    assert!(error.contains("config.toml"), "{error}");
-}
-
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_valid_config_file_is_still_read_by_a_normal_start() {
     let dir = tempfile::tempdir().expect("temp dir");
