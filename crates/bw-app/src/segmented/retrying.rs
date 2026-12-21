@@ -1,0 +1,120 @@
+//! A connection that fails while others still run: its range waits out a
+//! backoff without a permit, then opens again in line. Per-connection
+//! retries stay inside `Active`; the attempt fails only when no connection
+//! is left running (ARCHITECTURE §5.1).
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use bw_core::job::JobErrorKind;
+use bw_core::ports::{AdapterFailure, Retry};
+
+use super::link::Link;
+use super::segment::Segment;
+use super::{Connections, Pending};
+use crate::actor::Halt;
+
+/// A failed connection's range, waiting out its backoff.
+#[derive(Debug)]
+pub(super) struct Retrying {
+    pub pending: Pending,
+    pub due: Instant,
+}
+
+impl Connections {
+    /// Retries the failed connection's range on its own while another
+    /// connection still runs. Otherwise, or once the range has used up its
+    /// attempts, the failure ends the attempt.
+    pub(super) fn on_failed(&mut self, link: &Link, halt: Halt, now: Instant) -> Result<(), Halt> {
+        if self.is_held(&link.segment) {
+            return Ok(());
+        }
+        let Halt::Failure { failure, .. } = &halt else {
+            return Err(halt);
+        };
+        if self.running() == 0 {
+            return Err(halt);
+        }
+        let retries = if link.has_progressed() {
+            1
+        } else {
+            link.retries + 1
+        };
+        let Some(delay) = self.backoff.delay(failure, retries) else {
+            return Err(standing(halt));
+        };
+        let due = now + delay;
+        self.hold_back(failure, due);
+        let range = link.segment.take_rest();
+        if !range.is_empty() {
+            let first = link.segment.first;
+            let pending = Pending {
+                range,
+                retries,
+                first,
+            };
+            self.retrying.push(Retrying { pending, due });
+        }
+        Ok(())
+    }
+
+    /// A server that pushed back gets fewer connections, and no new request
+    /// before its `Retry-After` is over.
+    fn hold_back(&mut self, failure: &AdapterFailure, due: Instant) {
+        if is_push_back(failure) {
+            self.adapt.push_back(self.running());
+        }
+        if matches!(failure.retry, Retry::TransientAfter(_)) {
+            self.quiet_until = self.quiet_until.max(Some(due));
+        }
+    }
+
+    /// Puts every range whose backoff is over back in line for a connection.
+    pub(super) fn on_due(&mut self, now: Instant) {
+        let (due, waiting) = std::mem::take(&mut self.retrying)
+            .into_iter()
+            .partition::<Vec<_>, _>(|retrying| retrying.due <= now);
+        self.retrying = waiting;
+        self.unassigned
+            .extend(due.into_iter().map(|retrying| retrying.pending));
+        self.fill(now);
+        self.publish();
+    }
+
+    pub(super) fn next_due(&self) -> Option<Instant> {
+        self.retrying.iter().map(|retrying| retrying.due).min()
+    }
+
+    pub(super) fn is_quiet(&self, now: Instant) -> bool {
+        self.quiet_until.is_some_and(|until| now < until)
+    }
+
+    /// Another connection, such as a racer, still fetches the segment.
+    fn is_held(&self, segment: &Arc<Segment>) -> bool {
+        self.active()
+            .any(|(_, other)| Arc::ptr_eq(&other.segment, segment))
+    }
+}
+
+/// The failure stands for the whole job: its range used up its attempts, or
+/// it cannot be retried at all.
+fn standing(halt: Halt) -> Halt {
+    match halt {
+        Halt::Failure {
+            mut failure,
+            has_progressed,
+        } => {
+            failure.retry = Retry::Fatal;
+            Halt::Failure {
+                failure,
+                has_progressed,
+            }
+        }
+        other => other,
+    }
+}
+
+/// The server asked for fewer requests (429, 503, other 5xx).
+fn is_push_back(failure: &AdapterFailure) -> bool {
+    failure.kind == JobErrorKind::HttpStatus && failure.retry != Retry::Fatal
+}

@@ -5,7 +5,7 @@ use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{AdapterFailure, Retry};
-use support::{BLOCK, Fixture, GatedProtocol, URL};
+use support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
 
 fn expired() -> AdapterFailure {
     AdapterFailure::new(JobErrorKind::LinkExpired, Retry::Fatal, "403")
@@ -33,34 +33,46 @@ async fn failed_halfway() -> (Fixture, JobId) {
     (fixture, job.id)
 }
 
-fn last_open_start(fixture: &Fixture) -> u64 {
-    fixture.protocol.opens().last().expect("an open").start
+/// Where the first range opened after the first `earlier` opens starts.
+/// Later opens may race the last bytes (ARCHITECTURE §7.2), so only the
+/// first says where the attempt began.
+fn first_open_after(fixture: &Fixture, earlier: usize) -> u64 {
+    fixture.protocol.opens().get(earlier).expect("an open").start
+}
+
+fn has_the_whole_file(fixture: &Fixture) -> bool {
+    fixture.storage.file(&folder().join("file.bin")).as_deref() == Some(&body()[..])
 }
 
 #[tokio::test]
 async fn a_retry_goes_on_from_the_bytes_already_on_disk() {
     let (fixture, id) = failed_halfway().await;
+    let earlier = fixture.protocol.opens().len();
 
     fixture.engine.retry(id, false).await.expect("retry");
 
     fixture.wait_for_state(id, State::Complete).await;
-    assert_eq!(last_open_start(&fixture), 2 * BLOCK);
+    assert_eq!(first_open_after(&fixture, earlier), 2 * BLOCK);
+    assert!(has_the_whole_file(&fixture));
 }
 
 #[tokio::test]
 async fn a_restart_fetches_every_byte_again() {
     let (fixture, id) = failed_halfway().await;
+    let earlier = fixture.protocol.opens().len();
 
     let queued = fixture.engine.retry(id, true).await.expect("retry");
     assert_eq!(queued.completed_bytes, 0);
 
     fixture.wait_for_state(id, State::Complete).await;
-    assert_eq!(last_open_start(&fixture), 0);
+    assert_eq!(first_open_after(&fixture, earlier), 0);
+    assert!(has_the_whole_file(&fixture));
 }
 
 #[tokio::test]
 async fn a_new_link_replaces_the_expired_one_and_keeps_progress() {
     let (fixture, id) = failed_halfway().await;
+    let earlier = fixture.protocol.opens().len();
     let fresh = Locator::parse("https://mirror.example.com/files/file.bin").expect("URL");
 
     let queued = fixture
@@ -71,7 +83,7 @@ async fn a_new_link_replaces_the_expired_one_and_keeps_progress() {
     assert_eq!(queued.input, fresh);
 
     fixture.wait_for_state(id, State::Complete).await;
-    assert_eq!(last_open_start(&fixture), 2 * BLOCK);
+    assert_eq!(first_open_after(&fixture, earlier), 2 * BLOCK);
 }
 
 #[tokio::test]

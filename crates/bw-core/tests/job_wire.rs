@@ -115,12 +115,14 @@ fn a_connection_names_its_host() {
         remaining: [10, 20],
         bytes_per_second: 5,
         is_racer: false,
+        retries: 2,
     };
 
     let wire = serde_json::to_value(connection).expect("serializes");
 
     assert_eq!(wire["host"], "example.com:8443");
     assert_eq!(wire["remaining"], json!([10, 20]));
+    assert_eq!(wire["retries"], 2);
 }
 
 #[test]

@@ -18,6 +18,7 @@ use crate::hosts;
 use crate::jobs::Change;
 use crate::plan::Plan;
 use crate::progress::{Coverage, Progress};
+use crate::retry::Backoff;
 use crate::segmented::{Connections, Fetch, Limits};
 
 /// A plan with its part file open and its progress tracked.
@@ -149,6 +150,8 @@ impl Attempt<'_> {
             min_segment: settings.min_segment,
             tuning: settings.tuning,
             caps: self.shared.caps.for_host(server.as_deref()),
+            backoff: Backoff::from(&*settings),
+            clock: Arc::clone(&self.shared.jobs.clock),
         }
     }
 

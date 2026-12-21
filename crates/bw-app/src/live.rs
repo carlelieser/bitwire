@@ -12,7 +12,7 @@ use bw_core::segment::SegmentMap;
 use crate::progress::between;
 use crate::{AppError, Engine};
 
-/// One connection of a running job.
+/// One connection of a running job, open or waiting to retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConnectionInfo {
     /// The bytes it has still to fetch.
@@ -20,6 +20,9 @@ pub struct ConnectionInfo {
     pub bytes_per_second: u64,
     /// It races another connection over the same range.
     pub is_racer: bool,
+    /// How often its range was retried after a failure, since it last made
+    /// progress.
+    pub retries: u32,
 }
 
 /// A job's open connections, which all fetch from the job's one source.
