@@ -110,6 +110,7 @@ bitwire/
 │   ├── bw-adapter-resolve/   ResolverPort: direct, metalink (v0.2)
 │   ├── bw-adapter-post/      PostProcessPort: move, extract, exec, scan (v0.2)
 │   ├── bw-adapter-fs/        StoragePort: preallocation, sparse, rename
+│   ├── bw-adapter-digest/    VerifyPort: MD5, SHA-1, SHA-256, SHA-512, BLAKE3
 │   ├── bw-adapter-os/        CredentialPort, NotifyPort, PowerPort, NetEnvPort per OS
 │   ├── bw-plugin-host/       Wasmtime host, WIT bindings, capability broker (v0.2)
 │   └── bw-testkit/           fake ports, fault-injecting HTTP server, fixtures
@@ -133,9 +134,9 @@ bitwire/
 
 ```text
 Queue 1───* Job 1───* Resource 1───* Source
-                         │
-                         └──1 SegmentMap ───* Segment
-                         └──* Checksum
+             │           │
+             │           └──1 SegmentMap ───* Segment
+             └──* Checksum
 Job *───1 Profile
 ```
 
@@ -145,7 +146,7 @@ Job *───1 Profile
 | `Resource`    | `id`, `job_id`, `name`, `relative_path`, `size: Option<u64>`, `mime`, `validator`, `state`, `is_selected` |
 | `Source`      | `id`, `resource_id`, `locator`, `protocol` (adapter id), `health` (EWMA speed, error count), `request_context` ref |
 | `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges               |
-| `Checksum`    | `algorithm`, `expected`, `scope` (whole file or piece range), `origin` (user, header, metalink, sidecar, plugin), `verified_at` |
+| `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `resource` (none for the job's only resource; jobs with several, such as torrents in v0.3, name theirs), `origin` (user, header, metalink, sidecar, plugin), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists |
 | `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
 
@@ -185,6 +186,7 @@ unreadable and affected jobs fail with `auth_required`.
 | `Starting`                    | The host is in a quiet period (`Retry-After`) before the probe | `Waiting`  |
 | `Waiting`                     | Backoff or quiet period elapsed; connectivity restored | `Starting`    |
 | `Active`                      | All bytes on disk                                  | `Verifying`       |
+| `Starting`                    | All bytes already on disk (paused or stopped while verifying); not probed again | `Verifying` |
 | `Verifying`                   | Digests match or none known; file finalized        | `PostProcessing`  |
 | `Verifying`                   | Mismatch after the one automatic restart           | `Failed`          |
 | `PostProcessing`              | All steps succeeded (or none configured)           | `Complete`        |
@@ -602,21 +604,42 @@ Unlimited levels short-circuit. Limits update live through a `watch` channel.
 
 Hashing runs incrementally as contiguous prefixes complete, so most of the
 cost is paid during transfer. Remaining ranges are hashed on a blocking pool
-at the end. BLAKE3 uses its SIMD path; SHA-2 uses platform-accelerated
+at the end. The hasher reads the prefix back from the part file in 4 MiB
+chunks, so no write waits for it. Every attempt hashes from the first byte:
+a download resumed after the engine restarts is still verified whole. While
+hashing, the job is `verifying` and `job.progress` reports `verifiedBytes`. BLAKE3 uses its SIMD path; SHA-2 uses platform-accelerated
 implementations where available.
 
 - `Repr-Digest` covers the whole file; `Content-Digest` covers one response
   and so verifies a single segment on a `206`. Probes send
-  `Want-Repr-Digest: sha-256=10, sha-512=5`.
+  `Want-Repr-Digest: sha-256=10, sha-512=5`. Each member's parameters are
+  ignored, and its byte sequence is read with or without `=` padding, as
+  RFC 8941 §4.2.7 asks.
 - A mismatch with per-chunk hashes (Metalink pieces, torrent pieces,
   `Content-Digest`) re-fetches only the bad chunk and demotes its source.
 - A whole-file mismatch restarts the resource once. A second mismatch fails
   the job with `checksum_mismatch`; the part file is kept for inspection and
-  never renamed to the final path.
+  never renamed to the final path. The computed digest is stored as
+  `actual`. The job counts its restarts (`mismatch_restarts`), so the one
+  restart is known across engine restarts and whatever later probes
+  report; the restart clears `actual`, and the new download reads as not
+  yet verified. After a restart the source's checksums are only added to:
+  a digest the first file failed stays enforced. Re-download (`job.retry`
+  with `isRestart`) clears `actual` and the count, so the fresh download
+  gets its own restart; a plain retry verifies the kept bytes again.
+- A job paused, or left by an engine that stopped, while it verifies has
+  every byte on disk; it resumes from `Starting` straight to `Verifying`
+  without probing, so an expired link or a changed validator cannot fail
+  or discard a complete file.
+- A checksum changed with `job.update` while the job runs applies to the
+  verification that follows, or to the one under way: the verdict is
+  taken against the checksums the job has when hashing ends, and hashing
+  starts over when an algorithm is new.
 - Algorithms and signature schemes come from `VerifyPort` adapters; plugin
   verifiers hash after the transfer completes, not incrementally. A checksum
   whose algorithm no adapter provides is shown as unsupported and not
-  enforced.
+  enforced. An adapter that lists an algorithm but cannot hash with it
+  fails the job with `plugin_fault`; the check is never skipped.
 
 ## 8. Persistence
 
@@ -642,7 +665,7 @@ implementations where available.
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
-| `checksums`     | Expected/actual digests                               |
+| `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins, granted capabilities, settings     |
@@ -731,7 +754,16 @@ Conventions:
   passes over jobs it does not apply to. Category and tag filters come with
   those features.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
-  (`error` default, `add`, `skip`, `replace`). `job.remove` takes
+  (`error` default, `add`, `skip`, `replace`). An input is a string, or
+  `{ input, name?, checksum? }` for the options only its own job takes. A
+  checksum is `algorithm:hex`, or bare hex named by its length (32 digits
+  MD5, 40 SHA-1, 64 SHA-256, 128 SHA-512); anything else is `invalid_input`
+  and adds no jobs. `job.update` takes the same `checksum`, or `null` to
+  remove it; it replaces only the one the user gave. A job reports
+  `checksums[]`, each with `status` `unverified`, `verified`, `mismatch`, or
+  `unsupported` (no verifier computes it, so it is not enforced), and
+  `job.progress` reports `verifiedBytes` while the job is `verifying`.
+  `job.remove` takes
   `deleteData`: `true` trashes finished files and deletes partial data, `false`
   keeps both, and by default only partial data is deleted.
 - `job.remove` returns `undo`, which `job.restore` takes to bring the jobs

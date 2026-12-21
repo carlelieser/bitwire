@@ -981,9 +981,19 @@ Connections open while the download is active."
 **Integrity:** table with Algorithm, Expected (monospace, truncated in the
 middle, **Copy**), Origin (You, Server header, Metalink, Sidecar file,
 Plugin), and Status (Not yet verified, Verifying {n}%, Verified {time},
-Mismatch). A mismatch row uses the error color with the computed value on a
-second line. **Add checksum…** opens Edit. Without checksums: empty state
+Mismatch). {time} follows the Added column: "just now", "12 min ago", or
+"3 h ago" within 24 h, otherwise the localized date, with the absolute time
+in a tooltip. A mismatch row uses the error color with the computed value on a
+second line. **Add checksum…** opens Edit with the Checksum field focused (Edit otherwise
+opens on Name). Without checksums: empty state
 "No checksum to verify against. Add one to confirm the file is intact."
+
+A weak algorithm (MD5, SHA-1) carries the word "Weak" under its name in the
+`warning` color, since status color always comes with a word (DESIGN §2).
+**Add checksum…** is left out for a `Complete` job, which Edit does not take.
+**Copy** confirms with the toast "Copied checksum". An expected or computed
+digest longer than 13 digits shows its first 6 and last 6, the whole value in
+its tooltip and in the text screen readers read.
 
 **Log:** the job's events from the `events` table: time (`HH:MM:SS`, date
 headers between days), level icon (info, warning, error), message.
@@ -1406,8 +1416,10 @@ collapsed: headers (key/value list), username and password (the password
 field reads "Saved" when stored and is never prefilled), user agent,
 referrer.
 
-Until per-job request options and checksums are built (see
-[TODO](TODO.md)), the sheet has Name, Folder, and Queue only. With several
+Until per-job request options are built (see [TODO](TODO.md)), the sheet has
+Name, Folder, Queue, and Checksum only. Checksum holds the one the user gave,
+written `algorithm:hex`, and **Save** replaces it; clearing the field removes
+it. Checksums from the server or a sidecar file are not editable. With several
 jobs selected only Folder and Queue appear; a field whose values differ shows
 "Mixed" as placeholder; fields left untouched are not applied.
 
@@ -1565,6 +1577,12 @@ with columns checkbox, name, size, type, status. Folder, queue, and start
 option apply to every checked row and sit below the list. Selecting a row
 opens a detail panel under the list with that row's name, checksum,
 overwrite option, and Advanced section. The checksum field is per row only.
+With one row the panel needs no selecting and its fields follow *Layout, one
+URL*: Name right below the list, above Folder, and Checksum below Queue. With
+several, clicking or focusing a row selects it. A
+row to be added whose checksum is not recognized says "Checksum not
+recognized" under its name, so the disabled **Download** has a visible cause
+even when another row is selected.
 
 **Folder resolution**, first match wins:
 
@@ -1583,9 +1601,11 @@ plugin's name, rendered like plugin settings; values are passed to the
 resolver as answers.
 
 **Checksum:** one field; the algorithm is detected from length or an
-`algo:` prefix (MD5, SHA-1, SHA-256, BLAKE3). When a `{url}.sha256` sibling
-exists and `checksum.sidecar_discovery` is on, the field shows a **Use
-published checksum** button.
+`algo:` prefix (MD5, SHA-1, SHA-256, SHA-512, BLAKE3; bare BLAKE3 digests are
+as long as SHA-256's, so it needs its prefix). A prefix the engine does not
+know is taken as a verifier plugin's name and shown as typed. When a
+`{url}.sha256` sibling exists and `checksum.sidecar_discovery` is on, the field
+shows a **Use published checksum** button.
 
 **Name clashes** with an existing file in the target folder follow
 `storage.conflict` (default `rename`: `name (1).ext`); overwriting is
@@ -1621,8 +1641,8 @@ by the name `/Volumes` lists.
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From queue {queue}", or "Default folder" | — | — |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
-| Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256" | — | — |
-| Checksum malformed | Field message, error | Under the checksum field | "Not a recognized checksum (MD5, SHA-1, SHA-256, BLAKE3)." | — | Disabled |
+| Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256"; a bare 64-digit digest says "SHA-256 (for BLAKE3, write blake3: before it)" | — | — |
+| Checksum malformed | Field message, error | Under the checksum field | "Not a recognized checksum (MD5, SHA-1, SHA-256, SHA-512, BLAKE3)." | — | Disabled |
 | Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
 | Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads" | **Show** (opens the window with the jobs selected) | — |

@@ -80,6 +80,10 @@ pub struct JobProgress {
     pub bytes_per_second: u64,
     /// Open connections; those waiting out a backoff do not count.
     pub connections: u32,
+    /// Set while the job is `verifying`: bytes from the start of the file
+    /// hashed so far, out of `completedBytes`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified_bytes: Option<u64>,
 }
 
 /// `events.resync`: events were dropped; re-fetch with `job.list`.

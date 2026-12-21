@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use bw_adapter_digest::DigestVerifier;
 use bw_adapter_fs::FsStorage;
 use bw_adapter_http::HttpProtocol;
 use bw_adapter_os::OsNetEnv;
@@ -33,6 +34,7 @@ pub async fn app(
         clock,
         events: Arc::new(events),
         net_env: Arc::new(OsNetEnv::new()),
+        verifiers: vec![Arc::new(DigestVerifier::default())],
     };
     let engine = bw_app::Engine::start(ports, Settings::new(download_dir), layers)
         .await

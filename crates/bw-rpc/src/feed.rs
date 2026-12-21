@@ -73,6 +73,7 @@ impl Delivery {
                 total_bytes,
                 bytes_per_second,
                 connections,
+                verified_bytes,
             } => {
                 let progress = JobProgress {
                     id: job.to_string(),
@@ -80,6 +81,7 @@ impl Delivery {
                     total_bytes,
                     bytes_per_second,
                     connections,
+                    verified_bytes,
                 };
                 self.progress.insert(job, progress);
                 Ok(())
@@ -141,7 +143,7 @@ impl Delivery {
     /// The job as it is now; `None` once it is gone.
     async fn view(&self, job: JobId) -> Option<JobView> {
         let record = self.feed.engine.job(job).await.ok()?;
-        Some(JobView::from(&record))
+        Some(crate::jobs::job_view(&self.feed.engine, &record))
     }
 
     async fn flush_progress(&mut self) -> Result<(), Closed> {

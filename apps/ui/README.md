@@ -42,7 +42,7 @@ Every load starts from empty browser storage, so an address always shows the sam
 thing. The add dialog is probed with fake links: a link containing `big` is
 4.7 GB, `huge` 40 GB, `small` 3 MB, `unknown-size` has no size; `broken`
 answers 404, `unresolvable` has a host that does not resolve, `untrusted` has a
-certificate that is not trusted, and `unsupported` is refused when added. The fake engine refuses as the real one
+certificate that is not trusted, and `unsupported` is refused when added; a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
 does, with the same codes, data, and wording: renaming a download to another's
 name, moving one to a folder with `read-only` in its path or renaming
 `paused-all.bin`, which sits in such a folder, and setting the download folder
@@ -53,6 +53,7 @@ Scenarios (`src/preview/scenario.ts`):
 | Scenario | Shows |
 | --- | --- |
 | `all` | A job in every state, pause reason, and failure kind; each disk-full message; running jobs with and without a connection target and host limit; every connection status; four queues, one paused; settings from every layer, including environment and `--set`; a left-over `config.toml`; 200 GB free |
+| `integrity` | Checksums in every state on the Integrity tab: unverified, verifying 63% (held there), verified from two origins, mismatch on a failed job, an unsupported plugin algorithm, weak MD5 and SHA-1, and none; two running downloads go on to verify, one matching and one not |
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
@@ -65,6 +66,16 @@ Scenarios (`src/preview/scenario.ts`):
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
 | `start-failed`, `start-failed-config`, `start-failed-newer` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update |
 | `connection-refused` | The engine refuses the shell's token: the start-failed screen with the engine's reason |
+
+Checksums: the add dialog's Name and Checksum fields and the editor's Checksum
+field work against the fake engine, which refuses a text the real engine would
+refuse. In the add dialog, `d41d8cd98f00b204e9800998ecf8427e` reads as a
+recognized MD5 and `abc` as malformed. A download with a
+checksum in an algorithm the fake engine has is hashed for 5 s after it
+downloads (reporting `verifiedBytes`) and then completes, unless its digest
+ends in `dead`, which never matches: the job fails with `checksum_mismatch`
+and shows the computed digest. A checksum in any other algorithm, such as
+`xxh3:2d06800538d394c2`, is shown as unsupported and not enforced.
 
 Progress and state changes arrive on a timer: downloads advance and finish, and
 two waiting jobs retry when their time comes, run for 8 s, and wait again. The

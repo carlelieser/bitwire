@@ -38,7 +38,7 @@ async fn an_active_job_moves_its_partial_file_and_goes_on() {
     let change = JobChange {
         name: Some("renamed.bin".to_owned()),
         directory: Some(place("active-after")),
-        queue: None,
+        ..JobChange::default()
     };
 
     let updated = fixture.engine.update_job(id, change).await.expect("update");

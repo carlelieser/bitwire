@@ -86,6 +86,35 @@ impl Attempt<'_> {
         })
     }
 
+    /// The plan for a job whose every byte is already on disk, as when it
+    /// was paused or the engine stopped while it verified: nothing is
+    /// fetched, so the source is not probed again.
+    pub(super) async fn downloaded(
+        &self,
+        job: &JobRecord,
+        previous: &Previous,
+    ) -> Result<Option<Plan>, Halt> {
+        let Some(resource) = previous.resource.clone() else {
+            return Ok(None);
+        };
+        let Some(size) = resource.size else {
+            return Ok(None);
+        };
+        let state = &self.shared.jobs.state;
+        let stored = state.segment_map(resource.id).await.map_err(state_failure)?;
+        let map = stored.and_then(|bytes| SegmentMap::decode(size, &bytes).ok());
+        let Some(map) = map.filter(SegmentMap::is_complete) else {
+            return Ok(None);
+        };
+        let target = self.shared.target(job, &resource.name).map_err(invalid_target)?;
+        Ok(Some(Plan {
+            resource,
+            target,
+            coverage: Coverage::Blocks(map),
+            can_split: false,
+        }))
+    }
+
     /// The name a job's file first takes: the server's suggestion, else the
     /// job's name, numbered when a file or another job holds it.
     async fn first_name(&self, job: &JobRecord, probe: &Probe) -> Result<(String, TargetPath), Halt> {

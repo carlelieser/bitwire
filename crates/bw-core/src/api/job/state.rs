@@ -1,4 +1,4 @@
-//! A job's state and pause reason as clients see them.
+//! Job states and pause reasons as clients see them.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

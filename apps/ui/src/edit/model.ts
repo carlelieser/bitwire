@@ -1,25 +1,36 @@
 // What the edit sheet changes and how a save is sent (FEATURES §5 "Job editor").
 
 import { isAbsoluteFolder } from "../add/model";
+import { MALFORMED_TEXT, readChecksum, trimEdge } from "../checksum/text";
 import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { EngineApi, JobUpdateParams, JobView } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "../jobs/format";
 
-export type Field = "name" | "folder" | "queue";
+export type Field = "name" | "folder" | "queue" | "checksum";
 
 /** What the person changed; a field not in it is untouched and not applied. */
 export type Draft = Partial<Record<Field, string>>;
 
 /** One job has all the fields; several have only those that make sense for every job. */
 export function fieldsFor(count: number): readonly Field[] {
-  return count === 1 ? ["name", "folder", "queue"] : ["folder", "queue"];
+  return count === 1 ? ["name", "folder", "queue", "checksum"] : ["folder", "queue"];
+}
+
+/** The checksum the user gave, written as the field takes it. */
+function userChecksum(job: JobView): string | undefined {
+  const given = job.checksums?.find((checksum) => checksum.origin === "user");
+  return given === undefined ? undefined : `${given.algorithm}:${given.expected}`;
 }
 
 const PICK: Record<Field, (job: JobView) => string | undefined> = {
   name: (job) => job.name,
   folder: (job) => job.directory,
   queue: (job) => job.queue,
+  checksum: userChecksum,
 };
+
+/** The `job.update` parameter each field is sent as. */
+const PARAM: Record<Field, keyof JobUpdateParams> = { name: "name", folder: "directory", queue: "queue", checksum: "checksum" };
 
 /** The jobs' values for a field, which are not all the same when the sheet shows "Mixed". */
 export function isMixed(jobs: readonly JobView[], field: Field): boolean {
@@ -38,15 +49,31 @@ function changed(typed: string | undefined, current: string | undefined): string
   return next === "" || next === current ? undefined : next;
 }
 
+/** What to send for a checksum: the new text, `null` to remove the one given, nothing when unchanged. */
+function checksumChange(typed: string | undefined, current: string | undefined): string | null | undefined {
+  if (typed === undefined) {
+    return undefined;
+  }
+  const next = trimEdge(typed);
+  if (next === "") {
+    return current === undefined ? undefined : null;
+  }
+  return next === current ? undefined : next;
+}
+
+function changeOf(field: Field, typed: string | undefined, current: string | undefined): string | null | undefined {
+  return field === "checksum" ? checksumChange(typed, current) : changed(typed, current);
+}
+
 /** The call for each job the draft changes; jobs it leaves alone are skipped. */
 export function updates(jobs: readonly JobView[], draft: Draft): JobUpdateParams[] {
   const fields = fieldsFor(jobs.length);
   const calls = jobs.map((job) => {
-    const values = fields.map((field) => [field, changed(draft[field], PICK[field](job))] as const);
+    const values = fields.map((field) => [field, changeOf(field, draft[field], PICK[field](job))] as const);
     const params: JobUpdateParams = { id: job.id };
     for (const [field, value] of values) {
       if (value !== undefined) {
-        params[field === "folder" ? "directory" : field] = value;
+        Object.assign(params, { [PARAM[field]]: value });
       }
     }
     return params;
@@ -63,6 +90,9 @@ export function problems(draft: Draft): Partial<Record<Field, string>> {
   const folder = draft.folder?.trim() ?? "";
   if (folder !== "" && !isAbsoluteFolder(folder)) {
     found.folder = "Enter a full folder path.";
+  }
+  if (draft.checksum !== undefined && readChecksum(draft.checksum).kind === "malformed") {
+    found.checksum = MALFORMED_TEXT;
   }
   return found;
 }
@@ -106,6 +136,7 @@ export function refusal(draft: Draft, error: unknown): Refusal {
   return { field: "sheet", text: `Couldn't move the file: ${endSentence(check?.clause ?? reasonOf(error))}` };
 }
 
+/** Saves each job in turn and stops at the first the engine refuses. */
 export async function save(api: EngineApi, calls: readonly JobUpdateParams[]): Promise<void> {
   for (const params of calls) {
     await api.jobUpdate(params);

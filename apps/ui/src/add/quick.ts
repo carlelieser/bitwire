@@ -5,7 +5,7 @@
 import { toasts, type ToastQueue } from "../components/toasts";
 import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
-import type { FindJob } from "./form";
+import type { FindJob } from "./entries";
 import { parseInputs } from "./model";
 import { pickQueue, QUEUE_KEY } from "./queues";
 import type { AddSession } from "./session";

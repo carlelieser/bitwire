@@ -25,6 +25,7 @@ function setup(answer: () => Promise<unknown> = () => Promise.resolve({ jobs: []
     remove: (ids: string[]) => asked.push(`remove ${ids.join()}`),
     redownload: (ids: string[]) => asked.push(`redownload ${ids.join()}`),
     edit: (ids: string[]) => asked.push(`edit ${ids.join()}`),
+    addChecksum: (ids: string[]) => asked.push(`addChecksum ${ids.join()}`),
     copy: (ids: string[]) => asked.push(`copy ${ids.join()}`),
   };
   const run = actionRunner(new EngineApi(transport), {} as Shell, handlers);
@@ -50,12 +51,13 @@ describe("actionRunner", () => {
     expect(calls).toEqual([{ method: "job.move", params: { ids: ["a"], queue: "q2" } }]);
   });
 
-  it("hands Edit and Copy URL to the window and sends the engine nothing", () => {
+  it("hands Edit, Add checksum, and Copy URL to the window and sends the engine nothing", () => {
     const { calls, asked, run } = setup();
     run("edit", ["a"]);
+    run("addChecksum", ["a"]);
     run("copy", ["a", "b"]);
 
-    expect(asked).toEqual(["edit a", "copy a,b"]);
+    expect(asked).toEqual(["edit a", "addChecksum a", "copy a,b"]);
     expect(calls).toEqual([]);
   });
 

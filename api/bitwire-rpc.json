@@ -1,6 +1,44 @@
 {
   "components": {
     "schemas": {
+      "AddEntry": {
+        "additionalProperties": false,
+        "description": "An input with the options only its own job takes.",
+        "properties": {
+          "checksum": {
+            "description": "`algorithm:hex`, or bare hex named by its length: 32 digits MD5, 40\nSHA-1, 64 SHA-256, 128 SHA-512. BLAKE3 needs its prefix.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "input": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The file's name, instead of the one the server suggests.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "type": "object"
+      },
+      "AddInput": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "$ref": "#/components/schemas/AddEntry"
+          }
+        ],
+        "description": "One input of `job.add`: the input alone, or with options of its own."
+      },
       "AddOptions": {
         "description": "Options shared by every input of one `job.add`.",
         "properties": {
@@ -40,6 +78,104 @@
         },
         "required": [
           "jobs"
+        ],
+        "type": "object"
+      },
+      "ChecksumOriginView": {
+        "description": "Where a checksum came from.",
+        "oneOf": [
+          {
+            "enum": [
+              "metalink",
+              "plugin"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "user",
+            "description": "`job.add` or `job.update`.",
+            "type": "string"
+          },
+          {
+            "const": "header",
+            "description": "`Repr-Digest` and similar response headers.",
+            "type": "string"
+          },
+          {
+            "const": "sidecar",
+            "description": "A `.sha256` or `SHA256SUMS` file next to the URL.",
+            "type": "string"
+          }
+        ]
+      },
+      "ChecksumStatus": {
+        "description": "What verifying against a checksum found.",
+        "oneOf": [
+          {
+            "enum": [
+              "verified"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "unverified",
+            "description": "Not hashed yet; a job that is `verifying` reports its progress in `job.progress`.",
+            "type": "string"
+          },
+          {
+            "const": "mismatch",
+            "description": "The file's digest differs; `actual` holds it.",
+            "type": "string"
+          },
+          {
+            "const": "unsupported",
+            "description": "No verifier computes the algorithm, so the checksum is not enforced.",
+            "type": "string"
+          }
+        ]
+      },
+      "ChecksumView": {
+        "properties": {
+          "actual": {
+            "description": "Hexadecimal digest the file had when last hashed; set once hashed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "algorithm": {
+            "description": "Lowercase: `md5`, `sha1`, `sha256`, `sha512`, `blake3`, or a\nverifier plugin's name, which keeps its dashes (`xxh-128`).",
+            "type": "string"
+          },
+          "expected": {
+            "description": "Hexadecimal.",
+            "type": "string"
+          },
+          "isWeak": {
+            "description": "MD5 and SHA-1, which no longer resist deliberate tampering.",
+            "type": "boolean"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ChecksumOriginView"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ChecksumStatus"
+          },
+          "verifiedAt": {
+            "description": "Unix seconds the file was found to match.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "algorithm",
+          "expected",
+          "origin",
+          "status",
+          "isWeak"
         ],
         "type": "object"
       },
@@ -448,6 +584,15 @@
               "integer",
               "null"
             ]
+          },
+          "verifiedBytes": {
+            "description": "Set while the job is `verifying`: bytes from the start of the file\nhashed so far, out of `completedBytes`.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -522,6 +667,13 @@
       "JobView": {
         "description": "A job as clients see it.",
         "properties": {
+          "checksums": {
+            "description": "The digests the file must match, in the order they were learned.",
+            "items": {
+              "$ref": "#/components/schemas/ChecksumView"
+            },
+            "type": "array"
+          },
           "completedAt": {
             "format": "int64",
             "type": [
@@ -1467,9 +1619,9 @@
           "name": "inputs",
           "required": true,
           "schema": {
-            "description": "URLs, magnet links, or absolute file paths; one job each.",
+            "description": "URLs, magnet links, or absolute file paths, one job each; an entry\nalso gives that job's name or checksum.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/AddInput"
             },
             "type": "array"
           }
@@ -1666,6 +1818,18 @@
       "name": "job.update",
       "paramStructure": "by-name",
       "params": [
+        {
+          "name": "checksum",
+          "required": false,
+          "schema": {
+            "description": "The file's checksum, written as in `job.add`, or `null` to remove it.\nReplaces the one given before; checksums from the server stay.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
         {
           "name": "directory",
           "required": false,

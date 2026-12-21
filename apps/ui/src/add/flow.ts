@@ -4,7 +4,7 @@
 import type { EngineApi } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { createDropTarget } from "./drop";
-import type { FindJob } from "./form";
+import type { FindJob } from "./entries";
 import { receiveAddRequests } from "./incoming";
 import { routeToAdd } from "./quick";
 import { createAddSession } from "./session";

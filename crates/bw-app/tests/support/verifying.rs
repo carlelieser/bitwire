@@ -1,0 +1,188 @@
+//! An engine on [`Served`], whose events a test can wait on and whose
+//! reads it can hold, so assertions follow events.
+
+use std::sync::Arc;
+
+use bw_app::{AddJob, Engine, Layers, NewJob, Ports, Settings};
+use bw_core::checksum::Checksum;
+use bw_core::ids::JobId;
+use bw_core::locator::Locator;
+use bw_core::ports::{DomainEvent, EventSink, JobRecord};
+use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, PausedClock};
+use tokio::sync::watch;
+
+use super::counting::Counting;
+use super::held_reads::HeldReads;
+use super::served::Served;
+use super::{URL, folder, within};
+
+/// Keeps every event and wakes waiters on each.
+#[derive(Default)]
+pub struct Events {
+    pub seen: std::sync::Mutex<Vec<DomainEvent>>,
+    pub count: watch::Sender<usize>,
+}
+
+impl EventSink for Events {
+    fn publish(&self, event: DomainEvent) {
+        self.seen.lock().expect("events").push(event);
+        self.count.send_modify(|count| *count += 1);
+    }
+}
+
+impl Events {
+    /// The `verifiedBytes` of every progress event that had one, in order.
+    pub fn verified_bytes(&self) -> Vec<u64> {
+        let seen = self.seen.lock().expect("events");
+        let verified = seen.iter().filter_map(|event| match event {
+            DomainEvent::JobProgress { verified_bytes, .. } => *verified_bytes,
+            _ => None,
+        });
+        verified.collect()
+    }
+}
+
+pub struct Setup {
+    pub state: Arc<MemoryState>,
+    pub storage: Arc<MemoryStorage>,
+    pub protocol: Arc<Served>,
+    pub connections: usize,
+    /// Reads of the part from here on wait for [`HeldReads::release`].
+    pub hold_reads_from: u64,
+}
+
+impl Setup {
+    /// A fresh engine's ports, with one connection per job.
+    pub fn new(protocol: Arc<Served>) -> Self {
+        Self {
+            state: Arc::default(),
+            storage: storage(),
+            protocol,
+            connections: 1,
+            hold_reads_from: u64::MAX,
+        }
+    }
+}
+
+pub struct Fixture {
+    pub engine: Engine,
+    pub events: Arc<Events>,
+    pub storage: Arc<MemoryStorage>,
+    pub reads: Arc<HeldReads>,
+}
+
+impl Fixture {
+    pub async fn start(setup: Setup) -> Self {
+        Self::start_verifying(setup, Arc::new(Counting::default())).await
+    }
+
+    pub async fn start_verifying(setup: Setup, verifier: Arc<Counting>) -> Self {
+        let Setup {
+            state,
+            storage,
+            protocol,
+            connections,
+            hold_reads_from,
+        } = setup;
+        let events = Arc::new(Events::default());
+        let reads = Arc::new(HeldReads::new(storage.clone()));
+        reads.hold_from(hold_reads_from);
+        let ports = Ports {
+            state,
+            storage: reads.clone(),
+            protocols: vec![protocol],
+            clock: Arc::new(PausedClock::default()),
+            events: events.clone(),
+            net_env: Arc::new(FakeNetEnv::default()),
+            verifiers: vec![verifier],
+        };
+        let settings = Settings {
+            connections_per_job: connections,
+            ..super::settings()
+        };
+        let engine = Engine::start(ports, settings, Layers::default())
+            .await
+            .expect("engine starts");
+        Self {
+            engine,
+            events,
+            storage,
+            reads,
+        }
+    }
+
+    pub async fn add(&self) -> JobId {
+        self.add_checked(None).await
+    }
+
+    /// Adds the download with the user's `checksum`.
+    pub async fn add_checked(&self, checksum: Option<Checksum>) -> JobId {
+        let job = AddJob {
+            input: Locator::parse(URL).expect("fixture URL"),
+            directory: None,
+            queue: None,
+        };
+        let new = NewJob {
+            job,
+            name: None,
+            checksum,
+        };
+        self.engine.add(new).await.expect("add").id
+    }
+
+    /// The job once `condition` holds, checked again after every event;
+    /// panics when nothing but time is left to happen first.
+    pub async fn until(&self, id: JobId, condition: impl Fn(&JobRecord) -> bool) -> JobRecord {
+        let mut count = self.events.count.subscribe();
+        let search = async {
+            loop {
+                let job = self.engine.job(id).await.expect("job exists");
+                if condition(&job) {
+                    return job;
+                }
+                count.changed().await.expect("the engine publishes");
+            }
+        };
+        let last = within(search).await;
+        last.unwrap_or_else(|| panic!("job {id} never reached the state the test waits for"))
+    }
+
+    pub async fn settled(&self, id: JobId) -> JobRecord {
+        self.until(id, |job| job.state.is_terminal()).await
+    }
+
+    /// Returns once a read waits at the hold.
+    pub async fn held(&self) {
+        let mut waiting = self.reads.waiting.subscribe();
+        let reached = within(waiting.wait_for(|count| *count > 0)).await;
+        assert!(reached.is_some(), "no read reached the hold");
+    }
+
+    pub fn target(&self) -> std::path::PathBuf {
+        folder().join("file.bin")
+    }
+}
+
+/// What a first engine left when it stopped with `served.gate_at` bytes of
+/// the job on disk: the job, and the state and storage a next engine
+/// resumes from.
+pub async fn stopped_at(served: Served) -> (JobId, Arc<MemoryState>, Arc<MemoryStorage>) {
+    let (state, storage) = (Arc::new(MemoryState::default()), self::storage());
+    let held = Arc::new(served);
+    let first = Fixture::start(Setup {
+        state: state.clone(),
+        storage: storage.clone(),
+        ..Setup::new(held.clone())
+    })
+    .await;
+    let id = first.add().await;
+    let mut reached = held.reached.subscribe();
+    let is_reached = within(reached.wait_for(|is_held| *is_held)).await.is_some();
+    assert!(is_reached, "the download never reached the gate");
+    first.engine.stop().await;
+    (id, state, storage)
+}
+
+pub fn storage() -> Arc<MemoryStorage> {
+    Arc::new(MemoryStorage::default().with_folder(folder()))
+}

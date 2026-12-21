@@ -9,12 +9,12 @@ use bw_core::api::commands::{
     ConnectionStatus, ConnectionView, GetParams, Include, RefreshParams, RetryParams, SegmentsView,
     UpdateParams,
 };
-use bw_core::api::job::{JobView, JobsResult};
+use bw_core::api::job::JobsResult;
 use bw_core::api::remove::RemoveResult;
 use bw_core::ports::JobRecord;
 use serde_json::Value;
 
-use crate::jobs::{app_error, job_id, locator};
+use crate::jobs::{app_error, job_id, job_view, locator, user_checksum};
 use crate::queues::queue_id;
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
@@ -22,7 +22,7 @@ use crate::{Outcome, parse, reply};
 pub async fn get(engine: &Engine, params: Value) -> Outcome {
     let params: GetParams = parse(params)?;
     let id = job_id(&params.id)?;
-    let mut view = JobView::from(&engine.job(id).await.map_err(app_error)?);
+    let mut view = job_view(engine, &engine.job(id).await.map_err(app_error)?);
     if params.include.contains(&Include::Segments) {
         let segments = engine.segments(id).await.map_err(app_error)?;
         view.segments = Some(SegmentsView {
@@ -57,12 +57,16 @@ pub async fn update(engine: &Engine, params: Value) -> Outcome {
         name: params.name,
         directory: params.directory.map(PathBuf::from),
         queue: params.queue.as_deref().map(queue_id).transpose()?,
+        checksum: params
+            .checksum
+            .map(|checksum| checksum.as_deref().map(user_checksum).transpose())
+            .transpose()?,
     };
     let job = engine
         .update_job(job_id(&params.id)?, change)
         .await
         .map_err(app_error)?;
-    reply(&JobView::from(&job))
+    reply(&job_view(engine, &job))
 }
 
 /// Checks every id first; then retries each, stopping at the first a
@@ -74,7 +78,7 @@ pub async fn retry(engine: &Engine, params: Value) -> Outcome {
     for id in &selected.ids {
         changed.extend(selected.outcome(engine.retry(*id, params.is_restart).await)?);
     }
-    jobs_result(&changed)
+    jobs_result(engine, &changed)
 }
 
 pub async fn refresh_source(engine: &Engine, params: Value) -> Outcome {
@@ -84,7 +88,7 @@ pub async fn refresh_source(engine: &Engine, params: Value) -> Outcome {
         .refresh_source(job_id(&params.id)?, input)
         .await
         .map_err(app_error)?;
-    reply(&JobView::from(&job))
+    reply(&job_view(engine, &job))
 }
 
 pub async fn forget(engine: &Engine, params: Value) -> Outcome {
@@ -98,16 +102,16 @@ pub async fn forget(engine: &Engine, params: Value) -> Outcome {
 }
 
 pub async fn pause_all(engine: &Engine) -> Outcome {
-    jobs_result(&engine.pause_all().await.map_err(app_error)?)
+    jobs_result(engine, &engine.pause_all().await.map_err(app_error)?)
 }
 
 pub async fn resume_all(engine: &Engine) -> Outcome {
-    jobs_result(&engine.resume_all().await.map_err(app_error)?)
+    jobs_result(engine, &engine.resume_all().await.map_err(app_error)?)
 }
 
-pub fn jobs_result(jobs: &[JobRecord]) -> Outcome {
+pub fn jobs_result(engine: &Engine, jobs: &[JobRecord]) -> Outcome {
     reply(&JobsResult {
-        jobs: jobs.iter().map(JobView::from).collect(),
+        jobs: jobs.iter().map(|job| job_view(engine, job)).collect(),
     })
 }
 
