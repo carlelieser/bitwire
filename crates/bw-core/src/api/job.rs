@@ -53,6 +53,10 @@ pub struct JobView {
     /// Unix seconds the run in progress began; absent while the job is not running.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started_at: Option<i64>,
+    /// Unix seconds the next attempt starts; set only when `state` is `waiting`.
+    /// A time already past means the attempt is about to start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_at: Option<i64>,
     /// Seconds spent running, not counting the run in progress.
     #[serde(default)]
     pub elapsed_seconds: u64,
@@ -181,6 +185,10 @@ impl From<&JobRecord> for JobView {
             created_at: job.created_at.0,
             completed_at: job.completed_at.map(|at| at.0),
             started_at: job.started_at.map(|at| at.0),
+            retry_at: job
+                .retry_at
+                .filter(|_| job.state == State::Waiting)
+                .map(|at| at.0),
             elapsed_seconds: job.elapsed_seconds,
             position: job.position,
             segments: None,

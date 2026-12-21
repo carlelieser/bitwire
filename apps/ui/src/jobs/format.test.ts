@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAdded, formatEta, formatSize, percent, secondsLeft, sizeBase, splitName, stateText } from "./format";
+import { formatAdded, formatEta, formatRetryIn, formatSize, percent, secondsLeft, sizeBase, splitName, stateText } from "./format";
 
 describe("sizes", () => {
   it("uses decimal units on macOS and binary elsewhere, with one decimal", () => {
@@ -70,5 +70,39 @@ describe("state text", () => {
 
   it("marks failures in danger with what went wrong", () => {
     expect(stateText({ state: "failed", error: { kind: "link_expired" } })).toEqual({ label: "Failed · link expired", tone: "danger" });
+  });
+});
+
+describe("waiting state text", () => {
+  const waiting = (retryAt: number | undefined, now: number | undefined) => stateText({ state: "waiting", retryAt }, now).label;
+
+  it("counts down in seconds under a minute", () => {
+    expect(waiting(1_030, 1_000)).toBe("Waiting · retry in 30 s");
+    expect(waiting(1_030, 1_029.5)).toBe("Waiting · retry in 1 s");
+  });
+
+  it("uses the ETA format from a minute up", () => {
+    expect(waiting(1_060, 1_000)).toBe("Waiting · retry in 1 min");
+    expect(waiting(1_000 + 3 * 60, 1_000)).toBe("Waiting · retry in 3 min");
+    expect(waiting(1_000 + 4_320, 1_000)).toBe("Waiting · retry in 1 h 12 min");
+  });
+
+  it("says plain Waiting once the time has come or passed", () => {
+    expect(waiting(1_000, 1_000)).toBe("Waiting");
+    expect(waiting(1_000, 1_005)).toBe("Waiting");
+  });
+
+  it("says plain Waiting without a retry time or a clock", () => {
+    expect(waiting(undefined, 1_000)).toBe("Waiting");
+    expect(waiting(1_030, undefined)).toBe("Waiting");
+  });
+
+  it("shows no countdown for a state that is not waiting", () => {
+    expect(stateText({ state: "active", retryAt: 1_030 }, 1_000).label).toBe("Downloading");
+  });
+
+  it("rounds a part of a second up, and never writes 60 s", () => {
+    expect(formatRetryIn(0.2)).toBe("1 s");
+    expect(formatRetryIn(59.5)).toBe("1 min");
   });
 });

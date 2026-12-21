@@ -20,6 +20,7 @@ import {
 import { isAvailable, type JobAction } from "./actions";
 import type { ColumnKey } from "./columns";
 import { FileIcon, StateIcon } from "./icons";
+import { retryClock, watchWhile } from "./retryClock";
 import type { Row } from "./table";
 
 const ACTION_ICONS: Partial<Record<JobAction, Component<{ size: number; "stroke-width": number }>>> = {
@@ -97,11 +98,15 @@ function isDownloading(row: Row): boolean {
 }
 
 function StateCell(props: CellProps) {
-  const state = () => stateText(props.row.job);
+  const isWaiting = () => props.row.job.state === "waiting";
+  watchWhile(isWaiting);
+  const state = () => stateText(props.row.job, isWaiting() ? retryClock.now() : undefined);
   return (
     <div class={`cell state tone-${state().tone}`} role="gridcell">
       <StateIcon state={viewState(props.row.job.state)} />
-      <span class="label">{state().label}</span>
+      <span class="label" title={state().label}>
+        {state().label}
+      </span>
       <ActionButton row={props.row} isDisabled={props.isDimmed} onAction={props.onAction} />
     </div>
   );

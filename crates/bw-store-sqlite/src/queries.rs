@@ -72,8 +72,8 @@ fn put_resource(transaction: &Transaction<'_>, resource: &ResourceRecord) -> rus
 
 fn put_job(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
     transaction.execute(
-        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
+        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
          ON CONFLICT (id) DO UPDATE SET
              queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
              state = excluded.state, total_bytes = excluded.total_bytes,
@@ -81,7 +81,8 @@ fn put_job(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
              completed_at = excluded.completed_at, options = excluded.options, position = excluded.position,
              error_message = excluded.error_message, mime = excluded.mime, has_ranges = excluded.has_ranges,
              started_at = excluded.started_at, elapsed_seconds = excluded.elapsed_seconds,
-             disk_full_volume = excluded.disk_full_volume, disk_full_needed = excluded.disk_full_needed",
+             disk_full_volume = excluded.disk_full_volume, disk_full_needed = excluded.disk_full_needed,
+             retry_at = excluded.retry_at",
         params![
             job.id.to_string(),
             job.queue.to_string(),
@@ -101,6 +102,7 @@ fn put_job(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
             to_sql_int(job.elapsed_seconds),
             job.disk_full.as_ref().map(|full| &full.volume),
             job.disk_full.as_ref().map(|full| to_sql_int(full.needed_bytes)),
+            job.retry_at.map(|at| at.0),
         ],
     )
 }
@@ -125,7 +127,7 @@ fn optional_validator(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<V
         .ok_or_else(|| corrupt(column, "validator", &text))
 }
 
-const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed";
+const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at";
 
 fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
@@ -145,6 +147,7 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         completed_at: row.get::<_, Option<i64>>(8)?.map(Timestamp),
         started_at: row.get::<_, Option<i64>>(14)?.map(Timestamp),
         elapsed_seconds: from_sql_int(row.get(15)?),
+        retry_at: row.get::<_, Option<i64>>(18)?.map(Timestamp),
         position: row.get(10)?,
     })
 }
