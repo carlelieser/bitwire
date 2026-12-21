@@ -57,14 +57,18 @@ export function moveParams(action: MoveAction, ids: string[], queue?: string): J
   }
 }
 
+/** Sends `job.move`; a refusal shows as a toast. */
+export async function sendMove(api: EngineApi, params: JobMoveParams, queue: ToastQueue = toasts): Promise<void> {
+  try {
+    await api.jobMove(params);
+  } catch (error) {
+    const count = params.ids?.length ?? 0;
+    const what = count === 1 ? "the download" : `${count} downloads`;
+    queue.show({ message: `Bitwire couldn't move ${what}: ${describe(error)}` });
+  }
+}
+
 /** Moves the jobs; a failure shows as a toast. */
 export function moveRunner(api: EngineApi, queue: ToastQueue = toasts) {
-  return async (action: MoveAction, ids: string[], target?: string) => {
-    try {
-      await api.jobMove(moveParams(action, ids, target));
-    } catch (error) {
-      const what = ids.length === 1 ? "the download" : `${ids.length} downloads`;
-      queue.show({ message: `Bitwire couldn't move ${what}: ${describe(error)}` });
-    }
-  };
+  return (action: MoveAction, ids: string[], target?: string) => sendMove(api, moveParams(action, ids, target), queue);
 }
