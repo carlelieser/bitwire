@@ -575,11 +575,15 @@ Free-form tags on jobs; filter and rules can match on tags.
   is taken to be wrong: the job keeps them, stops checking the server's
   per-response digests, and still verifies the whole file against that
   checksum. Without one, nothing would catch a bad copy a cache served
-  twice, so the job fails with `checksum_mismatch`. The Checksum column and the Integrity
-  tab show the failed digest with its byte range: as "Mismatch" when the
-  job failed (a plain retry fetches and checks those bytes again), and as "Ignored: the server's digest of bytes
-  {start}–{end} failed the same bytes twice, so it is no longer checked"
-  when it went on. Re-download checks them again. No byte of a checked
+  twice, so the job fails with `checksum_mismatch`. The Checksum column
+  shows "Mismatch" for a job that failed a piece (a plain retry fetches
+  and checks those bytes again); for a job that went on it follows the
+  whole-file checksum the ignore relies on: "Unverified" until the file
+  verifies, then "Verified" or "Mismatch". The Integrity tab shows the
+  failed digest with its byte range, as "Mismatch", or as "Ignored: the
+  server's digest of bytes {start}–{end} failed the same bytes twice, so
+  it is no longer checked" for a job that went on. Re-download checks
+  them again. No byte of a checked
   response counts as downloaded until its check passes: one cut short by
   a pause, a stop, a crash, a dropped connection, or a racer leaves its
   bytes to be fetched again. So once a server sends these digests, the
