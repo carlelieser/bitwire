@@ -83,6 +83,8 @@ fn interrupted_records(map: &SegmentMap) -> (JobId, Vec<StateWrite>) {
         created_at: Timestamp(1),
         completed_at: None,
         error_message: None,
+        mime: None,
+        has_ranges: None,
         position: 0,
     };
     let resource = ResourceRecord {

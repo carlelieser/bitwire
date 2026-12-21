@@ -110,6 +110,17 @@ async fn removing_a_running_job_deletes_it_and_its_part() {
 }
 
 #[tokio::test]
+async fn a_job_keeps_what_the_probe_said_about_its_source() {
+    let fixture = Fixture::start(GatedProtocol::open().without_ranges()).await;
+
+    let job = fixture.engine.add(add()).await.expect("add");
+    let done = fixture.wait_for_state(job.id, State::Complete).await;
+
+    assert_eq!(done.mime.as_deref(), Some("application/octet-stream"));
+    assert_eq!(done.has_ranges, Some(false));
+}
+
+#[tokio::test]
 async fn a_transient_failure_waits_and_retries() {
     let protocol = GatedProtocol::open();
     protocol.fail_next_open(AdapterFailure::new(
@@ -194,6 +205,8 @@ async fn a_job_left_active_by_a_crash_runs_again() {
         created_at: Timestamp(1),
         completed_at: None,
         error_message: None,
+        mime: None,
+        has_ranges: None,
         position: 0,
     };
     let setting = StateWrite::PutSetting {

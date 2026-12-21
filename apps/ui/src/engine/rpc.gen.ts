@@ -150,6 +150,11 @@ export interface JobView {
    */
   error?: JobErrorView;
   /**
+   * Whether the download can resume and run segmented; absent until the
+   * source has been probed.
+   */
+  hasRanges?: boolean;
+  /**
    * ULID.
    */
   id: string;
@@ -157,6 +162,10 @@ export interface JobView {
    * The URL, magnet link, or file the job was added with.
    */
   input: string;
+  /**
+   * The media type the source reported.
+   */
+  mime?: string;
   name: string;
   /**
    * Set when `state` is `paused`.

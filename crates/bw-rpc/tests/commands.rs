@@ -92,6 +92,20 @@ async fn get_includes_the_written_ranges_and_the_connections() {
 }
 
 #[tokio::test]
+async fn a_started_job_says_whether_it_can_resume() {
+    let mut peer = Peer::ready().await;
+    peer.serve(URL, b"twelve bytes");
+    peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
+        .await;
+    let id = add(&mut peer, URL).await;
+    wait_for_state(&mut peer, &id, "complete").await;
+
+    let job = peer.ok("job.get", json!({ "id": id })).await;
+
+    assert_eq!(job["hasRanges"], true);
+}
+
+#[tokio::test]
 async fn jobs_are_renamed_reordered_and_forgotten() {
     let mut peer = Peer::ready().await;
     let first = add(&mut peer, HANGING).await;

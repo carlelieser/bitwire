@@ -35,6 +35,13 @@ pub struct JobView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_bytes: Option<u64>,
     pub completed_bytes: u64,
+    /// The media type the source reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+    /// Whether the download can resume and run segmented; absent until the
+    /// source has been probed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_ranges: Option<bool>,
     /// Unix seconds.
     pub created_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -145,6 +152,8 @@ impl From<&JobRecord> for JobView {
             directory: job.directory.as_ref().map(|folder| folder.display().to_string()),
             total_bytes: job.total_bytes,
             completed_bytes: job.completed_bytes,
+            mime: job.mime.clone(),
+            has_ranges: job.has_ranges,
             created_at: job.created_at.0,
             completed_at: job.completed_at.map(|at| at.0),
             position: job.position,

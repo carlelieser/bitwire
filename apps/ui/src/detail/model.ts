@@ -49,6 +49,14 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "error">):
   return FAILED[kind] ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };
 }
 
+/** The Resumable row: "Yes" or "No" from range support, absent until the source answered. */
+export function resumable(job: Pick<JobView, "hasRanges">): string | undefined {
+  if (job.hasRanges === undefined) {
+    return undefined;
+  }
+  return job.hasRanges ? "Yes" : "No";
+}
+
 /** Several selected jobs taken together. */
 export interface Combined {
   completedBytes: number;

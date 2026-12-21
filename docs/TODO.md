@@ -41,7 +41,7 @@ State as of item 2.14 (auto-update).
 Job data the API doesn't report, which the detail pane needs:
 
 - [ ] Space needed and volume name when the disk is full
-- [ ] Type, whether the download can resume, and category
+- [ ] Category; categories are not built yet
 - [ ] Elapsed time and average speed
 - [ ] Each connection's host and retry count, and the host's learned limit
 - [ ] Sources, and checksum results

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
-import { combine, connectionStatus, formatRange, problem } from "./model";
+import { combine, connectionStatus, formatRange, problem, resumable } from "./model";
 
 const row = (overrides: Partial<JobView>) => ({
   job: { id: "j", queue: "q", name: "a.iso", input: "https://example.com/a.iso", state: "active", completedBytes: 0, createdAt: 0, ...overrides } as JobView,
@@ -32,6 +32,14 @@ describe("problem", () => {
     expect(problem({ state: "paused", pausedReason: "queue" })).toBeUndefined();
     expect(problem({ state: "active" })).toBeUndefined();
     expect(problem({ state: "paused", pausedReason: "disk_full" })?.action?.does).toBe("resume");
+  });
+});
+
+describe("resumable", () => {
+  it("answers from range support once the source has been asked", () => {
+    expect(resumable({ hasRanges: true })).toBe("Yes");
+    expect(resumable({ hasRanges: false })).toBe("No");
+    expect(resumable({})).toBeUndefined();
   });
 });
 

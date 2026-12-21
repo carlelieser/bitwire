@@ -12,7 +12,7 @@ use super::state::{MAIN, OTHER, commit, job, queue};
 pub async fn run(state: &dyn StatePort) {
     records_read_back_exactly(state).await;
     every_state_round_trips(state).await;
-    failure_messages_read_back(state).await;
+    detail_fields_read_back(state).await;
 }
 
 async fn records_read_back_exactly(state: &dyn StatePort) {
@@ -94,17 +94,19 @@ async fn every_state_round_trips(state: &dyn StatePort) {
     }
 }
 
-async fn failure_messages_read_back(state: &dyn StatePort) {
+async fn detail_fields_read_back(state: &dyn StatePort) {
     let mut failed = job(30, MAIN, "failed.iso", "https://example.com/failed.iso");
     failed.state = State::Failed(Failure {
         kind: JobErrorKind::Network,
         failed_step: None,
     });
     failed.error_message = Some("request to example.com failed: reset".to_owned());
+    failed.mime = Some("application/zip".to_owned());
+    failed.has_ranges = Some(false);
     commit(state, vec![StateWrite::PutJob(failed.clone())]).await;
 
     let stored = state.job(failed.id).await.expect("job");
 
-    assert_eq!(stored, Some(failed.clone()), "failure message did not read back");
+    assert_eq!(stored, Some(failed.clone()), "detail fields did not read back");
     commit(state, vec![StateWrite::DeleteJob(failed.id)]).await;
 }

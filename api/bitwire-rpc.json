@@ -328,6 +328,13 @@
             ],
             "description": "Set when `state` is `failed`."
           },
+          "hasRanges": {
+            "description": "Whether the download can resume and run segmented; absent until the\nsource has been probed.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "id": {
             "description": "ULID.",
             "type": "string"
@@ -335,6 +342,13 @@
           "input": {
             "description": "The URL, magnet link, or file the job was added with.",
             "type": "string"
+          },
+          "mime": {
+            "description": "The media type the source reported.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "name": {
             "type": "string"

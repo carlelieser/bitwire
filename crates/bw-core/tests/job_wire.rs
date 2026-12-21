@@ -19,6 +19,8 @@ fn record(state: State) -> JobRecord {
         created_at: Timestamp(1_700_000_000),
         completed_at: None,
         error_message: None,
+        mime: None,
+        has_ranges: None,
         position: 0,
     }
 }
@@ -67,6 +69,25 @@ fn a_failed_job_carries_the_engine_message() {
     assert_eq!(
         wire["error"],
         json!({ "kind": "http_status", "message": "example.com answered 500" })
+    );
+}
+
+#[test]
+fn a_probed_job_reports_its_type_and_range_support() {
+    let job = JobRecord {
+        mime: Some("application/x-iso9660-image".to_owned()),
+        has_ranges: Some(false),
+        ..record(State::Active)
+    };
+
+    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+    let unprobed = serde_json::to_value(JobView::from(&record(State::Queued))).expect("serializes");
+
+    assert_eq!(wire["mime"], "application/x-iso9660-image");
+    assert_eq!(wire["hasRanges"], false);
+    assert!(
+        unprobed.get("hasRanges").is_none(),
+        "an unprobed job claims range support"
     );
 }
 

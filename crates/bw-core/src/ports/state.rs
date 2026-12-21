@@ -104,6 +104,11 @@ pub struct JobRecord {
     pub directory: Option<PathBuf>,
     pub total_bytes: Option<u64>,
     pub completed_bytes: u64,
+    /// The media type the last probe reported.
+    pub mime: Option<String>,
+    /// Whether the last probe found range support, so the download can
+    /// resume; `None` until the job has been probed.
+    pub has_ranges: Option<bool>,
     pub created_at: Timestamp,
     pub completed_at: Option<Timestamp>,
     /// Order among jobs; within a queue, lower starts first.
