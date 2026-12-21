@@ -11,7 +11,7 @@ use std::time::Duration;
 use bw_core::job::State;
 use bw_testkit::fakes::FNV1A_64;
 use support::idle;
-use support::served::{BUSY_FOR, Fixture, Served, Setup, UNIT, body, checksum, fnv};
+use support::served::{BUSY_FOR, Dropping, Fixture, Served, Setup, UNIT, body, checksum, fnv};
 
 fn placed(fixture: &Fixture) -> Option<Vec<u8>> {
     fixture.storage.file(&fixture.target())
@@ -118,4 +118,29 @@ async fn a_retry_after_retries_the_refused_range_within_the_attempt() {
     );
     assert_eq!(protocol.probes(), 1, "the attempt ended");
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
+}
+
+/// A link that drops every three units: each drop comes after progress,
+/// so it uses one try, not one more, and the job outlasts more drops than
+/// it has tries, each retry asking from the last byte written.
+#[tokio::test(start_paused = true)]
+async fn drops_after_progress_each_use_one_try() {
+    let protocol = Arc::new(Served {
+        dropping: Arc::new(Dropping::new(3 * UNIT)),
+        ..Served::new(body(16 * UNIT), Vec::new())
+    });
+    let setup = Setup {
+        piece: UNIT,
+        max_attempts: 2,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+
+    let done = fixture.settled(id).await;
+    assert_eq!(done.state, State::Complete, "{done:?}");
+    assert_eq!(protocol.dropping.drops(), 5);
+    let resumed = [0, 3 * UNIT, 6 * UNIT, 9 * UNIT, 12 * UNIT, 15 * UNIT];
+    assert_eq!(protocol.opens(), resumed);
+    assert_eq!(placed(&fixture).as_deref(), Some(&body(16 * UNIT)[..]));
 }
