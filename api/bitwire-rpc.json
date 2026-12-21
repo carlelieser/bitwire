@@ -780,8 +780,20 @@
       "SettingsView": {
         "description": "Every engine setting in effect; also the `settings.changed` payload.",
         "properties": {
+          "connections.global": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
           "connections.min_segment": {
             "type": "string"
+          },
+          "connections.per_host": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
           },
           "connections.per_job": {
             "format": "uint16",
@@ -819,6 +831,8 @@
         },
         "required": [
           "connections.per_job",
+          "connections.per_host",
+          "connections.global",
           "connections.min_segment",
           "retry.max_attempts",
           "retry.base",
@@ -1653,11 +1667,37 @@
       "paramStructure": "by-name",
       "params": [
         {
+          "name": "connections.global",
+          "required": false,
+          "schema": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "connections.min_segment",
           "required": false,
           "schema": {
             "type": [
               "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "connections.per_host",
+          "required": false,
+          "schema": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
               "null"
             ]
           }

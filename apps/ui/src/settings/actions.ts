@@ -11,8 +11,8 @@ import type { SectionId } from "./catalog";
 /** The engine settings each section's **Restore defaults** resets. */
 const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
   general: ["storage.default_dir", "update.check", "update.channel"],
-  connections: ["connections.per_job", "connections.min_segment", "retry.max_attempts"],
-  advanced: ["storage.preallocate"],
+  connections: ["connections.per_job", "connections.per_host", "connections.global", "connections.min_segment", "retry.max_attempts"],
+  advanced: ["storage.preallocate", "resume.on_remote_change"],
 };
 
 /** And the settings this app keeps itself. */
