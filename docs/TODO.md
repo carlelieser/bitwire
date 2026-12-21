@@ -82,10 +82,8 @@ Running downloads keep the settings they started with. This is by design for now
 | Queue management in the sidebar: **+** beside **Queues**, and a queue's context menu with **Edit…** (name, concurrency, speed limit, folder), **Pause**, **Resume**, **Delete…**; queues are listed and shown as views only | Queue edit sheet, queue speed limit | Unscheduled |
 | Drag to reorder rows in a queue view; the view lists jobs by queue position but the list has no drag handle | Queue moves (`job.move`) in the list | Unscheduled |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
-| Sidebar width and collapse: the sidebar is fixed at `sidebar-width`; DESIGN §2 gives no way to resize or hide it | Spec wording | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Plugin actions in the job context menu (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
-| Re-download title for several jobs: FEATURES §5.1 gives only "Download {name} again?"; "Download {n} downloads again?" is assumed from the other rows | Spec wording | Unscheduled |
 | Search and filter | History search | Phase 4 |
 
 ### Settings window

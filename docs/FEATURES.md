@@ -1351,7 +1351,7 @@ is deleted.
 | Cancel (incomplete) | "Cancel {name}?" / "Cancel {n} downloads?" | "{size} downloaded so far." | "Delete downloaded data" (on) | **Keep downloading** / **Cancel download** |
 | Remove (finished) | "Remove {name} from the list?" / "Remove {n} downloads from the list?" | "The file stays on disk unless you choose otherwise." | "Move the file to the Trash" (off) | **Keep** / **Remove** |
 | `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
-| Re-download | "Download {name} again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
+| Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the Default queue." | — | **Keep** / **Delete queue** |
 | Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost." | — | **Keep** / **Restore** |
