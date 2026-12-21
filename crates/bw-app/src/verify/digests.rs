@@ -10,6 +10,12 @@ use bw_core::ports::{Hasher, StorageError, StoragePort, VerifyPort};
 /// How much of the part is read and hashed at a time.
 pub(super) const CHUNK: u64 = 4 * 1024 * 1024;
 
+/// A part file and the storage that reads it.
+pub(crate) struct PartFile<'a> {
+    pub storage: &'a dyn StoragePort,
+    pub part: &'a PartHandle,
+}
+
 /// One hasher per algorithm the checksums need, and how far they got.
 pub(crate) struct Digests {
     hashers: Vec<(Algorithm, Box<dyn Hasher>)>,
@@ -52,33 +58,27 @@ impl Digests {
             .all(|algorithm| self.hashers.iter().any(|(hashed, _)| hashed == algorithm))
     }
 
-    /// Hashes the part's bytes from where the hashers got to up to `end`,
-    /// a chunk at a time on the blocking pool; `on_chunk` hears how far
-    /// they got. Reads nothing when no checksum is enforced.
-    pub async fn hash_to(
-        mut self,
-        storage: &dyn StoragePort,
-        part: &PartHandle,
-        end: u64,
-        mut on_chunk: impl FnMut(u64),
-    ) -> Result<Self, StorageError> {
-        while !self.hashers.is_empty() && self.hashed < end {
-            let range = self.hashed..end.min(self.hashed.saturating_add(CHUNK));
-            let bytes = storage.read_at(part, range.clone()).await?;
-            let mut hashers = std::mem::take(&mut self.hashers);
-            let hashing = tokio::task::spawn_blocking(move || {
-                for (_, hasher) in &mut hashers {
-                    hasher.update(&bytes);
-                }
-                hashers
-            });
-            self.hashers = hashing
-                .await
-                .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()));
-            self.hashed = range.end;
-            on_chunk(self.hashed);
+    /// Hashes the next chunk of the part before `end` on the blocking pool;
+    /// false once the hashers reached `end`, or when no checksum is
+    /// enforced, so nothing was read.
+    pub async fn hash_chunk(&mut self, file: &PartFile<'_>, end: u64) -> Result<bool, StorageError> {
+        if self.hashers.is_empty() || self.hashed >= end {
+            return Ok(false);
         }
-        Ok(self)
+        let range = self.hashed..end.min(self.hashed.saturating_add(CHUNK));
+        let bytes = file.storage.read_at(file.part, range.clone()).await?;
+        let mut hashers = std::mem::take(&mut self.hashers);
+        let hashing = tokio::task::spawn_blocking(move || {
+            for (_, hasher) in &mut hashers {
+                hasher.update(&bytes);
+            }
+            hashers
+        });
+        self.hashers = hashing
+            .await
+            .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()));
+        self.hashed = range.end;
+        Ok(true)
     }
 
     pub fn finish(self) -> Vec<(Algorithm, Digest)> {

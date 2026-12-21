@@ -8,7 +8,7 @@ use bw_core::ports::{StorageError, StoragePort};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-use super::digests::{CHUNK, Digests};
+use super::digests::{CHUNK, Digests, PartFile};
 use crate::progress::Progress;
 
 /// The hashing task of one attempt.
@@ -20,7 +20,12 @@ pub(crate) struct Prefix {
 impl Prefix {
     pub fn start(storage: Arc<dyn StoragePort>, progress: Arc<Progress>, digests: Digests) -> Self {
         let (stop, stopped) = oneshot::channel();
-        let task = tokio::spawn(follow(storage, progress, digests, stopped));
+        let follower = Follower {
+            storage,
+            progress,
+            digests,
+        };
+        let task = tokio::spawn(follower.follow(stopped));
         Self { stop, task }
     }
 
@@ -39,30 +44,37 @@ impl Prefix {
     }
 }
 
-async fn follow(
+/// What the hashing task works on.
+struct Follower {
     storage: Arc<dyn StoragePort>,
     progress: Arc<Progress>,
-    mut digests: Digests,
-    mut stopped: oneshot::Receiver<()>,
-) -> Result<Digests, StorageError> {
-    if digests.is_empty() {
-        // Nothing to hash: wait for the end without reading.
-        drop(stopped.await);
-        return Ok(digests);
-    }
-    loop {
-        let ready = progress.coverage().prefix_end();
-        if ready >= digests.hashed().saturating_add(CHUNK) {
-            let whole_chunks = ready - (ready - digests.hashed()) % CHUNK;
-            digests = digests
-                .hash_to(&*storage, &progress.part, whole_chunks, |_| {})
-                .await?;
-            continue;
+    digests: Digests,
+}
+
+impl Follower {
+    async fn follow(mut self, mut stopped: oneshot::Receiver<()>) -> Result<Digests, StorageError> {
+        if self.digests.is_empty() {
+            // Nothing to hash: wait for the end without reading.
+            drop(stopped.await);
+            return Ok(self.digests);
         }
-        tokio::select! {
-            biased;
-            _ = &mut stopped => return Ok(digests),
-            () = progress.written() => {}
+        loop {
+            let ready = self.progress.coverage().prefix_end();
+            let hashed = self.digests.hashed();
+            if ready >= hashed.saturating_add(CHUNK) {
+                let whole_chunks = ready - (ready - hashed) % CHUNK;
+                let file = PartFile {
+                    storage: &*self.storage,
+                    part: &self.progress.part,
+                };
+                while self.digests.hash_chunk(&file, whole_chunks).await? {}
+                continue;
+            }
+            tokio::select! {
+                biased;
+                _ = &mut stopped => return Ok(self.digests),
+                () = self.progress.written() => {}
+            }
         }
     }
 }

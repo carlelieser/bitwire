@@ -8,12 +8,14 @@ mod prefix;
 use std::sync::Arc;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumScope, Digest};
-use bw_core::ports::DomainEvent;
+use bw_core::ports::{DomainEvent, StorageError};
 use bw_core::time::Timestamp;
 
 pub(crate) use self::digests::Digests;
+use self::digests::PartFile;
 pub(crate) use self::prefix::Prefix;
 use crate::actor::Halt;
+use crate::engine::Shared;
 use crate::halt::storage_halt;
 use crate::progress::{Coverage, Progress};
 use crate::transfer::Attempt;
@@ -43,13 +45,8 @@ impl Attempt<'_> {
         if !digests.covers(verifiers, &job.checksums) {
             digests = Digests::new(verifiers, &job.checksums).await;
         }
-        let coverage = progress.coverage();
-        let end = coverage.completed_bytes();
         let shared = self.shared;
-        let publish = |hashed: u64| {
-            shared.jobs.events.publish(verifying(progress, &coverage, hashed));
-        };
-        let hashing = digests.hash_to(&*shared.storage, &progress.part, end, publish);
+        let hashing = hash_rest(shared, progress, digests);
         let found = self.until_stopped(hashing).await?.map_err(storage_halt)?.finish();
         let has_restarted = job.checksums.iter().any(Checksum::is_mismatch);
         let checksums = checked(job.checksums, &found, shared.jobs.clock.wall());
@@ -59,6 +56,26 @@ impl Attempt<'_> {
             has_restarted,
         })
     }
+}
+
+/// Hashes the part from where `digests` got to up to its end, publishing
+/// how far each chunk got.
+async fn hash_rest(
+    shared: &Shared,
+    progress: &Progress,
+    mut digests: Digests,
+) -> Result<Digests, StorageError> {
+    let coverage = progress.coverage();
+    let end = coverage.completed_bytes();
+    let file = PartFile {
+        storage: &*shared.storage,
+        part: &progress.part,
+    };
+    while digests.hash_chunk(&file, end).await? {
+        let event = verifying(progress, &coverage, digests.hashed());
+        shared.jobs.events.publish(event);
+    }
+    Ok(digests)
 }
 
 /// The progress event for `hashed` bytes verified of the file.
