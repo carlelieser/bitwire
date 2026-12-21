@@ -4,8 +4,9 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use bw_core::checksum::{Checksum, with_added};
 use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, Retry};
+use bw_core::ports::{AdapterFailure, ContentDigests, JobRecord, Retry};
 use bw_core::request::{RangeRequest, RequestContext};
 
 use super::Fetch;
@@ -92,19 +93,10 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Rece
             .open(request(&fetch, &asked))
             .await
             .map_err(protocol_failure)?;
-        let check = ContentCheck::start(&fetch, stream.content_digests(), &asked).await?;
-        if check.is_some() {
-            fetch.range_checks.saw_digests();
-        }
-        if check
-            .as_ref()
-            .is_some_and(|check| is_beyond_a_piece(&fetch, check))
-        {
+        let digests = stream.content_digests();
+        let Some(check) = opened(&fetch, &segment, digests, &asked).await? else {
             continue;
-        }
-        if check.is_none() {
-            segment.reserve(asked.start);
-        }
+        };
         connection.copy(stream, asked.start, check).await?;
         if segment.is_done() {
             return Ok(());
@@ -113,6 +105,42 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Rece
             return ended(&fetch, &segment);
         }
     }
+}
+
+/// The check of a response to a request for `asked`, from its headers;
+/// `None` when it is to be asked for again a piece at a time.
+async fn opened(
+    fetch: &Fetch,
+    segment: &Segment,
+    digests: Option<&ContentDigests>,
+    asked: &Range<u64>,
+) -> Result<Option<Option<ContentCheck>>, Halt> {
+    let mut check = ContentCheck::start(fetch, digests, asked).await?;
+    if check.is_some() {
+        fetch.range_checks.saw_digests();
+    }
+    if let Some(whole) = check.take_if(|_| !fetch.can_split) {
+        keep_whole_file(fetch, whole.as_whole_file()).await?;
+    }
+    if check.as_ref().is_some_and(|check| is_beyond_a_piece(fetch, check)) {
+        return Ok(None);
+    }
+    if check.is_none() {
+        segment.reserve(asked.start);
+    }
+    Ok(Some(check))
+}
+
+/// Keeps the digests of a body that cannot be asked for in pieces as
+/// checksums of the whole file, before any of its bytes count: they are
+/// written as they arrive and the file is checked when it verifies.
+async fn keep_whole_file(fetch: &Fetch, found: Vec<Checksum>) -> Result<(), Halt> {
+    let keep = |job: &mut JobRecord| job.checksums = with_added(&job.checksums, &found);
+    let jobs = &fetch.jobs;
+    jobs.update(fetch.job, keep, Vec::new())
+        .await
+        .map(drop)
+        .map_err(|_| Halt::Gone)
 }
 
 /// What to ask for of `rest`: the piece it starts in, once the job has

@@ -672,8 +672,20 @@ implementations where available.
   content check, and for the whole response when they do; an idle
   connection splits only what lies past it. Racing and slow-connection
   replacement follow §7.2 alike for checked and unchecked connections;
-  either costs a checked connection at most the piece under way. A
-  response
+  either costs a checked connection at most the piece under way.
+- A source that cannot be asked for pieces (no ranges, or no known size)
+  sends one body per attempt, restarted from zero after an interruption.
+  The content digest of that body covers the whole file, so it is kept
+  as a whole-file checksum (origin `header`), stored on the job before
+  any byte of the body counts; the bytes count as they arrive, as without
+  the header, and the file is checked when it verifies, with the restart
+  rule below. A later attempt fetches the body again and keeps its digest
+  the same way. On a source that serves ranges the whole-file response
+  is checked as one piece when it is no larger than one, and closed at
+  its headers otherwise: a whole-file checksum there would have to
+  outlive later probes that do not report it, while the resumed bytes
+  it covers stay on disk.
+- A response
   whose digests cover bytes outside the range asked for (a `200` to a
   closed range, a larger `206`) cannot be checked from what is read; it
   fails like a dropped connection, and nothing of it counts.

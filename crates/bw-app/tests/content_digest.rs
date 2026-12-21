@@ -8,6 +8,7 @@ mod support;
 
 use std::sync::Arc;
 
+use bw_core::checksum::{Checksum, ChecksumScope};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64};
@@ -206,26 +207,35 @@ async fn a_rejection_that_starts_mid_block_fetches_again_only_its_own_bytes() {
     assert_eq!(placed.as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// The server gives no length, so the response's digest covers it to its
-/// end; it is checked once the stream ends.
+/// The server gives no length, so its body cannot be asked for in pieces:
+/// the digest of the whole body is a checksum of the whole file. It is kept
+/// on the job before the first byte counts, its bytes count as they arrive,
+/// and the file fails it when it verifies and is fetched again once.
 #[tokio::test(start_paused = true)]
-async fn a_response_of_unknown_length_is_checked_when_it_ends() {
+async fn the_digest_of_a_body_that_cannot_be_asked_for_in_pieces_checks_the_whole_file() {
     let protocol = Arc::new(Served {
         is_size_known: false,
+        corrupt_downloads: 1,
+        gate_at: UNIT,
         ..digested(2 * UNIT).await
     });
-    protocol.wrong_content_at.lock().expect("wrong").push(0);
     let fixture = Fixture::start(Setup::new(protocol.clone())).await;
-
     let id = fixture.add().await;
-    let done = fixture.settled(id).await;
+    let mut reached = protocol.reached.subscribe();
+    assert!(within(reached.wait_for(|is_held| *is_held)).await.is_some());
 
+    let held = fixture.engine.job(id).await.expect("job");
+    let is_kept = held
+        .checksums
+        .iter()
+        .any(|checksum| checksum.algorithm == *FNV1A_32 && checksum.scope == ChecksumScope::WholeFile);
+    assert!(is_kept, "bytes count before their digest was kept: {held:?}");
+
+    protocol.gate.send_replace(true);
+    let done = fixture.settled(id).await;
     assert_eq!(done.state, State::Complete);
-    assert_eq!(
-        protocol.opens(),
-        [0, 0],
-        "the failed response was not fetched again"
-    );
+    assert_eq!(done.mismatch_restarts, 1, "the bad file was not fetched again");
+    assert!(done.checksums.iter().all(Checksum::is_verified));
     let placed = fixture.storage.file(&fixture.target());
     assert_eq!(placed.as_deref(), Some(&body(2 * UNIT)[..]));
 }

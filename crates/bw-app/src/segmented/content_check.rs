@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use bw_core::checksum::{Algorithm, Digest};
+use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, ContentDigests, Retry};
 use bw_core::request::RangeRequest;
@@ -80,6 +80,21 @@ impl ContentCheck {
             self.batched = 0;
             self.hashers.update(std::mem::take(&mut self.batch)).await;
         }
+    }
+
+    /// The digests as checksums of the whole file, as a body that cannot
+    /// be asked for in pieces gives them.
+    pub fn as_whole_file(&self) -> Vec<Checksum> {
+        let checksum = |(algorithm, expected): &(Algorithm, Digest)| Checksum {
+            algorithm: algorithm.clone(),
+            expected: expected.clone(),
+            scope: ChecksumScope::WholeFile,
+            resource: None,
+            origin: ChecksumOrigin::Header,
+            actual: None,
+            verified_at: None,
+        };
+        self.expected.iter().map(checksum).collect()
     }
 
     /// How many bytes the digests cover.

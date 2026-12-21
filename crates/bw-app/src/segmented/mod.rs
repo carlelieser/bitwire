@@ -22,6 +22,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use bw_core::ids::JobId;
 use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort, VerifyPort};
 use bw_core::request::{RequestOptions, SourceRef};
 use bw_core::validator::Validator;
@@ -35,6 +36,7 @@ use self::retrying::Retrying;
 use crate::Tuning;
 use crate::actor::Halt;
 use crate::caps::{Acquiring, HostCaps, Permit};
+use crate::jobs::Jobs;
 use crate::progress::Progress;
 use crate::retry::Backoff;
 
@@ -60,6 +62,9 @@ pub(crate) struct Fetch {
     pub can_split: bool,
     /// `Tuning::checked_piece`.
     pub piece: u64,
+    /// Where connections keep, before bytes count, what those bytes rely on.
+    pub jobs: Arc<Jobs>,
+    pub job: JobId,
 }
 
 /// How many connections, how small a range may get, and how a failed
