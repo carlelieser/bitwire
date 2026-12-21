@@ -181,7 +181,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
 }
 
 /// The check across keys, once every layer is applied.
-pub(crate) fn check_retry(settings: &Settings) -> Result<(), AppError> {
+pub(crate) fn check_across(settings: &Settings) -> Result<(), AppError> {
     if settings.retry_base > settings.retry_cap {
         return Err(invalid("retry.base", "is longer than retry.cap"));
     }
