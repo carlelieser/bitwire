@@ -125,6 +125,7 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
         "retry.base": "1s", "retry.cap": "5m", "retry.max_after": "1h", "resume.on_remote_change": "restart",
         "storage.preallocate": "auto", "storage.default_dir": "/downloads",
         "update.check": true, "update.channel": "stable", "tls.insecure_hosts": [],
+        "checksum.sidecar_discovery": false,
         "sources": { "connections.per_job": { "layer": "flag", "origin": "--set" } }
     });
     let reply = settings.clone();
