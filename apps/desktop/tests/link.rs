@@ -103,8 +103,6 @@ async fn stop_returns_once_the_engine_no_longer_listens() {
 #[cfg(unix)]
 #[tokio::test]
 async fn an_engine_that_found_the_folder_taken_is_tried_again() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = tempfile::tempdir().expect("temp dir");
     let script = dir.path().join("engine.sh");
     let tried = dir.path().join("tried");
@@ -112,8 +110,7 @@ async fn an_engine_that_found_the_folder_taken_is_tried_again() {
         "#!/bin/sh\nif [ -e '{0}' ]; then exit 7; fi\ntouch '{0}'\nexit 3\n",
         tried.display()
     );
-    std::fs::write(&script, text).expect("write");
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    write_executable(&script, &text);
 
     let error = link::open(&dir.path().join("data"), &script)
         .await
@@ -121,6 +118,20 @@ async fn an_engine_that_found_the_folder_taken_is_tried_again() {
         .expect_err("the second try stops with another status");
 
     assert!(error.contains("exit status: 7"), "{error}");
+}
+
+/// Writes an executable from a child process. A file this process writes
+/// can be held open for writing by a child another test forks at that
+/// moment, and running it then fails with ETXTBSY.
+#[cfg(unix)]
+fn write_executable(path: &Path, text: &str) {
+    let status = std::process::Command::new("sh")
+        .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
+        .arg(path)
+        .arg(text)
+        .status()
+        .expect("spawn sh");
+    assert!(status.success(), "writing {} failed: {status}", path.display());
 }
 
 /// Stands in for an engine process.
