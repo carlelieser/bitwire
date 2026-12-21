@@ -15,6 +15,10 @@ pub(crate) enum Mover {
     Linked,
 }
 
+/// Every mover, each forced on its own.
+#[cfg(test)]
+pub(crate) const MOVERS: [Mover; 2] = [Mover::Native, Mover::Linked];
+
 impl Mover {
     /// Moves `from` to `to` unless `to` exists. A filesystem without hard
     /// links or the native call fails the move and leaves both names alone.

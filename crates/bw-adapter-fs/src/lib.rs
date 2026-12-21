@@ -9,6 +9,8 @@ mod allocate;
 mod finalize;
 mod folder;
 mod io;
+#[cfg(test)]
+mod movers;
 mod noreplace;
 mod relocate;
 mod space;
@@ -29,6 +31,7 @@ use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, Sto
 use bytes::Bytes;
 
 use crate::io::{storage_error, unknown_part};
+use crate::noreplace::Mover;
 use crate::trash::Trash;
 use crate::writer::{Pool, Queue};
 
@@ -41,6 +44,7 @@ pub struct FsStorage {
     parts: Mutex<HashMap<u64, Arc<OpenPart>>>,
     writers: Pool,
     trash: Trash,
+    mover: Mover,
 }
 
 /// How [`FsStorage`] writes.
@@ -79,7 +83,15 @@ impl FsStorage {
             parts: Mutex::default(),
             writers: Pool::new(options.writer_threads),
             trash: Trash::System,
+            mover: Mover::Native,
         }
+    }
+
+    /// Finalizes with `mover` instead of trying each in turn.
+    #[cfg(test)]
+    fn with_mover(mut self, mover: Mover) -> Self {
+        self.mover = mover;
+        self
     }
 
     /// Moves trashed files to `folder`, on the same volume, instead of the
@@ -229,8 +241,10 @@ impl StoragePort for FsStorage {
     async fn finalize(&self, handle: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
         let part = self.take(handle, "finalize")?;
         part.queue.drain().await?;
+        let mover = self.mover;
         let placed = blocking("finalize", move || {
-            finalize::place(&part.queue.path, &part.target, policy)
+            mover
+                .place(&part.queue.path, &part.target, policy)
                 .map_err(|error| storage_error("finalize", &part.target, &error))
         })
         .await?;

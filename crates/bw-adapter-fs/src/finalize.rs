@@ -8,14 +8,10 @@ use bw_core::path::{ConflictPolicy, numbered};
 
 use crate::noreplace::Mover;
 
-/// Moves `part` to `target`, or under `Rename` to the first free numbered
-/// name beside it. Returns where the file ended up.
-pub(crate) fn place(part: &Path, target: &Path, policy: ConflictPolicy) -> io::Result<PathBuf> {
-    Mover::Native.place(part, target, policy)
-}
-
 impl Mover {
-    fn place(self, part: &Path, target: &Path, policy: ConflictPolicy) -> io::Result<PathBuf> {
+    /// Moves `part` to `target`, or under `Rename` to the first free
+    /// numbered name beside it. Returns where the file ended up.
+    pub(crate) fn place(self, part: &Path, target: &Path, policy: ConflictPolicy) -> io::Result<PathBuf> {
         if policy == ConflictPolicy::Overwrite {
             std::fs::rename(part, target)?;
             return Ok(target.to_owned());
@@ -47,8 +43,7 @@ fn is_taken(error: &io::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const MOVERS: [Mover; 2] = [Mover::Native, Mover::Linked];
+    use crate::noreplace::MOVERS;
 
     fn file(dir: &Path, name: &str, data: &str) -> PathBuf {
         let path = dir.join(name);
