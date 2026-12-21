@@ -4,6 +4,7 @@
 mod act;
 pub mod face;
 mod glyph;
+mod inputs;
 pub mod jobs;
 mod menu;
 mod show;
@@ -75,6 +76,11 @@ impl Tray {
     /// Looks again, such as after the main window came forward.
     pub fn refresh(&self) {
         self.changed.notify_one();
+    }
+
+    /// Whether a job has `input`, as far as the tray knows the jobs.
+    pub fn has_input(&self, input: &str) -> bool {
+        self.known().jobs.has_input(input)
     }
 
     fn finished(&self, id: &str) -> Option<JobView> {
