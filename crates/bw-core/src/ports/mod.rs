@@ -19,7 +19,7 @@ pub use clock::ClockPort;
 pub use events::{DomainEvent, EventSink};
 pub use failure::{AdapterFailure, InputForm, Retry};
 pub use net_env::NetEnvPort;
-pub use protocol::{ByteStream, Probe, ProtocolError, ProtocolPort};
+pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{
     DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort,

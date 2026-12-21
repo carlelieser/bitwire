@@ -6,7 +6,7 @@ use url::Url;
 use bw_core::ports::Probe;
 use bw_core::validator::Validator;
 
-use crate::digest_headers::repr_digests;
+use crate::digest_headers;
 use crate::headers::{content_range, disposition_name, http_date, text};
 
 /// The probe for a response from `url`. A `206` proves range support and
@@ -28,7 +28,7 @@ pub(crate) fn read(url: &Url, status: StatusCode, headers: &HeaderMap) -> Probe 
         validator: Validator::for_resume(text(headers, header::ETAG), modified),
         suggested_name: suggested_name(url, headers),
         mime: text(headers, header::CONTENT_TYPE).and_then(|value| value.parse().ok()),
-        digests: text(headers, "repr-digest").map(repr_digests).unwrap_or_default(),
+        digests: digest_headers::whole_file(headers),
         modified,
         ..Probe::default()
     }

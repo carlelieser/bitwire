@@ -10,10 +10,11 @@ use hyper::body::Incoming;
 use url::Url;
 
 use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, ByteStream, ProtocolError, Retry};
+use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, ProtocolError, Retry};
 use bw_core::request::RangeRequest;
 
 use crate::client::Fetched;
+use crate::digest_headers;
 use crate::failure::{from_status, from_transport, wrong_response};
 use crate::headers::{content_range, text};
 use crate::patience::Patience;
@@ -25,6 +26,7 @@ pub(crate) struct HttpStream {
     remaining: Option<u64>,
     /// How long each wait for the next frame may last.
     patience: Patience,
+    digests: Option<ContentDigests>,
 }
 
 /// The stream for `fetched`, or why the response is not the requested range.
@@ -42,7 +44,27 @@ pub(crate) fn accept(
         url,
         remaining,
         patience,
+        digests: content_digests(&parts),
     })
+}
+
+/// The response's content digests and the bytes they cover: the range of
+/// a `206`, or the whole body of a `200` that gives its length. A content
+/// coding other than identity means the digests are not of file bytes.
+fn content_digests(parts: &Parts) -> Option<ContentDigests> {
+    let headers = &parts.headers;
+    let is_encoded = text(headers, header::CONTENT_ENCODING)
+        .is_some_and(|coding| !coding.eq_ignore_ascii_case("identity"));
+    let covers = match parts.status {
+        _ if is_encoded => return None,
+        StatusCode::PARTIAL_CONTENT => {
+            let range = text(headers, header::CONTENT_RANGE).and_then(content_range)?;
+            range.first..range.last.checked_add(1)?
+        }
+        _ => 0..text(headers, header::CONTENT_LENGTH)?.parse().ok()?,
+    };
+    let digests = digest_headers::of_content(headers);
+    (!digests.is_empty()).then_some(ContentDigests { covers, digests })
 }
 
 /// Why the response in `parts` is not the requested range, if it is not.
@@ -122,5 +144,9 @@ impl ByteStream for HttpStream {
                 return Ok(Some(data));
             }
         }
+    }
+
+    fn content_digests(&self) -> Option<&ContentDigests> {
+        self.digests.as_ref()
     }
 }

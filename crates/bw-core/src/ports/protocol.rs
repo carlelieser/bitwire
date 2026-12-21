@@ -1,11 +1,12 @@
 use std::fmt;
+use std::ops::Range;
 
 use async_trait::async_trait;
 use bytes::Bytes;
 use mime::Mime;
 
 use super::{AdapterFailure, InputForm};
-use crate::checksum::Checksum;
+use crate::checksum::{Algorithm, Checksum, Digest};
 use crate::ids::AdapterId;
 use crate::locator::{Handles, Locator};
 use crate::request::{RangeRequest, RequestContext, RequestOptions, SourceRef, SourceState};
@@ -38,7 +39,7 @@ pub struct Probe {
     pub validator: Option<Validator>,
     pub suggested_name: Option<String>,
     pub mime: Option<Mime>,
-    /// `Repr-Digest`, `Content-MD5`, and similar.
+    /// Whole-file digests: `Repr-Digest`, or the obsolete `Digest`.
     pub digests: Vec<Checksum>,
     pub max_connections_hint: Option<u16>,
     pub modified: Option<Timestamp>,
@@ -51,6 +52,20 @@ pub struct Probe {
 pub trait ByteStream: Send {
     /// The next chunk, or `None` at the end of the range.
     async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError>;
+
+    /// What the response says its content hashes to (`Content-Digest`,
+    /// `Content-MD5`); `None` when it says nothing.
+    fn content_digests(&self) -> Option<&ContentDigests> {
+        None
+    }
+}
+
+/// Digests of one response's content and the bytes of the file it holds.
+/// They can be checked only once every one of those bytes was read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContentDigests {
+    pub covers: Range<u64>,
+    pub digests: Vec<(Algorithm, Digest)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

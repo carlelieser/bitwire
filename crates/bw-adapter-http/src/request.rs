@@ -15,8 +15,9 @@ use bw_core::request::{RangeRequest, RequestContext};
 use bw_core::validator::Validator;
 
 const USER_AGENT: &str = concat!("Bitwire/", env!("CARGO_PKG_VERSION"));
-/// Asks for whole-file digests (RFC 9530), SHA-256 preferred.
-const WANT_REPR_DIGEST: &str = "sha-256=10, sha-512=5";
+/// Asks for whole-file digests and digests of each response's content
+/// (RFC 9530), SHA-256 preferred.
+const WANT_DIGEST: &str = "sha-256=10, sha-512=5";
 
 /// What to ask a source for.
 pub(crate) struct RequestPlan<'a> {
@@ -33,7 +34,8 @@ pub(crate) struct RequestPlan<'a> {
 pub(crate) fn build(plan: &RequestPlan<'_>, url: &Url) -> Result<Request<Empty<Bytes>>, AdapterFailure> {
     let mut builder = Request::get(url.as_str())
         .header(header::ACCEPT_ENCODING, "identity")
-        .header("want-repr-digest", WANT_REPR_DIGEST)
+        .header("want-repr-digest", WANT_DIGEST)
+        .header("want-content-digest", WANT_DIGEST)
         .header(header::RANGE, range_header(&plan.range))
         .header(
             header::USER_AGENT,
