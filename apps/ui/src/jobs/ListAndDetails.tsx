@@ -12,7 +12,7 @@ import { JobList } from "./JobList";
 import { JobMenu } from "./JobMenu";
 import type { RowMoves } from "./rowDrag";
 import { type View, viewKey } from "../sidebar/views";
-import { EMPTY, type Selection } from "./selection";
+import { EMPTY, prune, type Selection } from "./selection";
 import type { JobTable, Sort } from "./table";
 
 interface ListAndDetailsProps {
@@ -46,6 +46,11 @@ function createListState(props: ListAndDetailsProps) {
   createComputed(on(() => viewKey(props.view()), () => setSelection(EMPTY), { defer: true }));
   /** Selected jobs that leave the view stay listed until deselected (FEATURES §5 "Sorting and order"). */
   createEffect(() => props.table.keep(selection().selected) && props.refresh.now());
+  /** A removed job leaves the selection, so **Undo** brings it back unselected (FEATURES §5.1). */
+  createEffect(on(props.refresh.revision, () => {
+    const pruned = prune(selection(), (id) => props.table.row(id) !== undefined);
+    return pruned.selected.size < selection().selected.size && setSelection(pruned);
+  }));
   const hasMenu = () => menuGroups(selected(), props.isDimmed(), queueChoices(props.queueNames())).length > 0;
   const openMenu = (anchor: MenuAnchor) => hasMenu() && setMenu(anchor);
   return { selection, setSelection, menu, setMenu, openMenu, hasMenu, selected, elements, enter };

@@ -253,6 +253,20 @@ describe("clearCompleted toast", () => {
     expect(queue.items.map((toast) => toast.message)).toEqual(["Cleared 3 downloads."]);
   });
 
+  it("offers Undo when the engine can take the clearing back", async () => {
+    const queue = new ToastQueue();
+    const calls: string[] = [];
+    const call = (method: string) => {
+      calls.push(method);
+      return Promise.resolve(method === "job.remove" ? { removed: ["a"], undo: "u1" } : { jobs: [], filesNotRestored: [] });
+    };
+    await clearCompleted(new EngineApi({ call }), queue);
+    queue.items[0]?.action?.onClick();
+
+    expect(queue.items[0]?.action?.label).toBe("Undo");
+    expect(calls).toEqual(["job.remove", "job.restore"]);
+  });
+
   it("uses the singular and the zero count in the toast", async () => {
     const queue = new ToastQueue();
     await clearCompleted(new EngineApi({ call: () => Promise.resolve({ removed: ["a"] }) }), queue);
