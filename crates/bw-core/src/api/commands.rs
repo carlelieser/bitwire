@@ -34,10 +34,22 @@ pub struct SegmentsView {
     pub complete: Vec<[u64; 2]>,
 }
 
+/// Where a connection is in its life.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectionStatus {
+    /// Requested, and no byte has arrived yet.
+    Connecting,
+    Downloading,
+    /// Its range waits out a backoff; its speed is 0.
+    Retrying,
+}
+
 /// One connection, open or waiting to retry.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionView {
+    pub status: ConnectionStatus,
     /// The host it fetches from, with the port when not the scheme's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,

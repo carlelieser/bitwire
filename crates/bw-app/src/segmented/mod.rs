@@ -196,6 +196,9 @@ impl Connections {
     fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
         let link = self.links.remove(&id).expect("every task has a link");
         match outcome {
+            // The connection still writing the last claim ends on its own;
+            // retiring it would let `close` cancel the write.
+            Ok(()) if link.segment.is_writing() => {}
             Ok(()) => self.retire_segment(&link.segment),
             Err(_) if link.is_retired || link.is_racer => {}
             Err(halt) => self.on_failed(&link, halt, now)?,

@@ -72,6 +72,11 @@ impl Segment {
         start..end
     }
 
+    /// Whether a claimed range is still being written.
+    pub fn is_writing(&self) -> bool {
+        !self.lock().writing.is_empty()
+    }
+
     /// Records a claim as written; returns how far from `first` every byte
     /// is written.
     pub fn written(&self, claimed: &Range<u64>) -> u64 {

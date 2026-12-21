@@ -43,6 +43,27 @@
         ],
         "type": "object"
       },
+      "ConnectionStatus": {
+        "description": "Where a connection is in its life.",
+        "oneOf": [
+          {
+            "enum": [
+              "downloading"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "connecting",
+            "description": "Requested, and no byte has arrived yet.",
+            "type": "string"
+          },
+          {
+            "const": "retrying",
+            "description": "Its range waits out a backoff; its speed is 0.",
+            "type": "string"
+          }
+        ]
+      },
       "ConnectionView": {
         "description": "One connection, open or waiting to retry.",
         "properties": {
@@ -78,9 +99,13 @@
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectionStatus"
           }
         },
         "required": [
+          "status",
           "remaining",
           "bytesPerSecond",
           "isRacer",

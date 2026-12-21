@@ -19,7 +19,7 @@ State as of item 2.14 (auto-update).
 | Verify checksums | — | Phase 4 |
 | Faster no-overwrite rename (`renameat2`, `MoveFileExW`) | Finalize hardening | Phase 4 |
 | Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
-| **Undo** on the toasts after **Remove**, which should bring back the rows (and, for "Moved {n} files to the Trash.", the files); `job.remove` has no inverse | Engine restore API | Unscheduled |
+| **Undo** on the toasts after **Remove** and **Clear completed**, which should bring back the rows (and, for "Moved {n} files to the Trash.", the files); `job.remove` has no inverse | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
 | Honor `Retry-After` across jobs: only the job that got the reply holds back its new requests, and F-2.3's acceptance asks for no request to that host from any job until it is over | A per-host request gate shared by jobs | Unscheduled |
@@ -41,7 +41,7 @@ Job data the API doesn't report, which the detail pane needs:
 - [ ] Space needed and volume name when the disk is full; `StoragePort` reports neither free space nor the volume, and a `disk_full` pause keeps no details
 - [ ] Category; categories are not built yet
 - [ ] The host's learned connection limit, which `HostProfile` holds but the spec gives no field for
-- [ ] Each connection's status (the spec lists "Connecting, Downloading, Stalled, Retrying"); a connection waiting out a backoff is listed with speed 0, and the Connections tab shows "Waiting for data"
+- [ ] The Stalled connection status: FEATURES lists it (Connections tab) without saying when a connection is stalled. The only related rule is slow-connection replacement below 25% of the job median (ARCHITECTURE 7.2), and `bw-adapter-http` has no timeout for a read that gets no data, so a silent connection stays open and shows "Waiting for data" while Downloading at speed 0
 - [ ] Sources, and checksum results; jobs have no source records (multi-source) or checksums yet
 
 ## Settings
@@ -78,7 +78,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Advanced: **Skip certificate checks for** (`tls.insecure_hosts`) | Engine key | Phase 3 |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
-| "Cleared {n} downloads" as a toast with **Undo**; it shows under the button today | — | Unscheduled |
 
 ### Tray and menu bar
 
@@ -87,7 +86,6 @@ Running downloads keep the settings they started with. This is by design for now
 | **Speed limit** submenu and its **Custom…** window | Bandwidth limiter | Phase 3 |
 | "{n} more…", "Show all", and "{n} failed downloads" open the views they name; today they open the main window | Sidebar | Unscheduled |
 | Failures count as seen once the main window has focus, not once the Failed view is open | Sidebar | Unscheduled |
-| Remember unseen failures after the app quits | — | Unscheduled |
 | Upload speed while seeding | Torrents | Unscheduled |
 | Drop links on the Dock or menu bar icon | F-1.3 | Phase 3 |
 | Stop an idle engine after **Quit Bitwire** | Idle exit | With the feature |
@@ -98,7 +96,7 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Publish packages and feeds from the release workflow; they are uploaded as workflow artifacts | The real signing key | Phase 5 |
 | Staged rollout of stable releases (10%, 50%, 100% over 72 h), with a halt on crashes | Crash reports | Unscheduled |
-| `nightly` channel | — | Unscheduled |
+| `nightly` channel; ARCHITECTURE §15 names it, but nothing defines its feed file, its version numbers (they must be MSI-safe and order against `0.2.0-1` and `0.2.0`), which releases reach it, what switching to or from it does, or its settings label | Those rules in [RELEASING](RELEASING.md) and FEATURES | Unscheduled |
 | **Check for updates** in the command palette and on the "older than your data" screen | Those screens | Unscheduled |
 | Release notes, and download progress in percent | — | Unscheduled |
 
@@ -128,6 +126,7 @@ Running downloads keep the settings they started with. This is by design for now
 
 - [ ] Windows sparse files: CI runs the call, but a failure falls back to a plain resize, so no test shows a part file ends up sparse
 - [ ] Moving files to the Trash on Windows and Linux; the only test of the system Trash is ignored in CI, and it was run on macOS
+- [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start
 - [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, and theme changes reaching the other window
 - [ ] **Reveal** for the data folder in the settings window: the file manager showing it on each OS, and the message when it cannot

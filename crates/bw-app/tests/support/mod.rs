@@ -3,6 +3,8 @@
 
 mod breaking;
 mod gated;
+pub mod held;
+mod streams;
 
 use std::path::PathBuf;
 use std::sync::Arc;
