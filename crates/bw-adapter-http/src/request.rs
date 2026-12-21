@@ -28,8 +28,8 @@ pub(crate) struct RequestPlan<'a> {
 }
 
 /// The request for `plan` sent to `url`, a redirect target or the original.
-/// Cookies and extra headers go only to the original host, so a redirect
-/// cannot carry them to a third party.
+/// Cookies and extra headers go only to the original origin (scheme, host,
+/// and port), so a redirect cannot carry them to another server.
 pub(crate) fn build(plan: &RequestPlan<'_>, url: &Url) -> Result<Request<Empty<Bytes>>, AdapterFailure> {
     let mut builder = Request::get(url.as_str())
         .header(header::ACCEPT_ENCODING, "identity")
@@ -46,7 +46,7 @@ pub(crate) fn build(plan: &RequestPlan<'_>, url: &Url) -> Result<Request<Empty<B
         builder = builder.header(header::REFERER, referrer.as_str());
     }
     let headers = builder.headers_mut().expect("static headers are valid");
-    if url.host_str() == plan.url.host_str() {
+    if url.origin() == plan.url.origin() {
         add_secrets(headers, plan.context).map_err(|name| invalid_header(url, &name))?;
     }
     builder

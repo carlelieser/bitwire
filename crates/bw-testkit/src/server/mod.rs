@@ -1,13 +1,15 @@
 //! An HTTP/1.1 and HTTP/2 server on `127.0.0.1`, plain or over TLS, that serves registered bodies with
 //! range support and misbehaves on cue: drops, stalls, holds, wrong ranges,
-//! changing ETags, 429s, corrupt bytes (ARCHITECTURE §14).
+//! changing ETags, 429s, corrupt bytes (ARCHITECTURE §14), and redirects.
 //!
 //! Faults are queued per path and each applies to one request, in order;
 //! requests with no queued fault are served correctly. A rate cap slows
 //! every response, and the server counts the connections and responses it
 //! has open at once, so tests can check connection limits (F-2.1).
 
+mod body;
 mod fault;
+mod redirect;
 mod respond;
 mod tls;
 
@@ -27,6 +29,7 @@ use tokio_rustls::TlsAcceptor;
 use url::Url;
 
 pub use fault::{Fault, Gate};
+pub use redirect::Redirect;
 
 /// A body the server serves at a path.
 #[derive(Clone, Debug)]
@@ -53,6 +56,18 @@ pub struct Recorded {
     pub path: String,
     pub range: Option<String>,
     pub if_range: Option<String>,
+    /// Every request header as received, names in lower case.
+    pub headers: Vec<(String, String)>,
+}
+
+impl Recorded {
+    /// The value of the request header `name`, matched without regard to case.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
 }
 
 /// What the server has had open, now and at most at once.
@@ -70,6 +85,7 @@ pub struct Connections {
 struct Shared {
     resources: HashMap<String, Resource>,
     faults: HashMap<String, VecDeque<Fault>>,
+    redirects: HashMap<String, Redirect>,
     requests: Vec<Recorded>,
     /// Bytes per second for each response body.
     rate: Option<u64>,
@@ -138,6 +154,13 @@ impl FaultServer {
 
     pub fn serve(&self, path: &str, resource: Resource) {
         self.lock().resources.insert(path.to_owned(), resource);
+    }
+
+    /// Answers every request for `path` with `redirect`, ahead of any
+    /// resource served there. Each server is its own origin, so a redirect
+    /// to another server's URL crosses origins.
+    pub fn redirect(&self, path: &str, redirect: Redirect) {
+        self.lock().redirects.insert(path.to_owned(), redirect);
     }
 
     /// Queues `fault` for the next request to `path` that has none queued before it.
