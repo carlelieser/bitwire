@@ -154,3 +154,27 @@ async fn digests_of_more_than_the_range_asked_for_refuse_the_response() {
     assert_eq!(failed.completed_bytes, 0);
     assert_eq!(placed(&fixture), None);
 }
+
+/// A response that ends before the last byte its digest covers was cut
+/// short, not wrong: it is fetched again like a dropped connection, even
+/// when it ends at the same byte twice, and uses none of the content
+/// check's budget.
+#[tokio::test(start_paused = true)]
+async fn a_response_ending_before_its_digest_does_is_fetched_again() {
+    let protocol = Arc::new(Served {
+        content_digest: Some(FNV1A_32.clone()),
+        ..Served::new(body(4 * UNIT), Vec::new())
+    });
+    protocol
+        .truncated_at
+        .lock()
+        .expect("truncated")
+        .extend([2 * UNIT, 2 * UNIT]);
+    let fixture = Fixture::start(Setup::new(protocol.clone())).await;
+    let id = fixture.add().await;
+
+    let done = fixture.settled(id).await;
+
+    assert_eq!(done.state, State::Complete, "{done:?}");
+    assert_eq!(placed(&fixture).as_deref(), Some(&body(4 * UNIT)[..]));
+}

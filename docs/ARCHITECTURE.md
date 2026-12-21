@@ -652,7 +652,10 @@ implementations where available.
   to be fetched again: within the attempt they go back in line, once any
   write to them has landed; a later attempt finds them missing. Each
   connection counts only the bytes it wrote itself, after its own
-  response passed, so what is on disk is what was hashed.
+  response passed, so what is on disk is what was hashed. A stream that
+  ends before the last byte its digests cover, unless they cover a body
+  to its end, was cut short rather than failed: it is retried as a
+  dropped connection and uses none of the check's budget.
 - So that a held response is never large, checked ranges are asked for in
   pieces. Pieces lie on a grid of `Tuning::checked_piece` bytes from the
   file's start (a tuning value like the other §7.2 tunables, not a

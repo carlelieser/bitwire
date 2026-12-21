@@ -122,7 +122,10 @@ async fn opened(
     if let Some(whole) = check.take_if(|_| !fetch.can_split) {
         keep_whole_file(fetch, whole.as_whole_file()).await?;
     }
-    if check.as_ref().is_some_and(|check| is_beyond_a_piece(fetch, check)) {
+    if check
+        .as_ref()
+        .is_some_and(|check| is_beyond_a_piece(fetch, check))
+    {
         return Ok(None);
     }
     if check.is_none() {

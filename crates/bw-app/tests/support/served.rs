@@ -109,6 +109,9 @@ pub struct Served {
     /// A request for a range starting here gets no response until the
     /// gate opens.
     pub held_open_at: u64,
+    /// The next stream across one of these offsets ends there, once per
+    /// entry, under the digest of its whole range.
+    pub truncated_at: Mutex<Vec<u64>>,
 }
 
 impl Served {
@@ -138,6 +141,7 @@ impl Served {
             opened_at: Mutex::new(Vec::new()),
             dropping: Arc::new(Dropping::new(u64::MAX)),
             held_open_at: u64::MAX,
+            truncated_at: Mutex::new(Vec::new()),
         }
     }
 
@@ -214,6 +218,7 @@ impl ProtocolPort for Served {
             *first = FLIPPED - download as u8;
         }
         self.spoil(range.start, &mut bytes);
+        self.truncate(&range, &mut bytes);
         let is_gated = download >= self.gate_downloads_from;
         let is_later_start = self.is_gating_earlier_starts && range.start >= self.gate_at;
         let gate_at = if is_gated && !is_later_start {

@@ -41,7 +41,7 @@ impl Connection<'_> {
         loop {
             let Some(bytes) = stream.next_chunk().await.map_err(protocol_failure)? else {
                 if let Some(check) = check.take() {
-                    self.judge(check).await?;
+                    self.finish(check, position).await?;
                 }
                 return Ok(());
             };
@@ -92,6 +92,23 @@ impl Connection<'_> {
         progress
             .failure()
             .map_or(Ok(()), |error| Err(storage_halt(error)))
+    }
+
+    /// Judges a response whose stream ended at `position`. One that ended
+    /// before the last byte its digests cover was cut short, like a
+    /// dropped connection: its claims are fetched again, and it uses none
+    /// of the content check's budget.
+    async fn finish(&self, check: ContentCheck, position: u64) -> Result<(), Halt> {
+        if check.is_open_ended() {
+            return self.judge(check).await;
+        }
+        let message =
+            format!("the server ended the response at byte {position}, before the end of its Content-Digest");
+        Err(Halt::from(AdapterFailure::new(
+            JobErrorKind::Network,
+            Retry::Transient,
+            message,
+        )))
     }
 
     /// Counts the held claims once the response matches its digests, or

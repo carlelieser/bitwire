@@ -240,7 +240,10 @@ async fn an_ignore_is_stored_before_the_bytes_it_lets_through_count() {
 
     let counted = fixture.until(id, |job| job.completed_bytes >= 4 * UNIT).await;
 
-    assert!(counted.ignores_content_digest, "bytes counted before the ignore was stored");
+    assert!(
+        counted.ignores_content_digest,
+        "bytes counted before the ignore was stored"
+    );
     let piece = counted.checksums.last().expect("the ignored piece");
     assert_eq!(piece.scope, ChecksumScope::Range(0..4 * UNIT));
     protocol.gate.send_replace(true);

@@ -70,4 +70,14 @@ impl Served {
             *first = FLIPPED - left as u8;
         }
     }
+
+    /// Cuts `bytes`, a stream of `range`, at the first offset due inside it.
+    pub(super) fn truncate(&self, range: &Range<u64>, bytes: &mut Vec<u8>) {
+        let mut truncated = self.truncated_at.lock().expect("truncated");
+        let inside = |at: &u64| range.start < *at && *at < range.end;
+        if let Some(index) = truncated.iter().position(inside) {
+            let at = truncated.remove(index);
+            bytes.truncate((at - range.start) as usize);
+        }
+    }
 }

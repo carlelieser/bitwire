@@ -97,6 +97,11 @@ impl ContentCheck {
         self.expected.iter().map(checksum).collect()
     }
 
+    /// Whether the digests cover a body to its end, whatever its length.
+    pub fn is_open_ended(&self) -> bool {
+        self.covers.end == RangeRequest::OPEN_END
+    }
+
     /// How many bytes the digests cover.
     pub fn covered(&self) -> u64 {
         self.covers.end - self.covers.start
