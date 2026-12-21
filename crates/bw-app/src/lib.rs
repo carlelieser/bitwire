@@ -40,7 +40,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::api::settings::{RemoteChange, UpdateChannel};
-use bw_core::ports::{ClockPort, EventSink, Preallocate, ProtocolPort, StatePort, StoragePort};
+use bw_core::ports::{ClockPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort};
 
 pub use add::{AddJob, Added};
 pub use edit::JobChange;
@@ -61,6 +61,7 @@ pub struct Ports {
     pub protocols: Vec<Arc<dyn ProtocolPort>>,
     pub clock: Arc<dyn ClockPort>,
     pub events: Arc<dyn EventSink>,
+    pub net_env: Arc<dyn NetEnvPort>,
 }
 
 /// Effective configuration the use cases read (ARCHITECTURE §12.4).
@@ -73,6 +74,8 @@ pub struct Settings {
     /// `retry.base` and `retry.cap`.
     pub retry_base: Duration,
     pub retry_cap: Duration,
+    /// `retry.max_after`: the longest a `Retry-After` is honored.
+    pub retry_max_after: Duration,
     /// How often progress is checkpointed and published.
     pub checkpoint_interval: Duration,
     /// `connections.per_job`: concurrent range requests per job.
@@ -130,6 +133,7 @@ impl Settings {
             max_attempts: 10,
             retry_base: Duration::from_secs(1),
             retry_cap: Duration::from_secs(300),
+            retry_max_after: Duration::from_secs(3_600),
             checkpoint_interval: Duration::from_secs(1),
             connections_per_job: 8,
             connections_per_host: 16,

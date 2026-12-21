@@ -14,6 +14,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "resume.on_remote_change": "restart",
   "retry.base": "1s",
   "retry.cap": "5m",
+  "retry.max_after": "1h",
   "retry.max_attempts": 10,
   "storage.default_dir": "/Users/preview/Downloads",
   "storage.preallocate": "auto",
