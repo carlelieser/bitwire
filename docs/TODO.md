@@ -97,7 +97,7 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Publish packages and feeds from the release workflow; they are uploaded as workflow artifacts | The real signing key | Phase 5 |
 | Staged rollout of stable releases (10%, 50%, 100% over 72 h), with a halt on crashes | Crash reports | Unscheduled |
-| `nightly` channel | — | Unscheduled |
+| `nightly` channel; ARCHITECTURE §15 names it, but nothing defines its feed file, its version numbers (they must be MSI-safe and order against `0.2.0-1` and `0.2.0`), which releases reach it, what switching to or from it does, or its settings label | Those rules in [RELEASING](RELEASING.md) and FEATURES | Unscheduled |
 | **Check for updates** in the command palette and on the "older than your data" screen | Those screens | Unscheduled |
 | Release notes, and download progress in percent | — | Unscheduled |
 
