@@ -12,12 +12,22 @@ use super::{Attempt, Prepared};
 use crate::actor::Halt;
 use crate::halt::{app_failure, storage_halt};
 use crate::jobs::Change;
+use crate::plan::Plan;
 use crate::progress::{Coverage, Progress};
 use crate::verify::{Prefix, Verdict};
 
 const COMMAND: &str = "verify";
 
 impl Attempt<'_> {
+    /// Verifies and places a job whose bytes are all on disk already.
+    pub(super) async fn verify_downloaded(&mut self, plan: Plan, checksums: &[Checksum]) -> Result<(), Halt> {
+        let prepared = self.prepare(plan).await?;
+        match self.start_hashing(&prepared.progress, checksums).await {
+            Ok(prefix) => self.finish(&prepared, prefix).await,
+            Err(halt) => Err(self.release(&prepared, halt).await),
+        }
+    }
+
     pub(super) async fn finish(&mut self, prepared: &Prepared, prefix: Prefix) -> Result<(), Halt> {
         let progress = &prepared.progress;
         if let Coverage::Blocks(map) = progress.coverage()

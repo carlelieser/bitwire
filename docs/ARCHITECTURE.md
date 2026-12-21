@@ -186,6 +186,7 @@ unreadable and affected jobs fail with `auth_required`.
 | `Starting`                    | The host is in a quiet period (`Retry-After`) before the probe | `Waiting`  |
 | `Waiting`                     | Backoff or quiet period elapsed; connectivity restored | `Starting`    |
 | `Active`                      | All bytes on disk                                  | `Verifying`       |
+| `Starting`                    | All bytes already on disk (paused or stopped while verifying); not probed again | `Verifying` |
 | `Verifying`                   | Digests match or none known; file finalized        | `PostProcessing`  |
 | `Verifying`                   | Mismatch after the one automatic restart           | `Failed`          |
 | `PostProcessing`              | All steps succeeded (or none configured)           | `Complete`        |
@@ -610,6 +611,10 @@ implementations where available.
   a digest the first file failed stays enforced. Re-download (`job.retry`
   with `isRestart`) clears `actual` and the count, so the fresh download
   gets its own restart; a plain retry verifies the kept bytes again.
+- A job paused, or left by an engine that stopped, while it verifies has
+  every byte on disk; it resumes from `Starting` straight to `Verifying`
+  without probing, so an expired link or a changed validator cannot fail
+  or discard a complete file.
 - A checksum changed with `job.update` while the job runs applies to the
   verification that follows, or to the one under way: the verdict is
   taken against the checksums the job has when hashing ends, and hashing

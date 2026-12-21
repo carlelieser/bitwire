@@ -46,8 +46,11 @@ pub(crate) struct Attempt<'a> {
 impl Attempt<'_> {
     pub async fn run(&mut self) -> Result<(), Halt> {
         let job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
-        let protocol = self.shared.protocol_for(&job).ok_or_else(no_adapter)?;
         let (previous, source) = self.source(&job).await?;
+        if let Some(plan) = self.downloaded(&job, &previous).await? {
+            return self.verify_downloaded(plan, &job.checksums).await;
+        }
+        let protocol = self.shared.protocol_for(&job).ok_or_else(no_adapter)?;
         let probe = self.probe(&*protocol, &source).await?;
         let plan = {
             let _naming = self.shared.naming.lock().await;
@@ -55,6 +58,22 @@ impl Attempt<'_> {
             self.record(&plan).await?;
             plan
         };
+        let probed = self.store_probe(&probe).await?;
+        let prepared = self.prepare(plan).await?;
+        let prefix = match self.start_hashing(&prepared.progress, &probed.checksums).await {
+            Ok(prefix) => prefix,
+            Err(halt) => return Err(self.release(&prepared, halt).await),
+        };
+        if let Err(halt) = self.transfer(protocol, source, &prepared).await {
+            prefix.abort();
+            return Err(halt);
+        }
+        self.finish(&prepared, prefix).await
+    }
+
+    /// Stores what the probe found and moves the job to `Active`. After a
+    /// mismatch restart, the checksums the file failed stay.
+    async fn store_probe(&self, probe: &Probe) -> Result<JobRecord, Halt> {
         let change = Change {
             event: Event::ProbeSucceeded,
             command: "probe",
@@ -70,17 +89,7 @@ impl Attempt<'_> {
             extra: Vec::new(),
         };
         let jobs = &self.shared.jobs;
-        let probed = jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)?;
-        let prepared = self.prepare(plan).await?;
-        let prefix = match self.start_hashing(&prepared.progress, &probed.checksums).await {
-            Ok(prefix) => prefix,
-            Err(halt) => return Err(self.release(&prepared, halt).await),
-        };
-        if let Err(halt) = self.transfer(protocol, source, &prepared).await {
-            prefix.abort();
-            return Err(halt);
-        }
-        self.finish(&prepared, prefix).await
+        jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)
     }
 
     /// Probes once the host's quiet period is over, waiting in `Waiting`
