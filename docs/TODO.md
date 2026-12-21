@@ -62,7 +62,8 @@ Running downloads keep the settings they started with. This is by design for now
 | Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Signal the process that holds `engine.lock` (SIGTERM at 5 s, SIGKILL at 10 s), which also covers an engine this shell did not start and one an update waits on; **Restart engine** kills only the engine the shell started, 10 s after asking it to stop | — | Unscheduled |
-| Context menu, including the detail pane's **⋯** | — | Unscheduled |
+| Context menu entries **Copy URL**, **Edit…**, **Move to queue ▸**, **Move to top**, **Move to bottom**, and plugin actions; the menu lists the rest | Copy URL shortcut, edit sheet, queue moves, plugins | Unscheduled |
+| Confirm **Re-download** with "Download {name} again?"; Retry and Re-download run at once today | — | Unscheduled |
 | Resize and reorder columns | — | Unscheduled |
 | "Retry in" detail on waiting jobs; dim rows while the engine is disconnected | — | Unscheduled |
 | Search and filter | History search | Phase 4 |

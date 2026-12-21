@@ -4,11 +4,13 @@
 import { type Accessor, createEffect, createMemo, createSignal, For, Index, onCleanup, onMount } from "solid-js";
 
 import type { SizeBase } from "./format";
+import type { MenuAnchor } from "../components";
 import { finishedIds, type JobAction } from "./actions";
+import { pointAnchor, rowAnchor } from "./anchors";
 import { nextSort, spaceActions } from "./commands";
 import { JobRow } from "./JobRow";
-import { keyIntent } from "./keys";
-import { click, move, prune, type Selection, selectAll } from "./selection";
+import { type KeyIntent, keyIntent } from "./keys";
+import { click, contextTarget, move, prune, type Selection, selectAll } from "./selection";
 import type { JobTable, Row, Sort, SortKey } from "./table";
 
 /** Rows drawn beyond each edge so fast scrolling shows no gaps. */
@@ -42,6 +44,8 @@ export interface JobListProps {
   onSelect: (selection: Selection) => void;
   /** Enter or double-click: open the selected finished jobs, or go on to the details. */
   onEnter: () => void;
+  /** The context menu: right-click, Shift+F10, or the Menu key. */
+  onMenu: (anchor: MenuAnchor) => void;
   /** The grid, so focus can come back to it. */
   attach: (grid: HTMLDivElement) => void;
 }
@@ -84,35 +88,66 @@ interface Keys {
   ids: Accessor<readonly string[]>;
 }
 
-/** Arrows move, ⌘/Ctrl+A selects all, Space pauses or resumes, ⌘/Ctrl+R reveals, Delete removes. */
+/** Where the keyboard opens the context menu: at the row it is on. */
+function openMenuAtFocus(props: JobListProps, focus: string | null) {
+  const anchor = focus === null ? null : rowAnchor(focus);
+  if (anchor !== null) {
+    props.onMenu(anchor);
+  }
+}
+
+function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
+  const selected = [...keys.selection().selected];
+  const rows = selected.flatMap((id) => props.table.row(id) ?? []);
+  switch (intent.type) {
+    case "move":
+      return keys.select(move(keys.selection(), intent.step, intent.extend, keys.ids()));
+    case "select-all":
+      return keys.select(selectAll(keys.selection(), keys.ids()));
+    case "space":
+      return spaceActions(rows).forEach((action) => props.onAction(action.command, action.ids));
+    case "enter":
+      return props.onEnter();
+    case "reveal":
+      return props.onAction("reveal", finishedIds(rows));
+    case "remove":
+      return props.onAction("remove", selected);
+    case "menu":
+      return openMenuAtFocus(props, keys.selection().focus);
+  }
+}
+
+/** Arrows move, ⌘/Ctrl+A selects all, Space pauses or resumes, ⌘/Ctrl+R reveals, Delete removes, Shift+F10 opens the menu. */
 function keyHandler(props: JobListProps, keys: Keys) {
-  const selectedRows = () => [...keys.selection().selected].flatMap((id) => props.table.row(id) ?? []);
   return (event: KeyboardEvent) => {
     const intent = keyIntent(event, props.isMac);
-    if (intent === undefined) {
-      return;
+    if (intent !== undefined) {
+      run(props, keys, intent);
+      event.preventDefault();
     }
-    switch (intent.type) {
-      case "move":
-        keys.select(move(keys.selection(), intent.step, intent.extend, keys.ids()));
-        break;
-      case "select-all":
-        keys.select(selectAll(keys.selection(), keys.ids()));
-        break;
-      case "space":
-        spaceActions(selectedRows()).forEach((action) => props.onAction(action.command, action.ids));
-        break;
-      case "enter":
-        props.onEnter();
-        break;
-      case "reveal":
-        props.onAction("reveal", finishedIds(selectedRows()));
-        break;
-      case "remove":
-        props.onAction("remove", [...keys.selection().selected]);
-        break;
-    }
-    event.preventDefault();
+  };
+}
+
+interface Pointer {
+  select: (id: string, event: MouseEvent) => void;
+  openMenu: (id: string, event: MouseEvent) => void;
+}
+
+/** A click selects; a right-click, or Ctrl+click on macOS, selects what the menu is about and opens it. */
+function pointerHandlers(props: JobListProps, ids: Accessor<readonly string[]>): Pointer {
+  const isMenuClick = (event: MouseEvent) => event.button === 2 || (props.isMac && event.ctrlKey);
+  return {
+    select: (id, event) => {
+      if (!isMenuClick(event)) {
+        const modifiers = { toggle: props.isMac ? event.metaKey : event.ctrlKey, range: event.shiftKey };
+        props.onSelect(click(props.selection(), id, modifiers, ids()));
+      }
+    },
+    openMenu: (id, event) => {
+      event.preventDefault();
+      props.onSelect(contextTarget(props.selection(), id));
+      props.onMenu(pointAnchor(event));
+    },
   };
 }
 
@@ -135,10 +170,7 @@ export function JobList(props: JobListProps) {
     }
   });
   const onKeyDown = keyHandler(props, { selection, select, ids });
-  const onPointer = (id: string, event: MouseEvent) => {
-    const modifiers = { toggle: props.isMac ? event.metaKey : event.ctrlKey, range: event.shiftKey };
-    props.onSelect(click(selection(), id, modifiers, ids()));
-  };
+  const pointer = pointerHandlers(props, ids);
   const focus = () => selection().focus;
   return (
     <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} tabIndex={0} onKeyDown={onKeyDown}>
@@ -147,7 +179,7 @@ export function JobList(props: JobListProps) {
         <div class="job-rows" style={{ height: `${ids().length * props.rowHeight}px` }}>
           <Index each={view.visible()}>
             {(item) => (
-              <Slot list={props} id={item().id} index={item().index} isSelected={selection().selected.has(item().id)} onPointer={(event) => onPointer(item().id, event)} />
+              <Slot list={props} pointer={pointer} id={item().id} index={item().index} isSelected={selection().selected.has(item().id)} />
             )}
           </Index>
         </div>
@@ -178,7 +210,7 @@ function Header(props: { table: JobTable; revision: Accessor<number>; onSort: (s
 }
 
 /** One visible position; shows whichever job scrolled into it. */
-function Slot(props: { list: JobListProps; id: string; index: number; isSelected: boolean; onPointer: (event: MouseEvent) => void }) {
+function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: number; isSelected: boolean }) {
   const row = () => (props.list.revision(), props.list.table.row(props.id));
   return (
     <>
@@ -190,7 +222,8 @@ function Slot(props: { list: JobListProps; id: string; index: number; isSelected
           isSelected={props.isSelected}
           now={props.list.now()}
           sizeBase={props.list.sizeBase}
-          onPointer={props.onPointer}
+          onPointer={(event) => props.pointer.select(props.id, event)}
+          onContextMenu={(event) => props.pointer.openMenu(props.id, event)}
           onAction={(action) => props.list.onAction(action, [props.id])}
           onActivate={props.list.onEnter}
         />

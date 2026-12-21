@@ -1,15 +1,17 @@
 // The pane beside the job list: one job's tabs, or several jobs' totals
 // (FEATURES §5 "Detail pane").
 
+import { Ellipsis } from "lucide-solid";
 import { type Accessor, Match, Show, Switch } from "solid-js";
 
 import { reason } from "../add/model";
-import { InlineAlert, Tabs } from "../components";
+import { InlineAlert, type MenuAnchor, Tabs } from "../components";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { JobAction } from "../jobs/actions";
 import type { Command } from "../jobs/commands";
 import { type SizeBase, splitName, stateText, viewState } from "../jobs/format";
 import { FileIcon, StateIcon } from "../jobs/icons";
+import { boxAnchor } from "../jobs/anchors";
 import { ActionButton } from "../jobs/JobRow";
 import type { Row } from "../jobs/table";
 import { Connections } from "./Connections";
@@ -31,6 +33,8 @@ export interface DetailPaneProps {
   layout: Layout;
   sizeBase: SizeBase;
   onAction: (action: JobAction, ids: string[]) => void;
+  /** The ⋯ button: open the job's context menu. */
+  onMenu: (anchor: MenuAnchor) => void;
   /** Esc: back to the list. */
   onLeave: () => void;
   attach: (pane: HTMLElement) => void;
@@ -76,7 +80,7 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   ];
   return (
     <>
-      <Header row={props.row} onAction={(action) => props.pane.onAction(action, [job().id])} />
+      <Header row={props.row} onAction={(action) => props.pane.onAction(action, [job().id])} onMenu={props.pane.onMenu} />
       <Show when={live.failure()}>
         {(failure) => <InlineAlert severity="danger">Bitwire couldn't load the details: {reason(failure())}</InlineAlert>}
       </Show>
@@ -85,7 +89,7 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   );
 }
 
-function Header(props: { row: Row; onAction: (action: JobAction) => void }) {
+function Header(props: { row: Row; onAction: (action: JobAction) => void; onMenu: (anchor: MenuAnchor) => void }) {
   const job = () => props.row.job;
   const state = () => stateText(job());
   return (
@@ -99,6 +103,9 @@ function Header(props: { row: Row; onAction: (action: JobAction) => void }) {
         </p>
       </div>
       <ActionButton row={props.row} isTabStop onAction={props.onAction} />
+      <button type="button" class="row-action" aria-label="More actions" title="More actions" aria-haspopup="menu" onClick={(event) => props.onMenu(boxAnchor(event.currentTarget))}>
+        <Ellipsis size={16} stroke-width={1.75} aria-hidden={true} />
+      </button>
     </header>
   );
 }

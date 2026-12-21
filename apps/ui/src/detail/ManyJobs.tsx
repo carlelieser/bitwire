@@ -1,12 +1,11 @@
 import { For, Index, Show } from "solid-js";
 
 import { Button, ProgressBar } from "../components";
+import { ACTION_LABELS } from "../jobs/actions";
 import { applicable, type Command } from "../jobs/commands";
 import { formatSize, percent, type SizeBase, VIEW_LABELS } from "../jobs/format";
 import type { Row } from "../jobs/table";
 import { combine } from "./model";
-
-const LABELS: Record<Command, string> = { pause: "Pause", resume: "Resume", retry: "Retry", restart: "Re-download" };
 
 /** Two or more selected jobs: what they add up to, and what can be done to them. */
 export function ManyJobs(props: { rows: readonly Row[]; sizeBase: SizeBase; onCommand: (command: Command, ids: string[]) => void }) {
@@ -42,7 +41,7 @@ export function ManyJobs(props: { rows: readonly Row[]; sizeBase: SizeBase; onCo
         </Index>
       </dl>
       <div class="actions">
-        <For each={commands()}>{(command) => <Button onClick={() => run(command)}>{LABELS[command]}</Button>}</For>
+        <For each={commands()}>{(command) => <Button onClick={() => run(command)}>{ACTION_LABELS[command]}</Button>}</For>
       </div>
     </div>
   );

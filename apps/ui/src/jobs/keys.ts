@@ -13,7 +13,8 @@ export type KeyIntent =
   | { type: "space" }
   | { type: "enter" }
   | { type: "reveal" }
-  | { type: "remove" };
+  | { type: "remove" }
+  | { type: "menu" };
 
 /** `undefined` for keys the list leaves alone. */
 export function keyIntent(input: KeyInput, isMac: boolean): KeyIntent | undefined {
@@ -33,6 +34,10 @@ export function keyIntent(input: KeyInput, isMac: boolean): KeyIntent | undefine
       return { type: "remove" };
     case "Backspace":
       return isMac ? { type: "remove" } : undefined;
+    case "ContextMenu":
+      return { type: "menu" };
+    case "F10":
+      return input.shiftKey ? { type: "menu" } : undefined;
     case "Enter":
       return { type: "enter" };
     default:

@@ -29,6 +29,12 @@ describe("keyIntent", () => {
     expect(keyIntent(press("Backspace"), false)).toBeUndefined();
   });
 
+  it("opens the context menu with the Menu key or Shift+F10", () => {
+    expect(keyIntent(press("ContextMenu"), false)).toEqual({ type: "menu" });
+    expect(keyIntent(press("F10", { shiftKey: true }), true)).toEqual({ type: "menu" });
+    expect(keyIntent(press("F10"), false)).toBeUndefined();
+  });
+
   it("maps Space and Enter, and ignores other keys", () => {
     expect(keyIntent(press(" "), false)).toEqual({ type: "space" });
     expect(keyIntent(press("Enter"), false)).toEqual({ type: "enter" });

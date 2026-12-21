@@ -53,6 +53,7 @@ export interface JobRowProps {
   now: number;
   sizeBase: SizeBase;
   onPointer: (event: MouseEvent) => void;
+  onContextMenu: (event: MouseEvent) => void;
   onAction: (action: JobAction) => void;
   onActivate: () => void;
 }
@@ -71,6 +72,7 @@ export function JobRow(props: JobRowProps) {
       style={{ transform: `translateY(${props.index * props.height}px)` }}
       onMouseDown={(event) => props.onPointer(event)}
       onDblClick={() => props.onActivate()}
+      onContextMenu={(event) => props.onContextMenu(event)}
     >
       <NameCell name={job().name} />
       <div class="cell numeric end" role="gridcell">
