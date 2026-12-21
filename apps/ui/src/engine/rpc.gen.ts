@@ -359,6 +359,22 @@ export type RemoteChange = "restart" | "fail" | "trust";
 
 export interface RemoveResult {
   removed: string[];
+  /**
+   * For `job.restore`, which can bring the removed jobs back for 60 s
+   * and until the engine stops. Absent when none can come back: jobs
+   * whose unfinished data was deleted, and every forgotten job.
+   */
+  undo?: string;
+}
+
+export interface RestoreResult {
+  /**
+   * Ids of restored jobs whose files stay in the Trash: the system's Trash
+   * gives none back (macOS), a file has the name now, or the Trash no
+   * longer holds it.
+   */
+  inTrash: string[];
+  jobs: JobView[];
 }
 
 /**
@@ -541,6 +557,16 @@ export interface JobRemoveParams {
    * These jobs. When an id is unknown, no job changes.
    */
   ids?: string[];
+}
+
+/**
+ * `job.restore` params.
+ */
+export interface JobRestoreParams {
+  /**
+   * `undo` from the `job.remove` result.
+   */
+  undo: string;
 }
 
 /**
@@ -856,6 +882,13 @@ export class EngineApi {
    */
   jobRemove(params: JobRemoveParams = {}): Promise<RemoveResult> {
     return this.caller.call("job.remove", params) as Promise<RemoveResult>;
+  }
+
+  /**
+   * Brings back the jobs a job.remove took off the list, while its undo is open.
+   */
+  jobRestore(params: JobRestoreParams): Promise<RestoreResult> {
+    return this.caller.call("job.restore", params) as Promise<RestoreResult>;
   }
 
   /**
