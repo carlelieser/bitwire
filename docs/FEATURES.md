@@ -949,6 +949,13 @@ Mismatch). A mismatch row uses the error color with the computed value on a
 second line. **Add checksum…** opens Edit. Without checksums: empty state
 "No checksum to verify against. Add one to confirm the file is intact."
 
+A weak algorithm (MD5, SHA-1) carries the word "Weak" under its name in the
+`warning` color, since status color always comes with a word (DESIGN §2).
+**Add checksum…** is left out for a `Complete` job, which Edit does not take.
+**Copy** confirms with the toast "Copied checksum". An expected or computed
+digest longer than 13 digits shows its first 6 and last 6, the whole value in
+its tooltip.
+
 **Log:** the job's events from the `events` table: time (`HH:MM:SS`, date
 headers between days), level icon (info, warning, error), message.
 Toolbar: level toggles and **Copy log** (redacted text). Follows new

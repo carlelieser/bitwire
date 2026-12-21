@@ -123,7 +123,7 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Log and Request tabs | `include`: `log`, `request` | Unscheduled |
 | Sources tab | Source data in the API | Unscheduled |
-| Integrity tab; failed blocks in the segment map | Checksums | Phase 4 |
+| Failed blocks in the segment map | Per-chunk hashes (Metalink in v0.2, torrents in v0.3) | v0.2 |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
 | **Sign in…** for `auth_required`; it offers Retry today | Credentials | Phase 3 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |

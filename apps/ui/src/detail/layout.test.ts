@@ -20,8 +20,10 @@ describe("pane layout", () => {
     const layout = createLayout(kept);
     layout.resize(9000);
     layout.show("connections");
-    expect(createLayout(kept).width()).toBe(560);
     expect(createLayout(kept).tab()).toBe("connections");
+    layout.show("integrity");
+    expect(createLayout(kept).width()).toBe(560);
+    expect(createLayout(kept).tab()).toBe("integrity");
 
     layout.resize(10);
     expect(createLayout(kept).width()).toBe(300);

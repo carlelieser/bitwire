@@ -168,3 +168,34 @@
 .detail-table .end {
   text-align: right;
 }
+
+.integrity-scroll {
+  overflow-x: auto;
+}
+
+.integrity-table td {
+  vertical-align: top;
+}
+
+.integrity-digest,
+.integrity-computed code {
+  font: var(--type-mono-weight) var(--type-mono-size) / var(--type-mono-line) var(--type-mono-family);
+  white-space: nowrap;
+}
+
+.integrity-digest {
+  display: block;
+}
+
+.integrity-weak {
+  display: block;
+  color: var(--warning);
+}
+
+.integrity-computed {
+  display: block;
+}
+
+.integrity-mismatch td {
+  color: var(--danger);
+}

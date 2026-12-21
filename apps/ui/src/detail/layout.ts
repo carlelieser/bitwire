@@ -2,7 +2,9 @@
 
 import { createSignal } from "solid-js";
 
-export type Tab = "overview" | "connections";
+const TABS = ["overview", "connections", "integrity"] as const;
+
+export type Tab = (typeof TABS)[number];
 
 export const MIN_WIDTH = 300;
 export const MAX_WIDTH = 560;
@@ -18,7 +20,7 @@ export function paneWidth(wanted: number): number {
 
 export function createLayout(storage: Pick<Storage, "getItem" | "setItem">) {
   const [width, setWidth] = createSignal(paneWidth(Number(storage.getItem(WIDTH_KEY))));
-  const [tab, setTab] = createSignal<Tab>(storage.getItem(TAB_KEY) === "connections" ? "connections" : "overview");
+  const [tab, setTab] = createSignal<Tab>(TABS.find((known) => known === storage.getItem(TAB_KEY)) ?? "overview");
   return {
     width,
     tab,
