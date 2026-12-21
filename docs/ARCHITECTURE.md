@@ -1108,8 +1108,10 @@ and names the response's own request identifier, and only within 24
 hours of the notification's delivery date. The center keeps no expiry, so
 each notification shown and each response heard removes every delivered
 one whose delivery date is 24 hours ago or more. At exit the
-shell removes this run's unanswered notifications other than jobs'; at
-start, every delivered one that carries no job, or was delivered 24 hours
+shell removes every delivered notification that carries no job, whatever
+its age, then waits up to two seconds for each of two listings of the
+delivered ones, the second confirming that those are gone, since the
+process ends right after; at start, every delivered one that carries no job, or was delivered 24 hours
 ago or more, other than this run's. One category per set of buttons
 (`wording::BUTTON_SETS`) is registered at start, all at once since a
 registration replaces the earlier set; their buttons are foreground
