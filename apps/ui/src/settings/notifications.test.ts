@@ -33,15 +33,19 @@ describe("the Notifications section", () => {
 
 describe("what the system's refusal says under the clipboard switch", () => {
   it("warns that macOS blocks Bitwire, and where to allow it", () => {
-    expect(accessMessage("blocked")).toEqual({ kind: "warning", text: "macOS is blocking Bitwire from reading the clipboard. Allow it in System Settings → Privacy & Security." });
+    expect(accessMessage({ kind: "known", value: "blocked" })).toEqual({ kind: "warning", text: "macOS is blocking Bitwire from reading the clipboard. Allow it in System Settings → Privacy & Security." });
   });
 
   it("informs that a desktop shows the clipboard to a focused window only", () => {
-    expect(accessMessage("focused-only")).toEqual({ kind: "note", text: "Your desktop only lets Bitwire see the clipboard while its window is focused." });
+    expect(accessMessage({ kind: "known", value: "focused-only" })).toEqual({ kind: "note", text: "Your desktop only lets Bitwire see the clipboard while its window is focused." });
   });
 
-  it("says nothing when the clipboard can be read", () => {
-    expect(accessMessage("allowed")).toBeUndefined();
-    expect(accessMessage(undefined)).toBeUndefined();
+  it("warns, with why, when the system can't be asked", () => {
+    expect(accessMessage({ kind: "failed", reason: "The clipboard can't be watched." })).toEqual({ kind: "warning", text: "Bitwire can't tell whether it may read the clipboard: The clipboard can't be watched." });
+  });
+
+  it("says nothing when the clipboard can be read, or before the system answered", () => {
+    expect(accessMessage({ kind: "known", value: "allowed" })).toBeUndefined();
+    expect(accessMessage({ kind: "waiting" })).toBeUndefined();
   });
 });

@@ -1,29 +1,40 @@
 // The Notifications section (FEATURES §5 "Settings"): a switch per event,
 // what the system allows, and a way to its own settings.
 
-import { createResource, createSignal, Match, Switch as Branch } from "solid-js";
+import { createSignal, Match, Switch as Branch } from "solid-js";
 
 import { reason } from "../add/model";
 import { Button, InlineAlert } from "../components";
-import type { NotificationPermission } from "../notify/types";
 import type { Shell } from "../shell";
+import { createAsked, known, type OnForward, windowForward } from "./asked";
 import type { ClientSettingsStore } from "./client";
 import { SwitchSetting } from "./ClientFields";
 import { Row } from "./Row";
 
 export type NotifySetting = "notifyFinished" | "notifyFailed" | "notifyAdded" | "notifyClipboard";
 
-/** The notice for what the system allows; nothing when it allows all. */
-export function PermissionNotice(props: { shell: Shell }) {
-  const [permission] = createResource<NotificationPermission>(() => props.shell.notificationPermission());
+export const PERMISSION_TEXTS = {
+  denied: "Notifications are turned off for Bitwire in the system settings, so none will appear while the window is hidden.",
+  unknown: "The system will ask whether Bitwire may show notifications the first time one is due.",
+  failed: (why: string) => `Bitwire can't tell whether it may show notifications: ${why}`,
+} as const;
+
+/** The notice for what the system allows, asked again each time the window comes forward; nothing when it allows all or does not say. */
+export function PermissionNotice(props: { shell: Pick<Shell, "notificationPermission">; onForward?: OnForward }) {
+  const permission = createAsked(() => props.shell.notificationPermission(), () => true, props.onForward ?? windowForward);
+  const failure = () => {
+    const asked = permission();
+    return asked.kind === "failed" ? asked.reason : undefined;
+  };
   return (
     <Branch>
-      <Match when={permission() === "denied"}>
-        <InlineAlert severity="warning">Notifications are turned off for Bitwire in the system settings, so none will appear while the window is hidden.</InlineAlert>
+      <Match when={known(permission()) === "denied"}>
+        <InlineAlert severity="warning">{PERMISSION_TEXTS.denied}</InlineAlert>
       </Match>
-      <Match when={permission() === "unknown"}>
-        <InlineAlert severity="info">The system will ask whether Bitwire may show notifications the first time one is due.</InlineAlert>
+      <Match when={known(permission()) === "unknown"}>
+        <InlineAlert severity="info">{PERMISSION_TEXTS.unknown}</InlineAlert>
       </Match>
+      <Match when={failure()}>{(why) => <InlineAlert severity="warning">{PERMISSION_TEXTS.failed(why())}</InlineAlert>}</Match>
     </Branch>
   );
 }
