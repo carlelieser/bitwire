@@ -6,6 +6,8 @@
 
 mod adapt;
 mod link;
+mod measure;
+mod open;
 mod replace;
 mod segment;
 
@@ -20,13 +22,11 @@ use bw_core::request::SourceRef;
 use bw_core::validator::Validator;
 use tokio::task::{Id, JoinSet};
 
-use self::adapt::{Adapt, Change};
+use self::adapt::Adapt;
 use self::link::Link;
-use self::segment::Segment;
 use crate::Tuning;
 use crate::actor::Halt;
 use crate::caps::{Acquiring, HostCaps, Permit};
-use crate::live::ConnectionInfo;
 use crate::progress::Progress;
 
 /// What every connection of one job shares.
@@ -165,40 +165,6 @@ impl Connections {
         Ok(())
     }
 
-    /// Measures every connection, replaces slow ones, and adapts the count.
-    pub fn sample(&mut self, now: Instant) {
-        let elapsed = now.saturating_duration_since(self.sampled_at).as_millis().max(1);
-        self.sampled_at = now;
-        for link in self.links.values_mut() {
-            let read = link.read.load(std::sync::atomic::Ordering::Relaxed);
-            let gained = u128::from(read - link.sampled);
-            link.bytes_per_second = u64::try_from(gained * 1_000 / elapsed).unwrap_or(u64::MAX);
-            link.sampled = read;
-        }
-        self.replace_slow(now);
-        let total = self.active().map(|(_, link)| link.bytes_per_second).sum();
-        if self.adapt.observe(total, now, &self.tuning) == Change::Drop
-            && let Some(id) = self.slowest()
-        {
-            self.retire(id);
-        }
-        self.fill(now);
-        self.publish();
-    }
-
-    /// Shows the running connections in the job's progress.
-    fn publish(&self) {
-        let links = self
-            .active()
-            .map(|(_, link)| ConnectionInfo {
-                remaining: link.segment.remaining(),
-                bytes_per_second: link.bytes_per_second,
-                is_racer: link.is_racer,
-            })
-            .collect();
-        self.fetch.progress.set_links(links);
-    }
-
     /// Stops every connection and waits until none can still write.
     pub async fn close(mut self) {
         self.fetch.progress.set_links(Vec::new());
@@ -226,46 +192,6 @@ impl Connections {
 
     fn running(&self) -> usize {
         self.active().count()
-    }
-
-    /// Opens connections up to the count while the caps have room, and
-    /// otherwise waits in line for the next permit.
-    fn fill(&mut self, now: Instant) {
-        while self.wants_connection() {
-            let Some(permit) = self.caps.try_acquire() else {
-                self.acquiring = Some(self.caps.acquire());
-                return;
-            };
-            if !self.open_next(permit, now) {
-                return;
-            }
-        }
-    }
-
-    fn wants_connection(&self) -> bool {
-        let has_work = !self.unassigned.is_empty() || self.running() > 0;
-        let has_room = self.running() < self.adapt.target;
-        has_work && has_room && self.acquiring.is_none()
-    }
-
-    /// Opens an unassigned range, else half of the largest; false once
-    /// neither is left, after trying a race with the permit.
-    fn open_next(&mut self, permit: Permit, now: Instant) -> bool {
-        let Some(range) = self.unassigned.pop().or_else(|| self.steal()) else {
-            self.race(permit, now);
-            return false;
-        };
-        let link = Link::new(Arc::new(Segment::new(range)), now, false);
-        self.open(link, permit);
-        true
-    }
-
-    fn steal(&self) -> Option<Range<u64>> {
-        let (_, largest) = self.active().max_by_key(|(_, link)| {
-            let rest = link.segment.remaining();
-            rest.end - rest.start
-        })?;
-        largest.segment.give_away(self.min_segment)
     }
 }
 

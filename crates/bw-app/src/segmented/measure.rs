@@ -1,0 +1,45 @@
+//! Measuring each connection's speed, and showing the connections in the
+//! job's progress.
+
+use std::sync::atomic::Ordering;
+use std::time::Instant;
+
+use super::Connections;
+use super::adapt::Change;
+use crate::live::ConnectionInfo;
+
+impl Connections {
+    /// Measures every connection, replaces slow ones, and adapts the count.
+    pub fn sample(&mut self, now: Instant) {
+        let elapsed = now.saturating_duration_since(self.sampled_at).as_millis().max(1);
+        self.sampled_at = now;
+        for link in self.links.values_mut() {
+            let read = link.read.load(Ordering::Relaxed);
+            let gained = u128::from(read - link.sampled);
+            link.bytes_per_second = u64::try_from(gained * 1_000 / elapsed).unwrap_or(u64::MAX);
+            link.sampled = read;
+        }
+        self.replace_slow(now);
+        let total = self.active().map(|(_, link)| link.bytes_per_second).sum();
+        if self.adapt.observe(total, now, &self.tuning) == Change::Drop
+            && let Some(id) = self.slowest()
+        {
+            self.retire(id);
+        }
+        self.fill(now);
+        self.publish();
+    }
+
+    /// Shows the running connections in the job's progress.
+    pub(super) fn publish(&self) {
+        let links = self
+            .active()
+            .map(|(_, link)| ConnectionInfo {
+                remaining: link.segment.remaining(),
+                bytes_per_second: link.bytes_per_second,
+                is_racer: link.is_racer,
+            })
+            .collect();
+        self.fetch.progress.set_links(links);
+    }
+}
