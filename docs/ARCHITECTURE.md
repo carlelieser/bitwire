@@ -498,8 +498,9 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    restarts from zero after an interruption.
 3. **Work stealing**: when a connection finishes, it takes the second half of
    the largest unfinished segment (largest *remaining time* when per-segment
-   speed is known), past the piece its current request may hold under a
-   content check ([§7.6](#76-verification)). The donor stops at the split point: an
+   speed is known), both measured past the pieces its connections' requests
+   may hold under a content check ([§7.6](#76-verification)), so a segment
+   held whole leaves the next largest to split. The donor stops at the split point: an
    HTTP/2 or HTTP/3 stream is reset there; an HTTP/1.1 connection is
    closed there.
 4. **Slow-connection replacement**: a connection below 25% of the job median

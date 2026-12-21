@@ -104,6 +104,12 @@ impl Segment {
         self.lock().writing.remove(&claimed.start);
     }
 
+    /// How much is left past every connection's hold, for a split.
+    pub fn free(&self) -> u64 {
+        let free = self.lock().free();
+        free.end - free.start
+    }
+
     /// A hold for one more connection on the segment, keeping nothing yet.
     pub fn hold(self: &Arc<Self>) -> Hold {
         let mut claims = self.lock();
