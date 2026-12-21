@@ -32,6 +32,11 @@ export function banner(connection: Connection, now: number): Banner {
   return waited >= STARTING_AFTER_MS ? "starting" : "none";
 }
 
+/** The job list keeps its last data, dimmed, while the engine is away (FEATURES §5 "Engine connection"). */
+export function isListDimmed(connection: Connection): boolean {
+  return connection.kind !== "connected";
+}
+
 /** Connects once; start failures are not retried automatically. */
 export async function connect(transport: EngineTransport, now: () => number, update: (connection: Connection) => void): Promise<void> {
   update({ kind: "connecting", since: now() });

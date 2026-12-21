@@ -1,0 +1,128 @@
+//! `bitwired` with `config.toml`, a `BITWIRE_*` variable, and a `--set`
+//! flag, read back over RPC.
+
+mod support;
+
+use std::time::Duration;
+
+use bw_core::api::ErrorKind;
+use bw_core::api::settings::{SettingsPatch, UpdateChannel};
+use bw_rpc_client::ClientError;
+use support::{Daemon, client_info, command, connect, exit_within};
+
+const CONFIG: &str = r#"
+[connections]
+per_job = 2
+global = 20
+
+[retry]
+cap = "10m"
+
+[update]
+channel = "beta"
+"#;
+
+fn write_config(data_dir: &std::path::Path, text: &str) -> std::path::PathBuf {
+    std::fs::create_dir_all(data_dir).expect("create data dir");
+    let path = data_dir.join("config.toml");
+    std::fs::write(&path, text).expect("write config.toml");
+    path
+}
+
+#[tokio::test]
+async fn the_file_a_variable_and_a_flag_layer_over_the_defaults() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let config = support::config_in(dir.path());
+    write_config(&config.data_dir, CONFIG);
+    let mut bitwired = command(&config);
+    bitwired
+        .env("BITWIRE_CONNECTIONS_PER_JOB", "4")
+        .env("BITWIRE_UPDATE_CHECK", "false")
+        .args(["--set", "connections.per_job=6", "--set", "connections.global=30"]);
+    let _daemon = Daemon(bitwired.spawn().expect("spawn bitwired"));
+    let (mut client, token) = connect(&config).await;
+    client.hello(&token, client_info()).await.expect("hello");
+
+    let settings = client.settings_get().await.expect("settings.get");
+
+    assert_eq!(settings.connections_per_job, 6, "the flag over the variable");
+    assert_eq!(settings.connections_global, 30, "the flag over the file");
+    assert!(!settings.update_check, "the variable");
+    assert_eq!(settings.retry_cap, "10m", "the file");
+    assert_eq!(settings.update_channel, UpdateChannel::Beta, "the file");
+    assert_eq!(settings.connections_per_host, 16, "the default");
+    let flagged = SettingsPatch {
+        connections_per_job: Some(3),
+        ..SettingsPatch::default()
+    };
+    let refused = client.settings_patch(&flagged).await.expect_err("patch");
+    assert!(
+        matches!(&refused, ClientError::Rpc(rpc) if rpc.kind() == Some(ErrorKind::InvalidInput) && rpc.message.contains("--set")),
+        "{refused}"
+    );
+    let over_file = SettingsPatch {
+        retry_cap: Some("20m".to_owned()),
+        ..SettingsPatch::default()
+    };
+    let patched = client.settings_patch(&over_file).await.expect("patch");
+    assert_eq!(patched.retry_cap, "20m");
+}
+
+fn refused_start(bitwired: &mut std::process::Command) -> String {
+    let child = bitwired.spawn().expect("spawn bitwired");
+    let (status, stderr) = exit_within(child, Duration::from_secs(20));
+    assert_eq!(status, Some(1), "{stderr}");
+    stderr
+}
+
+#[tokio::test]
+async fn a_config_file_that_is_not_toml_refuses_the_start_and_names_the_file() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let config = support::config_in(dir.path());
+    let path = write_config(&config.data_dir, "[connections\nper_job = 2\n");
+
+    let stderr = refused_start(&mut command(&config));
+
+    assert!(stderr.contains("invalid settings"), "{stderr}");
+    assert!(stderr.contains(&path.display().to_string()), "{stderr}");
+}
+
+#[tokio::test]
+async fn an_invalid_or_unknown_value_refuses_the_start_and_names_its_source() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let config = support::config_in(dir.path());
+    let path = write_config(&config.data_dir, "[connections]\nper_jobs = 2\n");
+
+    let stderr = refused_start(&mut command(&config));
+    assert!(stderr.contains(&path.display().to_string()), "{stderr}");
+    assert!(
+        stderr.contains("connections.per_jobs is not a setting"),
+        "{stderr}"
+    );
+
+    write_config(&config.data_dir, "");
+    let mut bitwired = command(&config);
+    bitwired.env("BITWIRE_RETRY_MAX_ATTEMPTS", "many");
+    let stderr = refused_start(&mut bitwired);
+    assert!(
+        stderr.contains("BITWIRE_RETRY_MAX_ATTEMPTS: retry.max_attempts"),
+        "{stderr}"
+    );
+}
+
+#[tokio::test]
+async fn a_malformed_or_repeated_set_flag_is_a_usage_error() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let config = support::config_in(dir.path());
+
+    for args in [
+        vec!["--set", "connections.per_job"],
+        vec!["--set", "retry.cap=1m", "--set", "retry.cap=2m"],
+    ] {
+        let mut bitwired = command(&config);
+        bitwired.args(&args);
+        let child = bitwired.spawn().expect("spawn bitwired");
+        let (status, stderr) = exit_within(child, Duration::from_secs(20));
+        assert_eq!(status, Some(2), "{args:?}: {stderr}");
+    }
+}

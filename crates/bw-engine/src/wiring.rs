@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use bw_adapter_fs::FsStorage;
 use bw_adapter_http::HttpProtocol;
-use bw_app::{Ports, Settings};
+use bw_app::{AppError, Layers, Ports, Settings};
 use bw_rpc::Subscribe;
 use bw_runtime::{BroadcastEvents, TokioClock};
 use bw_store_sqlite::SqliteStore;
@@ -15,6 +15,7 @@ use crate::StartError;
 pub async fn app(
     store: SqliteStore,
     download_dir: PathBuf,
+    layers: Layers,
 ) -> Result<(bw_app::Engine, Subscribe), StartError> {
     let http = HttpProtocol::new().map_err(|error| StartError::Setup(error.to_string()))?;
     let events = BroadcastEvents::new();
@@ -29,8 +30,11 @@ pub async fn app(
         clock: Arc::new(TokioClock),
         events: Arc::new(events),
     };
-    let engine = bw_app::Engine::start(ports, Settings::new(download_dir))
+    let engine = bw_app::Engine::start(ports, Settings::new(download_dir), layers)
         .await
-        .map_err(|error| StartError::Setup(error.to_string()))?;
+        .map_err(|error| match error {
+            AppError::InvalidInput(reason) => StartError::Settings(reason),
+            error => StartError::Setup(error.to_string()),
+        })?;
     Ok((engine, subscribe))
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobState, JobView } from "../engine/rpc.gen";
-import { finishedIds, menuGroups, openOnEnter } from "./actions";
+import { finishedIds, isAvailable, menuGroups, openOnEnter } from "./actions";
 import type { Row } from "./table";
 
 function row(id: string, state: JobState): Row {
@@ -51,5 +51,34 @@ describe("menuGroups", () => {
 
   it("lists nothing for no jobs", () => {
     expect(menuGroups([])).toEqual([]);
+  });
+});
+
+describe("isAvailable", () => {
+  it("allows every action while the engine is connected", () => {
+    for (const action of ["pause", "resume", "retry", "restart", "cancel", "remove", "open", "reveal"] as const) {
+      expect(isAvailable(action, false)).toBe(true);
+    }
+  });
+
+  it("leaves only the file actions while the list is dimmed", () => {
+    expect(isAvailable("open", true)).toBe(true);
+    expect(isAvailable("reveal", true)).toBe(true);
+    for (const action of ["pause", "resume", "retry", "restart", "cancel", "remove"] as const) {
+      expect(isAvailable(action, true)).toBe(false);
+    }
+  });
+});
+
+describe("menuGroups while dimmed", () => {
+  const listing = (rows: Row[]) => menuGroups(rows, true).map((group) => group.map((entry) => entry.action));
+
+  it("keeps Open and Reveal and drops the engine entries", () => {
+    expect(listing([row("a", "complete")])).toEqual([["open", "reveal"]]);
+    expect(listing([row("a", "complete"), row("b", "active")])).toEqual([["open", "reveal"]]);
+  });
+
+  it("lists nothing for unfinished jobs, so no menu opens", () => {
+    expect(listing([row("a", "failed")])).toEqual([]);
   });
 });

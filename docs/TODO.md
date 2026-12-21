@@ -48,7 +48,9 @@ Job data the API doesn't report, which the detail pane needs:
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| `config.toml`, `BITWIRE_*` variables, and command-line flags as settings layers | — | Unscheduled |
+| `settings.get` saying which layer each value comes from (default, `config.toml`, stored, `BITWIRE_*`, `--set`), for `config show --effective` and the Settings window | — | Unscheduled |
+| The Start failed screen's *Invalid configuration* cause and **Start with default settings**; `bitwired` reports a refused layer only as `invalid settings: …` on stderr, exit 1 | — | Unscheduled |
+| `config.toml` in the config folder of ARCHITECTURE §8.2 on Linux and Windows for the desktop app, which passes `--data-dir`, so the engine reads it from the data folder | — | Unscheduled |
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
 | Keys for features not built yet, such as speed limits and file conflicts | Their features | With each feature |
@@ -64,9 +66,9 @@ Running downloads keep the settings they started with. This is by design for now
 | Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Context menu entries **Copy URL**, **Edit…**, **Move to queue ▸**, **Move to top**, **Move to bottom**, and plugin actions; the menu lists the rest | Copy URL shortcut, edit sheet, queue moves, plugins | Unscheduled |
-| Confirm **Re-download** with "Download {name} again?"; Retry and Re-download run at once today | — | Unscheduled |
+| Re-download title for several jobs: FEATURES §5.1 gives only "Download {name} again?"; "Download {n} downloads again?" is assumed from the other rows | Spec wording | Unscheduled |
 | Resize and reorder columns | — | Unscheduled |
-| "Retry in" detail on waiting jobs; dim rows while the engine is disconnected | — | Unscheduled |
+| "Waiting · retry in 30 s" on waiting jobs; `JobView` has no field for when the next attempt starts (needs a unix-seconds `retryAt`, absent unless `state` is `waiting`), and FEATURES §5 does not give the countdown format past "30 s" or how often it updates | `JobView.retryAt`, countdown format and tick rate in the spec | Unscheduled |
 | Search and filter | History search | Phase 4 |
 
 ### Settings window

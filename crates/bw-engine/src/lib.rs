@@ -4,6 +4,7 @@
 //! is touched, so a second engine fails without rotating the token or
 //! opening the database.
 
+mod layers;
 mod token;
 mod wiring;
 
@@ -24,26 +25,35 @@ use tokio::task::JoinHandle;
 pub struct EngineConfig {
     pub data_dir: PathBuf,
     pub endpoint: Endpoint,
-    /// `storage.default_dir`; must be absolute.
+    /// The built-in default of `storage.default_dir`; must be absolute.
     pub download_dir: PathBuf,
+    /// Where `config.toml` is read from.
+    pub config_dir: PathBuf,
+    /// `--set <key>=<value>`, the settings layer over every other.
+    pub settings_flags: Vec<(String, String)>,
 }
 
 impl EngineConfig {
-    /// An engine using `data_dir`, listening where clients look for it.
+    /// An engine using `data_dir`, listening where clients look for it,
+    /// with its `config.toml` there too.
     pub fn for_data_dir(data_dir: PathBuf) -> Self {
         let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
         let endpoint = paths::endpoint(&data_dir, runtime_dir.as_deref());
         let download_dir = dirs::download_dir().unwrap_or_else(|| data_dir.join("Downloads"));
         Self {
+            config_dir: data_dir.clone(),
             data_dir,
             endpoint,
             download_dir,
+            settings_flags: Vec::new(),
         }
     }
 
-    /// The platform's per-user location (ARCHITECTURE §8.2).
+    /// The platform's per-user locations (ARCHITECTURE §8.2).
     pub fn default_location() -> Option<Self> {
-        dirs::data_local_dir().map(|base| Self::for_data_dir(paths::data_dir(&base)))
+        let mut config = Self::for_data_dir(paths::data_dir(&dirs::data_local_dir()?));
+        config.config_dir = paths::config_dir(&dirs::config_dir()?);
+        Some(config)
     }
 }
 
@@ -57,6 +67,9 @@ pub enum StartError {
         source: io::Error,
     },
     State(StateError),
+    /// A settings layer holds a value this engine refuses, or `config.toml`
+    /// is not TOML; the reason names where.
+    Settings(String),
     /// An adapter or the application engine could not start.
     Setup(String),
 }
@@ -73,6 +86,7 @@ impl std::fmt::Display for StartError {
                 write!(formatter, "could not {action} {}: {source}", path.display())
             }
             Self::State(error) => write!(formatter, "could not open engine state: {error}"),
+            Self::Settings(reason) => write!(formatter, "invalid settings: {reason}"),
             Self::Setup(reason) => write!(formatter, "could not start the engine: {reason}"),
         }
     }
@@ -100,6 +114,7 @@ impl Engine {
         let data_dir = &config.data_dir;
         create_private_dir(data_dir).map_err(io_error("create", data_dir))?;
         let lock = lock_data_dir(data_dir)?;
+        let layers = layers::read(&config)?;
         let database = paths::database(data_dir);
         let store = tokio::task::spawn_blocking(move || SqliteStore::open(&database))
             .await
@@ -109,7 +124,7 @@ impl Engine {
                 source: io::Error::other(error),
             })?
             .map_err(StartError::State)?;
-        let (app, events) = wiring::app(store, config.download_dir.clone()).await?;
+        let (app, events) = wiring::app(store, config.download_dir.clone(), layers).await?;
         let token = token::rotate(data_dir).map_err(io_error("write", &paths::token(data_dir)))?;
         let listener = Listener::bind(&config.endpoint)
             .map_err(io_error("listen on", &endpoint_path(&config.endpoint)))?;
