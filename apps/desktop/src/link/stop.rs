@@ -1,14 +1,16 @@
 //! Stopping the engine: asked first, then made to (FEATURES "Engine
 //! connection").
 
+use std::future::Future;
 use std::path::Path;
 use std::process::Child;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bw_core::paths::{self, Endpoint};
+use bw_core::ports::ClockPort;
 use bw_rpc_client::Client;
-use tokio::time::Instant;
 
+use super::clock::TokioClock;
 use super::holder::{self, Signal};
 use super::{POLL, endpoint, engine_binary, hello};
 
@@ -47,24 +49,94 @@ pub async fn stop(data_dir: &Path) -> Result<(), String> {
 }
 
 /// As [`stop`], and waits for `process` too when this shell started it.
-/// `engine` is the engine binary, which Windows needs to tell the engine
-/// from another program that has the lock file open.
 pub async fn stop_owned(data_dir: &Path, engine: &Path, process: Option<&mut Child>) -> Result<(), String> {
-    let lock = paths::lock(data_dir);
-    let endpoint = endpoint(data_dir);
-    let asked = Instant::now();
-    // A refusal or silence is what a stuck engine does; the signals answer it.
-    drop(tokio::time::timeout(TERMINATE_AFTER, ask_to_stop(data_dir, &endpoint)).await);
-    for step in &STEPS {
-        if is_released(&lock, engine, asked + step.until).await? {
-            wait_until_unreachable(&endpoint).await?;
-            return reap(process).await;
+    let stopper = Stopper {
+        engine,
+        clock: &TokioClock,
+    };
+    stopper.stop(data_dir, process).await
+}
+
+/// Stops engines, counting the steps on `clock`.
+pub struct Stopper<'a> {
+    /// The engine binary, which Windows needs to tell the engine from another
+    /// program that has the lock file open.
+    pub engine: &'a Path,
+    pub clock: &'a dyn ClockPort,
+}
+
+impl Stopper<'_> {
+    /// As [`stop_owned`].
+    pub async fn stop(&self, data_dir: &Path, process: Option<&mut Child>) -> Result<(), String> {
+        let lock = paths::lock(data_dir);
+        let endpoint = endpoint(data_dir);
+        let asked = self.clock.now();
+        // A refusal or silence is what a stuck engine does; the signals answer it.
+        drop(
+            self.within(TERMINATE_AFTER, ask_to_stop(data_dir, &endpoint))
+                .await,
+        );
+        for step in &STEPS {
+            if self.is_released(&lock, asked + step.until).await? {
+                self.wait_until_unreachable(&endpoint).await?;
+                return self.reap(process).await;
+            }
+            if let Some(signal) = step.signal {
+                send(&lock, self.engine, signal)?;
+            }
         }
-        if let Some(signal) = step.signal {
-            send(&lock, engine, signal)?;
+        Err("The engine didn't stop in time.".into())
+    }
+
+    /// `work`'s result, or `None` once `limit` passed first.
+    async fn within<T>(&self, limit: Duration, work: impl Future<Output = T>) -> Option<T> {
+        tokio::select! {
+            biased;
+            done = work => Some(done),
+            () = self.clock.sleep(limit) => None,
         }
     }
-    Err("The engine didn't stop in time.".into())
+
+    /// Whether no process holds `lock` by `deadline`.
+    async fn is_released(&self, lock: &Path, deadline: Instant) -> Result<bool, String> {
+        loop {
+            if holders(lock, self.engine)?.is_empty() {
+                return Ok(true);
+            }
+            if self.clock.now() >= deadline {
+                return Ok(false);
+            }
+            self.clock.sleep(POLL).await;
+        }
+    }
+
+    async fn wait_until_unreachable(&self, endpoint: &Endpoint) -> Result<(), String> {
+        let deadline = self.clock.now() + EXIT_WITHIN;
+        while Client::connect(endpoint).await.is_ok() {
+            if self.clock.now() > deadline {
+                return Err("The engine didn't stop in time.".into());
+            }
+            self.clock.sleep(POLL).await;
+        }
+        Ok(())
+    }
+
+    /// Collects the exit of an engine this shell started. One still running
+    /// holds no lock, so it is not the engine of this folder and is left to end.
+    async fn reap(&self, process: Option<&mut Child>) -> Result<(), String> {
+        let Some(process) = process else { return Ok(()) };
+        let deadline = self.clock.now() + EXIT_WITHIN;
+        while self.clock.now() < deadline {
+            let status = process
+                .try_wait()
+                .map_err(|error| format!("Bitwire lost track of the engine: {error}."))?;
+            if status.is_some() {
+                return Ok(());
+            }
+            self.clock.sleep(POLL).await;
+        }
+        Ok(())
+    }
 }
 
 async fn ask_to_stop(data_dir: &Path, endpoint: &Endpoint) -> Result<(), String> {
@@ -76,19 +148,6 @@ async fn ask_to_stop(data_dir: &Path, endpoint: &Endpoint) -> Result<(), String>
         .engine_shutdown()
         .await
         .map_err(|error| format!("The engine refused to stop: {error}."))
-}
-
-/// Whether no process holds `lock` by `deadline`.
-async fn is_released(lock: &Path, engine: &Path, deadline: Instant) -> Result<bool, String> {
-    loop {
-        if holders(lock, engine)?.is_empty() {
-            return Ok(true);
-        }
-        if Instant::now() >= deadline {
-            return Ok(false);
-        }
-        tokio::time::sleep(POLL).await;
-    }
 }
 
 /// This process is never signalled, though an engine inside it holds the lock.
@@ -112,32 +171,4 @@ fn holders(lock: &Path, engine: &Path) -> Result<Vec<holder::Holder>, String> {
             lock.display()
         )
     })
-}
-
-async fn wait_until_unreachable(endpoint: &Endpoint) -> Result<(), String> {
-    let deadline = Instant::now() + EXIT_WITHIN;
-    while Client::connect(endpoint).await.is_ok() {
-        if Instant::now() > deadline {
-            return Err("The engine didn't stop in time.".into());
-        }
-        tokio::time::sleep(POLL).await;
-    }
-    Ok(())
-}
-
-/// Collects the exit of an engine this shell started. One still running
-/// holds no lock, so it is not the engine of this folder and is left to end.
-async fn reap(process: Option<&mut Child>) -> Result<(), String> {
-    let Some(process) = process else { return Ok(()) };
-    let deadline = Instant::now() + EXIT_WITHIN;
-    while Instant::now() < deadline {
-        let status = process
-            .try_wait()
-            .map_err(|error| format!("Bitwire lost track of the engine: {error}."))?;
-        if status.is_some() {
-            return Ok(());
-        }
-        tokio::time::sleep(POLL).await;
-    }
-    Ok(())
 }
