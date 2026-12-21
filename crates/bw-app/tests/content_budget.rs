@@ -102,11 +102,35 @@ async fn a_digest_the_same_bytes_fail_twice_is_ignored_and_the_file_verified() {
 }
 
 /// A job that stopped checking `Content-Digest` and then failed its
-/// whole-file checksum checks it again after Re-download.
+/// whole-file checksum checks it again after the restart: the file was
+/// bad, so the ignored digest may have been right.
+#[tokio::test(start_paused = true)]
+async fn a_whole_file_mismatch_restart_checks_content_digests_again() {
+    let protocol = Arc::new(digested(4 * UNIT, Digest::from_bytes(vec![0; 8])));
+    protocol.wrong_content_at.lock().expect("wrong").extend([0, 0]);
+    let fixture = Fixture::start(Setup::new(protocol.clone())).await;
+    let id = fixture.add().await;
+
+    let failed = fixture.settled(id).await;
+
+    assert_eq!(failed.state, mismatch());
+    assert_eq!(failed.mismatch_restarts, 1);
+    assert!(!failed.ignores_content_digest, "the ignore outlived the restart");
+    assert!(
+        failed
+            .checksums
+            .iter()
+            .all(|checksum| checksum.scope == ChecksumScope::WholeFile),
+        "the ignored piece outlived the restart"
+    );
+}
+
+/// A job that stopped checking `Content-Digest` on its last download
+/// checks it again after Re-download.
 #[tokio::test(start_paused = true)]
 async fn a_redownload_checks_content_digests_again() {
     let protocol = Arc::new(digested(4 * UNIT, Digest::from_bytes(vec![0; 8])));
-    protocol.wrong_content_at.lock().expect("wrong").extend([0, 0]);
+    protocol.wrong_content_at.lock().expect("wrong").extend([0; 4]);
     let fixture = Fixture::start(Setup::new(protocol.clone())).await;
     let id = fixture.add().await;
     let failed = fixture.settled(id).await;

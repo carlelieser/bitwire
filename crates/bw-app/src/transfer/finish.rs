@@ -118,8 +118,11 @@ impl Attempt<'_> {
             command: COMMAND,
             edit: |job: &mut JobRecord| {
                 // The next download is not checked yet; the count, not a
-                // stored mismatch, says this one was the restart.
-                job.checksums = checksums.into_iter().map(unchecked).collect();
+                // stored mismatch, says this one was the restart. The file
+                // failed, so a server digest it ignored may have been right
+                // and is checked again.
+                job.checksums = checksums.into_iter().filter_map(unchecked).collect();
+                job.ignores_content_digest = false;
                 job.mismatch_restarts += 1;
                 job.completed_bytes = 0;
             },
@@ -160,17 +163,14 @@ impl Attempt<'_> {
     }
 }
 
-/// A whole-file checksum as not yet hashed; a piece keeps what its bytes
-/// hashed to.
-fn unchecked(checksum: Checksum) -> Checksum {
-    if checksum.scope != ChecksumScope::WholeFile {
-        return checksum;
-    }
-    Checksum {
+/// A whole-file checksum as not yet hashed; a piece goes, since its bytes
+/// are fetched and checked again.
+fn unchecked(checksum: Checksum) -> Option<Checksum> {
+    (checksum.scope == ChecksumScope::WholeFile).then_some(Checksum {
         actual: None,
         verified_at: None,
         ..checksum
-    }
+    })
 }
 
 fn mismatch_message(checksum: &Checksum) -> String {

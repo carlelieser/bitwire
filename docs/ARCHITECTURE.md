@@ -716,8 +716,9 @@ implementations where available.
   verdict on the whole file looks only at whole-file checksums. On part
   of the file, a content digest equal to a whole-file checksum of the
   same algorithm is a mislabeled `Repr-Digest` and is not checked.
-  Re-download checks content digests again and drops the piece
-  checksums. A plain retry drops the pieces that failed, since their
+  Re-download, and the restart after a whole-file mismatch, check
+  content digests again and drop the piece checksums: the file failed,
+  so a digest the job ignored may have been right. A plain retry drops the pieces that failed, since their
   bytes are fetched and checked again, and keeps an ignored digest and
   its pieces. The file never takes its final
   name with failed blocks: they are missing, so the transfer is not
