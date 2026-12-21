@@ -78,7 +78,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Sidebar **Categories** group (FEATURES §5 "Sidebar"); the sidebar lists All, the states, and the queues | Categories in the engine (F-3.3) | Unscheduled |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | **Speed limit** field in the queue sheet (FEATURES §5 "Sidebar") | Bandwidth limiter | Phase 3 |
-| Drag to reorder rows in a queue view; the view lists jobs by queue position but the list has no drag handle | Queue moves (`job.move`) in the list | Unscheduled |
 | Empty-state extras: **Add download** to this queue in a queue view, **Set up browser integration** and the paste hint on All, "No downloads" after the history is cleared, and the retention note on Completed | Add dialog queue choice, browser integration, history retention | Unscheduled |
 | Sidebar width and collapse: the sidebar is fixed at `sidebar-width`; DESIGN §2 gives no way to resize or hide it | Spec wording | Unscheduled |
 | Plugin actions in the job context menu (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
