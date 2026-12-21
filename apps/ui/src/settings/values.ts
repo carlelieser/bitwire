@@ -20,6 +20,12 @@ export const PREALLOCATE: { value: SettingsView["storage.preallocate"]; label: s
   { value: "none", label: "Never" },
 ];
 
+export const REMOTE_CHANGE: { value: SettingsView["resume.on_remote_change"]; label: string }[] = [
+  { value: "restart", label: "Restart" },
+  { value: "fail", label: "Fail" },
+  { value: "trust", label: "Keep going" },
+];
+
 const SEGMENT_SIZES = ["256KiB", "512KiB", "1MiB", "4MiB", "16MiB"];
 
 /** The offered sizes, with one set elsewhere, such as by a script, kept in its place. */

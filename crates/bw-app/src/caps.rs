@@ -1,26 +1,106 @@
 //! Connection caps shared by every job: so many per host, so many overall
 //! (FEATURES F-2.1, ARCHITECTURE §12.4). A connection opens only once it
-//! holds a permit of both, and frees them as it ends.
+//! holds a permit of both, and frees them as it ends. A changed limit
+//! applies to connections that open afterwards; open ones keep running.
 
 use std::collections::HashMap;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::Settings;
+use crate::settings::LiveSettings;
+
+/// A semaphore whose size can change while permits are out.
+struct Cap {
+    permits: Arc<Semaphore>,
+    sizing: Mutex<Sizing>,
+}
+
+struct Sizing {
+    limit: usize,
+    /// Permits to drop as they return, after a limit fell below what was out.
+    owed: usize,
+}
+
+/// One place under a [`Cap`]; dropping it frees the place, or retires it
+/// when the cap shrank meanwhile.
+struct Place {
+    cap: Arc<Cap>,
+    permit: Option<OwnedSemaphorePermit>,
+}
+
+impl Cap {
+    fn new(limit: usize) -> Arc<Self> {
+        Arc::new(Self {
+            permits: Arc::new(Semaphore::new(limit)),
+            sizing: Mutex::new(Sizing { limit, owed: 0 }),
+        })
+    }
+
+    fn resize(&self, limit: usize) {
+        let mut sizing = self.sizing.lock().expect("cap sizing lock");
+        if limit >= sizing.limit {
+            let growth = limit - sizing.limit;
+            let cancelled = growth.min(sizing.owed);
+            sizing.owed -= cancelled;
+            self.permits.add_permits(growth - cancelled);
+        } else {
+            let shrink = sizing.limit - limit;
+            sizing.owed += shrink - self.permits.forget_permits(shrink);
+        }
+        sizing.limit = limit;
+    }
+
+    fn try_acquire(self: &Arc<Self>) -> Option<Place> {
+        let permit = Arc::clone(&self.permits).try_acquire_owned().ok()?;
+        Some(self.place(permit))
+    }
+
+    async fn acquire(self: Arc<Self>) -> Place {
+        let permit = Arc::clone(&self.permits)
+            .acquire_owned()
+            .await
+            .expect("a cap is never closed");
+        self.place(permit)
+    }
+
+    fn place(self: &Arc<Self>, permit: OwnedSemaphorePermit) -> Place {
+        Place {
+            cap: Arc::clone(self),
+            permit: Some(permit),
+        }
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut sizing = self.cap.sizing.lock().expect("cap sizing lock");
+        let Some(permit) = self.permit.take() else {
+            return;
+        };
+        if sizing.owed > 0 {
+            sizing.owed -= 1;
+            permit.forget();
+        }
+    }
+}
 
 pub(crate) struct ConnectionCaps {
-    per_host: usize,
-    global: Arc<Semaphore>,
+    per_host: AtomicUsize,
+    global: Arc<Cap>,
     /// A host's cap lives while a job of that host holds it.
-    hosts: Mutex<HashMap<String, Weak<Semaphore>>>,
+    hosts: Mutex<HashMap<String, Weak<Cap>>>,
+    /// One resize at a time, each from the settings then in effect.
+    syncing: Mutex<()>,
 }
 
 /// One connection's place under both caps; dropping it frees both.
 pub(crate) struct Permit {
-    _host: Option<OwnedSemaphorePermit>,
-    _global: OwnedSemaphorePermit,
+    _host: Option<Place>,
+    _global: Place,
 }
 
 /// A permit being waited for, in line behind earlier requests.
@@ -29,16 +109,30 @@ pub(crate) type Acquiring = Pin<Box<dyn Future<Output = Permit> + Send>>;
 /// The caps one job's connections count against.
 #[derive(Clone)]
 pub(crate) struct HostCaps {
-    host: Option<Arc<Semaphore>>,
-    global: Arc<Semaphore>,
+    host: Option<Arc<Cap>>,
+    global: Arc<Cap>,
 }
 
 impl ConnectionCaps {
     pub fn new(settings: &Settings) -> Self {
         Self {
-            per_host: settings.connections_per_host.max(1),
-            global: Arc::new(Semaphore::new(settings.connections_global.max(1))),
+            per_host: AtomicUsize::new(settings.connections_per_host.max(1)),
+            global: Cap::new(settings.connections_global.max(1)),
             hosts: Mutex::default(),
+            syncing: Mutex::default(),
+        }
+    }
+
+    /// Resizes the caps to the limits now in `settings`.
+    pub fn sync(&self, settings: &LiveSettings) {
+        let _syncing = self.syncing.lock().expect("caps sync lock");
+        let limits = settings.get();
+        let per_host = limits.connections_per_host.max(1);
+        self.per_host.store(per_host, Ordering::SeqCst);
+        self.global.resize(limits.connections_global.max(1));
+        let hosts = self.hosts.lock().expect("host caps lock");
+        for cap in hosts.values().filter_map(Weak::upgrade) {
+            cap.resize(per_host);
         }
     }
 
@@ -50,13 +144,13 @@ impl ConnectionCaps {
         }
     }
 
-    fn host_cap(&self, host: &str) -> Arc<Semaphore> {
+    fn host_cap(&self, host: &str) -> Arc<Cap> {
         let mut hosts = self.hosts.lock().expect("host caps lock");
         hosts.retain(|_, cap| cap.strong_count() > 0);
         if let Some(cap) = hosts.get(host).and_then(Weak::upgrade) {
             return cap;
         }
-        let cap = Arc::new(Semaphore::new(self.per_host));
+        let cap = Cap::new(self.per_host.load(Ordering::SeqCst));
         hosts.insert(host.to_owned(), Arc::downgrade(&cap));
         cap
     }
@@ -65,9 +159,11 @@ impl ConnectionCaps {
 impl HostCaps {
     /// A permit, if both caps have one free that no earlier request waits for.
     pub fn try_acquire(&self) -> Option<Permit> {
-        let host = self.host.clone().map(Semaphore::try_acquire_owned);
-        let host = host.transpose().ok()?;
-        let global = Arc::clone(&self.global).try_acquire_owned().ok()?;
+        let host = match &self.host {
+            Some(cap) => Some(cap.try_acquire()?),
+            None => None,
+        };
+        let global = self.global.try_acquire()?;
         Some(Permit {
             _host: host,
             _global: global,
@@ -81,14 +177,10 @@ impl HostCaps {
         let caps = self.clone();
         Box::pin(async move {
             let host = match caps.host {
-                Some(cap) => Some(cap.acquire_owned().await.expect("a host cap is never closed")),
+                Some(cap) => Some(cap.acquire().await),
                 None => None,
             };
-            let global = caps
-                .global
-                .acquire_owned()
-                .await
-                .expect("the global cap is never closed");
+            let global = caps.global.acquire().await;
             Permit {
                 _host: host,
                 _global: global,

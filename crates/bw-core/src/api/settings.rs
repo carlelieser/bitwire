@@ -36,6 +36,10 @@ pub enum RemoteChange {
 pub struct SettingsView {
     #[serde(rename = "connections.per_job")]
     pub connections_per_job: u16,
+    #[serde(rename = "connections.per_host")]
+    pub connections_per_host: u16,
+    #[serde(rename = "connections.global")]
+    pub connections_global: u16,
     #[serde(rename = "connections.min_segment")]
     pub min_segment: String,
     #[serde(rename = "retry.max_attempts")]
@@ -68,6 +72,18 @@ pub struct SettingsPatch {
         skip_serializing_if = "Option::is_none"
     )]
     pub connections_per_job: Option<u16>,
+    #[serde(
+        rename = "connections.per_host",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub connections_per_host: Option<u16>,
+    #[serde(
+        rename = "connections.global",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub connections_global: Option<u16>,
     #[serde(
         rename = "connections.min_segment",
         default,

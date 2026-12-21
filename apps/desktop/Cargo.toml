@@ -25,6 +25,19 @@ tokio = { version = "1", features = ["sync", "time"] }
 # there through the single-instance plugin.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "5", default-features = false }
+# Signals the process holding `engine.lock` through a pidfd.
+rustix = { version = "1", features = ["process"] }
+
+# Reads which process holds `engine.lock`, and signals it.
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_RestartManager",
+    "Win32_System_Threading",
+] }
 
 [dev-dependencies]
 base64 = "0.22"
