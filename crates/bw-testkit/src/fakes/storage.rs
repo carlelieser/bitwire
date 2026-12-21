@@ -2,28 +2,22 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath, numbered};
 use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort};
 use bytes::Bytes;
-use tokio::sync::Notify;
+
+mod meeting;
+
+use meeting::Meeting;
 
 /// Part files and finalized files held in memory.
 #[derive(Debug, Default)]
 pub struct MemoryStorage {
     state: Mutex<State>,
     meeting: Meeting,
-}
-
-/// Holds the first `exists` call on a path until a second arrives.
-#[derive(Debug, Default)]
-struct Meeting {
-    at: Mutex<Option<(PathBuf, Duration)>>,
-    arrivals: AtomicUsize,
-    notify: Notify,
 }
 
 #[derive(Debug, Default)]
@@ -93,25 +87,13 @@ impl MemoryStorage {
     /// second one, so a test can hold two checks of one name in flight.
     #[must_use]
     pub fn with_exists_rendezvous(self, path: impl Into<PathBuf>, wait: Duration) -> Self {
-        *self.meeting.at.lock().expect("meeting lock") = Some((path.into(), wait));
+        self.meeting.set(path.into(), wait);
         self
     }
 
     /// How many `exists` calls on the rendezvous path have started.
     pub fn rendezvous_arrivals(&self) -> usize {
-        self.meeting.arrivals.load(Ordering::SeqCst)
-    }
-
-    async fn meet(&self, file: &Path) {
-        let wait = match &*self.meeting.at.lock().expect("meeting lock") {
-            Some((path, wait)) if path == file => *wait,
-            _ => return,
-        };
-        match self.meeting.arrivals.fetch_add(1, Ordering::SeqCst) {
-            0 => drop(tokio::time::timeout(wait, self.meeting.notify.notified()).await),
-            1 => self.meeting.notify.notify_one(),
-            _ => {}
-        }
+        self.meeting.arrivals()
     }
 
     /// The contents of a finalized file.
@@ -264,7 +246,7 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
-        self.meet(file.as_path()).await;
+        self.meeting.meet(file.as_path()).await;
         Ok(self.lock().files.contains_key(file.as_path()))
     }
 
