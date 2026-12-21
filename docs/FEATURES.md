@@ -133,6 +133,9 @@ Optional. Detects copied URLs matching configured extensions
 - **Which switch.** The in-app toast shows whenever the monitor is on.
   *Clipboard link detected* in Settings → Notifications governs the OS
   notification only.
+- **Which run.** The OS notification holds the copied links in the run
+  that showed it, so it leaves the system's list when Bitwire quits
+  (§5 "Settings", Notifications).
 - **Activating the notification** brings the main window forward and then
   does what **Download** does.
 - **macOS:** before reading, check the pasteboard with
@@ -1227,6 +1230,17 @@ system refuses shows the toast "Bitwire couldn't show a notification:
 {reason}", once per run. A notification can be answered for 24 hours, on
 the screen or from the system's list (Notification Center, the Action
 Center); then the system is asked to remove it, and the shell forgets it.
+A notification stays in the system's list after Bitwire quits only where
+a later run can act on it: on Windows, a finished or failed job's
+notification carries its job, so **Open**, **Reveal**, and **Show** work
+from the Action Center after Bitwire quit, through the run Windows starts
+for them, once it is connected to the engine; for a job removed since,
+the window opens and nothing more. Every other notification belongs to
+the run that showed it: a clipboard offer, which holds the copied links,
+and "Added", on Windows; every notification on macOS and Linux, where a
+later run cannot hear the answer. Bitwire removes those when it quits,
+and, on Windows and macOS, what an earlier run left of them at the next
+start. Either way an answer is acted on once.
 The shell remembers the 100 latest unanswered notifications. Until a
 window has given the shell the switches, after launch, the notifications
 that come due wait, the 100 latest, and show then if their switch is on.
