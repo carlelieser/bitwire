@@ -2,7 +2,7 @@
 //! (data-control on Wayland, XFixes on X11, GTK while focused where the
 //! compositor has no data-control); nothing is read to find one. The
 //! watchers run only while the monitor is on, and one that fails is started
-//! again on the next look.
+//! again after a wait that grows while it keeps failing.
 
 mod focused;
 mod wayland;
@@ -44,9 +44,9 @@ impl Clipboard {
     pub fn new(app: AppHandle, clock: Arc<dyn ClockPort>) -> Self {
         Self {
             app,
+            backend: Restarting::new(Arc::clone(&clock)),
+            focused: Restarting::new(Arc::clone(&clock)),
             clock,
-            backend: Restarting::default(),
-            focused: Restarting::default(),
         }
     }
 

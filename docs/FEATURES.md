@@ -128,8 +128,10 @@ Optional. Detects copied URLs matching configured extensions
   copying app has 1 s to hand its text over before the read fails. A
   failure shows the toast "Bitwire can't read the clipboard: {reason}",
   once until a look works again. On Linux a clipboard connection that
-  failed is opened again at the next look. Turning the setting off forgets
-  which links were offered.
+  failed is opened again after 1 s, then after twice as long each time it
+  fails again, up to 60 s; a look that works, or turning the setting off,
+  starts that over. Turning the setting off forgets which links were
+  offered.
 - **Which switch.** The in-app toast shows whenever the monitor is on.
   *Clipboard link detected* in Settings → Notifications governs the OS
   notification only.
