@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use bitwire_desktop::notify::alerts::job_alert;
 use bitwire_desktop::notify::content::Kind;
 use bw_core::api::Request;
@@ -17,7 +19,7 @@ fn event(method: &str, previous: &str, state: &str) -> Request {
 }
 
 fn alert(event: &Request, is_attended: bool) -> Option<(Kind, String)> {
-    job_alert(event, is_attended).map(|(kind, content)| (kind, content.title))
+    job_alert(event, || is_attended).map(|(kind, content)| (kind, content.title))
 }
 
 #[test]
@@ -59,4 +61,24 @@ fn other_states_other_events_and_a_state_that_did_not_change_are_quiet() {
     for event in &quiet {
         assert_eq!(alert(event, false), None, "{event:?}");
     }
+}
+
+#[test]
+fn whether_the_person_looks_is_asked_only_for_a_job_that_finished_or_failed() {
+    let asked = Cell::new(0);
+    let is_attended = || {
+        asked.set(asked.get() + 1);
+        false
+    };
+    for event in [
+        event("job.progress", "active", "active"),
+        event("job.state", "queued", "active"),
+        event("job.state", "complete", "complete"),
+    ] {
+        assert_eq!(job_alert(&event, is_attended), None);
+    }
+    assert_eq!(asked.get(), 0);
+
+    assert!(job_alert(&event("job.state", "active", "failed"), is_attended).is_some());
+    assert_eq!(asked.get(), 1);
 }

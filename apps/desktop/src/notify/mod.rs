@@ -97,7 +97,7 @@ fn answer(app: &AppHandle, id: &str, response: Response) {
 
 /// Notifies of a job that finished or failed while nobody looks.
 pub fn on_engine_event(app: &AppHandle, event: &Request) {
-    if let Some((kind, content)) = alerts::job_alert(event, window::is_main_attended(app)) {
+    if let Some((kind, content)) = alerts::job_alert(event, || window::is_main_attended(app)) {
         post(app, kind, content);
     }
 }
