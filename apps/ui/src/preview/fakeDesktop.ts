@@ -52,9 +52,19 @@ export interface FakeDesktop {
   hearEngine: (notification: EngineNotification) => void;
 }
 
+/** The last path segment, unescaped as the shell does; as it is when its escapes are broken. */
+function filenameOf(url: URL): string {
+  const segment = url.pathname.split("/").pop() ?? "";
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 function linksIn(text: string): CopiedLink[] {
   const urls = text.split(/\r?\n/).map((line) => URL.parse(line.trim()));
-  return urls.flatMap((url) => (url === null ? [] : [{ url: url.href, filename: url.pathname.split("/").pop() ?? "", host: url.host }]));
+  return urls.flatMap((url) => (url === null ? [] : [{ url: url.href, filename: filenameOf(url), host: url.host }]));
 }
 
 function listeners<T>() {
