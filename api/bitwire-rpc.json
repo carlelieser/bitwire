@@ -468,6 +468,14 @@
           "queue": {
             "type": "string"
           },
+          "retryAt": {
+            "description": "Unix seconds the next attempt starts; set only when `state` is `waiting`.\nA time already past means the attempt is about to start.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "segments": {
             "anyOf": [
               {

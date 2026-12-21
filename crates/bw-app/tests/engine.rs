@@ -183,19 +183,10 @@ async fn retrying_a_failed_job_drops_its_message() {
     assert_eq!(retried.error_message, None);
 }
 
-#[tokio::test]
-async fn a_job_left_active_by_a_crash_runs_again() {
-    let state = Arc::new(MemoryState::default());
-    let queue = QueueRecord {
-        id: bw_core::ids::QueueId::from_parts(1, 1),
-        name: "Default".to_owned(),
-        max_active: 3,
-        directory: None,
-        is_paused: false,
-    };
-    let interrupted = JobRecord {
+fn active_job(queue: bw_core::ids::QueueId) -> JobRecord {
+    JobRecord {
         id: bw_core::ids::JobId::from_parts(1, 2),
-        queue: queue.id,
+        queue,
         name: "file.bin".to_owned(),
         input: Locator::parse(URL).expect("fixture URL"),
         state: State::Active,
@@ -209,9 +200,23 @@ async fn a_job_left_active_by_a_crash_runs_again() {
         mime: None,
         has_ranges: None,
         started_at: None,
+        retry_at: None,
         elapsed_seconds: 0,
         position: 0,
+    }
+}
+
+#[tokio::test]
+async fn a_job_left_active_by_a_crash_runs_again() {
+    let state = Arc::new(MemoryState::default());
+    let queue = QueueRecord {
+        id: bw_core::ids::QueueId::from_parts(1, 1),
+        name: "Default".to_owned(),
+        max_active: 3,
+        directory: None,
+        is_paused: false,
     };
+    let interrupted = active_job(queue.id);
     let setting = StateWrite::PutSetting {
         key: "queues.default".to_owned(),
         value: queue.id.to_string(),

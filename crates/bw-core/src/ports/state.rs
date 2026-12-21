@@ -130,6 +130,8 @@ pub struct JobRecord {
     pub completed_at: Option<Timestamp>,
     /// When the run in progress began; `None` while the job holds no queue slot.
     pub started_at: Option<Timestamp>,
+    /// When the next attempt starts; `Some` only while the job is `Waiting`.
+    pub retry_at: Option<Timestamp>,
     /// Seconds spent holding a queue slot in runs that have ended.
     pub elapsed_seconds: u64,
     /// Order among jobs; within a queue, lower starts first.

@@ -35,6 +35,7 @@ fn job(n: u128, queue: QueueId, state: State) -> JobRecord {
         mime: None,
         has_ranges: None,
         started_at: None,
+        retry_at: None,
         elapsed_seconds: 0,
         position: i64::try_from(n).expect("small n"),
     }

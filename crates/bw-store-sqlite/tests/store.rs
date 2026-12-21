@@ -128,6 +128,7 @@ fn queued(queue: QueueId, secret: &str) -> JobRecord {
         mime: None,
         has_ranges: None,
         started_at: None,
+        retry_at: None,
         elapsed_seconds: 0,
         position: 0,
     }
