@@ -1,14 +1,32 @@
 # Deferred work
 
-What finished v0.1 items left out. [ROADMAP](ROADMAP.md) has the plan and
-[FEATURES](FEATURES.md) has the full specs; this file tracks the gaps between
-them and the code. When you defer something, add it here; when you build it,
-delete its line in the same commit.
+Work that cannot be done yet, written down so it is not lost. Nothing else
+belongs here. [ROADMAP](ROADMAP.md) has the plan and [FEATURES](FEATURES.md)
+has the full specs.
+
+An item belongs in this file only when one of these is true:
+
+- It depends on a feature that is not built. "Waiting on" names that feature.
+- It needs a decision or a resource that only the maintainer can give. It goes
+  under "Needs the maintainer".
+- It is built but could not be checked on the real system. It goes under "Not
+  verified yet", saying what was run and what was not.
+
+None of these is a reason to add an item:
+
+- The work is large.
+- The work needs an engine or API change.
+- The spec does not cover a detail. Make the conventional choice and write it
+  into the spec in the same change.
+
+In those cases, do the work.
+
+When you build an item, delete its line in the same commit. When the feature
+an item waits on is built, the item is due. A change should leave this file
+shorter, not longer.
 
 "Target" is a v0.1 phase or item from the roadmap. "Unscheduled" means no one
 has decided yet.
-
-State as of item 2.14 (auto-update).
 
 ## Engine
 
