@@ -4,14 +4,15 @@ use async_trait::async_trait;
 use bw_core::ports::ClockPort;
 use bw_core::time::Timestamp;
 
-/// The system clock, with Tokio timers.
+/// The system clock, with Tokio timers. Monotonic time is Tokio's, the
+/// clock its timers wait on, so the two agree when a test pauses it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TokioClock;
 
 #[async_trait]
 impl ClockPort for TokioClock {
     fn now(&self) -> Instant {
-        Instant::now()
+        tokio::time::Instant::now().into_std()
     }
 
     /// Before 1970 reads as the epoch: a clock that far off cannot date records anyway.

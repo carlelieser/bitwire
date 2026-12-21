@@ -35,7 +35,7 @@ fn kind(response: &bw_core::api::Response) -> Option<ErrorKind> {
     response.error.as_ref().and_then(|error| error.kind())
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_failed_job_is_retried_or_given_a_new_link() {
     let mut peer = Peer::ready().await;
     let missing = failed(&mut peer, URL).await;
@@ -56,7 +56,7 @@ async fn a_failed_job_is_retried_or_given_a_new_link() {
     wait_for_state(&mut peer, &expired, "complete").await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_failed_job_reports_the_engine_message() {
     let mut peer = Peer::ready().await;
     let missing = failed(&mut peer, URL).await;
@@ -69,7 +69,7 @@ async fn a_failed_job_reports_the_engine_message() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn get_includes_the_written_ranges_and_the_connections() {
     let mut peer = Peer::ready().await;
     peer.serve(URL, b"twelve bytes");
@@ -91,7 +91,7 @@ async fn get_includes_the_written_ranges_and_the_connections() {
     assert_eq!(detailed["connections"], json!([]));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_started_job_says_whether_it_can_resume() {
     let mut peer = Peer::ready().await;
     peer.serve(URL, b"twelve bytes");
@@ -105,7 +105,7 @@ async fn a_started_job_says_whether_it_can_resume() {
     assert_eq!(job["hasRanges"], true);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_running_job_says_when_its_run_began() {
     let mut peer = Peer::ready().await;
     peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
@@ -119,7 +119,7 @@ async fn a_running_job_says_when_its_run_began() {
     assert_eq!(job["elapsedSeconds"], 0);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn jobs_are_renamed_reordered_and_forgotten() {
     let mut peer = Peer::ready().await;
     let first = add(&mut peer, HANGING).await;
@@ -145,7 +145,7 @@ async fn jobs_are_renamed_reordered_and_forgotten() {
     assert_eq!(kind(&gone), Some(ErrorKind::NotFound));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn every_job_is_paused_and_resumed_and_the_engine_asked_to_stop() {
     let mut peer = Peer::ready().await;
     let id = add(&mut peer, HANGING).await;
@@ -160,7 +160,7 @@ async fn every_job_is_paused_and_resumed_and_the_engine_asked_to_stop() {
     assert!(*peer.shutdown.borrow(), "shutdown was not requested");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn bad_commands_are_refused_with_their_kind() {
     let mut peer = Peer::ready().await;
     let running = add(&mut peer, HANGING).await;

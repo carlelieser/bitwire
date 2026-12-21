@@ -14,7 +14,7 @@ fn patch() -> SettingsPatch {
     SettingsPatch::default()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_settings_in_effect_read_back_by_their_keys() {
     let setup = Setup {
         settings: Settings::new(folder()),
@@ -42,7 +42,7 @@ async fn the_settings_in_effect_read_back_by_their_keys() {
     assert_eq!(json["storage.default_dir"], folder().display().to_string());
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_patch_changes_only_its_keys_and_outlives_a_restart() {
     let state = Arc::new(MemoryState::default());
     let fixture = Fixture::start_on(Arc::clone(&state), GatedProtocol::open()).await;
@@ -152,7 +152,7 @@ fn refused_texts() -> Vec<SettingsPatch> {
     ]
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn one_invalid_value_leaves_every_setting_as_it_was() {
     let state = Arc::new(MemoryState::default());
     let fixture = Fixture::start_on(Arc::clone(&state), GatedProtocol::open()).await;
@@ -172,7 +172,7 @@ async fn one_invalid_value_leaves_every_setting_as_it_was() {
     assert!(!fixture.events.events().contains(&DomainEvent::SettingsChanged));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_stored_value_this_build_refuses_falls_back_to_the_default() {
     let state = Arc::new(MemoryState::default());
     let stored = |key: &str, value: &str| StateWrite::PutSetting {
@@ -203,7 +203,7 @@ async fn a_stored_value_this_build_refuses_falls_back_to_the_default() {
     assert_eq!(view.retry_cap, "10m", "the valid stored value still applies");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_changed_connection_count_applies_to_the_next_download() {
     let setup = Setup {
         settings: Settings {
@@ -234,7 +234,7 @@ async fn a_changed_connection_count_applies_to_the_next_download() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_new_default_folder_leaves_jobs_already_added_where_they_are() {
     let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
     let add = AddJob {
@@ -279,7 +279,7 @@ async fn refused_folder(storage: MemoryStorage, name: &str) -> (Fixture, String)
     (fixture, reason)
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_download_folder_that_does_not_exist_is_refused() {
     let storage = MemoryStorage::default().with_folder(folder());
 
@@ -293,7 +293,7 @@ async fn a_download_folder_that_does_not_exist_is_refused() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_download_folder_that_cannot_be_written_is_refused() {
     let storage = MemoryStorage::default()
         .with_folder(folder())

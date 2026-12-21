@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use minisign::{KeyAlgorithm, KeyPair};
@@ -95,10 +94,10 @@ impl UpdateServer {
     }
 }
 
-/// How much of a package goes out at once, and the pause between pieces so
-/// that the client sees them as separate chunks.
+/// How much of a package goes out at once. After each piece the server
+/// yields, which puts it behind the client that the piece woke, so the
+/// client reads every piece as a separate chunk.
 const PIECE: usize = 4_096;
-const PAUSE: Duration = Duration::from_millis(1);
 
 async fn answer(mut stream: TcpStream, files: &Files, requests: &Mutex<Vec<String>>, hides_size: bool) {
     let mut head = Vec::new();
@@ -122,6 +121,6 @@ async fn answer(mut stream: TcpStream, files: &Files, requests: &Mutex<Vec<Strin
     for piece in body.chunks(PIECE) {
         stream.write_all(piece).await.expect("body");
         stream.flush().await.expect("flush");
-        tokio::time::sleep(PAUSE).await;
+        tokio::task::yield_now().await;
     }
 }

@@ -36,7 +36,7 @@ fn ids(result: &Value) -> Vec<Value> {
     jobs.iter().map(|job| job["id"].clone()).collect()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn finished_jobs_are_cleared_and_the_rest_stay() {
     let mut peer = subscribed().await;
     peer.serve(URL, b"twelve bytes");
@@ -51,7 +51,7 @@ async fn finished_jobs_are_cleared_and_the_rest_stay() {
     assert_eq!(ids(&peer.ok("job.list", json!({})).await), [running]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_queue_filter_passes_over_jobs_the_command_does_not_fit() {
     let mut peer = subscribed().await;
     peer.serve(URL, b"twelve bytes");
@@ -71,7 +71,7 @@ async fn a_queue_filter_passes_over_jobs_the_command_does_not_fit() {
     assert_eq!(ids(&paused), [running]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn state_and_queue_must_both_match() {
     let mut peer = Peer::ready().await;
     let first = add(&mut peer, HANGING, None).await;
@@ -87,7 +87,7 @@ async fn state_and_queue_must_both_match() {
     assert_eq!(ids(&resumed), [second]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn failed_jobs_are_retried_and_moved_by_filter() {
     let mut peer = subscribed().await;
     let failed = settled(&mut peer, URL, "failed").await;
@@ -105,7 +105,7 @@ async fn failed_jobs_are_retried_and_moved_by_filter() {
     assert_eq!(ids(&retried), [failed]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_selection_that_could_surprise_changes_nothing() {
     let mut peer = Peer::ready().await;
     let id = add(&mut peer, HANGING, None).await;

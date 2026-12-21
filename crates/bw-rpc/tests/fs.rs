@@ -7,7 +7,7 @@ use support::{Peer, folder};
 
 const GIB: u64 = 1 << 30;
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn free_space_names_the_volume_of_the_default_folder() {
     let storage = MemoryStorage::default().with_free_space(folder(), "Backup", 3 * GIB);
     let mut peer = Peer::ready_on(storage).await;
@@ -17,7 +17,7 @@ async fn free_space_names_the_volume_of_the_default_folder() {
     assert_eq!(space, json!({ "volume": "Backup", "freeBytes": 3 * GIB }));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn free_space_follows_the_folder_a_download_would_use() {
     let elsewhere = folder().join("elsewhere");
     let storage = MemoryStorage::default()
@@ -30,7 +30,7 @@ async fn free_space_follows_the_folder_a_download_would_use() {
     assert_eq!(space, json!({ "volume": "Archive", "freeBytes": 7 }));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn free_space_of_a_folder_to_be_made_is_the_nearest_folder_above_it() {
     let storage = MemoryStorage::default().with_free_space(folder(), "Backup", 3 * GIB);
     let mut peer = Peer::ready_on(storage).await;
@@ -41,7 +41,7 @@ async fn free_space_of_a_folder_to_be_made_is_the_nearest_folder_above_it() {
     assert_eq!(space, json!({ "volume": "Backup", "freeBytes": 3 * GIB }));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn free_space_with_no_folder_above_that_exists_is_a_storage_error() {
     let mut peer = Peer::ready_on(MemoryStorage::default()).await;
     let missing = folder().join("missing");
@@ -52,7 +52,7 @@ async fn free_space_with_no_folder_above_that_exists_is_a_storage_error() {
     assert_eq!(kind, Some(ErrorKind::Storage));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn free_space_wants_a_full_folder_path() {
     let mut peer = Peer::ready().await;
 

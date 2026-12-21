@@ -55,7 +55,7 @@ async fn resume_after_change(fixture: &Fixture, id: JobId) {
     fixture.engine.resume(id).await.expect("resume");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_changed_remote_restarts_the_job_by_default() {
     let (fixture, id) = halfway().await;
 
@@ -73,7 +73,7 @@ async fn a_changed_remote_restarts_the_job_by_default() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_changed_remote_fails_the_job_when_the_setting_says_fail() {
     let (fixture, id) = halfway().await;
     fixture
@@ -99,7 +99,7 @@ async fn a_changed_remote_fails_the_job_when_the_setting_says_fail() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_changed_remote_keeps_progress_when_the_setting_says_trust() {
     let (fixture, id) = halfway().await;
     fixture
@@ -122,7 +122,7 @@ async fn a_changed_remote_keeps_progress_when_the_setting_says_trust() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_redownload_fetches_the_whole_file_after_a_change_failure() {
     let (fixture, id) = halfway().await;
     fixture
