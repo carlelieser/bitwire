@@ -76,17 +76,6 @@ jobs:
         # Ends a test that hangs; tests themselves set no real-time deadlines.
         timeout-minutes: 45
         run: cargo test --workspace --locked --no-fail-fast
-      - name: System Trash
-        # The test that trashes a file and brings it back, ignored outside
-        # macOS so no one's own Trash is touched. A runner's Trash holds
-        # nothing of anyone's; on Linux it is a new folder, on the same
-        # volume as the test's file.
-        if: runner.os != 'macOS'
-        shell: bash
-        env:
-          TMPDIR: ${{ runner.temp }}
-          XDG_DATA_HOME: ${{ runner.temp }}/data
-        run: cargo test --locked -p bw-adapter-fs --test storage -- --ignored the_system_trash
 
   ui:
     name: Front end

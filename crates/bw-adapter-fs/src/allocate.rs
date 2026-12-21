@@ -15,9 +15,7 @@ pub(crate) fn reserve(file: &File, size: u64, mode: Preallocate) -> io::Result<(
         Preallocate::None => return Ok(()),
         Preallocate::Full => FileExt::allocate(file, size),
         // A volume without sparse files (FAT, exFAT) just gets the size.
-        Preallocate::Auto if cfg!(windows) => {
-            sparse::mark(file).map_err(|_| io::ErrorKind::Unsupported.into())
-        }
+        Preallocate::Auto if cfg!(windows) => sparse::mark(file),
         Preallocate::Auto => FileExt::allocate(file, size),
     };
     match reserved {
@@ -42,6 +40,7 @@ mod sparse {
     use std::os::windows::io::AsRawHandle;
     use std::ptr;
 
+    use windows_sys::Win32::Foundation::{ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED};
     use windows_sys::Win32::System::IO::DeviceIoControl;
     use windows_sys::Win32::System::Ioctl::FSCTL_SET_SPARSE;
 
@@ -65,8 +64,21 @@ mod sparse {
             )
         };
         if succeeded == 0 {
-            return Err(io::Error::last_os_error());
+            return Err(refusal(io::Error::last_os_error()));
         }
         Ok(())
+    }
+
+    /// A volume that has no sparse files answers with one of two codes; it
+    /// is reported as unsupported, and any other failure stays an error.
+    fn refusal(error: io::Error) -> io::Error {
+        let is_unsupported = [ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED]
+            .into_iter()
+            .any(|code| error.raw_os_error() == i32::try_from(code).ok());
+        if is_unsupported {
+            io::ErrorKind::Unsupported.into()
+        } else {
+            error
+        }
     }
 }
