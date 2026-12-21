@@ -39,6 +39,15 @@ fn other_files_go_in_as_their_path() {
 }
 
 #[test]
+fn only_a_list_is_read() {
+    let (torrent, torrent_url) = file("a.torrent");
+
+    let text = opened::text(&[torrent_url], |_| Some("d8:announce".to_owned()));
+
+    assert_eq!(text, torrent.display().to_string());
+}
+
+#[test]
 fn a_list_that_cannot_be_read_goes_in_as_its_path() {
     let (path, list) = file("links.txt");
 

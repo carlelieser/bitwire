@@ -49,8 +49,9 @@ fn blank_text_waits_for_nothing() {
     let pending = Pending::default();
 
     pending.push(Destination::Sheet, " \n ");
+    pending.push(Destination::Sheet, "https://a.example/one.iso");
 
-    assert_eq!(pending.take(Destination::Sheet), "");
+    assert_eq!(pending.take(Destination::Sheet), "https://a.example/one.iso");
 }
 
 fn displays() -> [Display; 2] {

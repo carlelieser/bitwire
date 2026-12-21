@@ -20,7 +20,7 @@ describe("readDrop", () => {
   it("reads a link dragged from a browser once, though it arrives as address and as text", async () => {
     const dropped = await readDrop({ files: [], uriList: "# a comment\nhttps://a.example/big.iso\n", text: "https://a.example/big.iso" });
 
-    expect(parseInputs(dropped.text).inputs).toEqual(["https://a.example/big.iso"]);
+    expect(parseInputs(dropped.text)).toEqual({ inputs: ["https://a.example/big.iso"], rejected: [] });
   });
 
   it("reads a list by its name when the system gives it no type", async () => {
