@@ -1,6 +1,7 @@
 //! A real-time clock and an engine wired to fakes and the gated protocol.
 #![allow(dead_code, reason = "each test binary uses part of the shared support")]
 
+mod breaking;
 mod gated;
 
 use std::path::PathBuf;
@@ -17,6 +18,7 @@ use bw_core::time::Timestamp;
 use bw_testkit::fakes::{MemoryState, MemoryStorage, RecordingSink};
 use bytes::Bytes;
 
+pub use breaking::{Break, Breaking};
 pub use gated::GatedProtocol;
 
 pub const URL: &str = "https://example.com/files/file.bin";
@@ -163,6 +165,28 @@ impl Fixture {
             events,
             protocol,
         }
+    }
+
+    /// An engine whose streams fail at `rule`'s break, over `protocol`.
+    pub async fn start_breaking(setup: Setup, protocol: GatedProtocol, rule: Break) -> (Self, Arc<Breaking>) {
+        let protocol = Arc::new(protocol);
+        let breaking = Arc::new(Breaking::new(Arc::clone(&protocol), rule));
+        let events = Arc::new(RecordingSink::default());
+        let ports = Ports {
+            state: setup.state,
+            storage: setup.storage.clone(),
+            protocols: vec![breaking.clone()],
+            clock: setup.clock,
+            events: events.clone(),
+        };
+        let engine = Engine::start(ports, setup.settings).await.expect("engine starts");
+        let fixture = Self {
+            engine,
+            storage: setup.storage,
+            events,
+            protocol,
+        };
+        (fixture, breaking)
     }
 
     /// Polls until the job satisfies `condition`, for at most five seconds.

@@ -30,16 +30,21 @@ impl Connections {
         self.publish();
     }
 
-    /// Shows the running connections in the job's progress.
+    /// Shows the running connections, and those waiting to retry, in the
+    /// job's progress.
     pub(super) fn publish(&self) {
-        let links = self
-            .active()
-            .map(|(_, link)| ConnectionInfo {
-                remaining: link.segment.remaining(),
-                bytes_per_second: link.bytes_per_second,
-                is_racer: link.is_racer,
-            })
-            .collect();
-        self.fetch.progress.set_links(links);
+        let running = self.active().map(|(_, link)| ConnectionInfo {
+            remaining: link.segment.remaining(),
+            bytes_per_second: link.bytes_per_second,
+            is_racer: link.is_racer,
+            retries: link.retries,
+        });
+        let waiting = self.retrying.iter().map(|retrying| ConnectionInfo {
+            remaining: retrying.pending.range.clone(),
+            bytes_per_second: 0,
+            is_racer: false,
+            retries: retrying.pending.retries,
+        });
+        self.fetch.progress.set_links(running.chain(waiting).collect());
     }
 }

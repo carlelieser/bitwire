@@ -2,13 +2,15 @@
 //! §7.2). A connection that finishes takes half of the largest remaining
 //! range; a slow one hands its range to a new connection; the count adapts
 //! to the host; near the end the slowest range is raced. Each connection
-//! first waits its turn under the per-host and global caps.
+//! first waits its turn under the per-host and global caps, and one that
+//! fails while others run is retried on its own.
 
 mod adapt;
 mod link;
 mod measure;
 mod open;
 mod replace;
+mod retrying;
 mod segment;
 
 use std::collections::HashMap;
@@ -16,18 +18,19 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
 
-use bw_core::job::JobErrorKind;
-use bw_core::ports::{ProtocolPort, Retry, StoragePort};
+use bw_core::ports::{ClockPort, ProtocolPort, StoragePort};
 use bw_core::request::SourceRef;
 use bw_core::validator::Validator;
 use tokio::task::{Id, JoinSet};
 
 use self::adapt::Adapt;
 use self::link::Link;
+use self::retrying::Retrying;
 use crate::Tuning;
 use crate::actor::Halt;
 use crate::caps::{Acquiring, HostCaps, Permit};
 use crate::progress::Progress;
+use crate::retry::Backoff;
 
 /// What every connection of one job shares.
 pub(crate) struct Fetch {
@@ -40,13 +43,16 @@ pub(crate) struct Fetch {
     pub size: Option<u64>,
 }
 
-/// How many connections, and how small a range may get.
+/// How many connections, how small a range may get, and how a failed
+/// connection waits before it opens again.
 pub(crate) struct Limits {
     pub start: usize,
     pub max: usize,
     pub min_segment: u64,
     pub tuning: Tuning,
     pub caps: HostCaps,
+    pub backoff: Backoff,
+    pub clock: Arc<dyn ClockPort>,
 }
 
 /// What the coordinator wakes for.
@@ -55,6 +61,28 @@ pub(crate) enum Turn {
     Ended(Id, Result<(), Halt>),
     /// A connection may open.
     Permitted(Permit),
+    /// A failed connection's backoff is over.
+    Due,
+}
+
+/// A range waiting for a connection, and how often it was already retried.
+#[derive(Debug)]
+struct Pending {
+    range: Range<u64>,
+    retries: u32,
+    /// Where the bytes written in order up to `range` begin.
+    first: u64,
+}
+
+impl Pending {
+    fn fresh(range: Range<u64>) -> Self {
+        let first = range.start;
+        Self {
+            range,
+            retries: 0,
+            first,
+        }
+    }
 }
 
 /// The running connections of one attempt.
@@ -66,7 +94,13 @@ pub(crate) struct Connections {
     links: HashMap<Id, Link>,
     tasks: JoinSet<Result<(), Halt>>,
     /// Ranges no connection holds, opened as connections free up.
-    unassigned: Vec<Range<u64>>,
+    unassigned: Vec<Pending>,
+    /// Ranges of failed connections, waiting out their backoff.
+    retrying: Vec<Retrying>,
+    backoff: Backoff,
+    clock: Arc<dyn ClockPort>,
+    /// The server asked for no new request before this.
+    quiet_until: Option<Instant>,
     sampled_at: Instant,
     caps: HostCaps,
     /// At most one wait at a time, so jobs take turns under a full cap.
@@ -83,6 +117,10 @@ impl Connections {
             links: HashMap::new(),
             tasks: JoinSet::new(),
             unassigned: Vec::new(),
+            retrying: Vec::new(),
+            backoff: limits.backoff,
+            clock: Arc::clone(&limits.clock),
+            quiet_until: None,
             sampled_at: now,
             caps: limits.caps.clone(),
             acquiring: None,
@@ -90,16 +128,15 @@ impl Connections {
     }
 
     /// Opens a connection per range, up to the connection count.
-    pub fn start(&mut self, mut ranges: Vec<Range<u64>>, now: Instant) {
-        ranges.reverse();
-        self.unassigned = ranges;
+    pub fn start(&mut self, ranges: Vec<Range<u64>>, now: Instant) {
+        self.unassigned = ranges.into_iter().rev().map(Pending::fresh).collect();
         self.fill(now);
     }
 
     /// Whether every range is fetched. Retired connections may still be
     /// waiting on a stalled stream; `close` cancels them.
     pub fn is_finished(&self) -> bool {
-        self.running() == 0 && self.unassigned.is_empty()
+        self.running() == 0 && self.unassigned.is_empty() && self.retrying.is_empty()
     }
 
     /// The connection count the job settled on.
@@ -107,12 +144,16 @@ impl Connections {
         self.adapt.target
     }
 
-    /// The next connection to end or permit to arrive; `None` once no
-    /// connection runs and none is waited for.
+    /// The next connection to end, permit to arrive, or backoff to end;
+    /// `None` once no connection runs and none is waited for.
     pub async fn next(&mut self) -> Option<Turn> {
         let (has_tasks, is_acquiring) = (!self.tasks.is_empty(), self.acquiring.is_some());
+        let due = self.next_due();
+        let backoff = due.map(|due| due.saturating_duration_since(self.clock.now()));
+        let clock = Arc::clone(&self.clock);
         let acquiring = &mut self.acquiring;
         tokio::select! {
+            () = clock.sleep(backoff.unwrap_or_default()), if due.is_some() => Some(Turn::Due),
             permit = async { acquiring.as_mut().expect("checked").await }, if is_acquiring => {
                 Some(Turn::Permitted(permit))
             }
@@ -132,6 +173,10 @@ impl Connections {
                 self.on_permitted(permit, now);
                 Ok(())
             }
+            Turn::Due => {
+                self.on_due(now);
+                Ok(())
+            }
         }
     }
 
@@ -139,26 +184,21 @@ impl Connections {
     /// has since dropped.
     fn on_permitted(&mut self, permit: Permit, now: Instant) {
         self.acquiring = None;
-        if self.running() < self.adapt.target && self.open_next(permit, now) {
+        let has_room = self.running() < self.adapt.target;
+        if has_room && !self.is_quiet(now) && self.open_next(permit, now) {
             self.fill(now);
         }
         self.publish();
     }
 
-    /// Hands the ended connection's slot on. Fails the attempt when a
-    /// connection that still held a range failed, unless the server only
-    /// pushed back while others still run.
+    /// Hands the ended connection's slot on. A connection that failed
+    /// while it still held a range is retried or fails the attempt.
     fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
         let link = self.links.remove(&id).expect("every task has a link");
         match outcome {
             Ok(()) => self.retire_segment(&link.segment),
             Err(_) if link.is_retired || link.is_racer => {}
-            Err(halt) if is_push_back(&halt) && self.running() > 0 => {
-                let rest = link.segment.take_rest();
-                self.unassigned.extend(Some(rest).filter(|rest| !rest.is_empty()));
-                self.adapt.push_back(self.running());
-            }
-            Err(halt) => return Err(halt),
+            Err(halt) => self.on_failed(&link, halt, now)?,
         }
         self.fill(now);
         self.publish();
@@ -193,9 +233,4 @@ impl Connections {
     fn running(&self) -> usize {
         self.active().count()
     }
-}
-
-/// The server asked for fewer requests (429, 503, other 5xx).
-fn is_push_back(halt: &Halt) -> bool {
-    matches!(halt, Halt::Failure { failure, .. } if failure.kind == JobErrorKind::HttpStatus && failure.retry != Retry::Fatal)
 }

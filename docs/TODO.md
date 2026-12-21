@@ -14,7 +14,6 @@ State as of item 2.14 (auto-update).
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Retry one failed connection instead of the whole attempt | Retry work | Phase 3 |
 | Per-queue speed limits | Bandwidth limiter | Phase 3 |
 | Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
 | Verify checksums | — | Phase 4 |
