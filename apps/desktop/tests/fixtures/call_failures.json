@@ -1,0 +1,21 @@
+[
+  {
+    "failure": { "kind": "notConnected" },
+    "text": "Bitwire isn't connected to the engine."
+  },
+  {
+    "failure": { "kind": "closed", "cause": "broken pipe (os error 32)" },
+    "text": "The engine connection closed: broken pipe (os error 32)."
+  },
+  {
+    "failure": { "kind": "badReply", "cause": "missing field `jobs`" },
+    "text": "The engine's reply made no sense: missing field `jobs`."
+  },
+  {
+    "failure": {
+      "kind": "engine",
+      "error": { "code": 1104, "message": "retry.base is longer than retry.cap", "data": { "kind": "invalid_input" } }
+    },
+    "text": "retry.base is longer than retry.cap"
+  }
+]

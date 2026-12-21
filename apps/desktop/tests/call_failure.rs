@@ -38,3 +38,16 @@ fn a_lost_connection_and_a_bad_reply_are_told_apart() {
         json!({ "kind": "notConnected" })
     );
 }
+
+/// The window words these the same way: apps/ui/src/engine/errors.test.ts.
+#[test]
+fn the_shell_words_each_failure_as_the_window_does() {
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("fixtures/call_failures.json")).expect("fixture");
+
+    for case in cases {
+        let failure: CallFailure = serde_json::from_value(case["failure"].clone()).expect("a failure");
+        assert_eq!(serde_json::to_value(&failure).expect("JSON"), case["failure"]);
+        assert_eq!(failure.to_string(), case["text"].as_str().expect("text"));
+    }
+}

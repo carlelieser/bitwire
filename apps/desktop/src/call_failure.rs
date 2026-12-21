@@ -5,9 +5,9 @@ use std::fmt;
 
 use bw_core::api::RpcError;
 use bw_rpc_client::ClientError;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CallFailure {
     /// The engine refused the call; its error as the engine sent it.
@@ -32,7 +32,9 @@ impl From<ClientError> for CallFailure {
     }
 }
 
-/// For the shell's own messages, such as the tray's.
+/// For the shell's own messages, such as the tray's dialog: the same
+/// sentences the window gives (FEATURES §5 "Engine errors"), and a refusal's
+/// message alone, without its code.
 impl fmt::Display for CallFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

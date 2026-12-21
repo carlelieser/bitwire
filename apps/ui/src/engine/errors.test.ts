@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { callError, EngineError, engineData, LinkError, reasonOf } from "./errors";
+import failures from "../../../desktop/tests/fixtures/call_failures.json";
+import { callError, endSentence, EngineError, engineData, LinkError, reasonOf } from "./errors";
 
 describe("callError", () => {
   it("keeps the engine's code, message, and data as sent", () => {
@@ -35,6 +36,10 @@ describe("callError", () => {
     ]);
   });
 
+  it("words each failure as the shell's own messages do (apps/desktop/tests/call_failure.rs)", () => {
+    expect(failures.map(({ failure }) => reasonOf(callError(failure)))).toEqual(failures.map(({ text }) => text));
+  });
+
   it("passes on what is not the shell's call failure", () => {
     const thrown = new Error("command engine_call not allowed");
 
@@ -63,5 +68,12 @@ describe("reasonOf", () => {
     expect(reasonOf("Bitwire can't find its folders.")).toBe("Bitwire can't find its folders.");
     expect(reasonOf(refused(""))).toBe("The engine gave no reason.");
     expect(reasonOf(undefined)).toBe("The engine gave no reason.");
+  });
+});
+
+describe("endSentence", () => {
+  it("ends a reason with one period", () => {
+    expect(endSentence("disk gone")).toBe("disk gone.");
+    expect(endSentence("No space left.")).toBe("No space left.");
   });
 });
