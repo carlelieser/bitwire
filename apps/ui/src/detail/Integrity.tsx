@@ -3,6 +3,7 @@
 import { Index, Show } from "solid-js";
 
 import { Button } from "../components";
+import { createClock } from "../jobs/hooks";
 import { verifiedPercent } from "../jobs/progress";
 import type { Row } from "../jobs/table";
 import { type IntegrityRow, integrityRows, shortDigest, type Verifying } from "./checksumRows";
@@ -20,7 +21,8 @@ const copyText = copier();
 
 export function Integrity(props: IntegrityProps) {
   const job = () => props.row.job;
-  const rows = () => integrityRows(job(), verifying(props.row));
+  const now = createClock();
+  const rows = () => integrityRows(job(), { verifying: verifying(props.row), now: now() });
   /** A finished download can't be edited, and an edit needs the engine. */
   const canAdd = () => job().state !== "complete" && !props.isDisabled;
   return (
@@ -67,24 +69,32 @@ function ChecksumRow(props: { row: IntegrityRow }) {
         </Show>
       </td>
       <td>
-        <span class="integrity-digest" title={props.row.expected}>
-          {shortDigest(props.row.expected)}
-        </span>
+        <Digest hex={props.row.expected} class="integrity-digest" />
         <button type="button" class="bw-link-button" aria-label={`Copy ${props.row.algorithm} checksum`} onClick={() => void copyText(props.row.expected, "checksum")}>
           Copy
         </button>
       </td>
       <td>{props.row.origin}</td>
       <td>
-        {props.row.status}
+        <span title={props.row.statusTitle}>{props.row.status}</span>
         <Show when={props.row.computed}>
           {(computed) => (
-            <span class="integrity-computed" title={computed()}>
-              Computed <code>{shortDigest(computed())}</code>
+            <span class="integrity-computed">
+              Computed <Digest hex={computed()} />
             </span>
           )}
         </Show>
       </td>
     </tr>
+  );
+}
+
+/** A digest drawn shortened, with the whole value in its tooltip and for screen readers. */
+function Digest(props: { hex: string; class?: string }) {
+  return (
+    <code class={props.class} title={props.hex}>
+      <span aria-hidden="true">{shortDigest(props.hex)}</span>
+      <span class="integrity-full">{props.hex}</span>
+    </code>
   );
 }

@@ -6,7 +6,7 @@ import { createSignal, For, Show } from "solid-js";
 import { Button, FieldMessage, InlineAlert, Select, Sheet, SplitButton } from "../components";
 import type { EngineApi, FsFreeSpaceParams, JobView, QueueView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
-import { EntryDetail } from "./EntryDetail";
+import { EntryChecksum, EntryDetail, EntryName } from "./EntryDetail";
 import { EntryList } from "./EntryList";
 import type { FindJob } from "./entries";
 import { type AddForm, createAddForm } from "./form";
@@ -33,6 +33,9 @@ export function AddDialog(props: AddDialogProps) {
   const form = createAddForm(props.api, props.initial, props.findJob);
   const queues = createQueues(props.api, localStorage, props.queue);
   const checked = () => toAdd(form.entries()).map((entry) => entry.input).join("\n");
+  const isAlone = () => form.entries().length === 1;
+  const alone = () => (isAlone() ? form.selected() : undefined);
+  const amongSeveral = () => (isAlone() ? undefined : form.selected());
   const space = createFreeSpace(props.api, () => spaceQuestion(form, queues.selected()), checked);
   const add = async (isPaused: boolean) => {
     if (!form.canSubmit()) {
@@ -66,7 +69,8 @@ export function AddDialog(props: AddDialogProps) {
         <Show when={form.entries().length > 0}>
           <EntryList form={form} sizeBase={props.sizeBase} />
         </Show>
-        <Show when={form.selected()}>{(entry) => <EntryDetail form={form} entry={entry()} />}</Show>
+        <Show when={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} />}</Show>
+        <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} />}</Show>
         <FolderField form={form} queue={queues.selected()} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
         <Show when={queues.failure()}>
           {(message) => <InlineAlert severity="warning">{`Bitwire couldn't load your queues: ${message()}`}</InlineAlert>}
@@ -74,6 +78,7 @@ export function AddDialog(props: AddDialogProps) {
         <Show when={queues.selected()}>
           {(queue) => <QueueField queues={queues} queue={queue()} />}
         </Show>
+        <Show when={alone()}>{(entry) => <EntryChecksum form={form} entry={entry()} />}</Show>
         <Show when={shortage(form.entries(), space())}>
           {(found) => (
             <InlineAlert severity="warning" action={{ label: "Change folder", onClick: () => void form.chooseFolder(props.chooseFolder) }}>

@@ -946,8 +946,11 @@ Connections open while the download is active."
 **Integrity:** table with Algorithm, Expected (monospace, truncated in the
 middle, **Copy**), Origin (You, Server header, Metalink, Sidecar file,
 Plugin), and Status (Not yet verified, Verifying {n}%, Verified {time},
-Mismatch). A mismatch row uses the error color with the computed value on a
-second line. **Add checksum…** opens Edit. Without checksums: empty state
+Mismatch). {time} follows the Added column: "just now", "12 min ago", or
+"3 h ago" within 24 h, otherwise the localized date, with the absolute time
+in a tooltip. A mismatch row uses the error color with the computed value on a
+second line. **Add checksum…** opens Edit with the Checksum field focused (Edit otherwise
+opens on Name). Without checksums: empty state
 "No checksum to verify against. Add one to confirm the file is intact."
 
 A weak algorithm (MD5, SHA-1) carries the word "Weak" under its name in the
@@ -955,7 +958,7 @@ A weak algorithm (MD5, SHA-1) carries the word "Weak" under its name in the
 **Add checksum…** is left out for a `Complete` job, which Edit does not take.
 **Copy** confirms with the toast "Copied checksum". An expected or computed
 digest longer than 13 digits shows its first 6 and last 6, the whole value in
-its tooltip.
+its tooltip and in the text screen readers read.
 
 **Log:** the job's events from the `events` table: time (`HH:MM:SS`, date
 headers between days), level icon (info, warning, error), message.
@@ -1476,8 +1479,9 @@ with columns checkbox, name, size, type, status. Folder, queue, and start
 option apply to every checked row and sit below the list. Selecting a row
 opens a detail panel under the list with that row's name, checksum,
 overwrite option, and Advanced section. The checksum field is per row only.
-With one row the panel needs no selecting: Name and Checksum sit right below
-the list, above Folder. With several, clicking or focusing a row selects it. A
+With one row the panel needs no selecting and its fields follow *Layout, one
+URL*: Name right below the list, above Folder, and Checksum below Queue. With
+several, clicking or focusing a row selects it. A
 row to be added whose checksum is not recognized says "Checksum not
 recognized" under its name, so the disabled **Download** has a visible cause
 even when another row is selected.

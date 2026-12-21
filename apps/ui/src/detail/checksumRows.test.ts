@@ -1,18 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChecksumView } from "../engine/rpc.gen";
-import { formatAbsolute } from "../jobs/format";
+import { formatAbsolute, formatAdded } from "../jobs/format";
 import { integrityRows, shortDigest, type Verifying } from "./checksumRows";
+
+const NOW = 1_700_000_000;
 
 const SHA256 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 const IDLE: Verifying = { isVerifying: false };
 
 const checksum = (overrides: Partial<ChecksumView> = {}): ChecksumView => ({ algorithm: "sha256", expected: SHA256, origin: "user", status: "unverified", isWeak: false, ...overrides });
-const only = (view: ChecksumView, verifying: Verifying = IDLE) => integrityRows({ checksums: [view] }, verifying)[0];
+const only = (view: ChecksumView, verifying: Verifying = IDLE) => integrityRows({ checksums: [view] }, { verifying, now: NOW })[0];
 
 describe("integrityRows", () => {
   it("has no rows for a job without checksums", () => {
-    expect(integrityRows({}, IDLE)).toEqual([]);
+    expect(integrityRows({}, { verifying: IDLE, now: NOW })).toEqual([]);
   });
 
   it("names the algorithm and the origin as people read them", () => {
@@ -31,7 +33,9 @@ describe("integrityRows", () => {
   });
 
   it("says when the file matched", () => {
-    expect(only(checksum({ status: "verified", verifiedAt: 1_700_000_000 }))?.status).toBe(`Verified ${formatAbsolute(1_700_000_000)}`);
+    expect(only(checksum({ status: "verified", verifiedAt: NOW - 30 }))?.status).toBe("Verified just now");
+    expect(only(checksum({ status: "verified", verifiedAt: NOW - 720 }))).toMatchObject({ status: "Verified 12 min ago", statusTitle: formatAbsolute(NOW - 720) });
+    expect(only(checksum({ status: "verified", verifiedAt: NOW - 3 * 86_400 }))?.status).toBe(`Verified ${formatAdded(NOW - 3 * 86_400, NOW)}`);
     expect(only(checksum({ status: "verified" }))?.status).toBe("Verified");
   });
 

@@ -60,6 +60,17 @@ describe("JobTable", () => {
     expect(table.row("j1")?.verifiedBytes).toBeUndefined();
   });
 
+  it("starts a later verification of the same job with nothing hashed", () => {
+    const table = new JobTable();
+    table.load([job("j1", { state: "verifying", completedBytes: 100 })]);
+    table.apply({ method: "job.progress", params: { seq: 1, jobs: [{ id: "j1", completedBytes: 100, bytesPerSecond: 0, connections: 0, verifiedBytes: 100 }] } });
+
+    table.apply({ method: "job.updated", params: { seq: 2, job: job("j1", { state: "starting", completedBytes: 0 }) } });
+    table.apply({ method: "job.updated", params: { seq: 3, job: job("j1", { state: "verifying", completedBytes: 100 }) } });
+
+    expect(table.row("j1")?.verifiedBytes).toBeUndefined();
+  });
+
   it("takes the connection count from progress and drops it when a job stops", () => {
     const table = new JobTable();
     table.load([job("j1", { state: "active" })]);

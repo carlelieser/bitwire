@@ -67,7 +67,7 @@ export function JobsView(props: JobsViewProps) {
       <RemoveDialog removal={removal} sizeBase={base} />
       <RedownloadDialog redownload={redownload} sizeBase={base} />
       <Show when={edit.jobs()}>
-        {(jobs) => <EditSheet api={api} jobs={jobs()} queues={data.queueNames()} sizeBase={base} chooseFolder={props.shell.chooseFolder} onClose={edit.close} />}
+        {(jobs) => <EditSheet api={api} jobs={jobs()} focus={edit.focus()} queues={data.queueNames()} sizeBase={base} chooseFolder={props.shell.chooseFolder} onClose={edit.close} />}
       </Show>
       <Show when={adder.initial() !== null}>
         <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} queue={adder.queue()} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />

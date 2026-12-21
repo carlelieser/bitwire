@@ -65,7 +65,7 @@ describe("the re-download question", () => {
   it("asks for every entry point that runs the restart action, and leaves retry alone", () => {
     const { api, calls } = setup();
     const asked: string[][] = [];
-    const run = actionRunner(api, {} as Shell, { remove: () => undefined, redownload: (ids) => asked.push(ids), edit: () => undefined, copy: () => undefined });
+    const run = actionRunner(api, {} as Shell, { remove: () => undefined, redownload: (ids) => asked.push(ids), edit: () => undefined, addChecksum: () => undefined, copy: () => undefined });
     run("restart", ["a"]);
     run("retry", ["b"]);
 

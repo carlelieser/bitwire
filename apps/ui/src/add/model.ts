@@ -52,9 +52,14 @@ export function toAdd(entries: readonly Entry[]): Entry[] {
   return entries.filter((entry) => entry.isChecked && entry.duplicate?.choice !== "skip");
 }
 
-/** Whether the row would be added with a checksum the engine refuses. */
+/** Whether the row carries a checksum the engine refuses. */
 export function hasBadChecksum(entry: Entry): boolean {
   return readChecksum(entry.checksum ?? "").kind === "malformed";
+}
+
+/** Whether the row is to be added with a checksum the engine refuses, which keeps Download disabled. */
+export function blocksAdding(entry: Entry): boolean {
+  return toAdd([entry]).length > 0 && hasBadChecksum(entry);
 }
 
 /** The input alone, or with the name and checksum its row carries. */

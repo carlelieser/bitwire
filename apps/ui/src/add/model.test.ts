@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { EngineApi, type RpcCaller } from "../engine/rpc.gen";
-import { addInput, checking, displayName, hasBadChecksum, isAbsoluteFolder, parseInputs, probed, reason, submit, toAdd, typeLabel } from "./model";
+import { EngineApi, type JobView, type RpcCaller } from "../engine/rpc.gen";
+import { addInput, blocksAdding, checking, displayName, hasBadChecksum, isAbsoluteFolder, parseInputs, probed, reason, submit, toAdd, typeLabel } from "./model";
 
 describe("parseInputs", () => {
   it("takes one input per line and lists the lines that aren't inputs", () => {
@@ -38,6 +38,14 @@ describe("entries", () => {
     expect(hasBadChecksum(entry)).toBe(false);
     expect(["", "  ", "a".repeat(32)].map((checksum) => hasBadChecksum({ ...entry, checksum }))).toEqual([false, false, false]);
     expect(hasBadChecksum({ ...entry, checksum: "abc" })).toBe(true);
+  });
+
+  it("holds back adding only for a refused checksum on a row to be added", () => {
+    const bad = { ...checking("https://a.example/x.iso"), checksum: "abc" };
+
+    expect(blocksAdding(bad)).toBe(true);
+    expect(blocksAdding({ ...bad, isChecked: false })).toBe(false);
+    expect(blocksAdding({ ...bad, duplicate: { of: {} as JobView, choice: "skip" } })).toBe(false);
   });
 
   it("writes MIME types as people read them", () => {

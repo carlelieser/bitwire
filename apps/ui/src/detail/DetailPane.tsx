@@ -80,7 +80,7 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   );
   const connections = () => <Connections detail={isRunning() ? live.detail() : undefined} sizeBase={props.pane.sizeBase} />;
   const isRunning = () => viewState(job().state) === "downloading";
-  const integrity = () => <Integrity row={props.row} isDisabled={props.pane.isDimmed} onAdd={() => props.pane.onAction("edit", [job().id])} />;
+  const integrity = () => <Integrity row={props.row} isDisabled={props.pane.isDimmed} onAdd={() => props.pane.onAction("addChecksum", [job().id])} />;
   const tabs = [
     { value: "overview" as const, label: "Overview", content: overview },
     { value: "connections" as const, label: "Connections", content: connections },

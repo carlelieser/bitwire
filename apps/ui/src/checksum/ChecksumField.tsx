@@ -40,7 +40,7 @@ export function ChecksumField(props: ChecksumFieldProps) {
         placeholder="Optional: algorithm:hex, or a bare hex digest"
         value={props.value}
         aria-invalid={shown()?.severity === "danger"}
-        aria-describedby={`${id}-message`}
+        aria-describedby={shown() === undefined ? undefined : `${id}-message`}
         onInput={(event) => props.onInput(event.currentTarget.value)}
         autofocus={props.autofocus}
       />

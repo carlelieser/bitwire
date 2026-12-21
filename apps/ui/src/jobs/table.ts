@@ -164,7 +164,9 @@ export class JobTable {
 
   private put(job: JobView): Change {
     const existing = this.rows.get(job.id);
-    this.rows.set(job.id, { job, speed: existing?.speed ?? 0, connections: existing?.connections ?? 0, ...verified(existing?.verifiedBytes) });
+    // Bytes hashed belong to one verification: one that ended leaves none for the next.
+    const isStillVerifying = job.state === "verifying" && existing?.job.state === "verifying";
+    this.rows.set(job.id, { job, speed: existing?.speed ?? 0, connections: existing?.connections ?? 0, ...verified(isStillVerifying ? existing.verifiedBytes : undefined) });
     if (existing !== undefined) {
       return this.settle(existing.job, job);
     }

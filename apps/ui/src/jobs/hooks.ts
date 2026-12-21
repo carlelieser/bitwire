@@ -76,6 +76,7 @@ export interface Handlers {
   remove: (ids: string[]) => void;
   redownload: (ids: string[]) => void;
   edit: (ids: string[]) => void;
+  addChecksum: (ids: string[]) => void;
   copy: (ids: string[]) => void;
 }
 
@@ -91,6 +92,7 @@ export function actionRunner(api: EngineApi, shell: Shell, handlers: Handlers) {
     remove: handlers.remove,
     restart: handlers.redownload,
     edit: handlers.edit,
+    addChecksum: handlers.addChecksum,
     copy: handlers.copy,
   };
   return (action: JobAction, ids: string[], queue?: string) => {
@@ -138,16 +140,26 @@ export function createDialogs(api: EngineApi, table: JobTable) {
     const { text, what } = urlCopy(ids.flatMap((id) => table.row(id) ?? []));
     void copy(text, what);
   };
-  const handlers: Handlers = { remove: removal.ask, redownload: redownload.ask, edit: edit.ask, copy: copyUrls };
+  const handlers: Handlers = { remove: removal.ask, redownload: redownload.ask, edit: edit.ask, addChecksum: edit.askChecksum, copy: copyUrls };
   return { removal, redownload, edit, handlers };
 }
 
-/** The edit sheet: the unfinished jobs it is about while it is open. */
+/** The field the edit sheet opens on. */
+export type EditFocus = "name" | "checksum";
+
+/** The edit sheet: the unfinished jobs it is about while it is open, and the field it opens on. */
 export function createEdit(table: JobTable) {
   const [jobs, setJobs] = createSignal<readonly JobView[] | null>(null);
+  const [focus, setFocus] = createSignal<EditFocus>("name");
+  const open = (ids: string[], field: EditFocus) => {
+    setFocus(field);
+    setJobs(ids.flatMap((id) => table.row(id)?.job ?? []));
+  };
   return {
     jobs,
-    ask: (ids: string[]) => setJobs(ids.flatMap((id) => table.row(id)?.job ?? [])),
+    focus,
+    ask: (ids: string[]) => open(ids, "name"),
+    askChecksum: (ids: string[]) => open(ids, "checksum"),
     close: () => setJobs(null),
   };
 }

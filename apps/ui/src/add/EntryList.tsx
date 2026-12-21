@@ -5,7 +5,7 @@ import { SegmentedControl } from "../components";
 import { formatSize, type SizeBase, VIEW_LABELS, viewState } from "../jobs/format";
 import { FileIcon } from "../jobs/icons";
 import type { AddForm } from "./form";
-import { displayName, type Entry, hasBadChecksum, typeLabel } from "./model";
+import { blocksAdding, displayName, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
   { value: "skip", label: "Skip" },
@@ -36,7 +36,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
       <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
       <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       <EntryStatus entry={props.entry} onRetry={() => props.form.probe(props.entry.input)} />
-      <Show when={props.form.entries().length > 1 && hasBadChecksum(props.entry)}>
+      <Show when={props.form.entries().length > 1 && blocksAdding(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
       </Show>
       <Show when={props.entry.duplicate}>
