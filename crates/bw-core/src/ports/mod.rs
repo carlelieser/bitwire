@@ -22,5 +22,5 @@ pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, R
 pub use state::{
     HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
 };
-pub use storage::{Preallocate, StorageError, StorageErrorKind, StoragePort};
+pub use storage::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort};
 pub use verify::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};
