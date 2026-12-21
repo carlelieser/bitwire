@@ -177,3 +177,32 @@ describe("history", () => {
     expect((await first.engineStatus()).hasHadJobs).toBe(true);
   });
 });
+
+describe("undo", () => {
+  it("puts removed jobs back where they were", async () => {
+    const { engine } = start();
+    const before = (await engine.jobList()).jobs.map((entry) => entry.id);
+    const removed = await engine.jobRemove({ ids: before.slice(0, 2), deleteData: false });
+
+    const restored = await engine.jobRestore({ undo: removed.undo ?? "" });
+
+    expect((await engine.jobList()).jobs.map((entry) => entry.id)).toEqual(before);
+    expect(restored.inTrash).toEqual([]);
+  });
+
+  it("keeps trashed files in the Trash as on macOS", async () => {
+    const engine = new FakeEngine(SCENARIOS["undo-keeps-files"], NOW);
+    const removed = await engine.jobRemove({ filter: { state: "complete" }, deleteData: true });
+
+    const restored = await engine.jobRestore({ undo: removed.undo ?? "" });
+
+    expect(restored.inTrash).toEqual(removed.removed);
+  });
+
+  it("cannot bring back a cancelled download", async () => {
+    const { engine, find } = start();
+    const running = await find("ubuntu-26.04-desktop-amd64.iso");
+
+    expect((await engine.jobRemove({ ids: [running?.id ?? ""] })).undo).toBeUndefined();
+  });
+});

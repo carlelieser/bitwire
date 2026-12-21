@@ -1,0 +1,47 @@
+// Undo for the fake engine's removals (FEATURES §5.1 "Confirmation
+// dialogs"), going the way the scenario says.
+
+import type { JobRemoveParams, JobRestoreParams, RemoveResult, RestoreResult } from "../engine/rpc.gen";
+import type { FakeJobs, Taken } from "./fakeJobs";
+
+/** What Undo does: everything comes back, the files stay in the Trash as on macOS, or the removal is final already. */
+export type UndoPlan = "restores" | "keepsFiles" | "expired";
+
+interface Held {
+  taken: Taken[];
+  isTrashed: boolean;
+}
+
+export class FakeUndo {
+  private readonly held = new Map<string, Held>();
+  private next = 1;
+
+  constructor(
+    private readonly jobs: FakeJobs,
+    private readonly plan: UndoPlan,
+  ) {}
+
+  /** As the engine: a job whose unfinished data was deleted cannot come back. */
+  remove(params: JobRemoveParams): RemoveResult {
+    const taken = this.jobs.take(this.jobs.select(params).map((entry) => entry.id));
+    const removed = taken.map(({ entry }) => entry.id);
+    const kept = taken.filter(({ entry }) => entry.state === "complete" || params.deleteData === false);
+    if (kept.length === 0) {
+      return { removed };
+    }
+    const undo = `undo-${this.next++}`;
+    this.held.set(undo, { taken: kept, isTrashed: params.deleteData === true });
+    return { removed, undo };
+  }
+
+  restore({ undo }: JobRestoreParams): RestoreResult {
+    const held = this.held.get(undo);
+    if (held === undefined || this.plan === "expired") {
+      throw new Error("that removal is final now");
+    }
+    this.held.delete(undo);
+    const jobs = this.jobs.putBack(held.taken);
+    const isKept = held.isTrashed && this.plan === "keepsFiles";
+    return { jobs, inTrash: isKept ? jobs.filter((entry) => entry.state === "complete").map((entry) => entry.id) : [] };
+  }
+}

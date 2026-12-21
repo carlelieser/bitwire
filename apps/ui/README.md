@@ -49,6 +49,8 @@ Scenarios (`src/preview/scenario.ts`):
 | `empty-cleared` | No downloads left after a cleared history |
 | `low-space` | 2 GB free, for the add dialog's warning |
 | `space-unreadable` | The engine cannot read the free space |
+| `undo-keeps-files` | **Undo** brings rows back but trashed files stay in the Trash, as on macOS |
+| `undo-expired` | **Undo** comes too late: the engine has made the removal final |
 | `engine-stops` | The engine goes away after 3 s and stays away |
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `start-failed`, `start-failed-config` | The engine does not start; the second adds the default-settings action |
@@ -56,7 +58,8 @@ Scenarios (`src/preview/scenario.ts`):
 Progress and state changes arrive on a timer: downloads advance and finish, and
 two waiting jobs retry when their time comes, run for 8 s, and wait again. The
 fake engine answers every RPC method, and changes it is asked for (pause, move,
-queue and settings edits, adds) persist until the page reloads. The settings
+queue and settings edits, adds, removals and their undo) persist until the page
+reloads. The settings
 window opens in its own tab with its own engine, so the two do not share state.
 Shell calls that would leave the page (reveal, open, update) are recorded in
 `bitwirePreview.shellCalls` in the console.
