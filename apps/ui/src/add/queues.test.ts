@@ -32,6 +32,14 @@ describe("pickQueue", () => {
     expect(pickQueue(queues, null)?.id).toBe("q1");
   });
 
+  it("prefers a preset queue that exists over the remembered one", () => {
+    const queues = [queue("q1", { isDefault: true }), queue("q2"), queue("q3")];
+
+    expect(pickQueue(queues, "q2", "q3")?.id).toBe("q3");
+    expect(pickQueue(queues, "q2", "gone")?.id).toBe("q2");
+    expect(pickQueue(queues, null, "gone")?.id).toBe("q1");
+  });
+
   it("picks nothing when neither the memory nor a default exists", () => {
     expect(pickQueue([queue("q2")], "gone")).toBeUndefined();
     expect(pickQueue([queue("q2")], null)).toBeUndefined();
@@ -67,6 +75,16 @@ describe("createQueues", () => {
     const blank = createRoot(() => createQueues(apiWith(both), storageWith()));
     await settle();
     expect(blank.selected()?.id).toBe("q1");
+  });
+
+  it("opens on a preset queue without remembering it", async () => {
+    const store = storageWith({ "add-dialog-queue": "q1" });
+    const hook = createRoot(() => createQueues(apiWith(both), store, "q2"));
+    await settle();
+
+    expect(hook.selected()?.id).toBe("q2");
+    expect(await hook.chosen()).toBe("q2");
+    expect(store.getItem("add-dialog-queue")).toBe("q1");
   });
 
   it("remembers a new pick for the next open", async () => {

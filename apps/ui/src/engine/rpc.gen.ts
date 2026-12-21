@@ -82,6 +82,11 @@ export type Edge = "top" | "bottom";
  * `engine.status`.
  */
 export interface EngineStatus {
+  /**
+   * A job was ever added, even if none is left: tells a first run from
+   * a cleared history.
+   */
+  hasHadJobs: boolean;
   pausedJobs: number;
   queuedJobs: number;
   /**
@@ -762,7 +767,7 @@ export class EngineApi {
   }
 
   /**
-   * Engine version and job counts.
+   * Engine version, job counts, and whether any job was ever added.
    */
   engineStatus(): Promise<EngineStatus> {
     return this.caller.call("engine.status") as Promise<EngineStatus>;

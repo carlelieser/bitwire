@@ -8,7 +8,15 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::face::FAILED_VIEW;
+
 pub const FILE_NAME: &str = "unseen-failures.json";
+
+/// Failures count as seen only while they can be seen: the main window has
+/// focus and shows the Failed view. `shown_view` is the view's stored key.
+pub fn is_seen_now(is_main_focused: bool, shown_view: Option<&str>) -> bool {
+    is_main_focused && shown_view == Some(FAILED_VIEW)
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

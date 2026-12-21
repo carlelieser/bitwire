@@ -80,6 +80,12 @@ pub fn apply_shell_settings(app: AppHandle, show_speed: bool, always_in_dock: bo
     with_main(&app, |window| set_dock(&app, window.is_visible()?));
 }
 
+/// The main window shows the sidebar view with this stored key.
+#[tauri::command]
+pub fn view_shown(app: AppHandle, key: String) {
+    app.state::<Tray>().set_shown_view(key);
+}
+
 /// Whether this desktop shows tray icons.
 #[tauri::command]
 pub async fn has_tray() -> bool {
