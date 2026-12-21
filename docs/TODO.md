@@ -77,7 +77,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Connections: per-server and total limits, changed remote files, insecure hosts | Engine keys | Phase 3 |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
-| **Reveal** for the data folder; it only shows the path | Desktop shell command | Unscheduled |
 | "Cleared {n} downloads" as a toast with **Undo**; it shows under the button today | — | Unscheduled |
 
 ### Tray and menu bar
@@ -130,6 +129,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] Moving files to the Trash on Windows and Linux; the only test of the system Trash is ignored in CI, and it was run on macOS
 - [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, and theme changes reaching the other window
+- [ ] **Reveal** for the data folder in the settings window: the file manager showing it on each OS, and the message when it cannot
 - [ ] Installing an update on Windows and Linux; it was run on macOS with a throwaway key
 - [ ] Killing a stuck engine on Windows; the tests are Unix-only
 - [ ] The signed packages and feed steps of the release workflow
