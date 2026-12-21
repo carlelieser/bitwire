@@ -5,13 +5,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use async_trait::async_trait;
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
-use bw_core::log::{ENTRIES_KEPT, ENTRIES_PER_JOB, JobLog, LogEntry, LogEvent, LoggedEntry};
+use bw_core::log::JobLog;
 use bw_core::ports::{
     HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use tokio::sync::watch;
 
 use super::Changes;
+use super::log::MemoryLog;
 
 /// Engine state in memory. A commit applies to a copy and swaps it in, so
 /// a failed batch changes nothing.
@@ -30,9 +31,7 @@ struct Data {
     maps: HashMap<ResourceId, Vec<u8>>,
     settings: HashMap<String, String>,
     hosts: HashMap<String, HostProfile>,
-    /// Every job's log entries, by `seq`.
-    log: Vec<(JobId, LoggedEntry)>,
-    last_seq: u64,
+    log: MemoryLog,
 }
 
 fn missing(what: &str) -> StateError {
@@ -59,11 +58,13 @@ impl Data {
             StateWrite::PutJob(job) => self.put_job(*job)?,
             StateWrite::PutChecksums { job, checksums } => self.put_checksums(job, checksums)?,
             StateWrite::DeleteJob(id) => self.delete_job(id),
-            StateWrite::AppendLog { job, entry } => self.append(job, entry)?,
+            StateWrite::AppendLog { job, entry } => {
+                self.has_job(job)?;
+                self.log.append(job, entry);
+            }
             StateWrite::PutLog { job, entries } => {
                 self.has_job(job)?;
-                self.log.extend(entries.into_iter().map(|logged| (job, logged)));
-                self.log.sort_by_key(|(_, logged)| logged.seq);
+                self.log.put(job, entries);
             }
             StateWrite::PutResource(resource) => {
                 self.jobs
@@ -121,45 +122,9 @@ impl Data {
         job.map(|_| ()).ok_or_else(|| missing("job"))
     }
 
-    /// Appends, then keeps the job's newest [`ENTRIES_PER_JOB`] and the
-    /// entries of the newest [`ENTRIES_KEPT`] appends.
-    fn append(&mut self, job: JobId, entry: LogEntry) -> Result<(), StateError> {
-        self.has_job(job)?;
-        self.last_seq += 1;
-        let seq = self.last_seq;
-        self.log.push((job, LoggedEntry { seq, entry }));
-        let kept = self.log.iter().filter(|(owner, _)| *owner == job).count();
-        if u64::try_from(kept).unwrap_or(u64::MAX) > ENTRIES_PER_JOB
-            && let Some(oldest) = self.log.iter().position(|(owner, _)| *owner == job)
-        {
-            self.log.remove(oldest);
-        }
-        let stale = self
-            .log
-            .partition_point(|(_, logged)| logged.seq + ENTRIES_KEPT <= seq);
-        self.log.drain(..stale);
-        Ok(())
-    }
-
-    fn job_log(&self, job: JobId, after: Option<u64>) -> JobLog {
-        let mut entries = self.log.iter().filter(|(owner, _)| *owner == job);
-        let has_earlier = entries
-            .clone()
-            .next()
-            .is_some_and(|(_, oldest)| oldest.entry.event != LogEvent::Added);
-        JobLog {
-            entries: entries
-                .by_ref()
-                .filter(|(_, logged)| after.is_none_or(|after| logged.seq > after))
-                .map(|(_, logged)| logged.clone())
-                .collect(),
-            has_earlier,
-        }
-    }
-
     fn delete_job(&mut self, id: JobId) {
         self.jobs.retain(|job| job.id != id);
-        self.log.retain(|(owner, _)| *owner != id);
+        self.log.remove(id);
         let (gone, kept) = std::mem::take(&mut self.resources)
             .into_iter()
             .partition(|r| r.job == id);
@@ -267,7 +232,7 @@ impl StatePort for MemoryState {
     }
 
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {
-        self.read(|data| data.job_log(job, after))
+        self.read(|data| data.log.of_job(job, after))
     }
 
     async fn purge(&self) -> Result<(), StateError> {
