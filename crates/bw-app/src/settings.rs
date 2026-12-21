@@ -17,6 +17,8 @@ use crate::jobs::Jobs;
 use crate::{AppError, Settings};
 
 const PER_JOB: std::ops::RangeInclusive<u16> = 1..=32;
+const PER_HOST: std::ops::RangeInclusive<u16> = 1..=64;
+const GLOBAL: std::ops::RangeInclusive<u16> = 1..=256;
 const MIN_SEGMENT: std::ops::RangeInclusive<u64> = 256 * 1024..=16 * 1024 * 1024;
 const MAX_ATTEMPTS: std::ops::RangeInclusive<u32> = 0..=50;
 const RETRY_BASE: std::ops::RangeInclusive<Duration> =
@@ -102,6 +104,8 @@ impl LiveSettings {
 pub(crate) fn view(settings: &Settings) -> SettingsView {
     SettingsView {
         connections_per_job: u16::try_from(settings.connections_per_job).unwrap_or(u16::MAX),
+        connections_per_host: u16::try_from(settings.connections_per_host).unwrap_or(u16::MAX),
+        connections_global: u16::try_from(settings.connections_global).unwrap_or(u16::MAX),
         min_segment: format_size(settings.min_segment),
         max_attempts: settings.max_attempts,
         retry_base: format_duration(settings.retry_base),
@@ -119,6 +123,12 @@ pub(crate) fn patched(settings: &Settings, patch: &SettingsPatch) -> Result<Sett
     let mut next = settings.clone();
     if let Some(count) = patch.connections_per_job {
         next.connections_per_job = usize::from(within("connections.per_job", count, &PER_JOB)?);
+    }
+    if let Some(count) = patch.connections_per_host {
+        next.connections_per_host = usize::from(within("connections.per_host", count, &PER_HOST)?);
+    }
+    if let Some(count) = patch.connections_global {
+        next.connections_global = usize::from(within("connections.global", count, &GLOBAL)?);
     }
     if let Some(text) = &patch.min_segment {
         let size = parse_size(text).ok_or_else(|| invalid("connections.min_segment", "is not a size"))?;
@@ -147,6 +157,8 @@ pub(crate) fn patched(settings: &Settings, patch: &SettingsPatch) -> Result<Sett
 fn restore(settings: &mut Settings, defaults: &Settings, key: &str) -> Result<(), AppError> {
     match key {
         "connections.per_job" => settings.connections_per_job = defaults.connections_per_job,
+        "connections.per_host" => settings.connections_per_host = defaults.connections_per_host,
+        "connections.global" => settings.connections_global = defaults.connections_global,
         "connections.min_segment" => settings.min_segment = defaults.min_segment,
         "retry.max_attempts" => settings.max_attempts = defaults.max_attempts,
         "retry.base" => settings.retry_base = defaults.retry_base,

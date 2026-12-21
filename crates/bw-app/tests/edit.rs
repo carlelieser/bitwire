@@ -204,7 +204,10 @@ async fn a_queued_jobs_name_is_refused_to_another_job() {
         panic!("{refused:?}");
     };
     assert!(reason.contains("alpha.bin"), "{reason}");
-    assert_eq!(fixture.engine.job(second).await.expect("job").name, "file.bin");
+    assert_eq!(
+        fixture.engine.job(second).await.expect("job").name,
+        "file (1).bin"
+    );
 }
 
 #[tokio::test]

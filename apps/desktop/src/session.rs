@@ -22,8 +22,8 @@ const ENGINE_STATE: &str = "engine-state";
 #[derive(Default)]
 pub struct Connection {
     session: Mutex<Option<Session>>,
-    /// The engine process this shell started, kept past its session so a
-    /// stuck engine can still be killed.
+    /// The engine process this shell started, kept past its session so its
+    /// exit is collected once it stops.
     engine: Mutex<Option<Child>>,
 }
 
@@ -125,7 +125,7 @@ pub async fn stop(app: &AppHandle) -> Result<(), String> {
 
 async fn stop_engine(app: &AppHandle) -> Result<(), String> {
     let mut engine = app.state::<Connection>().engine.lock().await.take();
-    link::stop_owned(&data_dir()?, engine.as_mut(), link::STOP_TIMEOUT).await
+    link::stop_owned(&data_dir()?, &link::engine_binary(), engine.as_mut()).await
 }
 
 #[tauri::command]

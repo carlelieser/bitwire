@@ -22,6 +22,7 @@ State as of item 2.14 (auto-update).
 | Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
+| Number a job whose server-suggested name (`probe.suggested_name`, `crates/bw-app/src/plan.rs` `plan`) is taken by a file or another unfinished job; today only the name given at add is numbered, and a clash at start fails with a storage error | Name check at plan time, shared with `job.add` numbering in `claims.rs` | Unscheduled |
 
 ## API
 
@@ -59,7 +60,6 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
-| Signal the process that holds `engine.lock` (SIGTERM at 5 s, SIGKILL at 10 s), which also covers an engine this shell did not start and one an update waits on; **Restart engine** kills only the engine the shell started, 10 s after asking it to stop | — | Unscheduled |
 | Context menu, including the detail pane's **⋯** | — | Unscheduled |
 | Delete with its confirmation dialog | — | Unscheduled |
 | Open and Reveal in the list, including `Enter` on a finished job; the tray menu has both | Commands for the window | Unscheduled |
@@ -73,7 +73,7 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | General: category folders, open at login, clipboard watching, language | Their features | With each feature |
 | Downloads: file conflicts, checksum discovery, history retention; only **Clear completed** is there | Their features | With each feature |
-| Connections: per-server and total limits, changed remote files, insecure hosts | Engine keys | Phase 3 |
+| Advanced: **Skip certificate checks for** (`tls.insecure_hosts`) | Engine key | Phase 3 |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 | "Cleared {n} downloads" as a toast with **Undo**; it shows under the button today | — | Unscheduled |
@@ -130,7 +130,6 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, and theme changes reaching the other window
 - [ ] **Reveal** for the data folder in the settings window: the file manager showing it on each OS, and the message when it cannot
 - [ ] Installing an update on Windows and Linux; it was run on macOS with a throwaway key
-- [ ] Killing a stuck engine on Windows; the tests are Unix-only
 - [ ] The signed packages and feed steps of the release workflow
 - [ ] Job list scrolling with real frame timing; it was measured from a script
 - [ ] Cookies stay off cross-host redirects; the test server can't redirect
