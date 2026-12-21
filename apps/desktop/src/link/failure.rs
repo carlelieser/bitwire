@@ -13,6 +13,8 @@ use super::Folders;
 /// What the engine says before it ends; more is not kept.
 const KEPT: u64 = 8 * 1024;
 const REFUSAL: &str = "invalid settings: ";
+/// What the window says when the engine is older than the data (FEATURES §5 "Engine connection").
+pub const NEWER_DATA: &str = "This version is older than your data. Update Bitwire.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,6 +24,8 @@ pub enum Reason {
     InvalidConfiguration,
     /// A `BITWIRE_*` variable or a flag holds it.
     InvalidSettings,
+    /// The database was written by a newer Bitwire; only an update helps.
+    NewerData,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -68,6 +72,12 @@ impl Spawned {
 
     /// The failure of an engine that ended with `status` before it listened.
     pub fn failure(self, status: ExitStatus, folders: &Folders) -> Failure {
+        if status.code() == Some(i32::from(exit::NEWER_DATABASE)) {
+            return Failure {
+                cause: NEWER_DATA.to_owned(),
+                reason: Reason::NewerData,
+            };
+        }
         let refused = status.code() == Some(i32::from(exit::INVALID_SETTINGS));
         if !refused {
             return format!("The engine stopped while starting ({status}).").into();

@@ -13,6 +13,7 @@ pub mod fs;
 mod hello;
 pub mod job;
 pub mod queue;
+pub mod remove;
 pub mod select;
 pub mod settings;
 mod state;

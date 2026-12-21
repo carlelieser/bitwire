@@ -12,6 +12,7 @@ import { toAdd } from "./model";
 import { createQueues, folderSource, type Queues } from "./queues";
 import type { Arrival } from "./session";
 import { createFreeSpace, shortage, shortageText } from "./space";
+import { addsOnKey } from "./submitKey";
 import "./add.css";
 
 export interface AddDialogProps {
@@ -77,7 +78,7 @@ function AddBody(props: AddBodyProps) {
   const { form, queues } = props;
   const onKeyDown = (event: KeyboardEvent) => {
     const isModified = props.isMac ? event.metaKey : event.ctrlKey;
-    if (event.key === "Enter" && (isModified || !(event.target instanceof HTMLTextAreaElement))) {
+    if (addsOnKey({ key: event.key, isModified, target: event.target as Element })) {
       event.preventDefault();
       props.onAdd(isModified);
     }

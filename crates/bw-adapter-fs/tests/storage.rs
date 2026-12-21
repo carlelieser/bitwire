@@ -11,6 +11,11 @@ async fn fs_storage_meets_the_contract() {
     bw_testkit::contract::storage::run(&storage, dir.path()).await;
     let trashed = std::fs::read(trash.path().join("unwanted.iso")).expect("trashed file");
     assert_eq!(trashed, b"first");
+    let restored = std::fs::read(dir.path().join("renewed.iso")).expect("restored file");
+    assert_eq!(
+        restored, b"old",
+        "the file that came back is not the one trashed first"
+    );
 }
 
 #[tokio::test]

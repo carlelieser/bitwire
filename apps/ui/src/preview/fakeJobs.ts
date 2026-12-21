@@ -10,6 +10,12 @@ import { refused } from "./refusals";
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
 const PAGE = 1000;
 
+/** A removed job and its place among the others. */
+export interface Taken {
+  entry: JobView;
+  place: number;
+}
+
 interface Selection {
   ids?: readonly string[];
   filter?: JobFilter;
@@ -128,11 +134,35 @@ export class FakeJobs {
   }
 
   remove(ids: readonly string[]): string[] {
-    const removed = ids.filter((id) => this.jobs.delete(id));
-    for (const id of removed) {
-      this.bus.emit("job.removed", { id });
+    return this.take(ids).map(({ entry }) => entry.id);
+  }
+
+  /** Takes the jobs off the list, each with the place it had, for `putBack`. */
+  take(ids: readonly string[]): Taken[] {
+    const order = [...this.jobs.keys()];
+    const taken = ids.flatMap((id) => {
+      const entry = this.jobs.get(id);
+      return entry === undefined ? [] : [{ entry, place: order.indexOf(id) }];
+    });
+    for (const { entry } of taken) {
+      this.jobs.delete(entry.id);
+      this.bus.emit("job.removed", { id: entry.id });
     }
-    return removed;
+    return taken;
+  }
+
+  /** Puts taken jobs back in the places they had. */
+  putBack(taken: readonly Taken[]): JobView[] {
+    const order = [...this.jobs.entries()];
+    for (const { entry, place } of [...taken].sort((left, right) => left.place - right.place)) {
+      order.splice(place, 0, [entry.id, entry]);
+    }
+    this.jobs.clear();
+    order.forEach(([id, entry]) => this.jobs.set(id, entry));
+    for (const { entry } of taken) {
+      this.bus.emit("job.added", { job: entry });
+    }
+    return taken.map(({ entry }) => entry);
   }
 
   update(id: string, changes: Partial<Pick<JobView, "name" | "directory" | "queue" | "input">>): JobView {

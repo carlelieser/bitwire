@@ -3,6 +3,13 @@
 
 export type SectionId = "general" | "appearance" | "downloads" | "connections" | "advanced";
 
+const SECTION_IDS: readonly SectionId[] = ["general", "appearance", "downloads", "connections", "advanced"];
+
+/** The section a name stands for, or `undefined` when it names none. */
+export function parseSection(name: string | null): SectionId | undefined {
+  return SECTION_IDS.find((id) => id === name);
+}
+
 export interface Section {
   id: SectionId;
   label: string;
@@ -46,7 +53,11 @@ export const SECTIONS: readonly Section[] = [
     settings: {
       preallocate: "Reserve disk space up front",
       onRemoteChange: "If the server's file changes",
-      restart: "Restart engine", dataFolder: "Data folder", resetAll: "Reset all settings" },
+      insecureHosts: "Skip certificate checks for",
+      restart: "Restart engine",
+      dataFolder: "Data folder",
+      resetAll: "Reset all settings",
+    },
   },
 ];
 

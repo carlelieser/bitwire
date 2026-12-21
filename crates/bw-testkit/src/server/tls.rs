@@ -1,5 +1,6 @@
 //! A throwaway CA and a certificate for `localhost` and `127.0.0.1`, so the
-//! server can speak HTTPS and offer HTTP/2 through ALPN.
+//! server can speak HTTPS and offer HTTP/2 through ALPN; or a self-signed
+//! certificate for those names, which no trust store accepts.
 
 use std::sync::Arc;
 
@@ -24,6 +25,29 @@ fn valid_for_a_week(params: &mut CertificateParams) {
     params.not_after = now + Duration::days(7);
 }
 
+const NAMES: [&str; 2] = ["localhost", "127.0.0.1"];
+
+fn leaf_params() -> CertificateParams {
+    let mut leaf = CertificateParams::new(NAMES.map(str::to_owned).to_vec()).expect("server params");
+    leaf.distinguished_name.push(DnType::CommonName, "localhost");
+    leaf.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+    valid_for_a_week(&mut leaf);
+    leaf
+}
+
+pub(super) fn self_signed() -> Tls {
+    let key = KeyPair::generate().expect("server key");
+    let certificate = leaf_params()
+        .self_signed(&key)
+        .expect("self-signed certificate")
+        .der()
+        .clone();
+    Tls {
+        root: certificate.clone(),
+        acceptor: acceptor(certificate, &key),
+    }
+}
+
 pub(super) fn generate() -> Tls {
     let ca_key = KeyPair::generate().expect("CA key");
     let mut ca = CertificateParams::new(Vec::<String>::new()).expect("CA params");
@@ -39,18 +63,19 @@ pub(super) fn generate() -> Tls {
     let issuer = Issuer::new(ca, ca_key);
 
     let leaf_key = KeyPair::generate().expect("server key");
-    let mut leaf =
-        CertificateParams::new(vec!["localhost".to_owned(), "127.0.0.1".to_owned()]).expect("server params");
-    leaf.distinguished_name.push(DnType::CommonName, "localhost");
-    leaf.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    valid_for_a_week(&mut leaf);
-    let certificate = leaf
+    let certificate = leaf_params()
         .signed_by(&leaf_key, &issuer)
         .expect("server certificate")
         .der()
         .clone();
-    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(leaf_key.serialize_der()));
+    Tls {
+        root,
+        acceptor: acceptor(certificate, &leaf_key),
+    }
+}
 
+fn acceptor(certificate: CertificateDer<'static>, key: &KeyPair) -> TlsAcceptor {
+    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()));
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
@@ -61,8 +86,5 @@ pub(super) fn generate() -> Tls {
         .with_single_cert(vec![certificate], key)
         .expect("server TLS config");
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
-    Tls {
-        root,
-        acceptor: TlsAcceptor::from(Arc::new(config)),
-    }
+    TlsAcceptor::from(Arc::new(config))
 }

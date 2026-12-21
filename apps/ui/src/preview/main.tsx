@@ -11,6 +11,7 @@ import { App } from "../App";
 import { SettingsWindow } from "../settings/SettingsWindow";
 import { createClientSettingsFor } from "../settings/apply";
 import { FakeEngine } from "./engine";
+import { measureScroll as measureViewport, type FrameReport, type ScrollRun } from "./frames";
 import { Launcher } from "./Launcher";
 import { parseQuery, type PreviewWindow, previewHref, seedStorage } from "./query";
 import { SCENARIOS } from "./scenario";
@@ -26,15 +27,24 @@ seedStorage(localStorage, query);
 document.documentElement.dataset["bitwirePreview"] = query.scenario;
 document.title = `bitwire-preview: ${query.scenario}`;
 
+/** Scrolls the job list and reports its frame times; run from the console in the `many-jobs` scenario. */
+function measureScroll(run: ScrollRun): Promise<FrameReport> {
+  const viewport = document.querySelector<HTMLElement>(".job-viewport");
+  if (viewport === null) {
+    throw new Error("measureScroll: the main window's job list is not on this page");
+  }
+  return measureViewport(viewport, run);
+}
+
 function mountWindow(window: PreviewWindow, element: HTMLElement): void {
   const scenario = SCENARIOS[query.scenario];
   const engine = new FakeEngine(scenario, Math.floor(Date.now() / 1000));
   const transport = new FakeTransport(engine, scenario.connection);
   const calls: ShellCalls = [];
   const channel = new BroadcastChannel("bitwire-preview");
-  const { shell, showAdd, sendToAdd } = createFakeShell({ leftOver: scenario.leftOver, channel, addText: query.text, openSettings: () => void globalThis.open(previewHref(query, "settings"), "_blank") }, calls);
-  setInterval(() => engine.tick(Math.floor(Date.now() / 1000)), 1000);
-  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, sendToAdd } });
+  const { shell, showAdd, sendToAdd } = createFakeShell({ leftOver: scenario.leftOver, channel, addText: query.text, updateResult: scenario.updateResult, openSettings: (section) => void globalThis.open(previewHref(query, "settings") + (section === undefined ? "" : `&section=${section}`), "_blank") }, calls);
+  setInterval(() => engine.tick(Math.floor(Date.now() / 1000)), scenario.progressEveryMs);
+  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, sendToAdd, measureScroll } });
   render(() => {
     const client = createClientSettingsFor(shell);
     if (window === "settings") {

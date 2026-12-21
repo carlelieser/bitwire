@@ -1,0 +1,36 @@
+// What the palette's commands do in this window, and how a failure reads.
+
+import { toasts, type ToastQueue } from "../components/toasts";
+import type { EngineApi, JobsResult } from "../engine/rpc.gen";
+import { reasonOf } from "../engine/errors";
+import type { ClientSettingsStore } from "../settings/client";
+import type { Shell } from "../shell";
+import type { Actions } from "./commands";
+
+export interface ActionDeps {
+  api: EngineApi;
+  shell: Pick<Shell, "openSettings" | "checkForUpdate">;
+  client: Pick<ClientSettingsStore, "patch">;
+  queue?: ToastQueue;
+  /** The window's own actions. */
+  window: Pick<Actions, "jobAction" | "showJob" | "showView" | "add" | "restartEngine">;
+}
+
+/** Runs `call`; a failure shows as a toast, and the promise settles either way. */
+function failing(queue: ToastQueue, what: string, call: () => Promise<unknown>) {
+  return () => call().then(() => undefined, (error: unknown) => void queue.show({ message: `Bitwire couldn't ${what}: ${reasonOf(error)}` }));
+}
+
+export function paletteActions(deps: ActionDeps): Actions {
+  const queue = deps.queue ?? toasts;
+  const { api, shell } = deps;
+  const all = (call: () => Promise<JobsResult>) => async () => void (await call());
+  return {
+    ...deps.window,
+    openSettings: (section) => shell.openSettings(section).then(() => undefined, (error: unknown) => void queue.show({ message: reasonOf(error) })),
+    pauseAll: failing(queue, "pause the downloads", all(() => api.enginePauseAll())),
+    resumeAll: failing(queue, "resume the downloads", all(() => api.engineResumeAll())),
+    patchSettings: (changes) => deps.client.patch(changes),
+    checkForUpdates: failing(queue, "check for updates", () => shell.checkForUpdate()),
+  };
+}

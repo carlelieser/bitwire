@@ -724,6 +724,11 @@ The Start failed screen adds one action for the cause the engine reports:
 | Data folder not writable | **Reveal data folder** |
 | Engine binary missing or corrupt | **Reinstall Bitwire** (opens the download page) |
 
+On the older-than-your-data screen the message is the heading and there is
+no restart, since only an update helps. **Check for updates** shows its
+result under the message as **Check now** does, and a found update replaces
+the button with **Restart to update**.
+
 After 3 failed restarts in a row the screen adds **Report a problem**; its
 **Copy diagnostics** bundle is assembled by the shell, since no engine is
 running.
@@ -1339,13 +1344,28 @@ warning, "This code is shown only once."; **Done**.
 | --- | --- | --- | --- |
 | Reserve disk space up front | Select: Automatic, Always, Never | Automatic | `storage.preallocate` |
 | If the server's file changes | Select: Restart, Fail, Keep going | Restart | `resume.on_remote_change` |
-| Skip certificate checks for | Host list under an inline alert, warning: "Downloads from these hosts aren't protected against tampering." | Empty | `tls.insecure_hosts` |
+| Skip certificate checks for | Host list under an inline alert, warning: "Downloads from these hosts aren't protected against tampering."; see below | Empty | `tls.insecure_hosts` |
 | Stop engine when idle | Select: 5 min, 10 min, 30 min, Never | 10 min | `engine.idle_exit` |
 | Restart engine | Button ([Engine connection](#engine-connection)) | — | — |
 | Data folder | Read-only path, **Reveal** | — | — |
 | Export diagnostics | Button; saves the `engine.diagnostics` bundle; toast "Diagnostics saved" with **Reveal** | — | — |
 | Experimental features | A switch per flag with its description | Off | `experimental.*` |
 | Reset all settings | Button, confirmation dialog | — | — |
+
+*Skip certificate checks for* lists one host per row with **Remove**, or
+"No hosts." when empty, then a text field (placeholder "Host name or IP
+address") and **Add…**. Add checks the text first, with the reason as a field message:
+"Enter a host name, such as nas.local." (blank), "Enter each host by its
+full name. Wildcards aren't allowed.", "Enter the host name alone, without
+https://, a port, or a path.", "Enter a host name or IP address, such as
+nas.local or 192.168.1.20.", "{host} is already on the list."; the
+engine's reason when it refuses. Then it confirms (NFR-S1): "Skip
+certificate checks for {host}?" / "Bitwire won't check {host}'s
+certificate. Downloads from it aren't protected against tampering." /
+**Cancel**, **Skip checks**. **Remove** does not ask. A list from
+`config.toml` shows an info line "Set in {path}." so the file that turns
+checks off is always named. Matching rules are in
+[ARCHITECTURE §12.3](ARCHITECTURE.md#123-security) ("Insecure hosts").
 
 `credentials.backend` is not shown on desktop installs, which always use
 the OS keychain; the file vault is for headless installs.
@@ -1445,6 +1465,30 @@ After confirming:
 | Clear completed | "Cleared {n} downloads." | **Undo** |
 | Cancel | None; partial data is deleted | — |
 
+**Undo** on these toasts:
+
+- It is offered while the toast shows, in whichever window showed it, as
+  the toast's button and as `⌘/Ctrl+Z`, which runs the newest toast's
+  **Undo** unless focus is in a text field. The engine keeps a removal for
+  60 s on its own clock, and until it stops; Undo after that shows the
+  toast "Bitwire couldn't undo: {reason}".
+- It brings back every job the toast counts, with its id, state, queue, and
+  place in the queue. A job that was running queues again; one whose queue
+  was deleted meanwhile joins the Default queue. Until the removal is final,
+  no new or renamed download takes a removed job's file name.
+- The rows come back unselected, and the selection stays as it is: the
+  person may have selected other rows since.
+- Files moved to the Trash go back to the names they had, on every
+  system, and a folder deleted since is made again. Undo never replaces a
+  file: one that has the name by then keeps it, and the restored file stays
+  in, or goes back to, the Trash. When a file cannot come back that way, or
+  because the Trash no longer holds it (it was emptied, or the file was
+  moved out), the row still comes back, and a second toast says "Bitwire
+  couldn't bring back 1 file from the Trash." / "Bitwire couldn't bring
+  back {n} files from the Trash.", with no action.
+- Cancel has none: partial data is deleted at once. Neither has **Forget
+  job** (F-7.3).
+
 #### Command palette
 
 | Property | Value |
@@ -1476,6 +1520,16 @@ of the tray menu.
 An empty query lists the 5 most recent commands, then **Commands**. No
 match shows one row, "Search downloads for '{query}'", which closes the
 palette and fills the job list's search field.
+
+Details the table leaves open. Rows are titled **Recent** for the recent
+commands, and the typed link's row sits first without a heading. A **Go to**
+row reads "Go to {view}", and "Go to Settings: {section}" opens the settings
+window on that section. **Pause all** is listed while any job is running or
+waiting, **Resume all** while any is paused, and neither while the engine is
+away. The current theme and density are not offered again. `⌘/Ctrl+K` while the
+palette is open closes it, and while a sheet or dialog is open it does nothing.
+Choosing a row closes the palette, then runs it. A failed command shows a
+toast. While the search fallback is unbuilt, no match shows "No matches".
 
 #### Add dialog
 

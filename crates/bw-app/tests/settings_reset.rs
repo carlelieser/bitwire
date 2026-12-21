@@ -37,6 +37,7 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         default_dir: Some(folder().join("elsewhere").display().to_string()),
         update_check: Some(false),
         update_channel: Some(UpdateChannel::Beta),
+        insecure_hosts: Some(vec!["nas.local".to_owned()]),
     };
     fixture.engine.patch_settings(&change).await.expect("patch");
     (state, fixture)

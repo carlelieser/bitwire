@@ -6,6 +6,7 @@ import type { EngineApi, JobMoveParams } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { reasonOf } from "../engine/errors";
 import { type RemovalPlan, removalRequests, removalToast } from "./removal";
+import { removedToast } from "./undo";
 
 export type FileAction = "open" | "reveal";
 
@@ -29,10 +30,10 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
   return async (plan: RemovalPlan, checked: ReadonlySet<string>) => {
     for (const { isFinished, params } of removalRequests(plan, checked)) {
       try {
-        const { removed } = await api.jobRemove(params);
+        const { removed, undo } = await api.jobRemove(params);
         const message = isFinished ? removalToast(removed.length, params.deleteData === true) : undefined;
         if (message !== undefined) {
-          queue.show({ message });
+          queue.show(removedToast(api, message, undo, queue));
         }
       } catch (error) {
         const count = params.ids?.length ?? 0;

@@ -171,7 +171,7 @@ describe("actions", () => {
     const subject = stores();
 
     await restore(subject.stores, "advanced");
-    expect(subject.resets).toEqual([["storage.preallocate", "resume.on_remote_change"]]);
+    expect(subject.resets).toEqual([["storage.preallocate", "resume.on_remote_change", "tls.insecure_hosts"]]);
     expect(subject.client.settings().theme).toBe("dark");
     await restore(subject.stores, "appearance");
     expect(subject.resets).toHaveLength(1);
@@ -257,6 +257,20 @@ describe("clearCompleted toast", () => {
     await clearCompleted(api, queue);
 
     expect(queue.items.map((toast) => toast.message)).toEqual(["Cleared 3 downloads."]);
+  });
+
+  it("offers Undo when the engine can take the clearing back", async () => {
+    const queue = new ToastQueue();
+    const calls: string[] = [];
+    const call = (method: string) => {
+      calls.push(method);
+      return Promise.resolve(method === "job.remove" ? { removed: ["a"], undo: "u1" } : { jobs: [], filesNotRestored: [] });
+    };
+    await clearCompleted(new EngineApi({ call }), queue);
+    queue.items[0]?.action?.onClick();
+
+    expect(queue.items[0]?.action?.label).toBe("Undo");
+    expect(calls).toEqual(["job.remove", "job.restore"]);
   });
 
   it("uses the singular and the zero count in the toast", async () => {

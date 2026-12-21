@@ -9,7 +9,10 @@ import type { LeftOver } from "./settings/leftOver";
 import type { UpdateStatus } from "./update/status";
 
 export interface Shell {
-  openSettings(): Promise<void>;
+  /** Opens the settings window, at `section` when given; rejects with the reason when it can't. */
+  openSettings(section?: string): Promise<void>;
+  /** The settings window, already open, was asked to show a section. */
+  onShowSection(listener: (section: string) => void): () => void;
   /** Asks for a folder, starting in `current`; `null` when cancelled. */
   chooseFolder(current: string): Promise<string | null>;
   /** Tells every window that client settings changed. */
@@ -54,7 +57,8 @@ export interface Shell {
 const CLIENT_SETTINGS = "client-settings";
 
 export const tauriShell: Shell = {
-  openSettings: () => invoke("open_settings"),
+  openSettings: (section) => invoke("open_settings", { section }),
+  onShowSection: (listener) => subscribe("show-section", listener),
   chooseFolder: (current) => invoke<string | null>("choose_folder", { current }),
   announceClientSettings: () => void emit(CLIENT_SETTINGS),
   onClientSettings: (listener) => subscribe(CLIENT_SETTINGS, listener),

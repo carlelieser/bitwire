@@ -178,24 +178,6 @@ pub struct JobsResult {
     pub jobs: Vec<JobView>,
 }
 
-/// `job.remove`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct RemoveParams {
-    #[serde(flatten)]
-    pub jobs: Selection,
-    /// `true` moves finished files to the Trash and deletes unfinished data;
-    /// `false` leaves both. Without it, finished files stay and unfinished
-    /// data, which nothing else can open, is deleted.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub delete_data: Option<bool>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct RemoveResult {
-    pub removed: Vec<String>,
-}
-
 /// `job.list`: jobs oldest first, a page at a time.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListParams {

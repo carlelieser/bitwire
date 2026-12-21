@@ -1,7 +1,7 @@
 use std::fmt;
 
 use bw_core::api::job::JobState;
-use bw_core::ids::{JobId, QueueId};
+use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
 use bw_core::ports::{AdapterFailure, StateError, StorageError};
 
@@ -12,6 +12,8 @@ use bw_core::ports::{AdapterFailure, StateError, StorageError};
 pub enum AppError {
     UnknownJob(JobId),
     UnknownQueue(QueueId),
+    /// No removal to undo by this id, or its undo window has closed.
+    UnknownRemoval(RemovalId),
     /// The command does not apply to the job in its current state.
     NotAllowed {
         job: JobId,
@@ -43,6 +45,7 @@ impl fmt::Display for AppError {
         match self {
             Self::UnknownJob(job) => write!(formatter, "no job {job}"),
             Self::UnknownQueue(queue) => write!(formatter, "no queue {queue}"),
+            Self::UnknownRemoval(_) => formatter.write_str("that removal is final now"),
             Self::NotAllowed { job, state, command } => write!(
                 formatter,
                 "{command} does not apply to job {job} while it is {}",

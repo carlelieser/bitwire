@@ -11,6 +11,7 @@ mod probe;
 mod request;
 mod resolver;
 mod stream;
+mod unchecked;
 
 use std::fmt;
 use std::sync::Arc;
@@ -33,10 +34,12 @@ pub use rustls::pki_types::CertificateDer;
 
 const SCHEMES: [&str; 2] = ["http", "https"];
 
-/// Downloads over HTTP(S) with one shared connection pool. A request whose
-/// server sends nothing for its read timeout, while the response or the
-/// next body bytes are due, fails with a transient `network` error; the
-/// timeout runs on `clock`.
+/// Downloads over HTTP(S), sharing connections across requests. A request
+/// whose server sends nothing for its read timeout, while the response or
+/// the next body bytes are due, fails with a transient `network` error; the
+/// timeout runs on `clock`. Certificates are checked except for the hosts
+/// each request lists as insecure, whose connections are never shared with
+/// checked ones.
 #[derive(Clone)]
 pub struct HttpProtocol {
     client: HttpClient,
@@ -60,7 +63,7 @@ impl HttpProtocol {
         })
     }
 
-    fn patience(&self, options: RequestOptions) -> Patience {
+    fn patience(&self, options: &RequestOptions) -> Patience {
         Patience {
             clock: Arc::clone(&self.clock),
             read_timeout: options.read_timeout,
@@ -110,8 +113,9 @@ impl ProtocolPort for HttpProtocol {
             context,
             range: 0..1,
             validator: None,
+            insecure_hosts: &options.insecure_hosts,
         };
-        let fetched = fetch(&self.client, &plan, &self.patience(options)).await?;
+        let fetched = fetch(&self.client, &plan, &self.patience(&options)).await?;
         let (status, headers) = (fetched.response.status(), fetched.response.headers());
         if let Some(empty) = probe::read_empty(status, headers) {
             return Ok(empty);
@@ -128,8 +132,9 @@ impl ProtocolPort for HttpProtocol {
             context: &request.context,
             range: request.range.clone(),
             validator: request.validator.as_ref(),
+            insecure_hosts: &request.options.insecure_hosts,
         };
-        let patience = self.patience(request.options);
+        let patience = self.patience(&request.options);
         let fetched = fetch(&self.client, &plan, &patience).await?;
         let stream = stream::accept(&request, fetched, patience)?;
         Ok(Box::new(stream))

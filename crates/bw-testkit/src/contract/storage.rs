@@ -8,6 +8,7 @@ use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
 mod finalize;
+mod trash;
 
 /// Runs the suite with targets under `root`, an existing empty directory.
 pub async fn run(storage: &dyn StoragePort, root: &Path) {
@@ -16,7 +17,7 @@ pub async fn run(storage: &dyn StoragePort, root: &Path) {
     finalize::run(storage, root).await;
     discarded_parts_are_unknown(storage, root).await;
     a_closed_part_moves_with_its_bytes(storage, root).await;
-    a_trashed_file_leaves_its_folder(storage, root).await;
+    trash::run(storage, root).await;
     only_a_finished_file_takes_a_name(storage, root).await;
     only_an_existing_folder_passes_the_check(storage, root).await;
     a_folder_reports_the_space_its_volume_has_left(storage, root).await;
@@ -124,27 +125,6 @@ async fn a_closed_part_moves_with_its_bytes(storage: &dyn StoragePort, root: &Pa
         .relocate(&target(root, "never.bin"), &target(root, "elsewhere.bin"))
         .await;
     assert_eq!(nothing, Ok(()), "a job with no part could not move");
-}
-
-async fn a_trashed_file_leaves_its_folder(storage: &dyn StoragePort, root: &Path) {
-    let target = target(root, "unwanted.iso");
-    let part = part_with(storage, &target, b"first").await;
-    storage
-        .finalize(part, ConflictPolicy::Fail)
-        .await
-        .expect("finalize");
-
-    storage.trash(&target).await.expect("trash");
-
-    let again = storage.trash(&target).await.map_err(|error| error.kind);
-    assert_eq!(
-        again,
-        Err(StorageErrorKind::NotFound),
-        "the trashed file was still there"
-    );
-    let part = part_with(storage, &target, b"second").await;
-    let placed = storage.finalize(part, ConflictPolicy::Fail).await;
-    assert!(placed.is_ok(), "a trashed file still held its name");
 }
 
 async fn only_a_finished_file_takes_a_name(storage: &dyn StoragePort, root: &Path) {
