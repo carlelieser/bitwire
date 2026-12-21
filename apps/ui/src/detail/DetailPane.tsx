@@ -9,7 +9,8 @@ import { InlineAlert, type MenuAnchor, Tabs } from "../components";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { JobAction } from "../jobs/actions";
 import type { Command } from "../jobs/commands";
-import { type SizeBase, splitName, stateText, viewState } from "../jobs/format";
+import { type SizeBase, splitName, viewState } from "../jobs/format";
+import { createStateLine } from "../jobs/stateLine";
 import { FileIcon, StateIcon } from "../jobs/icons";
 import { boxAnchor } from "../jobs/anchors";
 import { ActionButton } from "../jobs/JobRow";
@@ -95,7 +96,7 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
 
 function Header(props: { row: Row; isDimmed: boolean; hasMenu: boolean; onAction: (action: JobAction) => void; onMenu: (anchor: MenuAnchor) => void }) {
   const job = () => props.row.job;
-  const state = () => stateText(job());
+  const state = createStateLine(job);
   return (
     <header class="detail-header">
       <FileIcon extension={splitName(job().name).extension} size={32} />
@@ -107,7 +108,7 @@ function Header(props: { row: Row; isDimmed: boolean; hasMenu: boolean; onAction
         </p>
       </div>
       <ActionButton row={props.row} isTabStop isDisabled={props.isDimmed} onAction={props.onAction} />
-      <button type="button" class="row-action" aria-label="More actions" title="More actions" aria-haspopup="menu" disabled={!props.hasMenu} onClick={(event) => props.onMenu(boxAnchor(event.currentTarget))}>
+      <button type="button" class="row-action" aria-label="More actions" title="More actions" aria-haspopup="menu" disabled={!props.hasMenu} onClick={(event) => props.onMenu(boxAnchor(event.currentTarget, event.detail === 0))}>
         <Ellipsis size={16} stroke-width={1.75} aria-hidden={true} />
       </button>
     </header>
