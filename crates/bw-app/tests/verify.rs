@@ -12,6 +12,7 @@ use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, Preallocate, StatePort, StoragePort};
 use bw_testkit::fakes::{FNV1A_64, MemoryState};
 use support::served::{Counting, Fixture, MIB, Served, Setup, body, checksum, fnv, storage};
+use support::{idle, within};
 
 #[tokio::test(start_paused = true)]
 async fn a_segmented_download_matching_its_digest_is_placed_and_marked_verified() {
@@ -180,18 +181,20 @@ async fn bytes_written_in_order_are_hashed_before_the_download_ends() {
     let fixture = Fixture::start_verifying(Setup::new(protocol.clone()), verifier.clone()).await;
     let id = fixture.add().await;
 
-    let mut hashed = verifier.hashed.subscribe();
-    hashed
-        .wait_for(|bytes| *bytes > 0)
-        .await
-        .expect("the verifier stays");
-    let before_the_end = *hashed.borrow();
+    let mut reached = protocol.reached.subscribe();
+    let held = within(reached.wait_for(|is_held| *is_held)).await;
+    assert!(held.is_some(), "the download never reached the gate");
+    drop(held);
+    // Hashing runs on blocking threads, which keep paused time from moving.
+    idle().await;
+    let before_the_end = *verifier.hashed.borrow();
     protocol.gate.send_replace(true);
     let done = fixture.settled(id).await;
 
-    assert!(
-        before_the_end <= 6 * MIB,
-        "hashed {before_the_end} bytes not yet written"
+    assert_eq!(
+        before_the_end,
+        4 * MIB,
+        "the whole chunk written before the gate was not hashed during the download"
     );
     assert_eq!(done.state, State::Complete);
     assert_eq!(
