@@ -7,8 +7,8 @@ mod support;
 use std::sync::Arc;
 
 use bw_core::job::State;
-use bw_testkit::fakes::FNV1A_32;
-use support::served::{Dropping, Fixture, Served, Setup, UNIT, body};
+use bw_testkit::fakes::{FNV1A_32, FNV1A_64};
+use support::served::{Dropping, Fixture, Served, Setup, UNIT, body, checksum, fnv};
 use support::{idle, within};
 
 fn digesting(len: u64) -> Served {
@@ -107,5 +107,27 @@ async fn a_range_is_not_split_before_its_headers_arrive() {
     let mut opens = protocol.opens();
     opens.sort_unstable();
     assert_eq!(opens, [0, 4 * UNIT], "the range was split before its headers");
+    assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
+}
+
+/// A job whose probe gives a whole-file digest from the server's headers
+/// expects content digests too: its first request already asks for one
+/// piece, so no response is closed at its headers to be asked again.
+#[tokio::test(start_paused = true)]
+async fn a_job_with_a_digest_from_its_server_asks_for_pieces_from_the_first_request() {
+    let whole = checksum(FNV1A_64.clone(), fnv(&body(8 * UNIT)).await);
+    let protocol = Arc::new(Served {
+        digests: vec![whole],
+        ..digesting(8 * UNIT)
+    });
+    let setup = Setup {
+        piece: 2 * UNIT,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+
+    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(protocol.opens(), [0, 2 * UNIT, 4 * UNIT, 6 * UNIT]);
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }

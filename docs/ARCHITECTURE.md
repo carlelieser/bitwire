@@ -666,7 +666,10 @@ implementations where available.
   piece lasts over a second, so its one extra request costs a few
   percent). Once any response of the attempt gives a content digest worth
   checking, each request of a source that serves ranges asks for the rest
-  of the piece it starts in; a response that still covers more than a
+  of the piece it starts in. A job that already holds a checksum its
+  server sent (a piece, or a whole-file digest from its headers) and
+  still checks content digests asks so from its first request, since its
+  server is expected to send them again. A response that still covers more than a
   piece, such as the first of a segment, is closed once its headers
   arrive, before any body byte is read, and asked for again a piece at a
   time. Each piece that passes counts at once, so it is progress: it
