@@ -99,11 +99,14 @@ export const SCENARIOS = {
     description: "The engine refuses an invalid config.toml.",
     connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" },
   },
-  "clipboard-on": { ...EVERYTHING, description: "The clipboard monitor is on; copy a link with bitwirePreview.desktop.copy(text).", settings: watching },
+  "clipboard-on": { ...EVERYTHING, description: "The clipboard monitor is on; copy with bitwirePreview.desktop.copy(text), leave the window with setAttended(false), see bitwirePreview.desktop.shown.", settings: watching },
+  "clipboard-unreadable": { ...EVERYTHING, description: "The monitor is on and the shell can't ask the system about the clipboard.", settings: watching, desktop: { clipboardAccess: "unreadable", permission: "granted" } },
   "clipboard-blocked": { ...EVERYTHING, description: "The monitor is on and macOS blocks Bitwire from reading the clipboard.", settings: watching, desktop: { clipboardAccess: "blocked", permission: "granted" } },
   "clipboard-focused-only": { ...EVERYTHING, description: "The monitor is on and the desktop shows the clipboard to a focused window only.", settings: watching, desktop: { clipboardAccess: "focused-only", permission: "granted" } },
   "notifications-denied": { ...EVERYTHING, description: "The system has notifications turned off for Bitwire.", desktop: { clipboardAccess: "allowed", permission: "denied" } },
   "notifications-unknown": { ...EVERYTHING, description: "The system has not asked about notifications yet.", desktop: { clipboardAccess: "allowed", permission: "unknown" } },
+  "notifications-unreported": { ...EVERYTHING, description: "The system does not say whether Bitwire may notify, as on Linux.", desktop: { clipboardAccess: "allowed", permission: "unreported" } },
+  "notifications-unreadable": { ...EVERYTHING, description: "The shell can't ask the system about notifications.", desktop: { clipboardAccess: "allowed", permission: "unreadable" } },
 } satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

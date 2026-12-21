@@ -21,6 +21,7 @@ mod folders;
 mod holder;
 mod stop;
 
+pub use clock::TokioClock;
 pub use failure::{Failure, Reason};
 pub use folders::Folders;
 pub use stop::{EXIT_WITHIN, KILL_AFTER, Stopper, TERMINATE_AFTER, stop, stop_owned};

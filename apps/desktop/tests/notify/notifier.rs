@@ -1,0 +1,131 @@
+use bitwire_desktop::notify::content::{Content, Effect, Kind, Response, Switches};
+use bitwire_desktop::notify::notifier::{MAX_WAITING, Notifier};
+use bitwire_desktop::notify::wording::{added, finished};
+
+use crate::job;
+
+fn done(name: &str) -> Content {
+    finished(&job(name, "complete"))
+}
+
+fn open(name: &str) -> Effect {
+    Effect::OpenJob {
+        id: format!("id-{name}"),
+    }
+}
+
+fn button(id: &str) -> Response {
+    Response::Action(id.to_owned())
+}
+
+#[test]
+fn each_notification_is_shown_under_a_new_id_while_its_switch_is_on() {
+    let mut notifier = Notifier::default();
+
+    let first = notifier.prepare(Kind::Finished, done("a.iso")).expect("shown");
+    let second = notifier.prepare(Kind::Added, added(&[])).expect("shown");
+
+    assert_ne!(first.id, second.id);
+    assert_eq!(first.content, done("a.iso"));
+}
+
+#[test]
+fn nothing_is_shown_for_an_event_whose_switch_is_off() {
+    let mut notifier = Notifier::default();
+    notifier.set_switches(Switches {
+        notify_finished: false,
+        ..Switches::default()
+    });
+
+    assert_eq!(notifier.prepare(Kind::Finished, done("a.iso")), None);
+    assert!(notifier.prepare(Kind::Failed, done("a.iso")).is_some());
+}
+
+#[test]
+fn each_switch_turns_off_its_own_event_only() {
+    let off = [
+        (
+            Kind::Finished,
+            Switches {
+                notify_finished: false,
+                ..Switches::default()
+            },
+        ),
+        (
+            Kind::Failed,
+            Switches {
+                notify_failed: false,
+                ..Switches::default()
+            },
+        ),
+        (
+            Kind::Added,
+            Switches {
+                notify_added: false,
+                ..Switches::default()
+            },
+        ),
+        (
+            Kind::Clipboard,
+            Switches {
+                notify_clipboard: false,
+                ..Switches::default()
+            },
+        ),
+    ];
+    for (kind, switches) in off {
+        let on: Vec<Kind> = [Kind::Finished, Kind::Failed, Kind::Added, Kind::Clipboard]
+            .into_iter()
+            .filter(|&other| switches.is_on(other))
+            .collect();
+        assert!(!on.contains(&kind) && on.len() == 3, "{kind:?}");
+    }
+}
+
+#[test]
+fn an_answer_does_what_it_names_once_and_another_notifications_answer_does_nothing() {
+    let mut notifier = Notifier::default();
+    let shown = notifier.prepare(Kind::Finished, done("a.iso")).expect("shown");
+
+    assert_eq!(notifier.respond("bitwire-unknown", &button("open")), None);
+    assert_eq!(notifier.respond(&shown.id, &button("open")), Some(open("a.iso")));
+    assert_eq!(notifier.respond(&shown.id, &button("open")), None);
+}
+
+#[test]
+fn a_closed_notification_does_nothing_and_is_forgotten() {
+    let mut notifier = Notifier::default();
+    let shown = notifier.prepare(Kind::Finished, done("a.iso")).expect("shown");
+
+    assert_eq!(notifier.respond(&shown.id, &Response::Closed), None);
+    assert_eq!(notifier.respond(&shown.id, &button("open")), None);
+}
+
+#[test]
+fn only_the_latest_notifications_are_remembered() {
+    let mut notifier = Notifier::default();
+    let oldest = notifier.prepare(Kind::Finished, done("old.iso")).expect("shown");
+    let mut newest = oldest.clone();
+    for index in 0..MAX_WAITING {
+        newest = notifier
+            .prepare(Kind::Finished, done(&format!("{index}.iso")))
+            .expect("shown");
+    }
+
+    assert_eq!(notifier.respond(&oldest.id, &button("open")), None);
+    let name = format!("{}.iso", MAX_WAITING - 1);
+    assert_eq!(notifier.respond(&newest.id, &button("open")), Some(open(&name)));
+}
+
+#[test]
+fn a_refusal_is_told_only_the_first_time_and_the_refused_one_is_forgotten() {
+    let mut notifier = Notifier::default();
+    let first = notifier.prepare(Kind::Finished, done("a.iso")).expect("shown");
+    let second = notifier.prepare(Kind::Finished, done("b.iso")).expect("shown");
+
+    assert_eq!(
+        [notifier.refused(&first.id), notifier.refused(&second.id)],
+        [true, false]
+    );
+    assert_eq!(notifier.respond(&first.id, &Response::Default), None);
+}

@@ -1,127 +1,78 @@
+import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
-import type { CopiedLink } from "../clipboard/links";
-import type { JobStateEvent, JobView } from "../engine/rpc.gen";
-import type { NotificationContent, NotificationKind } from "../notify/types";
-import { presentOffer } from "./clipboardOffers";
-import { jobAlerts } from "./jobAlerts";
-
-function job(state: JobView["state"]): JobView {
-  return { id: "j1", queue: "q1", name: "disk.iso", input: "https://a.example/disk.iso", state, completedBytes: 0, createdAt: 0 };
-}
-
-function stateEvent(previous: JobView["state"], state: JobView["state"]) {
-  const params: JobStateEvent = { id: "j1", job: job(state), previous, seq: 1 };
-  return { method: "job.state", params };
-}
-
-function recorder() {
-  const posted: [NotificationKind, NotificationContent][] = [];
-  const activations: Array<(action: string) => void> = [];
-  const notifier = {
-    post: async (kind: NotificationKind, content: NotificationContent, onActivated?: (action: string) => void) => {
-      posted.push([kind, content]);
-      if (onActivated !== undefined) {
-        activations.push(onActivated);
-      }
-    },
-  };
-  return { posted, activations, notifier };
-}
-
-describe("job notifications", () => {
-  it("tell of a job that finishes while nobody looks", () => {
-    const { posted, notifier } = recorder();
-
-    jobAlerts(notifier, () => true)(stateEvent("active", "complete"));
-
-    expect(posted.map(([kind, content]) => [kind, content.title])).toEqual([["finished", "disk.iso finished"]]);
-  });
-
-  it("tell of a job that fails", () => {
-    const { posted, notifier } = recorder();
-
-    jobAlerts(notifier, () => true)(stateEvent("active", "failed"));
-
-    expect(posted.map(([kind]) => kind)).toEqual(["failed"]);
-  });
-
-  it("stay quiet while the person looks at the window", () => {
-    const { posted, notifier } = recorder();
-
-    jobAlerts(notifier, () => false)(stateEvent("active", "complete"));
-
-    expect(posted).toEqual([]);
-  });
-
-  it("stay quiet for other states, other events, and a state that did not change", () => {
-    const { posted, notifier } = recorder();
-    const react = jobAlerts(notifier, () => true);
-
-    react(stateEvent("queued", "active"));
-    react(stateEvent("active", "paused"));
-    react(stateEvent("complete", "complete"));
-    react({ method: "job.progress", params: {} });
-
-    expect(posted).toEqual([]);
-  });
-});
+import type { CopiedLink } from "../notify/types";
+import { copiedLinksToast, createDesktopAlerts } from "./desktopAlerts";
 
 const LINK: CopiedLink = { url: "https://mirror.example/disk.iso", filename: "disk.iso", host: "mirror.example" };
 
-function offers(over: { isAttended: boolean }) {
-  const { posted, activations, notifier } = recorder();
+/** A shell whose events the test sends. */
+function setup() {
+  const listeners = { offer: new Set<(links: CopiedLink[]) => void>(), failed: new Set<(cause: string) => void>(), refused: new Set<(cause: string) => void>() };
+  const on = <T>(set: Set<T>) => (listener: T) => (set.add(listener), () => void set.delete(listener));
+  const shell = { onClipboardOffer: on(listeners.offer), onClipboardFailed: on(listeners.failed), onNotificationRefused: on(listeners.refused) };
+  const added: string[] = [];
   const toasts = new ToastQueue();
-  const calls: string[] = [];
-  const present = presentOffer({
-    notifier,
-    toasts,
-    isAttended: () => over.isAttended,
-    add: (text) => void calls.push(`add ${text}`),
-    showWindow: async () => void calls.push("show"),
-  });
-  return { posted, activations, toasts, calls, present };
+  const dispose = createRoot((stop) => (createDesktopAlerts({ shell, add: (text) => void added.push(text), toasts }), stop));
+  const send = {
+    offer: (links: CopiedLink[]) => listeners.offer.forEach((listener) => listener(links)),
+    failed: (cause: string) => listeners.failed.forEach((listener) => listener(cause)),
+    refused: (cause: string) => listeners.refused.forEach((listener) => listener(cause)),
+  };
+  return { toasts, added, send, listeners, dispose };
 }
 
 describe("an offer of a copied link", () => {
-  it("is a toast with Download while the window is in front", () => {
-    const { toasts, posted, calls, present } = offers({ isAttended: true });
+  it("is a toast whose Download adds the link as a paste does", () => {
+    const { toasts, added, send } = setup();
 
-    present([LINK]);
+    send.offer([LINK]);
 
     const [toast] = toasts.items;
     expect([toast?.message, toast?.action?.label]).toEqual(["Copied link: disk.iso · mirror.example", "Download"]);
-    expect(posted).toEqual([]);
     toast?.action?.onClick();
-    expect(calls).toEqual([`add ${LINK.url}`]);
+    expect(added).toEqual([LINK.url]);
   });
 
-  it("is a notification while the window is hidden or behind, and shows no toast", () => {
-    const { toasts, posted, present } = offers({ isAttended: false });
+  it("counts several links, and Download adds them all, one per line", () => {
+    const { toasts, added, send } = setup();
 
-    present([LINK]);
-
-    expect(toasts.items).toEqual([]);
-    expect(posted.map(([kind, content]) => [kind, content.title])).toEqual([["clipboard", "Download disk.iso?"]]);
-  });
-
-  it("brings the window forward and then adds, when the notification is activated", async () => {
-    const { activations, calls, present } = offers({ isAttended: false });
-    present([LINK, { ...LINK, url: "https://mirror.example/b.iso" }]);
-
-    activations[0]?.("download");
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(calls).toEqual(["show", `add ${LINK.url}\nhttps://mirror.example/b.iso`]);
-  });
-
-  it("counts several links in the toast", () => {
-    const { toasts, present } = offers({ isAttended: true });
-
-    present([LINK, { ...LINK, url: "https://mirror.example/b.iso" }]);
+    send.offer([LINK, { ...LINK, url: "https://mirror.example/b.iso", filename: "b.iso" }]);
+    toasts.items[0]?.action?.onClick();
 
     expect(toasts.items[0]?.message).toBe("Copied 2 links");
+    expect(added).toEqual([`${LINK.url}\nhttps://mirror.example/b.iso`]);
+  });
+
+  it("is worded the same for one link and for several", () => {
+    expect(copiedLinksToast([LINK])).toBe("Copied link: disk.iso · mirror.example");
+    expect(copiedLinksToast([LINK, LINK])).toBe("Copied 2 links");
+  });
+});
+
+describe("what the shell could not do", () => {
+  it("says why the clipboard can't be read", () => {
+    const { toasts, send } = setup();
+
+    send.failed("Another program is using the clipboard.");
+
+    expect(toasts.items.map((toast) => toast.message)).toEqual(["Bitwire can't read the clipboard: Another program is using the clipboard."]);
+  });
+
+  it("says why a notification was refused", () => {
+    const { toasts, send } = setup();
+
+    send.refused("Notifications are turned off for Bitwire in System Settings.");
+
+    expect(toasts.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't show a notification: Notifications are turned off for Bitwire in System Settings."]);
+  });
+
+  it("stops listening when the window's view goes", () => {
+    const { listeners, dispose } = setup();
+
+    dispose();
+
+    expect([listeners.offer.size, listeners.failed.size, listeners.refused.size]).toEqual([0, 0, 0]);
   });
 });

@@ -46,6 +46,8 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
         .manage(window::Dock::default())
         .manage(add::Pending::default())
         .manage(update::Updates::default())
+        .manage(notify::Alerts::default())
+        .manage(clipboard::Watching::default())
 }
 
 /// The commands the web views may call.
@@ -64,12 +66,9 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         job_file::open_job_file,
         job_file::reveal_job_file,
         clipboard::clipboard_access,
-        clipboard::clipboard_change_count,
-        clipboard::clipboard_read,
         notify::notification_permission,
-        notify::notify,
+        notify::notify_added,
         notify::open_notification_settings,
-        window::show_main_window,
         window::apply_shell_settings,
         window::has_tray,
         window::view_shown,
@@ -91,6 +90,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             update::start(app.handle());
+            clipboard::start(app.handle());
             Ok(tray::start(app.handle())?)
         })
         .on_window_event(window::on_event)

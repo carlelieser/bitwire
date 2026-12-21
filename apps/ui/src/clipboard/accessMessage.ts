@@ -1,6 +1,6 @@
 // What the system's limit on the clipboard says under the Settings switch (FEATURES F-1.2).
 
-import type { ClipboardAccess } from "./pasteboard";
+import type { ClipboardAccess } from "../notify/types";
 
 const BLOCKED = "macOS is blocking Bitwire from reading the clipboard. Allow it in System Settings → Privacy & Security.";
 const FOCUSED_ONLY = "Your desktop only lets Bitwire see the clipboard while its window is focused.";

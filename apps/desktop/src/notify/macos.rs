@@ -5,29 +5,18 @@ use std::time::Duration;
 
 use mac_usernotifications as center;
 use mac_usernotifications::AuthorizationStatus;
-
 use tauri::AppHandle;
 
-use super::{Notification, Permission, Response};
+use super::content::{Notification, Response};
+use super::{Permission, answer};
 
 /// How long the person has to activate a notification before it is taken off the screen and forgotten.
 const STAYS: Duration = Duration::from_secs(24 * 60 * 60);
 
-pub struct Waiting(center::NotificationHandle);
-
-impl Waiting {
-    pub async fn response(self) -> Response {
-        match self.0.response().await {
-            Ok(response) if response.is_default_action() => Response::Default,
-            Ok(response) if response.is_dismiss_action() || response.is_timed_out() => Response::Closed,
-            Ok(response) => Response::Action(response.action_identifier),
-            Err(_) => Response::Closed,
-        }
-    }
-}
+const DENIED: &str = "Notifications are turned off for Bitwire in System Settings.";
 
 /// What the center's answer to "may Bitwire notify" comes to.
-pub fn permission_of(status: AuthorizationStatus) -> Permission {
+fn permission_of(status: AuthorizationStatus) -> Permission {
     match status {
         AuthorizationStatus::NotDetermined => Permission::Unknown,
         AuthorizationStatus::Denied => Permission::Denied,
@@ -35,35 +24,49 @@ pub fn permission_of(status: AuthorizationStatus) -> Permission {
     }
 }
 
-pub async fn permission() -> Result<Permission, String> {
+pub async fn permission(_app: &AppHandle) -> Result<Permission, String> {
     let settings = center::get_notification_settings().await.map_err(failed)?;
     Ok(permission_of(settings.authorization_status))
 }
 
 /// Asks the person on the first notification, and refuses when they said no.
-async fn ensure_allowed() -> Result<(), String> {
-    if permission().await? == Permission::Unknown && !center::request_auth().await.map_err(failed)? {
+async fn ensure_allowed(app: &AppHandle) -> Result<(), String> {
+    if permission(app).await? == Permission::Unknown && !center::request_auth().await.map_err(failed)? {
         return Err(DENIED.to_owned());
     }
-    match permission().await? {
+    match permission(app).await? {
         Permission::Denied => Err(DENIED.to_owned()),
         _ => Ok(()),
     }
 }
 
-const DENIED: &str = "Notifications are turned off for Bitwire in System Settings.";
-
-pub async fn show(_app: &AppHandle, notification: &Notification) -> Result<Waiting, String> {
-    ensure_allowed().await?;
+/// Shows it; the answer comes later, on a task that only waits.
+pub async fn show(app: &AppHandle, notification: &Notification) -> Result<(), String> {
+    ensure_allowed(app).await?;
+    let content = &notification.content;
     let mut request = center::Notification::new()
-        .title(&notification.title)
-        .message(&notification.body)
+        .title(&content.title)
+        .message(&content.body)
         .default_sound()
         .timeout(STAYS);
-    for action in &notification.actions {
-        request = request.action(center::Action::button(&action.id, &action.label));
+    for action in &content.actions {
+        request = request.action(center::Action::button(action.id, action.label));
     }
-    request.send().await.map(Waiting).map_err(failed)
+    let waiting = request.send().await.map_err(failed)?;
+    let (app, id) = (app.clone(), notification.id.clone());
+    tauri::async_runtime::spawn(async move {
+        answer(&app, &id, response_of(waiting.response().await));
+    });
+    Ok(())
+}
+
+fn response_of(heard: Result<center::NotificationResponse, center::Error>) -> Response {
+    match heard {
+        Ok(response) if response.is_default_action() => Response::Default,
+        Ok(response) if response.is_dismiss_action() || response.is_timed_out() => Response::Closed,
+        Ok(response) => Response::Action(response.action_identifier),
+        Err(_) => Response::Closed,
+    }
 }
 
 fn failed(error: center::Error) -> String {

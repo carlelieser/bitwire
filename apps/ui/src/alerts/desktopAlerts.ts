@@ -1,50 +1,34 @@
-// What reaches the person while they are elsewhere: the clipboard monitor's
-// offers and the notifications for jobs (FEATURES F-1.2, §5 "Settings").
+// What the main window shows for the shell's clipboard monitor and OS
+// notifications, which the shell runs itself so they work while the window
+// is hidden (FEATURES F-1.2): the toast for a copied link while the person
+// looks at the window, and the toasts for what failed.
 
 import { onCleanup } from "solid-js";
 
-import { reason } from "../add/model";
-import { toasts } from "../components/toasts";
-import { startClipboardMonitor } from "../clipboard/monitor";
-import { systemClock } from "../clipboard/clock";
-import { createOfferLedger } from "../clipboard/offers";
-import type { EngineApi } from "../engine/rpc.gen";
-import type { EngineTransport } from "../engine/transport";
-import { createEngineSettings } from "../settings/engine";
-import type { ClientSettingsStore } from "../settings/client";
+import { toasts as windowToasts, type ToastQueue } from "../components/toasts";
+import type { CopiedLink } from "../notify/types";
 import type { Shell } from "../shell";
-import { createClientNotifier } from "./clientNotifier";
-import { presentOffer } from "./clipboardOffers";
-import { jobAlerts } from "./jobAlerts";
 
 export interface AlertsDeps {
-  api: EngineApi;
-  transport: EngineTransport;
-  shell: Shell;
-  client: ClientSettingsStore;
-  isConnected: () => boolean;
-  /** Whether a job already has this input. */
-  isJob: (input: string) => boolean;
-  /** What a paste does with this text. */
+  shell: Pick<Shell, "onClipboardOffer" | "onClipboardFailed" | "onNotificationRefused">;
+  /** What a paste does with this text: the add dialog, or quick add. */
   add: (text: string) => void;
+  toasts?: ToastQueue;
+}
+
+/** "Copied link: {filename} · {host}", or "Copied {n} links". */
+export function copiedLinksToast(links: readonly CopiedLink[]): string {
+  const [first] = links;
+  return links.length === 1 && first !== undefined ? `Copied link: ${first.filename} · ${first.host}` : `Copied ${links.length} links`;
 }
 
 export function createDesktopAlerts(deps: AlertsDeps): void {
-  const settings = createEngineSettings(deps.api, deps.transport, deps.isConnected);
-  const notifier = createClientNotifier(deps.shell, deps.client);
-  const isAway = () => !deps.shell.isAttended();
-  onCleanup(deps.transport.listen(jobAlerts(notifier, isAway)));
-  const view = () => settings.view();
-  onCleanup(
-    startClipboardMonitor({
-      pasteboard: deps.shell.clipboard,
-      clock: systemClock,
-      isEnabled: () => view()?.["clipboard.enabled"] === true,
-      extensions: () => view()?.["clipboard.extensions"] ?? [],
-      isFocused: deps.shell.isAttended,
-      checks: { ledger: createOfferLedger(systemClock.now), isJob: deps.isJob },
-      offer: presentOffer({ notifier, isAttended: deps.shell.isAttended, add: deps.add, showWindow: deps.shell.showMainWindow }),
-      onFailure: (error) => toasts.show({ message: `Bitwire can't read the clipboard: ${reason(error)}` }),
-    }),
-  );
+  const queue = deps.toasts ?? windowToasts;
+  const offer = (links: CopiedLink[]) => {
+    const text = links.map((link) => link.url).join("\n");
+    queue.show({ message: copiedLinksToast(links), action: { label: "Download", onClick: () => deps.add(text) } });
+  };
+  onCleanup(deps.shell.onClipboardOffer(offer));
+  onCleanup(deps.shell.onClipboardFailed((cause) => queue.show({ message: `Bitwire can't read the clipboard: ${cause}` })));
+  onCleanup(deps.shell.onNotificationRefused((cause) => queue.show({ message: `Bitwire couldn't show a notification: ${cause}` })));
 }

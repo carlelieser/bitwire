@@ -57,7 +57,7 @@ export function JobsView(props: JobsViewProps) {
   const onAdd = (queue?: string) => adder.open("", queue);
   onCleanup(props.shell.onShowJob(reveal.showId));
   onCleanup(props.shell.onShowJobs(reveal.showIds));
-  createDesktopAlerts({ api, transport: props.transport, shell: props.shell, client: props.client, isConnected: () => !props.isDimmed(), isJob: (input) => findJob(input) !== undefined, add: (text) => void route(text) });
+  createDesktopAlerts({ shell: props.shell, add: (text) => void route(text) });
   const dialogs = createDialogs(api, table);
   const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers));
   const reorder: RowMoves = {

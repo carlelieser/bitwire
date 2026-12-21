@@ -1,74 +1,41 @@
-//! OS notifications (FEATURES §5 "Feedback components"): the front end says
-//! what to show and what each button does; the shell shows it and does that
-//! when the person activates it.
+//! OS notifications (FEATURES §5 "Feedback components"). The shell decides
+//! and words them, since it keeps running while the main window is hidden:
+//! jobs that finish or fail, links the clipboard monitor offers, and jobs
+//! the add window added.
 
+pub mod alerts;
+pub mod content;
 mod effect;
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+pub mod notifier;
 mod settings;
-#[cfg(not(target_os = "macos"))]
-mod toast;
+#[cfg(windows)]
+mod windows;
+pub mod wording;
 
-use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use bw_core::api::Request;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+
+#[cfg(target_os = "linux")]
+use linux as platform;
 #[cfg(target_os = "macos")]
 use macos as platform;
-#[cfg(not(target_os = "macos"))]
-use toast as platform;
+#[cfg(windows)]
+use windows as platform;
 
-/// What the shell does by itself when a notification or one of its buttons is activated.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum Effect {
-    /// Brings the main window forward and selects these jobs.
-    ShowJobs { ids: Vec<String> },
-    /// Opens the finished job's file.
-    OpenJob { id: String },
-    /// Shows the finished job's file in the file manager.
-    RevealJob { id: String },
-    /// Tells the main window, which knows what the notification was for.
-    Report,
-}
+use crate::window;
+use content::{Content, Kind, Response, Switches};
+use notifier::Notifier;
+use wording::AddedJob;
 
-#[derive(Clone, Debug, Deserialize)]
-pub struct Action {
-    pub id: String,
-    pub label: String,
-    pub effect: Effect,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct Notification {
-    pub id: String,
-    pub title: String,
-    pub body: String,
-    pub actions: Vec<Action>,
-    /// Activating the notification itself.
-    pub effect: Effect,
-}
-
-/// What the person did with a notification.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Response {
-    Action(String),
-    Default,
-    /// Dismissed, expired, or closed some other way.
-    Closed,
-}
-
-/// The effect of `response` to `notification`; none when it was only closed or names no button.
-pub fn effect_of<'a>(notification: &'a Notification, response: &Response) -> Option<&'a Effect> {
-    match response {
-        Response::Default => Some(&notification.effect),
-        Response::Action(id) => notification
-            .actions
-            .iter()
-            .find(|action| &action.id == id)
-            .map(|action| &action.effect),
-        Response::Closed => None,
-    }
-}
+/// Tells the main window that the system refused a notification, with why.
+const NOTIFICATION_REFUSED: &str = "notification-refused";
 
 /// What the system lets Bitwire do.
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
@@ -78,104 +45,77 @@ pub enum Permission {
     Denied,
     /// The person was not asked yet.
     Unknown,
+    /// The system does not tell an app (Linux).
+    Unreported,
 }
 
-/// Shows a notification; the effect of what the person does with it follows
-/// later. Rejects with the reason when the system won't show it.
-#[tauri::command]
-pub async fn notify(app: AppHandle, notification: Notification) -> Result<(), String> {
-    let waiting = platform::show(&app, &notification).await?;
+#[derive(Default)]
+pub struct Alerts {
+    notifier: Mutex<Notifier>,
+}
+
+impl Alerts {
+    /// Nothing in it is left half changed.
+    fn notifier(&self) -> MutexGuard<'_, Notifier> {
+        self.notifier.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn set_switches(&self, switches: Switches) {
+        self.notifier().set_switches(switches);
+    }
+}
+
+/// Shows a notification for `kind`, unless the person switched it off.
+pub fn post(app: &AppHandle, kind: Kind, content: Content) {
+    let Some(notification) = app.state::<Alerts>().notifier().prepare(kind, content) else {
+        return;
+    };
+    let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let response = waiting.response().await;
-        if let Some(effect) = effect_of(&notification, &response) {
-            let action = match &response {
-                Response::Action(id) => id.as_str(),
-                _ => "default",
-            };
-            effect::run(&app, &notification.id, action, effect).await;
+        if let Err(cause) = platform::show(&app, &notification).await {
+            refused(&app, &notification.id, &cause);
         }
     });
-    Ok(())
+}
+
+fn refused(app: &AppHandle, id: &str, cause: &str) {
+    eprintln!("bitwire: a notification was refused: {cause}");
+    if app.state::<Alerts>().notifier().refused(id) {
+        // An emit fails only when the main window is gone.
+        drop(app.emit_to(window::MAIN, NOTIFICATION_REFUSED, cause));
+    }
+}
+
+/// The person answered notification `id`; from any thread.
+fn answer(app: &AppHandle, id: &str, response: Response) {
+    let Some(effect) = app.state::<Alerts>().notifier().respond(id, &response) else {
+        return;
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move { effect::run(&app, &effect).await });
+}
+
+/// Notifies of a job that finished or failed while nobody looks.
+pub fn on_engine_event(app: &AppHandle, event: &Request) {
+    if let Some((kind, content)) = alerts::job_alert(event, window::is_main_attended(app)) {
+        post(app, kind, content);
+    }
+}
+
+/// The add window added these jobs; it opens only while the main window is hidden.
+#[tauri::command]
+pub fn notify_added(app: AppHandle, jobs: Vec<AddedJob>) {
+    if !jobs.is_empty() {
+        post(&app, Kind::Added, wording::added(&jobs));
+    }
 }
 
 #[tauri::command]
-pub async fn notification_permission() -> Result<Permission, String> {
-    platform::permission().await
+pub async fn notification_permission(app: AppHandle) -> Result<Permission, String> {
+    platform::permission(&app).await
 }
 
 #[tauri::command]
 pub async fn open_notification_settings(app: AppHandle) -> Result<(), String> {
     settings::open(&app)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sample() -> Notification {
-        Notification {
-            id: "n1".to_owned(),
-            title: "disk.iso finished".to_owned(),
-            body: String::new(),
-            actions: vec![
-                Action {
-                    id: "open".to_owned(),
-                    label: "Open".to_owned(),
-                    effect: Effect::OpenJob { id: "j1".to_owned() },
-                },
-                Action {
-                    id: "reveal".to_owned(),
-                    label: "Reveal".to_owned(),
-                    effect: Effect::RevealJob { id: "j1".to_owned() },
-                },
-            ],
-            effect: Effect::ShowJobs {
-                ids: vec!["j1".to_owned()],
-            },
-        }
-    }
-
-    #[test]
-    fn a_button_does_its_own_effect() {
-        let notification = sample();
-
-        let effect = effect_of(&notification, &Response::Action("reveal".to_owned()));
-
-        assert_eq!(effect, Some(&Effect::RevealJob { id: "j1".to_owned() }));
-    }
-
-    #[test]
-    fn the_notification_itself_does_its_own_effect() {
-        let notification = sample();
-
-        assert_eq!(
-            effect_of(&notification, &Response::Default),
-            Some(&notification.effect)
-        );
-    }
-
-    #[test]
-    fn closing_and_an_unknown_button_do_nothing() {
-        let notification = sample();
-
-        assert_eq!(effect_of(&notification, &Response::Closed), None);
-        assert_eq!(
-            effect_of(&notification, &Response::Action("save".to_owned())),
-            None
-        );
-    }
-
-    #[test]
-    fn the_front_end_wording_of_an_effect_is_read() {
-        let json = r#"{"kind":"showJobs","ids":["a","b"]}"#;
-        let effect: Effect = serde_json::from_str(json).expect("showJobs");
-        assert_eq!(
-            effect,
-            Effect::ShowJobs {
-                ids: vec!["a".to_owned(), "b".to_owned()]
-            }
-        );
-        let report: Effect = serde_json::from_str(r#"{"kind":"report"}"#).expect("report");
-        assert_eq!(report, Effect::Report);
-    }
 }

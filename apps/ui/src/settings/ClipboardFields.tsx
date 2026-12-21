@@ -12,7 +12,7 @@ import { Row } from "./Row";
 export function ClipboardSetting(props: { engine: EngineSettingsStore; shell: Shell; label: string }) {
   const [problem, setProblem] = createSignal<string>();
   const isOn = () => props.engine.view()?.["clipboard.enabled"] === true;
-  const [access] = createResource(isOn, (on) => (on ? props.shell.clipboard.access() : undefined));
+  const [access] = createResource(isOn, (on) => (on ? props.shell.clipboardAccess() : undefined));
   const message = () => accessMessage(access());
   const patch = async (changes: Parameters<EngineSettingsStore["patch"]>[0]) => setProblem(await props.engine.patch(changes));
   return (

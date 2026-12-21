@@ -1,61 +1,139 @@
-// The parts of the fake shell that stand for the desktop: the clipboard and
-// the notification center, with handles for the console and the scenarios.
+// The parts of the fake shell that stand for what the real shell does on its
+// own: the clipboard monitor and the OS notifications. The words follow the
+// shell's (`apps/desktop/src/notify/wording.rs`); which links count is
+// simpler than the shell's, which the shell's own tests cover.
 
-import type { ClipboardAccess, ClipboardRead, Pasteboard } from "../clipboard/pasteboard";
-import type { NotificationActivation, NotificationPermission, NotificationShell, OsNotification } from "../notify/types";
+import type { EngineNotification } from "../engine/transport";
+import type { JobStateEvent } from "../engine/rpc.gen";
+import type { ClipboardAccess, CopiedLink, NotificationPermission } from "../notify/types";
+import type { Shell } from "../shell";
 
 export interface DesktopPlan {
-  clipboardAccess: ClipboardAccess;
-  permission: NotificationPermission;
+  /** `unreadable` when asking the system fails. */
+  clipboardAccess: ClipboardAccess | "unreadable";
+  permission: NotificationPermission | "unreadable";
+}
+
+/** A notification in the fake notification center. */
+export interface FakeNotification {
+  id: string;
+  title: string;
+  body: string;
+  actions: string[];
+  /** What its activation does. */
+  onActivated: (action: string) => void;
+}
+
+export type DesktopShell = Pick<
+  Shell,
+  "clipboardAccess" | "onClipboardOffer" | "onClipboardFailed" | "onNotificationRefused" | "notifyAdded" | "notificationPermission" | "openNotificationSettings" | "onShowJobs"
+>;
+
+export interface DesktopDeps {
+  plan: DesktopPlan;
+  record: (call: string) => void;
+  /** Brings the window forward and gives it text to add, as activating a clipboard notification does. */
+  addInWindow: (text: string) => void;
 }
 
 export interface FakeDesktop {
-  clipboard: Pasteboard;
-  notifications: NotificationShell;
-  /** Puts text on the clipboard, which moves the change count as another app copying does. */
+  shell: DesktopShell;
+  /** Copies as another app does: a toast while the window is attended, a notification otherwise. */
   copy: (text: string) => void;
-  /** What the notification center shows, newest last. */
-  shown: OsNotification[];
-  /** The person activates a notification, or one of its buttons; `default` is the notification itself. */
-  activate: (id: string, action: string) => void;
-  /** Whether the person is looking at the window. */
+  /** Whether the person counts as looking at the window. */
   setAttended: (isAttended: boolean) => void;
-  isAttended: () => boolean;
+  /** The notification center, newest last. */
+  shown: FakeNotification[];
+  /** Activates a notification, or one of its buttons; `default` is the notification itself. */
+  activate: (id: string, action: string) => void;
+  /** The monitor can't read the clipboard. */
+  failClipboard: (cause: string) => void;
+  /** Hears what the engine tells the shell, as the shell's job notifications do. */
+  hearEngine: (notification: EngineNotification) => void;
 }
 
-export function createFakeDesktop(plan: DesktopPlan, record: (call: string) => void): FakeDesktop {
-  let count = 1;
-  let text = "";
+function linksIn(text: string): CopiedLink[] {
+  const urls = text.split(/\r?\n/).map((line) => URL.parse(line.trim()));
+  return urls.flatMap((url) => (url === null ? [] : [{ url: url.href, filename: url.pathname.split("/").pop() ?? "", host: url.host }]));
+}
+
+function listeners<T>() {
+  const set = new Set<(value: T) => void>();
+  return { on: (listener: (value: T) => void) => (set.add(listener), () => void set.delete(listener)), send: (value: T) => set.forEach((listener) => listener(value)) };
+}
+
+function asked<T extends string>(value: T | "unreadable"): Promise<T> {
+  return value === "unreadable" ? Promise.reject(new Error("The system did not answer.")) : Promise.resolve(value);
+}
+
+/** The fake notification center: what it shows, and the refusals it reports. */
+function createCenter(deps: DesktopDeps) {
+  const shown: FakeNotification[] = [];
+  const refusals = listeners<string>();
+  const post = (notification: Omit<FakeNotification, "id">) => {
+    if (deps.plan.permission === "denied") {
+      refusals.send("Notifications are turned off for Bitwire in System Settings.");
+      return;
+    }
+    shown.push({ ...notification, id: `bitwire-${shown.length + 1}` });
+    deps.record(`notify ${notification.title}`);
+  };
+  return { shown, refusals, post };
+}
+
+/** The notification the shell posts for a job that finished or failed, before what activating it does. */
+function jobNotification(notification: EngineNotification): Omit<FakeNotification, "id" | "onActivated"> | undefined {
+  const { job, previous } = (notification.params ?? {}) as Partial<JobStateEvent>;
+  const isChange = notification.method === "job.state" && job !== undefined && job.state !== previous;
+  if (!isChange) {
+    return undefined;
+  }
+  if (job.state === "complete") {
+    return { title: `${job.name} finished`, body: "", actions: ["Open", "Reveal"] };
+  }
+  return job.state === "failed" ? { title: `${job.name} failed`, body: "Failed", actions: ["Show"] } : undefined;
+}
+
+function copiedNotification(links: CopiedLink[]): Omit<FakeNotification, "id" | "onActivated"> {
+  const title = links.length === 1 ? `Download ${links[0]?.filename}?` : `Download ${links.length} links?`;
+  return { title, body: [...new Set(links.map((link) => link.host))].join(", "), actions: ["Download"] };
+}
+
+export function createFakeDesktop(deps: DesktopDeps): FakeDesktop {
+  const center = createCenter(deps);
+  const [offers, failures, showJobs] = [listeners<CopiedLink[]>(), listeners<string>(), listeners<string[]>()];
   let isAttended = true;
-  const shown: OsNotification[] = [];
-  const listeners = new Set<(activation: NotificationActivation) => void>();
-  const clipboard: Pasteboard = {
-    changeCount: async () => count,
-    read: async (): Promise<ClipboardRead> => (record("clipboard.read"), { kind: "text", text }),
-    access: async () => plan.clipboardAccess,
+  const show = (ids: string[]) => () => showJobs.send(ids);
+  const added = (jobs: { id: string; name: string }[]) => (jobs.length === 1 ? `Added ${jobs[0]?.name}` : `Added ${jobs.length} downloads`);
+  const shell: DesktopShell = {
+    clipboardAccess: () => asked(deps.plan.clipboardAccess),
+    onClipboardOffer: offers.on,
+    onClipboardFailed: failures.on,
+    onNotificationRefused: center.refusals.on,
+    notifyAdded: (jobs) => center.post({ title: added(jobs), body: "", actions: ["Show"], onActivated: show(jobs.map((job) => job.id)) }),
+    notificationPermission: () => asked(deps.plan.permission),
+    openNotificationSettings: async () => deps.record("openNotificationSettings"),
+    onShowJobs: showJobs.on,
   };
-  const notifications: NotificationShell = {
-    notify: async (notification) => {
-      if (plan.permission === "denied") {
-        throw new Error("Notifications are turned off for Bitwire in the system settings.");
-      }
-      shown.push(notification);
-      record(`notify ${notification.title}`);
-    },
-    onNotificationActivated: (listener) => (listeners.add(listener), () => void listeners.delete(listener)),
-    notificationPermission: async () => plan.permission,
-    openNotificationSettings: async () => record("openNotificationSettings"),
-  };
+  const notifyCopied = (links: CopiedLink[]) => center.post({ ...copiedNotification(links), onActivated: () => deps.addInWindow(links.map((link) => link.url).join("\n")) });
   return {
-    clipboard,
-    notifications,
-    shown,
-    copy: (next) => {
-      count += 1;
-      text = next;
+    shell,
+    shown: center.shown,
+    copy: (text) => {
+      const links = linksIn(text);
+      if (links.length > 0) {
+        (isAttended ? offers.send : notifyCopied)(links);
+      }
     },
-    activate: (id, action) => listeners.forEach((listener) => listener({ id, action })),
     setAttended: (next) => void (isAttended = next),
-    isAttended: () => isAttended,
+    activate: (id, action) => center.shown.find((notification) => notification.id === id)?.onActivated(action),
+    failClipboard: failures.send,
+    hearEngine: (notification) => {
+      const content = isAttended ? undefined : jobNotification(notification);
+      const { job } = (notification.params ?? {}) as Partial<JobStateEvent>;
+      if (content !== undefined && job !== undefined) {
+        center.post({ ...content, onActivated: show([job.id]) });
+      }
+    },
   };
 }

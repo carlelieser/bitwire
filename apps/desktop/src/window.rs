@@ -3,8 +3,11 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use serde::Deserialize;
 use tauri::{AppHandle, Manager, WebviewWindow, Window, WindowEvent};
 
+use crate::notify::Alerts;
+use crate::notify::content::Switches;
 use crate::tray::Tray;
 
 pub const MAIN: &str = "main";
@@ -21,6 +24,14 @@ pub fn main(app: &AppHandle) -> Option<WebviewWindow> {
 
 pub fn is_main_focused(app: &AppHandle) -> bool {
     main(app).is_some_and(|window| window.is_focused().unwrap_or(false))
+}
+
+/// Whether the person is looking at the main window: shown, not minimized, and focused.
+pub fn is_main_attended(app: &AppHandle) -> bool {
+    main(app).is_some_and(|window| {
+        let is_shown = window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true);
+        is_shown && window.is_focused().unwrap_or(false)
+    })
 }
 
 /// Opens the main window, or brings it forward.
@@ -70,20 +81,27 @@ pub fn on_event(window: &Window, event: &WindowEvent) {
     }
 }
 
-/// Settings the front end keeps and only the shell can apply; macOS only.
-#[tauri::command]
-pub fn apply_shell_settings(app: AppHandle, show_speed: bool, always_in_dock: bool) {
-    app.state::<Tray>().show_speed(show_speed);
-    app.state::<Dock>()
-        .is_always_shown
-        .store(always_in_dock, Ordering::Relaxed);
-    with_main(&app, |window| set_dock(&app, window.is_visible()?));
+/// Client settings that only the shell can apply.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShellSettings {
+    /// The speed beside the menu bar icon; macOS only.
+    show_speed: bool,
+    /// macOS only.
+    always_in_dock: bool,
+    #[serde(flatten)]
+    notifications: Switches,
 }
 
-/// Brings the main window forward, opening it if it is hidden.
+/// Every window applies the client settings it loads or changes.
 #[tauri::command]
-pub fn show_main_window(app: AppHandle) {
-    show(&app);
+pub fn apply_shell_settings(app: AppHandle, settings: ShellSettings) {
+    app.state::<Tray>().show_speed(settings.show_speed);
+    app.state::<Dock>()
+        .is_always_shown
+        .store(settings.always_in_dock, Ordering::Relaxed);
+    app.state::<Alerts>().set_switches(settings.notifications);
+    with_main(&app, |window| set_dock(&app, window.is_visible()?));
 }
 
 /// The main window shows the sidebar view with this stored key.

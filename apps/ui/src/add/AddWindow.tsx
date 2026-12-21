@@ -11,11 +11,8 @@ import { sizeBase } from "../jobs/format";
 import { JobSync } from "../jobs/sync";
 import { JobTable } from "../jobs/table";
 import type { Shell } from "../shell";
-import { createClientNotifier } from "../alerts/clientNotifier";
 import { ToastHost, toasts } from "../components";
 import type { JobView } from "../engine/rpc.gen";
-import { added as addedNotification } from "../notify/wording";
-import type { ClientSettingsStore } from "../settings/client";
 import { AddDialog } from "./AddDialog";
 import { createDropTarget } from "./drop";
 import { DropHint } from "./DropHint";
@@ -25,7 +22,6 @@ import { createAddSession } from "./session";
 export interface AddWindowProps {
   transport: EngineTransport;
   shell: Shell;
-  client: ClientSettingsStore;
 }
 
 export function AddWindow(props: AddWindowProps) {
@@ -56,11 +52,10 @@ function StandaloneDialog(props: AddWindowProps) {
   receiveAddRequests(props.shell, (text) => (added.isOpen() ? added.offer(text) : added.open(text)));
   const isDropOver = createDropTarget(added.offer);
   const close = () => void props.shell.closeAddWindow();
-  const notifier = createClientNotifier(props.shell, props.client);
   /** This window opens only while the main window is hidden, so the person hears of the jobs by notification. */
   const onAdded = (jobs: JobView[]) => {
     close();
-    void notifier.post("added", addedNotification(jobs));
+    props.shell.notifyAdded(jobs.map((job) => ({ id: job.id, name: job.name })));
   };
   return (
     <Show when={added.isOpen()}>
