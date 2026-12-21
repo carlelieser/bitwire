@@ -201,7 +201,9 @@ unreadable and affected jobs fail with `auth_required`.
 | (row deleted)                 | `job.restore` within the undo window               | Its state before; a state that holds a slot becomes `Queued` |
 
 - Per-connection retries happen inside `Active`; `Waiting` means the whole
-  job is idle on a timer.
+  job is idle on a timer. A connection's failure ends the attempt only
+  when no other connection runs and no range a connection gave back to
+  wait out a quiet period ([§7.6](#76-verification)) is still in line.
 - `Paused` carries one reason: `user` (`job.pause`), `all`
   (`engine.pauseAll`), `queue` (`queue.pause`), `disk_full`,
   `adapter_disabled`, or `input_required` (a plugin returned `needs-input`;

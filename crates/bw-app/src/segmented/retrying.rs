@@ -1,7 +1,8 @@
 //! A connection that fails while others still run: its range waits out a
 //! backoff without a permit, then opens again in line. Per-connection
 //! retries stay inside `Active`; the attempt fails only when no connection
-//! is left running (ARCHITECTURE §5.1).
+//! is left running and no range waits out a quiet period (ARCHITECTURE
+//! §5.1).
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -37,7 +38,7 @@ impl Connections {
         let Halt::Failure { failure, .. } = &halt else {
             return Err(halt);
         };
-        if self.running() == 0 {
+        if self.running() == 0 && !self.has_given_back() {
             return Err(halt);
         }
         let retries = self.retries_after(link, failure);
@@ -51,7 +52,7 @@ impl Connections {
         // A racer still fetching the segment keeps its rest.
         let rest = (!is_held).then(|| link.segment.take_rest());
         for range in joined(unchecked, rest) {
-            let pending = Pending { range, retries };
+            let pending = Pending::retried(range, retries);
             self.retrying.push(Retrying { pending, due });
         }
         Ok(())
@@ -73,7 +74,7 @@ impl Connections {
         let retries = link.retries;
         let pending = joined(claims, rest)
             .into_iter()
-            .map(|range| Pending { range, retries });
+            .map(|range| Pending::retried(range, retries));
         self.unassigned.extend(pending);
         Ok(())
     }
@@ -82,10 +83,14 @@ impl Connections {
     /// ended connection did not finish checking, and what it gave back.
     pub(super) fn requeue(&mut self, link: &Link) {
         let retries = link.retries;
-        let unchecked = link.read.take_unchecked();
-        let ranges = unchecked.into_iter().chain(link.read.take_given_back());
-        let pending = ranges.map(|range| Pending { range, retries });
-        self.unassigned.extend(pending);
+        let unchecked = link.read.take_unchecked().into_iter();
+        self.unassigned
+            .extend(unchecked.map(|range| Pending::retried(range, retries)));
+        let given_back = link.read.take_given_back().map(|range| Pending {
+            is_given_back: true,
+            ..Pending::retried(range, retries)
+        });
+        self.unassigned.extend(given_back);
     }
 
     /// How many tries the range has used once `failure` ends one. A network
@@ -120,6 +125,12 @@ impl Connections {
 
     pub(super) fn is_quiet(&self, now: Instant) -> bool {
         self.fetch.quiet.until(now).is_some()
+    }
+
+    /// A range given back to wait out a quiet period is still in line: it
+    /// is work of this attempt, as a running connection's range is.
+    fn has_given_back(&self) -> bool {
+        self.unassigned.iter().any(|pending| pending.is_given_back)
     }
 
     /// Another connection, such as a racer, still fetches the segment.

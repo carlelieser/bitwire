@@ -101,11 +101,21 @@ pub(crate) enum Turn {
 struct Pending {
     range: Range<u64>,
     retries: u32,
+    /// A connection gave it back to wait out a quiet period.
+    is_given_back: bool,
 }
 
 impl Pending {
     fn fresh(range: Range<u64>) -> Self {
-        Self { range, retries: 0 }
+        Self::retried(range, 0)
+    }
+
+    fn retried(range: Range<u64>, retries: u32) -> Self {
+        Self {
+            range,
+            retries,
+            is_given_back: false,
+        }
     }
 }
 
