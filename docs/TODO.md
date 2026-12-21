@@ -39,7 +39,6 @@ has decided yet.
 | **Undo** on the toasts after **Remove** and **Clear completed**, which should bring back the rows (and, for "Moved {n} files to the Trash.", the files); `job.remove` has no inverse | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
-| Check `OsNetEnv` reports offline with the network off on macOS, Windows, and Linux: it was only run with the network on | Machines that can go offline | Unscheduled |
 
 ## API
 
@@ -135,6 +134,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] Free space and the volume name on Windows and Linux: the Windows drive letter and the Linux mount point were not run on those systems, and the volume's label is not read on either; only macOS was run
 - [ ] Windows sparse files: CI runs the call, but a failure falls back to a plain resize, so no test shows a part file ends up sparse
 - [ ] Moving files to the Trash on Windows and Linux; the only test of the system Trash is ignored in CI, and it was run on macOS
+- [ ] `OsNetEnv` with the network really off on macOS, Windows, and Linux: the decision is tested with each system's own "no route" errors, but the real query ran only with the network on
 - [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start
 - [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, and theme changes reaching the other window

@@ -1,6 +1,6 @@
 //! `NetEnvPort` from the system's routing table, without sending a packet.
 
-use std::io;
+use std::io::{self, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 
 use bw_core::ports::NetEnvPort;
@@ -32,7 +32,9 @@ impl Routes for SystemRoutes {
 }
 
 /// Online unless the system has no route to the internet over IPv4 and over
-/// IPv6.
+/// IPv6. Only an answer that names a missing route counts as one; any other
+/// error leaves the machine online, so a failure that is not about routing
+/// never waives a retry.
 #[derive(Clone, Copy, Debug)]
 pub struct OsNetEnv<R = SystemRoutes> {
     routes: R,
@@ -68,5 +70,8 @@ impl<R: Routes> NetEnvPort for OsNetEnv<R> {
 
 /// Whether `answer` says there is no route.
 fn is_missing(answer: &io::Result<()>) -> bool {
-    answer.is_err()
+    matches!(
+        answer.as_ref().err().map(io::Error::kind),
+        Some(ErrorKind::NetworkUnreachable | ErrorKind::HostUnreachable | ErrorKind::AddrNotAvailable)
+    )
 }
