@@ -64,10 +64,44 @@ fn a_sibling_may_hold_the_bare_digest() {
 }
 
 #[test]
-fn a_sibling_with_one_entry_counts_whatever_its_name() {
+fn a_sibling_whose_one_entry_names_another_file_says_nothing() {
     let text = format!("{HEX}  renamed-on-the-server.zip\n");
 
-    assert_eq!(read(suffix(), &text, "tool.zip").as_deref(), Some(HEX));
+    assert_eq!(read(suffix(), &text, "tool.zip"), None);
+    assert_eq!(
+        read(suffix(), &format!("{HEX}  tool.zip\n"), "tool.zip").as_deref(),
+        Some(HEX)
+    );
+}
+
+#[test]
+fn entries_for_the_file_that_disagree_say_nothing() {
+    let text = format!("{HEX}  tool.zip\n{OTHER}  tool.zip\n");
+    let agreeing = format!("{HEX}  tool.zip\nSHA256 (tool.zip) = {}\n", HEX.to_uppercase());
+
+    assert_eq!(read(list(), &text, "tool.zip"), None);
+    assert_eq!(read(suffix(), &text, "tool.zip"), None);
+    assert_eq!(read(list(), &agreeing, "tool.zip").as_deref(), Some(HEX));
+}
+
+#[test]
+fn a_bsd_line_counts_only_with_the_sidecars_algorithm() {
+    let text = format!("SHA512t256 (tool.zip) = {HEX}\nSHA3-256 (tool.zip) = {OTHER}\n");
+
+    assert_eq!(read(list(), &text, "tool.zip"), None);
+}
+
+#[test]
+fn lines_ending_in_crlf_are_read() {
+    let text = format!("{OTHER}  other.zip\r\n{HEX} *tool.zip\r\n");
+    let bsd = format!("SHA256 (tool.zip) = {HEX}\r\n");
+
+    assert_eq!(read(list(), &text, "tool.zip").as_deref(), Some(HEX));
+    assert_eq!(read(list(), &bsd, "tool.zip").as_deref(), Some(HEX));
+    assert_eq!(
+        read(suffix(), &format!("{HEX}\r\n"), "tool.zip").as_deref(),
+        Some(HEX)
+    );
 }
 
 #[test]

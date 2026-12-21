@@ -538,13 +538,15 @@ Free-form tags on jobs; filter and rules can match on tags.
   limits, waiting in line for a free connection within those 2 seconds,
   and none is sent while the host is quiet after a `Retry-After`; a
   `Retry-After` reply quiets the host for every job. A `.sha256` file is
-  read up to 64 KiB and a `SHA256SUMS` up to 1 MiB; a longer one, a failed request, or no entry for the file means
-  nothing is published. Lines are read as `sha256sum` writes them
+  read up to 64 KiB and a `SHA256SUMS` up to 1 MiB; a longer one, a
+  failed request, or no entry for the file means nothing is published. Lines are read as `sha256sum` writes them
   (`<hex>  <name>`, `<hex> *<name>`) or BSD-style (`SHA256 (<name>) =
-  <hex>`), skipping `#` comments and a leading `./`. A `.sha256` file may
-  also hold the bare digest, or a single entry for a file of any name;
-  `SHA256SUMS` counts only the entry for the URL's last path segment,
-  percent-decoded. The sidecar is labelled with the URL that answered,
+  <hex>`, and only with the `SHA256` tag), with `\n` or `\r\n` line
+  ends, skipping `#` comments and a leading `./`. A `.sha256` file may
+  also hold the bare digest. Otherwise only entries for the URL's last
+  path segment, percent-decoded, count, in either file: a `.sha256` whose
+  one entry names another file publishes nothing, and entries for the
+  file that give different digests are ambiguous and publish nothing. The sidecar is labelled with the URL that answered,
   after redirects. A published checksum that verifies shows the file
   matches the checksum the same server publishes: transfer integrity,
   not authenticity. The add dialog offers what it finds with **Use
