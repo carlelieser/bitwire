@@ -1,0 +1,122 @@
+//! The unseen failures kept across a restart.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use bitwire_desktop::tray::jobs::Jobs;
+use bitwire_desktop::tray::unseen::{FILE_NAME, Store};
+use bw_core::api::job::JobView;
+use serde_json::json;
+use tempfile::TempDir;
+
+fn ids(list: &[&str]) -> HashSet<String> {
+    list.iter().map(|id| (*id).to_owned()).collect()
+}
+
+fn path_in(folder: &TempDir) -> PathBuf {
+    folder.path().join(FILE_NAME)
+}
+
+fn job(id: &str, state: &str) -> JobView {
+    serde_json::from_value(json!({
+        "id": id, "queue": "main", "name": format!("{id}.zip"), "input": "https://example.com/a",
+        "state": state, "completedBytes": 0, "createdAt": 1, "directory": "/downloads",
+    }))
+    .expect("job")
+}
+
+#[test]
+fn unseen_ids_come_back_after_a_restart() {
+    let folder = TempDir::new().unwrap();
+    let mut first = Store::open(path_in(&folder)).store;
+    first.save_if_changed(&ids(&["a", "b"])).unwrap();
+
+    let second = Store::open(path_in(&folder));
+
+    assert_eq!(second.ids, ids(&["a", "b"]));
+    assert_eq!(second.problem, None);
+}
+
+#[test]
+fn a_restart_counts_failures_that_were_never_seen() {
+    let folder = TempDir::new().unwrap();
+    let mut store = Store::open(path_in(&folder)).store;
+    store.save_if_changed(&ids(&["a"])).unwrap();
+
+    let mut jobs = Jobs::default();
+    jobs.restore_unseen(Store::open(path_in(&folder)).ids);
+    jobs.load(vec![job("a", "failed")]);
+
+    assert_eq!(jobs.unseen_failures(), 1);
+}
+
+#[test]
+fn ids_of_jobs_that_are_gone_or_not_failed_are_dropped_on_first_load() {
+    let mut jobs = Jobs::default();
+    jobs.restore_unseen(ids(&["gone", "retried", "failed"]));
+
+    jobs.load(vec![job("retried", "active"), job("failed", "failed")]);
+
+    assert_eq!(jobs.unseen_ids(), &ids(&["failed"]));
+}
+
+#[test]
+fn seen_failures_are_removed_from_the_stored_set() {
+    let folder = TempDir::new().unwrap();
+    let mut store = Store::open(path_in(&folder)).store;
+    let mut jobs = Jobs::default();
+    jobs.restore_unseen(ids(&["a"]));
+    jobs.load(vec![job("a", "failed")]);
+    store.save_if_changed(jobs.unseen_ids()).unwrap();
+
+    jobs.mark_seen();
+    store.save_if_changed(jobs.unseen_ids()).unwrap();
+
+    assert!(Store::open(path_in(&folder)).ids.is_empty());
+}
+
+#[test]
+fn a_missing_file_starts_empty_without_a_problem() {
+    let folder = TempDir::new().unwrap();
+
+    let opened = Store::open(path_in(&folder));
+
+    assert!(opened.ids.is_empty());
+    assert_eq!(opened.problem, None);
+}
+
+#[test]
+fn a_corrupt_file_starts_empty_is_reported_and_is_rewritten() {
+    let folder = TempDir::new().unwrap();
+    std::fs::write(path_in(&folder), "{ not json").unwrap();
+
+    let opened = Store::open(path_in(&folder));
+
+    assert!(opened.ids.is_empty());
+    assert!(opened.problem.expect("reported").contains(FILE_NAME));
+    assert!(Store::open(path_in(&folder)).problem.is_none());
+}
+
+#[test]
+fn nothing_is_written_when_the_set_did_not_change() {
+    let folder = TempDir::new().unwrap();
+    let mut store = Store::open(path_in(&folder)).store;
+    assert!(store.save_if_changed(&ids(&["a"])).unwrap());
+    std::fs::remove_file(path_in(&folder)).unwrap();
+
+    assert!(!store.save_if_changed(&ids(&["a"])).unwrap());
+
+    assert!(!path_in(&folder).exists());
+}
+
+#[test]
+fn the_file_holds_job_ids_and_no_temporary_file_is_left() {
+    let folder = TempDir::new().unwrap();
+    let mut store = Store::open(path_in(&folder)).store;
+    store.save_if_changed(&ids(&["a"])).unwrap();
+
+    let text = std::fs::read_to_string(path_in(&folder)).unwrap();
+
+    assert_eq!(text, r#"{"jobIds":["a"]}"#);
+    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
+}

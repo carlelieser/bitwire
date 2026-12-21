@@ -86,7 +86,6 @@ Running downloads keep the settings they started with. This is by design for now
 | **Speed limit** submenu and its **Custom…** window | Bandwidth limiter | Phase 3 |
 | "{n} more…", "Show all", and "{n} failed downloads" open the views they name; today they open the main window | Sidebar | Unscheduled |
 | Failures count as seen once the main window has focus, not once the Failed view is open | Sidebar | Unscheduled |
-| Remember unseen failures after the app quits | — | Unscheduled |
 | Upload speed while seeding | Torrents | Unscheduled |
 | Drop links on the Dock or menu bar icon | F-1.3 | Phase 3 |
 | Stop an idle engine after **Quit Bitwire** | Idle exit | With the feature |
@@ -127,6 +126,7 @@ Running downloads keep the settings they started with. This is by design for now
 
 - [ ] Windows sparse files: CI runs the call, but a failure falls back to a plain resize, so no test shows a part file ends up sparse
 - [ ] Moving files to the Trash on Windows and Linux; the only test of the system Trash is ignored in CI, and it was run on macOS
+- [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start
 - [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, and theme changes reaching the other window
 - [ ] **Reveal** for the data folder in the settings window: the file manager showing it on each OS, and the message when it cannot
