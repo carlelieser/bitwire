@@ -20,6 +20,7 @@ use bytes::Bytes;
 use tokio::sync::watch;
 
 pub use super::counting::Counting;
+use super::served_stream::Stream;
 pub use super::verifying::{Events, Fixture, Setup, stopped_at, storage};
 
 /// What these tests measure sizes in: one segment-map block, the smallest
@@ -240,47 +241,5 @@ impl ProtocolPort for Served {
             digests,
         };
         Ok(Box::new(stream))
-    }
-}
-
-struct Stream {
-    at: u64,
-    bytes: Bytes,
-    gate_at: u64,
-    gate: watch::Receiver<bool>,
-    reached: Arc<watch::Sender<bool>>,
-    fail_at: u64,
-    digests: Option<ContentDigests>,
-}
-
-#[async_trait]
-impl ByteStream for Stream {
-    async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError> {
-        if self.bytes.is_empty() {
-            return Ok(None);
-        }
-        if self.at >= self.gate_at {
-            self.reached.send_replace(true);
-            // A closed sender leaves the stream held, as an engine stop expects.
-            if self.gate.wait_for(|is_open| *is_open).await.is_err() {
-                std::future::pending::<()>().await;
-            }
-        }
-        if self.at >= self.fail_at {
-            let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "connection reset");
-            return Err(ProtocolError::Failed(failure));
-        }
-        let until_gate = self.gate_at.saturating_sub(self.at).max(1);
-        let until_failure = self.fail_at.saturating_sub(self.at);
-        let length = (64 * 1024)
-            .min(self.bytes.len())
-            .min(until_gate as usize)
-            .min(until_failure as usize);
-        self.at += length as u64;
-        Ok(Some(self.bytes.split_to(length)))
-    }
-
-    fn content_digests(&self) -> Option<&ContentDigests> {
-        self.digests.as_ref()
     }
 }
