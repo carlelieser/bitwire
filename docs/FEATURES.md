@@ -101,40 +101,57 @@ Optional. Detects copied URLs matching configured extensions
 
   **Download** opens the add dialog prefilled, or with *Skip the add
   dialog* on, adds it and shows the quick add toast. Several URLs copied at
-  once give one offer, "Copied {n} links", opening the add dialog with a row
-  each. A URL is not offered again within 10 minutes, nor when it matches
-  an existing job.
+  once give one offer: the toast "Copied {n} links", or the notification
+  "Download {n} links?" over their hosts, each once, joined by ", ";
+  **Download** opens the add dialog with a row each. A URL is not offered
+  again within 10 minutes, nor when it matches an existing job.
 - **What counts as a link.** The copied text, at most 64 KiB and 100 lines,
-  where every non-empty line is an `http`, `https`, `ftp`, `ftps`, or
-  `sftp` link whose path ends in one of the extensions (the query and
-  fragment are ignored). Anything else is ignored, so copying a sentence
-  with a link in it offers nothing. Repeated lines count once.
-- **When it looks.** The monitor checks the change count every 250 ms while
-  the setting is on. What was on the clipboard when the setting turned on,
-  or at launch, is not offered. A read that fails is tried again on the
-  next look.
+  where every non-empty line is an `http` or `https` link (the protocols
+  the engine downloads) whose path ends in one of the extensions (the query
+  and fragment are ignored). Anything else is ignored, so copying a
+  sentence with a link in it offers nothing. Repeated lines count once.
+- **What is never read.** Content the copying app marks as private is
+  skipped before any read: the `org.nspasteboard.ConcealedType` and
+  `org.nspasteboard.TransientType` types on macOS, KDE's
+  `x-kde-passwordManagerHint` on Linux, and on Windows the
+  `ExcludeClipboardContentFromMonitorProcessing` format or a
+  `CanIncludeInClipboardHistory` of 0. Text longer than 64 KiB is not
+  copied out of the system's clipboard; text that is not links goes no
+  further than the desktop shell, which runs the monitor.
+- **When it looks.** The monitor runs in the desktop shell, so it works
+  however long the window has been hidden. It checks the change count every
+  250 ms while the setting is on. What was on the clipboard when the setting
+  turned on, or at launch, is not offered. A copy whose read fails, or that
+  the person refuses, is not read again; the next copy is. On Windows a
+  clipboard another program holds is tried again up to 5 times, 20 ms
+  apart, before the read fails. A failure shows the toast "Bitwire can't
+  read the clipboard: {reason}", once until a look works again.
 - **Which switch.** The in-app toast shows whenever the monitor is on.
   *Clipboard link detected* in Settings → Notifications governs the OS
   notification only.
 - **Activating the notification** brings the main window forward and then
   does what **Download** does.
-- **Linux:** the system has no change count, so the count moves when the
-  text differs from the last look. A Wayland desktop with neither the
-  `ext-data-control` nor the `wlr-data-control` protocol shows the clipboard
-  to a focused window only; the Settings switch then shows a field message,
-  note: "Your desktop only lets Bitwire see the clipboard while its window
-  is focused."
 - **macOS:** before reading, check the pasteboard with the `NSPasteboard`
   detect methods, which do not trigger the paste-privacy alert, and read
-  only when a URL is detected. When `accessBehavior` is *always deny*, the
-  Settings switch shows a field message, warning: "macOS is blocking
-  Bitwire from reading the clipboard. Allow it in System Settings → Privacy
-  & Security."
+  only when a URL is detected. The extension filter needs the text, so when
+  Bitwire's *Paste from Other Apps* setting in System Settings → Privacy &
+  Security is *Ask* (the default from macOS 15.4), copying any web URL in
+  another app can show macOS's paste alert; when the person denies, nothing
+  is offered and that copy is not read again. When `accessBehavior` is
+  *always deny*, the Settings switch shows a field message, warning: "macOS
+  is blocking Bitwire from reading the clipboard. Allow it in System
+  Settings → Privacy & Security."
+- **Linux on X11:** the XFixes selection events stand for the change count.
 - **Linux on Wayland:** use `ext-data-control-v1`, falling back to
-  `wlr-data-control`. Where the compositor offers neither (GNOME), the
-  monitor runs only while Bitwire is focused, and the Settings switch shows
+  `wlr-data-control`; their `selection` events stand for the change count.
+  Where the compositor offers neither (GNOME), the monitor runs only while
+  Bitwire is focused, never through XWayland, and the Settings switch shows
   a field message, info: "Your desktop only lets Bitwire see the clipboard
   while its window is focused."
+- When the shell can't ask the system what it allows, the Settings switch
+  shows a field message, warning: "Bitwire can't tell whether it may read
+  the clipboard: {reason}". The switch asks again each time the Settings
+  window comes forward.
 - **Accept:** copying `https://x/file.iso` with `.iso` in the watch list shows the toast within 500 ms; with the monitor off, no clipboard read occurs.
 
 ### F-1.3 Drag and drop — `MVP` · FR-A1
@@ -1151,10 +1168,22 @@ switch is on. A newer release downloads by itself; then the status bar says
 **Notifications** (client): a switch per event, all on by default —
 Download finished, Download failed, Added while the window is hidden,
 Clipboard link detected — and an **Open system notification settings**
-link. Where the system lets an app ask, the link row's inline alert says
-when notifications are off for Bitwire (warning) or not asked yet (info).
-Activating a notification itself shows the jobs it names. The first
-notification asks for permission on macOS, which needs the packaged app.
+link. The desktop shell decides and posts every notification, so they
+appear however long the window has been hidden. An inline alert above the
+switches says what the system allows, asked again each time the Settings
+window comes forward:
+
+| System says | Severity | Text |
+| --- | --- | --- |
+| Off for Bitwire | Warning | "Notifications are turned off for Bitwire in the system settings, so none will appear while the window is hidden." |
+| Not asked yet | Info | "The system will ask whether Bitwire may show notifications the first time one is due." |
+| Can't be asked | Warning | "Bitwire can't tell whether it may show notifications: {reason}" |
+
+Linux has no way to tell, so nothing shows there. Activating a
+notification itself shows the jobs it names. The first notification asks
+for permission on macOS, which needs the packaged app. A notification the
+system refuses shows the toast "Bitwire couldn't show a notification:
+{reason}", once per run.
 
 **Downloads**
 

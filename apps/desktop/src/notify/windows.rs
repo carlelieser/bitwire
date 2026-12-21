@@ -69,8 +69,9 @@ fn toast_of(app: &AppHandle, notification: &Notification) -> Toast {
         })
 }
 
-/// A toast that timed out is in the Action Center, where the person may
-/// still activate it while Bitwire runs; any other dismissal is final.
+/// A toast that timed out moved to the Action Center and is kept, as far as
+/// the notifier keeps any, in case Windows still reports its activation; any
+/// other dismissal is final.
 fn dismissal(reason: Option<ToastDismissalReason>) -> Option<Response> {
     (reason != Some(ToastDismissalReason::TimedOut)).then_some(Response::Closed)
 }
