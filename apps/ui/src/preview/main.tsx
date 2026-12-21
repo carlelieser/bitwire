@@ -1,0 +1,53 @@
+// Entry of the browser preview: the real windows over a fake engine and a
+// fake shell. Nothing here is part of the production build (`index.html`
+// never reaches it).
+
+import "../styles";
+
+import { render } from "solid-js/web";
+
+import { App } from "../App";
+import { SettingsWindow } from "../settings/SettingsWindow";
+import { createClientSettingsFor } from "../settings/apply";
+import { FakeEngine } from "./engine";
+import { Launcher } from "./Launcher";
+import { parseQuery, previewHref, seedStorage } from "./query";
+import { SCENARIOS } from "./scenario";
+import { createFakeShell, type ShellCalls } from "./shell";
+import { FakeTransport } from "./transport";
+
+const root = document.getElementById("root");
+if (root === null) {
+  throw new Error("preview.html has no #root element");
+}
+const query = parseQuery(location.search);
+seedStorage(localStorage, query);
+document.documentElement.dataset["bitwirePreview"] = query.scenario;
+document.title = `bitwire-preview: ${query.scenario}`;
+
+function mountWindow(window: "main" | "settings", element: HTMLElement): void {
+  const scenario = SCENARIOS[query.scenario];
+  const engine = new FakeEngine(scenario, Math.floor(Date.now() / 1000));
+  const transport = new FakeTransport(engine, scenario.connection);
+  const calls: ShellCalls = [];
+  const channel = new BroadcastChannel("bitwire-preview");
+  const { shell, showAdd } = createFakeShell({ leftOver: scenario.leftOver, channel, openSettings: () => void globalThis.open(previewHref(query, "settings"), "_blank") }, calls);
+  setInterval(() => engine.tick(Math.floor(Date.now() / 1000)), 1000);
+  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine } });
+  render(() => {
+    const client = createClientSettingsFor(shell);
+    if (window === "settings") {
+      return <SettingsWindow transport={transport} shell={shell} client={client} />;
+    }
+    if (query.isAddOpen) {
+      setTimeout(showAdd, 500);
+    }
+    return <App transport={transport} shell={shell} client={client} />;
+  }, element);
+}
+
+if (query.window === undefined) {
+  render(() => <Launcher query={query} />, root);
+} else {
+  mountWindow(query.window, root);
+}

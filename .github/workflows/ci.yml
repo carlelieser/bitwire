@@ -91,6 +91,8 @@ jobs:
         run: pnpm --filter @bitwire/ui test
       - name: Build
         run: pnpm --filter @bitwire/ui build
+      - name: Keep the preview out of the build
+        run: "! grep -r bitwire-preview apps/ui/dist"
 
   fuzz-bench:
     name: Fuzz and bench (Linux x64)
