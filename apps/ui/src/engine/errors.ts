@@ -46,16 +46,42 @@ export class LinkError extends Error {
   }
 }
 
-function isCallFailure(value: unknown): value is CallFailure {
-  return typeof value === "object" && value !== null && typeof Reflect.get(value, "kind") === "string";
+function field(value: unknown, key: string): unknown {
+  return typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
 }
 
-/** The error a rejected `engine_call` stands for; anything else is passed on as it is. */
+function isRpcError(value: unknown): value is RpcError {
+  return typeof field(value, "code") === "number" && typeof field(value, "message") === "string";
+}
+
+function isEngineFailure(value: unknown): value is { kind: "engine"; error: RpcError } {
+  return field(value, "kind") === "engine" && isRpcError(field(value, "error"));
+}
+
+/** The kinds of link failure that carry a cause. */
+const WITH_CAUSE: ReadonlySet<unknown> = new Set(["closed", "badReply"]);
+
+function isLinkFailure(value: unknown): value is LinkFailure {
+  const kind = field(value, "kind");
+  const hasCause = WITH_CAUSE.has(kind) && typeof field(value, "cause") === "string";
+  return kind === "notConnected" || hasCause;
+}
+
+/**
+ * The error a rejected `engine_call` stands for. Text and errors from Tauri
+ * itself are passed on as they are; any other value is a reply that made no sense.
+ */
 export function callError(rejection: unknown): unknown {
-  if (!isCallFailure(rejection)) {
+  if (isEngineFailure(rejection)) {
+    return new EngineError(rejection.error);
+  }
+  if (isLinkFailure(rejection)) {
+    return new LinkError(rejection);
+  }
+  if (typeof rejection === "string" || rejection instanceof Error) {
     return rejection;
   }
-  return rejection.kind === "engine" ? new EngineError(rejection.error) : new LinkError(rejection);
+  return new LinkError({ kind: "badReply", cause: String(JSON.stringify(rejection)) });
 }
 
 /** The engine's error data, when `error` is a refusal by the engine. */

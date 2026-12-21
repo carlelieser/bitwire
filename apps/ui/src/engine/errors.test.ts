@@ -20,6 +20,21 @@ describe("callError", () => {
     expect(callError({ kind: "notConnected" })).toBeInstanceOf(LinkError);
   });
 
+  it("takes a malformed or unknown failure for a reply that made no sense", () => {
+    const rejections = [{ kind: "engine" }, { kind: "engine", error: { message: "no code" } }, { kind: "closed" }, { kind: "lost", cause: "x" }, 42, null];
+
+    const texts = rejections.map((rejection) => reasonOf(callError(rejection)));
+
+    expect(texts).toEqual([
+      'The engine\'s reply made no sense: {"kind":"engine"}.',
+      'The engine\'s reply made no sense: {"kind":"engine","error":{"message":"no code"}}.',
+      'The engine\'s reply made no sense: {"kind":"closed"}.',
+      'The engine\'s reply made no sense: {"kind":"lost","cause":"x"}.',
+      "The engine's reply made no sense: 42.",
+      "The engine's reply made no sense: null.",
+    ]);
+  });
+
   it("passes on what is not the shell's call failure", () => {
     const thrown = new Error("command engine_call not allowed");
 
