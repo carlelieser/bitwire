@@ -2,6 +2,7 @@
 //! reach the engine only through these commands, never the socket
 //! (ARCHITECTURE §10.1).
 
+mod data_folder;
 pub mod link;
 mod session;
 mod settings_window;
@@ -58,7 +59,8 @@ pub fn run() {
             window::has_tray,
             update::update_status,
             update::update_check,
-            update::update_install
+            update::update_install,
+            data_folder::reveal_data_folder
         ]);
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);

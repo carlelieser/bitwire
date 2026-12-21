@@ -1,7 +1,9 @@
 // What the settings window's buttons do beyond changing one setting.
 
 import type { EngineApi } from "../engine/rpc.gen";
+import { reason } from "../add/model";
 import { loadAll } from "../jobs/sync";
+import type { Shell } from "../shell";
 import type { ClientSettings, ClientSettingsStore } from "./client";
 import type { EngineSettingsStore, Outcome, SettingsKey } from "./engine";
 import type { SectionId } from "./catalog";
@@ -62,4 +64,14 @@ export async function clearCompleted(api: EngineApi): Promise<number> {
 /** "1 completed download", "2 completed downloads". */
 export function downloads(count: number, kind = ""): string {
   return `${count.toLocaleString()} ${kind}${count === 1 ? "download" : "downloads"}`;
+}
+
+/** Why the data folder could not be shown; `undefined` when it was. */
+export async function revealDataFolder(shell: Pick<Shell, "revealDataFolder">): Outcome {
+  try {
+    await shell.revealDataFolder();
+    return undefined;
+  } catch (error) {
+    return reason(error);
+  }
 }

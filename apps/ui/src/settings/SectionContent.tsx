@@ -7,7 +7,7 @@ import { Button, ConfirmDialog, InlineAlert, SegmentedControl, Switch as Toggle 
 import type { EngineApi } from "../engine/rpc.gen";
 import type { EngineConnection } from "../engine/session";
 import type { Shell } from "../shell";
-import { canRestore, clearCompleted, countCompleted, downloads, resetAll, restore, type Stores } from "./actions";
+import { canRestore, clearCompleted, countCompleted, downloads, resetAll, restore, revealDataFolder, type Stores } from "./actions";
 import type { ClientSettingsStore } from "./client";
 import { ChoiceSetting, FolderSetting, NumberSetting } from "./EngineFields";
 import { Row } from "./Row";
@@ -64,7 +64,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
         <Match when={props.section.id === "advanced"}>
           {row("preallocate", (label) => <ChoiceSetting engine={props.engine} setting="storage.preallocate" label={label} options={() => PREALLOCATE} />)}
           {row("restart", (label) => <RestartEngine connection={props.connection} label={label} />)}
-          {row("dataFolder", (label) => <Row label={label} messageId="data-folder-message"><span class="setting-path">{props.dataDir ?? "—"}</span></Row>)}
+          {row("dataFolder", (label) => <DataFolder shell={props.shell} dataDir={props.dataDir} label={label} />)}
           {row("resetAll", (label) => <ResetAll {...props} label={label} />)}
         </Match>
       </Switch>
@@ -157,6 +157,18 @@ function ClearCompleted(props: SectionsProps & { label: string }) {
           onConfirm={() => void clear()}
         />
       </Show>
+    </Row>
+  );
+}
+
+function DataFolder(props: { shell: Shell; dataDir: string | undefined; label: string }) {
+  const [problem, setProblem] = createSignal<string>();
+  return (
+    <Row label={props.label} messageId="data-folder-message" problem={problem()}>
+      <div class="setting-folder">
+        <span class="setting-path">{props.dataDir ?? "—"}</span>
+        <Button onClick={() => void revealDataFolder(props.shell).then(setProblem)}>Reveal</Button>
+      </div>
     </Row>
   );
 }

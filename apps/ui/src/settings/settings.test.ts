@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { EngineApi, type JobView, type SettingsView } from "../engine/rpc.gen";
-import { clearCompleted, countCompleted, downloads, resetAll, restore, type Stores } from "./actions";
+import { clearCompleted, countCompleted, downloads, resetAll, restore, revealDataFolder, type Stores } from "./actions";
 import { search, SECTIONS, sectionsFor } from "./catalog";
 import { applyTo, createClientSettings, DEFAULTS, parseClientSettings, ROW_HEIGHTS } from "./client";
 import { createDraft } from "./draft";
@@ -175,5 +175,21 @@ describe("actions", () => {
     expect(calls.at(-1)).toEqual(["job.remove", { filter: { state: "complete" } }]);
     expect(downloads(1, "completed ")).toBe("1 completed download");
     expect(downloads(2)).toBe("2 downloads");
+  });
+});
+
+describe("revealDataFolder", () => {
+  it("reports nothing when the shell shows the folder", async () => {
+    let revealed = 0;
+    const shell = { revealDataFolder: () => Promise.resolve(void revealed++) };
+
+    expect(await revealDataFolder(shell)).toBeUndefined();
+    expect(revealed).toBe(1);
+  });
+
+  it("says why the shell could not show it", async () => {
+    const shell = { revealDataFolder: () => Promise.reject("Bitwire can't show the data folder: no file manager.") };
+
+    expect(await revealDataFolder(shell)).toBe("Bitwire can't show the data folder: no file manager.");
   });
 });

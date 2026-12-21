@@ -28,6 +28,8 @@ export interface Shell {
   checkForUpdate(): Promise<void>;
   /** Installs the update that is ready and restarts; comes back only when that failed. */
   installUpdate(): Promise<void>;
+  /** Shows the engine's data folder in the file manager; rejects with why it could not. */
+  revealDataFolder(): Promise<void>;
 }
 
 const CLIENT_SETTINGS = "client-settings";
@@ -45,4 +47,5 @@ export const tauriShell: Shell = {
   onUpdateStatus: (listener) => subscribe("update-status", listener),
   checkForUpdate: () => invoke("update_check"),
   installUpdate: () => invoke("update_install"),
+  revealDataFolder: () => invoke("reveal_data_folder"),
 };
