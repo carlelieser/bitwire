@@ -11,7 +11,7 @@ import { AppearanceChoice, SwitchSetting } from "./ClientFields";
 import { ClipboardSetting } from "./ClipboardFields";
 import { NotificationSwitch, PermissionNotice, SystemSettingsLink } from "./NotificationFields";
 import { DurationSetting } from "./DurationSetting";
-import { ChoiceSetting, FolderSetting, NumberSetting, SwitchSetting as EngineSwitch } from "./EngineFields";
+import { ChoiceSetting, EngineSwitchSetting, FolderSetting, NumberSetting } from "./EngineFields";
 import { InsecureHostsSetting } from "./InsecureHosts";
 import { LeftOverNotice, TrayNotice } from "./Notices";
 import { RestoreDefaults } from "./RestoreDefaults";
@@ -41,7 +41,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("folder", (label) => <FolderSetting engine={props.engine} label={label} chooseFolder={props.shell.chooseFolder} />)}
           {row("skipAddDialog", (label) => <SwitchSetting client={props.client} label={label} setting="skipAddDialog" />)}
           {row("clipboard", (label) => <ClipboardSetting engine={props.engine} shell={props.shell} label={label} />)}
-          {row("updateCheck", (label) => <EngineSwitch engine={props.engine} setting="update.check" label={label} />)}
+          {row("updateCheck", (label) => <EngineSwitchSetting engine={props.engine} setting="update.check" label={label} />)}
           {row("updateChannel", (label) => <ChoiceSetting engine={props.engine} setting="update.channel" label={label} options={() => CHANNELS} />)}
           {row("updateNow", (label) => <CheckNow shell={props.shell} engine={props.engine} label={label} />)}
           {row("showSpeed", (label) => <SwitchSetting client={props.client} label={label} setting="showSpeed" />)}
@@ -60,7 +60,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("system", (label) => <SystemSettingsLink shell={props.shell} label={label} />)}
         </Match>
         <Match when={props.section.id === "downloads"}>
-          {row("publishedChecksums", (label) => <EngineSwitch engine={props.engine} setting="checksum.sidecar_discovery" label={label} />)}
+          {row("publishedChecksums", (label) => <EngineSwitchSetting engine={props.engine} setting="checksum.sidecar_discovery" label={label} />)}
           {row("clear", (label) => <ClearCompleted {...props} label={label} />)}
         </Match>
         <Match when={props.section.id === "connections"}>

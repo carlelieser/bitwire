@@ -40,7 +40,7 @@ export function NumberSetting(props: { engine: EngineSettingsStore; setting: Key
 }
 
 /** An engine setting that is on or off. */
-export function SwitchSetting(props: { engine: EngineSettingsStore; setting: KeysOf<boolean>; label: string }) {
+export function EngineSwitchSetting(props: { engine: EngineSettingsStore; setting: KeysOf<boolean>; label: string }) {
   const [problem, setProblem] = createSignal<string>();
   const change = async (isOn: boolean) => setProblem(await props.engine.patch({ [props.setting]: isOn }));
   return (
