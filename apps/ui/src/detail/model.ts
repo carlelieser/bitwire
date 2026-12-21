@@ -36,13 +36,17 @@ const UNEXPLAINED: Partial<Record<string, string>> = {
   storage: "Bitwire couldn't write the file.",
 };
 
-/** The volume and the room it lacks when the engine knew them (FEATURES §5 "Overview"). */
+/** The volume, and the room it lacks, when the engine knew them (FEATURES §5 "Overview"). */
 function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
   const action = { label: "Resume", does: "resume" } as const;
-  if (job.diskFull === undefined) {
-    return { text: "The disk is full.", action };
+  const full = job.diskFull;
+  if (full === undefined) {
+    return { text: "The disk ran out of space.", action };
   }
-  return { text: `${job.diskFull.volume} is full. Needs ${formatSize(job.diskFull.neededBytes, base)} more.`, action };
+  if (full.neededBytes === undefined) {
+    return { text: `${full.volume} ran out of space.`, action };
+  }
+  return { text: `${full.volume} is full. Needs ${formatSize(full.neededBytes, base)} more.`, action };
 }
 
 /** Failed jobs, and paused jobs that wait on something other than the user's own pause. */
@@ -95,6 +99,16 @@ export function combine(rows: readonly Row[]): Combined {
     ...(known.length === sizes.length ? { totalBytes: known.reduce((sum, size) => sum + size, 0) } : {}),
     states: STATE_ORDER.map((state) => ({ state, count: states.filter((each) => each === state).length })).filter(({ count }) => count > 0),
   };
+}
+
+/** "6 of 8 connections · this host allows 8"; a count the engine did not report is left out. Ranges waiting out a retry backoff are not open. */
+export function connectionSummary(connections: readonly ConnectionView[], job: Pick<JobView, "targetConnections" | "hostConnectionLimit">): string {
+  const open = connections.filter((connection) => connection.status !== "retrying").length;
+  const of = job.targetConnections;
+  const noun = (of ?? open) === 1 ? "connection" : "connections";
+  const counted = of === undefined ? `${open} ${noun}` : `${open} of ${of} ${noun}`;
+  const limit = job.hostConnectionLimit;
+  return limit === undefined ? counted : `${counted} · this host allows ${limit}`;
 }
 
 /** "120.0–184.0 MB" when both ends share a unit, else both units. */

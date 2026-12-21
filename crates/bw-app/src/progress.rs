@@ -76,6 +76,8 @@ struct Tracked {
     failure: Option<StorageError>,
     /// The connections as the transfer last measured them.
     links: Vec<ConnectionInfo>,
+    /// The connection count the transfer aims for; `None` until it reports one.
+    target: Option<usize>,
 }
 
 /// What one checkpoint stores for a job.
@@ -95,6 +97,7 @@ impl Progress {
             saved_at: now,
             failure: None,
             links: Vec::new(),
+            target: None,
         };
         Self {
             job,
@@ -133,6 +136,14 @@ impl Progress {
 
     pub fn links(&self) -> Vec<ConnectionInfo> {
         self.lock().links.clone()
+    }
+
+    pub fn set_target(&self, target: usize) {
+        self.lock().target = Some(target);
+    }
+
+    pub fn target(&self) -> Option<usize> {
+        self.lock().target
     }
 
     pub fn failure(&self) -> Option<StorageError> {

@@ -64,9 +64,10 @@ export interface ConnectionView {
  */
 export interface DiskFullView {
   /**
-   * Bytes the download needs beyond what the volume had free.
+   * Bytes the download needs beyond what the volume had free; absent
+   * when the size is unknown or the volume had room again.
    */
-  neededBytes: number;
+  neededBytes?: number;
   /**
    * The volume's label, else its mount point or drive.
    */
@@ -193,7 +194,7 @@ export interface JobView {
   directory?: string;
   /**
    * Set when `pausedReason` is `disk_full` and the engine could tell
-   * which volume ran out and by how much.
+   * which volume ran out.
    */
   diskFull?: DiskFullView;
   /**
@@ -209,6 +210,11 @@ export interface JobView {
    * source has been probed.
    */
   hasRanges?: boolean;
+  /**
+   * Only with `include: ["connections"]`: the connection count learned
+   * for the job's host; absent when none is stored or it expired.
+   */
+  hostConnectionLimit?: number;
   /**
    * ULID.
    */
@@ -245,6 +251,11 @@ export interface JobView {
    */
   startedAt?: number;
   state: JobState;
+  /**
+   * Only with `include: ["connections"]`: how many connections the job
+   * aims for now; absent unless it is downloading over ranges.
+   */
+  targetConnections?: number;
   totalBytes?: number;
 }
 

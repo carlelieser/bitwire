@@ -53,9 +53,7 @@ has decided yet.
 
 Job data the API doesn't report, which the detail pane needs:
 
-- [ ] The `disk_full` alert for a job of unknown size, or on a volume that has room again: FEATURES words it only with {volume} and {n}, so the pause keeps no details and the pane says "The disk is full."
 - [ ] Category; categories are not built yet
-- [ ] The host's learned connection limit, which `HostProfile` holds but the spec gives no field for
 - [ ] Sources, and checksum results; jobs have no source records (multi-source) or checksums yet
 
 ## Settings

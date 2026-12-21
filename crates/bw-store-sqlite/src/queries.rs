@@ -102,7 +102,10 @@ fn put_job(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
             job.started_at.map(|at| at.0),
             to_sql_int(job.elapsed_seconds),
             job.disk_full.as_ref().map(|full| &full.volume),
-            job.disk_full.as_ref().map(|full| to_sql_int(full.needed_bytes)),
+            job.disk_full
+                .as_ref()
+                .and_then(|full| full.needed_bytes)
+                .map(to_sql_int),
             job.retry_at.map(|at| at.0),
         ],
     )
@@ -156,9 +159,9 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
 fn disk_full(row: &Row<'_>) -> rusqlite::Result<Option<DiskFull>> {
     let volume: Option<String> = row.get(16)?;
     let needed: Option<i64> = row.get(17)?;
-    Ok(volume.zip(needed).map(|(volume, needed)| DiskFull {
+    Ok(volume.map(|volume| DiskFull {
         volume,
-        needed_bytes: from_sql_int(needed),
+        needed_bytes: needed.map(from_sql_int),
     }))
 }
 

@@ -900,6 +900,8 @@ are not updated until scrolled into view.
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
    | `disk_full` | "{volume} is full. Needs {n} more." | **Resume** |
+   | `disk_full`, size unknown or room freed since | "{volume} ran out of space." | **Resume** |
+   | `disk_full`, volume unreadable | "The disk ran out of space." | **Resume** |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
 
@@ -925,8 +927,11 @@ Errors, Downloaded (bytes from this source), and Status (Healthy,
 Unhealthy, Disabled). Row actions: **Copy URL**, **Update link…**; from
 v0.2 **Disable** and an **Add mirror…** button under the table.
 
-**Connections:** summary line "6 of 8 connections · this host allows 8"
-(the learned `HostProfile` value). Table: source host, byte range
+**Connections:** summary line "6 of 8 connections · this host allows 8":
+the open connections, the count the job aims for now (`targetConnections`),
+and the count learned for the host (`HostProfile`, `hostConnectionLimit`);
+a count the engine does not report is left out, and a range waiting out a
+retry backoff is not open. Table: source host, byte range
 ("120.0–184.0 MB"), speed, status, retries. Status is Connecting until the
 first byte arrives, then Downloading; Stalled once nothing has arrived for
 `connections.stall_after` (default 10 s, a range of 1 s to 10 min, and
