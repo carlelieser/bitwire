@@ -131,6 +131,17 @@ impl Jobs {
         self.unseen.len()
     }
 
+    /// The ids of the failures not seen yet.
+    pub fn unseen_ids(&self) -> &HashSet<String> {
+        &self.unseen
+    }
+
+    /// Seeds the failures remembered from before the app quit. The first
+    /// [`Jobs::load`] drops those whose job is gone or no longer failed.
+    pub fn restore_unseen(&mut self, ids: HashSet<String>) {
+        self.unseen = ids;
+    }
+
     /// The main window shows the failures.
     pub fn mark_seen(&mut self) {
         self.unseen.clear();
