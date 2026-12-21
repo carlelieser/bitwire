@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use super::Connections;
 use super::adapt::Change;
-use crate::live::ConnectionInfo;
+use crate::live::{ConnectionInfo, ConnectionStatus};
 
 impl Connections {
     /// Measures every connection, replaces slow ones, and adapts the count.
@@ -34,12 +34,14 @@ impl Connections {
     /// job's progress.
     pub(super) fn publish(&self) {
         let running = self.active().map(|(_, link)| ConnectionInfo {
+            status: link.status(),
             remaining: link.segment.remaining(),
             bytes_per_second: link.bytes_per_second,
             is_racer: link.is_racer,
             retries: link.retries,
         });
         let waiting = self.retrying.iter().map(|retrying| ConnectionInfo {
+            status: ConnectionStatus::Retrying,
             remaining: retrying.pending.range.clone(),
             bytes_per_second: 0,
             is_racer: false,

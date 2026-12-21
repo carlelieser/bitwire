@@ -12,9 +12,20 @@ use bw_core::segment::SegmentMap;
 use crate::progress::between;
 use crate::{AppError, Engine};
 
+/// Where a connection is in its life.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectionStatus {
+    /// Requested, and no byte has arrived yet.
+    Connecting,
+    Downloading,
+    /// Its range waits out a backoff before it reopens.
+    Retrying,
+}
+
 /// One connection of a running job, open or waiting to retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConnectionInfo {
+    pub status: ConnectionStatus,
     /// The bytes it has still to fetch.
     pub remaining: Range<u64>,
     pub bytes_per_second: u64,

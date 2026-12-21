@@ -1,4 +1,4 @@
-use bw_core::api::commands::ConnectionView;
+use bw_core::api::commands::{ConnectionStatus, ConnectionView};
 use bw_core::api::job::{JobView, ListParams};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
@@ -111,6 +111,7 @@ fn a_running_job_says_when_its_run_began_and_how_long_it_ran_before() {
 #[test]
 fn a_connection_names_its_host() {
     let connection = ConnectionView {
+        status: ConnectionStatus::Retrying,
         host: Some("example.com:8443".to_owned()),
         remaining: [10, 20],
         bytes_per_second: 5,
@@ -123,6 +124,7 @@ fn a_connection_names_its_host() {
     assert_eq!(wire["host"], "example.com:8443");
     assert_eq!(wire["remaining"], json!([10, 20]));
     assert_eq!(wire["retries"], 2);
+    assert_eq!(wire["status"], "retrying");
 }
 
 #[test]
