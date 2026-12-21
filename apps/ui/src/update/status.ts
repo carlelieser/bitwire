@@ -8,7 +8,8 @@ import type { Shell } from "../shell";
 
 export type UpdateStatus =
   | { kind: "idle" | "unavailable" | "checking" | "upToDate" }
-  | { kind: "downloading" | "ready"; version: string }
+  | { kind: "downloading"; version: string; received: number; total: number | null }
+  | { kind: "ready"; version: string }
   | { kind: "failed"; cause: string };
 
 /** The result text under **Check now**; `undefined` before any check. */
@@ -24,10 +25,18 @@ export function resultText(status: UpdateStatus): string | undefined {
     case "upToDate":
       return "Bitwire is up to date.";
     case "downloading":
-      return `Downloading Bitwire ${status.version}…`;
+      return downloadText(status);
     case "ready":
       return `Bitwire ${status.version} is ready. It installs the next time Bitwire starts.`;
   }
+}
+
+/** "Downloading Bitwire {version}…", with the percentage once the size is known. */
+function downloadText(status: Extract<UpdateStatus, { kind: "downloading" }>): string {
+  const text = `Downloading Bitwire ${status.version}…`;
+  const { total } = status;
+  if (total === null || total <= 0) return text;
+  return `${text} ${Math.min(100, Math.floor((status.received * 100) / total))}%`;
 }
 
 /** Whether **Check now** would start anything. */

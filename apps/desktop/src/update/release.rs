@@ -10,6 +10,8 @@ use serde_json::Value;
 use tauri::{AppHandle, Runtime, Url};
 use tauri_plugin_updater::{Error, Update, Updater, UpdaterExt};
 
+use super::progress::{Meter, Progress};
+
 /// Stands for the channel in the configured feed address.
 const CHANNEL: &str = "{{channel}}";
 /// How long the server may stay silent.
@@ -39,9 +41,18 @@ pub async fn find<R: Runtime>(app: &AppHandle<R>, channel: UpdateChannel) -> Res
         .map_err(|error| explain(&error))
 }
 
-pub async fn download(update: Update) -> Result<Package, String> {
+/// Downloads the package, telling `report` as it comes.
+pub async fn download(update: Update, mut report: impl FnMut(Progress)) -> Result<Package, String> {
+    let mut meter = Meter::default();
     let bytes = update
-        .download(|_, _| (), || ())
+        .download(
+            |chunk, total| {
+                if let Some(progress) = meter.add(chunk, total) {
+                    report(progress);
+                }
+            },
+            || (),
+        )
         .await
         .map_err(|error| explain(&error))?;
     Ok(Package { update, bytes })
