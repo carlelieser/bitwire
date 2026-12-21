@@ -30,11 +30,13 @@ pub enum ClientError {
     Protocol(String),
 }
 
+/// A refusal reads as the engine's message alone; its code and data stay in
+/// the [`RpcError`].
 impl fmt::Display for ClientError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(error) => write!(formatter, "connection failed: {error}"),
-            Self::Rpc(error) => write!(formatter, "engine error {}: {}", error.code, error.message),
+            Self::Rpc(error) => formatter.write_str(&error.message),
             Self::Protocol(message) => write!(formatter, "bad reply from engine: {message}"),
         }
     }

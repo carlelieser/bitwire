@@ -111,6 +111,8 @@ async fn engine_errors_keep_their_code_message_and_data() {
     };
     assert_eq!(error.kind(), Some(ErrorKind::InvalidInput));
     assert_eq!(serde_json::to_value(&error).expect("JSON"), sent);
+    let message = ClientError::Rpc(error).to_string();
+    assert_eq!(message, "a file named file.bin already exists in this folder");
 }
 
 #[tokio::test]

@@ -59,6 +59,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `engine-stops` | The engine goes away after 3 s and stays away |
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `start-failed`, `start-failed-config` | The engine does not start; the second adds the default-settings action |
+| `connection-refused` | The engine refuses the shell's token: the start-failed screen with the engine's reason |
 
 Progress and state changes arrive on a timer: downloads advance and finish, and
 two waiting jobs retry when their time comes, run for 8 s, and wait again. The
