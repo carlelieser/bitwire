@@ -5,6 +5,7 @@
 #[path = "../stop/clock.rs"]
 mod clock;
 
+mod access;
 mod busy;
 mod changes;
 mod fakes;
@@ -15,5 +16,6 @@ mod links;
 mod macos;
 mod monitor;
 mod selection;
+mod setup;
 mod watcher;
 mod watching;
