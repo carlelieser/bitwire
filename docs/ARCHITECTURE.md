@@ -672,7 +672,43 @@ implementations where available.
 | `plugin_kv`     | Per-plugin key-value store                            |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
 | `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`) |
-| `events`        | Bounded audit log (ring, default 10k rows)            |
+| `events`        | Job logs, bounded (below)                             |
+
+**Job log.** `events` holds each job's log (FEATURES F-5.1, Log): typed
+entries with the wall time from `ClockPort`, ordered by `seq`, which only
+grows. A job keeps its newest 500 entries, and the store keeps only the
+entries of its newest 10,000 appends, whatever their job; both bounds are
+fixed, not settings. Entries go with their job (`ON DELETE CASCADE`), so
+`job.remove` and `job.forget` take them along; Undo puts them back with
+their `seq`. Every log starts with `added`, and the migration that made the
+log gave existing jobs one at their creation time, so a log whose oldest
+entry is anything else lost earlier ones (`hasEarlier`). A state change is
+logged in the transaction that stores it. A connection's failure, which
+does not change the state, waits in memory for the job's next checkpoint,
+so a transfer never waits on the log; a crash loses those entries along
+with the progress since that checkpoint. A URL is logged without its user
+name, password, query, and fragment, where credentials and signatures
+travel; failure messages name hosts only.
+
+| Kind | Level | When | Fields |
+| --- | --- | --- | --- |
+| `added` | info | `job.add` | — |
+| `started` | info | The job got a queue slot | — |
+| `redirected` | info | The probe was redirected | `to` |
+| `downloading` | info | The probe succeeded | `totalBytes?`, `hasRanges` |
+| `connection_failed` | warning | One connection failed while others ran | `error`, `message` |
+| `retrying` | warning | The attempt failed and waits for the next | `error`, `message`, `retryAt` |
+| `offline` | warning | The network went down | — |
+| `host_busy` | warning | The host's `Retry-After` holds the probe back | `retryAt` |
+| `paused` | info; warning unless `user`, `all`, `queue` | Paused | `reason` |
+| `resumed` | info | Resumed | — |
+| `verifying` | info | Every byte is on disk and the job has checksums | — |
+| `verified` | info | The file matched | `algorithms` |
+| `checksum_mismatch` | warning | The first mismatch; the download starts over | `algorithm` |
+| `completed` | info | Complete | — |
+| `failed` | error | Failed | `error` (a job error kind), `message?` |
+| `retried` | info | `job.retry` | — |
+| `link_updated` | info | `job.refreshSource` | — |
 
 ### 8.2 Platform directories
 
@@ -775,7 +811,11 @@ Conventions:
   removed job can come back.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query`.
-- `job.get` takes `include` (`segments`, `connections`). `connections` also
+- `job.get` takes `include` (`segments`, `connections`, `log`). `log` adds
+  `log { entries, hasEarlier }`, oldest first, each entry `seq`, `at`,
+  `level`, `kind`, and the kind's fields ([§8.1](#81-engine-state-sqlite));
+  with `logAfter`, a `seq`, only newer entries, so a client following the
+  log fetches what is new. `connections` also
   adds `targetConnections`, the count the job aims for now, and
   `hostConnectionLimit`, the `HostProfile` count for its host; each is
   absent when unknown.

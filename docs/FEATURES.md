@@ -1055,7 +1055,30 @@ headers between days), level icon (info, warning, error), message.
 Toolbar: level toggles and **Copy log** (redacted text). Follows new
 entries while scrolled to the bottom; scrolling up stops following and
 shows **Jump to latest**. When older events were evicted from the ring, the
-first line reads "Earlier entries were removed."
+first line reads "Earlier entries were removed." The entry kinds and their
+bounds are in ARCHITECTURE §8.1; each reads:
+
+| Kind | Message |
+| --- | --- |
+| `added` | "Added" |
+| `started` | "Started" |
+| `redirected` | "Redirected to {to}" |
+| `downloading` | "Downloading {size}, resumable", "Downloading {size}, not resumable"; "size unknown" for {size} without `totalBytes` |
+| `connection_failed` | "A connection failed: {message}. Retrying it." |
+| `retrying` | "{message}. Retrying at {time}." |
+| `offline` | "Waiting for the network." |
+| `host_busy` | "The server asked to wait until {time}." |
+| `paused` | "Paused", then for a reason other than `user`: "with all downloads", "with its queue", "because the disk is full", "because a plugin is off", "until you answer" |
+| `resumed` | "Resumed" |
+| `verifying` | "Verifying" |
+| `verified` | "Matches its {algorithms} checksum" |
+| `checksum_mismatch` | "Doesn't match its {algorithm} checksum. Downloading again." |
+| `completed` | "Completed" |
+| `failed` | "Failed: {message}", else "Failed" |
+| `retried` | "Retried" |
+| `link_updated` | "Link updated" |
+
+{time} is `HH:MM:SS`, as the time column.
 
 **Request:** read-only method, URL, user agent, referrer, custom headers,
 and cookies (count and names). Cookie values show as `••••` with a **Show**
