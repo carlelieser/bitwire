@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use bw_app::{Engine, Ports, Settings};
+use bw_app::{AppError, Engine, Layers, Ports, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::ports::{ClockPort, JobRecord};
@@ -108,6 +108,7 @@ pub struct Setup {
     pub state: Arc<MemoryState>,
     pub storage: Arc<MemoryStorage>,
     pub settings: Settings,
+    pub layers: Layers,
     pub clock: Arc<dyn ClockPort>,
 }
 
@@ -121,6 +122,7 @@ impl Default for Setup {
                     .with_folder(folder().join("elsewhere")),
             ),
             settings: settings(),
+            layers: Layers::default(),
             clock: Arc::new(RealClock),
         }
     }
@@ -143,10 +145,17 @@ impl Fixture {
     }
 
     pub async fn start_with(setup: Setup, protocol: GatedProtocol) -> Self {
+        Self::try_start_with(setup, protocol)
+            .await
+            .expect("engine starts")
+    }
+
+    pub async fn try_start_with(setup: Setup, protocol: GatedProtocol) -> Result<Self, AppError> {
         let Setup {
             state,
             storage,
             settings,
+            layers,
             clock,
         } = setup;
         let events = Arc::new(RecordingSink::default());
@@ -158,13 +167,13 @@ impl Fixture {
             clock,
             events: events.clone(),
         };
-        let engine = Engine::start(ports, settings).await.expect("engine starts");
-        Self {
+        let engine = Engine::start(ports, settings, layers).await?;
+        Ok(Self {
             engine,
             storage,
             events,
             protocol,
-        }
+        })
     }
 
     /// An engine whose streams fail at `rule`'s break, over `protocol`.
@@ -179,7 +188,9 @@ impl Fixture {
             clock: setup.clock,
             events: events.clone(),
         };
-        let engine = Engine::start(ports, setup.settings).await.expect("engine starts");
+        let engine = Engine::start(ports, setup.settings, setup.layers)
+            .await
+            .expect("engine starts");
         let fixture = Self {
             engine,
             storage: setup.storage,

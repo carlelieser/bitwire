@@ -1,8 +1,9 @@
 //! The settings in effect, changed with `settings.patch` and
-//! `settings.reset` while the engine
-//! runs (ARCHITECTURE §12.4). Each key is stored as its JSON value; a
-//! change applies to transfers that start after it.
+//! `settings.reset` while the engine runs (ARCHITECTURE §12.4). A change is
+//! stored per key as its JSON value, in the layer between `config.toml` and
+//! the `BITWIRE_*` variables; it applies to transfers that start after it.
 
+mod layers;
 mod values;
 
 use std::sync::{Arc, RwLock};
@@ -14,35 +15,45 @@ use tokio::sync::Mutex;
 
 use crate::jobs::Jobs;
 use crate::{AppError, Settings};
+use layers::Resolved;
+pub use layers::{ConfigFile, Layers};
 pub(crate) use values::view;
-use values::{check_retry, invalid, patched, restore, usable_folder};
+use values::{KEYS, invalid, key, usable_folder};
 
 pub(crate) struct LiveSettings {
     current: RwLock<Arc<Settings>>,
-    /// What the engine was started with, which a reset goes back to.
-    defaults: Settings,
-    /// One patch at a time, so a stored change and the one in effect match.
-    patching: Mutex<()>,
+    layers: Resolved,
+    /// The stored values by key; held for a whole change, so the stored
+    /// values and the ones in effect match.
+    stored: Mutex<Map<String, Value>>,
 }
 
 impl LiveSettings {
-    /// `settings` with the stored values over it; a stored value this build
-    /// refuses keeps the value from `settings`.
-    pub async fn load(jobs: &Jobs, defaults: Settings) -> Result<Self, AppError> {
-        let mut settings = defaults.clone();
-        for key in keys(&settings) {
-            let Some(text) = jobs.state.setting(&key).await? else {
+    /// `defaults` with `layers` and the stored values over them. Refuses a
+    /// layer value this build does not accept; a stored value it does not
+    /// accept is left out instead.
+    pub async fn load(jobs: &Jobs, defaults: Settings, layers: Layers) -> Result<Self, AppError> {
+        let layers = Resolved::new(defaults, layers)?;
+        layers.effective(&Map::new())?;
+        let mut stored = Map::new();
+        for key in KEYS {
+            let Some(text) = jobs.state.setting(key.name).await? else {
                 continue;
             };
-            let stored = single(&key, &text).and_then(|patch| patched(&settings, &patch));
-            if let Ok(with_stored) = stored {
-                settings = with_stored;
+            let Ok(value) = serde_json::from_str::<Value>(&text) else {
+                continue;
+            };
+            let mut with_key = stored.clone();
+            with_key.insert(key.name.to_owned(), value);
+            if layers.effective(&with_key).is_ok() {
+                stored = with_key;
             }
         }
+        let settings = layers.effective(&stored)?;
         Ok(Self {
             current: RwLock::new(Arc::new(settings)),
-            defaults,
-            patching: Mutex::new(()),
+            layers,
+            stored: Mutex::new(stored),
         })
     }
 
@@ -50,52 +61,59 @@ impl LiveSettings {
         Arc::clone(&self.current.read().expect("settings lock"))
     }
 
-    /// Checks every value, stores the changed keys, then puts them in effect.
+    /// Checks every value, stores the changed keys, then puts them in
+    /// effect. Refuses a key a variable or flag sets.
     pub async fn patch(
         &self,
         jobs: &Jobs,
         storage: &dyn StoragePort,
         patch: &SettingsPatch,
     ) -> Result<Arc<Settings>, AppError> {
-        let _patching = self.patching.lock().await;
-        let next = patched(&self.get(), patch)?;
+        let mut stored = self.stored.lock().await;
+        let changes = as_map(patch);
+        for name in changes.keys() {
+            self.layers.check_changeable(name)?;
+        }
+        let mut next_stored = stored.clone();
+        next_stored.extend(changes.clone());
+        let next = self.layers.effective(&next_stored)?;
         if patch.default_dir.is_some() {
             usable_folder(storage, &next.default_dir).await?;
         }
-        self.apply(jobs, next, writes(patch)).await
+        self.apply(jobs, next, writes(changes)).await?;
+        *stored = next_stored;
+        Ok(self.get())
     }
 
-    /// Puts `keys`, or every key, back to the defaults and forgets what was
-    /// stored for them.
+    /// Forgets what was stored for `keys`, or every key, so the file's
+    /// value or the default applies; a key a variable or flag sets keeps
+    /// that value.
     pub async fn reset(&self, jobs: &Jobs, keys: Option<Vec<String>>) -> Result<Arc<Settings>, AppError> {
-        let _patching = self.patching.lock().await;
-        let keys = keys.unwrap_or_else(|| self::keys(&self.defaults));
-        let mut next = Settings::clone(&self.get());
-        for key in &keys {
-            restore(&mut next, &self.defaults, key)?;
+        let mut stored = self.stored.lock().await;
+        let keys = keys.unwrap_or_else(|| KEYS.iter().map(|key| key.name.to_owned()).collect());
+        let mut next_stored = stored.clone();
+        for name in &keys {
+            key(name).ok_or_else(|| invalid(name, "is not a setting"))?;
+            next_stored.remove(name);
         }
-        check_retry(&next)?;
+        let next = self.layers.effective(&next_stored)?;
         let writes = keys.into_iter().map(StateWrite::DeleteSetting).collect();
-        self.apply(jobs, next, writes).await
+        self.apply(jobs, next, writes).await?;
+        *stored = next_stored;
+        Ok(self.get())
     }
 
-    async fn apply(
-        &self,
-        jobs: &Jobs,
-        next: Settings,
-        writes: Vec<StateWrite>,
-    ) -> Result<Arc<Settings>, AppError> {
-        let next = Arc::new(next);
+    async fn apply(&self, jobs: &Jobs, next: Settings, writes: Vec<StateWrite>) -> Result<(), AppError> {
         jobs.state.commit(writes).await?;
-        *self.current.write().expect("settings lock") = Arc::clone(&next);
+        *self.current.write().expect("settings lock") = Arc::new(next);
         jobs.events.publish(DomainEvent::SettingsChanged);
-        Ok(next)
+        Ok(())
     }
 }
 
 /// One write per key the patch sets.
-fn writes(patch: &SettingsPatch) -> Vec<StateWrite> {
-    as_map(patch)
+fn writes(changes: Map<String, Value>) -> Vec<StateWrite> {
+    changes
         .into_iter()
         .map(|(key, value)| StateWrite::PutSetting {
             key,
@@ -104,19 +122,8 @@ fn writes(patch: &SettingsPatch) -> Vec<StateWrite> {
         .collect()
 }
 
-fn keys(settings: &Settings) -> Vec<String> {
-    as_map(&view(settings)).keys().cloned().collect()
-}
-
-/// A patch of the one stored key; an error when its text no longer parses.
-fn single(key: &str, text: &str) -> Result<SettingsPatch, AppError> {
-    let value: Value = serde_json::from_str(text).map_err(|error| invalid(key, &error.to_string()))?;
-    let map = Map::from_iter([(key.to_owned(), value)]);
-    serde_json::from_value(Value::Object(map)).map_err(|error| invalid(key, &error.to_string()))
-}
-
-fn as_map(value: &impl serde::Serialize) -> Map<String, Value> {
-    match serde_json::to_value(value).expect("settings serialize") {
+fn as_map(patch: &SettingsPatch) -> Map<String, Value> {
+    match serde_json::to_value(patch).expect("settings serialize") {
         Value::Object(map) => map,
         _ => unreachable!("settings serialize to an object"),
     }

@@ -19,7 +19,7 @@ use crate::caps::ConnectionCaps;
 use crate::checkpoint::{self, Checkpointer};
 use crate::jobs::Jobs;
 use crate::schedule;
-use crate::settings::{self, LiveSettings};
+use crate::settings::{self, Layers, LiveSettings};
 use crate::startup::{default_queue, requeue_interrupted};
 use crate::{AppError, Ports, Settings};
 
@@ -84,10 +84,11 @@ pub struct Engine {
 
 impl Engine {
     /// Recovers jobs a previous run left mid-transfer and starts scheduling.
-    pub async fn start(ports: Ports, settings: Settings) -> Result<Self, AppError> {
+    /// `settings` are the built-in defaults, under `layers`.
+    pub async fn start(ports: Ports, settings: Settings, layers: Layers) -> Result<Self, AppError> {
         absolute(&settings.default_dir)?;
         let jobs = Jobs::new(ports.state, ports.events, ports.clock);
-        let settings = LiveSettings::load(&jobs, settings).await?;
+        let settings = LiveSettings::load(&jobs, settings, layers).await?;
         let default_queue = default_queue(&jobs).await?;
         requeue_interrupted(&jobs).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
