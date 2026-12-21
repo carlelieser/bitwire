@@ -13,6 +13,7 @@ use super::Fetch;
 use super::segment::Segment;
 use crate::actor::Halt;
 use crate::halt::{protocol_failure, storage_halt};
+use crate::live::ConnectionStatus;
 
 /// What the coordinator knows about a running connection.
 #[derive(Debug)]
@@ -45,6 +46,14 @@ impl Link {
             is_retired: false,
             is_racer,
             retries: 0,
+        }
+    }
+
+    pub fn status(&self) -> ConnectionStatus {
+        if self.has_progressed() {
+            ConnectionStatus::Downloading
+        } else {
+            ConnectionStatus::Connecting
         }
     }
 

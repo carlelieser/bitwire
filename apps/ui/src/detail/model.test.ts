@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { JobView } from "../engine/rpc.gen";
+import type { ConnectionView, JobView } from "../engine/rpc.gen";
 import { averageSpeed, combine, connectionStatus, formatRange, problem, resumable, runSeconds } from "./model";
 
 const row = (overrides: Partial<JobView>) => ({
@@ -81,8 +81,20 @@ describe("connections", () => {
     expect(formatRange(900_000, 2_000_000, 1000)).toBe("900.0 KB–2.0 MB");
   });
 
-  it("tells a silent connection from a working one", () => {
-    expect(connectionStatus({ remaining: [0, 1], bytesPerSecond: 0, isRacer: true, retries: 0 })).toBe("Waiting for data");
-    expect(connectionStatus({ remaining: [0, 1], bytesPerSecond: 9, isRacer: false, retries: 0 })).toBe("Downloading");
+  it("labels each connection by its status", () => {
+    const connection = (overrides: Partial<ConnectionView>): ConnectionView => ({
+      remaining: [0, 1],
+      bytesPerSecond: 9,
+      isRacer: false,
+      retries: 0,
+      status: "downloading",
+      ...overrides,
+    });
+
+    expect(connectionStatus(connection({ status: "connecting", bytesPerSecond: 0 }))).toBe("Connecting");
+    expect(connectionStatus(connection({ status: "retrying", bytesPerSecond: 0 }))).toBe("Retrying");
+    expect(connectionStatus(connection({}))).toBe("Downloading");
+    expect(connectionStatus(connection({ bytesPerSecond: 0 }))).toBe("Waiting for data");
+    expect(connectionStatus(connection({ isRacer: true }))).toBe("Racing a slow connection");
   });
 });

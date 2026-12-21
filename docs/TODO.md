@@ -41,7 +41,7 @@ Job data the API doesn't report, which the detail pane needs:
 - [ ] Space needed and volume name when the disk is full; `StoragePort` reports neither free space nor the volume, and a `disk_full` pause keeps no details
 - [ ] Category; categories are not built yet
 - [ ] The host's learned connection limit, which `HostProfile` holds but the spec gives no field for
-- [ ] Each connection's status (the spec lists "Connecting, Downloading, Stalled, Retrying"); a connection waiting out a backoff is listed with speed 0, and the Connections tab shows "Waiting for data"
+- [ ] The Stalled connection status: FEATURES lists it (Connections tab) without saying when a connection is stalled. The only related rule is slow-connection replacement below 25% of the job median (ARCHITECTURE 7.2), and `bw-adapter-http` has no timeout for a read that gets no data, so a silent connection stays open and shows "Waiting for data" while Downloading at speed 0
 - [ ] Sources, and checksum results; jobs have no source records (multi-source) or checksums yet
 
 ## Settings
