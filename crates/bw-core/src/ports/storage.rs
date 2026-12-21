@@ -1,6 +1,6 @@
 use std::fmt;
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -36,6 +36,10 @@ pub trait StoragePort: Send + Sync {
     /// Moves a finished file to the Trash or Recycle Bin, and never deletes
     /// it outright. Fails with `NotFound` when there is no such file.
     async fn trash(&self, file: &TargetPath) -> Result<(), StorageError>;
+    /// Checks that `folder` is an existing folder that files can be created
+    /// in. Fails with `NotFound` when it is missing or not a folder, and
+    /// with `PermissionDenied` when it cannot be written.
+    async fn check_folder(&self, folder: &Path) -> Result<(), StorageError>;
 }
 
 /// How much a part reserves up front (`storage.preallocate`).

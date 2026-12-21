@@ -16,6 +16,7 @@ pub async fn run(storage: &dyn StoragePort, root: &Path) {
     discarded_parts_are_unknown(storage, root).await;
     a_closed_part_moves_with_its_bytes(storage, root).await;
     a_trashed_file_leaves_its_folder(storage, root).await;
+    only_an_existing_folder_passes_the_check(storage, root).await;
 }
 
 fn target(root: &Path, name: &str) -> TargetPath {
@@ -200,4 +201,16 @@ async fn a_trashed_file_leaves_its_folder(storage: &dyn StoragePort, root: &Path
     let part = part_with(storage, &target, b"second").await;
     let placed = storage.finalize(part, ConflictPolicy::Fail).await;
     assert!(placed.is_ok(), "a trashed file still held its name");
+}
+
+async fn only_an_existing_folder_passes_the_check(storage: &dyn StoragePort, root: &Path) {
+    let existing = storage.check_folder(root).await;
+    assert_eq!(existing, Ok(()), "an existing folder was refused");
+
+    let missing = storage.check_folder(&root.join("no-such-folder")).await;
+    assert_eq!(
+        missing.map_err(|error| error.kind),
+        Err(StorageErrorKind::NotFound),
+        "a missing folder passed"
+    );
 }

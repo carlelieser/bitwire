@@ -20,6 +20,7 @@ export interface AddDialogProps {
   isMac: boolean;
   onClose: () => void;
   onAdded: (jobs: JobView[]) => void;
+  chooseFolder: (current: string) => Promise<string | null>;
 }
 
 export function AddDialog(props: AddDialogProps) {
@@ -57,7 +58,7 @@ export function AddDialog(props: AddDialogProps) {
         <Show when={form.entries().length > 0}>
           <EntryList form={form} sizeBase={props.sizeBase} />
         </Show>
-        <FolderField form={form} queue={queues.selected()} />
+        <FolderField form={form} queue={queues.selected()} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
         <Show when={queues.failure()}>
           {(message) => <InlineAlert severity="warning">{`Bitwire couldn't load your queues: ${message()}`}</InlineAlert>}
         </Show>
@@ -115,21 +116,37 @@ function Rejected(props: { lines: string[] }) {
   );
 }
 
-function FolderField(props: { form: AddForm; queue: QueueView | undefined }) {
+/** What the folder field says: an invalid path first, then a picker failure, then the source of the folder. */
+function folderMessage(form: AddForm, queue: QueueView | undefined): { severity: "info" | "danger"; text: string } {
+  const failure = form.folderFailure();
+  if (!form.isFolderValid()) {
+    return { severity: "danger", text: "Enter a full folder path." };
+  }
+  if (failure !== undefined) {
+    return { severity: "danger", text: failure };
+  }
+  return { severity: "info", text: folderSource(form.folder(), queue) };
+}
+
+function FolderField(props: { form: AddForm; queue: QueueView | undefined; onChoose: () => void }) {
   const isValid = () => props.form.isFolderValid();
+  const message = () => folderMessage(props.form, props.queue);
   return (
     <div class="bw-field">
       <label for="add-folder">Folder</label>
-      <input
-        id="add-folder"
-        class="bw-input"
-        spellcheck={false}
-        value={props.form.folder()}
-        aria-invalid={!isValid()}
-        aria-describedby="add-folder-message"
-        onInput={(event) => props.form.setFolder(event.currentTarget.value)}
-      />
-      <FieldMessage id="add-folder-message" severity={isValid() ? "info" : "danger"} text={isValid() ? folderSource(props.form.folder(), props.queue) : "Enter a full folder path."} />
+      <div class="add-folder">
+        <input
+          id="add-folder"
+          class="bw-input"
+          spellcheck={false}
+          value={props.form.folder()}
+          aria-invalid={!isValid()}
+          aria-describedby="add-folder-message"
+          onInput={(event) => props.form.setFolder(event.currentTarget.value)}
+        />
+        <Button onClick={() => props.onChoose()}>Choose…</Button>
+      </div>
+      <FieldMessage id="add-folder-message" severity={message().severity} text={message().text} />
     </div>
   );
 }
