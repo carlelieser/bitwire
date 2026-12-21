@@ -7,6 +7,7 @@
 //! every response, and the server counts the connections and responses it
 //! has open at once, so tests can check connection limits (F-2.1).
 
+mod body;
 mod fault;
 mod respond;
 mod tls;
