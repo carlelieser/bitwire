@@ -40,8 +40,8 @@ impl Request {
 pub struct RpcError {
     /// A code from ARCHITECTURE §9.3.
     pub code: i64,
-    /// What the engine said, for people; clients tell refusals apart by
-    /// `code` and `data`.
+    /// The reason alone, for people; clients tell refusals apart by
+    /// `code` and `data`, which the message never repeats.
     pub message: String,
     #[serde(default, skip_serializing_if = "Value::is_null")]
     #[schemars(with = "Option<ErrorData>")]

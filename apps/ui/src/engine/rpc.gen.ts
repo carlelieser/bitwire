@@ -441,8 +441,8 @@ export interface RpcError {
   code: number;
   data?: ErrorData;
   /**
-   * What the engine said, for people; clients tell refusals apart by
-   * `code` and `data`.
+   * The reason alone, for people; clients tell refusals apart by
+   * `code` and `data`, which the message never repeats.
    */
   message: string;
 }

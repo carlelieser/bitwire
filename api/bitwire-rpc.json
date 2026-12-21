@@ -1015,7 +1015,7 @@
             ]
           },
           "message": {
-            "description": "What the engine said, for people; clients tell refusals apart by\n`code` and `data`.",
+            "description": "The reason alone, for people; clients tell refusals apart by\n`code` and `data`, which the message never repeats.",
             "type": "string"
           }
         },
