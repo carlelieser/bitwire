@@ -12,5 +12,6 @@ mod guard;
 mod ledger;
 mod links;
 mod monitor;
+mod selection;
 mod watcher;
 mod watching;

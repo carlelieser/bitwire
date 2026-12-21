@@ -20,6 +20,7 @@ use x11rb::{CURRENT_TIME, NONE};
 
 use crate::clipboard::changes::Changes;
 use crate::clipboard::guard::{self, Copied, Skip};
+use crate::clipboard::selection::Asked;
 
 /// How long the app that owns the selection has to answer, in steps on the clock.
 const STEP: Duration = Duration::from_millis(10);
@@ -179,19 +180,25 @@ impl Reader {
     }
 
     /// Asks the owner for the selection as `target`; `None` when it has none.
+    /// What is still queued from earlier requests is dropped first.
     async fn convert(&self, target: u32, clock: &dyn ClockPort) -> Result<Option<GetPropertyReply>, String> {
+        while self.connection.poll_for_event().map_err(failed)?.is_some() {}
         let atoms = &self.atoms;
-        let asked = self.connection.convert_selection(
+        let sent = self.connection.convert_selection(
             self.window,
             atoms.clipboard,
             target,
             atoms.property,
             CURRENT_TIME,
         );
-        asked.map_err(failed)?;
+        sent.map_err(failed)?;
         self.connection.flush().map_err(failed)?;
+        let asked = Asked {
+            requestor: self.window,
+            target,
+        };
         for _ in 0..STEPS {
-            if let Some(property) = self.answer()? {
+            if let Some(property) = self.answer(asked)? {
                 return self.take(property);
             }
             clock.sleep(STEP).await;
@@ -200,10 +207,10 @@ impl Reader {
     }
 
     /// The property the owner's answer names, once it came; `NONE` when it refused.
-    fn answer(&self) -> Result<Option<u32>, String> {
+    fn answer(&self, asked: Asked) -> Result<Option<u32>, String> {
         while let Some(event) = self.connection.poll_for_event().map_err(failed)? {
             if let Event::SelectionNotify(notify) = event
-                && notify.requestor == self.window
+                && asked.is_answered_by(notify.requestor, notify.target)
             {
                 return Ok(Some(notify.property));
             }
