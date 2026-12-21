@@ -132,8 +132,8 @@ Running downloads keep the settings they started with. This is by design for now
 
 - [ ] The add dialog's free-space warning in the running desktop app and in a browser: it was tested through its model only
 - [ ] Volume labels on Windows and Linux: the label readers are tested on text and an unlabeled runner volume, and no labeled volume was mounted on either system
-- [ ] Moving files to the Trash on Windows and Linux; the only test of the system Trash is ignored in CI, and it was run on macOS
 - [ ] `OsNetEnv` with the network really off on macOS, Windows, and Linux: the decision is tested with each system's own "no route" errors, but the real query ran only with the network on
+- [ ] Moving files to the Recycle Bin on Windows: the test runs only in CI, since a developer's own Recycle Bin cannot be redirected, and checks that the file left its folder, not that the Recycle Bin holds it
 - [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start
 - [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, and theme changes reaching the other window
