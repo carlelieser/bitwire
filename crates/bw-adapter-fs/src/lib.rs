@@ -10,6 +10,7 @@ mod finalize;
 mod folder;
 mod io;
 mod relocate;
+mod space;
 mod trash;
 mod writer;
 
@@ -23,7 +24,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
-use bw_core::ports::{Preallocate, StorageError, StorageErrorKind, StoragePort};
+use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 
 use crate::io::{storage_error, unknown_part};
@@ -271,5 +272,10 @@ impl StoragePort for FsStorage {
     async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
         let folder = folder.to_owned();
         blocking("check_folder", move || folder::check(&folder)).await
+    }
+
+    async fn free_space(&self, folder: &Path) -> Result<FreeSpace, StorageError> {
+        let folder = folder.to_owned();
+        blocking("free_space", move || space::of(&folder)).await
     }
 }

@@ -7,9 +7,9 @@ use bw_core::paths;
 
 const BAD_FILE: &str = "[connections]\nper_jobs = 2\n";
 
-fn write_config(data_dir: &Path, text: &str) -> PathBuf {
-    std::fs::create_dir_all(data_dir).expect("data dir");
-    let path = paths::config_file(data_dir);
+fn write_config(config_dir: &Path, text: &str) -> PathBuf {
+    std::fs::create_dir_all(config_dir).expect("config dir");
+    let path = paths::config_file(config_dir);
     std::fs::write(&path, text).expect("write config.toml");
     path
 }

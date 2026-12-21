@@ -607,6 +607,14 @@ implementations where available.
 
 In portable mode (F-7.2) every path above is `<binary dir>/data`.
 
+`config.toml` lives in the config folder. `bitwired --config-dir <path>` sets
+it; with `--data-dir` alone it is `<data_dir>/config.toml`, so tests and
+headless installs stay in one folder; with neither flag it is the platform's
+config folder. The desktop app passes both flags, with the config folder above
+(`BITWIRE_DATA_DIR` moves both into the data folder). An engine that finds a
+`config.toml` in the data folder it does not read says so on stderr and leaves
+the file where it is.
+
 ## 9. API layer
 
 ### 9.1 Transport
@@ -658,6 +666,7 @@ the connection's scope, or fails with `version_unsupported`.
 | `plugin`   | `plugin.install`, `plugin.uninstall`, `plugin.update`, `plugin.enable`, `plugin.disable`, `plugin.grant`, `plugin.revoke`, `plugin.getSettings`, `plugin.setSettings` | `admin` | v0.2 |
 | `registry` | `registry.search` (`read`), `registry.refresh` (`admin`)                                     | —         | v0.3  |
 | `token`    | `token.create`, `token.list`, `token.revoke`                                                 | `admin`   | v0.4  |
+| `fs`       | `fs.freeSpace` (free space and volume name for the folder a download would use)             | `admin`   | v0.1  |
 | `fs`       | `fs.listDirs` (directory names under a path, for folder autocomplete in remote clients)     | `admin`   | v0.4  |
 | `data`     | `data.export`, `data.import`                                                                 | `admin`   | v1.0  |
 

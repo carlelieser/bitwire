@@ -5,6 +5,7 @@ use bw_core::api::Scope;
 use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
+use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
 use bw_core::api::job::{
     EngineStatus, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult,
     RemoveParams, RemoveResult,
@@ -46,7 +47,7 @@ const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Meth
     }
 }
 
-pub const METHODS: [Method; 27] = [
+pub const METHODS: [Method; 28] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
@@ -164,6 +165,15 @@ pub const METHODS: [Method; 27] = [
             "job.move",
             "Moves jobs to another queue or place in their queue; moves none if an id is unknown.",
             Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<FreeSpaceParams>),
+        result: reference::<FreeSpaceResult>,
+        ..method(
+            "fs.freeSpace",
+            "The room on the volume a download would land on, and the volume's name.",
+            Scope::Admin,
         )
     },
     Method {

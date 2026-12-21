@@ -10,7 +10,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::feed::Feed;
-use crate::{Outcome, ServerConfig, catalog, commands, jobs, parse, queues, reply, settings};
+use crate::{Outcome, ServerConfig, catalog, commands, fs, jobs, parse, queues, reply, settings};
 
 /// One connection's state: unauthenticated until `api.hello` succeeds.
 pub struct Session {
@@ -115,6 +115,7 @@ impl Session {
             "job.refreshSource" => commands::refresh_source(engine, params).await,
             "job.forget" => commands::forget(engine, params).await,
             "job.move" => queues::move_jobs(engine, params).await,
+            "fs.freeSpace" => fs::free_space(engine, params).await,
             "queue.list" => queues::list(engine).await,
             "queue.create" => queues::create(engine, params).await,
             "queue.update" => queues::update(engine, params).await,
