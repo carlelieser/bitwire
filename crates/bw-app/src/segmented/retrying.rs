@@ -44,12 +44,7 @@ impl Connections {
         self.hold_back(failure, due);
         let range = link.segment.take_rest();
         if !range.is_empty() {
-            let first = link.segment.first;
-            let pending = Pending {
-                range,
-                retries,
-                first,
-            };
+            let pending = Pending { range, retries };
             self.retrying.push(Retrying { pending, due });
         }
         Ok(())
@@ -73,11 +68,7 @@ impl Connections {
         // A response shorter than its request leaves the segment's rest.
         let rest = Some(link.segment.take_rest()).filter(|rest| !rest.is_empty());
         for range in std::iter::once(range).chain(rest) {
-            let pending = Pending {
-                first: range.start,
-                range,
-                retries,
-            };
+            let pending = Pending { range, retries };
             self.retrying.push(Retrying {
                 pending,
                 due: now + delay,

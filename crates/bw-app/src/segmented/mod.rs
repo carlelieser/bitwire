@@ -82,18 +82,11 @@ pub(crate) enum Turn {
 struct Pending {
     range: Range<u64>,
     retries: u32,
-    /// Where the bytes written in order up to `range` begin.
-    first: u64,
 }
 
 impl Pending {
     fn fresh(range: Range<u64>) -> Self {
-        let first = range.start;
-        Self {
-            range,
-            retries: 0,
-            first,
-        }
+        Self { range, retries: 0 }
     }
 }
 

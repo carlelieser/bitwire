@@ -111,21 +111,15 @@ impl Connections {
         let (segment, retries) = (Arc::clone(&link.segment), link.retries);
         let range = segment.take_rest();
         if !range.is_empty() {
-            let first = segment.first;
-            let pending = Pending {
-                range,
-                retries,
-                first,
-            };
+            let pending = Pending { range, retries };
             let segment = Arc::clone(&segment);
             self.handovers.push(Handover { segment, pending });
         }
         self.retire_segment(&segment);
     }
 
-    /// Queues each retired range whose segment has no write in flight. Its
-    /// next connection reports progress from where the segment began, so
-    /// the block holding the cut is marked, and only bytes on disk count.
+    /// Queues each retired range whose segment has no write in flight, so
+    /// no two connections write the same bytes.
     pub(super) fn hand_over(&mut self) {
         let (ready, waiting) = std::mem::take(&mut self.handovers)
             .into_iter()

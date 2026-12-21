@@ -10,8 +10,6 @@ use bw_core::segment::split;
 
 #[derive(Debug)]
 pub(super) struct Segment {
-    /// Where the segment began; bytes from here on are written in order.
-    pub first: u64,
     claims: Mutex<Claims>,
     is_raced: AtomicBool,
 }
@@ -31,18 +29,8 @@ impl Segment {
             writing: BTreeSet::new(),
         };
         Self {
-            first: range.start,
             claims: Mutex::new(claims),
             is_raced: AtomicBool::new(false),
-        }
-    }
-
-    /// The rest of a segment whose bytes from `first` up to `range` are
-    /// written, so progress spans the whole segment.
-    pub fn resumed(first: u64, range: Range<u64>) -> Self {
-        Self {
-            first,
-            ..Self::new(range)
         }
     }
 
@@ -77,12 +65,9 @@ impl Segment {
         !self.lock().writing.is_empty()
     }
 
-    /// Records a claim as written; returns how far from `first` every byte
-    /// is written.
-    pub fn written(&self, claimed: &Range<u64>) -> u64 {
-        let mut claims = self.lock();
-        claims.writing.remove(&claimed.start);
-        claims.writing.first().copied().unwrap_or(claims.rest.start)
+    /// Records a claim's write as over, whether or not it landed.
+    pub fn finished(&self, claimed: &Range<u64>) {
+        self.lock().writing.remove(&claimed.start);
     }
 
     /// Gives away the second half of what is left, if both halves are big enough.
@@ -127,17 +112,15 @@ mod tests {
     }
 
     #[test]
-    fn written_reaches_only_as_far_as_the_first_unfinished_write() {
+    fn a_segment_is_writing_until_every_claim_finished() {
         let segment = Segment::new(0..100);
         let first = segment.claim(0, 40);
         let second = segment.claim(40, 40);
 
-        assert_eq!(
-            segment.written(&second),
-            0,
-            "the first claim is still being written"
-        );
-        assert_eq!(segment.written(&first), 80);
+        segment.finished(&second);
+        assert!(segment.is_writing(), "the first claim is still being written");
+        segment.finished(&first);
+        assert!(!segment.is_writing());
     }
 
     #[test]

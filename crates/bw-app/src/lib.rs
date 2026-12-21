@@ -38,6 +38,7 @@ mod startup;
 mod transfer;
 mod undo;
 mod verify;
+mod written;
 
 use std::path::PathBuf;
 use std::sync::Arc;

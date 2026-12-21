@@ -143,19 +143,16 @@ fn within(claimed: &Range<u64>, position: u64) -> Range<usize> {
 }
 
 /// Writes the claimed bytes and records them as written. A claim that fails
-/// to write stays unfinished, so no later write marks its bytes as on disk.
+/// to write is not recorded, so its bytes count as missing.
 async fn write(fetch: &Fetch, segment: &Segment, claimed: &Range<u64>, bytes: Bytes) -> Result<(), Halt> {
     if claimed.is_empty() {
         return Ok(());
     }
     let progress = &fetch.progress;
-    fetch
-        .storage
-        .write_at(&progress.part, claimed.start, bytes)
-        .await
-        .map_err(storage_halt)?;
-    let fresh_bytes = claimed.end - claimed.start;
-    progress.wrote(segment.first..segment.written(claimed), fresh_bytes);
+    let written = fetch.storage.write_at(&progress.part, claimed.start, bytes).await;
+    segment.finished(claimed);
+    written.map_err(storage_halt)?;
+    progress.wrote(claimed.clone(), claimed.end - claimed.start);
     progress
         .failure()
         .map_or(Ok(()), |error| Err(storage_halt(error)))

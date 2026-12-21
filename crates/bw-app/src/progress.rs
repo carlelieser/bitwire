@@ -11,6 +11,7 @@ use bw_core::segment::SegmentMap;
 use tokio::sync::Notify;
 
 use crate::live::{ConnectionInfo, ConnectionStatus};
+use crate::written::Written;
 
 /// Which bytes are written: blocks of a resource of known size, or a
 /// prefix when the size is unknown.
@@ -97,6 +98,9 @@ pub(crate) struct Progress {
 #[derive(Debug)]
 struct Tracked {
     coverage: Coverage,
+    /// What this attempt wrote, to the byte, so a block written in parts
+    /// by several connections counts once all of it is.
+    written: Written,
     is_dirty: bool,
     /// Bytes written since the last checkpoint, and its time, for the speed
     /// it reports. Counted apart from `coverage`, which grows a block at a time.
@@ -125,6 +129,7 @@ impl Progress {
     pub fn new(job: JobId, resource: ResourceId, part: PartHandle, coverage: Coverage, now: Instant) -> Self {
         let tracked = Tracked {
             coverage,
+            written: Written::default(),
             is_dirty: false,
             fresh_bytes: 0,
             saved_at: now,
@@ -150,7 +155,8 @@ impl Progress {
     /// the next checkpoint syncs it.
     pub fn wrote(&self, range: Range<u64>, fresh_bytes: u64) {
         let mut tracked = self.lock();
-        tracked.coverage.mark(range);
+        let run = tracked.written.add(range);
+        tracked.coverage.mark(run);
         tracked.fresh_bytes += fresh_bytes;
         tracked.is_dirty = true;
         drop(tracked);
