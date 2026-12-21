@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::ops::Range;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -41,6 +42,8 @@ pub struct GatedProtocol {
     late_opens: Option<(usize, Duration)>,
     validator: Mutex<Validator>,
     gate: watch::Sender<bool>,
+    /// Streams waiting at the gate now.
+    at_gate: Arc<AtomicUsize>,
     opens: Mutex<Vec<Range<u64>>>,
     failures: Mutex<VecDeque<AdapterFailure>>,
 }
@@ -59,6 +62,7 @@ impl GatedProtocol {
             late_opens: None,
             validator: Mutex::new(Validator::StrongEtag("\"v1\"".to_owned())),
             gate: watch::Sender::new(false),
+            at_gate: Arc::default(),
             opens: Mutex::new(Vec::new()),
             failures: Mutex::new(VecDeque::new()),
         }
@@ -139,6 +143,11 @@ impl GatedProtocol {
         self.failures.lock().expect("lock").push_back(failure);
     }
 
+    /// Streams waiting at the gate now.
+    pub fn at_gate(&self) -> usize {
+        self.at_gate.load(Ordering::SeqCst)
+    }
+
     pub fn opens(&self) -> Vec<Range<u64>> {
         self.opens.lock().expect("lock").clone()
     }
@@ -166,6 +175,7 @@ struct GatedStream {
     is_holding_start: bool,
     is_failing: bool,
     gate: watch::Receiver<bool>,
+    at_gate: Arc<AtomicUsize>,
     _tracked: Tracked,
 }
 
@@ -188,10 +198,12 @@ impl ByteStream for GatedStream {
         }
         tokio::time::sleep(self.delay).await;
         if self.is_at_gate() {
+            self.at_gate.fetch_add(1, Ordering::SeqCst);
             self.gate
                 .wait_for(|is_open| *is_open)
                 .await
                 .expect("gate sender lives");
+            self.at_gate.fetch_sub(1, Ordering::SeqCst);
         }
         if self.is_failing {
             let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "reset");
@@ -265,6 +277,7 @@ impl ProtocolPort for GatedProtocol {
             is_holding_start: self.is_holding_starts,
             is_failing: self.failing_url.as_ref() == Some(&url),
             gate: self.gate.subscribe(),
+            at_gate: Arc::clone(&self.at_gate),
             _tracked: tracked,
         }))
     }

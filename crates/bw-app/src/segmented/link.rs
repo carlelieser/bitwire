@@ -48,6 +48,10 @@ impl Link {
 
 pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<AtomicU64>) -> Result<(), Halt> {
     let range = segment.remaining();
+    // A racer that starts after the last bytes were claimed has nothing to ask for.
+    if range.is_empty() {
+        return Ok(());
+    }
     let request = RangeRequest {
         source: fetch.source.clone(),
         context: RequestContext::default(),
