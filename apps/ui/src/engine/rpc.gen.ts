@@ -134,6 +134,10 @@ export interface JobFilter {
 export interface JobProgress {
   bytesPerSecond: number;
   completedBytes: number;
+  /**
+   * Open connections; those waiting out a backoff do not count.
+   */
+  connections: number;
   id: string;
   totalBytes?: number;
 }

@@ -5,7 +5,7 @@ import { finishedIds, isAvailable, menuGroups, openOnEnter } from "./actions";
 import type { Row } from "./table";
 
 function row(id: string, state: JobState): Row {
-  return { job: { id, state } as JobView, speed: 0 };
+  return { job: { id, state } as JobView, speed: 0, connections: 0 };
 }
 
 describe("finishedIds", () => {

@@ -78,6 +78,8 @@ pub struct JobProgress {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_bytes: Option<u64>,
     pub bytes_per_second: u64,
+    /// Open connections; those waiting out a backoff do not count.
+    pub connections: u32,
 }
 
 /// `events.resync`: events were dropped; re-fetch with `job.list`.

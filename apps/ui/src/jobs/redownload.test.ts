@@ -8,7 +8,7 @@ import type { Shell } from "../shell";
 import { JobTable, type Row } from "./table";
 
 function row(id: string, completedBytes: number): Row {
-  return { job: { id, name: `${id}.zip`, state: "failed" as JobState, completedBytes } as JobView, speed: 0 };
+  return { job: { id, name: `${id}.zip`, state: "failed" as JobState, completedBytes } as JobView, speed: 0, connections: 0 };
 }
 
 describe("redownloadDialog", () => {

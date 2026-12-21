@@ -10,6 +10,8 @@ export interface Row {
   job: JobView;
   /** Bytes per second from the latest progress event; 0 when idle. */
   speed: number;
+  /** Open connections from the latest progress event; 0 when idle. */
+  connections: number;
 }
 
 export type SortKey = "name" | "size" | "progress" | "speed" | "eta" | "state" | "added";
@@ -73,7 +75,7 @@ export class JobTable {
 
   /** Replaces every job, as after `job.list`. */
   load(jobs: readonly JobView[]): void {
-    this.rows = new Map(jobs.map((job) => [job.id, { job, speed: 0 }]));
+    this.rows = new Map(jobs.map((job) => [job.id, { job, speed: 0, connections: 0 }]));
     this.reorder();
   }
 
@@ -154,7 +156,7 @@ export class JobTable {
 
   private put(job: JobView): Change {
     const existing = this.rows.get(job.id);
-    this.rows.set(job.id, { job, speed: existing?.speed ?? 0 });
+    this.rows.set(job.id, { job, speed: existing?.speed ?? 0, connections: existing?.connections ?? 0 });
     if (existing !== undefined) {
       return this.settle(existing.job, job);
     }
@@ -176,7 +178,7 @@ export class JobTable {
   private changeState(event: JobStateEvent): Change {
     const existing = this.rows.get(event.id);
     const isDownloading = viewState(event.job.state) === "downloading";
-    this.rows.set(event.id, { job: event.job, speed: isDownloading ? (existing?.speed ?? 0) : 0 });
+    this.rows.set(event.id, { job: event.job, speed: isDownloading ? (existing?.speed ?? 0) : 0, connections: isDownloading ? (existing?.connections ?? 0) : 0 });
     if (existing === undefined) {
       this.insert(event.id);
       return "membership";
@@ -201,7 +203,7 @@ export class JobTable {
         continue;
       }
       const job = { ...row.job, completedBytes: update.completedBytes, totalBytes: update.totalBytes ?? row.job.totalBytes };
-      this.rows.set(update.id, { job, speed: update.bytesPerSecond });
+      this.rows.set(update.id, { job, speed: update.bytesPerSecond, connections: update.connections });
       change = "rows";
     }
     return change;
