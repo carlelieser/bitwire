@@ -4,6 +4,7 @@
 
 mod checksums;
 mod codec;
+mod jobs;
 mod migrate;
 mod queries;
 
@@ -86,11 +87,11 @@ impl StatePort for SqliteStore {
     }
 
     async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError> {
-        self.run(move |connection| queries::job(connection, id)).await
+        self.run(move |connection| jobs::job(connection, id)).await
     }
 
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError> {
-        self.run(move |connection| queries::jobs(connection, queue)).await
+        self.run(move |connection| jobs::jobs(connection, queue)).await
     }
 
     async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError> {

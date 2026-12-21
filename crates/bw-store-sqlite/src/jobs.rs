@@ -1,0 +1,114 @@
+//! Job rows: writing one, and reading jobs back with their checksums.
+
+use bw_core::ids::{JobId, QueueId};
+use bw_core::locator::Locator;
+use bw_core::ports::{DiskFull, JobRecord};
+use bw_core::time::Timestamp;
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+
+use crate::checksums;
+use crate::codec::{
+    decode_directory, decode_state, encode_locator, encode_options, encode_state, from_sql_int, parsed,
+    to_sql_int,
+};
+
+pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
+         ON CONFLICT (id) DO UPDATE SET
+             queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
+             state = excluded.state, total_bytes = excluded.total_bytes,
+             completed_bytes = excluded.completed_bytes, created_at = excluded.created_at,
+             completed_at = excluded.completed_at, options = excluded.options, position = excluded.position,
+             error_message = excluded.error_message, mime = excluded.mime, has_ranges = excluded.has_ranges,
+             started_at = excluded.started_at, elapsed_seconds = excluded.elapsed_seconds,
+             disk_full_volume = excluded.disk_full_volume, disk_full_needed = excluded.disk_full_needed,
+             retry_at = excluded.retry_at",
+        params![
+            job.id.to_string(),
+            job.queue.to_string(),
+            job.name,
+            encode_locator(&job.input),
+            encode_state(job.state),
+            job.total_bytes.map(to_sql_int),
+            to_sql_int(job.completed_bytes),
+            job.created_at.0,
+            job.completed_at.map(|at| at.0),
+            encode_options(job.directory.as_deref()),
+            job.position,
+            job.error_message,
+            job.mime,
+            job.has_ranges,
+            job.started_at.map(|at| at.0),
+            to_sql_int(job.elapsed_seconds),
+            job.disk_full.as_ref().map(|full| &full.volume),
+            job.disk_full
+                .as_ref()
+                .and_then(|full| full.needed_bytes)
+                .map(to_sql_int),
+            job.retry_at.map(|at| at.0),
+        ],
+    )
+}
+
+const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at";
+
+fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
+    Ok(JobRecord {
+        id: parsed(row, 0, "job id", |text| text.parse().ok())?,
+        queue: parsed(row, 1, "queue id", |text| text.parse().ok())?,
+        name: row.get(2)?,
+        input: parsed(row, 3, "locator", |text| Locator::parse(text).ok())?,
+        state: parsed(row, 4, "state", decode_state)?,
+        error_message: row.get(11)?,
+        disk_full: disk_full(row)?,
+        directory: parsed(row, 9, "job options", decode_directory)?,
+        total_bytes: row.get::<_, Option<i64>>(5)?.map(from_sql_int),
+        completed_bytes: from_sql_int(row.get(6)?),
+        mime: row.get(12)?,
+        has_ranges: row.get(13)?,
+        created_at: Timestamp(row.get(7)?),
+        completed_at: row.get::<_, Option<i64>>(8)?.map(Timestamp),
+        started_at: row.get::<_, Option<i64>>(14)?.map(Timestamp),
+        elapsed_seconds: from_sql_int(row.get(15)?),
+        retry_at: row.get::<_, Option<i64>>(18)?.map(Timestamp),
+        position: row.get(10)?,
+        checksums: Vec::new(),
+    })
+}
+
+fn disk_full(row: &Row<'_>) -> rusqlite::Result<Option<DiskFull>> {
+    let volume: Option<String> = row.get(16)?;
+    let needed: Option<i64> = row.get(17)?;
+    Ok(volume.map(|volume| DiskFull {
+        volume,
+        needed_bytes: needed.map(from_sql_int),
+    }))
+}
+
+pub fn job(connection: &mut Connection, id: JobId) -> rusqlite::Result<Option<JobRecord>> {
+    let sql = format!("SELECT {JOB_COLUMNS} FROM jobs WHERE id = ?1");
+    let job = connection
+        .query_row(&sql, [id.to_string()], job_from_row)
+        .optional()?;
+    job.map(|job| {
+        let checksums = checksums::of_job(connection, id)?;
+        Ok(JobRecord { checksums, ..job })
+    })
+    .transpose()
+}
+
+pub fn jobs(connection: &mut Connection, queue: Option<QueueId>) -> rusqlite::Result<Vec<JobRecord>> {
+    let sql =
+        format!("SELECT {JOB_COLUMNS} FROM jobs WHERE ?1 IS NULL OR queue_id = ?1 ORDER BY position, id");
+    let mut checksums = checksums::by_job(connection)?;
+    let mut statement = connection.prepare(&sql)?;
+    let rows = statement.query_map([queue.map(|queue| queue.to_string())], job_from_row)?;
+    rows.map(|row| {
+        let job = row?;
+        let checksums = checksums.remove(&job.id.to_string()).unwrap_or_default();
+        Ok(JobRecord { checksums, ..job })
+    })
+    .collect()
+}

@@ -13,6 +13,7 @@ use bw_core::locator::Locator;
 use bw_core::ports::{HostProfile, QueueRecord, StateError, StateErrorKind};
 use bw_core::time::Timestamp;
 use bw_core::validator::{InfoHash, Validator};
+use rusqlite::Row;
 use rusqlite::types::Type;
 
 pub fn encode_state(state: State) -> String {
@@ -187,4 +188,15 @@ pub fn decode_queue_policy(text: &str) -> rusqlite::Result<(Option<PathBuf>, boo
     let directory = value["directory"].as_str().map(PathBuf::from);
     let is_paused = value["paused"].as_bool().unwrap_or(false);
     Ok((directory, is_paused))
+}
+
+/// Parses a text column with `parse`, reporting what failed to decode.
+pub fn parsed<T>(
+    row: &Row<'_>,
+    column: usize,
+    what: &str,
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> rusqlite::Result<T> {
+    let text: String = row.get(column)?;
+    parse(&text).ok_or_else(|| corrupt(column, what, &text))
 }
