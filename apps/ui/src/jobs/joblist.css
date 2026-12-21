@@ -271,3 +271,33 @@
   font-family: inherit;
   opacity: 0.7;
 }
+
+.drag-handle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  margin-left: calc(-1 * var(--space-1));
+  color: var(--ink-muted);
+  cursor: grab;
+  opacity: 0;
+  touch-action: none;
+}
+
+.job-row:hover .drag-handle,
+.job-row[aria-selected="true"] .drag-handle {
+  opacity: 1;
+}
+
+.job-row[data-dragged] .cell {
+  opacity: 0.5;
+}
+
+.row-drop-line {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}

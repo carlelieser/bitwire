@@ -2,6 +2,7 @@
 
 mod clock;
 mod events;
+mod net_env;
 mod protocol;
 mod resolver;
 mod state;
@@ -10,6 +11,7 @@ mod verify;
 
 pub use clock::FakeClock;
 pub use events::RecordingSink;
+pub use net_env::FakeNetEnv;
 pub use protocol::MemoryProtocol;
 pub use resolver::StaticResolver;
 pub use state::MemoryState;

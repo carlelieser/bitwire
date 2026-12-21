@@ -293,8 +293,10 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 ### F-2.3 Retries and backoff — `MVP` · FR-T5, NFR-R3
 
 - Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source.
-- Honors `Retry-After`. 429/503 reduce the host's connection budget.
-- Network-down detection pauses retry counting until connectivity returns.
+- Honors `Retry-After`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
+- A `Retry-After` is honored up to `retry.max_after` (default 1 h, a range of 1 s to 24 h). A longer one is cut to that limit: the job and the host wait the limit, then the job tries again, and a new `Retry-After` starts a new wait that counts as an attempt.
+- **Retry** on a failed job starts it at once, ignoring its host's quiet period for that attempt only; the period still holds back other jobs. A new `Retry-After` in reply to the retried attempt quiets the host as usual.
+- Network-down detection pauses retry counting until connectivity returns. The engine asks `NetEnvPort` whether the machine is online after a network failure; the OS adapter says offline when the system has no route to the internet, checked without sending a packet. Offline, the failure uses no attempt of the job or of a connection, and the job shows as `Waiting` with no retry time until the network is back. A failure while online counts as before, so a reachable network with an unreachable host still fails the job.
 - **Accept:** NFR-R3 verification; a `Retry-After: 30` reply produces no request to that host for 30 s; a 60 s network outage consumes zero attempts.
 
 ### F-2.4 Bandwidth limits — `MVP` · FR-T4
@@ -789,6 +791,14 @@ position, text, and action for each message.
 - Clicking a header sorts ascending, again descending, a third time returns
   to the default. While a column sort is active, drag to reorder is off and
   rows show no drag handle.
+- Rows move by the grip at the start of the Name cell, shown on hover and on
+  selected rows. Dragging a selected row moves every selected row, kept in
+  their order and gathered at the drop point; dragging an unselected row
+  moves it alone. A line marks where they land; the list scrolls when the
+  pointer nears its top or bottom edge; `Esc` cancels. `Alt+↑` / `Alt+↓`
+  moves the selected rows one place. Neither works while the engine is
+  disconnected. A refused move shows the toast "Bitwire couldn't move
+  {the download | n downloads}: {reason}".
 - Sorting by Speed, ETA, or Progress orders rows once, when the header is
   clicked; live values do not move rows. Clicking the header again re-sorts.
 - A row whose job leaves the current view (finishes while viewing

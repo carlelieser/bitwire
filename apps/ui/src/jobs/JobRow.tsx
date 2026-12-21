@@ -1,4 +1,4 @@
-import { FolderOpen, Pause, Play, RotateCcw } from "lucide-solid";
+import { FolderOpen, GripVertical, Pause, Play, RotateCcw } from "lucide-solid";
 import type { Component } from "solid-js";
 import { For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
@@ -63,15 +63,19 @@ export interface JobRowProps {
   now: number;
   sizeBase: SizeBase;
   onPointer: (event: MouseEvent) => void;
+  /** Present while the row can be dragged to a new place; the handle shows then. */
+  onDragStart?: (event: PointerEvent) => void;
+  /** Among the rows being dragged. */
+  isDragged?: boolean;
   onContextMenu: (event: MouseEvent) => void;
   onAction: (action: JobAction) => void;
   onActivate: () => void;
 }
 
-type CellProps = Pick<JobRowProps, "row" | "now" | "sizeBase" | "isDimmed" | "onAction">;
+type CellProps = Pick<JobRowProps, "row" | "now" | "sizeBase" | "isDimmed" | "onAction" | "onDragStart">;
 
 const CELLS: Record<ColumnKey, Component<CellProps>> = {
-  name: (props) => <NameCell name={props.row.job.name} />,
+  name: (props) => <NameCell name={props.row.job.name} onDragStart={props.onDragStart} />,
   size: (props) => (
     <div class="cell numeric end" role="gridcell">
       {formatSize(props.row.job.totalBytes, props.sizeBase)}
@@ -129,23 +133,31 @@ export function JobRow(props: JobRowProps) {
       aria-rowindex={props.index + 2}
       aria-selected={props.isSelected}
       data-outside={props.isOutside ? "" : undefined}
+      data-dragged={props.isDragged === true ? "" : undefined}
       style={{ transform: `translateY(${props.index * props.height}px)` }}
       onMouseDown={(event) => props.onPointer(event)}
       onDblClick={() => props.onActivate()}
       onContextMenu={(event) => props.onContextMenu(event)}
     >
       <For each={props.columns}>
-        {(key) => <Dynamic component={CELLS[key]} row={props.row} now={props.now} sizeBase={props.sizeBase} isDimmed={props.isDimmed} onAction={props.onAction} />}
+        {(key) => <Dynamic component={CELLS[key]} row={props.row} now={props.now} sizeBase={props.sizeBase} isDimmed={props.isDimmed} onAction={props.onAction} onDragStart={props.onDragStart} />}
       </For>
     </div>
   );
 }
 
 /** The name truncates in the middle: the stem shortens, the extension stays. */
-function NameCell(props: { name: string }) {
+function NameCell(props: { name: string; onDragStart: ((event: PointerEvent) => void) | undefined }) {
   const parts = () => splitName(props.name);
   return (
     <div class="cell name" role="gridcell" title={props.name}>
+      <Show when={props.onDragStart}>
+        {(start) => (
+          <span class="drag-handle" aria-hidden={true} onPointerDown={(event) => start()(event)} onMouseDown={(event) => event.stopPropagation()}>
+            <GripVertical size={14} stroke-width={1.75} />
+          </span>
+        )}
+      </Show>
       <FileIcon extension={parts().extension} />
       <span class="file-name">
         <span class="stem">{parts().stem}</span>

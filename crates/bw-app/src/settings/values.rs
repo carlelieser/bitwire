@@ -20,6 +20,7 @@ const MIN_SEGMENT: RangeInclusive<u64> = 256 * 1024..=16 * 1024 * 1024;
 const MAX_ATTEMPTS: RangeInclusive<u32> = 0..=50;
 const RETRY_BASE: RangeInclusive<Duration> = Duration::from_millis(100)..=Duration::from_secs(3_600);
 const RETRY_CAP: RangeInclusive<Duration> = Duration::from_secs(1)..=Duration::from_secs(86_400);
+const RETRY_MAX_AFTER: RangeInclusive<Duration> = Duration::from_secs(1)..=Duration::from_secs(86_400);
 
 /// How a value is written where every value is text: a variable or a flag.
 #[derive(Clone, Copy, Debug)]
@@ -97,6 +98,14 @@ pub(crate) const KEYS: &[Key] = &[
         },
     },
     Key {
+        name: "retry.max_after",
+        kind: Kind::Text,
+        set: |settings, value| {
+            settings.retry_max_after = duration(value, &RETRY_MAX_AFTER)?;
+            Ok(())
+        },
+    },
+    Key {
         name: "resume.on_remote_change",
         kind: Kind::Text,
         set: |settings, value| {
@@ -151,6 +160,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         max_attempts: settings.max_attempts,
         retry_base: format_duration(settings.retry_base),
         retry_cap: format_duration(settings.retry_cap),
+        retry_max_after: format_duration(settings.retry_max_after),
         on_remote_change: settings.on_remote_change,
         preallocate: settings.preallocate,
         default_dir: settings.default_dir.display().to_string(),

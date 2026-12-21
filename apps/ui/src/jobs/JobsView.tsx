@@ -20,6 +20,9 @@ import { ListAndDetails } from "./ListAndDetails";
 import { RedownloadDialog } from "./RedownloadDialog";
 import { RemoveDialog } from "./RemoveDialog";
 import { createReveal } from "./reveal";
+import type { RowMoves } from "./rowDrag";
+import { canReorder } from "./rowOrder";
+import { sendMove } from "./runners";
 import { ViewTitle } from "./ViewTitle";
 import "./joblist.css";
 
@@ -47,7 +50,11 @@ export function JobsView(props: JobsViewProps) {
   onCleanup(props.shell.onShowJob(reveal.showId));
   const { removal, redownload, edit, handlers } = createDialogs(api, table);
   const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, handlers));
-  const list = { api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
+  const reorder: RowMoves = {
+    isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: table.sort, isDimmed: props.isDimmed() })),
+    move: (params) => void sendMove(api, params),
+  };
+  const list = { reorder, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
   return (
     <>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>

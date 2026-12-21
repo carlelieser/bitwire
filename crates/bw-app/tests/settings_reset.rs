@@ -29,6 +29,7 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         max_attempts: Some(3),
         retry_base: Some("2s".to_owned()),
         retry_cap: Some("4s".to_owned()),
+        retry_max_after: Some("2h".to_owned()),
         on_remote_change: Some(RemoteChange::Fail),
         preallocate: Some(Preallocate::Full),
         default_dir: Some(folder().join("elsewhere").display().to_string()),

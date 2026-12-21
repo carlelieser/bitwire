@@ -1,7 +1,7 @@
 // The virtualized job list (FEATURES §5 "Job list", DESIGN §4.2): only rows
 // in view exist in the DOM, so 10,000 jobs scroll like 10.
 
-import { type Accessor, createEffect, createMemo, createSignal, Index, on, onCleanup, onMount } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show } from "solid-js";
 
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
@@ -12,6 +12,8 @@ import type { ColumnState } from "./columnState";
 import { JobHeader } from "./JobHeader";
 import { JobRow } from "./JobRow";
 import { type KeyIntent, keyIntent } from "./keys";
+import { createRowDrag, type RowDrag, type RowMoves } from "./rowDrag";
+import { reorderKey, stepMove } from "./rowOrder";
 import { click, contextTarget, move, prune, type Selection, selectAll } from "./selection";
 import type { JobTable, Row, Sort } from "./table";
 
@@ -45,6 +47,8 @@ export interface JobListProps {
   viewKey: Accessor<string>;
   /** The grid, so focus can come back to it. */
   attach: (grid: HTMLDivElement) => void;
+  /** Drag and Alt+↑/↓ to reorder, where the view allows it. */
+  reorder: RowMoves;
 }
 
 /** Scroll position, viewport height, and the rows they put in view. */
@@ -127,9 +131,15 @@ function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
   }
 }
 
-/** Arrows move, ⌘/Ctrl+A selects all, Space pauses or resumes, ⌘/Ctrl+R reveals, Delete removes, Shift+F10 opens the menu. */
+/** Alt+↑/↓ reorders, arrows move, ⌘/Ctrl+A selects all, Space pauses or resumes, ⌘/Ctrl+R reveals, Delete removes, Shift+F10 opens the menu. */
 function keyHandler(props: JobListProps, keys: Keys) {
   return (event: KeyboardEvent) => {
+    const step = props.reorder.isAllowed() ? reorderKey(event) : undefined;
+    if (step !== undefined) {
+      event.preventDefault();
+      const params = stepMove(keys.ids(), keys.selection().selected, step);
+      return params === undefined ? undefined : props.reorder.move(params);
+    }
     const intent = keyIntent(event, props.isMac);
     if (intent !== undefined) {
       run(props, keys, intent);
@@ -141,12 +151,16 @@ function keyHandler(props: JobListProps, keys: Keys) {
 interface Pointer {
   select: (id: string, event: MouseEvent) => void;
   openMenu: (id: string, event: MouseEvent) => void;
+  drag: RowDrag;
+  /** The box rows are placed in, where a drag measures from. */
+  rows: () => HTMLElement | undefined;
 }
 
 /** A click selects; a right-click, or Ctrl+click on macOS, selects what the menu is about and opens it. */
-function pointerHandlers(props: JobListProps, ids: Accessor<readonly string[]>): Pointer {
+function pointerHandlers(props: JobListProps, ids: Accessor<readonly string[]>, place: Pick<Pointer, "drag" | "rows">): Pointer {
   const isMenuClick = (event: MouseEvent) => event.button === 2 || (props.isMac && event.ctrlKey);
   return {
+    ...place,
     select: (id, event) => {
       if (!isMenuClick(event)) {
         const modifiers = { toggle: props.isMac ? event.metaKey : event.ctrlKey, range: event.shiftKey };
@@ -161,6 +175,20 @@ function pointerHandlers(props: JobListProps, ids: Accessor<readonly string[]>):
   };
 }
 
+/** Selects the jobs asked to be revealed once they are all in the list. */
+function selectRevealed(reveal: Accessor<readonly string[]>, ids: Accessor<readonly string[]>, select: (next: Selection) => void) {
+  let revealed: readonly string[] = [];
+  createEffect(() => {
+    const wanted = reveal();
+    const shown = ids();
+    if (wanted !== revealed && wanted.every((id) => shown.includes(id))) {
+      revealed = wanted;
+      const topmost = shown.find((id) => wanted.includes(id)) ?? null;
+      select({ selected: new Set(wanted), anchor: topmost, focus: topmost });
+    }
+  });
+}
+
 export function JobList(props: JobListProps) {
   const selection = () => props.selection();
   const ids = createMemo(() => (props.revision(), props.table.ids()), undefined, { equals: false });
@@ -170,24 +198,20 @@ export function JobList(props: JobListProps) {
     props.onSelect(prune(next, (id) => props.table.row(id) !== undefined));
     view.reveal(next.focus === null ? -1 : ids().indexOf(next.focus));
   };
-  let revealed: readonly string[] = [];
-  createEffect(() => {
-    const wanted = props.reveal();
-    const shown = ids();
-    if (wanted !== revealed && wanted.every((id) => shown.includes(id))) {
-      revealed = wanted;
-      const topmost = shown.find((id) => wanted.includes(id)) ?? null;
-      select({ selected: new Set(wanted), anchor: topmost, focus: topmost });
-    }
-  });
+  selectRevealed(props.reveal, ids, select);
   const onKeyDown = keyHandler(props, { selection, select, ids });
-  const pointer = pointerHandlers(props, ids);
+  let rows: HTMLDivElement | undefined;
+  const drag = createRowDrag({ ids, selected: () => selection().selected, rowHeight: () => props.rowHeight, onMove: props.reorder.move });
+  const pointer = pointerHandlers(props, ids, { drag, rows: () => rows });
   const focus = () => selection().focus;
   return (
-    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} tabIndex={0} onKeyDown={onKeyDown}>
+    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} aria-keyshortcuts={props.reorder.isAllowed() ? "Alt+ArrowUp Alt+ArrowDown" : undefined} tabIndex={0} onKeyDown={onKeyDown}>
       <JobHeader table={props.table} revision={props.revision} columns={props.columns} onSort={props.onSort} />
       <div class="job-viewport" ref={view.attach} onScroll={view.onScroll}>
-        <div class="job-rows" style={{ height: `${ids().length * props.rowHeight}px` }}>
+        <div ref={rows} class="job-rows" style={{ height: `${ids().length * props.rowHeight}px` }}>
+          <Show when={drag.line() !== null}>
+            <div class="row-drop-line" style={{ transform: `translateY(${(drag.line() ?? 0) * props.rowHeight - 1}px)` }} />
+          </Show>
           <Index each={view.visible()}>
             {(item) => (
               <Slot list={props} pointer={pointer} id={item().id} index={item().index} isSelected={selection().selected.has(item().id)} />
@@ -197,6 +221,13 @@ export function JobList(props: JobListProps) {
       </div>
     </div>
   );
+}
+
+function startDrag(pointer: Pointer, id: string, event: PointerEvent) {
+  const rows = pointer.rows();
+  if (rows !== undefined) {
+    pointer.drag.begin(event, id, rows);
+  }
 }
 
 /** One visible position; shows whichever job scrolled into it. */
@@ -217,6 +248,8 @@ function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: 
           now={props.list.now()}
           sizeBase={props.list.sizeBase}
           onPointer={(event) => props.pointer.select(props.id, event)}
+          onDragStart={props.list.reorder.isAllowed() ? (event) => startDrag(props.pointer, props.id, event) : undefined}
+          isDragged={props.pointer.drag.moving().includes(props.id)}
           onContextMenu={(event) => props.pointer.openMenu(props.id, event)}
           onAction={(action) => props.list.onAction(action, [props.id])}
           onActivate={props.list.onEnter}

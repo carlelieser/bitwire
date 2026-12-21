@@ -39,9 +39,7 @@ has decided yet.
 | **Undo** on the toasts after **Remove** and **Clear completed**, which should bring back the rows (and, for "Moved {n} files to the Trash.", the files); `job.remove` has no inverse | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
-| A job that waits out another job's `Retry-After` before its probe shows as `Starting` with no "Retry in"; ARCHITECTURE §5.1 moves a job to `Waiting` only on a transient error or network loss, so reporting a host's quiet period needs a new event, or `retryAt` allowed while `Starting`, in the spec | — | Unscheduled |
-| A `Retry-After` has no upper limit below the one-year technical cap, and **Retry** does not override a host's quiet period; F-2.3 gives neither a limit nor an override | — | Unscheduled |
-| Stop counting retries while the network is down (F-2.3); per-connection and per-attempt retries both count every failure today | Network-down detection | Unscheduled |
+| Check `OsNetEnv` reports offline with the network off on macOS, Windows, and Linux: it was only run with the network on | Machines that can go offline | Unscheduled |
 
 ## API
 
@@ -80,7 +78,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Sidebar **Categories** group (FEATURES §5 "Sidebar"); the sidebar lists All, the states, and the queues | Categories in the engine (F-3.3) | Unscheduled |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | **Speed limit** field in the queue sheet (FEATURES §5 "Sidebar") | Bandwidth limiter | Phase 3 |
-| Drag to reorder rows in a queue view; the view lists jobs by queue position but the list has no drag handle | Queue moves (`job.move`) in the list | Unscheduled |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
 | Plugin actions in the job context menu (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
 | Search and filter | History search | Phase 4 |

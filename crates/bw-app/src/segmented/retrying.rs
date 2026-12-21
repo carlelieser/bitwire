@@ -13,6 +13,7 @@ use super::link::Link;
 use super::segment::Segment;
 use super::{Connections, Pending};
 use crate::actor::Halt;
+use crate::retry::is_offline;
 
 /// A failed connection's range, waiting out its backoff.
 #[derive(Debug)]
@@ -35,11 +36,7 @@ impl Connections {
         if self.running() == 0 {
             return Err(halt);
         }
-        let retries = if link.has_progressed() {
-            1
-        } else {
-            link.retries + 1
-        };
+        let retries = self.retries_after(link, failure);
         let Some(delay) = self.backoff.delay(failure, retries) else {
             return Err(standing(halt));
         };
@@ -56,6 +53,18 @@ impl Connections {
             self.retrying.push(Retrying { pending, due });
         }
         Ok(())
+    }
+
+    /// How many tries the range has used once `failure` ends one. A network
+    /// failure while the machine is offline uses none (FEATURES F-2.3).
+    fn retries_after(&self, link: &Link, failure: &AdapterFailure) -> u32 {
+        if is_offline(&*self.net_env, failure) {
+            link.retries
+        } else if link.has_progressed() {
+            1
+        } else {
+            link.retries + 1
+        }
     }
 
     /// A server that pushed back gets fewer connections, and no new request
@@ -93,7 +102,7 @@ impl Connections {
     }
 
     fn host_quiet_until(&self, now: Instant) -> Option<Instant> {
-        self.caps.quiet().and_then(|quiet| quiet.until(now))
+        self.caps.quiet_until(now)
     }
 
     /// Another connection, such as a racer, still fetches the segment.
