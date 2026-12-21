@@ -607,6 +607,14 @@ implementations where available.
 
 In portable mode (F-7.2) every path above is `<binary dir>/data`.
 
+`config.toml` lives in the config folder. `bitwired --config-dir <path>` sets
+it; with `--data-dir` alone it is `<data_dir>/config.toml`, so tests and
+headless installs stay in one folder; with neither flag it is the platform's
+config folder. The desktop app passes both flags, with the config folder above
+(`BITWIRE_DATA_DIR` moves both into the data folder). An engine that finds a
+`config.toml` in the data folder it does not read says so on stderr and leaves
+the file where it is.
+
 ## 9. API layer
 
 ### 9.1 Transport

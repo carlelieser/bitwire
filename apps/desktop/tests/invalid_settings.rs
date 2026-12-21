@@ -6,12 +6,13 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use bitwire_desktop::link::{self, Failure, Reason};
+use bitwire_desktop::link::{self, Failure, Folders, Reason};
 use bitwire_desktop::settings_file;
 use bw_core::paths;
 use bw_engine::{Engine, EngineConfig};
 
 const DATA_DIR: &str = "BITWIRE_TEST_DATA_DIR";
+const CONFIG_DIR: &str = "BITWIRE_TEST_CONFIG_DIR";
 const BAD_FILE: &str = "[connections]\nper_jobs = 2\n";
 
 #[test]
@@ -22,7 +23,11 @@ fn engine() {
     };
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
     runtime.block_on(async {
-        match Engine::start(EngineConfig::for_data_dir(data_dir.into())).await {
+        let mut config = EngineConfig::for_data_dir(data_dir.into());
+        if let Some(config_dir) = std::env::var_os(CONFIG_DIR) {
+            config.config_dir = config_dir.into();
+        }
+        match Engine::start(config).await {
             Ok(engine) => {
                 engine.stop_requested().await;
                 engine.shutdown().await;
@@ -35,11 +40,11 @@ fn engine() {
     });
 }
 
-/// A launcher the shell runs as `<launcher> --data-dir <dir>`.
+/// A launcher the shell runs as `<launcher> --data-dir <dir> --config-dir <dir>`.
 fn launcher(dir: &Path, environment: &str) -> PathBuf {
     let script = dir.join("engine.sh");
     let text = format!(
-        "#!/bin/sh\n{environment}\nBITWIRE_TEST_DATA_DIR=\"$2\" exec '{}' --exact engine --ignored --test-threads=1 --nocapture\n",
+        "#!/bin/sh\n{environment}\nBITWIRE_TEST_DATA_DIR=\"$2\" BITWIRE_TEST_CONFIG_DIR=\"$4\" exec '{}' --exact engine --ignored --test-threads=1 --nocapture\n",
         std::env::current_exe().expect("this test binary").display()
     );
     let status = Command::new("sh")
@@ -52,16 +57,16 @@ fn launcher(dir: &Path, environment: &str) -> PathBuf {
     script
 }
 
-async fn refused(data_dir: &Path, engine: &Path) -> Failure {
-    link::open(data_dir, engine)
+async fn refused(folders: &Folders, engine: &Path) -> Failure {
+    link::open(folders, engine)
         .await
         .map(|(_, info)| info)
         .expect_err("the engine refuses")
 }
 
-fn write_config(data_dir: &Path, text: &str) -> PathBuf {
-    std::fs::create_dir_all(data_dir).expect("data dir");
-    let path = paths::config_file(data_dir);
+fn write_config(config_dir: &Path, text: &str) -> PathBuf {
+    std::fs::create_dir_all(config_dir).expect("config dir");
+    let path = paths::config_file(config_dir);
     std::fs::write(&path, text).expect("write config.toml");
     path
 }
@@ -72,7 +77,7 @@ async fn an_invalid_config_file_is_an_invalid_configuration_with_the_engines_mes
     let data_dir = dir.path().join("data");
     let path = write_config(&data_dir, BAD_FILE);
 
-    let failure = refused(&data_dir, &launcher(dir.path(), "")).await;
+    let failure = refused(&Folders::in_data(data_dir), &launcher(dir.path(), "")).await;
 
     assert_eq!(failure.reason, Reason::InvalidConfiguration);
     assert!(failure.cause.contains(&path.display().to_string()), "{failure}");
@@ -89,7 +94,7 @@ async fn an_invalid_variable_is_named_and_is_not_a_file_to_set_aside() {
     write_config(&data_dir, "");
     let engine = launcher(dir.path(), "export BITWIRE_RETRY_MAX_ATTEMPTS=many");
 
-    let failure = refused(&data_dir, &engine).await;
+    let failure = refused(&Folders::in_data(data_dir), &engine).await;
 
     assert_eq!(failure.reason, Reason::InvalidSettings);
     assert!(failure.cause.contains("BITWIRE_RETRY_MAX_ATTEMPTS"), "{failure}");
@@ -99,7 +104,7 @@ async fn an_invalid_variable_is_named_and_is_not_a_file_to_set_aside() {
 async fn another_exit_is_not_an_invalid_configuration() {
     let dir = tempfile::tempdir().expect("temp dir");
 
-    let failure = refused(&dir.path().join("data"), Path::new("false")).await;
+    let failure = refused(&Folders::in_data(dir.path().join("data")), Path::new("false")).await;
 
     assert_eq!(failure.reason, Reason::Other);
 }
@@ -110,10 +115,11 @@ async fn setting_the_file_aside_starts_the_engine_and_keeps_the_file() {
     let data_dir = dir.path().join("data");
     let path = write_config(&data_dir, BAD_FILE);
     let engine = launcher(dir.path(), "");
-    refused(&data_dir, &engine).await;
+    let folders = Folders::in_data(data_dir.clone());
+    refused(&folders, &engine).await;
 
     let aside = settings_file::set_aside(&data_dir, "2026-12-21").expect("set aside");
-    let (_client, _info) = link::open(&data_dir, &engine).await.expect("starts on defaults");
+    let (_client, _info) = link::open(&folders, &engine).await.expect("starts on defaults");
 
     let saved = data_dir.join("config.toml.broken-2026-12-21");
     assert_eq!(aside.saved_name(), "config.toml.broken-2026-12-21");
@@ -129,11 +135,53 @@ async fn a_valid_config_file_is_still_read_by_a_normal_start() {
     write_config(&data_dir, "[connections]\nper_job = 3\n");
     let engine = launcher(dir.path(), "");
 
-    let (mut client, _info) = link::open(&data_dir, &engine).await.expect("starts");
+    let (mut client, _info) = link::open(&Folders::in_data(data_dir.clone()), &engine)
+        .await
+        .expect("starts");
 
     assert_eq!(
         client.settings_get().await.expect("settings").connections_per_job,
         3
     );
     link::stop(&data_dir).await.expect("stop");
+}
+
+fn split_folders(dir: &Path) -> Folders {
+    Folders {
+        data: dir.join("data"),
+        config: dir.join("config"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_engine_reads_the_file_in_the_config_folder_the_shell_names() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let folders = split_folders(dir.path());
+    write_config(&folders.config, "[connections]\nper_job = 3\n");
+    let engine = launcher(dir.path(), "");
+
+    let (mut client, _info) = link::open(&folders, &engine).await.expect("starts");
+
+    let settings = client.settings_get().await.expect("settings");
+    assert_eq!(settings.connections_per_job, 3);
+    link::stop(&folders.data).await.expect("stop");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_invalid_file_in_the_config_folder_is_named_and_set_aside_there() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let folders = split_folders(dir.path());
+    let path = write_config(&folders.config, BAD_FILE);
+    let engine = launcher(dir.path(), "");
+
+    let failure = refused(&folders, &engine).await;
+
+    assert_eq!(failure.reason, Reason::InvalidConfiguration);
+    assert!(failure.cause.contains(&path.display().to_string()), "{failure}");
+    let aside = settings_file::set_aside(&folders.config, "2026-12-21").expect("set aside");
+    let (_client, _info) = link::open(&folders, &engine).await.expect("starts on defaults");
+    let saved = folders.config.join(aside.saved_name());
+    assert_eq!(std::fs::read_to_string(saved).expect("saved file"), BAD_FILE);
+    assert!(!folders.data.join("config.toml.broken-2026-12-21").exists());
+    link::stop(&folders.data).await.expect("stop");
 }

@@ -35,25 +35,25 @@ impl SetAside {
     }
 }
 
-/// Renames the data folder's `config.toml` to `config.toml.broken-{date}`,
+/// Renames `config.toml` in the config folder to `config.toml.broken-{date}`,
 /// numbered when that name is taken so an earlier file is never replaced.
-pub fn set_aside(data_dir: &Path, date: &str) -> Result<SetAside, String> {
-    let original = paths::config_file(data_dir);
+pub fn set_aside(config_dir: &Path, date: &str) -> Result<SetAside, String> {
+    let original = paths::config_file(config_dir);
     if !original.is_file() {
         return Err(format!(
             "There is no {} to set aside; the invalid setting is not in a file.",
             original.display()
         ));
     }
-    let saved = free_name(data_dir, date);
+    let saved = free_name(config_dir, date);
     std::fs::rename(&original, &saved)
         .map_err(|error| format!("Bitwire can't rename {}: {error}.", original.display()))?;
     Ok(SetAside { original, saved })
 }
 
-fn free_name(data_dir: &Path, date: &str) -> PathBuf {
-    let first = data_dir.join(format!("{SET_ASIDE}{date}"));
-    let numbered = (2..).map(|number| data_dir.join(format!("{SET_ASIDE}{date}-{number}")));
+fn free_name(config_dir: &Path, date: &str) -> PathBuf {
+    let first = config_dir.join(format!("{SET_ASIDE}{date}"));
+    let numbered = (2..).map(|number| config_dir.join(format!("{SET_ASIDE}{date}-{number}")));
     std::iter::once(first)
         .chain(numbered)
         .find(|path| !path.exists())
@@ -85,18 +85,18 @@ fn date_of(days: u64) -> String {
 }
 
 /// Reveals a file set aside by [`set_aside`]. The page names it and the
-/// shell looks in the data folder, so the page cannot ask for any other path.
+/// shell looks in the config folder, so the page cannot ask for any other path.
 #[tauri::command]
 pub fn reveal_set_aside_settings(app: AppHandle, name: String) -> Result<(), String> {
-    let file = set_aside_file(&session::data_dir()?, &name)?;
+    let file = set_aside_file(&session::folders()?.config, &name)?;
     app.opener()
         .reveal_item_in_dir(file)
         .map_err(|error| format!("Bitwire can't show {name}: {error}."))
 }
 
-fn set_aside_file(data_dir: &Path, name: &str) -> Result<PathBuf, String> {
-    let file = data_dir.join(name);
-    let is_set_aside = name.starts_with(SET_ASIDE) && file.parent() == Some(data_dir);
+fn set_aside_file(config_dir: &Path, name: &str) -> Result<PathBuf, String> {
+    let file = config_dir.join(name);
+    let is_set_aside = name.starts_with(SET_ASIDE) && file.parent() == Some(config_dir);
     if is_set_aside && file.is_file() {
         return Ok(file);
     }
@@ -115,7 +115,7 @@ mod tests {
     }
 
     #[test]
-    fn only_files_set_aside_in_the_data_folder_are_revealed() {
+    fn only_files_set_aside_in_the_config_folder_are_revealed() {
         let dir = tempfile::tempdir().expect("temp dir");
         std::fs::write(dir.path().join("config.toml.broken-2026-12-21"), "x").expect("write");
         std::fs::write(dir.path().join("other"), "x").expect("write");

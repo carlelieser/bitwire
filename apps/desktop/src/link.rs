@@ -16,10 +16,12 @@ use failure::Spawned;
 use serde::Serialize;
 
 mod failure;
+mod folders;
 mod holder;
 mod stop;
 
 pub use failure::{Failure, Reason};
+pub use folders::Folders;
 pub use stop::{EXIT_WITHIN, KILL_AFTER, TERMINATE_AFTER, stop, stop_owned};
 
 /// How long a freshly started engine may take to listen.
@@ -36,12 +38,8 @@ pub struct EngineInfo {
     pub data_dir: PathBuf,
 }
 
-/// `BITWIRE_DATA_DIR` overrides the per-user location, as `bitwired --data-dir` does.
 pub fn data_dir() -> Option<PathBuf> {
-    match std::env::var_os("BITWIRE_DATA_DIR") {
-        Some(dir) => Some(PathBuf::from(dir)),
-        None => dirs::data_local_dir().map(|base| paths::data_dir(&base)),
-    }
+    Folders::per_user().map(|folders| folders.data)
 }
 
 /// The engine binary installed beside this one, else the one on `PATH`.
@@ -54,23 +52,23 @@ pub fn engine_binary() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
-/// Connects to the engine for `data_dir`, starting `engine` if none listens.
-pub async fn open(data_dir: &Path, engine: &Path) -> Result<(Client, EngineInfo), Failure> {
-    let (client, info, _) = open_owned(data_dir, engine).await?;
+/// Connects to the engine for `folders`, starting `engine` if none listens.
+pub async fn open(folders: &Folders, engine: &Path) -> Result<(Client, EngineInfo), Failure> {
+    let (client, info, _) = open_owned(folders, engine).await?;
     Ok((client, info))
 }
 
 /// As [`open`], and the engine process too when this call started it.
 pub async fn open_owned(
-    data_dir: &Path,
+    folders: &Folders,
     engine: &Path,
 ) -> Result<(Client, EngineInfo, Option<Child>), Failure> {
-    let endpoint = endpoint(data_dir);
+    let endpoint = endpoint(&folders.data);
     let (client, process) = match Client::connect(&endpoint).await {
         Ok(client) => (client, None),
-        Err(_) => start(data_dir, &endpoint, engine).await?,
+        Err(_) => start(folders, &endpoint, engine).await?,
     };
-    let (client, info) = hello(data_dir, client).await?;
+    let (client, info) = hello(&folders.data, client).await?;
     Ok((client, info, process))
 }
 
@@ -142,11 +140,13 @@ async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInf
     Ok((client, info))
 }
 
-fn spawn(data_dir: &Path, engine: &Path) -> Result<Spawned, String> {
+fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
     let mut command = Command::new(engine);
     command
         .arg("--data-dir")
-        .arg(data_dir)
+        .arg(&folders.data)
+        .arg("--config-dir")
+        .arg(&folders.config)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
@@ -158,11 +158,11 @@ fn spawn(data_dir: &Path, engine: &Path) -> Result<Spawned, String> {
 }
 
 async fn start(
-    data_dir: &Path,
+    folders: &Folders,
     endpoint: &Endpoint,
     engine: &Path,
 ) -> Result<(Client, Option<Child>), Failure> {
-    let mut process = spawn(data_dir, engine)?;
+    let mut process = spawn(folders, engine)?;
     let deadline = Instant::now() + START_TIMEOUT;
     while Instant::now() < deadline {
         if let Ok(client) = Client::connect(endpoint).await {
@@ -173,9 +173,9 @@ async fn start(
             // starting, or one on its way out. Only a new try can tell.
             Ok(Some(status)) if status.code() == Some(i32::from(exit::ALREADY_RUNNING)) => {
                 tokio::time::sleep(RESPAWN).await;
-                process = spawn(data_dir, engine)?;
+                process = spawn(folders, engine)?;
             }
-            Ok(Some(status)) => return Err(process.failure(status, data_dir)),
+            Ok(Some(status)) => return Err(process.failure(status, folders)),
             Err(error) => return Err(format!("Bitwire lost track of the engine: {error}.").into()),
             _ => tokio::time::sleep(POLL).await,
         }

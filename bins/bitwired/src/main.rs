@@ -15,8 +15,7 @@ use std::process::ExitCode;
 use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig};
 
-const USAGE: &str =
-    "usage: bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...";
+const USAGE: &str = "usage: bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...";
 
 #[derive(Default)]
 struct Args {
