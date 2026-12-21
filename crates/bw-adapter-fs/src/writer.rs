@@ -200,7 +200,9 @@ fn write_batch(queue: &Queue, offset: u64, batch: &[Pending]) -> Result<(), Stor
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::future::{Future, poll_fn};
+    use std::pin::pin;
+    use std::task::Poll;
 
     use super::*;
 
@@ -243,19 +245,12 @@ mod tests {
                 .expect("fits the budget");
         }
 
-        let over = tokio::time::timeout(
-            Duration::from_millis(50),
-            pool.write(&queue, 16 * mib as u64, bytes(mib, 2)),
-        );
-        assert!(
-            over.await.is_err(),
-            "a 17th MiB must wait while 16 MiB are queued"
-        );
+        let mut over = pin!(pool.write(&queue, 16 * mib as u64, bytes(mib, 2)));
+        let is_waiting = poll_fn(|context| Poll::Ready(over.as_mut().poll(context).is_pending())).await;
+        assert!(is_waiting, "a 17th MiB must wait while 16 MiB are queued");
 
         write_all(&queue);
-        pool.write(&queue, 16 * mib as u64, bytes(mib, 2))
-            .await
-            .expect("room after writing");
+        over.await.expect("room after writing");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 mod support;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bw_app::{AddJob, AppError, Segments, Settings, Tuning};
 use bw_core::ids::JobId;
@@ -45,19 +45,20 @@ async fn held(fixture: &Fixture, id: JobId) -> Segments {
 
 /// Waits until `expected` is written and one connection is left.
 async fn settled(fixture: &Fixture, id: JobId, expected: &[std::ops::Range<u64>]) -> Segments {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
+    let look = async || {
         let segments = fixture.engine.segments(id).await.expect("segments");
         let open = fixture.engine.connections(id).await.expect("connections");
-        if segments.complete == expected && open.connections.len() == 1 {
-            return segments;
+        let is_settled = segments.complete == expected && open.connections.len() == 1;
+        if is_settled {
+            Ok(segments)
+        } else {
+            Err(format!("{segments:?} {open:?}"))
         }
-        assert!(Instant::now() < deadline, "never held: {segments:?} {open:?}");
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    };
+    fixture.watch().until("the job held", look).await
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_running_job_shows_what_it_wrote_and_what_its_connections_fetch() {
     let fixture = start(GatedProtocol::gated_at(BLOCK)).await;
     let id = add(&fixture).await;
@@ -71,7 +72,7 @@ async fn a_running_job_shows_what_it_wrote_and_what_its_connections_fetch() {
     assert_eq!(open.host.as_deref(), Some("example.com"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_paused_job_shows_its_stored_blocks_and_no_connections() {
     let fixture = start(GatedProtocol::gated_at(BLOCK)).await;
     let id = add(&fixture).await;
@@ -82,23 +83,20 @@ async fn a_paused_job_shows_its_stored_blocks_and_no_connections() {
         .wait_for(id, |job| matches!(job.state, State::Paused { .. }))
         .await;
 
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !fixture
-        .engine
-        .connections(id)
-        .await
-        .expect("connections")
-        .connections
-        .is_empty()
-    {
-        assert!(Instant::now() < deadline, "connections outlived the pause");
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    let look = async || {
+        let open = fixture.engine.connections(id).await.expect("connections");
+        if open.connections.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("{open:?}"))
+        }
+    };
+    fixture.watch().until("the connections closed", look).await;
     let segments = fixture.engine.segments(id).await.expect("segments");
     assert_eq!(segments.complete, vec![0..BLOCK, 2 * BLOCK..4 * BLOCK]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_finished_job_is_whole_and_an_unknown_one_is_refused() {
     let fixture = start(GatedProtocol::open()).await;
     let id = add(&fixture).await;
@@ -111,7 +109,7 @@ async fn a_finished_job_is_whole_and_an_unknown_one_is_refused() {
     assert!(matches!(refused, Err(AppError::UnknownJob(_))), "{refused:?}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_missing_its_first_bytes_shows_only_what_follows() {
     let fixture = start(GatedProtocol::gated_at(0)).await;
     let id = add(&fixture).await;
@@ -123,7 +121,7 @@ async fn a_job_missing_its_first_bytes_shows_only_what_follows() {
 }
 
 /// A slow connection takes longer than a checkpoint to fill a block.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn bytes_inside_an_unfinished_block_count_towards_the_speed() {
     let setup = Setup {
         settings: Settings {
@@ -135,11 +133,8 @@ async fn bytes_inside_an_unfinished_block_count_towards_the_speed() {
     let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK / 2)).await;
     add(&fixture).await;
 
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !fixture.events.events().iter().any(is_moving_without_a_block) {
-        assert!(Instant::now() < deadline, "the speed stayed at zero");
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    let is_moving = || fixture.events.events().iter().any(is_moving_without_a_block);
+    fixture.until("a speed above zero", is_moving).await;
 }
 
 fn is_moving_without_a_block(event: &DomainEvent) -> bool {
@@ -147,7 +142,7 @@ fn is_moving_without_a_block(event: &DomainEvent) -> bool {
 }
 
 /// Progress tells how many connections are open, so the job list can show the count.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn progress_counts_the_open_connections() {
     let setup = Setup {
         settings: Settings {
@@ -159,11 +154,8 @@ async fn progress_counts_the_open_connections() {
     let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK / 2)).await;
     add(&fixture).await;
 
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !fixture.events.events().iter().any(has_one_connection) {
-        assert!(Instant::now() < deadline, "progress never counted a connection");
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    let has_counted = || fixture.events.events().iter().any(has_one_connection);
+    fixture.until("progress counting a connection", has_counted).await;
 }
 
 fn has_one_connection(event: &DomainEvent) -> bool {

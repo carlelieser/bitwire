@@ -6,7 +6,7 @@ use std::io::Read;
 use std::path::Path;
 
 use bw_engine::EngineConfig;
-use support::{client_info, command, connect};
+use support::{Daemon, client_info, command, connect};
 
 fn write_config(folder: &Path, per_job: u16) {
     std::fs::create_dir_all(folder).expect("create folder");
@@ -16,19 +16,15 @@ fn write_config(folder: &Path, per_job: u16) {
 
 /// `connections.per_job` of a started engine, and what it said on stderr.
 async fn run(config: &EngineConfig) -> (u16, String) {
-    let mut child = command(config).spawn().expect("spawn bitwired");
+    let mut daemon = Daemon::start(&mut command(config));
     let (mut client, token) = connect(config).await;
     client.hello(&token, client_info()).await.expect("hello");
     let settings = client.settings_get().await.expect("settings.get");
-    child.kill().expect("kill bitwired");
-    child.wait().expect("wait for bitwired");
-    let mut said = String::new();
-    child
-        .stderr
-        .take()
-        .expect("stderr")
-        .read_to_string(&mut said)
-        .expect("read stderr");
+    daemon.child.kill().expect("kill bitwired");
+    daemon.child.wait().expect("wait for bitwired");
+    let mut said = std::mem::take(&mut daemon.said);
+    let mut stderr = daemon.child.stderr.take().expect("stderr");
+    stderr.read_to_string(&mut said).expect("read stderr");
     (settings.connections_per_job, said)
 }
 
@@ -71,14 +67,12 @@ async fn without_a_config_folder_flag_the_data_folder_holds_the_file() {
     bitwired
         .arg("--data-dir")
         .arg(&config.data_dir)
-        .stderr(std::process::Stdio::null());
-    let mut child = bitwired.spawn().expect("spawn bitwired");
+        .stderr(std::process::Stdio::piped());
+    let _daemon = Daemon::start(&mut bitwired);
     let (mut client, token) = connect(&config).await;
     client.hello(&token, client_info()).await.expect("hello");
 
     let settings = client.settings_get().await.expect("settings.get");
 
     assert_eq!(settings.connections_per_job, 3);
-    child.kill().expect("kill bitwired");
-    child.wait().expect("wait for bitwired");
 }

@@ -31,7 +31,7 @@ async fn halfway(fixture: &Fixture, directory: PathBuf) -> JobId {
     id
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_active_job_moves_its_partial_file_and_goes_on() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let id = halfway(&fixture, place("active-before")).await;
@@ -56,7 +56,7 @@ async fn an_active_job_moves_its_partial_file_and_goes_on() {
     assert_eq!(resumed_at, 2 * BLOCK, "progress was lost");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_name_chosen_before_the_start_wins_over_the_servers() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let new = NewQueue {
@@ -81,7 +81,7 @@ async fn a_name_chosen_before_the_start_wins_over_the_servers() {
     assert_eq!(file.as_deref(), Some(&body()[..]));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_whose_file_cannot_move_stays_where_it_was() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let id = halfway(&fixture, place("stays")).await;
@@ -124,7 +124,7 @@ async fn finished_file(fixture: &Fixture, path: PathBuf) {
         .expect("finalize");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_queued_job_cannot_take_a_name_a_file_holds() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let new = NewQueue {
@@ -151,7 +151,7 @@ async fn a_queued_job_cannot_take_a_name_a_file_holds() {
     assert_ne!(job.name, "taken.bin");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_refused_rename_leaves_an_active_job_running() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let id = halfway(&fixture, place("running")).await;
@@ -190,7 +190,7 @@ async fn rename(fixture: &Fixture, id: JobId, name: &str) -> Result<JobRecord, A
     fixture.engine.update_job(id, change).await
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_queued_jobs_name_is_refused_to_another_job() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let held = held_queue(&fixture).await;
@@ -210,7 +210,7 @@ async fn a_queued_jobs_name_is_refused_to_another_job() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_active_or_paused_jobs_name_is_refused_to_another_job() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let running = halfway(&fixture, place("busy")).await;
@@ -226,7 +226,7 @@ async fn an_active_or_paused_jobs_name_is_refused_to_another_job() {
     assert!(matches!(paused, Err(AppError::InvalidInput(_))), "{paused:?}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_refused_for_a_name_keeps_running() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let running = halfway(&fixture, place("steady")).await;
@@ -243,7 +243,7 @@ async fn a_job_refused_for_a_name_keeps_running() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_name_is_free_in_another_folder_and_for_its_own_job() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let held = held_queue(&fixture).await;
@@ -258,7 +258,7 @@ async fn a_name_is_free_in_another_folder_and_for_its_own_job() {
     assert!(own.is_ok(), "{own:?}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn bad_changes_are_refused() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let id = add(&fixture, place("bad"), None).await;
