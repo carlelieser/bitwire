@@ -68,12 +68,11 @@ fn default_queue() -> QueueRecord {
     }
 }
 
-/// The records of a job a crash left active, with blocks 0 and 2 stored.
-fn interrupted_records(map: &SegmentMap) -> (JobId, Vec<StateWrite>) {
-    let queue = default_queue();
-    let job = JobRecord {
+/// A job a crash left active, halfway through.
+fn active_job(queue: QueueId) -> JobRecord {
+    JobRecord {
         id: JobId::from_parts(1, 2),
-        queue: queue.id,
+        queue,
         name: "file.bin".to_owned(),
         input: Locator::parse(URL).expect("fixture URL"),
         state: State::Active,
@@ -83,12 +82,19 @@ fn interrupted_records(map: &SegmentMap) -> (JobId, Vec<StateWrite>) {
         created_at: Timestamp(1),
         completed_at: None,
         error_message: None,
+        disk_full: None,
         mime: None,
         has_ranges: None,
         started_at: None,
         elapsed_seconds: 0,
         position: 0,
-    };
+    }
+}
+
+/// The records of a job a crash left active, with blocks 0 and 2 stored.
+fn interrupted_records(map: &SegmentMap) -> (JobId, Vec<StateWrite>) {
+    let queue = default_queue();
+    let job = active_job(queue.id);
     let resource = ResourceRecord {
         id: RESOURCE,
         job: job.id,

@@ -9,6 +9,7 @@ mod caps;
 mod checkpoint;
 mod claims;
 mod commands;
+mod disk_full;
 mod edit;
 mod engine;
 mod error;
@@ -28,6 +29,7 @@ mod retry;
 mod schedule;
 mod segmented;
 mod settings;
+mod space;
 mod startup;
 mod transfer;
 

@@ -84,6 +84,11 @@ impl MemoryStorage {
         self.lock().is_full = true;
     }
 
+    /// Lets writes succeed again.
+    pub fn free_disk(&self) {
+        self.lock().is_full = false;
+    }
+
     /// Makes the first `exists` call on `path` wait up to `wait` for a
     /// second one, so a test can hold two checks of one name in flight.
     #[must_use]

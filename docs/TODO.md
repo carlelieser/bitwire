@@ -38,7 +38,7 @@ State as of item 2.14 (auto-update).
 
 Job data the API doesn't report, which the detail pane needs:
 
-- [ ] Space needed and volume name when the disk is full; `StoragePort` reports neither free space nor the volume, and a `disk_full` pause keeps no details
+- [ ] The `disk_full` alert for a job of unknown size, or on a volume that has room again: FEATURES words it only with {volume} and {n}, so the pause keeps no details and the pane says "The disk is full."
 - [ ] Category; categories are not built yet
 - [ ] The host's learned connection limit, which `HostProfile` holds but the spec gives no field for
 - [ ] The Stalled connection status: FEATURES lists it (Connections tab) without saying when a connection is stalled. The only related rule is slow-connection replacement below 25% of the job median (ARCHITECTURE 7.2), and `bw-adapter-http` has no timeout for a read that gets no data, so a silent connection stays open and shows "Waiting for data" while Downloading at speed 0
@@ -124,6 +124,7 @@ Running downloads keep the settings they started with. This is by design for now
 
 ## Not verified yet
 
+- [ ] Free space and the volume name on Windows and Linux: the Windows drive letter and the Linux mount point were not run on those systems, and the volume's label is not read on either; only macOS was run
 - [ ] Windows sparse files: CI runs the call, but a failure falls back to a plain resize, so no test shows a part file ends up sparse
 - [ ] Moving files to the Trash on Windows and Linux; the only test of the system Trash is ignored in CI, and it was run on macOS
 - [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start

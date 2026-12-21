@@ -8,6 +8,7 @@ use bw_core::job::{Event, PauseReason};
 use bw_core::ports::{AdapterFailure, JobRecord};
 use tokio::sync::watch;
 
+use crate::disk_full;
 use crate::engine::Shared;
 use crate::jobs::Change;
 use crate::retry::Backoff;
@@ -56,7 +57,7 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
         };
         let (failure, has_progressed) = match halt {
             Halt::Stopped(_) | Halt::Gone => return,
-            Halt::DiskFull => return settle(shared, id, Event::Pause(PauseReason::DiskFull)).await,
+            Halt::DiskFull => return disk_full::pause(shared, id).await,
             Halt::NeedsInput => return settle(shared, id, Event::Pause(PauseReason::InputRequired)).await,
             Halt::Failure {
                 failure,

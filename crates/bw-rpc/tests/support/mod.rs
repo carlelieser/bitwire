@@ -109,8 +109,12 @@ pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<
 
 impl Peer {
     pub async fn start() -> Self {
+        Self::start_on(MemoryStorage::default()).await
+    }
+
+    pub async fn start_on(storage: MemoryStorage) -> Self {
         let protocol = Arc::new(Example::default());
-        let storage = Arc::new(MemoryStorage::default());
+        let storage = Arc::new(storage);
         let config = server(protocol.clone(), storage.clone()).await;
         let shutdown = config.shutdown.subscribe();
         let (client, server) = tokio::io::duplex(64 * 1024);
@@ -127,7 +131,11 @@ impl Peer {
 
     /// A peer that has already said hello.
     pub async fn ready() -> Self {
-        let mut peer = Self::start().await;
+        Self::ready_on(MemoryStorage::default()).await
+    }
+
+    pub async fn ready_on(storage: MemoryStorage) -> Self {
+        let mut peer = Self::start_on(storage).await;
         let hello = peer.call("api.hello", hello(TOKEN, &[1])).await;
         assert!(hello.error.is_none(), "hello failed: {hello:?}");
         peer

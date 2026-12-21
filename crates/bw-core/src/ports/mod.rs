@@ -20,7 +20,8 @@ pub use failure::{AdapterFailure, InputForm, Retry};
 pub use protocol::{ByteStream, Probe, ProtocolError, ProtocolPort};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{
-    HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
+    DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort,
+    StateWrite,
 };
 pub use storage::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort};
 pub use verify::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};
