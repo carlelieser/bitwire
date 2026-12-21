@@ -17,7 +17,7 @@ State as of item 2.14 (auto-update).
 | Per-queue speed limits | Bandwidth limiter | Phase 3 |
 | Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
 | Verify checksums | — | Phase 4 |
-| Faster no-overwrite rename (`renameat2`, `MoveFileExW`) | Finalize hardening | Phase 4 |
+| Finalize under `rename`, `skip`, and `fail` on exFAT and FAT volumes on macOS: they have neither `RENAME_EXCL` (`ENOTSUP`) nor hard links, so finalize fails and the part stays | — | Unscheduled |
 | Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
 | **Undo** on the toasts after **Remove** and **Clear completed**, which should bring back the rows (and, for "Moved {n} files to the Trash.", the files); `job.remove` has no inverse | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
@@ -139,6 +139,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] The signed packages and feed steps of the release workflow
 - [ ] Job list scrolling with real frame timing; it was measured from a script
 - [ ] Cookies stay off cross-host redirects; the test server can't redirect
+- [ ] No-replace finalize on Linux and Windows: only CI ran it, on the runners' temp folders; NFS, CIFS, FUSE, and vfat on Linux, and FAT and SMB on Windows, were not tried
 
 ## Needs the maintainer
 
