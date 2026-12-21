@@ -1,6 +1,7 @@
 import { type Accessor, createMemo, createSignal, type JSX, Show } from "solid-js";
 
 import { DetailPane } from "../detail/DetailPane";
+import { type ColumnState, createColumnState } from "./columnState";
 import { createLayout } from "../detail/layout";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { MenuAnchor } from "../components";
@@ -48,9 +49,10 @@ type ListState = ReturnType<typeof createListState>;
 export function ListAndDetails(props: ListAndDetailsProps) {
   const state = createListState(props);
   const layout = createLayout(localStorage);
+  const columns = createColumnState(localStorage, "all");
   return (
     <div class="jobs-area">
-      <ListColumn list={props} state={state} />
+      <ListColumn list={props} state={state} columns={columns} />
       <Show when={state.selected().length > 0}>
         <DetailPane
           api={props.api}
@@ -71,7 +73,7 @@ export function ListAndDetails(props: ListAndDetailsProps) {
   );
 }
 
-function ListColumn(props: { list: ListAndDetailsProps; state: ListState }) {
+function ListColumn(props: { list: ListAndDetailsProps; state: ListState; columns: ColumnState }) {
   const { list, state } = props;
   const now = createClock();
   const sort = (next: Sort | null) => {
@@ -89,6 +91,7 @@ function ListColumn(props: { list: ListAndDetailsProps; state: ListState }) {
           now={now}
           selection={state.selection}
           sizeBase={list.sizeBase}
+          columns={props.columns}
           isMac={list.isMac}
           isDimmed={list.isDimmed}
           onAction={list.onAction}
