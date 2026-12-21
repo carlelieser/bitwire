@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+
+import { ToastQueue } from "../components/toasts";
+import type { EngineApi } from "../engine/rpc.gen";
+import { paletteActions } from "./actions";
+
+function setup(api: Partial<EngineApi>, shell: { openSettings?: (section?: string) => Promise<void>; checkForUpdate?: () => Promise<void> } = {}) {
+  const queue = new ToastQueue();
+  const patches: unknown[] = [];
+  const actions = paletteActions({
+    api: api as EngineApi,
+    shell: { openSettings: () => Promise.resolve(), checkForUpdate: () => Promise.resolve(), ...shell },
+    client: { patch: (changes) => void patches.push(changes) },
+    queue,
+    window: { jobAction: () => undefined, showJob: () => undefined, showView: () => undefined, add: () => undefined, restartEngine: () => undefined },
+  });
+  return { actions, queue, patches };
+}
+
+describe("paletteActions", () => {
+  it("pauses and resumes everything through the engine", async () => {
+    const calls: string[] = [];
+    const { actions, queue } = setup({
+      enginePauseAll: () => (calls.push("pause"), Promise.resolve({ jobs: [] })),
+      engineResumeAll: () => (calls.push("resume"), Promise.resolve({ jobs: [] })),
+    } as unknown as Partial<EngineApi>);
+
+    await actions.pauseAll();
+    await actions.resumeAll();
+
+    expect(calls).toEqual(["pause", "resume"]);
+    expect(queue.items).toHaveLength(0);
+  });
+
+  it("says why pausing failed", async () => {
+    const { actions, queue } = setup({ enginePauseAll: () => Promise.reject(new Error("the engine is busy.")) } as unknown as Partial<EngineApi>);
+
+    await actions.pauseAll();
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't pause the downloads: the engine is busy."]);
+  });
+
+  it("says why an update check failed", async () => {
+    const { actions, queue } = setup({}, { checkForUpdate: () => Promise.reject("The update server did not answer.") });
+
+    await actions.checkForUpdates();
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't check for updates: The update server did not answer."]);
+  });
+
+  it("opens the settings at a section, and changes client settings", async () => {
+    const opened: (string | undefined)[] = [];
+    const { actions, patches } = setup({}, { openSettings: (section) => (opened.push(section), Promise.resolve()) });
+
+    await actions.openSettings("appearance");
+    await actions.openSettings();
+    actions.patchSettings({ theme: "dark" });
+
+    expect(opened).toEqual(["appearance", undefined]);
+    expect(patches).toEqual([{ theme: "dark" }]);
+  });
+});

@@ -7,7 +7,7 @@ import { createMemo, createSignal } from "solid-js";
 import type { EngineApi, QueueView } from "../engine/rpc.gen";
 import { reason } from "./model";
 
-const QUEUE_KEY = "add-dialog-queue";
+export const QUEUE_KEY = "add-dialog-queue";
 
 /** The preset queue, else the remembered one, while it exists; else the default one. */
 export function pickQueue(queues: readonly QueueView[], remembered: string | null, preset?: string): QueueView | undefined {

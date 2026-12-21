@@ -7,10 +7,8 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 use super::face::Action;
 use super::{Tray, menu};
-use crate::{job_file, session, settings_window, window};
+use crate::{add, job_file, session, settings_window, window};
 
-/// Asks the main window for the add dialog.
-const ADD_DOWNLOAD: &str = "add-download";
 /// Asks the main window to select the job with this id.
 const SHOW_JOB: &str = "show-job";
 /// Asks the main window to open the sidebar view with this key.
@@ -55,8 +53,7 @@ async fn act(app: &AppHandle, action: Action) -> Result<(), String> {
             tell(app, SHOW_VIEW, key)?;
         }
         Action::Add => {
-            window::show(app);
-            tell(app, ADD_DOWNLOAD, "")?;
+            add::open(app, "").map_err(|error| format!("Bitwire can't open the add dialog: {error}."))?
         }
         Action::PauseAll => session::call(app, "engine.pauseAll").await?,
         Action::ResumeAll => session::call(app, "engine.resumeAll").await?,

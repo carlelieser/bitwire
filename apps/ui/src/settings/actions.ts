@@ -28,7 +28,7 @@ const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
 
 /** And the settings this app keeps itself. */
 const CLIENT_KEYS: Partial<Record<SectionId, (keyof ClientSettings)[]>> = {
-  general: ["showSpeed", "alwaysInDock"],
+  general: ["showSpeed", "alwaysInDock", "skipAddDialog"],
   appearance: ["theme", "density"],
 };
 

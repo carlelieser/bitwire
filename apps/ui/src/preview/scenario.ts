@@ -3,6 +3,7 @@
 import type { FailureReason } from "../engine/transport";
 import type { LeftOver } from "../settings/leftOver";
 import { type SampleJobs, sampleJobs } from "./jobs";
+import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
 import type { UndoPlan } from "./fakeUndo";
 import { sampleSettings } from "./settings";
@@ -30,6 +31,8 @@ export interface Scenario {
   /** The engine has had a download before, even when none is left. */
   hasHadJobs: boolean;
   undo: UndoPlan;
+  /** What a check for updates comes to. */
+  updateResult: UpdateStatus;
 }
 
 const LEFT_OVER: LeftOver = { found: "/Users/preview/Library/Application Support/Bitwire/config.toml", readFrom: "/Users/preview/.config/bitwire/config.toml" };
@@ -44,6 +47,7 @@ const EVERYTHING: Scenario = {
   connection: { kind: "up" },
   hasHadJobs: true,
   undo: "restores",
+  updateResult: { kind: "upToDate" },
 };
 
 export const SCENARIOS = {
@@ -57,6 +61,12 @@ export const SCENARIOS = {
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
   "engine-reconnects": { ...EVERYTHING, description: "The engine goes away after 3 s and answers the second reconnect.", connection: { kind: "drops", afterMs: 3_000, recoversOn: 2 } },
   "start-failed": { ...EVERYTHING, description: "The engine does not start.", connection: { kind: "refused", cause: "Another engine holds the data folder." } },
+  "start-failed-newer": {
+    ...EVERYTHING,
+    description: "The data is newer than this version; checking for updates finds one.",
+    connection: { kind: "refused", cause: "This version is older than your data. Update Bitwire.", reason: "newerData" },
+    updateResult: { kind: "ready", version: "0.2.0" },
+  },
   "start-failed-config": {
     ...EVERYTHING,
     description: "The engine refuses an invalid config.toml.",

@@ -1,0 +1,115 @@
+import { ArrowRight, CircleCheck, Download, History, Plus, Zap } from "lucide-solid";
+import { createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { Dynamic } from "solid-js/web";
+
+import { CommandSurface } from "../components";
+import { type GroupName, type Item, results, type Sources } from "./model";
+import "./palette.css";
+
+export interface PaletteProps {
+  isOpen: boolean;
+  onClose: () => void;
+  sources: () => Sources;
+  /** Ids of the commands run last. */
+  recent: () => readonly string[];
+  onChoose: (item: Item) => void;
+}
+
+interface Row {
+  item: Item;
+  /** Set on the first row of a group. */
+  heading?: GroupName;
+}
+
+const MAX_ROWS = 8;
+
+const ICONS: Record<GroupName, typeof Zap> = { Top: Plus, Recent: History, Selection: CircleCheck, Downloads: Download, "Go to": ArrowRight, Commands: Zap };
+
+function withHeadings(items: readonly Item[]): Row[] {
+  return items.map((item, index) => ({ item, heading: item.group !== "Top" && item.group !== items[index - 1]?.group ? item.group : undefined }));
+}
+
+const countText = (count: number) => (count === 0 ? "No matches" : `${count} ${count === 1 ? "result" : "results"}`);
+
+/** Type a command or search downloads (FEATURES §5 "Command palette"). */
+export function Palette(props: PaletteProps) {
+  return (
+    <CommandSurface label="Command palette" isOpen={props.isOpen} onClose={props.onClose}>
+      <Show when={props.isOpen}>
+        <PaletteBody {...props} />
+      </Show>
+    </CommandSurface>
+  );
+}
+
+function PaletteBody(props: PaletteProps) {
+  const [query, setQuery] = createSignal("");
+  const [active, setActive] = createSignal(0);
+  const items = createMemo(() => results(query(), props.sources(), props.recent()));
+  const rows = createMemo(() => withHeadings(items()));
+  const optionId = (index: number) => `palette-option-${index}`;
+  const move = (step: number) => {
+    const count = items().length;
+    if (count > 0) {
+      setActive((current) => (current + step + count) % count);
+      document.getElementById(optionId(active()))?.scrollIntoView({ block: "nearest" });
+    }
+  };
+  const choose = (item: Item | undefined) => item !== undefined && props.onChoose(item);
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    if (step !== 0) {
+      event.preventDefault();
+      move(step);
+    } else if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      choose(items()[active()]);
+    }
+  };
+  let input: HTMLInputElement | undefined;
+  onMount(() => input?.focus());
+  return (
+    <div class="palette">
+      <input
+        ref={input}
+        class="palette-input"
+        role="combobox"
+        aria-expanded={true}
+        aria-controls="palette-list"
+        aria-activedescendant={items().length > 0 ? optionId(active()) : undefined}
+        aria-autocomplete="list"
+        aria-label="Command palette"
+        placeholder="Type a command or search downloads"
+        spellcheck={false}
+        autocomplete="off"
+        value={query()}
+        onInput={(event) => {
+          setQuery(event.currentTarget.value);
+          setActive(0);
+        }}
+        onKeyDown={onKeyDown}
+      />
+      <ul id="palette-list" class="palette-list" role="listbox" aria-label="Results" style={{ "--palette-rows": MAX_ROWS }}>
+        <For each={rows()}>
+          {(row, index) => (
+            <>
+              <Show when={row.heading}>{(heading) => <li class="palette-heading" role="presentation">{heading()}</li>}</Show>
+              <li id={optionId(index())} class="palette-option" role="option" aria-selected={index() === active()} onMouseMove={() => setActive(index())} onClick={() => choose(row.item)}>
+                <GroupIcon group={row.item.group} />
+                <span class="palette-label">{row.item.label}</span>
+                <Show when={row.item.hint}>{(hint) => <kbd class="palette-hint">{hint()}</kbd>}</Show>
+              </li>
+            </>
+          )}
+        </For>
+      </ul>
+      <div class="palette-count" role="status">
+        {countText(items().length)}
+      </div>
+    </div>
+  );
+}
+
+function GroupIcon(props: { group: GroupName }) {
+  return <Dynamic component={ICONS[props.group]} class="palette-icon" size={16} stroke-width={1.75} aria-hidden={true} />;
+}
