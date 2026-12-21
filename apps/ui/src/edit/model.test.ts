@@ -106,11 +106,11 @@ describe("refusal", () => {
   });
 
   it("shows a name taken in the new folder at the top when only the folder changed", () => {
-    expect(refusal({ folder: "/x" }, TAKEN)).toEqual({ field: "sheet", text: "Couldn't move the file: A file named b.zip already exists in this folder." });
+    expect(refusal({ folder: "/x" }, TAKEN)).toEqual({ field: "sheet", text: "Couldn't move the file: a file named b.zip already exists in this folder." });
   });
 
   it("shows a refusal at the top as a failed move when several fields changed", () => {
-    expect(refusal({ name: "b.zip", folder: "/x" }, TAKEN)).toEqual({ field: "sheet", text: "Couldn't move the file: A file named b.zip already exists in this folder." });
+    expect(refusal({ name: "b.zip", folder: "/x" }, TAKEN)).toEqual({ field: "sheet", text: "Couldn't move the file: a file named b.zip already exists in this folder." });
   });
 
   it("shows a move that failed at the top, with the engine's reason as written", () => {

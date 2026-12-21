@@ -1398,7 +1398,9 @@ disabled until that field is edited: a taken name (`data.takenName`) under
 Name, a folder Bitwire can't write to under Folder, and any other refused
 check under the field that changed. It shows as the "Couldn't move the file"
 alert instead when several fields changed, or when the field it concerns is
-not the one that changed. Any other failure is the "Move failed" alert. With
+not the one that changed, with the field message as its reason ("Couldn't
+move the file: a file named {name} already exists in this folder."). Any
+other failure is the "Move failed" alert. With
 several jobs, they are saved in list order and the first refusal stops the
 rest.
 

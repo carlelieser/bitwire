@@ -75,19 +75,24 @@ export function touched(draft: Draft): Field[] {
 /** A refused check shows under the field it concerns when that is the one field that changed; anything else at the top of the sheet. */
 export type Refusal = { field: Field | "sheet"; text: string };
 
-/** A refused check in the sheet's words, and the field it concerns when the data says which. */
-type Check = { field?: Field; text: string };
+/** A refused check in the sheet's words: `clause` is how the alert's "{reason}" says it, and `field` the field it concerns when the data says which. */
+type Check = { field?: Field; clause: string };
 
 /** What the checks on **Save** refused; `undefined` when the move itself failed. */
 function checkRefusal(error: unknown): Check | undefined {
   const data = engineData(error);
   if (data?.takenName !== undefined) {
-    return { field: "name", text: `A file named ${data.takenName} already exists in this folder.` };
+    return { field: "name", clause: `a file named ${data.takenName} already exists in this folder` };
   }
   if (data?.storage === "permission_denied") {
-    return { field: "folder", text: "Bitwire can't write to this folder." };
+    return { field: "folder", clause: "Bitwire can't write to this folder" };
   }
-  return data?.kind === "invalid_input" ? { text: endSentence(reasonOf(error)) } : undefined;
+  return data?.kind === "invalid_input" ? { clause: reasonOf(error) } : undefined;
+}
+
+/** A clause as a field message: its own sentence, capitalized. */
+function asSentence(clause: string): string {
+  return endSentence(clause.charAt(0).toUpperCase() + clause.slice(1));
 }
 
 export function refusal(draft: Draft, error: unknown): Refusal {
@@ -96,12 +101,11 @@ export function refusal(draft: Draft, error: unknown): Refusal {
   const check = checkRefusal(error);
   const concerns = check?.field ?? only;
   if (check !== undefined && only !== undefined && concerns === only) {
-    return { field: only, text: check.text };
+    return { field: only, text: check.field === undefined ? endSentence(check.clause) : asSentence(check.clause) };
   }
-  return { field: "sheet", text: `Couldn't move the file: ${endSentence(check?.text ?? reasonOf(error))}` };
+  return { field: "sheet", text: `Couldn't move the file: ${endSentence(check?.clause ?? reasonOf(error))}` };
 }
 
-/** Saves each job in turn and stops at the first the engine refuses. */
 export async function save(api: EngineApi, calls: readonly JobUpdateParams[]): Promise<void> {
   for (const params of calls) {
     await api.jobUpdate(params);
