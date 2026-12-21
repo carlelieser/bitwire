@@ -1116,7 +1116,11 @@ ago or more, other than this run's. One category per set of buttons
 (`wording::BUTTON_SETS`) is registered at start, all at once since a
 registration replaces the earlier set; their buttons are foreground
 actions, and no category asks for the dismiss action, with which a
-dismissal after Bitwire quit would start it for nothing. On Linux the
+dismissal after Bitwire quit would start it for nothing. Two copies of the
+app with the same bundle identifier, such as a debug build beside the
+installed one, share one Notification Center: macOS can start one copy to
+deliver a response while the other runs, and the single-instance plugin
+ends that start before its delegate is set, so the response is lost. On Linux the
 notification server cannot start Bitwire, so the shell removes its
 unanswered notifications at exit, with `CloseNotification` to the server
 that showed each, waiting at most two seconds for the servers to answer
