@@ -13,7 +13,7 @@ use super::Fetch;
 use super::content_check::ContentCheck;
 use super::received::Received;
 use super::response::Connection;
-use super::segment::Segment;
+use super::segment::{Hold, Segment};
 use crate::actor::Halt;
 use crate::halt::protocol_failure;
 use crate::live::ConnectionStatus;
@@ -79,6 +79,7 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Rece
         segment: &segment,
         read: &read,
     };
+    let hold = segment.hold();
     loop {
         let rest = segment.remaining();
         // A racer that starts after the last bytes were claimed has nothing to ask for.
@@ -89,7 +90,7 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Rece
         let asked = asked(&fetch, &rest, is_piece);
         if is_piece {
             // Kept from a split until the headers show whether a check covers it.
-            segment.reserve(asked.end);
+            hold.keep(asked.end);
         }
         let stream = fetch
             .protocol
@@ -97,7 +98,7 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Rece
             .await
             .map_err(protocol_failure)?;
         let digests = stream.content_digests();
-        let Some(check) = opened(&fetch, &segment, digests, &asked).await? else {
+        let Some(check) = opened(&fetch, &hold, digests, &asked).await? else {
             continue;
         };
         connection.copy(stream, asked.start, check).await?;
@@ -114,7 +115,7 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Rece
 /// `None` when it is to be asked for again a piece at a time.
 async fn opened(
     fetch: &Fetch,
-    segment: &Segment,
+    hold: &Hold,
     digests: Option<&ContentDigests>,
     asked: &Range<u64>,
 ) -> Result<Option<Option<ContentCheck>>, Halt> {
@@ -126,13 +127,13 @@ async fn opened(
         keep_whole_file(fetch, whole.as_whole_file()).await?;
     }
     let Some(check) = check else {
-        segment.reserve(asked.start);
+        hold.release();
         return Ok(Some(None));
     };
     if is_beyond_a_piece(fetch, &check) {
         return Ok(None);
     }
-    segment.reserve(asked.end);
+    hold.keep(asked.end);
     Ok(Some(Some(check)))
 }
 

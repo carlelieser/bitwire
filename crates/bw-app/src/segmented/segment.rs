@@ -1,10 +1,10 @@
 //! One range being fetched. Connections claim its bytes in order; a split
 //! or a replacement takes from its end.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use bw_core::segment::split;
 
@@ -20,17 +20,47 @@ struct Claims {
     rest: Range<u64>,
     /// Starts of claims whose write has not finished.
     writing: BTreeSet<u64>,
-    /// A split leaves the bytes before this to the connection: they are
-    /// asked for in a response that may be under a content check.
-    reserved: u64,
+    /// Where each connection's hold ends: a split leaves the bytes before
+    /// it to that connection, asked for in a response that may be under a
+    /// content check.
+    holds: BTreeMap<u64, u64>,
+    next_holder: u64,
+}
+
+/// The bytes one connection keeps from a split; given up when dropped.
+#[derive(Debug)]
+pub(super) struct Hold {
+    segment: Arc<Segment>,
+    holder: u64,
+}
+
+impl Hold {
+    /// Keeps the bytes before `end` from a split.
+    pub fn keep(&self, end: u64) {
+        self.segment.lock().holds.insert(self.holder, end);
+    }
+
+    pub fn release(&self) {
+        self.segment.lock().holds.remove(&self.holder);
+    }
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        // A poisoned lock already ends the transfer.
+        if let Ok(mut claims) = self.segment.claims.lock() {
+            claims.holds.remove(&self.holder);
+        }
+    }
 }
 
 impl Segment {
     pub fn new(range: Range<u64>) -> Self {
         let claims = Claims {
-            writing: BTreeSet::new(),
-            reserved: range.start,
             rest: range,
+            writing: BTreeSet::new(),
+            holds: BTreeMap::new(),
+            next_holder: 0,
         };
         Self {
             claims: Mutex::new(claims),
@@ -74,17 +104,22 @@ impl Segment {
         self.lock().writing.remove(&claimed.start);
     }
 
-    /// Keeps the bytes before `end` from a split.
-    pub fn reserve(&self, end: u64) {
-        self.lock().reserved = end;
+    /// A hold for one more connection on the segment, keeping nothing yet.
+    pub fn hold(self: &Arc<Self>) -> Hold {
+        let mut claims = self.lock();
+        let holder = claims.next_holder;
+        claims.next_holder += 1;
+        Hold {
+            segment: Arc::clone(self),
+            holder,
+        }
     }
 
-    /// Gives away the second half of what is left past the reserved bytes,
-    /// if both halves are big enough.
+    /// Gives away the second half of what is left past every connection's
+    /// hold, if both halves are big enough.
     pub fn give_away(&self, min_segment: u64) -> Option<Range<u64>> {
         let mut claims = self.lock();
-        let free = claims.reserved.clamp(claims.rest.start, claims.rest.end)..claims.rest.end;
-        let (_, give) = split(&free, min_segment)?;
+        let (_, give) = split(&claims.free(), min_segment)?;
         claims.rest.end = give.start;
         Some(give)
     }
@@ -100,6 +135,14 @@ impl Segment {
     /// Marks the segment raced; false if it already was.
     pub fn start_race(&self) -> bool {
         !self.is_raced.swap(true, Ordering::Relaxed)
+    }
+}
+
+impl Claims {
+    /// What is left past every hold.
+    fn free(&self) -> Range<u64> {
+        let held = self.holds.values().max().copied().unwrap_or(self.rest.start);
+        held.clamp(self.rest.start, self.rest.end)..self.rest.end
     }
 }
 
@@ -134,13 +177,30 @@ mod tests {
         assert!(!segment.is_writing());
     }
 
-    #[test]
-    fn a_split_leaves_the_reserved_bytes() {
-        let segment = Segment::new(0..64 * 1024 * 8);
-        segment.reserve(64 * 1024 * 6);
+    const BLOCK: u64 = 64 * 1024;
 
-        assert_eq!(segment.give_away(64 * 1024), Some(64 * 1024 * 7..64 * 1024 * 8));
-        assert_eq!(segment.remaining(), 0..64 * 1024 * 7);
+    #[test]
+    fn a_split_leaves_the_held_bytes() {
+        let segment = Arc::new(Segment::new(0..8 * BLOCK));
+        let hold = segment.hold();
+        hold.keep(6 * BLOCK);
+
+        assert_eq!(segment.give_away(BLOCK), Some(7 * BLOCK..8 * BLOCK));
+        assert_eq!(segment.remaining(), 0..7 * BLOCK);
+    }
+
+    #[test]
+    fn a_connection_giving_up_its_hold_leaves_the_others() {
+        let segment = Arc::new(Segment::new(0..8 * BLOCK));
+        let checked = segment.hold();
+        checked.keep(6 * BLOCK);
+        let racer = segment.hold();
+        racer.keep(2 * BLOCK);
+
+        racer.release();
+        assert_eq!(segment.give_away(BLOCK), Some(7 * BLOCK..8 * BLOCK));
+        drop(checked);
+        assert_eq!(segment.give_away(BLOCK), Some(3 * BLOCK..7 * BLOCK));
     }
 
     #[test]
