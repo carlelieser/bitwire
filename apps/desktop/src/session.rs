@@ -232,8 +232,11 @@ async fn open(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) ->
 
 /// The settings the shell itself follows; `settings.changed` keeps them current.
 async fn learn_settings(app: AppHandle) {
+    let asked_after = app.state::<clipboard::Watching>().changes();
     match settings(&app).await {
-        Ok(view) => app.state::<clipboard::Watching>().apply(&view),
+        Ok(view) => app
+            .state::<clipboard::Watching>()
+            .learned(clipboard::watched_of(&view), asked_after),
         Err(cause) => eprintln!("bitwire: can't read the engine's settings: {cause}"),
     }
 }

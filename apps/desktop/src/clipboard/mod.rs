@@ -43,22 +43,52 @@ const CLIPBOARD_FAILED: &str = "clipboard-failed";
 /// extensions while the monitor is on.
 #[derive(Default)]
 pub struct Watching {
-    extensions: Mutex<Option<Vec<String>>>,
+    heard: Mutex<Heard>,
+}
+
+#[derive(Default)]
+struct Heard {
+    /// How many `settings.changed` came so far.
+    changes: u64,
+    extensions: Option<Vec<String>>,
+}
+
+/// What the monitor watches for under `settings`; `None` while it is off.
+pub fn watched_of(settings: &SettingsView) -> Option<Vec<String>> {
+    settings
+        .clipboard_enabled
+        .then(|| settings.clipboard_extensions.clone())
 }
 
 impl Watching {
-    pub fn apply(&self, settings: &SettingsView) {
-        let watching = settings
-            .clipboard_enabled
-            .then(|| settings.clipboard_extensions.clone());
-        *self.extensions.lock().unwrap_or_else(PoisonError::into_inner) = watching;
+    /// A `settings.changed`, which is always the latest.
+    pub fn changed(&self, watched: Option<Vec<String>>) {
+        let mut heard = self.heard();
+        heard.changes += 1;
+        heard.extensions = watched;
     }
 
-    fn current(&self) -> Option<Vec<String>> {
-        self.extensions
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+    /// How many changes came so far; what [`Self::learned`] is told.
+    pub fn changes(&self) -> u64 {
+        self.heard().changes
+    }
+
+    /// The answer to a `settings.get` sent after `asked_after` changes. It
+    /// is older than any change that came since, and so left out then.
+    pub fn learned(&self, watched: Option<Vec<String>>, asked_after: u64) {
+        let mut heard = self.heard();
+        if heard.changes == asked_after {
+            heard.extensions = watched;
+        }
+    }
+
+    pub fn current(&self) -> Option<Vec<String>> {
+        self.heard().extensions.clone()
+    }
+
+    /// Nothing in it is left half changed.
+    fn heard(&self) -> std::sync::MutexGuard<'_, Heard> {
+        self.heard.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -129,7 +159,7 @@ pub fn on_engine_event(app: &AppHandle, event: &Request) {
         return;
     }
     if let Ok(changed) = serde_json::from_value::<SettingsChangedEvent>(event.params.clone()) {
-        app.state::<Watching>().apply(&changed.settings);
+        app.state::<Watching>().changed(watched_of(&changed.settings));
     }
 }
 
