@@ -682,7 +682,12 @@ implementations where available.
   next one, or ask again after a response closed at its headers, while
   the job or its host is quiet after a `Retry-After` (F-2.3) ends
   instead, and the rest of its range waits in line, holding no
-  connection permit, until the period is over. Once requests go by piece, a connection keeps the piece it asks
+  connection permit, until the period is over. A `Retry-After` in reply
+  to a piece request quiets the job and its host the moment it arrives,
+  so no other connection's next piece goes out; one in reply to a whole
+  segment does so when the coordinator handles the failed connection,
+  as before content checks, so a connection that finished just before
+  still takes half of the refused range. Once requests go by piece, a connection keeps the piece it asks
   for from a split from the moment the request goes out until its
   headers show no content check, and for the whole of a checked
   response; an idle connection splits only what lies past it. Before

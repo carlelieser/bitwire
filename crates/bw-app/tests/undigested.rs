@@ -6,11 +6,12 @@
 mod support;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bw_core::job::State;
 use bw_testkit::fakes::FNV1A_64;
 use support::idle;
-use support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv};
+use support::served::{BUSY_FOR, Fixture, Served, Setup, UNIT, body, checksum, fnv};
 
 fn placed(fixture: &Fixture) -> Option<Vec<u8>> {
     fixture.storage.file(&fixture.target())
@@ -83,5 +84,38 @@ async fn an_idle_connection_splits_a_range_still_waiting_for_its_headers() {
 
     assert_eq!(fixture.settled(id).await.state, State::Complete);
     assert_eq!(protocol.opens(), [0, 6 * UNIT, 5 * UNIT, 4 * UNIT]);
+    assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
+}
+
+/// Where each request started, in units, and when, counted from the first.
+fn requests(protocol: &Served) -> Vec<(Duration, u64)> {
+    let requested = protocol.requested.lock().expect("requests").clone();
+    let first = requested.first().map(|(at, _)| *at).expect("a request");
+    let since = |(at, start): &(tokio::time::Instant, u64)| (at.duration_since(first), start / UNIT);
+    requested.iter().map(since).collect()
+}
+
+/// The second range is answered `503` with `Retry-After: 30` after the
+/// first connection finished. That connection takes half of the refused
+/// range at once, as the reply is not handled yet, and the other half is
+/// asked for again 30 s later in the same attempt.
+#[tokio::test(start_paused = true)]
+async fn a_retry_after_retries_the_refused_range_within_the_attempt() {
+    let protocol = Arc::new(Served::new(body(8 * UNIT), Vec::new()));
+    protocol.busy_at.lock().expect("busy").push(4 * UNIT);
+    let setup = Setup {
+        connections: 2,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+
+    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    let zero = Duration::ZERO;
+    assert_eq!(
+        requests(&protocol),
+        [(zero, 0), (zero, 4), (zero, 6), (BUSY_FOR, 4)]
+    );
+    assert_eq!(protocol.probes(), 1, "the attempt ended");
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
