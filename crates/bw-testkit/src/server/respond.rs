@@ -2,17 +2,26 @@ use std::convert::Infallible;
 use std::ops::Range;
 
 use bytes::Bytes;
-use http::header::{ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, ETAG, IF_RANGE, RANGE, RETRY_AFTER};
+use http::header::{
+    ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, ETAG, IF_RANGE, LOCATION, RANGE, RETRY_AFTER,
+};
 use http::{Method, Request, Response, StatusCode};
 use http_body_util::BodyExt;
 use hyper::body::Incoming;
 
 use super::body::{Body, Sending, empty, index, stream};
-use super::{Fault, Open, Recorded, Resource, State};
+use super::{Fault, Open, Recorded, Redirect, Resource, State};
 
 pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<Response<Body>, Infallible> {
     let open = Open::response(&state);
-    let (fault, resource) = take(&state, &request);
+    let Taken {
+        fault,
+        resource,
+        redirect,
+    } = take(&state, &request);
+    if let Some(redirect) = redirect {
+        return Ok(redirected(&redirect));
+    }
     let rate = state.lock().expect("fault server lock").rate;
     if let Some(Fault::HeldHeaders(gate)) = &fault {
         gate.pass().await;
@@ -35,8 +44,15 @@ fn hold_until_sent(body: Body, open: Open) -> Body {
     .boxed()
 }
 
+/// What the server has for one request.
+struct Taken {
+    fault: Option<Fault>,
+    resource: Option<Resource>,
+    redirect: Option<Redirect>,
+}
+
 /// Records the request, pops its fault, and applies a pending ETag change.
-fn take(state: &State, request: &Request<Incoming>) -> (Option<Fault>, Option<Resource>) {
+fn take(state: &State, request: &Request<Incoming>) -> Taken {
     let header = |name| {
         request
             .headers()
@@ -52,6 +68,7 @@ fn take(state: &State, request: &Request<Incoming>) -> (Option<Fault>, Option<Re
         path: path.clone(),
         range: header(RANGE),
         if_range: header(IF_RANGE),
+        headers: received(request),
     });
     let fault = shared
         .faults
@@ -61,7 +78,28 @@ fn take(state: &State, request: &Request<Incoming>) -> (Option<Fault>, Option<Re
     if let (Some(Fault::ChangeEtag(etag)), Some(resource)) = (&fault, resource) {
         resource.etag = Some(etag.clone());
     }
-    (fault, shared.resources.get(&path).cloned())
+    Taken {
+        fault,
+        resource: shared.resources.get(&path).cloned(),
+        redirect: shared.redirects.get(&path).cloned(),
+    }
+}
+
+fn received(request: &Request<Incoming>) -> Vec<(String, String)> {
+    request
+        .headers()
+        .iter()
+        .filter_map(|(name, value)| Some((name.to_string(), value.to_str().ok()?.to_owned())))
+        .collect()
+}
+
+fn redirected(redirect: &Redirect) -> Response<Body> {
+    let mut response = empty(redirect.status);
+    response.headers_mut().insert(
+        LOCATION,
+        redirect.location.parse().expect("a valid Location header"),
+    );
+    response
 }
 
 enum Requested {
