@@ -17,6 +17,20 @@ pub enum UpdateChannel {
     Beta,
 }
 
+/// What to do when the stored bytes cannot be confirmed against the source
+/// (`resume.on_remote_change`, ARCHITECTURE §7.3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum RemoteChange {
+    /// Fetch every byte again.
+    #[default]
+    Restart,
+    /// Fail the job with `remote_changed`.
+    Fail,
+    /// Keep the stored bytes and fetch only what is missing.
+    Trust,
+}
+
 /// Every engine setting in effect; also the `settings.changed` payload.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SettingsView {
@@ -30,6 +44,8 @@ pub struct SettingsView {
     pub retry_base: String,
     #[serde(rename = "retry.cap")]
     pub retry_cap: String,
+    #[serde(rename = "resume.on_remote_change")]
+    pub on_remote_change: RemoteChange,
     #[serde(rename = "storage.preallocate")]
     pub preallocate: Preallocate,
     #[serde(rename = "storage.default_dir")]
@@ -68,6 +84,12 @@ pub struct SettingsPatch {
     pub retry_base: Option<String>,
     #[serde(rename = "retry.cap", default, skip_serializing_if = "Option::is_none")]
     pub retry_cap: Option<String>,
+    #[serde(
+        rename = "resume.on_remote_change",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub on_remote_change: Option<RemoteChange>,
     #[serde(
         rename = "storage.preallocate",
         default,
