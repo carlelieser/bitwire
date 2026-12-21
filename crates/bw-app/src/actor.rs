@@ -5,15 +5,17 @@ use std::time::Duration;
 
 use bw_core::ids::JobId;
 use bw_core::job::{Event, PauseReason};
-use bw_core::ports::{AdapterFailure, JobRecord};
-use bw_core::time::Timestamp;
+use bw_core::ports::{AdapterFailure, ClockPort, JobRecord, NetEnvPort};
 use tokio::sync::watch;
 
 use crate::disk_full;
 use crate::engine::Shared;
 use crate::jobs::Change;
-use crate::retry::Backoff;
+use crate::retry::{Backoff, is_offline, wall_after};
 use crate::transfer::{Attempt, stopped};
+
+/// How often a job that waits for the network checks whether it is back.
+const NETWORK_POLL: Duration = Duration::from_secs(2);
 
 /// A command that ends a running job.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,10 +52,13 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
         shared,
         id,
         stop: &mut stop,
+        is_quiet_waived: shared.caps.take_quiet_waiver(id),
     };
     let mut attempts = 0;
     loop {
-        let Err(halt) = attempt.run().await else {
+        let outcome = attempt.run().await;
+        attempt.is_quiet_waived = false;
+        let Err(halt) = outcome else {
             return;
         };
         let (failure, has_progressed) = match halt {
@@ -65,6 +70,12 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
                 has_progressed,
             } => (failure, has_progressed),
         };
+        if is_offline(&*shared.net_env, &failure) {
+            if !wait_for_network(&mut attempt).await {
+                return;
+            }
+            continue;
+        }
         attempts = if has_progressed { 1 } else { attempts + 1 };
         let backoff = Backoff::from(&*shared.settings.get());
         let Some(delay) = backoff.delay(&failure, attempts) else {
@@ -94,16 +105,39 @@ async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
     drop(shared.jobs.apply_change(id, change).await);
 }
 
-/// Whole seconds, rounded up, so the wire time is never before the real one.
-fn ceil_seconds(delay: Duration) -> i64 {
-    let whole = i64::try_from(delay.as_secs()).unwrap_or(i64::MAX);
-    whole.saturating_add(i64::from(delay.subsec_nanos() > 0))
+/// Spends the time the network is down in `Waiting`, with no retry time
+/// since none is known, and without using an attempt; false when the job
+/// was stopped or moved on.
+async fn wait_for_network(attempt: &mut Attempt<'_>) -> bool {
+    let jobs = &attempt.shared.jobs;
+    if jobs
+        .apply(attempt.id, Event::Stalled, "network down")
+        .await
+        .is_err()
+    {
+        return false;
+    }
+    let net_env = &*attempt.shared.net_env;
+    tokio::select! {
+        biased;
+        _ = stopped(attempt.stop) => return false,
+        () = until_online(net_env, &*jobs.clock) => {}
+    }
+    jobs.apply(attempt.id, Event::WaitEnded, "network up")
+        .await
+        .is_ok()
+}
+
+async fn until_online(net_env: &dyn NetEnvPort, clock: &dyn ClockPort) {
+    while !net_env.is_online() {
+        clock.sleep(NETWORK_POLL).await;
+    }
 }
 
 /// Spends `delay` in `Waiting`; false when the job was stopped or moved on.
 async fn wait(attempt: &mut Attempt<'_>, delay: Duration) -> bool {
     let jobs = &attempt.shared.jobs;
-    let retry_at = Timestamp(jobs.clock.wall().0.saturating_add(ceil_seconds(delay)));
+    let retry_at = wall_after(&*jobs.clock, delay);
     let change = Change {
         event: Event::Stalled,
         command: "job actor",

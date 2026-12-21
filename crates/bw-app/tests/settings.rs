@@ -32,6 +32,7 @@ async fn the_settings_in_effect_read_back_by_their_keys() {
     assert_eq!(json["retry.max_attempts"], 10);
     assert_eq!(json["retry.base"], "1s");
     assert_eq!(json["retry.cap"], "5m");
+    assert_eq!(json["retry.max_after"], "1h");
     assert_eq!(json["resume.on_remote_change"], "restart");
     assert_eq!(json["storage.preallocate"], "auto");
     assert_eq!(json["update.check"], true);
@@ -105,6 +106,10 @@ fn refused_patches() -> Vec<SettingsPatch> {
         },
         SettingsPatch {
             retry_base: Some("10m".to_owned()),
+            ..patch()
+        },
+        SettingsPatch {
+            retry_max_after: Some("0s".to_owned()),
             ..patch()
         },
         SettingsPatch {

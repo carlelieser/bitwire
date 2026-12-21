@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use bw_adapter_fs::FsStorage;
 use bw_adapter_http::HttpProtocol;
+use bw_adapter_os::OsNetEnv;
 use bw_app::{AppError, Layers, Ports, Settings};
 use bw_rpc::Subscribe;
 use bw_runtime::{BroadcastEvents, TokioClock};
@@ -29,6 +30,7 @@ pub async fn app(
         protocols: vec![Arc::new(http)],
         clock: Arc::new(TokioClock),
         events: Arc::new(events),
+        net_env: Arc::new(OsNetEnv),
     };
     let engine = bw_app::Engine::start(ports, Settings::new(download_dir), layers)
         .await

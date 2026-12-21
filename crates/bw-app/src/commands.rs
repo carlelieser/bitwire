@@ -31,6 +31,7 @@ impl Engine {
             extra,
         };
         let job = self.core.shared.jobs.apply_change(id, change).await?;
+        self.core.shared.caps.waive_quiet(id);
         self.core.kick();
         Ok(job)
     }
