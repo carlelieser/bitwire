@@ -25,6 +25,7 @@ use tokio::task::{Id, JoinSet};
 
 use self::adapt::Adapt;
 use self::link::Link;
+use self::replace::Handover;
 use self::retrying::Retrying;
 use crate::Tuning;
 use crate::actor::Halt;
@@ -97,6 +98,8 @@ pub(crate) struct Connections {
     unassigned: Vec<Pending>,
     /// Ranges of failed connections, waiting out their backoff.
     retrying: Vec<Retrying>,
+    /// Ranges of retired connections, waiting for their last write.
+    handovers: Vec<Handover>,
     backoff: Backoff,
     clock: Arc<dyn ClockPort>,
     /// The server asked for no new request before this.
@@ -118,6 +121,7 @@ impl Connections {
             tasks: JoinSet::new(),
             unassigned: Vec::new(),
             retrying: Vec::new(),
+            handovers: Vec::new(),
             backoff: limits.backoff,
             clock: Arc::clone(&limits.clock),
             quiet_until: None,
@@ -136,7 +140,8 @@ impl Connections {
     /// Whether every range is fetched. Retired connections may still be
     /// waiting on a stalled stream; `close` cancels them.
     pub fn is_finished(&self) -> bool {
-        self.running() == 0 && self.unassigned.is_empty() && self.retrying.is_empty()
+        let is_waiting = !self.retrying.is_empty() || !self.handovers.is_empty();
+        self.running() == 0 && self.unassigned.is_empty() && !is_waiting
     }
 
     /// The connection count the job settled on.

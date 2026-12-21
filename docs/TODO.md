@@ -24,7 +24,6 @@ State as of item 2.14 (auto-update).
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
 | Honor `Retry-After` across jobs: only the job that got the reply holds back its new requests, and F-2.3's acceptance asks for no request to that host from any job until it is over | A per-host request gate shared by jobs | Unscheduled |
 | Stop counting retries while the network is down (F-2.3); per-connection and per-attempt retries both count every failure today | Network-down detection | Unscheduled |
-| Slow-connection replacement (`retire` in `segmented/replace.rs`) re-splits a range mid-block; the new segment's `first` is the cut, and `SegmentMap::mark_complete` rounds a start up to the next block, so the cut block may never be marked complete and `finish` in `transfer.rs` falls back to a job-level restart. Inferred from the code, not reproduced; the same mechanism was observed in a test of the per-connection retry path before it kept the segment's `first` | — | Unscheduled |
 
 ## API
 
