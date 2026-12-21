@@ -10,6 +10,7 @@ mod content_check;
 mod link;
 mod measure;
 mod open;
+mod pending;
 mod quiet;
 mod range_checks;
 mod received;
@@ -31,6 +32,7 @@ use tokio::task::{Id, JoinSet};
 
 use self::adapt::Adapt;
 use self::link::Link;
+use self::pending::Pending;
 pub(crate) use self::quiet::Quiet;
 pub(crate) use self::range_checks::{RangeChecks, with_pieces};
 use self::replace::Handover;
@@ -94,29 +96,6 @@ pub(crate) enum Turn {
     Permitted(Permit),
     /// A failed connection's backoff is over.
     Due,
-}
-
-/// A range waiting for a connection, and how often it was already retried.
-#[derive(Debug)]
-struct Pending {
-    range: Range<u64>,
-    retries: u32,
-    /// A connection gave it back to wait out a quiet period.
-    is_given_back: bool,
-}
-
-impl Pending {
-    fn fresh(range: Range<u64>) -> Self {
-        Self::retried(range, 0)
-    }
-
-    fn retried(range: Range<u64>, retries: u32) -> Self {
-        Self {
-            range,
-            retries,
-            is_given_back: false,
-        }
-    }
 }
 
 /// The running connections of one attempt.
