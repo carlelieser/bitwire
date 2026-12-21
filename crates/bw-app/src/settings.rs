@@ -3,12 +3,12 @@
 //! runs (ARCHITECTURE §12.4). Each key is stored as its JSON value; a
 //! change applies to transfers that start after it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use bw_core::api::settings::{SettingsPatch, SettingsView};
-use bw_core::ports::{DomainEvent, StateWrite};
+use bw_core::ports::{DomainEvent, StateWrite, StorageErrorKind, StoragePort};
 use bw_core::units::{format_duration, format_size, parse_duration, parse_size};
 use serde_json::{Map, Value};
 use tokio::sync::Mutex;
@@ -57,9 +57,17 @@ impl LiveSettings {
     }
 
     /// Checks every value, stores the changed keys, then puts them in effect.
-    pub async fn patch(&self, jobs: &Jobs, patch: &SettingsPatch) -> Result<Arc<Settings>, AppError> {
+    pub async fn patch(
+        &self,
+        jobs: &Jobs,
+        storage: &dyn StoragePort,
+        patch: &SettingsPatch,
+    ) -> Result<Arc<Settings>, AppError> {
         let _patching = self.patching.lock().await;
         let next = patched(&self.get(), patch)?;
+        if patch.default_dir.is_some() {
+            usable_folder(storage, &next.default_dir).await?;
+        }
         self.apply(jobs, next, writes(patch)).await
     }
 
@@ -155,6 +163,19 @@ fn check_retry(settings: &Settings) -> Result<(), AppError> {
         return Err(invalid("retry.base", "is longer than retry.cap"));
     }
     Ok(())
+}
+
+/// Refuses a folder that is missing or cannot be written to.
+async fn usable_folder(storage: &dyn StoragePort, folder: &Path) -> Result<(), AppError> {
+    let Err(error) = storage.check_folder(folder).await else {
+        return Ok(());
+    };
+    let reason = match error.kind {
+        StorageErrorKind::NotFound => "is not an existing folder",
+        StorageErrorKind::PermissionDenied => "is not writable",
+        _ => return Err(AppError::Storage(error)),
+    };
+    Err(invalid("storage.default_dir", reason))
 }
 
 fn folder_setting(text: &str) -> Result<PathBuf, AppError> {

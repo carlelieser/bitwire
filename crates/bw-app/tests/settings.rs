@@ -7,7 +7,7 @@ use bw_core::api::settings::{SettingsPatch, UpdateChannel};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::{DomainEvent, Preallocate, StatePort, StateWrite};
-use bw_testkit::fakes::MemoryState;
+use bw_testkit::fakes::{MemoryState, MemoryStorage};
 use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
 
 fn patch() -> SettingsPatch {
@@ -184,6 +184,51 @@ async fn a_new_default_folder_leaves_jobs_already_added_where_they_are() {
 
     assert!(fixture.storage.file(&folder().join("file.bin")).is_some());
     assert!(fixture.storage.file(&elsewhere.join("file.bin")).is_none());
+}
+
+async fn refused_folder(storage: MemoryStorage, name: &str) -> (Fixture, String) {
+    let setup = Setup {
+        storage: Arc::new(storage),
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
+    let change = SettingsPatch {
+        default_dir: Some(folder().join(name).display().to_string()),
+        ..patch()
+    };
+
+    let result = fixture.engine.patch_settings(&change).await;
+
+    let Err(AppError::InvalidInput(reason)) = result else {
+        panic!("{name} gave {result:?}");
+    };
+    (fixture, reason)
+}
+
+#[tokio::test]
+async fn a_download_folder_that_does_not_exist_is_refused() {
+    let storage = MemoryStorage::default().with_folder(folder());
+
+    let (fixture, reason) = refused_folder(storage, "missing").await;
+
+    assert!(reason.contains("storage.default_dir"), "{reason}");
+    assert!(reason.contains("existing folder"), "{reason}");
+    assert_eq!(
+        fixture.engine.settings().default_dir,
+        folder().display().to_string()
+    );
+}
+
+#[tokio::test]
+async fn a_download_folder_that_cannot_be_written_is_refused() {
+    let storage = MemoryStorage::default()
+        .with_folder(folder())
+        .with_read_only_folder(folder().join("locked"));
+
+    let (fixture, reason) = refused_folder(storage, "locked").await;
+
+    assert!(reason.contains("not writable"), "{reason}");
+    assert!(!fixture.events.events().contains(&DomainEvent::SettingsChanged));
 }
 
 /// An engine started with `Settings::new`, then changed in three keys.

@@ -48,6 +48,22 @@ async fn an_out_of_range_value_is_invalid_input_and_changes_nothing() {
 }
 
 #[tokio::test]
+async fn a_missing_download_folder_is_invalid_input_and_changes_nothing() {
+    let mut peer = Peer::ready().await;
+    let before = peer.ok("settings.get", json!(null)).await;
+    let missing = support::folder().join("missing");
+
+    let refused = peer
+        .call("settings.patch", json!({ "storage.default_dir": missing }))
+        .await;
+
+    assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidInput));
+    let message = &refused.error.as_ref().expect("an error").message;
+    assert!(message.contains("storage.default_dir"), "{message}");
+    assert_eq!(peer.ok("settings.get", json!(null)).await, before);
+}
+
+#[tokio::test]
 async fn an_unknown_key_or_a_wrong_type_is_invalid_params() {
     let mut peer = Peer::ready().await;
 
