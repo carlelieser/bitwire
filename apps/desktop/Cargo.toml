@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+async-trait = "0.1"
 bw-core.workspace = true
 bw-rpc-client.workspace = true
 dirs = "7"
@@ -19,7 +20,7 @@ tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
-tokio = { version = "1", features = ["sync", "time"] }
+tokio = { version = "1", features = ["macros", "sync", "time"] }
 
 # Asks the Linux session bus whether the desktop shows tray icons; already
 # there through the single-instance plugin.

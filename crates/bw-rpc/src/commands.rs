@@ -118,6 +118,7 @@ fn status(live: Live) -> ConnectionStatus {
     match live {
         Live::Connecting => ConnectionStatus::Connecting,
         Live::Downloading => ConnectionStatus::Downloading,
+        Live::Stalled => ConnectionStatus::Stalled,
         Live::Retrying => ConnectionStatus::Retrying,
     }
 }

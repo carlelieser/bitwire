@@ -9,6 +9,7 @@ mod adapt;
 mod link;
 mod measure;
 mod open;
+mod received;
 mod replace;
 mod retrying;
 mod segment;
@@ -16,10 +17,10 @@ mod segment;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use bw_core::ports::{ClockPort, ProtocolPort, StoragePort};
-use bw_core::request::SourceRef;
+use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort};
+use bw_core::request::{RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use tokio::task::{Id, JoinSet};
 
@@ -42,6 +43,10 @@ pub(crate) struct Fetch {
     pub validator: Option<Validator>,
     /// `None` when the size is unknown; a range may then end early.
     pub size: Option<u64>,
+    /// How every request of the attempt is made.
+    pub options: RequestOptions,
+    /// Times each chunk as it arrives.
+    pub clock: Arc<dyn ClockPort>,
 }
 
 /// How many connections, how small a range may get, and how a failed
@@ -51,9 +56,12 @@ pub(crate) struct Limits {
     pub max: usize,
     pub min_segment: u64,
     pub tuning: Tuning,
+    /// `connections.stall_after`: silence that shows a connection as stalled.
+    pub stall_after: Duration,
     pub caps: HostCaps,
     pub backoff: Backoff,
     pub clock: Arc<dyn ClockPort>,
+    pub net_env: Arc<dyn NetEnvPort>,
 }
 
 /// What the coordinator wakes for.
@@ -91,6 +99,7 @@ pub(crate) struct Connections {
     fetch: Arc<Fetch>,
     min_segment: u64,
     tuning: Tuning,
+    stall_after: Duration,
     adapt: Adapt,
     links: HashMap<Id, Link>,
     tasks: JoinSet<Result<(), Halt>>,
@@ -102,6 +111,7 @@ pub(crate) struct Connections {
     handovers: Vec<Handover>,
     backoff: Backoff,
     clock: Arc<dyn ClockPort>,
+    net_env: Arc<dyn NetEnvPort>,
     /// The server asked for no new request before this.
     quiet_until: Option<Instant>,
     sampled_at: Instant,
@@ -116,6 +126,7 @@ impl Connections {
             fetch: Arc::new(fetch),
             min_segment: limits.min_segment,
             tuning: limits.tuning,
+            stall_after: limits.stall_after,
             adapt: Adapt::new(limits.start, limits.max, now),
             links: HashMap::new(),
             tasks: JoinSet::new(),
@@ -124,6 +135,7 @@ impl Connections {
             handovers: Vec::new(),
             backoff: limits.backoff,
             clock: Arc::clone(&limits.clock),
+            net_env: Arc::clone(&limits.net_env),
             quiet_until: None,
             sampled_at: now,
             caps: limits.caps.clone(),
@@ -202,7 +214,7 @@ impl Connections {
     fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
         let link = self.links.remove(&id).expect("every task has a link");
         if let (Err(Halt::Failure { failure, .. }), Some(quiet)) = (&outcome, self.caps.quiet()) {
-            quiet.hold_back(failure, now);
+            quiet.hold_back(failure, now, &self.backoff);
         }
         match outcome {
             // The connection still writing the last claim ends on its own;

@@ -17,7 +17,7 @@ use bw_core::ports::{
     Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, Retry, SignatureCheck, Signer,
     VerifyError, VerifyPort,
 };
-use bw_core::request::{RangeRequest, RequestContext, SourceRef, SourceState};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef, SourceState};
 
 struct ChunkStream(Vec<Bytes>);
 
@@ -44,7 +44,12 @@ impl ProtocolPort for FixedBody {
         }
     }
 
-    async fn probe(&self, _: &SourceRef, _: &RequestContext) -> Result<Probe, ProtocolError> {
+    async fn probe(
+        &self,
+        _: &SourceRef,
+        _: &RequestContext,
+        _: RequestOptions,
+    ) -> Result<Probe, ProtocolError> {
         Ok(Probe {
             size: Some(self.0.len() as u64),
             has_ranges: true,
@@ -153,6 +158,7 @@ fn protocol_port_streams_the_requested_range() {
     let request = RangeRequest {
         source: source(),
         context: RequestContext::default(),
+        options: RequestOptions::default(),
         range: 3..8,
         validator: None,
     };
@@ -166,7 +172,9 @@ fn protocol_port_streams_the_requested_range() {
 fn protocol_port_reports_size_from_probe() {
     let port: Box<dyn ProtocolPort> = Box::new(FixedBody(b"0123456789"));
 
-    let probe = pollster::block_on(port.probe(&source(), &RequestContext::default())).unwrap();
+    let probe =
+        pollster::block_on(port.probe(&source(), &RequestContext::default(), RequestOptions::default()))
+            .unwrap();
 
     assert_eq!(probe.size, Some(10));
     assert!(probe.has_ranges);

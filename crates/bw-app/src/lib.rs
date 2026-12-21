@@ -15,6 +15,7 @@ mod engine;
 mod error;
 mod fresh;
 mod halt;
+mod history;
 mod hosts;
 mod inspect;
 mod jobs;
@@ -23,6 +24,7 @@ mod live;
 mod name;
 mod plan;
 mod progress;
+mod queue_order;
 mod queues;
 mod quiet;
 mod remove;
@@ -39,7 +41,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::api::settings::{RemoteChange, UpdateChannel};
-use bw_core::ports::{ClockPort, EventSink, Preallocate, ProtocolPort, StatePort, StoragePort};
+use bw_core::ports::{ClockPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort};
+use bw_core::request::RequestOptions;
 
 pub use add::{AddJob, Added};
 pub use edit::JobChange;
@@ -47,6 +50,7 @@ pub use engine::Engine;
 pub use error::AppError;
 pub use jobs::Placement;
 pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
+pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};
 pub use remove::Data;
 pub use settings::{ConfigFile, Layers};
@@ -59,6 +63,7 @@ pub struct Ports {
     pub protocols: Vec<Arc<dyn ProtocolPort>>,
     pub clock: Arc<dyn ClockPort>,
     pub events: Arc<dyn EventSink>,
+    pub net_env: Arc<dyn NetEnvPort>,
 }
 
 /// Effective configuration the use cases read (ARCHITECTURE §12.4).
@@ -71,6 +76,8 @@ pub struct Settings {
     /// `retry.base` and `retry.cap`.
     pub retry_base: Duration,
     pub retry_cap: Duration,
+    /// `retry.max_after`: the longest a `Retry-After` is honored.
+    pub retry_max_after: Duration,
     /// How often progress is checkpointed and published.
     pub checkpoint_interval: Duration,
     /// `connections.per_job`: concurrent range requests per job.
@@ -82,6 +89,13 @@ pub struct Settings {
     pub connections_global: usize,
     /// `connections.min_segment`: the smallest range worth a connection.
     pub min_segment: u64,
+    /// `connections.read_timeout`: how long a server may send nothing,
+    /// while a response or the next body bytes are due, before the request
+    /// fails and is retried.
+    pub read_timeout: Duration,
+    /// `connections.stall_after`: how long a connection may receive nothing
+    /// before it shows as stalled; shorter than the read timeout.
+    pub stall_after: Duration,
     /// `resume.on_remote_change`.
     pub on_remote_change: RemoteChange,
     /// `storage.preallocate`.
@@ -128,16 +142,26 @@ impl Settings {
             max_attempts: 10,
             retry_base: Duration::from_secs(1),
             retry_cap: Duration::from_secs(300),
+            retry_max_after: Duration::from_secs(3_600),
             checkpoint_interval: Duration::from_secs(1),
             connections_per_job: 8,
             connections_per_host: 16,
             connections_global: 64,
             min_segment: 1024 * 1024,
+            read_timeout: Duration::from_secs(30),
+            stall_after: Duration::from_secs(10),
             on_remote_change: RemoteChange::Restart,
             preallocate: Preallocate::Auto,
             update_check: true,
             update_channel: UpdateChannel::Stable,
             tuning: Tuning::default(),
+        }
+    }
+
+    /// How an attempt's requests are made, fixed as the attempt starts.
+    pub(crate) fn request_options(&self) -> RequestOptions {
+        RequestOptions {
+            read_timeout: Some(self.read_timeout),
         }
     }
 }

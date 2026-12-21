@@ -118,16 +118,15 @@ export function formatRange(start: number, end: number, base: SizeBase): string 
   return unit === to.split(" ")[1] ? `${value}–${to}` : `${from}–${to}`;
 }
 
-/** The Status column: Connecting and Retrying as reported; a downloading connection that gets no data says so. */
+const CONNECTION_STATUS: Record<ConnectionView["status"], string> = {
+  connecting: "Connecting",
+  downloading: "Downloading",
+  stalled: "Stalled",
+  retrying: "Retrying",
+};
+
+/** The Status column, as the engine reports it; a downloading racer says what it races. */
 export function connectionStatus(connection: ConnectionView): string {
-  if (connection.status === "connecting") {
-    return "Connecting";
-  }
-  if (connection.status === "retrying") {
-    return "Retrying";
-  }
-  if (connection.bytesPerSecond === 0) {
-    return "Waiting for data";
-  }
-  return connection.isRacer ? "Racing a slow connection" : "Downloading";
+  const isRacing = connection.status === "downloading" && connection.isRacer;
+  return isRacing ? "Racing a slow connection" : CONNECTION_STATUS[connection.status];
 }

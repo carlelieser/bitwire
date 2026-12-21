@@ -30,6 +30,7 @@ pub(super) fn queue(id: QueueId, name: &str) -> QueueRecord {
         max_active: 3,
         directory: None,
         is_paused: false,
+        position: 0,
     }
 }
 

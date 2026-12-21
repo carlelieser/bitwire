@@ -1,0 +1,55 @@
+// The engine settings the preview starts with, with a value from every layer.
+
+import type { SettingSource, SettingsView } from "../engine/rpc.gen";
+
+export type SettingsValues = Omit<SettingsView, "sources">;
+export type SettingsKey = keyof SettingsValues;
+
+/** The engine's defaults; a setting added to the schema fails the check until it has one. */
+export const SETTING_DEFAULTS: SettingsValues = {
+  "connections.global": 64,
+  "connections.min_segment": "1 MiB",
+  "connections.per_host": 16,
+  "connections.per_job": 8,
+  "connections.read_timeout": "30s",
+  "connections.stall_after": "10s",
+  "resume.on_remote_change": "restart",
+  "retry.base": "1s",
+  "retry.cap": "5m",
+  "retry.max_after": "1h",
+  "retry.max_attempts": 10,
+  "storage.default_dir": "/Users/preview/Downloads",
+  "storage.preallocate": "auto",
+  "update.channel": "stable",
+  "update.check": true,
+};
+
+const DEFAULT_SOURCE: SettingSource = { layer: "default" };
+
+/** What the layers above the defaults set. */
+const LAYERED: { values: Partial<SettingsValues>; sources: Partial<Record<SettingsKey, SettingSource>> } = {
+  values: {
+    "connections.per_job": 12,
+    "connections.per_host": 4,
+    "connections.global": 128,
+    "retry.max_attempts": 20,
+    "connections.read_timeout": "1m",
+    "storage.default_dir": "/Users/preview/Stored",
+    "update.channel": "beta",
+  },
+  sources: {
+    "connections.per_job": { layer: "file", origin: "config.toml" },
+    "connections.per_host": { layer: "environment", origin: "BITWIRE_CONNECTIONS_PER_HOST" },
+    "connections.global": { layer: "flag" },
+    "retry.max_attempts": { layer: "stored" },
+    "connections.read_timeout": { layer: "stored" },
+    "storage.default_dir": { layer: "stored" },
+    "update.channel": { layer: "environment", origin: "BITWIRE_UPDATE_CHANNEL" },
+  },
+};
+
+export function sampleSettings(): SettingsView {
+  const keys = Object.keys(SETTING_DEFAULTS) as SettingsKey[];
+  const sources = Object.fromEntries(keys.map((key) => [key, LAYERED.sources[key] ?? DEFAULT_SOURCE]));
+  return { ...SETTING_DEFAULTS, ...LAYERED.values, sources } as SettingsView;
+}

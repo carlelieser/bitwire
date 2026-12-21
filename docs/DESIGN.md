@@ -52,7 +52,7 @@ Bitwire is a download manager people leave running for hours. The interface is a
 
 - Spacing is a 4px scale, `space-1` to `space-6`. Pane and sheet padding is `space-4`; form fields stack at `space-3`; sections at `space-5`.
 - Two densities change only row height: `row-comfortable` (36px) and `row-compact` (28px). Controls stay `control-height` in both.
-- Default layout: sidebar `sidebar-width`, job list fills, detail pane `detail-pane-width`, status bar `status-bar-height`. Panes are divided by a `border` hairline, never by shadow.
+- Default layout: sidebar `sidebar-width`, job list fills, detail pane `detail-pane-width`, status bar `status-bar-height`. Panes are divided by a `border` hairline, never by shadow. The sidebar keeps `sidebar-width`: it neither resizes nor collapses.
 
 #### Shape and elevation
 
@@ -224,3 +224,8 @@ The detail pane's picture of a download's blocks (F-5.1 *Detail pane*, Overview)
 - One element with `role="img"` and an `aria-label` summary ("211 of 376 blocks complete, 9 in progress, 2 failed"); cells are not focusable. Hover shows the cell's byte range in a tooltip.
 
 The consumer provides the cell states (from `SegmentMap`) and the summary counts. With size unknown, render the text "Shown once the file size is known." instead.
+
+### 4.5 Menu
+
+- Opened from the keyboard (`Shift+F10`, the Menu key, or `Enter` or `Space` on a **⋯** button), a menu focuses its first enabled item. Opened with a pointer (right-click or a click on **⋯**), focus is on the menu and no item is highlighted until the pointer or an arrow key reaches one.
+- Closing a menu returns focus to what had it.

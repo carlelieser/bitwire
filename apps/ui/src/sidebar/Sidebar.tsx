@@ -6,7 +6,10 @@ import { createMemo, For, type JSX, Show } from "solid-js";
 import { VIEW_LABELS } from "../jobs/format";
 import { countOf } from "./counts";
 import { isNavKey, moveFocus } from "./navigation";
-import { SidebarItem } from "./SidebarItem";
+import type { QueueControls } from "./queueControls";
+import { QueueDialogs } from "./QueueDialogs";
+import { QueueGroup } from "./QueueGroup";
+import { type QueueItemHandlers, SidebarItem } from "./SidebarItem";
 import type { SidebarState } from "./state";
 import { ALL, STATE_ORDER, type View, viewKey } from "./views";
 import "./sidebar.css";
@@ -29,7 +32,7 @@ function Group(props: { title: string; children: JSX.Element }) {
 function navigate(keys: () => readonly string[]) {
   return (event: KeyboardEvent) => {
     const item = (event.target as HTMLElement).closest<HTMLElement>("[data-view-key]");
-    if (item === null || !isNavKey(event.key)) {
+    if (item === null || event.altKey || !isNavKey(event.key)) {
       return;
     }
     event.preventDefault();
@@ -38,34 +41,41 @@ function navigate(keys: () => readonly string[]) {
   };
 }
 
-export function Sidebar(props: { state: SidebarState }) {
+export interface SidebarProps {
+  state: SidebarState;
+  controls: QueueControls;
+  /** The engine is away: queues can't be changed. */
+  isDimmed: () => boolean;
+  isMac: boolean;
+  chooseFolder: (current: string) => Promise<string | null>;
+}
+
+export function Sidebar(props: SidebarProps) {
   const { state } = props;
   const queues = () => state.queues() ?? [];
-  const queueIds = createMemo(() => queues().map((queue) => queue.id));
-  const queueName = (id: string) => queues().find((queue) => queue.id === id)?.name ?? "";
-  const keys = createMemo(() => [ALL, ...STATE_VIEWS, ...queueIds().map((id): View => ({ kind: "queue", id }))].map(viewKey));
+  const keys = createMemo(() => [ALL, ...STATE_VIEWS, ...queues().map((queue): View => ({ kind: "queue", id: queue.id }))].map(viewKey));
   const tabStop = createMemo(() => (keys().includes(viewKey(state.view())) ? viewKey(state.view()) : viewKey(ALL)));
-  const item = (view: View, label: string) => (
+  const item = (view: View, label: () => string, queue?: QueueItemHandlers) => (
     <SidebarItem
       view={view}
-      label={label}
+      label={label()}
       count={shownCount(state, view)}
       isSelected={viewKey(state.view()) === viewKey(view)}
       isTabStop={tabStop() === viewKey(view)}
       onSelect={state.select}
+      queue={queue}
     />
   );
   return (
     <nav class="sidebar" aria-label="Views" onKeyDown={navigate(keys)}>
       <span class="wordmark">Bitwire</span>
-      <ul>{item(ALL, "All")}</ul>
+      <ul>{item(ALL, () => "All")}</ul>
       <Group title="States">
-        <For each={STATE_VIEWS}>{(view) => item(view, view.kind === "state" ? VIEW_LABELS[view.state] : "")}</For>
+        <For each={STATE_VIEWS}>{(view) => item(view, () => (view.kind === "state" ? VIEW_LABELS[view.state] : ""))}</For>
       </Group>
       <Show when={state.queues() !== null}>
-        <Group title="Queues">
-          <For each={queueIds()}>{(id) => item({ kind: "queue", id }, queueName(id))}</For>
-        </Group>
+        <QueueGroup queues={queues()} controls={props.controls} isDimmed={props.isDimmed()} isMac={props.isMac} item={item} />
+        <QueueDialogs state={state} controls={props.controls} chooseFolder={props.chooseFolder} />
       </Show>
     </nav>
   );

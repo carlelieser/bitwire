@@ -15,6 +15,7 @@ fn queue(id: QueueId, max_active: u16) -> QueueRecord {
         max_active,
         directory: None,
         is_paused: false,
+        position: 0,
     }
 }
 

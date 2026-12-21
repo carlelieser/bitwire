@@ -5,7 +5,7 @@ import type { Shell } from "../shell";
 import { EngineApi, type JobRemoveParams, type JobState, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import { planRemoval } from "./removal";
-import { fileRunner, removalRunner } from "./runners";
+import { fileRunner, removalRunner, sendMove } from "./runners";
 import type { Row } from "./table";
 
 function shellThat(answer: (id: string) => Promise<void>): { shell: Shell; calls: string[] } {
@@ -79,5 +79,31 @@ describe("removalRunner", () => {
     await removalRunner(engineThat(() => Promise.reject(new Error("no such job"))), queue)(planRemoval(rows("active", "paused")), new Set());
 
     expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't cancel 2 downloads: no such job"]);
+  });
+});
+
+describe("sendMove", () => {
+  function api(answer: () => Promise<unknown>) {
+    const calls: unknown[][] = [];
+    const transport = { call: (...args: unknown[]) => (calls.push(args), answer()) } as unknown as EngineTransport;
+    return { api: new EngineApi(transport), calls };
+  }
+
+  it("sends job.move as given", async () => {
+    const { api: engine, calls } = api(() => Promise.resolve({ jobs: [] }));
+    const queue = new ToastQueue();
+    await sendMove(engine, { ids: ["a", "b"], before: "c" }, queue);
+
+    expect(calls).toEqual([["job.move", { ids: ["a", "b"], before: "c" }]]);
+    expect(queue.items).toEqual([]);
+  });
+
+  it("says what could not be moved and why", async () => {
+    const { api: engine } = api(() => Promise.reject(new Error("no job a")));
+    const queue = new ToastQueue();
+    await sendMove(engine, { ids: ["a"], to: "bottom" }, queue);
+    await sendMove(engine, { ids: ["a", "b"], to: "bottom" }, queue);
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't move the download: no job a", "Bitwire couldn't move 2 downloads: no job a"]);
   });
 });

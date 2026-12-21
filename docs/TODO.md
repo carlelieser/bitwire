@@ -39,9 +39,7 @@ has decided yet.
 | **Undo** on the toasts after **Remove** and **Clear completed**, which should bring back the rows (and, for "Moved {n} files to the Trash.", the files); `job.remove` has no inverse | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
-| A job that waits out another job's `Retry-After` before its probe shows as `Starting` with no "Retry in"; ARCHITECTURE §5.1 moves a job to `Waiting` only on a transient error or network loss, so reporting a host's quiet period needs a new event, or `retryAt` allowed while `Starting`, in the spec | — | Unscheduled |
-| A `Retry-After` has no upper limit below the one-year technical cap, and **Retry** does not override a host's quiet period; F-2.3 gives neither a limit nor an override | — | Unscheduled |
-| Stop counting retries while the network is down (F-2.3); per-connection and per-attempt retries both count every failure today | Network-down detection | Unscheduled |
+| Check `OsNetEnv` reports offline with the network off on macOS, Windows, and Linux: it was only run with the network on | Machines that can go offline | Unscheduled |
 
 ## API
 
@@ -56,7 +54,6 @@ has decided yet.
 Job data the API doesn't report, which the detail pane needs:
 
 - [ ] Category; categories are not built yet
-- [ ] The Stalled connection status: FEATURES lists it (Connections tab) without saying when a connection is stalled. The only related rule is slow-connection replacement below 25% of the job median (ARCHITECTURE 7.2), and `bw-adapter-http` has no timeout for a read that gets no data, so a silent connection stays open and shows "Waiting for data" while Downloading at speed 0
 - [ ] Sources, and checksum results; jobs have no source records (multi-source) or checksums yet
 
 ## Settings
@@ -77,13 +74,9 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Sidebar **Categories** group (FEATURES §5 "Sidebar"); the sidebar lists All, the states, and the queues | Categories in the engine (F-3.3) | Unscheduled |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
-| Queue management in the sidebar: **+** beside **Queues**, and a queue's context menu with **Edit…** (name, concurrency, speed limit, folder), **Pause**, **Resume**, **Delete…**; queues are listed and shown as views only | Queue edit sheet, queue speed limit | Unscheduled |
-| Drag to reorder rows in a queue view; the view lists jobs by queue position but the list has no drag handle | Queue moves (`job.move`) in the list | Unscheduled |
-| Empty-state extras: **Add download** to this queue in a queue view, **Set up browser integration** and the paste hint on All, "No downloads" after the history is cleared, and the retention note on Completed | Add dialog queue choice, browser integration, history retention | Unscheduled |
-| Sidebar width and collapse: the sidebar is fixed at `sidebar-width`; DESIGN §2 gives no way to resize or hide it | Spec wording | Unscheduled |
-| Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
+| **Speed limit** field in the queue sheet (FEATURES §5 "Sidebar") | Bandwidth limiter | Phase 3 |
+| Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
 | Plugin actions in the job context menu (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
-| Re-download title for several jobs: FEATURES §5.1 gives only "Download {name} again?"; "Download {n} downloads again?" is assumed from the other rows | Spec wording | Unscheduled |
 | Search and filter | History search | Phase 4 |
 
 ### Settings window
@@ -101,7 +94,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | **Speed limit** submenu and its **Custom…** window | Bandwidth limiter | Phase 3 |
-| Failures count as seen once the main window has focus, not once the Failed view is open | Sidebar | Unscheduled |
 | Upload speed while seeding | Torrents | Unscheduled |
 | Drop links on the Dock or menu bar icon | F-1.3 | Phase 3 |
 | Stop an idle engine after **Quit Bitwire** | Idle exit | With the feature |

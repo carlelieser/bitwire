@@ -1,0 +1,155 @@
+// The downloads the preview starts with: one or more for every state, pause
+// reason, and failure kind the UI words.
+
+import type { ConnectionStatus, ConnectionView, JobState, JobView } from "../engine/rpc.gen";
+import { job } from "../sidebar/fixtures";
+import { QUEUE_DEFAULT, QUEUE_NIGHT, QUEUE_WORK } from "./queues";
+
+const MB = 1_000_000;
+const GB = 1_000 * MB;
+
+type Seed = Partial<JobView> & Pick<JobView, "name" | "state">;
+
+export interface SampleJobs {
+  jobs: JobView[];
+  /** Waiting jobs that retry on time, then fail again, so a countdown can be watched. */
+  retrying: string[];
+}
+
+/** One name per state; a state added to the schema fails the check until it has one. */
+const NAME_OF_STATE: Record<JobState, string> = {
+  queued: "queued-example.zip",
+  starting: "starting-example.zip",
+  resolving: "resolving-example.pdf",
+  active: "ubuntu-26.04-desktop-amd64.iso",
+  waiting: "waiting-example.iso",
+  verifying: "verifying-example.iso",
+  post_processing: "processing-example.mkv",
+  complete: "complete-example.pdf",
+  failed: "failed-example.bin",
+  paused: "paused-example.bin",
+};
+
+export const RETRYING_NAMES = ["waiting-retry-in-8-s.iso", "waiting-retry-in-30-s.iso"];
+
+function runningSeeds(now: number): Seed[] {
+  const startedAt = now - 120;
+  const running = { startedAt, hasRanges: true, mime: "application/x-iso9660-image" };
+  return [
+    { ...running, name: NAME_OF_STATE.active, state: "active", totalBytes: 6 * GB, completedBytes: 2.5 * GB },
+    { ...running, name: "an-unusually-long-archive-name-for-truncation-checks-2026-12-21-final-release.tar.gz", state: "active", totalBytes: 9 * GB, completedBytes: GB },
+    { ...running, name: "finishing-in-a-few-seconds.zip", state: "active", totalBytes: 120 * MB, completedBytes: 90 * MB },
+    { name: NAME_OF_STATE.starting, state: "starting" },
+    { name: NAME_OF_STATE.resolving, state: "resolving" },
+    { name: NAME_OF_STATE.verifying, state: "verifying", totalBytes: 2 * GB, completedBytes: 2 * GB },
+    { name: NAME_OF_STATE.post_processing, state: "post_processing", totalBytes: GB, completedBytes: GB },
+    { name: NAME_OF_STATE.queued, state: "queued", queue: QUEUE_WORK, totalBytes: 300 * MB },
+    { name: "queued-second-example.zip", state: "queued", queue: QUEUE_WORK, totalBytes: 80 * MB },
+    { name: "queued-third-example.zip", state: "queued", queue: QUEUE_WORK },
+  ];
+}
+
+function waitingSeeds(now: number): Seed[] {
+  const waiting = (name: string, retryAt?: number): Seed => ({ name, state: "waiting", totalBytes: GB, completedBytes: 300 * MB, ...(retryAt === undefined ? {} : { retryAt }) });
+  return [
+    waiting(RETRYING_NAMES[0] ?? "", now + 8),
+    waiting(RETRYING_NAMES[1] ?? "", now + 30),
+    waiting("waiting-retry-in-2-min.iso", now + 95),
+    waiting("waiting-retry-in-1-h-7-min.iso", now + 4_000),
+    waiting("waiting-host-quiet-longest-text.iso", now + 85_000),
+    waiting("waiting-retry-time-passed.iso", now - 20),
+    waiting("waiting-offline.iso"),
+  ];
+}
+
+function pausedSeeds(): Seed[] {
+  const paused = (name: string, extra: Partial<JobView>): Seed => ({ name, state: "paused", totalBytes: GB, completedBytes: 200 * MB, ...extra });
+  return [
+    paused(NAME_OF_STATE.paused, { pausedReason: "user" }),
+    paused("paused-all.bin", { pausedReason: "all" }),
+    paused("paused-queue.bin", { pausedReason: "queue", queue: QUEUE_NIGHT }),
+    paused("paused-disk-full-with-shortfall.bin", { pausedReason: "disk_full", diskFull: { volume: "Macintosh HD", neededBytes: 3 * GB } }),
+    paused("paused-disk-full-no-shortfall.bin", { pausedReason: "disk_full" }),
+    paused("paused-downloader-off.bin", { pausedReason: "adapter_disabled" }),
+    paused("paused-needs-input.bin", { pausedReason: "input_required" }),
+  ];
+}
+
+/** Each kind with the message the engine would add, if any. */
+const FAILURES: readonly (readonly [string, string | undefined])[] = [
+  ["network", "Connection reset by peer"],
+  ["http_status", "HTTP 503 Service Unavailable"],
+  ["tls", undefined],
+  ["auth_required", undefined],
+  ["link_expired", undefined],
+  ["remote_changed", undefined],
+  ["no_source", undefined],
+  ["checksum_mismatch", undefined],
+  ["storage", "No space left on device"],
+  ["unrecognized_kind", "The engine said something new"],
+  ["unrecognized_kind_without_message", undefined],
+];
+
+function failedSeeds(): Seed[] {
+  return FAILURES.map(([kind, message]) => ({
+    name: `failed-${kind.replaceAll("_", "-")}.bin`,
+    state: "failed",
+    totalBytes: GB,
+    completedBytes: 100 * MB,
+    error: message === undefined ? { kind } : { kind, message },
+  }));
+}
+
+function finishedSeeds(now: number): Seed[] {
+  const done = { totalBytes: 40 * MB, completedBytes: 40 * MB, completedAt: now - 600 };
+  return [
+    { ...done, name: NAME_OF_STATE.complete, state: "complete", mime: "application/pdf" },
+    { ...done, name: "complete-second-example.zip", state: "complete", mime: "application/zip" },
+  ];
+}
+
+function toJob(seed: Seed, index: number, now: number): JobView {
+  const id = `j${String(index + 1).padStart(2, "0")}`;
+  return job(id, { input: `https://downloads.example.com/${seed.name}`, queue: QUEUE_DEFAULT, createdAt: now - 1_800 * index - 30, ...seed });
+}
+
+/** Numbers each queue's unfinished jobs in list order. */
+function withPositions(jobs: JobView[]): JobView[] {
+  const next = new Map<string, number>();
+  return jobs.map((entry) => {
+    if (entry.state === "complete") {
+      return entry;
+    }
+    const position = next.get(entry.queue) ?? 0;
+    next.set(entry.queue, position + 1);
+    return { ...entry, position };
+  });
+}
+
+export function sampleJobs(now: number): SampleJobs {
+  const seeds = [...runningSeeds(now), ...waitingSeeds(now), ...pausedSeeds(), ...failedSeeds(), ...finishedSeeds(now)];
+  const jobs = withPositions(seeds.map((seed, index) => toJob(seed, index, now)));
+  const retrying = jobs.filter((entry) => RETRYING_NAMES.includes(entry.name)).map((entry) => entry.id);
+  return { jobs, retrying };
+}
+
+/** One of each, so the Connections tab shows every status. */
+const CONNECTION_SAMPLES: Record<ConnectionStatus, Omit<ConnectionView, "remaining">> = {
+  downloading: { bytesPerSecond: 4 * MB, host: "cdn1.example.com", isRacer: false, retries: 0, status: "downloading" },
+  connecting: { bytesPerSecond: 0, host: "cdn2.example.com", isRacer: false, retries: 0, status: "connecting" },
+  stalled: { bytesPerSecond: 0, host: "cdn3.example.com", isRacer: false, retries: 0, status: "stalled" },
+  retrying: { bytesPerSecond: 0, host: "cdn4.example.com", isRacer: true, retries: 2, status: "retrying" },
+};
+
+/** What `job.get` adds with `include`: the segments written and the connections open. */
+export function detailOf(entry: JobView): Pick<JobView, "connections" | "segments"> {
+  const size = entry.totalBytes;
+  const segments = size === undefined ? undefined : { size, complete: [[0, entry.completedBytes]] };
+  if (entry.state !== "active" || size === undefined) {
+    return { segments };
+  }
+  const samples = Object.values(CONNECTION_SAMPLES);
+  const slice = Math.floor((size - entry.completedBytes) / samples.length);
+  const connections = samples.map((sample, index) => ({ ...sample, remaining: [entry.completedBytes + index * slice, entry.completedBytes + (index + 1) * slice] }));
+  return { segments, connections };
+}

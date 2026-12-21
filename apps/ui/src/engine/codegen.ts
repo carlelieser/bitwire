@@ -13,6 +13,8 @@ export interface Schema {
   const?: unknown;
   anyOf?: Schema[];
   oneOf?: Schema[];
+  /** An optional field that also takes `null`, which clears the value. */
+  "x-clearable"?: boolean;
 }
 
 interface Param {
@@ -81,7 +83,8 @@ function objectBody(schema: Schema, indent: string): string {
   const required = new Set(schema.required ?? []);
   const fields = Object.entries(schema.properties ?? {}).map(([field, property]) => {
     const isRequired = required.has(field);
-    const type = isRequired ? typeOf(property) : typeOf(withoutNull(property));
+    const isNullKept = isRequired || property["x-clearable"] === true;
+    const type = isNullKept ? typeOf(property) : typeOf(withoutNull(property));
     const comment = docComment(property.description, `${indent}  `);
     return `${comment}${indent}  ${propertyName(field)}${isRequired ? "" : "?"}: ${type};`;
   });
@@ -93,7 +96,7 @@ export function propertyName(field: string): string {
   return /^[A-Za-z_$][\w$]*$/.test(field) ? field : JSON.stringify(field);
 }
 
-/** Optional fields are omitted rather than null on the wire. */
+/** Optional fields are omitted rather than null on the wire, unless null clears them. */
 function withoutNull(schema: Schema): Schema {
   if (Array.isArray(schema.type)) {
     const types = schema.type.filter((type) => type !== "null");

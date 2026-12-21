@@ -40,7 +40,8 @@ impl Engine {
             locator: input,
             state: None,
         };
-        match protocol.probe(&source, &RequestContext::default()).await {
+        let options = shared.settings.get().request_options();
+        match protocol.probe(&source, &RequestContext::default(), options).await {
             Ok(probe) => Ok(probe),
             Err(ProtocolError::Failed(failure)) => Err(AppError::Adapter(failure)),
             Err(ProtocolError::NeedsInput(_)) => {

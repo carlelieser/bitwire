@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::ops::Range;
+use std::time::Duration;
 
 use url::Url;
 
@@ -70,11 +71,22 @@ impl fmt::Debug for SourceState {
     }
 }
 
+/// How the engine has a request made, from its settings when the attempt
+/// starts. Unlike the [`RequestContext`], it belongs to no job and is never
+/// stored (PLUGINS `request-options`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RequestOptions {
+    /// How long the server may send nothing while the response or the next
+    /// body bytes are due before the request fails; `None` waits forever.
+    pub read_timeout: Option<Duration>,
+}
+
 /// A byte range to open from one source.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RangeRequest {
     pub source: SourceRef,
     pub context: RequestContext,
+    pub options: RequestOptions,
     /// `end` is [`RangeRequest::OPEN_END`] when the size is unknown.
     pub range: Range<u64>,
     pub validator: Option<Validator>,

@@ -4,13 +4,16 @@
 use bw_core::api::Scope;
 use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
+use bw_core::api::engine::EngineStatus;
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
 use bw_core::api::job::{
-    EngineStatus, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult,
-    RemoveParams, RemoveResult,
+    JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult, RemoveParams,
+    RemoveResult,
 };
-use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
+use bw_core::api::queue::{
+    QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
+};
 use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
@@ -47,11 +50,15 @@ const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Meth
     }
 }
 
-pub const METHODS: [Method; 28] = [
+pub const METHODS: [Method; 29] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
-        ..method("engine.status", "Engine version and job counts.", Scope::Read)
+        ..method(
+            "engine.status",
+            "Engine version, job counts, and whether any job was ever added.",
+            Scope::Read,
+        )
     },
     Method {
         result: reference::<JobsResult>,
@@ -178,7 +185,11 @@ pub const METHODS: [Method; 28] = [
     },
     Method {
         result: reference::<QueueListResult>,
-        ..method("queue.list", "Every queue, the default first.", Scope::Read)
+        ..method(
+            "queue.list",
+            "Every queue, the default first, then in the user's order.",
+            Scope::Read,
+        )
     },
     Method {
         params: Some(inline::<QueueCreateParams>),
@@ -217,6 +228,15 @@ pub const METHODS: [Method; 28] = [
         ..method(
             "queue.resume",
             "Releases a queue and queues again the jobs queue.pause paused.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<QueueMoveParams>),
+        result: reference::<QueueListResult>,
+        ..method(
+            "queue.move",
+            "Moves a queue among the user queues; the default queue stays first.",
             Scope::Control,
         )
     },

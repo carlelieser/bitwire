@@ -164,6 +164,19 @@ async fn status_counts_jobs() {
 }
 
 #[tokio::test]
+async fn status_tells_a_first_run_from_a_cleared_history() {
+    let mut peer = Peer::ready().await;
+    let first_run = peer.ok("engine.status", Value::Null).await;
+    let id = add(&mut peer, &[HANGING]).await[0]["id"].clone();
+    peer.ok("job.remove", json!({ "ids": [id] })).await;
+
+    let cleared = peer.ok("engine.status", Value::Null).await;
+
+    assert_eq!(first_run["hasHadJobs"], false);
+    assert_eq!(cleared["hasHadJobs"], true);
+}
+
+#[tokio::test]
 async fn progress_is_coalesced_and_numbered() {
     let mut peer = Peer::ready().await;
     peer.serve(URL, vec![7; 4_000].as_slice());

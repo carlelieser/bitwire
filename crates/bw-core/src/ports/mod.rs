@@ -2,12 +2,13 @@
 //!
 //! Ports are used as trait objects, so async methods go through
 //! `async_trait`. Further ports (`CredentialPort`, `NotifyPort`,
-//! `NetEnvPort`, `PowerPort`, `RequestSignerPort`, `PostProcessPort`,
+//! `PowerPort`, `RequestSignerPort`, `PostProcessPort`,
 //! `SwarmPort`) are added with their first adapters.
 
 mod clock;
 mod events;
 mod failure;
+mod net_env;
 mod protocol;
 mod resolver;
 mod state;
@@ -17,6 +18,7 @@ mod verify;
 pub use clock::ClockPort;
 pub use events::{DomainEvent, EventSink};
 pub use failure::{AdapterFailure, InputForm, Retry};
+pub use net_env::NetEnvPort;
 pub use protocol::{ByteStream, Probe, ProtocolError, ProtocolPort};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{

@@ -293,8 +293,11 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 ### F-2.3 Retries and backoff — `MVP` · FR-T5, NFR-R3
 
 - Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source.
-- Honors `Retry-After`. 429/503 reduce the host's connection budget.
-- Network-down detection pauses retry counting until connectivity returns.
+- Honors `Retry-After`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
+- A `Retry-After` is honored up to `retry.max_after` (default 1 h, a range of 1 s to 24 h). A longer one is cut to that limit: the job and the host wait the limit, then the job tries again, and a new `Retry-After` starts a new wait that counts as an attempt.
+- **Retry** on a failed job starts it at once, ignoring its host's quiet period for that attempt only; the period still holds back other jobs. A new `Retry-After` in reply to the retried attempt quiets the host as usual.
+- A server that sends nothing for `connections.read_timeout` (default 30 s, a range of 5 s to 10 min), for a response or mid-body, fails that connection with a transient error, and its range is retried from the last byte received. A body that keeps sending, however slowly, never times out. A changed value applies from the next attempt.
+- Network-down detection pauses retry counting until connectivity returns. The engine asks `NetEnvPort` whether the machine is online after a network failure; the OS adapter says offline when the system has no route to the internet, checked without sending a packet. Offline, the failure uses no attempt of the job or of a connection, and the job shows as `Waiting` with no retry time until the network is back. A failure while online counts as before, so a reachable network with an unreachable host still fails the job.
 - **Accept:** NFR-R3 verification; a `Retry-After: 30` reply produces no request to that host for 30 s; a 60 s network outage consumes zero attempts.
 
 ### F-2.4 Bandwidth limits — `MVP` · FR-T4
@@ -627,6 +630,14 @@ Order and contents, top to bottom:
    queue's context menu has **Edit…** (sheet: name, concurrency, speed
    limit, folder), **Pause**, **Resume**, **Delete…** (confirmation; jobs
    move to the Default queue, F-3.1). The Default queue cannot be deleted.
+
+   | Detail | Behavior |
+   | --- | --- |
+   | Menu | Right-click, `Shift+F10`, or the Menu key on a queue. **Pause** or **Resume**, whichever applies; **Delete…** is hidden for the Default queue. Nothing opens while the engine is disconnected |
+   | Sheet | Titled "New queue" or "Edit queue". Fields: **Name** (1–64 characters, unlike any other queue's name ignoring case: "Enter a name.", "Use at most 64 characters.", "A queue named {name} already exists."); **Downloads at once** (stepper 1–32, "Enter a whole number from 1 to 32."; 3 for a new queue, as the Default queue starts with); **Folder** (path and **Choose…**; blank uses the default folder, "Enter a full folder path." otherwise). A field's message shows once its value is changed. **Save** is disabled while a field is invalid; `Enter` in a field saves, `Esc` cancels. An engine refusal shows as an inline alert at the top of the sheet, "Bitwire couldn't save the queue: {reason}.", and the sheet stays open |
+   | Order | User queues drag to a new place among themselves, or move one place with `Alt+↑` / `Alt+↓` on the focused queue; a line marks where a dragged queue lands. The Default queue stays first and does not move. The order is kept by the engine (`queue.move`) |
+   | Failures | Pause, resume, delete, or move refused by the engine: toast "Bitwire couldn't {pause, resume, delete, move} the queue {name}: {reason}" |
+   | Focus | After the sheet or the delete question closes, focus returns to the queue (to **+** after a new queue; to the Default queue after a delete) |
 4. **Categories** — built-in and user categories (F-3.3).
 5. **Tags** — from v1.
 
@@ -652,6 +663,13 @@ and at most two actions.
 | A queue                 | No downloads in this queue                 | **Add download** to this queue                |
 | A category              | No downloads in this category              | —                                             |
 | Search / filter         | No results for "…"                         | **Clear search**                              |
+
+The **Add download** button shows its shortcut, `⌘N` or `Ctrl+N`. The paste
+hint reads "Or paste a URL anywhere with ⌘V." (`Ctrl+V` off macOS). "No jobs
+ever" comes from the engine (`engine.status` `hasHadJobs`): any job added,
+even if since removed, makes All read "No downloads". All shows no empty state
+until the engine has answered; if it cannot, the list's banner says
+"Bitwire couldn't load your download history: {reason}".
 
 #### Engine connection
 
@@ -774,6 +792,14 @@ position, text, and action for each message.
 - Clicking a header sorts ascending, again descending, a third time returns
   to the default. While a column sort is active, drag to reorder is off and
   rows show no drag handle.
+- Rows move by the grip at the start of the Name cell, shown on hover and on
+  selected rows. Dragging a selected row moves every selected row, kept in
+  their order and gathered at the drop point; dragging an unselected row
+  moves it alone. A line marks where they land; the list scrolls when the
+  pointer nears its top or bottom edge; `Esc` cancels. `Alt+↑` / `Alt+↓`
+  moves the selected rows one place. Neither works while the engine is
+  disconnected. A refused move shows the toast "Bitwire couldn't move
+  {the download | n downloads}: {reason}".
 - Sorting by Speed, ETA, or Progress orders rows once, when the header is
   clicked; live values do not move rows. Clicking the header again re-sorts.
 - A row whose job leaves the current view (finishes while viewing
@@ -904,9 +930,16 @@ v0.2 **Disable** and an **Add mirror…** button under the table.
 **Connections:** summary line "6 of 8 connections · this host allows 8":
 the open connections, the count the job aims for now (`targetConnections`),
 and the count learned for the host (`HostProfile`, `hostConnectionLimit`);
-a count the engine does not report is left out. Table: source host, byte range
-("120.0–184.0 MB"), speed, status (Connecting, Downloading, Stalled,
-Retrying), retries. Not active: empty state "No open connections.
+a count the engine does not report is left out, and a range waiting out a
+retry backoff is not open. Table: source host, byte range
+("120.0–184.0 MB"), speed, status, retries. Status is Connecting until the
+first byte arrives, then Downloading; Stalled once nothing has arrived for
+`connections.stall_after` (default 10 s, a range of 1 s to 10 min, and
+shorter than `connections.read_timeout`), counted from the request until
+the first byte, and Downloading again when bytes come; Retrying while its
+range waits out a backoff. Statuses and speeds are measured once a second.
+A stalled connection stays open until the read timeout fails it
+(ARCHITECTURE §7.2). Not active: empty state "No open connections.
 Connections open while the download is active."
 
 **Integrity:** table with Algorithm, Expected (monospace, truncated in the
@@ -1006,7 +1039,8 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
    ago", each with a submenu **Open**, **Reveal**; then **Show all**
    (Completed view).
 8. "{n} failed downloads", only while unseen failures exist; opens the
-   Failed view.
+   Failed view. A failure is seen once the main window has focus while it
+   shows the Failed view; the window tells the shell which view it shows.
 9. Separator.
 10. **Open Bitwire**, **Settings…**.
 11. **Quit Bitwire**; **Stop downloads and quit** while jobs are active.
@@ -1099,7 +1133,17 @@ link.
 | Per server | Stepper | 1–64 | 16 | `connections.per_host` |
 | Total | Stepper | 1–256 | 64 | `connections.global` |
 | Smallest segment | Select: 256 KiB, 512 KiB, 1 MiB, 4 MiB, 16 MiB | — | 1 MiB | `connections.min_segment` |
+| Silent server timeout | Duration | 5 s – 10 min, longer than Show stalled after | 30 s | `connections.read_timeout` |
+| Show stalled after | Duration | 1 s – 10 min, shorter than Silent server timeout | 10 s | `connections.stall_after` |
 | Retries per source | Stepper | 0–50 | 10 | `retry.max_attempts` |
+| Longest requested wait | Duration | 1 s – 24 h | 1 h | `retry.max_after` |
+
+A Duration control is a stepper and a unit select (sec, min, hr; the units
+the range reaches a whole one of, plus ms when a value set elsewhere uses
+it). The value applies as typed, in the largest unit that holds it exactly,
+so 60 sec reads back as 1 min. A value outside the range, or one that would
+put Show stalled after at or past Silent server timeout, stays in the field
+with the reason and is not sent.
 
 **Limits**
 
@@ -1347,9 +1391,9 @@ is deleted.
 | Cancel (incomplete) | "Cancel {name}?" / "Cancel {n} downloads?" | "{size} downloaded so far." | "Delete downloaded data" (on) | **Keep downloading** / **Cancel download** |
 | Remove (finished) | "Remove {name} from the list?" / "Remove {n} downloads from the list?" | "The file stays on disk unless you choose otherwise." | "Move the file to the Trash" (off) | **Keep** / **Remove** |
 | `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
-| Re-download | "Download {name} again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
+| Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
-| Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the Default queue." | — | **Keep** / **Delete queue** |
+| Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
 | Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost." | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
 
@@ -1449,6 +1493,8 @@ published checksum** button.
 opt-in per row.
 
 **Remembered across opens:** last queue and the Advanced disclosure state.
+Opened from **Add download** in an empty queue view, the dialog starts on
+that queue instead; only a queue the user picks is remembered.
 The folder is not remembered; resolution decides it.
 
 **Keyboard:** `Enter` activates **Download**, `Esc` cancels, `⌘/Ctrl+Enter`

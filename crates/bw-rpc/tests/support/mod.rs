@@ -12,7 +12,7 @@ use bw_core::api::{Id, Request, Response, frame_header, frame_len};
 use bw_core::ids::AdapterId;
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{ByteStream, DomainEvent, EventSink, Probe, ProtocolError, ProtocolPort};
-use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::time::Timestamp;
 use bw_rpc::{ServerConfig, serve_connection};
 use bw_testkit::fakes::{FakeClock, MemoryProtocol, MemoryState, MemoryStorage};
@@ -55,11 +55,16 @@ impl ProtocolPort for Example {
         if is_example { Handles::Host } else { Handles::No }
     }
 
-    async fn probe(&self, source: &SourceRef, context: &RequestContext) -> Result<Probe, ProtocolError> {
+    async fn probe(
+        &self,
+        source: &SourceRef,
+        context: &RequestContext,
+        options: RequestOptions,
+    ) -> Result<Probe, ProtocolError> {
         if hangs(&source.locator) {
             std::future::pending::<()>().await;
         }
-        self.0.probe(source, context).await
+        self.0.probe(source, context, options).await
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
@@ -94,6 +99,7 @@ pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<
         protocols: vec![protocol],
         clock: Arc::new(FakeClock::new(Timestamp(1_700_000_000))),
         events: Arc::new(Broadcast(sender.clone())),
+        net_env: Arc::new(bw_testkit::fakes::FakeNetEnv::default()),
     };
     let engine = Engine::start(ports, Settings::new(folder()), Layers::default())
         .await

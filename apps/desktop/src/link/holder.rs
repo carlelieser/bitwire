@@ -1,7 +1,8 @@
 //! The process holding a data folder's `engine.lock`. The file holds no
-//! process id, so the operating system says who has it: on Linux the kernel's
-//! lock table, on macOS the file's descriptors marked as locked, on Windows
-//! the processes running the engine binary that have the file open.
+//! process id, so the operating system says who has it: on Linux the locks
+//! each descriptor lists in `/proc`, on macOS the file's descriptors marked
+//! as locked, on Windows the processes running the engine binary that have
+//! the file open.
 
 use std::io;
 use std::path::Path;

@@ -73,12 +73,18 @@ pub struct SettingsView {
     pub connections_global: u16,
     #[serde(rename = "connections.min_segment")]
     pub min_segment: String,
+    #[serde(rename = "connections.read_timeout")]
+    pub read_timeout: String,
+    #[serde(rename = "connections.stall_after")]
+    pub stall_after: String,
     #[serde(rename = "retry.max_attempts")]
     pub max_attempts: u32,
     #[serde(rename = "retry.base")]
     pub retry_base: String,
     #[serde(rename = "retry.cap")]
     pub retry_cap: String,
+    #[serde(rename = "retry.max_after")]
+    pub retry_max_after: String,
     #[serde(rename = "resume.on_remote_change")]
     pub on_remote_change: RemoteChange,
     #[serde(rename = "storage.preallocate")]
@@ -124,6 +130,18 @@ pub struct SettingsPatch {
     )]
     pub min_segment: Option<String>,
     #[serde(
+        rename = "connections.read_timeout",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub read_timeout: Option<String>,
+    #[serde(
+        rename = "connections.stall_after",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub stall_after: Option<String>,
+    #[serde(
         rename = "retry.max_attempts",
         default,
         skip_serializing_if = "Option::is_none"
@@ -133,6 +151,8 @@ pub struct SettingsPatch {
     pub retry_base: Option<String>,
     #[serde(rename = "retry.cap", default, skip_serializing_if = "Option::is_none")]
     pub retry_cap: Option<String>,
+    #[serde(rename = "retry.max_after", default, skip_serializing_if = "Option::is_none")]
+    pub retry_max_after: Option<String>,
     #[serde(
         rename = "resume.on_remote_change",
         default,

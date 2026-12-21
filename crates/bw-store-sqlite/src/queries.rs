@@ -22,14 +22,15 @@ pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite:
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
     match write {
         StateWrite::PutQueue(queue) => transaction.execute(
-            "INSERT INTO queues (id, name, max_active, policy) VALUES (?1, ?2, ?3, ?4)
+            "INSERT INTO queues (id, name, max_active, policy, position) VALUES (?1, ?2, ?3, ?4, ?5)
              ON CONFLICT (id) DO UPDATE SET name = excluded.name, max_active = excluded.max_active,
-             policy = excluded.policy",
+             policy = excluded.policy, position = excluded.position",
             params![
                 queue.id.to_string(),
                 queue.name,
                 queue.max_active,
-                encode_queue_policy(&queue)
+                encode_queue_policy(&queue),
+                queue.position
             ],
         ),
         StateWrite::DeleteQueue(id) => transaction.execute("DELETE FROM queues WHERE id = ?1", [id.to_string()]),
@@ -165,7 +166,8 @@ fn disk_full(row: &Row<'_>) -> rusqlite::Result<Option<DiskFull>> {
 }
 
 pub fn queues(connection: &mut Connection) -> rusqlite::Result<Vec<QueueRecord>> {
-    let mut statement = connection.prepare("SELECT id, name, max_active, policy FROM queues ORDER BY id")?;
+    let mut statement = connection
+        .prepare("SELECT id, name, max_active, policy, position FROM queues ORDER BY position, id")?;
     let rows = statement.query_map([], |row| {
         let policy: String = row.get(3)?;
         let (directory, is_paused) = decode_queue_policy(&policy)?;
@@ -175,6 +177,7 @@ pub fn queues(connection: &mut Connection) -> rusqlite::Result<Vec<QueueRecord>>
             max_active: row.get(2)?,
             directory,
             is_paused,
+            position: row.get(4)?,
         })
     })?;
     rows.collect()

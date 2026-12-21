@@ -17,6 +17,8 @@ export interface AddDialogProps {
   api: EngineApi;
   /** Text to start with, such as a pasted URL. */
   initial: string;
+  /** The queue to start with, as when adding from a queue's empty view. */
+  queue?: string | undefined;
   findJob: FindJob;
   sizeBase: SizeBase;
   isMac: boolean;
@@ -27,7 +29,7 @@ export interface AddDialogProps {
 
 export function AddDialog(props: AddDialogProps) {
   const form = createAddForm(props.api, props.initial, props.findJob);
-  const queues = createQueues(props.api, localStorage);
+  const queues = createQueues(props.api, localStorage, props.queue);
   const checked = () => toAdd(form.entries()).map((entry) => entry.input).join("\n");
   const space = createFreeSpace(props.api, () => spaceQuestion(form, queues.selected()), checked);
   const add = async (isPaused: boolean) => {

@@ -32,7 +32,7 @@ export interface AddResult {
 /**
  * Where a connection is in its life.
  */
-export type ConnectionStatus = "downloading" | "connecting" | "retrying";
+export type ConnectionStatus = "downloading" | "connecting" | "stalled" | "retrying";
 
 /**
  * One connection, open or waiting to retry.
@@ -83,6 +83,11 @@ export type Edge = "top" | "bottom";
  * `engine.status`.
  */
 export interface EngineStatus {
+  /**
+   * A job was ever added, even if none is left: tells a first run from
+   * a cleared history.
+   */
+  hasHadJobs: boolean;
   pausedJobs: number;
   queuedJobs: number;
   /**
@@ -315,7 +320,8 @@ export interface QueueChangedEvent {
 }
 
 /**
- * `queue.list`: the default queue first, then the others oldest first.
+ * `queue.list` and `queue.move`: the default queue first, then the others
+ * in the order `queue.move` gave them; a new queue goes last.
  */
 export interface QueueListResult {
   queues: QueueView[];
@@ -409,9 +415,12 @@ export interface SettingsView {
   "connections.min_segment": string;
   "connections.per_host": number;
   "connections.per_job": number;
+  "connections.read_timeout": string;
+  "connections.stall_after": string;
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
+  "retry.max_after": string;
   "retry.max_attempts": number;
   /**
    * The layer each setting above comes from, by its key.
@@ -664,7 +673,7 @@ export interface QueueUpdateParams {
   /**
    * An absolute folder, or `null` to use `storage.default_dir`.
    */
-  directory?: string;
+  directory?: string | null;
   id: string;
   maxActive?: number;
   name?: string;
@@ -692,6 +701,18 @@ export interface QueueResumeParams {
 }
 
 /**
+ * `queue.move` params.
+ */
+export interface QueueMoveParams {
+  /**
+   * Queue id; not with `to`.
+   */
+  before?: string;
+  id: string;
+  to?: Edge;
+}
+
+/**
  * `settings.patch` params.
  */
 export interface SettingsPatchParams {
@@ -699,9 +720,12 @@ export interface SettingsPatchParams {
   "connections.min_segment"?: string;
   "connections.per_host"?: number;
   "connections.per_job"?: number;
+  "connections.read_timeout"?: string;
+  "connections.stall_after"?: string;
   "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;
   "retry.cap"?: string;
+  "retry.max_after"?: string;
   "retry.max_attempts"?: number;
   "storage.default_dir"?: string;
   "storage.preallocate"?: Preallocate;
@@ -758,7 +782,7 @@ export class EngineApi {
   }
 
   /**
-   * Engine version and job counts.
+   * Engine version, job counts, and whether any job was ever added.
    */
   engineStatus(): Promise<EngineStatus> {
     return this.caller.call("engine.status") as Promise<EngineStatus>;
@@ -877,7 +901,7 @@ export class EngineApi {
   }
 
   /**
-   * Every queue, the default first.
+   * Every queue, the default first, then in the user's order.
    */
   queueList(): Promise<QueueListResult> {
     return this.caller.call("queue.list") as Promise<QueueListResult>;
@@ -916,6 +940,13 @@ export class EngineApi {
    */
   queueResume(params: QueueResumeParams): Promise<QueueView> {
     return this.caller.call("queue.resume", params) as Promise<QueueView>;
+  }
+
+  /**
+   * Moves a queue among the user queues; the default queue stays first.
+   */
+  queueMove(params: QueueMoveParams): Promise<QueueListResult> {
+    return this.caller.call("queue.move", params) as Promise<QueueListResult>;
   }
 
   /**

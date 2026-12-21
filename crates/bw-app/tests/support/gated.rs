@@ -11,7 +11,7 @@ use bw_core::ids::AdapterId;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort, Retry};
-use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use bytes::Bytes;
 use tokio::sync::watch;
@@ -46,6 +46,8 @@ pub struct GatedProtocol {
     suggestions: Mutex<HashMap<String, String>>,
     gate: watch::Sender<bool>,
     opens: Mutex<Vec<Range<u64>>>,
+    /// The options of every probe and open, in order.
+    requests: watch::Sender<Vec<RequestOptions>>,
     failures: Mutex<VecDeque<AdapterFailure>>,
 }
 
@@ -66,6 +68,7 @@ impl GatedProtocol {
             suggestions: Mutex::default(),
             gate: watch::Sender::new(false),
             opens: Mutex::new(Vec::new()),
+            requests: watch::Sender::new(Vec::new()),
             failures: Mutex::new(VecDeque::new()),
         }
     }
@@ -173,6 +176,17 @@ impl GatedProtocol {
         self.opens.lock().expect("lock").clone()
     }
 
+    /// Waits until `count` probes and opens were made, and returns the
+    /// options of each, in order.
+    pub async fn requested(&self, count: usize) -> Vec<RequestOptions> {
+        let mut requests = self.requests.subscribe();
+        let seen = requests
+            .wait_for(|requests| requests.len() >= count)
+            .await
+            .expect("protocol lives");
+        seen.clone()
+    }
+
     /// Streams of `url` open now.
     pub fn live(&self, url: &str) -> usize {
         let streams = self.streams.lock().expect("lock");
@@ -249,7 +263,13 @@ impl ProtocolPort for GatedProtocol {
         }
     }
 
-    async fn probe(&self, source: &SourceRef, _context: &RequestContext) -> Result<Probe, ProtocolError> {
+    async fn probe(
+        &self,
+        source: &SourceRef,
+        _context: &RequestContext,
+        options: RequestOptions,
+    ) -> Result<Probe, ProtocolError> {
+        self.requests.send_modify(|requests| requests.push(options));
         let suggested = {
             let suggestions = self.suggestions.lock().expect("lock");
             suggestions.get(&source.locator.to_string()).cloned()
@@ -265,6 +285,8 @@ impl ProtocolPort for GatedProtocol {
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
+        self.requests
+            .send_modify(|requests| requests.push(request.options));
         let (is_first, earlier) = {
             let mut opens = self.opens.lock().expect("lock");
             let is_first = opens.iter().all(|open| open.start != request.range.start);

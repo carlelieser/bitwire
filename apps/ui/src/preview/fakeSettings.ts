@@ -1,0 +1,68 @@
+// The fake engine's settings: patches and resets that respect the layers.
+
+import type { SettingSource, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
+import type { EventBus } from "./events";
+import { SETTING_DEFAULTS, type SettingsKey } from "./settings";
+
+const DEFAULT_SOURCE: SettingSource = { layer: "default" };
+const ALL_KEYS = Object.keys(SETTING_DEFAULTS) as SettingsKey[];
+
+/** Layers a change cannot override. */
+const FIXED: ReadonlySet<string> = new Set(["environment", "flag"]);
+
+export class FakeSettings {
+  private view: SettingsView;
+  private readonly baseline: SettingsView;
+  private readonly bus: EventBus;
+
+  constructor(initial: SettingsView, bus: EventBus) {
+    this.view = initial;
+    this.baseline = initial;
+    this.bus = bus;
+  }
+
+  get(): SettingsView {
+    return this.view;
+  }
+
+  patch(params: SettingsPatchParams): SettingsView {
+    const keys = Object.keys(params) as SettingsKey[];
+    keys.forEach((key) => this.refuseIfFixed(key, "settings.patch"));
+    const sources = { ...this.view.sources };
+    for (const key of keys) {
+      sources[key] = { layer: "stored" };
+    }
+    return this.publish({ ...this.view, ...params, sources });
+  }
+
+  /** Every setting when no keys are given; a fixed one is left as it is. */
+  reset(keys?: readonly string[]): SettingsView {
+    const named = keys?.filter((key) => key in SETTING_DEFAULTS) as SettingsKey[] | undefined;
+    named?.forEach((key) => this.refuseIfFixed(key, "settings.reset"));
+    const targets = named ?? ALL_KEYS.filter((key) => !this.isFixed(key));
+    const sources = { ...this.view.sources };
+    const values: Record<string, unknown> = {};
+    for (const key of targets) {
+      const isFromFile = this.baseline.sources[key]?.layer === "file";
+      values[key] = isFromFile ? this.baseline[key] : SETTING_DEFAULTS[key];
+      sources[key] = isFromFile ? (this.baseline.sources[key] ?? DEFAULT_SOURCE) : DEFAULT_SOURCE;
+    }
+    return this.publish({ ...this.view, ...values, sources } as SettingsView);
+  }
+
+  private isFixed(key: string): boolean {
+    return FIXED.has(this.view.sources[key]?.layer ?? "default");
+  }
+
+  private refuseIfFixed(key: string, operation: string): void {
+    if (this.isFixed(key)) {
+      throw new Error(`${operation}: ${key} is fixed by ${this.view.sources[key]?.layer}`);
+    }
+  }
+
+  private publish(next: SettingsView): SettingsView {
+    this.view = next;
+    this.bus.emit("settings.changed", { settings: next });
+    return next;
+  }
+}

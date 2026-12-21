@@ -9,9 +9,10 @@ import { reason } from "./model";
 
 const QUEUE_KEY = "add-dialog-queue";
 
-/** The remembered queue while it exists, else the default one. */
-export function pickQueue(queues: readonly QueueView[], remembered: string | null): QueueView | undefined {
-  return queues.find((queue) => queue.id === remembered) ?? queues.find((queue) => queue.isDefault);
+/** The preset queue, else the remembered one, while it exists; else the default one. */
+export function pickQueue(queues: readonly QueueView[], remembered: string | null, preset?: string): QueueView | undefined {
+  const find = (id: string | null | undefined) => queues.find((queue) => queue.id === id);
+  return find(preset) ?? find(remembered) ?? queues.find((queue) => queue.isDefault);
 }
 
 /** What the folder field says when it holds no folder: the queue's folder, else the default. */
@@ -22,7 +23,8 @@ export function folderSource(folder: string, queue: QueueView | undefined): stri
   return queue?.directory === undefined ? "Default folder" : `From queue ${queue.name}`;
 }
 
-export function createQueues(api: EngineApi, storage: Pick<Storage, "getItem" | "setItem">) {
+/** `preset` is picked for this opening only; only the user's own pick is remembered. */
+export function createQueues(api: EngineApi, storage: Pick<Storage, "getItem" | "setItem">, preset?: string) {
   const [list, setList] = createSignal<QueueView[]>([]);
   const [picked, setPicked] = createSignal<string | undefined>(undefined);
   const [failure, setFailure] = createSignal<string | undefined>(undefined);
@@ -31,7 +33,7 @@ export function createQueues(api: EngineApi, storage: Pick<Storage, "getItem" | 
     api.queueList().then(
       (result) => {
         setList(result.queues);
-        setPicked(pickQueue(result.queues, storage.getItem(QUEUE_KEY))?.id);
+        setPicked(pickQueue(result.queues, storage.getItem(QUEUE_KEY), preset)?.id);
         setFailure(undefined);
       },
       (error: unknown) => {

@@ -23,6 +23,7 @@ pub(crate) async fn default_queue(jobs: &Jobs) -> Result<QueueId, AppError> {
         max_active: DEFAULT_QUEUE_SLOTS,
         directory: None,
         is_paused: false,
+        position: 0,
     };
     let setting = StateWrite::PutSetting {
         key: DEFAULT_QUEUE_SETTING.to_owned(),

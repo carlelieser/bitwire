@@ -1,6 +1,12 @@
-//! `/proc/locks` names the process behind each `flock`; a pidfd pins it, so
-//! a process id reused after the holder exits is never signalled.
+//! Each process's descriptors are read through `/proc`; the `fdinfo` of one
+//! that took a `flock` names the lock. A pidfd pins the process, so a process
+//! id reused after the holder exits is never signalled.
+//!
+//! `/proc/locks` is not used: read in more than one call, it skips an entry
+//! whenever a lock listed before it is released between calls. One
+//! descriptor's `fdinfo` is written whole by a single call.
 
+use std::ffi::OsStr;
 use std::fs::{self, Metadata};
 use std::io;
 use std::os::fd::OwnedFd;
@@ -11,6 +17,8 @@ use rustix::io::Errno;
 use rustix::process::{self, Pid, PidfdFlags};
 
 use super::Signal;
+
+const PROC: &str = "/proc";
 
 pub struct Holder {
     pid: u32,
@@ -36,11 +44,12 @@ impl Holder {
 
 pub fn find(lock: &Path, _engine: &Path) -> io::Result<Vec<Holder>> {
     let file = fs::metadata(lock)?;
+    let proc = Path::new(PROC);
     let mut holders = Vec::new();
-    for pid in lockers(&file)? {
+    for pid in lockers(proc, &file)? {
         let Some(process) = pin(pid)? else { continue };
         // Checked again once pinned: the id may have passed to another process.
-        if lockers(&file)?.contains(&pid) {
+        if holds(&proc.join(pid.to_string()), &file) {
             holders.push(Holder { pid, process });
         }
     }
@@ -58,33 +67,47 @@ fn pin(pid: u32) -> io::Result<Option<OwnedFd>> {
     }
 }
 
-/// The processes with a `flock` on the file that also have it open.
-fn lockers(file: &Metadata) -> io::Result<Vec<u32>> {
-    let table = fs::read_to_string("/proc/locks")?;
-    let pids = table.lines().filter_map(|line| flock_owner(line, file.ino()));
-    Ok(pids.filter(|&pid| has_open(pid, file)).collect())
+/// The processes listed in `proc` with a descriptor on `file` that took a
+/// `flock` on it.
+fn lockers(proc: &Path, file: &Metadata) -> io::Result<Vec<u32>> {
+    let mut pids = Vec::new();
+    for entry in fs::read_dir(proc)?.flatten() {
+        let name = entry.file_name();
+        let Some(pid) = name.to_str().and_then(|name| name.parse().ok()) else {
+            continue;
+        };
+        if holds(&entry.path(), file) {
+            pids.push(pid);
+        }
+    }
+    Ok(pids)
 }
 
-/// `1: FLOCK  ADVISORY  WRITE 4242 08:02:131 0 EOF`; a waiter has `->`
-/// where the kind is.
-fn flock_owner(line: &str, inode: u64) -> Option<u32> {
-    let fields: Vec<&str> = line.split_whitespace().collect();
-    let [_, kind, _, _, pid, place, ..] = fields.as_slice() else {
-        return None;
-    };
-    let locked = place.rsplit(':').next()?.parse::<u64>().ok()?;
-    let is_match = *kind == "FLOCK" && locked == inode;
-    is_match.then(|| pid.parse().ok()).flatten()
-}
-
-/// Device numbers in `/proc/locks` differ from `stat` on some file systems,
-/// so the device is compared through the process's own descriptors. One
-/// that can't be read is not counted.
-fn has_open(pid: u32, file: &Metadata) -> bool {
-    let Ok(descriptors) = fs::read_dir(format!("/proc/{pid}/fd")) else {
+/// Whether a descriptor of the process at `process` is open on `file` and
+/// took a `flock` on it. A process whose descriptors can't be read, such as
+/// another user's or one that ended, is not counted.
+fn holds(process: &Path, file: &Metadata) -> bool {
+    let Ok(descriptors) = fs::read_dir(process.join("fd")) else {
         return false;
     };
     descriptors.flatten().any(|descriptor| {
-        fs::metadata(descriptor.path()).is_ok_and(|open| open.dev() == file.dev() && open.ino() == file.ino())
+        let is_file = fs::metadata(descriptor.path())
+            .is_ok_and(|open| open.dev() == file.dev() && open.ino() == file.ino());
+        is_file && is_flocked(process, &descriptor.file_name())
     })
 }
+
+/// `lock:\t1: FLOCK  ADVISORY  WRITE 4242 08:02:131 0 EOF` in the
+/// descriptor's `fdinfo`, which lists only locks taken through it.
+fn is_flocked(process: &Path, descriptor: &OsStr) -> bool {
+    let Ok(info) = fs::read_to_string(process.join("fdinfo").join(descriptor)) else {
+        return false;
+    };
+    info.lines()
+        .filter_map(|line| line.strip_prefix("lock:"))
+        .any(|lock| lock.split_whitespace().nth(1) == Some("FLOCK"))
+}
+
+#[cfg(test)]
+#[path = "linux_tests.rs"]
+mod tests;

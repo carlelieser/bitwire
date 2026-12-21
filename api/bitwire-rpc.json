@@ -58,6 +58,11 @@
             "type": "string"
           },
           {
+            "const": "stalled",
+            "description": "Open, and nothing has arrived for `connections.stall_after`.",
+            "type": "string"
+          },
+          {
             "const": "retrying",
             "description": "Its range waits out a backoff; its speed is 0.",
             "type": "string"
@@ -146,6 +151,10 @@
       "EngineStatus": {
         "description": "`engine.status`.",
         "properties": {
+          "hasHadJobs": {
+            "description": "A job was ever added, even if none is left: tells a first run from\na cleared history.",
+            "type": "boolean"
+          },
           "pausedJobs": {
             "format": "uint32",
             "minimum": 0,
@@ -170,7 +179,8 @@
           "version",
           "runningJobs",
           "queuedJobs",
-          "pausedJobs"
+          "pausedJobs",
+          "hasHadJobs"
         ],
         "type": "object"
       },
@@ -740,7 +750,7 @@
         "type": "object"
       },
       "QueueListResult": {
-        "description": "`queue.list`: the default queue first, then the others oldest first.",
+        "description": "`queue.list` and `queue.move`: the default queue first, then the others\nin the order `queue.move` gave them; a new queue goes last.",
         "properties": {
           "queues": {
             "items": {
@@ -966,6 +976,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "connections.read_timeout": {
+            "type": "string"
+          },
+          "connections.stall_after": {
+            "type": "string"
+          },
           "resume.on_remote_change": {
             "$ref": "#/components/schemas/RemoteChange"
           },
@@ -973,6 +989,9 @@
             "type": "string"
           },
           "retry.cap": {
+            "type": "string"
+          },
+          "retry.max_after": {
             "type": "string"
           },
           "retry.max_attempts": {
@@ -1006,9 +1025,12 @@
           "connections.per_host",
           "connections.global",
           "connections.min_segment",
+          "connections.read_timeout",
+          "connections.stall_after",
           "retry.max_attempts",
           "retry.base",
           "retry.cap",
+          "retry.max_after",
           "resume.on_remote_change",
           "storage.preallocate",
           "storage.default_dir",
@@ -1064,7 +1086,7 @@
           "$ref": "#/components/schemas/EngineStatus"
         }
       },
-      "summary": "Engine version and job counts.",
+      "summary": "Engine version, job counts, and whether any job was ever added.",
       "x-scope": "read"
     },
     {
@@ -1693,7 +1715,7 @@
           "$ref": "#/components/schemas/QueueListResult"
         }
       },
-      "summary": "Every queue, the default first.",
+      "summary": "Every queue, the default first, then in the user's order.",
       "x-scope": "read"
     },
     {
@@ -1752,7 +1774,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-clearable": true
           }
         },
         {
@@ -1859,6 +1882,52 @@
       "x-scope": "control"
     },
     {
+      "name": "queue.move",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "before",
+          "required": false,
+          "schema": {
+            "description": "Queue id; not with `to`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "to",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Edge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/QueueListResult"
+        }
+      },
+      "summary": "Moves a queue among the user queues; the default queue stays first.",
+      "x-scope": "control"
+    },
+    {
       "name": "settings.get",
       "paramStructure": "by-name",
       "params": [],
@@ -1925,6 +1994,26 @@
           }
         },
         {
+          "name": "connections.read_timeout",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "connections.stall_after",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "resume.on_remote_change",
           "required": false,
           "schema": {
@@ -1950,6 +2039,16 @@
         },
         {
           "name": "retry.cap",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "retry.max_after",
           "required": false,
           "schema": {
             "type": [
