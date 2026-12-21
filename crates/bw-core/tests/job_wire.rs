@@ -7,6 +7,11 @@ use bw_core::ports::{DiskFull, JobRecord};
 use bw_core::time::Timestamp;
 use serde_json::json;
 
+/// The view an engine that computes every algorithm shows.
+fn view(job: &JobRecord) -> JobView {
+    JobView::new(job, |_| true)
+}
+
 fn record(state: State) -> JobRecord {
     JobRecord {
         id: JobId::from_parts(1, 1),
@@ -38,7 +43,7 @@ fn a_paused_job_names_its_reason_in_camel_case() {
         resume_step: None,
     };
 
-    let wire = serde_json::to_value(JobView::from(&record(paused))).expect("serializes");
+    let wire = serde_json::to_value(view(&record(paused))).expect("serializes");
 
     assert_eq!(wire["state"], "paused");
     assert_eq!(wire["pausedReason"], "disk_full");
@@ -60,7 +65,7 @@ fn a_full_disk_pause_carries_the_volume_and_the_room_it_needs() {
         ..record(paused)
     };
 
-    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+    let wire = serde_json::to_value(view(&job)).expect("serializes");
 
     assert_eq!(wire["diskFull"], json!({ "volume": "Backup", "neededBytes": 6 }));
 }
@@ -79,7 +84,7 @@ fn a_full_disk_pause_without_a_known_shortfall_names_only_the_volume() {
         ..record(paused)
     };
 
-    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+    let wire = serde_json::to_value(view(&job)).expect("serializes");
 
     assert_eq!(wire["diskFull"], json!({ "volume": "Backup" }));
 }
@@ -91,7 +96,7 @@ fn a_pause_without_a_shortfall_has_no_disk_full_field() {
         resume_step: None,
     };
 
-    let wire = serde_json::to_value(JobView::from(&record(paused))).expect("serializes");
+    let wire = serde_json::to_value(view(&record(paused))).expect("serializes");
 
     assert!(wire.get("diskFull").is_none(), "{wire}");
 }
@@ -103,7 +108,7 @@ fn a_failed_job_carries_its_error_kind() {
         failed_step: None,
     });
 
-    let wire = serde_json::to_value(JobView::from(&record(failed))).expect("serializes");
+    let wire = serde_json::to_value(view(&record(failed))).expect("serializes");
 
     assert_eq!(wire["state"], "failed");
     assert_eq!(wire["error"], json!({ "kind": "link_expired" }));
@@ -120,7 +125,7 @@ fn a_failed_job_carries_the_engine_message() {
         ..record(failed)
     };
 
-    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+    let wire = serde_json::to_value(view(&job)).expect("serializes");
 
     assert_eq!(
         wire["error"],
@@ -136,8 +141,8 @@ fn a_probed_job_reports_its_type_and_range_support() {
         ..record(State::Active)
     };
 
-    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
-    let unprobed = serde_json::to_value(JobView::from(&record(State::Queued))).expect("serializes");
+    let wire = serde_json::to_value(view(&job)).expect("serializes");
+    let unprobed = serde_json::to_value(view(&record(State::Queued))).expect("serializes");
 
     assert_eq!(wire["mime"], "application/x-iso9660-image");
     assert_eq!(wire["hasRanges"], false);
@@ -155,7 +160,7 @@ fn a_running_job_says_when_its_run_began_and_how_long_it_ran_before() {
         ..record(State::Active)
     };
 
-    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+    let wire = serde_json::to_value(view(&job)).expect("serializes");
 
     assert_eq!(wire["startedAt"], 1_700_000_100);
     assert_eq!(wire["elapsedSeconds"], 42);
@@ -168,7 +173,7 @@ fn a_waiting_job_says_when_its_next_attempt_starts() {
         ..record(State::Waiting)
     };
 
-    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+    let wire = serde_json::to_value(view(&job)).expect("serializes");
 
     assert_eq!(wire["retryAt"], 1_700_000_030);
 }
@@ -180,7 +185,7 @@ fn a_job_that_is_not_waiting_has_no_retry_time() {
         ..record(State::Active)
     };
 
-    let wire = serde_json::to_value(JobView::from(&stale)).expect("serializes");
+    let wire = serde_json::to_value(view(&stale)).expect("serializes");
 
     assert!(wire.get("retryAt").is_none(), "{wire}");
 }
@@ -223,11 +228,11 @@ fn connection_counts_are_in_camel_case_and_absent_when_unknown() {
     let counted = JobView {
         target_connections: Some(6),
         host_connection_limit: Some(8),
-        ..JobView::from(&record(State::Active))
+        ..view(&record(State::Active))
     };
 
     let wire = serde_json::to_value(counted).expect("serializes");
-    let plain = serde_json::to_value(JobView::from(&record(State::Active))).expect("serializes");
+    let plain = serde_json::to_value(view(&record(State::Active))).expect("serializes");
 
     assert_eq!(wire["targetConnections"], 6);
     assert_eq!(wire["hostConnectionLimit"], 8);

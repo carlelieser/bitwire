@@ -5,6 +5,27 @@ export interface RpcCaller {
 }
 
 /**
+ * An input with the options only its own job takes.
+ */
+export interface AddEntry {
+  /**
+   * `algorithm:hex`, or bare hex named by its length: 32 digits MD5, 40
+   * SHA-1, 64 SHA-256, 128 SHA-512. BLAKE3 needs its prefix.
+   */
+  checksum?: string;
+  input: string;
+  /**
+   * The file's name, instead of the one the server suggests.
+   */
+  name?: string;
+}
+
+/**
+ * One input of `job.add`: the input alone, or with options of its own.
+ */
+export type AddInput = string | AddEntry;
+
+/**
  * Options shared by every input of one `job.add`.
  */
 export interface AddOptions {
@@ -27,6 +48,42 @@ export interface AddResult {
    * The existing jobs `onDuplicate: "skip"` left in place.
    */
   skipped?: JobView[];
+}
+
+/**
+ * Where a checksum came from.
+ */
+export type ChecksumOriginView = "metalink" | "plugin" | "user" | "header" | "sidecar";
+
+/**
+ * What verifying against a checksum found.
+ */
+export type ChecksumStatus = "verified" | "unverified" | "mismatch" | "unsupported";
+
+export interface ChecksumView {
+  /**
+   * Hexadecimal digest the file had when last hashed; set once hashed.
+   */
+  actual?: string;
+  /**
+   * Lowercase, without dashes: `md5`, `sha1`, `sha256`, `sha512`,
+   * `blake3`, or a verifier plugin's name.
+   */
+  algorithm: string;
+  /**
+   * Hexadecimal.
+   */
+  expected: string;
+  /**
+   * MD5 and SHA-1, which no longer resist deliberate tampering.
+   */
+  isWeak: boolean;
+  origin: ChecksumOriginView;
+  status: ChecksumStatus;
+  /**
+   * Unix seconds the file was found to match.
+   */
+  verifiedAt?: number;
 }
 
 /**
@@ -183,6 +240,10 @@ export interface JobStateEvent {
  * A job as clients see it.
  */
 export interface JobView {
+  /**
+   * The digests the file must match, in the order they were learned.
+   */
+  checksums?: ChecksumView[];
   completedAt?: number;
   completedBytes: number;
   /**
@@ -490,9 +551,10 @@ export interface JobProbeParams {
  */
 export interface JobAddParams {
   /**
-   * URLs, magnet links, or absolute file paths; one job each.
+   * URLs, magnet links, or absolute file paths, one job each; an entry
+   * also gives that job's name or checksum.
    */
-  inputs: string[];
+  inputs: AddInput[];
   onDuplicate?: OnDuplicate;
   options?: AddOptions;
 }
@@ -552,6 +614,11 @@ export interface JobRemoveParams {
  * `job.update` params.
  */
 export interface JobUpdateParams {
+  /**
+   * The file's checksum, written as in `job.add`, or `null` to remove it.
+   * Replaces the one given before; checksums from the server stay.
+   */
+  checksum?: string | null;
   /**
    * Absolute folder; the partial file moves there.
    */

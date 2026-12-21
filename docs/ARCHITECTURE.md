@@ -708,7 +708,16 @@ Conventions:
   passes over jobs it does not apply to. Category and tag filters come with
   those features.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
-  (`error` default, `add`, `skip`, `replace`). `job.remove` takes
+  (`error` default, `add`, `skip`, `replace`). An input is a string, or
+  `{ input, name?, checksum? }` for the options only its own job takes. A
+  checksum is `algorithm:hex`, or bare hex named by its length (32 digits
+  MD5, 40 SHA-1, 64 SHA-256, 128 SHA-512); anything else is `invalid_input`
+  and adds no jobs. `job.update` takes the same `checksum`, or `null` to
+  remove it; it replaces only the one the user gave. A job reports
+  `checksums[]`, each with `status` `unverified`, `verified`, `mismatch`, or
+  `unsupported` (no verifier computes it, so it is not enforced), and
+  `job.progress` reports `verifiedBytes` while the job is `verifying`.
+  `job.remove` takes
   `deleteData`: `true` trashes finished files and deletes partial data, `false`
   keeps both, and by default only partial data is deleted.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text

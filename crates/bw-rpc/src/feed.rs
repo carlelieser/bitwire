@@ -143,7 +143,7 @@ impl Delivery {
     /// The job as it is now; `None` once it is gone.
     async fn view(&self, job: JobId) -> Option<JobView> {
         let record = self.feed.engine.job(job).await.ok()?;
-        Some(JobView::from(&record))
+        Some(crate::jobs::job_view(&self.feed.engine, &record))
     }
 
     async fn flush_progress(&mut self) -> Result<(), Closed> {

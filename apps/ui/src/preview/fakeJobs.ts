@@ -88,7 +88,8 @@ export class FakeJobs {
     const added: JobView[] = [];
     const skipped: JobView[] = [];
     const policy = params.onDuplicate ?? "error";
-    for (const input of params.inputs) {
+    for (const given of params.inputs) {
+      const input = typeof given === "string" ? given : given.input;
       const existing = this.all().find((entry) => entry.input === input);
       if (existing === undefined || policy === "add") {
         added.push(this.create(input, params.options?.queue ?? this.defaultQueue));

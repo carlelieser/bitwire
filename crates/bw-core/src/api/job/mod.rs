@@ -1,18 +1,21 @@
 //! Jobs as clients see them, and the parameters and results of the
 //! `job.*` methods.
 
+mod checksum;
 mod params;
 mod state;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub use self::checksum::{ChecksumOriginView, ChecksumStatus, ChecksumView};
 pub use self::params::{
     DEFAULT_PAGE, JobsResult, ListParams, ListResult, MAX_PAGE, MoveParams, ProbeParams, ProbeResult,
     RemoveParams, RemoveResult,
 };
 pub use self::state::{JobState, PausedReason};
 use super::commands::{ConnectionView, SegmentsView};
+use crate::checksum::Algorithm;
 use crate::job::{Failure, State};
 use crate::ports::JobRecord;
 
@@ -67,6 +70,9 @@ pub struct JobView {
     /// Order among jobs; within a queue, lower starts first.
     #[serde(default)]
     pub position: i64,
+    /// The digests the file must match, in the order they were learned.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checksums: Vec<ChecksumView>,
     /// Only from `job.get` with `include: ["segments"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<SegmentsView>,
@@ -119,8 +125,10 @@ fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
     }
 }
 
-impl From<&JobRecord> for JobView {
-    fn from(job: &JobRecord) -> Self {
+impl JobView {
+    /// The view of `job`; a checksum whose algorithm `is_supported` refuses
+    /// shows as unsupported.
+    pub fn new(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Self {
         let (paused_reason, error) = reason(job);
         Self {
             id: job.id.to_string(),
@@ -148,6 +156,11 @@ impl From<&JobRecord> for JobView {
                 .map(|at| at.0),
             elapsed_seconds: job.elapsed_seconds,
             position: job.position,
+            checksums: job
+                .checksums
+                .iter()
+                .map(|checksum| ChecksumView::new(checksum, &is_supported))
+                .collect(),
             segments: None,
             connections: None,
             target_connections: None,

@@ -45,7 +45,7 @@ has decided yet.
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | `job.get` `include`: `log` and `request` | Stored job events; stored request and response headers | Unscheduled |
-| `job.add` name and checksum options; per-job connections, speed limit, headers, sign-in, user agent, and referrer | Per-job request options | Phase 3 |
+| `job.add` per-job connections, speed limit, headers, sign-in, user agent, and referrer | Per-job request options | Phase 3 |
 | Edit those same fields with `job.update` | Per-job request options | Phase 3 |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
@@ -53,7 +53,7 @@ has decided yet.
 Job data the API doesn't report, which the detail pane needs:
 
 - [ ] Category; categories are not built yet
-- [ ] Sources, and checksum results; jobs have no source records (multi-source) or checksums yet
+- [ ] Sources; jobs have no source records (multi-source) yet
 
 ## Settings
 

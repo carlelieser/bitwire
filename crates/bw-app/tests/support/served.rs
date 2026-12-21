@@ -56,6 +56,7 @@ pub fn checksum(algorithm: Algorithm, expected: Digest) -> Checksum {
 pub struct Served {
     pub body: Bytes,
     pub digests: Vec<Checksum>,
+    pub suggested_name: Option<String>,
     /// Downloads, counted by opens at offset 0, that get a flipped first byte.
     pub corrupt_downloads: usize,
     pub downloads: AtomicUsize,
@@ -71,6 +72,7 @@ impl Served {
             gate_at: u64::MAX,
             body,
             digests,
+            suggested_name: None,
             corrupt_downloads: 0,
             downloads: AtomicUsize::new(0),
             gate: watch::Sender::new(false),
@@ -104,6 +106,7 @@ impl ProtocolPort for Served {
             has_ranges: true,
             validator: Some(Validator::StrongEtag("\"v1\"".to_owned())),
             digests: self.digests.clone(),
+            suggested_name: self.suggested_name.clone(),
             ..Probe::default()
         })
     }

@@ -4,11 +4,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use bw_core::api::add::OnDuplicate;
-use bw_core::ids::{JobId, QueueId};
+use bw_core::checksum::Checksum;
+use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::ports::{DomainEvent, JobRecord, StateWrite};
+use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite};
 
+use crate::edit::valid_name;
 use crate::engine::absolute;
 use crate::{AppError, Data, Engine, fresh, history, name};
 
@@ -22,6 +24,26 @@ pub struct AddJob {
     pub queue: Option<QueueId>,
 }
 
+/// A new download with options only it takes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewJob {
+    pub job: AddJob,
+    /// The file's name, which no server suggestion replaces.
+    pub name: Option<String>,
+    /// What the user says the file's digest is.
+    pub checksum: Option<Checksum>,
+}
+
+impl From<AddJob> for NewJob {
+    fn from(job: AddJob) -> Self {
+        Self {
+            job,
+            name: None,
+            checksum: None,
+        }
+    }
+}
+
 /// What `Engine::add_all` did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Added {
@@ -32,19 +54,26 @@ pub struct Added {
 
 impl Engine {
     /// Adds a job, whether or not another has the same input.
-    pub async fn add(&self, add: AddJob) -> Result<JobRecord, AppError> {
-        let mut added = self.add_all(vec![add], OnDuplicate::Add).await?;
+    pub async fn add(&self, add: impl Into<NewJob>) -> Result<JobRecord, AppError> {
+        let mut added = self.add_all(vec![add.into()], OnDuplicate::Add).await?;
         Ok(added.jobs.remove(0))
     }
 
     /// Adds every job or, when one is refused, none. A job whose name is
     /// taken in its folder is numbered. A job's folder is fixed now, so a
     /// later change to `storage.default_dir` leaves its part file where it is.
-    pub async fn add_all(&self, adds: Vec<AddJob>, on_duplicate: OnDuplicate) -> Result<Added, AppError> {
+    pub async fn add_all(
+        &self,
+        adds: Vec<impl Into<NewJob>>,
+        on_duplicate: OnDuplicate,
+    ) -> Result<Added, AppError> {
         let _adding = self.core.adding.lock().await;
         let mut records = Vec::with_capacity(adds.len());
+        let mut named = HashSet::new();
         for add in adds {
-            records.push(self.record(add).await?);
+            let (record, chosen_name) = self.record(add.into()).await?;
+            named.extend(chosen_name);
+            records.push(record);
         }
         let skipped = if on_duplicate == OnDuplicate::Add {
             Vec::new()
@@ -53,31 +82,34 @@ impl Engine {
         };
         let _naming = self.core.shared.naming.lock().await;
         self.number_taken(&mut records).await?;
-        self.store_new(&mut records).await?;
+        self.store_new(&mut records, &named).await?;
         Ok(Added {
             jobs: records,
             skipped,
         })
     }
 
-    /// The job `add` asks for, without its position.
-    async fn record(&self, add: AddJob) -> Result<JobRecord, AppError> {
-        if let Some(directory) = &add.directory {
-            absolute(directory)?;
-        }
+    /// The job `add` asks for, without its position, and its id when the
+    /// name was chosen.
+    async fn record(&self, new: NewJob) -> Result<(JobRecord, Option<JobId>), AppError> {
+        let NewJob {
+            job: add,
+            name,
+            checksum,
+        } = new;
+        let name = name.as_deref().map(valid_name).transpose()?;
+        self.check(&add)?;
         let shared = &self.core.shared;
-        if shared.protocol_for_input(&add.input).is_none() {
-            return Err(AppError::Unsupported(add.input.to_string()));
-        }
         let queue = self.queue(add.queue.unwrap_or(self.default_queue)).await?;
         let directory = add
             .directory
             .or(queue.directory)
             .unwrap_or_else(|| shared.settings.get().default_dir.clone());
-        Ok(JobRecord {
-            id: fresh::id(&*shared.jobs.clock, JobId::from_parts),
+        let id = fresh::id(&*shared.jobs.clock, JobId::from_parts);
+        let record = JobRecord {
+            id,
             queue: queue.id,
-            name: name::from_locator(&add.input),
+            name: name.clone().unwrap_or_else(|| name::from_locator(&add.input)),
             input: add.input,
             state: State::Queued,
             directory: Some(directory),
@@ -93,8 +125,20 @@ impl Engine {
             retry_at: None,
             elapsed_seconds: 0,
             position: 0,
-            checksums: Vec::new(),
-        })
+            checksums: checksum.into_iter().collect(),
+        };
+        Ok((record, name.map(|_| id)))
+    }
+
+    /// Refuses a relative folder and an input no protocol takes.
+    fn check(&self, add: &AddJob) -> Result<(), AppError> {
+        if let Some(directory) = &add.directory {
+            absolute(directory)?;
+        }
+        if self.core.shared.protocol_for_input(&add.input).is_none() {
+            return Err(AppError::Unsupported(add.input.to_string()));
+        }
+        Ok(())
     }
 
     /// Drops repeats within `records`, then refuses, skips, or replaces
@@ -132,12 +176,24 @@ impl Engine {
         }
     }
 
-    async fn store_new(&self, records: &mut [JobRecord]) -> Result<(), AppError> {
+    /// Stores the jobs; a chosen name is stored as the job's resource, so
+    /// the server's suggestion does not replace it.
+    async fn store_new(&self, records: &mut [JobRecord], named: &HashSet<JobId>) -> Result<(), AppError> {
         let jobs = &self.core.shared.jobs;
         for (position, record) in (jobs.next_position().await?..).zip(records.iter_mut()) {
             record.position = position;
         }
         let mut writes: Vec<StateWrite> = records.iter().cloned().map(StateWrite::put_job).collect();
+        let chosen = records.iter().filter(|record| named.contains(&record.id));
+        writes.extend(chosen.map(|record| {
+            StateWrite::PutResource(ResourceRecord {
+                id: fresh::id(&*jobs.clock, ResourceId::from_parts),
+                job: record.id,
+                name: record.name.clone(),
+                size: None,
+                validator: None,
+            })
+        }));
         writes.push(history::started());
         jobs.commit(writes).await?;
         for record in records.iter() {

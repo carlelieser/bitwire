@@ -1,0 +1,143 @@
+mod support;
+
+use bw_core::api::ErrorKind;
+use bw_core::ports::VerifyPort;
+use bw_testkit::fakes::{FNV1A_64, FnvVerifier};
+use serde_json::{Value, json};
+use support::{HANGING, Peer, URL};
+
+const BODY: &[u8] = b"twelve bytes";
+const OTHER: &str = "https://example.com/other.bin";
+/// Well formed, but no verifier in the test engine computes SHA-256.
+const SHA256: &str = "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+async fn fnv(bytes: &[u8]) -> String {
+    let mut hasher = FnvVerifier::default().hasher(&FNV1A_64).await.expect("fnv");
+    hasher.update(bytes);
+    hasher.finish().to_hex()
+}
+
+/// Adds `entry` and waits, on a subscription opened here, for it to settle.
+async fn settled(peer: &mut Peer, entry: Value, state: &str) -> Value {
+    peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
+        .await;
+    let added = peer.ok("job.add", json!({ "inputs": [entry] })).await;
+    let id = added["jobs"][0]["id"].clone();
+    loop {
+        let event = peer.notification_named("job.state").await;
+        if event["id"] == id && event["job"]["state"] == state {
+            return event["job"].clone();
+        }
+    }
+}
+
+fn kind(response: &bw_core::api::Response) -> Option<ErrorKind> {
+    response.error.as_ref().and_then(|error| error.kind())
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_entry_names_its_file_and_is_verified_against_its_checksum() {
+    let mut peer = Peer::ready().await;
+    peer.serve(URL, BODY);
+    let checksum = format!("fnv1a64:{}", fnv(BODY).await);
+
+    let entry = json!({ "input": URL, "name": "chosen.bin", "checksum": checksum });
+    let job = settled(&mut peer, entry, "complete").await;
+
+    assert_eq!(job["name"], "chosen.bin");
+    let [verified] = job["checksums"].as_array().expect("checksums").as_slice() else {
+        panic!("one checksum: {job}");
+    };
+    assert_eq!(verified["algorithm"], "fnv1a64");
+    assert_eq!(verified["origin"], "user");
+    assert_eq!(verified["status"], "verified");
+    assert_eq!(verified["actual"], verified["expected"]);
+    assert!(verified["verifiedAt"].is_i64(), "no time: {verified}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_that_differs_from_its_checksum_fails_and_shows_its_digest() {
+    let mut peer = Peer::ready().await;
+    peer.serve(URL, BODY);
+
+    let entry = json!({ "input": URL, "checksum": "fnv1a64:0000000000000000" });
+    let job = settled(&mut peer, entry, "failed").await;
+
+    assert_eq!(job["error"]["kind"], "checksum_mismatch");
+    assert_eq!(job["checksums"][0]["status"], "mismatch");
+    assert_eq!(job["checksums"][0]["actual"], fnv(BODY).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_checksum_no_verifier_computes_is_shown_and_not_enforced() {
+    let mut peer = Peer::ready().await;
+    peer.serve(URL, BODY);
+
+    let job = settled(&mut peer, json!({ "input": URL, "checksum": SHA256 }), "complete").await;
+
+    let unsupported = &job["checksums"][0];
+    assert_eq!(unsupported["status"], "unsupported");
+    assert_eq!(unsupported["algorithm"], "sha256");
+    assert_eq!(unsupported["isWeak"], false);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unrecognized_checksum_adds_no_jobs() {
+    let mut peer = Peer::ready().await;
+
+    let refused = peer
+        .call(
+            "job.add",
+            json!({ "inputs": [OTHER, { "input": URL, "checksum": "abc" }] }),
+        )
+        .await;
+    let listed = peer.ok("job.list", json!({})).await;
+
+    assert_eq!(kind(&refused), Some(ErrorKind::InvalidInput));
+    assert_eq!(listed["jobs"], json!([]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_update_replaces_and_removes_the_users_checksum() {
+    let mut peer = Peer::ready().await;
+    let added = peer
+        .ok(
+            "job.add",
+            json!({ "inputs": [{ "input": HANGING, "checksum": format!("md5:{}", "0".repeat(32)) }] }),
+        )
+        .await;
+    let id = added["jobs"][0]["id"].clone();
+
+    let replaced = peer
+        .ok("job.update", json!({ "id": id, "checksum": SHA256 }))
+        .await;
+    let removed = peer.ok("job.update", json!({ "id": id, "checksum": null })).await;
+    let refused = peer
+        .call("job.update", json!({ "id": id, "checksum": "sha256:xyz" }))
+        .await;
+
+    let checksums = replaced["checksums"].as_array().expect("checksums");
+    let algorithms: Vec<&Value> = checksums.iter().map(|checksum| &checksum["algorithm"]).collect();
+    assert_eq!(algorithms, [&json!("sha256")]);
+    assert_eq!(removed.get("checksums"), None);
+    assert_eq!(kind(&refused), Some(ErrorKind::InvalidInput));
+}
+
+#[tokio::test(start_paused = true)]
+async fn md5_and_sha1_are_marked_weak() {
+    let mut peer = Peer::ready().await;
+    let inputs = json!([
+        { "input": HANGING, "checksum": "0".repeat(32) },
+        { "input": OTHER, "checksum": "0".repeat(40) },
+    ]);
+
+    let added = peer.ok("job.add", json!({ "inputs": inputs })).await;
+
+    let weak: Vec<&Value> = added["jobs"]
+        .as_array()
+        .expect("jobs")
+        .iter()
+        .map(|job| &job["checksums"][0]["isWeak"])
+        .collect();
+    assert_eq!(weak, [&json!(true), &json!(true)]);
+}

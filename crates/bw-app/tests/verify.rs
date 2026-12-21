@@ -196,3 +196,24 @@ async fn bytes_written_in_order_are_hashed_before_the_download_ends() {
         "a byte was hashed twice or not at all"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_re_download_forgets_what_verifying_found_and_may_restart_again() {
+    let body = body(MIB);
+    let wrong = Digest::from_bytes(vec![0; 8]);
+    let protocol = Arc::new(Served::new(body, vec![checksum(FNV1A_64.clone(), wrong)]));
+    let fixture = Fixture::start(Setup::new(protocol.clone())).await;
+    let id = fixture.add().await;
+    fixture.settled(id).await;
+
+    let restarted = fixture.engine.retry(id, true).await.expect("retry");
+    let failed = fixture.settled(id).await;
+
+    assert_eq!(restarted.checksums[0].actual, None);
+    let mismatch = Failure {
+        kind: JobErrorKind::ChecksumMismatch,
+        failed_step: None,
+    };
+    assert_eq!(failed.state, State::Failed(mismatch));
+    assert_eq!(protocol.downloads(), 4, "the second attempt restarted once too");
+}

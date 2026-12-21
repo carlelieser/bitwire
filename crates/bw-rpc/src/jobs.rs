@@ -3,17 +3,19 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use bw_app::{AddJob, AppError, Data, Engine};
-use bw_core::api::add::{AddParams, AddResult};
+use bw_app::{AddJob, AppError, Data, Engine, NewJob};
+use bw_core::api::add::{AddInput, AddParams, AddResult};
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{
     DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult, RemoveParams,
     RemoveResult,
 };
 use bw_core::api::{ErrorKind, RpcError};
+use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
+use bw_core::ports::JobRecord;
 use bw_core::scheduler::holds_slot;
 use serde_json::{Value, json};
 
@@ -62,7 +64,7 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
         .filter(|job| after.is_none_or(|cursor| job.id > cursor))
         .filter(|job| matches.as_ref().is_none_or(|ids| ids.contains(&job.id)))
         .take(limit as usize + 1)
-        .map(JobView::from)
+        .map(|job| job_view(engine, job))
         .collect();
     let has_more = page.len() > limit as usize;
     page.truncate(limit as usize);
@@ -92,27 +94,26 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
             "directory must be an absolute path",
         ));
     }
-    let inputs = params
+    let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
+    let adds = params
         .inputs
         .iter()
-        .map(|input| locator(input))
-        .collect::<Result<Vec<_>, _>>()?;
-    let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
-    let adds = inputs
-        .into_iter()
-        .map(|input| AddJob {
-            input,
-            directory: directory.clone(),
-            queue,
+        .map(|input| {
+            let job = AddJob {
+                input: locator(input.input())?,
+                directory: directory.clone(),
+                queue,
+            };
+            new_job(job, input)
         })
-        .collect();
+        .collect::<Result<Vec<_>, _>>()?;
     let added = engine
         .add_all(adds, params.on_duplicate)
         .await
         .map_err(app_error)?;
     reply(&AddResult {
-        jobs: added.jobs.iter().map(JobView::from).collect(),
-        skipped: added.skipped.iter().map(JobView::from).collect(),
+        jobs: added.jobs.iter().map(|job| job_view(engine, job)).collect(),
+        skipped: added.skipped.iter().map(|job| job_view(engine, job)).collect(),
     })
 }
 
@@ -122,7 +123,7 @@ pub async fn pause(engine: &Engine, params: Value) -> Outcome {
     for id in &selected.ids {
         changed.extend(selected.outcome(engine.pause(*id).await)?);
     }
-    jobs_result(&changed)
+    jobs_result(engine, &changed)
 }
 
 pub async fn resume(engine: &Engine, params: Value) -> Outcome {
@@ -131,7 +132,7 @@ pub async fn resume(engine: &Engine, params: Value) -> Outcome {
     for id in &selected.ids {
         changed.extend(selected.outcome(engine.resume(*id).await)?);
     }
-    jobs_result(&changed)
+    jobs_result(engine, &changed)
 }
 
 pub async fn remove(engine: &Engine, params: Value) -> Outcome {
@@ -148,6 +149,33 @@ pub async fn remove(engine: &Engine, params: Value) -> Outcome {
         removed.extend(done.map(|()| id.to_string()));
     }
     reply(&RemoveResult { removed })
+}
+
+/// The job as clients see it; checksums no verifier computes show as unsupported.
+pub fn job_view(engine: &Engine, job: &JobRecord) -> JobView {
+    JobView::new(job, |algorithm| engine.supports(algorithm))
+}
+
+/// `job`, with the name and checksum `input` gives it.
+fn new_job(job: AddJob, input: &AddInput) -> Result<NewJob, RpcError> {
+    let AddInput::Entry(entry) = input else {
+        return Ok(job.into());
+    };
+    Ok(NewJob {
+        job,
+        name: entry.name.clone(),
+        checksum: entry.checksum.as_deref().map(user_checksum).transpose()?,
+    })
+}
+
+/// A checksum as `job.add` and `job.update` take it.
+pub fn user_checksum(text: &str) -> Result<Checksum, RpcError> {
+    Checksum::from_text(text, ChecksumOrigin::User).map_err(|_| {
+        RpcError::new(
+            ErrorKind::InvalidInput,
+            format!("{text:?} is not a recognized checksum"),
+        )
+    })
 }
 
 pub fn job_id(text: &str) -> Result<JobId, RpcError> {
