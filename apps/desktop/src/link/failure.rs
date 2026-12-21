@@ -2,12 +2,13 @@
 
 use std::fmt;
 use std::io::{self, Read};
-use std::path::Path;
 use std::process::{Child, ChildStderr, ExitStatus};
 use std::thread::JoinHandle;
 
-use bw_core::{exit, paths};
+use bw_core::exit;
 use serde::Serialize;
+
+use super::Folders;
 
 /// What the engine says before it ends; more is not kept.
 const KEPT: u64 = 8 * 1024;
@@ -66,13 +67,13 @@ impl Spawned {
     }
 
     /// The failure of an engine that ended with `status` before it listened.
-    pub fn failure(self, status: ExitStatus, data_dir: &Path) -> Failure {
+    pub fn failure(self, status: ExitStatus, folders: &Folders) -> Failure {
         let refused = status.code() == Some(i32::from(exit::INVALID_SETTINGS));
         if !refused {
             return format!("The engine stopped while starting ({status}).").into();
         }
         match self.said.map(JoinHandle::join) {
-            Some(Ok(Ok(text))) => refusal(&text, data_dir),
+            Some(Ok(Ok(text))) => refusal(&text, folders),
             _ => format!("The engine refused your settings and ended ({status}).").into(),
         }
     }
@@ -87,7 +88,7 @@ fn keep(mut stderr: ChildStderr) -> io::Result<String> {
 }
 
 /// `bitwired: invalid settings: <source>: <key> <reason>`, as the engine put it.
-fn refusal(said: &str, data_dir: &Path) -> Failure {
+fn refusal(said: &str, folders: &Folders) -> Failure {
     let line = said
         .lines()
         .map(str::trim)
@@ -95,7 +96,7 @@ fn refusal(said: &str, data_dir: &Path) -> Failure {
         .unwrap_or_default();
     let message = line.strip_prefix("bitwired: ").unwrap_or(line);
     let detail = message.strip_prefix(REFUSAL).unwrap_or(message);
-    let file = paths::config_file(data_dir).display().to_string();
+    let file = folders.config_file().display().to_string();
     let reason = if message.contains(&file) {
         Reason::InvalidConfiguration
     } else {

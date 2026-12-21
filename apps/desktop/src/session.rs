@@ -117,7 +117,7 @@ pub async fn restart(app: &AppHandle) -> Result<EngineInfo, Failure> {
 #[serde(rename_all = "camelCase")]
 pub struct DefaultStart {
     info: EngineInfo,
-    /// The name `config.toml` was given, in the data folder.
+    /// The name `config.toml` was given, in its own folder.
     saved_as: String,
 }
 
@@ -127,7 +127,7 @@ pub struct DefaultStart {
 pub async fn engine_start_with_default_settings(app: AppHandle) -> Result<DefaultStart, Failure> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
-    let aside = settings_file::set_aside(&data_dir()?, &settings_file::today())?;
+    let aside = settings_file::set_aside(&folders()?.config, &settings_file::today())?;
     announce(&app, Change::Restarting);
     match open(&app, &mut session).await {
         Ok(info) => Ok(DefaultStart {
@@ -205,13 +205,18 @@ pub async fn request(app: &AppHandle, method: &str, params: Value) -> Result<Val
     }
 }
 
+pub fn folders() -> Result<link::Folders, String> {
+    link::Folders::per_user().ok_or_else(|| "Bitwire can't find its folders.".to_owned())
+}
+
 pub fn data_dir() -> Result<std::path::PathBuf, String> {
     link::data_dir().ok_or_else(|| "Bitwire can't find a folder for its data.".to_owned())
 }
 
 async fn open(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) -> Result<EngineInfo, Failure> {
-    let data_dir = data_dir()?;
-    let (client, info, engine) = link::open_owned(&data_dir, &link::engine_binary()).await?;
+    let folders = folders()?;
+    let data_dir = folders.data.clone();
+    let (client, info, engine) = link::open_owned(&folders, &link::engine_binary()).await?;
     let events = link::open_events(&data_dir).await?;
     *app.state::<Connection>().engine.lock().await = engine;
     **session = Some(Session {

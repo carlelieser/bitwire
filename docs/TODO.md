@@ -49,7 +49,7 @@ Job data the API doesn't report, which the detail pane needs:
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | `settings.get` saying which layer each value comes from (default, `config.toml`, stored, `BITWIRE_*`, `--set`), for `config show --effective` and the Settings window | — | Unscheduled |
-| `config.toml` in the config folder of ARCHITECTURE §8.2 on Linux and Windows for the desktop app, which passes `--data-dir`, so the engine reads it from the data folder | — | Unscheduled |
+| Telling the user in the app that a `config.toml` is left in the data folder of a Linux or Windows install, which the engine no longer reads (it only says so on stderr) | — | Unscheduled |
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
 | Keys for features not built yet, such as speed limits and file conflicts | Their features | With each feature |
