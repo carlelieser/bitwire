@@ -6,6 +6,8 @@
 //! which is this executable. Nothing here comes from an installer or a
 //! Start menu shortcut, so a build that was never installed works the same.
 
+use std::ffi::{OsStr, OsString};
+
 /// What Windows passes the executable when it starts it for an activation;
 /// the shell starts as usual and hears the activation through its activator.
 pub const ACTIVATED_ARGUMENT: &str = "-ToastActivated";
@@ -38,12 +40,13 @@ pub fn identity(identifier: &str, is_debug: bool) -> Identity {
     }
 }
 
-/// What the toasts show of the app, and the program that answers them.
+/// What the toasts show of the app, and the program that answers them. The
+/// paths stay as the system gave them, since a Windows path need not be UTF-16 that Rust can hold.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct App {
     pub display_name: String,
-    pub icon: String,
-    pub executable: String,
+    pub icon: OsString,
+    pub executable: OsString,
 }
 
 /// A string value under the current user's key; an empty name is the key's default value.
@@ -51,25 +54,29 @@ pub struct App {
 pub struct Value {
     pub key: String,
     pub name: &'static str,
-    pub data: String,
+    pub data: OsString,
+}
+
+/// `"{executable}" -ToastActivated`.
+fn server_command(executable: &OsStr) -> OsString {
+    let mut command = OsString::from("\"");
+    command.push(executable);
+    command.push(format!("\" {ACTIVATED_ARGUMENT}"));
+    command
 }
 
 pub fn values(identity: &Identity, app: &App) -> Vec<Value> {
     let app_key = format!(r"Software\Classes\AppUserModelId\{}", identity.app_id);
     let server_key = format!(r"Software\Classes\CLSID\{}\LocalServer32", identity.activator);
-    let value = |key: &str, name, data: String| Value {
+    let value = |key: &str, name, data: OsString| Value {
         key: key.to_owned(),
         name,
         data,
     };
     vec![
-        value(&app_key, "DisplayName", app.display_name.clone()),
+        value(&app_key, "DisplayName", app.display_name.clone().into()),
         value(&app_key, "IconUri", app.icon.clone()),
-        value(&app_key, "CustomActivator", identity.activator.to_owned()),
-        value(
-            &server_key,
-            "",
-            format!(r#""{}" {ACTIVATED_ARGUMENT}"#, app.executable),
-        ),
+        value(&app_key, "CustomActivator", identity.activator.into()),
+        value(&server_key, "", server_command(&app.executable)),
     ]
 }

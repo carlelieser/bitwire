@@ -41,7 +41,7 @@ fn register(app: &AppHandle) -> Result<Identity, String> {
     for value in registration::values(&identity, &app_of(app)?) {
         CURRENT_USER
             .create(&value.key)
-            .and_then(|key| key.set_string(value.name, &value.data))
+            .and_then(|key| key.set_hstring(value.name, &HSTRING::from(value.data.as_os_str())))
             .map_err(|error| failed(&error))?;
     }
     activator::register(app.clone(), identity.activator)?;
@@ -77,8 +77,8 @@ fn app_of(app: &AppHandle) -> Result<App, String> {
             .product_name
             .clone()
             .unwrap_or_else(|| "Bitwire".to_owned()),
-        icon: icon.display().to_string(),
-        executable: executable.display().to_string(),
+        icon: icon.into_os_string(),
+        executable: executable.into_os_string(),
     })
 }
 
