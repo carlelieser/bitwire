@@ -357,6 +357,7 @@ dependencies = [
  "bw-rpc-client",
  "dirs",
  "futures-lite",
+ "getrandom 0.4.4",
  "gtk",
  "libc",
  "mac-usernotifications",

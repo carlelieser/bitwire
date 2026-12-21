@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use bw_core::ports::ClockPort;
 
 use super::content::{Content, Effect, Kind, Notification, Response, Switches};
+use super::ids;
 
 /// Notifications nobody answers are remembered only so many.
 pub const MAX_WAITING: usize = 100;
@@ -24,7 +25,6 @@ pub struct Notifier {
     held: VecDeque<(Kind, Content)>,
     /// Oldest first, each with when it was shown.
     waiting: VecDeque<(Notification, Instant)>,
-    shown: u64,
     has_complained: bool,
 }
 
@@ -35,44 +35,43 @@ impl Notifier {
             switches: None,
             held: VecDeque::new(),
             waiting: VecDeque::new(),
-            shown: 0,
             has_complained: false,
         }
     }
 
     /// The person's switches; what waited for them and is switched on is to be shown now.
-    pub fn set_switches(&mut self, switches: Switches) -> Vec<Notification> {
+    pub fn set_switches(&mut self, switches: Switches) -> Vec<Result<Notification, String>> {
         self.switches = Some(switches);
         let held = std::mem::take(&mut self.held);
         held.into_iter()
-            .filter_map(|(kind, content)| self.prepare(kind, content))
+            .filter_map(|(kind, content)| self.prepare(kind, content).transpose())
             .collect()
     }
 
     /// The notification to show for `kind`, remembered until it is answered;
-    /// none when the person switched that event off, or while their switches are not known.
-    pub fn prepare(&mut self, kind: Kind, content: Content) -> Option<Notification> {
+    /// none when the person switched that event off, or while their switches
+    /// are not known. Fails only when no id can be made for it.
+    pub fn prepare(&mut self, kind: Kind, content: Content) -> Result<Option<Notification>, String> {
         let Some(switches) = self.switches else {
             self.held.push_back((kind, content));
             if self.held.len() > MAX_WAITING {
                 self.held.pop_front();
             }
-            return None;
+            return Ok(None);
         };
         if !switches.is_on(kind) {
-            return None;
+            return Ok(None);
         }
         self.forget_expired();
-        self.shown += 1;
         let notification = Notification {
-            id: format!("bitwire-{}", self.shown),
+            id: ids::fresh()?,
             content,
         };
         self.waiting.push_back((notification.clone(), self.clock.now()));
         if self.waiting.len() > MAX_WAITING {
             self.waiting.pop_front();
         }
-        Some(notification)
+        Ok(Some(notification))
     }
 
     /// What answering notification `id` with `response` does, once; nothing
@@ -87,10 +86,11 @@ impl Notifier {
         answered.content.effect_of(response).cloned()
     }
 
-    /// The system refused to show notification `id`. Whether to say so: only
-    /// the first time, since the next one would be refused for the same reason.
-    pub fn refused(&mut self, id: &str) -> bool {
-        self.waiting.retain(|(notification, _)| notification.id != id);
+    /// The system refused to show notification `id`, or one could not be
+    /// made. Whether to say so: only the first time, since the next one would
+    /// be refused for the same reason.
+    pub fn refused(&mut self, id: Option<&str>) -> bool {
+        self.waiting.retain(|(notification, _)| Some(notification.id.as_str()) != id);
         !std::mem::replace(&mut self.has_complained, true)
     }
 

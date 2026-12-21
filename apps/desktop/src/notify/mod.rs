@@ -8,6 +8,7 @@ mod activator;
 pub mod alerts;
 pub mod content;
 mod effect;
+pub mod ids;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -80,29 +81,33 @@ pub fn start(app: &AppHandle) {
 /// Follows the person's switches, and shows what waited for them.
 pub fn apply_switches(app: &AppHandle, switches: Switches) {
     let due = app.state::<Alerts>().notifier().set_switches(switches);
-    for notification in due {
-        show(app, notification);
+    for prepared in due {
+        show(app, prepared);
     }
 }
 
 /// Shows a notification for `kind`, unless the person switched it off.
 pub fn post(app: &AppHandle, kind: Kind, content: Content) {
     let prepared = app.state::<Alerts>().notifier().prepare(kind, content);
-    if let Some(notification) = prepared {
-        show(app, notification);
+    if let Some(prepared) = prepared.transpose() {
+        show(app, prepared);
     }
 }
 
-fn show(app: &AppHandle, notification: Notification) {
+fn show(app: &AppHandle, prepared: Result<Notification, String>) {
+    let notification = match prepared {
+        Ok(notification) => notification,
+        Err(cause) => return refused(app, None, &cause),
+    };
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(cause) = platform::show(&app, &notification).await {
-            refused(&app, &notification.id, &cause);
+            refused(&app, Some(&notification.id), &cause);
         }
     });
 }
 
-fn refused(app: &AppHandle, id: &str, cause: &str) {
+fn refused(app: &AppHandle, id: Option<&str>, cause: &str) {
     eprintln!("bitwire: a notification was refused: {cause}");
     if app.state::<Alerts>().notifier().refused(id) {
         // An emit fails only when the main window is gone.
