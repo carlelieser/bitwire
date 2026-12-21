@@ -1,29 +1,27 @@
 use std::convert::Infallible;
-use std::io;
 use std::ops::Range;
-use std::time::Duration;
-
-use tokio::time::Instant;
 
 use bytes::Bytes;
-use http::header::{ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, ETAG, IF_RANGE, RANGE, RETRY_AFTER};
+use http::header::{
+    ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, ETAG, IF_RANGE, LOCATION, RANGE, RETRY_AFTER,
+};
 use http::{Method, Request, Response, StatusCode};
-use http_body_util::combinators::BoxBody;
-use http_body_util::{BodyExt, StreamBody};
-use hyper::body::{Frame, Incoming};
-use tokio::sync::mpsc;
-use tokio_stream::wrappers::ReceiverStream;
+use http_body_util::BodyExt;
+use hyper::body::Incoming;
 
-use super::{Fault, Gate, Open, Recorded, Resource, State};
-
-type Body = BoxBody<Bytes, io::Error>;
-
-/// Bytes per body frame, so drops and stalls land mid-body.
-const FRAME_LEN: usize = 1024;
+use super::body::{Body, Sending, empty, index, stream};
+use super::{Fault, Open, Recorded, Redirect, Resource, State};
 
 pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<Response<Body>, Infallible> {
     let open = Open::response(&state);
-    let (fault, resource) = take(&state, &request);
+    let Taken {
+        fault,
+        resource,
+        redirect,
+    } = take(&state, &request);
+    if let Some(redirect) = redirect {
+        return Ok(redirected(&redirect));
+    }
     let rate = state.lock().expect("fault server lock").rate;
     if let Some(Fault::HeldHeaders(gate)) = &fault {
         gate.pass().await;
@@ -46,14 +44,15 @@ fn hold_until_sent(body: Body, open: Open) -> Body {
     .boxed()
 }
 
-/// How one response body goes out: its fault, and the rate cap.
-struct Sending {
+/// What the server has for one request.
+struct Taken {
     fault: Option<Fault>,
-    rate: Option<u64>,
+    resource: Option<Resource>,
+    redirect: Option<Redirect>,
 }
 
 /// Records the request, pops its fault, and applies a pending ETag change.
-fn take(state: &State, request: &Request<Incoming>) -> (Option<Fault>, Option<Resource>) {
+fn take(state: &State, request: &Request<Incoming>) -> Taken {
     let header = |name| {
         request
             .headers()
@@ -69,6 +68,7 @@ fn take(state: &State, request: &Request<Incoming>) -> (Option<Fault>, Option<Re
         path: path.clone(),
         range: header(RANGE),
         if_range: header(IF_RANGE),
+        headers: received(request),
     });
     let fault = shared
         .faults
@@ -78,7 +78,28 @@ fn take(state: &State, request: &Request<Incoming>) -> (Option<Fault>, Option<Re
     if let (Some(Fault::ChangeEtag(etag)), Some(resource)) = (&fault, resource) {
         resource.etag = Some(etag.clone());
     }
-    (fault, shared.resources.get(&path).cloned())
+    Taken {
+        fault,
+        resource: shared.resources.get(&path).cloned(),
+        redirect: shared.redirects.get(&path).cloned(),
+    }
+}
+
+fn received(request: &Request<Incoming>) -> Vec<(String, String)> {
+    request
+        .headers()
+        .iter()
+        .filter_map(|(name, value)| Some((name.to_string(), value.to_str().ok()?.to_owned())))
+        .collect()
+}
+
+fn redirected(redirect: &Redirect) -> Response<Body> {
+    let mut response = empty(redirect.status);
+    response.headers_mut().insert(
+        LOCATION,
+        redirect.location.parse().expect("a valid Location header"),
+    );
+    response
 }
 
 enum Requested {
@@ -181,124 +202,8 @@ fn parse_range(header: &str, len: u64) -> Option<Range<u64>> {
     (range.start < range.end).then_some(range)
 }
 
-type Sender = mpsc::Sender<Result<Frame<Bytes>, io::Error>>;
-
-fn stream(body: Bytes, sending: Sending) -> Body {
-    let (sender, receiver) = mpsc::channel(4);
-    let cut = match &sending.fault {
-        Some(
-            Fault::DropAfter(bytes) | Fault::StallAfter { bytes, .. } | Fault::Held { after: bytes, .. },
-        ) => Some(index(*bytes).min(body.len())),
-        _ => None,
-    };
-    tokio::spawn(async move {
-        let mut pace = Pace::new(sending.rate);
-        let Some(cut) = cut else {
-            send(&sender, body, &mut pace).await;
-            return;
-        };
-        if !send(&sender, body.slice(..cut), &mut pace).await {
-            return;
-        }
-        let rest = body.slice(cut..);
-        if let Some(Fault::Held { gate, .. }) = &sending.fault {
-            send_held(&sender, rest, gate).await;
-        } else if misbehave(sending.fault.as_ref(), &sender).await {
-            send(&sender, rest, &mut pace).await;
-        }
-    });
-    StreamBody::new(ReceiverStream::new(receiver)).boxed()
-}
-
-/// Holds a body to its rate cap: each frame waits until the bytes sent so
-/// far are no ahead of `rate` per second since the first.
-struct Pace {
-    rate: Option<u64>,
-    started: Instant,
-    sent: u64,
-}
-
-impl Pace {
-    fn new(rate: Option<u64>) -> Self {
-        Self {
-            rate,
-            started: Instant::now(),
-            sent: 0,
-        }
-    }
-
-    async fn after(&mut self, bytes: usize) {
-        self.sent += bytes as u64;
-        if let Some(rate) = self.rate.filter(|rate| *rate > 0) {
-            let due = Duration::from_secs_f64(self.sent as f64 / rate as f64);
-            tokio::time::sleep_until(self.started + due).await;
-        }
-    }
-}
-
-/// Sends `body` in frames; returns whether the client is still reading.
-async fn send(sender: &Sender, body: Bytes, pace: &mut Pace) -> bool {
-    for frame in body.chunks(FRAME_LEN) {
-        if sender
-            .send(Ok(Frame::data(Bytes::copy_from_slice(frame))))
-            .await
-            .is_err()
-        {
-            return false;
-        }
-        pace.after(frame.len()).await;
-    }
-    true
-}
-
-/// Sends `body` in frames, each once the gate lets it through.
-async fn send_held(sender: &Sender, body: Bytes, gate: &Gate) {
-    let mut is_open = false;
-    for frame in body.chunks(FRAME_LEN) {
-        is_open = is_open || gate.pass().await;
-        if sender
-            .send(Ok(Frame::data(Bytes::copy_from_slice(frame))))
-            .await
-            .is_err()
-        {
-            return;
-        }
-    }
-}
-
-/// How long a drop waits so bytes already sent reach the socket first.
-const FLUSH_GRACE: Duration = Duration::from_millis(50);
-
-/// Drops or stalls; returns whether to keep sending.
-async fn misbehave(fault: Option<&Fault>, sender: &Sender) -> bool {
-    if let Some(Fault::StallAfter { pause, .. }) = fault {
-        tokio::time::sleep(*pause).await;
-        return true;
-    }
-    tokio::time::sleep(FLUSH_GRACE).await;
-    let dropped = io::Error::new(io::ErrorKind::ConnectionReset, "injected drop");
-    let _ = sender.send(Err(dropped)).await;
-    false
-}
-
-fn empty(status: StatusCode) -> Response<Body> {
-    let mut response = Response::new(stream(
-        Bytes::new(),
-        Sending {
-            fault: None,
-            rate: None,
-        },
-    ));
-    *response.status_mut() = status;
-    response
-}
-
 fn too_many(retry_after: u64) -> Response<Body> {
     let mut response = empty(StatusCode::TOO_MANY_REQUESTS);
     response.headers_mut().insert(RETRY_AFTER, retry_after.into());
     response
-}
-
-fn index(offset: u64) -> usize {
-    usize::try_from(offset).expect("test bodies fit in memory")
 }
