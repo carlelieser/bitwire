@@ -591,9 +591,12 @@ Free-form tags on jobs; filter and rules can match on tags.
   job asks for 16 MiB pieces, and an interruption costs at most the piece
   under way. While a piece is under check its bytes show in the speed as
   they arrive, but the progress bar, the segment map and the time left
-  move when it passes, one piece at a time. A server that cannot send ranges
-  sends one body, and its digest is checked as the whole file's when the
-  download verifies; its bytes count as they arrive.
+  move when it passes, one piece at a time. A server that cannot be asked
+  for pieces (no ranges, or no size) sends one body. From the first byte,
+  its digest is checked as the whole file's when the download verifies;
+  a body resumed from a later byte, as a server that takes ranges but
+  gives no size sends after an interruption, covers only the rest, so
+  its digest is not checked. Either way its bytes count as they arrive.
 - **Sidecar files.** While `checksum.sidecar_discovery` is on, probing a
   link looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder,
   without the URL's query, through the same adapter and settings as the

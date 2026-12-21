@@ -68,6 +68,9 @@ pub struct Served {
     /// What later probes report; `None` repeats `digests`.
     pub later_digests: Option<Vec<Checksum>>,
     pub is_size_known: bool,
+    /// The probe reports ranges though not the size, so a stopped download
+    /// resumes from its last byte.
+    pub has_ranges_without_size: bool,
     /// Probes after this many fail with `link_expired`.
     pub expires_after: usize,
     pub probes: AtomicUsize,
@@ -134,6 +137,7 @@ impl Served {
             digests,
             later_digests: None,
             is_size_known: true,
+            has_ranges_without_size: false,
             expires_after: usize::MAX,
             probes: AtomicUsize::new(0),
             suggested_name: None,
@@ -202,7 +206,7 @@ impl ProtocolPort for Served {
         }
         Ok(Probe {
             size: self.is_size_known.then_some(self.body.len() as u64),
-            has_ranges: self.is_size_known,
+            has_ranges: self.is_size_known || self.has_ranges_without_size,
             validator: Some(Validator::StrongEtag("\"v1\"".to_owned())),
             digests: self.digests_for(probe),
             suggested_name: self.suggested_name.clone(),

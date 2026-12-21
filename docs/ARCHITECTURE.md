@@ -494,8 +494,10 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    for ([§12.3](#123-security)).
 2. **Initial plan**: `n = min(connections.per_job, host_budget, ceil(size / min_segment))`
    equal segments. If ranges are unsupported, the size is unknown, or the
-   server applies a content coding anyway, the job uses a single stream that
-   restarts from zero after an interruption.
+   server applies a content coding anyway, the job uses a single stream.
+   After an interruption it restarts from zero, unless the source serves
+   ranges and the stored validator still matches: then it resumes from
+   the last byte written ([§7.3](#73-resume-and-validation)).
 3. **Work stealing**: when a connection finishes, it takes the second half of
    the largest unfinished segment (largest *remaining time* when per-segment
    speed is known), both measured past the pieces its connections' requests
@@ -691,17 +693,32 @@ implementations where available.
   replacement follow §7.2 alike for checked and unchecked connections;
   either costs a checked connection at most the piece under way.
 - A source that cannot be asked for pieces (no ranges, or no known size)
-  sends one body per attempt, restarted from zero after an interruption.
-  The content digest of that body covers the whole file, so it is kept
-  as a whole-file checksum (origin `header`), stored on the job before
-  any byte of the body counts; the bytes count as they arrive, as without
-  the header, and the file is checked when it verifies, with the restart
-  rule below. A later attempt fetches the body again and keeps its digest
-  the same way. On a source that serves ranges the whole-file response
-  is checked as one piece when it is no larger than one, and closed at
-  its headers otherwise: a whole-file checksum there would have to
-  outlive later probes that do not report it, while the resumed bytes
-  it covers stay on disk.
+  sends one body per attempt, on one connection. A body from byte 0
+  covers the whole file, so its content digest is kept as a whole-file
+  checksum (origin `header`), stored on the job before any byte of the
+  body counts; the bytes count as they arrive, as without the header,
+  and the file is checked when it verifies, with the restart rule below.
+  A body resumed from a later byte, which only a source that serves
+  ranges of unknown size sends, covers the rest of the file alone: its
+  digest is neither kept nor checked, and its bytes count as they arrive.
+  Each attempt's probe replaces the header checksums of the attempt
+  before, except after a whole-file mismatch restart (below), so a
+  resumed file is checked against the checksums the job holds besides,
+  such as the user's, a sidecar's, or the probe's. A job paused while it
+  verifies keeps the first body's digest, since it resumes without a
+  probe. On a source that serves ranges of a known size the whole-file
+  response is checked as one piece when it is no larger than one, and
+  closed at its headers otherwise: a whole-file checksum there would have
+  to outlive later probes that do not report it, while the resumed bytes
+  it covers stay on disk. By source and attempt:
+
+  | Source | First attempt | Resume (pause, stop, drop, crash) | Restart after a mismatch | Re-download |
+  | --- | --- | --- | --- | --- |
+  | Size known, ranges | pieces, each checked | the missing pieces, each checked | from byte 0, in checked pieces | from byte 0, in checked pieces |
+  | Size known, no ranges | one body from byte 0, its digest kept as the file's | from byte 0 again, its digest kept as the file's | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
+  | Size unknown, ranges | one body from byte 0, its digest kept as the file's | from the last byte written, its digest neither kept nor checked | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
+  | Size unknown, no ranges | one body from byte 0, its digest kept as the file's | from byte 0 again, its digest kept as the file's | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
+
 - A response
   whose digests cover bytes outside the range asked for (a `200` to a
   closed range, a larger `206`) cannot be checked from what is read; it

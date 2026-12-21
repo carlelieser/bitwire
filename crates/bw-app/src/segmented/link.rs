@@ -141,7 +141,11 @@ async fn opened(
     if check.is_some() {
         fetch.range_checks.saw_digests();
     }
-    if let Some(whole) = check.take_if(|_| !fetch.can_split) {
+    // Only a body from byte 0 holds the whole file; a resumed one holds its
+    // rest, whose digest is neither kept nor checked.
+    if let Some(whole) = check.take_if(|_| !fetch.can_split)
+        && asked.start == 0
+    {
         keep_whole_file(fetch, whole.as_whole_file()).await?;
     }
     let Some(check) = check else {
