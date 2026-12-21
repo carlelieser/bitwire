@@ -24,7 +24,6 @@ State as of item 2.14 (auto-update).
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
 | Honor `Retry-After` across jobs: only the job that got the reply holds back its new requests, and F-2.3's acceptance asks for no request to that host from any job until it is over | A per-host request gate shared by jobs | Unscheduled |
 | Stop counting retries while the network is down (F-2.3); per-connection and per-attempt retries both count every failure today | Network-down detection | Unscheduled |
-| Slow-connection replacement (`retire` in `segmented/replace.rs`) re-splits a range mid-block; the new segment's `first` is the cut, and `SegmentMap::mark_complete` rounds a start up to the next block, so the cut block may never be marked complete and `finish` in `transfer.rs` falls back to a job-level restart. Inferred from the code, not reproduced; the same mechanism was observed in a test of the per-connection retry path before it kept the segment's `first` | — | Unscheduled |
 
 ## API
 
@@ -48,7 +47,9 @@ Job data the API doesn't report, which the detail pane needs:
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| `config.toml`, `BITWIRE_*` variables, and command-line flags as settings layers | — | Unscheduled |
+| `settings.get` saying which layer each value comes from (default, `config.toml`, stored, `BITWIRE_*`, `--set`), for `config show --effective` and the Settings window | — | Unscheduled |
+| The Start failed screen's *Invalid configuration* cause and **Start with default settings**; `bitwired` reports a refused layer only as `invalid settings: …` on stderr, exit 1 | — | Unscheduled |
+| `config.toml` in the config folder of ARCHITECTURE §8.2 on Linux and Windows for the desktop app, which passes `--data-dir`, so the engine reads it from the data folder | — | Unscheduled |
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
 | Keys for features not built yet, such as speed limits and file conflicts | Their features | With each feature |
@@ -64,9 +65,9 @@ Running downloads keep the settings they started with. This is by design for now
 | Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Context menu entries **Copy URL**, **Edit…**, **Move to queue ▸**, **Move to top**, **Move to bottom**, and plugin actions; the menu lists the rest | Copy URL shortcut, edit sheet, queue moves, plugins | Unscheduled |
-| Confirm **Re-download** with "Download {name} again?"; Retry and Re-download run at once today | — | Unscheduled |
+| Re-download title for several jobs: FEATURES §5.1 gives only "Download {name} again?"; "Download {n} downloads again?" is assumed from the other rows | Spec wording | Unscheduled |
 | Resize and reorder columns | — | Unscheduled |
-| "Retry in" detail on waiting jobs; dim rows while the engine is disconnected | — | Unscheduled |
+| "Waiting · retry in 30 s" on waiting jobs; `JobView` has no field for when the next attempt starts (needs a unix-seconds `retryAt`, absent unless `state` is `waiting`), and FEATURES §5 does not give the countdown format past "30 s" or how often it updates | `JobView.retryAt`, countdown format and tick rate in the spec | Unscheduled |
 | Search and filter | History search | Phase 4 |
 
 ### Settings window
@@ -98,7 +99,7 @@ Running downloads keep the settings they started with. This is by design for now
 | Staged rollout of stable releases (10%, 50%, 100% over 72 h), with a halt on crashes | Crash reports | Unscheduled |
 | `nightly` channel; ARCHITECTURE §15 names it, but nothing defines its feed file, its version numbers (they must be MSI-safe and order against `0.2.0-1` and `0.2.0`), which releases reach it, what switching to or from it does, or its settings label | Those rules in [RELEASING](RELEASING.md) and FEATURES | Unscheduled |
 | **Check for updates** in the command palette and on the "older than your data" screen | Those screens | Unscheduled |
-| Release notes, and download progress in percent | — | Unscheduled |
+| Release notes in the update UI: the feed (ARCHITECTURE §15, RELEASING) has no notes field, and FEATURES does not say where notes show or whether they are plain text or Markdown | A feed field and those rules in [RELEASING](RELEASING.md) and FEATURES | Unscheduled |
 
 ### Add dialog
 

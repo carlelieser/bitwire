@@ -21,6 +21,8 @@ export interface OverviewProps {
   detail: JobView | undefined;
   queueName: string | undefined;
   sizeBase: SizeBase;
+  /** The engine is away. */
+  isDisabled: boolean;
   onCommand: (command: Command) => void;
 }
 
@@ -28,7 +30,7 @@ export function Overview(props: OverviewProps) {
   const job = () => props.row.job;
   return (
     <div class="detail-sections">
-      <ProblemAlert api={props.api} job={job()} sizeBase={props.sizeBase} onCommand={props.onCommand} />
+      <ProblemAlert api={props.api} job={job()} sizeBase={props.sizeBase} isDisabled={props.isDisabled} onCommand={props.onCommand} />
       <Progress row={props.row} sizeBase={props.sizeBase} />
       <Show when={props.detail?.segments}>
         {(segments) => <SegmentMap segments={segments()} connections={props.detail?.connections ?? []} sizeBase={props.sizeBase} />}
@@ -38,7 +40,15 @@ export function Overview(props: OverviewProps) {
   );
 }
 
-function ProblemAlert(props: { api: EngineApi; job: JobView; sizeBase: SizeBase; onCommand: (command: Command) => void }) {
+interface ProblemAlertProps {
+  api: EngineApi;
+  job: JobView;
+  sizeBase: SizeBase;
+  isDisabled: boolean;
+  onCommand: (command: Command) => void;
+}
+
+function ProblemAlert(props: ProblemAlertProps) {
   const [isUpdating, setUpdating] = createSignal(false);
   const action = () => {
     const fix = problem(props.job, props.sizeBase)?.action;
@@ -46,7 +56,7 @@ function ProblemAlert(props: { api: EngineApi; job: JobView; sizeBase: SizeBase;
       return undefined;
     }
     const { label, does } = fix;
-    return { label, onClick: () => (does === "updateLink" ? setUpdating(true) : props.onCommand(does)) };
+    return { label, isDisabled: props.isDisabled, onClick: () => (does === "updateLink" ? setUpdating(true) : props.onCommand(does)) };
   };
   return (
     <>

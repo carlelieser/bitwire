@@ -53,6 +53,15 @@ describe("updates", () => {
     expect(canCheck({ kind: "failed", cause: "No network." })).toBe(true);
     expect(canCheck({ kind: "checking" })).toBe(false);
     expect(canCheck({ kind: "unavailable" })).toBe(false);
-    expect(resultText({ kind: "downloading", version: "1.1.0" })).toBe("Downloading Bitwire 1.1.0…");
+  });
+
+  it("tells the download's percentage once the size is known", () => {
+    const downloading = (received: number, total: number | null): UpdateStatus => ({ kind: "downloading", version: "1.1.0", received, total });
+
+    expect(resultText(downloading(0, null))).toBe("Downloading Bitwire 1.1.0…");
+    expect(resultText(downloading(5_000, null))).toBe("Downloading Bitwire 1.1.0…");
+    expect(resultText(downloading(0, 2_000))).toBe("Downloading Bitwire 1.1.0… 0%");
+    expect(resultText(downloading(999, 2_000))).toBe("Downloading Bitwire 1.1.0… 49%");
+    expect(resultText(downloading(2_000, 2_000))).toBe("Downloading Bitwire 1.1.0… 100%");
   });
 });

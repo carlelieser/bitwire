@@ -5,7 +5,7 @@ import { type Accessor, createEffect, createMemo, createSignal, For, Index, onCl
 
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
-import { finishedIds, type JobAction } from "./actions";
+import { finishedIds, isAvailable, type JobAction } from "./actions";
 import { pointAnchor, rowAnchor } from "./anchors";
 import { nextSort, spaceActions } from "./commands";
 import { JobRow } from "./JobRow";
@@ -36,6 +36,8 @@ export interface JobListProps {
   /** Pixels; follows the density setting. */
   rowHeight: number;
   isMac: boolean;
+  /** The engine is away: rows stay, dimmed. */
+  isDimmed: () => boolean;
   onAction: (action: JobAction, ids: string[]) => void;
   onSort: (sort: Sort | null) => void;
   /** Jobs to select and scroll to once they are all in the table. */
@@ -105,13 +107,13 @@ function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
     case "select-all":
       return keys.select(selectAll(keys.selection(), keys.ids()));
     case "space":
-      return spaceActions(rows).forEach((action) => props.onAction(action.command, action.ids));
+      return props.isDimmed() ? undefined : spaceActions(rows).forEach((action) => props.onAction(action.command, action.ids));
     case "enter":
       return props.onEnter();
     case "reveal":
       return props.onAction("reveal", finishedIds(rows));
     case "remove":
-      return props.onAction("remove", selected);
+      return isAvailable("remove", props.isDimmed()) ? props.onAction("remove", selected) : undefined;
     case "menu":
       return openMenuAtFocus(props, keys.selection().focus);
   }
@@ -173,7 +175,7 @@ export function JobList(props: JobListProps) {
   const pointer = pointerHandlers(props, ids);
   const focus = () => selection().focus;
   return (
-    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} tabIndex={0} onKeyDown={onKeyDown}>
+    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} tabIndex={0} onKeyDown={onKeyDown}>
       <Header table={props.table} revision={props.revision} onSort={props.onSort} />
       <div class="job-viewport" ref={view.attach} onScroll={view.onScroll}>
         <div class="job-rows" style={{ height: `${ids().length * props.rowHeight}px` }}>
@@ -220,6 +222,7 @@ function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: 
           index={props.index}
           height={props.list.rowHeight}
           isSelected={props.isSelected}
+          isDimmed={props.list.isDimmed()}
           now={props.list.now()}
           sizeBase={props.list.sizeBase}
           onPointer={(event) => props.pointer.select(props.id, event)}

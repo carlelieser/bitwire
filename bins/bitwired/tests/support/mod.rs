@@ -26,14 +26,19 @@ pub fn config_in(dir: &Path) -> EngineConfig {
 }
 
 pub fn spawn(config: &EngineConfig) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_bitwired"))
+    command(config).spawn().expect("spawn bitwired")
+}
+
+/// `bitwired` for `config`, to add flags and variables to.
+pub fn command(config: &EngineConfig) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_bitwired"));
+    command
         .arg("--data-dir")
         .arg(&config.data_dir)
         .arg("--download-dir")
         .arg(&config.download_dir)
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn bitwired")
+        .stderr(Stdio::piped());
+    command
 }
 
 /// The exit code and stderr of `child`; fails the test if it keeps running.

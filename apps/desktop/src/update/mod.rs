@@ -2,6 +2,7 @@
 //! downloaded ahead, and installed when the user asks or on the next start
 //! (ARCHITECTURE §15 "Updates").
 
+pub mod progress;
 pub mod release;
 
 use std::path::PathBuf;
@@ -9,6 +10,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use bw_core::api::settings::UpdateChannel;
+use progress::Progress;
 use release::Package;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -33,6 +35,9 @@ pub enum Status {
     UpToDate,
     Downloading {
         version: String,
+        received: u64,
+        /// Unknown when the server did not say.
+        total: Option<u64>,
     },
     /// Downloaded; installs when asked, or on the next start.
     Ready {
@@ -177,15 +182,30 @@ async fn fetch(app: &AppHandle, channel: UpdateChannel) -> Result<Option<String>
     if Package::restore(app, &folder).is_some_and(|kept| kept.version() == version) {
         return Ok(Some(version));
     }
+    downloading(
+        app,
+        &version,
+        Progress {
+            received: 0,
+            total: None,
+        },
+    );
+    let package = release::download(update, |progress| downloading(app, &version, progress)).await?;
+    package.save(&folder).map_err(|error| cannot_keep(&error))?;
+    Ok(Some(version))
+}
+
+fn downloading(app: &AppHandle, version: &str, progress: Progress) {
+    let Progress { received, total } = progress;
+    let version = version.to_owned();
     set(
         app,
         Status::Downloading {
-            version: version.clone(),
+            version,
+            received,
+            total,
         },
     );
-    let package = release::download(update).await?;
-    package.save(&folder).map_err(|error| cannot_keep(&error))?;
-    Ok(Some(version))
 }
 
 fn folder() -> Option<PathBuf> {
