@@ -1,6 +1,8 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "solid-js";
 
+import { focusMarked } from "./sheetFocus";
+
 export interface SheetProps {
   title: string;
   /** Pixels; 640 unless given. */
@@ -18,7 +20,7 @@ export function Sheet(props: SheetProps) {
       <Dialog.Portal>
         <Dialog.Overlay class="bw-sheet-scrim" />
         <div class="bw-sheet-position">
-          <Dialog.Content class="bw-sheet" style={props.width === undefined ? undefined : { "--sheet-width": `${props.width}px` }}>
+          <Dialog.Content class="bw-sheet" onOpenAutoFocus={focusMarked} style={props.width === undefined ? undefined : { "--sheet-width": `${props.width}px` }}>
             <Dialog.Title class="bw-sheet-title">{props.title}</Dialog.Title>
             <div class="bw-sheet-body">{props.children}</div>
             <div class="bw-sheet-footer">{props.footer}</div>
