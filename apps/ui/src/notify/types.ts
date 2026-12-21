@@ -1,8 +1,13 @@
 // What the shell tells of OS notifications and the clipboard monitor, which
 // it runs itself (FEATURES F-1.2, §5 "Settings").
 
-/** What the system lets Bitwire do: `unknown` until the person was asked, `unreported` where the system does not say (Linux). */
-export type NotificationPermission = "granted" | "denied" | "unknown" | "unreported";
+/**
+ * What the system lets Bitwire do: `unknown` until the person was asked,
+ * `unreported` where the system does not say (Linux), `screenOnly` where
+ * notifications show but can be answered only while on the screen (Windows,
+ * Bitwire run as administrator).
+ */
+export type NotificationPermission = "granted" | "denied" | "unknown" | "unreported" | "screenOnly";
 
 /**
  * Whether Bitwire may look at the clipboard: `blocked` when the system

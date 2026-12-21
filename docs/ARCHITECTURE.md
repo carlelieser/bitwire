@@ -1099,6 +1099,15 @@ there the shell removes its unanswered notifications at exit (on Linux
 with `CloseNotification` to the server that showed each), and on macOS an
 earlier run's at start.
 
+**An elevated Bitwire on Windows** registers no activator: it writes the
+AppUserModelID without `CustomActivator`, removing one an unelevated run
+wrote, and does not call `CoRegisterClassObject`. Otherwise an activation
+from the Action Center would make Windows start the `LocalServer32`
+unelevated, where the single-instance check probably cannot open the
+elevated run's mutex and so lets a second shell and tray run against the
+same engine. Its toasts are answered only while on the screen, which
+Settings says, and it removes all of its toasts at exit and at start.
+
 The `torrent` cargo feature pulls in Boost and OpenSSL (for HTTPS trackers)
 through libtorrent; builds without it stay pure Rust.
 

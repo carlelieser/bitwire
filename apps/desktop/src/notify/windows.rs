@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::{DateTime, IReference, PropertyValue, TypedEventHandler};
+use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows::UI::Notifications::{
     NotificationSetting, ToastActivatedEventArgs, ToastDismissalReason, ToastDismissedEventArgs,
     ToastNotification, ToastNotificationManager,
@@ -19,56 +20,79 @@ use windows_registry::CURRENT_USER;
 
 use super::content::{Answer, Notification};
 use super::notifier::ANSWERABLE;
-use super::registration::{self, App, Identity};
-use super::toast::{self, Dismissal};
-use super::{Permission, activator, answer};
+use super::registration::{self, App, Identity, Reach};
+use super::toast::{self, Dismissal, Sweep};
+use super::{Permission, activator, answer, elevation};
 
 /// What the toasts show as the app's icon, written beside its data.
 const ICON: &[u8] = include_bytes!("../../icons/128x128.png");
 
-static REGISTERED: OnceLock<Result<Identity, String>> = OnceLock::new();
+/// What the shell registered, and so where its toasts can be answered.
+struct Registered {
+    identity: Identity,
+    reach: Reach,
+}
+
+static REGISTERED: OnceLock<Result<Registered, String>> = OnceLock::new();
 
 /// Registers the app for toasts; whether that worked is what Settings shows.
 pub fn start(app: &AppHandle) {
     let registered = register(app);
-    if let Ok(identity) = &registered {
-        sweep(identity);
+    if let Ok(registered) = &registered {
+        sweep(registered);
     }
     drop(REGISTERED.set(registered));
 }
 
-/// Bitwire quits: the toasts only this run could answer leave the Action Center.
+/// Bitwire quits: the toasts no later run can answer leave the Action Center.
 pub fn stop(_app: &AppHandle) {
-    if let Ok(identity) = identity() {
-        sweep(identity);
+    if let Ok(registered) = registered() {
+        sweep(registered);
     }
 }
 
-/// Removes the toasts that no later run can answer: those of the run group,
-/// left by this run or, when it is starting, by one that did not quit
-/// cleanly. A failure leaves them there, where activating one does nothing.
-fn sweep(identity: &Identity) {
-    let removed = ToastNotificationManager::History().and_then(|history| {
-        history.RemoveGroupWithId(&HSTRING::from(toast::RUN_GROUP), &HSTRING::from(&identity.app_id))
+/// Removes the toasts that no later run can answer, left by this run or,
+/// when it is starting, by one that did not quit cleanly. A failure leaves
+/// them there, where activating one does nothing.
+fn sweep(registered: &Registered) {
+    let app_id = HSTRING::from(&registered.identity.app_id);
+    let removed = ToastNotificationManager::History().and_then(|history| match toast::sweep_of(registered.reach) {
+        Sweep::RunGroup => history.RemoveGroupWithId(&HSTRING::from(toast::RUN_GROUP), &app_id),
+        Sweep::Everything => history.ClearWithId(&app_id),
     });
     if let Err(error) = removed {
-        eprintln!("bitwire: can't remove the notifications only this run could answer: {error}");
+        eprintln!("bitwire: can't remove the notifications no later run can answer: {error}");
     }
 }
 
-fn register(app: &AppHandle) -> Result<Identity, String> {
+fn register(app: &AppHandle) -> Result<Registered, String> {
     let failed = |cause: &dyn std::fmt::Display| {
         format!("Bitwire can't register its notifications with Windows: {cause}.")
     };
     let identity = registration::identity(&app.config().identifier, cfg!(debug_assertions));
-    for value in registration::values(&identity, &app_of(app)?) {
+    let reach = registration::reach_of(elevation::is_elevated()?);
+    for value in registration::values(&identity, &app_of(app)?, reach) {
         CURRENT_USER
             .create(&value.key)
             .and_then(|key| key.set_hstring(value.name, &HSTRING::from(value.data.as_os_str())))
             .map_err(|error| failed(&error))?;
     }
-    activator::register(app.clone(), identity.activator)?;
-    Ok(identity)
+    for (key, name) in registration::removed(&identity, reach) {
+        remove_value(&key, name).map_err(|error| failed(&error))?;
+    }
+    if reach == Reach::ActionCenter {
+        activator::register(app.clone(), identity.activator)?;
+    }
+    Ok(Registered { identity, reach })
+}
+
+/// Removes a value of the current user's; one already gone is no failure.
+fn remove_value(key: &str, name: &str) -> windows::core::Result<()> {
+    let removed = CURRENT_USER.create(key).and_then(|key| key.remove_value(name));
+    match removed {
+        Err(error) if error.code() == ERROR_FILE_NOT_FOUND.to_hresult() => Ok(()),
+        other => other,
+    }
 }
 
 fn app_of(app: &AppHandle) -> Result<App, String> {
@@ -98,7 +122,7 @@ fn app_of(app: &AppHandle) -> Result<App, String> {
     })
 }
 
-fn identity() -> Result<&'static Identity, String> {
+fn registered() -> Result<&'static Registered, String> {
     match REGISTERED.get() {
         Some(registered) => registered.as_ref().map_err(Clone::clone),
         None => Err("Bitwire hasn't registered its notifications with Windows yet.".to_owned()),
@@ -106,19 +130,20 @@ fn identity() -> Result<&'static Identity, String> {
 }
 
 pub async fn permission(_app: &AppHandle) -> Result<Permission, String> {
-    let id = HSTRING::from(&identity()?.app_id);
+    let registered = registered()?;
+    let id = HSTRING::from(&registered.identity.app_id);
     let setting = ToastNotificationManager::CreateToastNotifierWithId(&id)
         .and_then(|notifier| notifier.Setting())
         .map_err(|error| format!("Bitwire can't ask whether it may notify: {error}."))?;
-    Ok(if setting == NotificationSetting::Enabled {
-        Permission::Granted
-    } else {
-        Permission::Denied
+    Ok(match (setting == NotificationSetting::Enabled, registered.reach) {
+        (false, _) => Permission::Denied,
+        (true, Reach::ActionCenter) => Permission::Granted,
+        (true, Reach::ScreenOnly) => Permission::ScreenOnly,
     })
 }
 
 pub async fn show(app: &AppHandle, notification: &Notification) -> Result<(), String> {
-    let app_id = identity()?.app_id.clone();
+    let app_id = registered()?.identity.app_id.clone();
     let (app, notification) = (app.clone(), notification.clone());
     let shown = tauri::async_runtime::spawn_blocking(move || show_now(&app, &notification, &app_id)).await;
     shown

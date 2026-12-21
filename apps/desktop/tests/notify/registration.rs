@@ -1,4 +1,7 @@
-use bitwire_desktop::notify::registration::{ACTIVATED_ARGUMENT, App, Identity, Value, identity, values};
+use bitwire_desktop::notify::registration::{
+    ACTIVATED_ARGUMENT, App, Identity, Reach, Value, app_key, class_key, identity, reach_of, removed, values,
+};
+use bitwire_desktop::notify::toast::{Sweep, sweep_of};
 
 const IDENTIFIER: &str = "io.github.carlelieser.bitwire";
 
@@ -35,8 +38,10 @@ fn the_activator_is_a_braced_class_id() {
 #[test]
 fn the_app_id_names_the_activator_and_the_activator_starts_this_executable() {
     let identity = identity(IDENTIFIER, false);
-    let app_key = format!(r"Software\Classes\AppUserModelId\{}", identity.app_id);
-    let server_key = format!(r"Software\Classes\CLSID\{}\LocalServer32", identity.activator);
+    let app_path = format!(r"Software\Classes\AppUserModelId\{}", identity.app_id);
+    let server_path = format!(r"Software\Classes\CLSID\{}\LocalServer32", identity.activator);
+    assert_eq!(app_key(&identity), app_path);
+    assert_eq!(format!(r"{}\LocalServer32", class_key(&identity)), server_path);
     let value = |key: &str, name, data: &str| Value {
         key: key.to_owned(),
         name,
@@ -44,18 +49,45 @@ fn the_app_id_names_the_activator_and_the_activator_starts_this_executable() {
     };
 
     assert_eq!(
-        values(&identity, &app()),
+        values(&identity, &app(), Reach::ActionCenter),
         [
-            value(&app_key, "DisplayName", "Bitwire"),
-            value(&app_key, "IconUri", r"C:\Users\a\AppData\Local\bitwire\notification.png"),
-            value(&app_key, "CustomActivator", identity.activator),
+            value(&app_path, "DisplayName", "Bitwire"),
+            value(&app_path, "IconUri", r"C:\Users\a\AppData\Local\bitwire\notification.png"),
+            value(&app_path, "CustomActivator", identity.activator),
             value(
-                &server_key,
+                &server_path,
                 "",
                 &format!(r#""C:\Program Files\Bitwire\bitwire-desktop.exe" {ACTIVATED_ARGUMENT}"#)
             ),
         ]
     );
+}
+
+#[test]
+fn an_elevated_bitwire_names_no_activator_and_takes_away_one_named_before() {
+    let identity = identity(IDENTIFIER, false);
+
+    let written = values(&identity, &app(), reach_of(true));
+
+    let names: Vec<&str> = written.iter().map(|value| value.name).collect();
+    assert_eq!(names, ["DisplayName", "IconUri"]);
+    assert!(written.iter().all(|value| value.key == app_key(&identity)));
+    assert_eq!(removed(&identity, reach_of(true)), [(app_key(&identity), "CustomActivator")]);
+}
+
+#[test]
+fn an_unelevated_bitwire_is_answered_from_the_action_center_and_removes_nothing() {
+    let identity = identity(IDENTIFIER, false);
+
+    assert_eq!(reach_of(false), Reach::ActionCenter);
+    assert_eq!(values(&identity, &app(), reach_of(false)).len(), 4);
+    assert_eq!(removed(&identity, reach_of(false)), []);
+}
+
+#[test]
+fn without_an_activator_no_toast_outlives_the_run_so_all_leave_the_action_center() {
+    assert_eq!(sweep_of(Reach::ActionCenter), Sweep::RunGroup);
+    assert_eq!(sweep_of(Reach::ScreenOnly), Sweep::Everything);
 }
 
 /// A Windows path may hold UTF-16 that is not Unicode; the registry gets it as it is.
@@ -73,7 +105,7 @@ fn a_path_that_is_not_unicode_is_registered_as_the_system_gave_it() {
         ..app()
     };
 
-    let registered = values(&identity(IDENTIFIER, false), &app);
+    let registered = values(&identity(IDENTIFIER, false), &app, Reach::ActionCenter);
 
     let quoted: Vec<u16> = registered[3].data.encode_wide().collect();
     assert_eq!(registered[1].data, executable);

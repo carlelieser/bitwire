@@ -1221,6 +1221,7 @@ window comes forward:
 | --- | --- | --- |
 | Off for Bitwire | Warning | "Notifications are turned off for Bitwire in the system settings, so none will appear while the window is hidden." |
 | Not asked yet | Info | "The system will ask whether Bitwire may show notifications the first time one is due." |
+| Answered only on the screen (Windows, run as administrator) | Info | "Bitwire is running as administrator, so a notification can be answered only while it is on the screen, not from the Action Center." |
 | Can't be asked | Warning | "Bitwire can't tell whether it may show notifications: {reason}" |
 
 Linux has no way to tell, so nothing shows there. Activating a
@@ -1246,7 +1247,9 @@ window has given the shell the switches, after launch, the notifications
 that come due wait, the 100 latest, and show then if their switch is on.
 On Windows the shell registers its own notification id and COM activator
 for the current user at each start, so a build that was never installed
-notifies too; when that fails, the "Can't be asked" alert gives why.
+notifies too; when that fails, the "Can't be asked" alert gives why. Run
+as administrator, it registers no activator, so no notification outlives
+the run and all of them leave the Action Center when it quits.
 
 **Downloads**
 

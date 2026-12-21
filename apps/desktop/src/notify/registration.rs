@@ -5,6 +5,7 @@
 //! name, an icon and a COM activator, and the activator's local server,
 //! which is this executable. Nothing here comes from an installer or a
 //! Start menu shortcut, so a build that was never installed works the same.
+//! An elevated Bitwire registers no activator (ARCHITECTURE §13).
 
 use std::ffi::{OsStr, OsString};
 
@@ -15,6 +16,21 @@ pub const ACTIVATED_ARGUMENT: &str = "-ToastActivated";
 /// The activators of release and debug builds, which may both be on one machine.
 const RELEASE_ACTIVATOR: &str = "{8675D4F4-422C-4FB9-A72A-A421E8C084B0}";
 const DEBUG_ACTIVATOR: &str = "{277362F7-1A40-4297-BA32-0763DF0FC922}";
+
+/// Where Bitwire's toasts can be answered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// On the screen and from the Action Center, through the activator, after Bitwire quit too.
+    ActionCenter,
+    /// Only while on the screen. For an activation from the Action Center
+    /// Windows would start this executable unelevated, a second Bitwire
+    /// beside the elevated one, so an elevated Bitwire names no activator.
+    ScreenOnly,
+}
+
+pub fn reach_of(is_elevated: bool) -> Reach {
+    if is_elevated { Reach::ScreenOnly } else { Reach::ActionCenter }
+}
 
 /// Under which name Bitwire's toasts show, and the COM class that hears them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,18 +81,42 @@ fn server_command(executable: &OsStr) -> OsString {
     command
 }
 
-pub fn values(identity: &Identity, app: &App) -> Vec<Value> {
-    let app_key = format!(r"Software\Classes\AppUserModelId\{}", identity.app_id);
-    let server_key = format!(r"Software\Classes\CLSID\{}\LocalServer32", identity.activator);
+/// The current user's key of the AppUserModelID; the installers remove it.
+pub fn app_key(identity: &Identity) -> String {
+    format!(r"Software\Classes\AppUserModelId\{}", identity.app_id)
+}
+
+/// The current user's key of the activator's class; the installers remove it.
+pub fn class_key(identity: &Identity) -> String {
+    format!(r"Software\Classes\CLSID\{}", identity.activator)
+}
+
+const CUSTOM_ACTIVATOR: &str = "CustomActivator";
+
+pub fn values(identity: &Identity, app: &App, reach: Reach) -> Vec<Value> {
+    let app_key = app_key(identity);
     let value = |key: &str, name, data: OsString| Value {
         key: key.to_owned(),
         name,
         data,
     };
-    vec![
+    let mut values = vec![
         value(&app_key, "DisplayName", app.display_name.clone().into()),
         value(&app_key, "IconUri", app.icon.clone()),
-        value(&app_key, "CustomActivator", identity.activator.into()),
-        value(&server_key, "", server_command(&app.executable)),
-    ]
+    ];
+    if reach == Reach::ActionCenter {
+        let server_key = format!(r"{}\LocalServer32", class_key(identity));
+        values.push(value(&app_key, CUSTOM_ACTIVATOR, identity.activator.into()));
+        values.push(value(&server_key, "", server_command(&app.executable)));
+    }
+    values
+}
+
+/// The values an earlier run wrote that `reach` must not leave, by key and
+/// name: an elevated run takes away the activator an unelevated one named.
+pub fn removed(identity: &Identity, reach: Reach) -> Vec<(String, &'static str)> {
+    match reach {
+        Reach::ActionCenter => Vec::new(),
+        Reach::ScreenOnly => vec![(app_key(identity), CUSTOM_ACTIVATOR)],
+    }
 }

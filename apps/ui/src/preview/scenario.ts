@@ -113,6 +113,7 @@ export const SCENARIOS = {
   "notifications-denied": { ...EVERYTHING, description: "The system has notifications turned off for Bitwire.", desktop: { clipboardAccess: "allowed", permission: "denied" } },
   "notifications-unknown": { ...EVERYTHING, description: "The system has not asked about notifications yet.", desktop: { clipboardAccess: "allowed", permission: "unknown" } },
   "notifications-unreported": { ...EVERYTHING, description: "The system does not say whether Bitwire may notify, as on Linux.", desktop: { clipboardAccess: "allowed", permission: "unreported" } },
+  "notifications-screen-only": { ...EVERYTHING, description: "Bitwire runs as administrator on Windows, so notifications are answered only on the screen.", desktop: { clipboardAccess: "allowed", permission: "screenOnly" } },
   "notifications-unreadable": { ...EVERYTHING, description: "The shell can't ask the system about notifications.", desktop: { clipboardAccess: "allowed", permission: "unreadable" } },
 } satisfies Record<string, Scenario>;
 

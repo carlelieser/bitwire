@@ -57,6 +57,13 @@ describe("what the system allows of notifications, above the switches", () => {
     expect(permissionMessage({ kind: "known", value: "unknown" })).toEqual({ severity: "info", text: PERMISSION_TEXTS.unknown });
   });
 
+  it("informs that Bitwire run as administrator is answered only on the screen", () => {
+    expect(permissionMessage({ kind: "known", value: "screenOnly" })).toEqual({
+      severity: "info",
+      text: "Bitwire is running as administrator, so a notification can be answered only while it is on the screen, not from the Action Center.",
+    });
+  });
+
   it("warns, with why, when the system can't be asked", () => {
     expect(permissionMessage({ kind: "failed", reason: "No bundle." })).toEqual({ severity: "warning", text: "Bitwire can't tell whether it may show notifications: No bundle." });
   });

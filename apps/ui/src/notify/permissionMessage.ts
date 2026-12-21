@@ -7,6 +7,7 @@ import type { NotificationPermission } from "./types";
 export const PERMISSION_TEXTS = {
   denied: "Notifications are turned off for Bitwire in the system settings, so none will appear while the window is hidden.",
   unknown: "The system will ask whether Bitwire may show notifications the first time one is due.",
+  screenOnly: "Bitwire is running as administrator, so a notification can be answered only while it is on the screen, not from the Action Center.",
   failed: (why: string) => `Bitwire can't tell whether it may show notifications: ${why}`,
 } as const;
 
@@ -23,6 +24,8 @@ export function permissionMessage(permission: Asked<NotificationPermission>): { 
       return { severity: "warning", text: PERMISSION_TEXTS.denied };
     case "unknown":
       return { severity: "info", text: PERMISSION_TEXTS.unknown };
+    case "screenOnly":
+      return { severity: "info", text: PERMISSION_TEXTS.screenOnly };
     default:
       return undefined;
   }

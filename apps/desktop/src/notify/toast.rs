@@ -11,6 +11,7 @@ use std::time::Duration;
 use super::carried;
 use super::content::{Answer, Effect, Kind, Notification, Response};
 use super::ids;
+use super::registration::Reach;
 
 /// Between the words of the arguments: the notification's id, the part
 /// activated, and for a job's toast the verb and the job.
@@ -27,6 +28,22 @@ const UNIX_EPOCH_SINCE_1601: Duration = Duration::from_secs(11_644_473_600);
 pub const RUN_GROUP: &str = "run";
 /// The toasts of jobs, which a later run can answer.
 pub const JOBS_GROUP: &str = "jobs";
+
+/// What leaves the Action Center at start and when Bitwire quits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sweep {
+    /// The run group; a later run answers the jobs' toasts.
+    RunGroup,
+    /// Every toast: with no activator, no later run answers any.
+    Everything,
+}
+
+pub fn sweep_of(reach: Reach) -> Sweep {
+    match reach {
+        Reach::ActionCenter => Sweep::RunGroup,
+        Reach::ScreenOnly => Sweep::Everything,
+    }
+}
 
 /// Why a toast left the screen, as Windows says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

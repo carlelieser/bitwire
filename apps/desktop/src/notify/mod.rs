@@ -9,6 +9,8 @@ pub mod alerts;
 pub mod carried;
 pub mod content;
 mod effect;
+#[cfg(windows)]
+mod elevation;
 pub mod held;
 pub mod ids;
 #[cfg(target_os = "linux")]
@@ -57,6 +59,9 @@ pub enum Permission {
     Unknown,
     /// The system does not tell an app (Linux).
     Unreported,
+    /// Allowed, but answered only while on the screen: Bitwire runs as
+    /// administrator on Windows, so it registers no activator for the Action Center.
+    ScreenOnly,
 }
 
 pub struct Alerts {
