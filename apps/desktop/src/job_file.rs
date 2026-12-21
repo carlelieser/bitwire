@@ -1,0 +1,51 @@
+//! Open and reveal a finished job's file, for the window and the tray.
+
+use std::path::PathBuf;
+
+use bw_core::api::job::{JobState, JobView};
+use serde_json::json;
+use tauri::AppHandle;
+use tauri_plugin_opener::OpenerExt;
+
+use crate::{session, tray::jobs};
+
+/// The file of a finished job, if it is still there.
+pub fn existing(job: &JobView) -> Result<PathBuf, String> {
+    let file = jobs::file_of(job).filter(|file| job.state == JobState::Complete && file.exists());
+    file.ok_or_else(|| format!("\"{}\" was moved or deleted.", job.name))
+}
+
+pub fn open(app: &AppHandle, file: PathBuf) -> Result<(), String> {
+    app.opener()
+        .open_path(file.display().to_string(), None::<&str>)
+        .map_err(|error| cannot_open(&error))
+}
+
+pub fn reveal(app: &AppHandle, file: PathBuf) -> Result<(), String> {
+    app.opener()
+        .reveal_item_in_dir(file)
+        .map_err(|error| cannot_open(&error))
+}
+
+fn cannot_open(error: &tauri_plugin_opener::Error) -> String {
+    format!("Bitwire can't open the file: {error}.")
+}
+
+async fn file_of_job(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+    let view = session::request(app, "job.get", json!({ "id": id })).await?;
+    let job: JobView = serde_json::from_value(view)
+        .map_err(|error| format!("The engine's answer for download {id} makes no sense: {error}."))?;
+    existing(&job)
+}
+
+/// Opens the file of the finished job with this id.
+#[tauri::command]
+pub async fn open_job_file(app: AppHandle, id: String) -> Result<(), String> {
+    open(&app, file_of_job(&app, &id).await?)
+}
+
+/// Shows the file of the finished job with this id in the file manager.
+#[tauri::command]
+pub async fn reveal_job_file(app: AppHandle, id: String) -> Result<(), String> {
+    reveal(&app, file_of_job(&app, &id).await?)
+}
