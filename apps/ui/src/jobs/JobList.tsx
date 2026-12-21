@@ -1,30 +1,21 @@
 // The virtualized job list (FEATURES §5 "Job list", DESIGN §4.2): only rows
 // in view exist in the DOM, so 10,000 jobs scroll like 10.
 
-import { type Accessor, createEffect, createMemo, createSignal, For, Index, onCleanup, onMount } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, Index, onCleanup, onMount } from "solid-js";
 
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
 import { finishedIds, isAvailable, type JobAction } from "./actions";
 import { pointAnchor, rowAnchor } from "./anchors";
-import { nextSort, spaceActions } from "./commands";
+import { spaceActions } from "./commands";
+import { JobHeader } from "./JobHeader";
 import { JobRow } from "./JobRow";
 import { type KeyIntent, keyIntent } from "./keys";
 import { click, contextTarget, move, prune, type Selection, selectAll } from "./selection";
-import type { JobTable, Row, Sort, SortKey } from "./table";
+import type { JobTable, Row, Sort } from "./table";
 
 /** Rows drawn beyond each edge so fast scrolling shows no gaps. */
 const OVERSCAN = 8;
-
-const COLUMNS: { key: SortKey; label: string; isEnd?: boolean }[] = [
-  { key: "name", label: "Name" },
-  { key: "size", label: "Size", isEnd: true },
-  { key: "progress", label: "Progress" },
-  { key: "speed", label: "Speed", isEnd: true },
-  { key: "eta", label: "ETA", isEnd: true },
-  { key: "state", label: "State" },
-  { key: "added", label: "Added" },
-];
 
 export interface JobListProps {
   table: JobTable;
@@ -176,7 +167,7 @@ export function JobList(props: JobListProps) {
   const focus = () => selection().focus;
   return (
     <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} tabIndex={0} onKeyDown={onKeyDown}>
-      <Header table={props.table} revision={props.revision} onSort={props.onSort} />
+      <JobHeader table={props.table} revision={props.revision} onSort={props.onSort} />
       <div class="job-viewport" ref={view.attach} onScroll={view.onScroll}>
         <div class="job-rows" style={{ height: `${ids().length * props.rowHeight}px` }}>
           <Index each={view.visible()}>
@@ -186,27 +177,6 @@ export function JobList(props: JobListProps) {
           </Index>
         </div>
       </div>
-    </div>
-  );
-}
-
-function Header(props: { table: JobTable; revision: Accessor<number>; onSort: (sort: Sort | null) => void }) {
-  const direction = (key: SortKey) => {
-    props.revision();
-    const sort = props.table.sort;
-    return sort?.key === key ? sort.direction : "none";
-  };
-  return (
-    <div class="job-header" role="row" aria-rowindex={1}>
-      <For each={COLUMNS}>
-        {(column) => (
-          <div class={column.isEnd ? "cell end" : "cell"} role="columnheader" aria-sort={direction(column.key)}>
-            <button type="button" tabIndex={-1} onClick={() => props.onSort(nextSort(props.table.sort, column.key))}>
-              {column.label}
-            </button>
-          </div>
-        )}
-      </For>
     </div>
   );
 }
