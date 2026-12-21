@@ -95,10 +95,15 @@ impl Engine {
         let shared = &self.core.shared;
         let clock = &*shared.jobs.clock;
         let caps = shared.caps.for_host(hosts::key(&locator).as_deref());
-        if caps.quiet_until(clock.now()).is_some() {
+        let is_quiet = || caps.quiet_until(clock.now()).is_some();
+        if is_quiet() {
             return None;
         }
         let _permit = caps.acquire().await;
+        // The host may have gone quiet while this waited for a connection.
+        if is_quiet() {
+            return None;
+        }
         let request = self.sidecar_request(locator, shared.settings.get().request_options());
         let opened = protocol.open(request).await;
         if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&opened, caps.quiet()) {
