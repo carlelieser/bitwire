@@ -27,6 +27,8 @@ export interface Shell {
   onAddDownload(listener: () => void): () => void;
   /** The tray menu asked to see a job. */
   onShowJob(listener: (id: string) => void): () => void;
+  /** The tray menu asked to open a sidebar view, named by its stored key. */
+  onShowView(listener: (key: string) => void): () => void;
   updateStatus(): Promise<UpdateStatus>;
   onUpdateStatus(listener: (status: UpdateStatus) => void): () => void;
   /** Looks for an update and downloads it; the status tells how it goes. */
@@ -56,6 +58,7 @@ export const tauriShell: Shell = {
   hasTray: () => invoke<boolean>("has_tray"),
   onAddDownload: (listener) => subscribe("add-download", listener),
   onShowJob: (listener) => subscribe("show-job", listener),
+  onShowView: (listener) => subscribe("show-view", listener),
   updateStatus: () => invoke<UpdateStatus>("update_status"),
   onUpdateStatus: (listener) => subscribe("update-status", listener),
   checkForUpdate: () => invoke("update_check"),

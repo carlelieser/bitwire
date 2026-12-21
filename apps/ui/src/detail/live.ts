@@ -1,9 +1,9 @@
 // Solid's side of the pane's data: the selected job's live detail, and
-// queue names.
+// the queues.
 
 import { type Accessor, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
-import type { EngineApi, JobView } from "../engine/rpc.gen";
+import type { EngineApi, JobView, QueueView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import { viewState } from "../jobs/format";
 import { watchJob } from "./poll";
@@ -37,13 +37,13 @@ export function createDetail(api: EngineApi, job: Accessor<JobView>, period: Acc
   return { detail, failure };
 }
 
-/** Queue names by id, read again whenever a queue changes. */
-export function createQueueNames(api: EngineApi, transport: EngineTransport, onFailure: (error: unknown) => void) {
-  const [names, setNames] = createSignal<ReadonlyMap<string, string>>(new Map());
+/** The queues, the default first, read again whenever one changes; `null` until the first read. */
+export function createQueues(api: EngineApi, transport: EngineTransport, onFailure: (error: unknown) => void) {
+  const [queues, setQueues] = createSignal<readonly QueueView[] | null>(null);
   const load = () => {
-    api.queueList().then((result) => setNames(new Map(result.queues.map((queue) => [queue.id, queue.name]))), onFailure);
+    api.queueList().then((result) => setQueues(result.queues), onFailure);
   };
   onCleanup(transport.listen((notification) => notification.method === "queue.changed" && load()));
   load();
-  return names;
+  return queues;
 }

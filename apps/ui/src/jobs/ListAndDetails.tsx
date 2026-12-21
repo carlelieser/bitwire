@@ -1,4 +1,4 @@
-import { type Accessor, createMemo, createSignal, type JSX, Show } from "solid-js";
+import { type Accessor, createComputed, createEffect, createMemo, createSignal, type JSX, on, Show } from "solid-js";
 
 import { DetailPane } from "../detail/DetailPane";
 import { type ColumnState, createColumnState } from "./columnState";
@@ -10,6 +10,7 @@ import type { SizeBase } from "./format";
 import { createClock, type createRefresh } from "./hooks";
 import { JobList } from "./JobList";
 import { JobMenu } from "./JobMenu";
+import { type View, viewKey } from "../sidebar/views";
 import { EMPTY, type Selection } from "./selection";
 import type { JobTable, Sort } from "./table";
 
@@ -23,6 +24,7 @@ interface ListAndDetailsProps {
   isMac: boolean;
   isDimmed: () => boolean;
   rowHeight: number;
+  view: Accessor<View>;
   onAction: (action: JobAction, ids: string[]) => void;
   /** Above the list. */
   children: JSX.Element;
@@ -38,6 +40,10 @@ function createListState(props: ListAndDetailsProps) {
     const ids = openOnEnter(selected());
     return ids.length > 0 ? props.onAction("open", ids) : elements.pane?.focus();
   };
+  /** A new view starts with nothing selected; the spec is silent on carrying a selection across. */
+  createComputed(on(() => viewKey(props.view()), () => setSelection(EMPTY), { defer: true }));
+  /** Selected jobs that leave the view stay listed until deselected (FEATURES §5 "Sorting and order"). */
+  createEffect(() => props.table.keep(selection().selected) && props.refresh.now());
   const hasMenu = () => menuGroups(selected(), props.isDimmed()).length > 0;
   const openMenu = (anchor: MenuAnchor) => hasMenu() && setMenu(anchor);
   return { selection, setSelection, menu, setMenu, openMenu, hasMenu, selected, elements, enter };
@@ -49,7 +55,7 @@ type ListState = ReturnType<typeof createListState>;
 export function ListAndDetails(props: ListAndDetailsProps) {
   const state = createListState(props);
   const layout = createLayout(localStorage);
-  const columns = createColumnState(localStorage, "all");
+  const columns = createColumnState(localStorage, () => viewKey(props.view()));
   return (
     <div class="jobs-area">
       <ListColumn list={props} state={state} columns={columns} />
@@ -96,6 +102,7 @@ function ListColumn(props: { list: ListAndDetailsProps; state: ListState; column
           isDimmed={list.isDimmed}
           onAction={list.onAction}
           onSort={sort}
+          viewKey={() => viewKey(list.view())}
           reveal={list.reveal}
           onSelect={state.setSelection}
           onEnter={state.enter}
