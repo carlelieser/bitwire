@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 
+use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
@@ -49,8 +50,15 @@ pub enum StateWrite {
     /// Removes a queue; fails while any job is still in it.
     DeleteQueue(QueueId),
     /// Inserts or replaces a job; its queue must exist. Boxed, since a job
-    /// record is much larger than any other write.
+    /// record is much larger than any other write. Its checksums are not
+    /// written: `PutChecksums` stores them, so a checkpoint never rewrites them.
     PutJob(Box<JobRecord>),
+    /// Replaces a job's checksums, in order; the job, and each resource a
+    /// checksum names, must exist.
+    PutChecksums {
+        job: JobId,
+        checksums: Vec<Checksum>,
+    },
     /// Removes a job with its resources and segment maps.
     DeleteJob(JobId),
     /// Inserts or replaces a resource; its job must exist.
@@ -140,6 +148,12 @@ pub struct JobRecord {
     pub elapsed_seconds: u64,
     /// Order among jobs; within a queue, lower starts first.
     pub position: i64,
+    /// The digests the file must match, from the user, the server, or a
+    /// sidecar file, with what the last verification found (F-4.1).
+    pub checksums: Vec<Checksum>,
+    /// Downloads started over after a checksum mismatch since the job was
+    /// added or last re-downloaded; one is allowed (ARCHITECTURE §7.6).
+    pub mismatch_restarts: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

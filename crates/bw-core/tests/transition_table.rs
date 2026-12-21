@@ -33,6 +33,7 @@ fn transfer_rows() -> Vec<Row> {
         (State::Active, Event::Stalled, State::Waiting),
         (State::Waiting, Event::WaitEnded, State::Starting),
         (State::Active, Event::BytesComplete, State::Verifying),
+        (State::Starting, Event::BytesComplete, State::Verifying),
     ]
 }
 

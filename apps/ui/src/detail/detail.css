@@ -168,3 +168,44 @@
 .detail-table .end {
   text-align: right;
 }
+
+.integrity-scroll {
+  overflow-x: auto;
+}
+
+.integrity-table td {
+  vertical-align: top;
+}
+
+.integrity-digest,
+.integrity-computed code {
+  font: var(--type-mono-weight) var(--type-mono-size) / var(--type-mono-line) var(--type-mono-family);
+  white-space: nowrap;
+}
+
+.integrity-digest {
+  display: block;
+}
+
+/* The whole digest, for screen readers; the shortened one is drawn. */
+.integrity-full {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.integrity-weak {
+  display: block;
+  color: var(--warning);
+}
+
+.integrity-computed {
+  display: block;
+}
+
+.integrity-mismatch td {
+  color: var(--danger);
+}

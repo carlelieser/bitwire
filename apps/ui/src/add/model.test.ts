@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { EngineApi, type RpcCaller } from "../engine/rpc.gen";
-import { checking, displayName, isAbsoluteFolder, parseInputs, probed, reason, submit, toAdd, typeLabel } from "./model";
+import { EngineApi, type JobView, type RpcCaller } from "../engine/rpc.gen";
+import { addInput, blocksAdding, checking, displayName, hasBadChecksum, isAbsoluteFolder, parseInputs, probed, reason, submit, toAdd, typeLabel } from "./model";
 
 describe("parseInputs", () => {
   it("takes one input per line and lists the lines that aren't inputs", () => {
@@ -23,6 +23,29 @@ describe("entries", () => {
 
     expect(displayName(ready)).toBe("report.pdf");
     expect(displayName(checking("https://a.example/files/my%20file.zip"))).toBe("my file.zip");
+  });
+
+  it("shows the name typed for a row instead of the suggested one", () => {
+    const entry = { ...checking("https://a.example/x.iso"), name: " mine.iso " };
+
+    expect(displayName(entry)).toBe("mine.iso");
+    expect(displayName({ ...entry, name: "  " })).toBe("x.iso");
+  });
+
+  it("finds a checksum the engine would refuse, and ignores a blank one", () => {
+    const entry = checking("https://a.example/x.iso");
+
+    expect(hasBadChecksum(entry)).toBe(false);
+    expect(["", "  ", "a".repeat(32)].map((checksum) => hasBadChecksum({ ...entry, checksum }))).toEqual([false, false, false]);
+    expect(hasBadChecksum({ ...entry, checksum: "abc" })).toBe(true);
+  });
+
+  it("holds back adding only for a refused checksum on a row to be added", () => {
+    const bad = { ...checking("https://a.example/x.iso"), checksum: "abc" };
+
+    expect(blocksAdding(bad)).toBe(true);
+    expect(blocksAdding({ ...bad, isChecked: false })).toBe(false);
+    expect(blocksAdding({ ...bad, duplicate: { of: {} as JobView, choice: "skip" } })).toBe(false);
   });
 
   it("writes MIME types as people read them", () => {
@@ -80,6 +103,36 @@ describe("submit", () => {
       { inputs: ["https://a.example/a"], options: {}, onDuplicate: "add" },
     ]);
     expect(toAdd([checking("https://a.example/s", existing)])).toEqual([]);
+  });
+
+  it("sends an entry only for a row with a name or a checksum, trimmed", async () => {
+    const { caller, calls } = engine();
+    const sum = "a".repeat(64);
+    const entries = [
+      checking("https://a.example/plain"),
+      { ...checking("https://a.example/blank"), name: " ", checksum: "" },
+      { ...checking("https://a.example/named"), name: " mine.iso " },
+      { ...checking("https://a.example/summed"), checksum: ` sha256:${sum} ` },
+      { ...checking("https://a.example/both"), name: "b.iso", checksum: sum },
+    ];
+
+    await submit(new EngineApi(caller), { entries, folder: "", isPaused: false });
+
+    expect(calls[0]?.[1]).toEqual({
+      inputs: [
+        "https://a.example/plain",
+        "https://a.example/blank",
+        { input: "https://a.example/named", name: "mine.iso" },
+        { input: "https://a.example/summed", checksum: `sha256:${sum}` },
+        { input: "https://a.example/both", name: "b.iso", checksum: sum },
+      ],
+      options: {},
+      onDuplicate: "skip",
+    });
+  });
+
+  it("builds the input alone for a row with neither", () => {
+    expect(addInput(checking("https://a.example/x"))).toBe("https://a.example/x");
   });
 
   it("pauses what it added for Add paused", async () => {

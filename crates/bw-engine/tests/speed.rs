@@ -43,6 +43,7 @@ async fn engine(storage: Arc<MemoryStorage>, events: Arc<RecordingSink>) -> Engi
         clock: Arc::new(TokioClock),
         events,
         net_env: Arc::new(FakeNetEnv::default()),
+        verifiers: Vec::new(),
     };
     let settings = Settings {
         connections_per_job: CONNECTIONS,

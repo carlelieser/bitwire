@@ -3,7 +3,7 @@
 
 mod support;
 
-use bw_core::api::add::{AddOptions, AddParams, OnDuplicate};
+use bw_core::api::add::{AddInput, AddOptions, AddParams, OnDuplicate};
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::JobState;
 use bw_rpc_client::{Client, Event};
@@ -28,7 +28,7 @@ async fn bitwired_downloads_an_added_url_to_disk() {
         .await
         .expect("subscribe");
     let params = AddParams {
-        inputs: vec![url],
+        inputs: vec![AddInput::Input(url)],
         options: AddOptions::default(),
         on_duplicate: OnDuplicate::default(),
     };

@@ -27,6 +27,8 @@ pub enum DomainEvent {
         total_bytes: Option<u64>,
         bytes_per_second: u64,
         connections: u32,
+        /// While verifying: how many bytes from the start are hashed.
+        verified_bytes: Option<u64>,
     },
     /// Name, files, tags, or other metadata changed.
     JobUpdated {

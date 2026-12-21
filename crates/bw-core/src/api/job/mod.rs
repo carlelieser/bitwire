@@ -1,16 +1,22 @@
-//! Parameters and results of the `job.*` methods.
+//! Jobs as clients see them, and the parameters and results of the
+//! `job.*` methods.
+
+mod checksum;
+mod params;
+mod state;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::commands::{ConnectionView, Edge, SegmentsView};
-use super::select::Selection;
-use crate::job::{Failure, PauseReason, State};
-use crate::ports::{JobRecord, Probe};
-
-/// The most jobs one `job.list` page holds.
-pub const MAX_PAGE: u32 = 1_000;
-pub const DEFAULT_PAGE: u32 = 100;
+pub use self::checksum::{ChecksumOriginView, ChecksumStatus, ChecksumView};
+pub use self::params::{
+    DEFAULT_PAGE, JobsResult, ListParams, ListResult, MAX_PAGE, MoveParams, ProbeParams, ProbeResult,
+};
+pub use self::state::{JobState, PausedReason};
+use super::commands::{ConnectionView, SegmentsView};
+use crate::checksum::Algorithm;
+use crate::job::{Failure, State};
+use crate::ports::JobRecord;
 
 /// A job as clients see it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -63,6 +69,9 @@ pub struct JobView {
     /// Order among jobs; within a queue, lower starts first.
     #[serde(default)]
     pub position: i64,
+    /// The digests the file must match, in the order they were learned.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checksums: Vec<ChecksumView>,
     /// Only from `job.get` with `include: ["segments"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<SegmentsView>,
@@ -100,68 +109,6 @@ pub struct DiskFullView {
     pub needed_bytes: Option<u64>,
 }
 
-/// A job's state on the wire.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum JobState {
-    Queued,
-    Starting,
-    Resolving,
-    Active,
-    Waiting,
-    Verifying,
-    PostProcessing,
-    Complete,
-    Failed,
-    Paused,
-}
-
-impl From<State> for JobState {
-    fn from(state: State) -> Self {
-        match state {
-            State::Queued => Self::Queued,
-            State::Starting => Self::Starting,
-            State::Resolving => Self::Resolving,
-            State::Active => Self::Active,
-            State::Waiting => Self::Waiting,
-            State::Verifying => Self::Verifying,
-            State::PostProcessing { .. } => Self::PostProcessing,
-            State::Complete => Self::Complete,
-            State::Failed(_) => Self::Failed,
-            State::Paused { .. } => Self::Paused,
-        }
-    }
-}
-
-/// Why a job is paused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum PausedReason {
-    /// `job.pause`.
-    User,
-    /// `engine.pauseAll`.
-    All,
-    /// `queue.pause`.
-    Queue,
-    DiskFull,
-    AdapterDisabled,
-    /// A plugin needs answers; `job.answer` resumes the job.
-    InputRequired,
-}
-
-impl From<PauseReason> for PausedReason {
-    fn from(reason: PauseReason) -> Self {
-        match reason {
-            PauseReason::User => Self::User,
-            PauseReason::All => Self::All,
-            PauseReason::Queue => Self::Queue,
-            PauseReason::DiskFull => Self::DiskFull,
-            PauseReason::AdapterDisabled => Self::AdapterDisabled,
-            PauseReason::InputRequired => Self::InputRequired,
-        }
-    }
-}
-
 /// Why a paused job waits, or what a failed one failed with.
 fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
     match job.state {
@@ -177,8 +124,10 @@ fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
     }
 }
 
-impl From<&JobRecord> for JobView {
-    fn from(job: &JobRecord) -> Self {
+impl JobView {
+    /// The view of `job`; a checksum whose algorithm `is_supported` refuses
+    /// shows as unsupported.
+    pub fn new(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Self {
         let (paused_reason, error) = reason(job);
         Self {
             id: job.id.to_string(),
@@ -206,88 +155,15 @@ impl From<&JobRecord> for JobView {
                 .map(|at| at.0),
             elapsed_seconds: job.elapsed_seconds,
             position: job.position,
+            checksums: job
+                .checksums
+                .iter()
+                .map(|checksum| ChecksumView::new(checksum, &is_supported))
+                .collect(),
             segments: None,
             connections: None,
             target_connections: None,
             host_connection_limit: None,
-        }
-    }
-}
-
-/// `job.move`: moves jobs to another queue, among the others, or both;
-/// moves none when an id is unknown. The jobs keep their order among
-/// themselves. Without `to` or `before`, jobs that change queue go last.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct MoveParams {
-    #[serde(flatten)]
-    pub jobs: Selection,
-    /// Queue id.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub queue: Option<String>,
-    /// First or last of their queue.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to: Option<Edge>,
-    /// Just before this job; not with `to`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub before: Option<String>,
-}
-
-/// Results that list jobs: `job.pause`, `job.resume`, `job.move`,
-/// `job.retry`, `engine.pauseAll`, `engine.resumeAll`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct JobsResult {
-    pub jobs: Vec<JobView>,
-}
-
-/// `job.list`: jobs oldest first, a page at a time.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct ListParams {
-    /// 1 to 1,000; defaults to 100.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub limit: Option<u32>,
-    /// `nextCursor` from the previous page.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<String>,
-    /// Only jobs whose name or URL has a word starting with every word of this.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub query: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ListResult {
-    pub jobs: Vec<JobView>,
-    /// Absent on the last page.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub next_cursor: Option<String>,
-}
-
-/// `job.probe`: what a download of `input` would be, without adding it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct ProbeParams {
-    pub input: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ProbeResult {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub size: Option<u64>,
-    /// Whether the download can resume and run segmented.
-    pub has_ranges: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub suggested_name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mime: Option<String>,
-}
-
-impl From<&Probe> for ProbeResult {
-    fn from(probe: &Probe) -> Self {
-        Self {
-            size: probe.size,
-            has_ranges: probe.has_ranges,
-            suggested_name: probe.suggested_name.clone(),
-            mime: probe.mime.as_ref().map(ToString::to_string),
         }
     }
 }

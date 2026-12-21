@@ -139,6 +139,21 @@
   outline: 2px solid var(--focus-ring);
 }
 
+.add-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.add-entry[aria-current="true"] {
+  background: var(--surface-selected);
+}
+
+.add-entry-checksum {
+  grid-column: 3 / -1;
+  color: var(--danger);
+}
+
 .drop-hint {
   position: fixed;
   inset: var(--space-2);

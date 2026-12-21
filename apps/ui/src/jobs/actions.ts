@@ -5,7 +5,7 @@ import { applicable, type Command } from "./commands";
 import type { Row } from "./table";
 
 /** A job-list action: an engine command or one the window runs itself. */
-export type JobAction = Command | "open" | "reveal" | "copy" | "edit" | "moveTop" | "moveBottom" | "moveToQueue" | "cancel" | "remove";
+export type JobAction = Command | "open" | "reveal" | "copy" | "edit" | "addChecksum" | "moveTop" | "moveBottom" | "moveToQueue" | "cancel" | "remove";
 
 /** What the window does without the engine: files, and the clipboard. */
 const LOCAL_ACTIONS: ReadonlySet<JobAction> = new Set(["open", "reveal", "copy"]);
@@ -41,6 +41,7 @@ export const ACTION_LABELS: Record<JobAction, string> = {
   reveal: "Reveal",
   copy: "Copy URL",
   edit: "Edit…",
+  addChecksum: "Add checksum…",
   moveTop: "Move to top",
   moveBottom: "Move to bottom",
   moveToQueue: "Move to queue",

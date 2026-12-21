@@ -71,6 +71,7 @@ async fn start(holds: Holds) -> Replacing {
         clock: clock.clone(),
         events: Arc::new(RecordingSink::default()),
         net_env: Arc::new(FakeNetEnv::default()),
+        verifiers: Vec::new(),
     };
     let settings = Settings {
         connections_per_job: 2,

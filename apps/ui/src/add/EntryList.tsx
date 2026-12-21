@@ -5,7 +5,7 @@ import { SegmentedControl } from "../components";
 import { formatSize, type SizeBase, VIEW_LABELS, viewState } from "../jobs/format";
 import { FileIcon } from "../jobs/icons";
 import type { AddForm } from "./form";
-import { displayName, type Entry, typeLabel } from "./model";
+import { blocksAdding, displayName, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
   { value: "skip", label: "Skip" },
@@ -27,7 +27,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
   const probe = () => (props.entry.status.kind === "ready" ? props.entry.status.probe : undefined);
   const extension = () => name().match(/(\.[^.]+)$/)?.[1] ?? "";
   return (
-    <div class="add-entry" role="listitem">
+    <div class="add-entry" role="listitem" aria-current={props.form.entries().length > 1 && props.form.selected()?.input === props.entry.input} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
       <input type="checkbox" checked={props.entry.isChecked} aria-label={`Add ${name()}`} onChange={() => props.form.toggle(props.entry.input)} />
       <FileIcon extension={extension()} />
       <span class="add-entry-name" title={props.entry.input}>
@@ -36,6 +36,9 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
       <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
       <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       <EntryStatus entry={props.entry} onRetry={() => props.form.probe(props.entry.input)} />
+      <Show when={props.form.entries().length > 1 && blocksAdding(props.entry)}>
+        <div class="add-entry-checksum">Checksum not recognized</div>
+      </Show>
       <Show when={props.entry.duplicate}>
         {(duplicate) => (
           <div class="add-entry-duplicate">

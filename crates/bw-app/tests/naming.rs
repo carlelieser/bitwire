@@ -4,13 +4,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_app::AddJob;
+use bw_app::{AddJob, AppError, NewJob};
 use bw_core::api::add::OnDuplicate;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
 use bw_core::ports::{JobRecord, StoragePort};
 use bw_testkit::fakes::MemoryStorage;
+use support::served::{self, Served};
 use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
 
 const THREE: [&str; 3] = ["file.bin", "file (1).bin", "file (2).bin"];
@@ -245,4 +246,37 @@ async fn an_add_during_a_plan_does_not_pick_the_planned_name() {
         .expect("add");
 
     assert_eq!(added.name, "file (1).bin");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_name_given_at_add_outlasts_the_one_the_server_suggests() {
+    let protocol = Arc::new(Served {
+        suggested_name: Some("suggested.bin".to_owned()),
+        ..Served::new(body(), Vec::new())
+    });
+    let fixture = served::Fixture::start(served::Setup::new(protocol)).await;
+    let new = NewJob {
+        name: Some("chosen.bin".to_owned()),
+        ..download_to(URL, None).into()
+    };
+
+    let id = fixture.engine.add(new).await.expect("add").id;
+    let done = fixture.settled(id).await;
+
+    assert_eq!(done.name, "chosen.bin");
+    let placed = fixture.storage.file(&folder().join("chosen.bin"));
+    assert_eq!(placed.as_deref(), Some(&body()[..]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_name_given_at_add_is_refused_when_it_cannot_be_a_file_name() {
+    let fixture = holding().await;
+    let new = NewJob {
+        name: Some("nested/file.bin".to_owned()),
+        ..download_to(URL, None).into()
+    };
+
+    let refused = fixture.engine.add(new).await;
+
+    assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{refused:?}");
 }

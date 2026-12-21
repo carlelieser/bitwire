@@ -6,6 +6,7 @@ import { InlineAlert, ProgressBar } from "../components";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { Command } from "../jobs/commands";
 import { formatAbsolute, formatEta, formatSize, formatSpeed, percent, secondsLeft, type SizeBase, viewState } from "../jobs/format";
+import { shownProgress } from "../jobs/progress";
 import type { Row } from "../jobs/table";
 import { copier } from "./copy";
 import { averageSpeed, problem, resumable, runSeconds } from "./model";
@@ -77,7 +78,11 @@ function ProblemAlert(props: ProblemAlertProps) {
 function Progress(props: { row: Row; sizeBase: SizeBase }) {
   const job = () => props.row.job;
   const done = () => percent(job());
+  const shown = () => shownProgress(props.row, props.sizeBase);
   const amount = () => {
+    if (job().state === "verifying") {
+      return shown().label;
+    }
     const completed = formatSize(job().completedBytes, props.sizeBase);
     return job().totalBytes === undefined ? completed : `${completed} of ${formatSize(job().totalBytes, props.sizeBase)} · ${done() ?? 100}%`;
   };
@@ -93,7 +98,7 @@ function Progress(props: { row: Row; sizeBase: SizeBase }) {
   return (
     <section aria-label="Progress">
       <Show when={hasBar()}>
-        <ProgressBar label={`${job().name} progress`} value={done()} />
+        <ProgressBar label={`${job().name} progress`} value={shown().value} />
       </Show>
       <p class="detail-progress numeric">
         <span>{amount()}</span>

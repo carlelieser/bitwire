@@ -34,7 +34,10 @@ pub(crate) enum Halt {
     },
     DiskFull,
     NeedsInput,
-    /// The job left the state this task expected, through a command.
+    /// A checksum mismatch dropped the bytes; the download starts over at once.
+    Restart,
+    /// The job left the state this task expected, through a command or a
+    /// failed verification.
     Gone,
 }
 
@@ -63,6 +66,7 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
         };
         let (failure, has_progressed) = match halt {
             Halt::Stopped(_) | Halt::Gone => return,
+            Halt::Restart => continue,
             Halt::DiskFull => return disk_full::pause(shared, id).await,
             Halt::NeedsInput => return settle(shared, id, Event::Pause(PauseReason::InputRequired)).await,
             Halt::Failure {

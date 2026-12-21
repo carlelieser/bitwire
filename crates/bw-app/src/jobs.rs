@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, State, transition};
 use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, StatePort, StateWrite};
@@ -87,12 +88,13 @@ impl Jobs {
             job.disk_full = None;
             job.retry_at = None;
         }
+        let before = job.checksums.clone();
         (change.edit)(&mut job);
         job.state = current;
         let at = self.clock.wall();
         stamp(&mut job, previous, at);
         let mut writes = change.extra;
-        writes.push(StateWrite::put_job(job.clone()));
+        writes.extend(stored(&job, &before));
         self.state.commit(writes).await?;
         if previous != current {
             self.events.publish(DomainEvent::JobState {
@@ -114,9 +116,10 @@ impl Jobs {
     ) -> Result<JobRecord, AppError> {
         let _guard = self.lock.lock().await;
         let mut job = self.get(id).await?;
+        let before = job.checksums.clone();
         change(&mut job);
         let mut writes = extra;
-        writes.push(StateWrite::put_job(job.clone()));
+        writes.extend(stored(&job, &before));
         self.state.commit(writes).await?;
         Ok(job)
     }
@@ -131,12 +134,14 @@ impl Jobs {
     ) -> Result<Vec<JobRecord>, AppError> {
         let _guard = self.lock.lock().await;
         let mut changed = Vec::with_capacity(ids.len());
+        let mut writes = Vec::new();
         for id in ids {
             let mut job = self.get(*id).await?;
+            let before = job.checksums.clone();
             change(&mut job);
+            writes.extend(stored(&job, &before));
             changed.push(job);
         }
-        let mut writes: Vec<StateWrite> = changed.iter().cloned().map(StateWrite::put_job).collect();
         writes.extend(extra);
         self.state.commit(writes).await?;
         Ok(changed)
@@ -201,6 +206,19 @@ impl Jobs {
             .await?;
         Ok(changed)
     }
+}
+
+/// The writes that store `job`: its row, and its checksums when they
+/// differ from `before`, so a change that leaves them alone never rewrites them.
+pub(crate) fn stored(job: &JobRecord, before: &[Checksum]) -> Vec<StateWrite> {
+    let mut writes = vec![StateWrite::put_job(job.clone())];
+    if job.checksums != before {
+        writes.push(StateWrite::PutChecksums {
+            job: job.id,
+            checksums: job.checksums.clone(),
+        });
+    }
+    writes
 }
 
 /// Notes when the job completed, and when a run that holds a queue slot
