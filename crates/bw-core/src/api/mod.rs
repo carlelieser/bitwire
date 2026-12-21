@@ -8,6 +8,7 @@ mod envelope;
 mod error;
 pub mod events;
 mod frame;
+pub mod fs;
 mod hello;
 pub mod job;
 pub mod queue;

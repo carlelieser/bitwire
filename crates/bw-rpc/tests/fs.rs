@@ -1,0 +1,54 @@
+mod support;
+
+use bw_core::api::ErrorKind;
+use bw_testkit::fakes::MemoryStorage;
+use serde_json::json;
+use support::{Peer, folder};
+
+const GIB: u64 = 1 << 30;
+
+#[tokio::test]
+async fn free_space_names_the_volume_of_the_default_folder() {
+    let storage = MemoryStorage::default().with_free_space(folder(), "Backup", 3 * GIB);
+    let mut peer = Peer::ready_on(storage).await;
+
+    let space = peer.ok("fs.freeSpace", json!({})).await;
+
+    assert_eq!(space, json!({ "volume": "Backup", "freeBytes": 3 * GIB }));
+}
+
+#[tokio::test]
+async fn free_space_follows_the_folder_a_download_would_use() {
+    let elsewhere = folder().join("elsewhere");
+    let storage = MemoryStorage::default()
+        .with_free_space(folder(), "Backup", 3 * GIB)
+        .with_free_space(&elsewhere, "Archive", 7);
+    let mut peer = Peer::ready_on(storage).await;
+
+    let space = peer.ok("fs.freeSpace", json!({ "directory": elsewhere })).await;
+
+    assert_eq!(space, json!({ "volume": "Archive", "freeBytes": 7 }));
+}
+
+#[tokio::test]
+async fn free_space_of_a_missing_folder_is_a_storage_error() {
+    let mut peer = Peer::ready_on(MemoryStorage::default().with_folder(folder())).await;
+    let missing = folder().join("missing");
+
+    let refused = peer.call("fs.freeSpace", json!({ "directory": missing })).await;
+
+    let kind = refused.error.as_ref().and_then(|error| error.kind());
+    assert_eq!(kind, Some(ErrorKind::Storage));
+}
+
+#[tokio::test]
+async fn free_space_wants_a_full_folder_path() {
+    let mut peer = Peer::ready().await;
+
+    let refused = peer
+        .call("fs.freeSpace", json!({ "directory": "relative/folder" }))
+        .await;
+
+    let kind = refused.error.as_ref().and_then(|error| error.kind());
+    assert_eq!(kind, Some(ErrorKind::InvalidInput));
+}

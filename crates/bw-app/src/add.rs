@@ -86,6 +86,7 @@ impl Engine {
             created_at: shared.jobs.clock.wall(),
             completed_at: None,
             error_message: None,
+            disk_full: None,
             mime: None,
             has_ranges: None,
             started_at: None,

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
-use bw_core::ports::{ClockPort, Preallocate, StorageError, StoragePort};
+use bw_core::ports::{ClockPort, FreeSpace, Preallocate, StorageError, StoragePort};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryStorage;
 use bytes::Bytes;
@@ -101,6 +101,10 @@ impl StoragePort for HeldStorage {
 
     async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
         self.inner.check_folder(folder).await
+    }
+
+    async fn free_space(&self, folder: &Path) -> Result<FreeSpace, StorageError> {
+        self.inner.free_space(folder).await
     }
 }
 

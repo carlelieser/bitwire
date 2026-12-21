@@ -46,6 +46,7 @@ pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         created_at: Timestamp(1_700_000_000 + i64::try_from(n).expect("small n")),
         completed_at: None,
         error_message: None,
+        disk_full: None,
         mime: None,
         has_ranges: None,
         started_at: None,

@@ -113,6 +113,26 @@
         ],
         "type": "object"
       },
+      "DiskFullView": {
+        "description": "The volume a `disk_full` pause found full.",
+        "properties": {
+          "neededBytes": {
+            "description": "Bytes the download needs beyond what the volume had free.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "volume": {
+            "description": "The volume's label, else its mount point or drive.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "volume",
+          "neededBytes"
+        ],
+        "type": "object"
+      },
       "Edge": {
         "description": "Where `job.move` puts jobs among the others.",
         "enum": [
@@ -149,6 +169,24 @@
           "runningJobs",
           "queuedJobs",
           "pausedJobs"
+        ],
+        "type": "object"
+      },
+      "FreeSpaceResult": {
+        "properties": {
+          "freeBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "volume": {
+            "description": "The volume's label, else its mount point or drive.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "volume",
+          "freeBytes"
         ],
         "type": "object"
       },
@@ -355,6 +393,17 @@
               "string",
               "null"
             ]
+          },
+          "diskFull": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiskFullView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when `pausedReason` is `disk_full` and the engine could tell\nwhich volume ran out and by how much."
           },
           "elapsedSeconds": {
             "default": 0,
@@ -1505,6 +1554,42 @@
       },
       "summary": "Moves jobs to another queue or place in their queue; moves none if an id is unknown.",
       "x-scope": "control"
+    },
+    {
+      "name": "fs.freeSpace",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "directory",
+          "required": false,
+          "schema": {
+            "description": "Absolute folder.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "queue",
+          "required": false,
+          "schema": {
+            "description": "ULID; absent means the default queue.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/FreeSpaceResult"
+        }
+      },
+      "summary": "The room on the volume a download would land on, and the volume's name.",
+      "x-scope": "admin"
     },
     {
       "name": "queue.list",

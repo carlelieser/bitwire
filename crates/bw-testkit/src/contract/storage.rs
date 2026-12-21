@@ -18,6 +18,7 @@ pub async fn run(storage: &dyn StoragePort, root: &Path) {
     a_trashed_file_leaves_its_folder(storage, root).await;
     only_a_finished_file_takes_a_name(storage, root).await;
     only_an_existing_folder_passes_the_check(storage, root).await;
+    a_folder_reports_the_space_its_volume_has_left(storage, root).await;
 }
 
 fn target(root: &Path, name: &str) -> TargetPath {
@@ -231,5 +232,18 @@ async fn only_an_existing_folder_passes_the_check(storage: &dyn StoragePort, roo
         missing.map_err(|error| error.kind),
         Err(StorageErrorKind::NotFound),
         "a missing folder passed"
+    );
+}
+
+async fn a_folder_reports_the_space_its_volume_has_left(storage: &dyn StoragePort, root: &Path) {
+    let space = storage.free_space(root).await.expect("free space of the root");
+    assert!(space.available_bytes > 0, "an empty volume was reported");
+    assert!(!space.volume.is_empty(), "the volume had no name");
+
+    let missing = storage.free_space(&root.join("no-such-folder")).await;
+    assert_eq!(
+        missing.map_err(|error| error.kind),
+        Err(StorageErrorKind::NotFound),
+        "a missing folder had free space"
     );
 }

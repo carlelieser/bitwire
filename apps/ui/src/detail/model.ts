@@ -15,7 +15,6 @@ const RETRY = { label: "Retry", does: "retry" } as const;
 const UPDATE_LINK = { label: "Update link…", does: "updateLink" } as const;
 
 const PAUSED: Partial<Record<string, Problem>> = {
-  disk_full: { text: "The disk is full.", action: { label: "Resume", does: "resume" } },
   adapter_disabled: { text: "Paused because its downloader is turned off." },
   input_required: { text: "The download needs more information." },
 };
@@ -37,10 +36,19 @@ const UNEXPLAINED: Partial<Record<string, string>> = {
   storage: "Bitwire couldn't write the file.",
 };
 
+/** The volume and the room it lacks when the engine knew them (FEATURES §5 "Overview"). */
+function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
+  const action = { label: "Resume", does: "resume" } as const;
+  if (job.diskFull === undefined) {
+    return { text: "The disk is full.", action };
+  }
+  return { text: `${job.diskFull.volume} is full. Needs ${formatSize(job.diskFull.neededBytes, base)} more.`, action };
+}
+
 /** Failed jobs, and paused jobs that wait on something other than the user's own pause. */
-export function problem(job: Pick<JobView, "state" | "pausedReason" | "error">): Problem | undefined {
+export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull" | "error">, base: SizeBase): Problem | undefined {
   if (job.state === "paused") {
-    return PAUSED[job.pausedReason ?? ""];
+    return job.pausedReason === "disk_full" ? diskFull(job, base) : PAUSED[job.pausedReason ?? ""];
   }
   if (job.state !== "failed") {
     return undefined;

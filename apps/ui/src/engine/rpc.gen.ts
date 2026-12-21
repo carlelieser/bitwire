@@ -60,6 +60,20 @@ export interface ConnectionView {
 }
 
 /**
+ * The volume a `disk_full` pause found full.
+ */
+export interface DiskFullView {
+  /**
+   * Bytes the download needs beyond what the volume had free.
+   */
+  neededBytes: number;
+  /**
+   * The volume's label, else its mount point or drive.
+   */
+  volume: string;
+}
+
+/**
  * Where `job.move` puts jobs among the others.
  */
 export type Edge = "top" | "bottom";
@@ -75,6 +89,14 @@ export interface EngineStatus {
    */
   runningJobs: number;
   version: string;
+}
+
+export interface FreeSpaceResult {
+  freeBytes: number;
+  /**
+   * The volume's label, else its mount point or drive.
+   */
+  volume: string;
 }
 
 export type Include = "segments" | "connections";
@@ -160,6 +182,11 @@ export interface JobView {
    * The folder its files go to, fixed when the job was added.
    */
   directory?: string;
+  /**
+   * Set when `pausedReason` is `disk_full` and the engine could tell
+   * which volume ran out and by how much.
+   */
+  diskFull?: DiskFullView;
   /**
    * Seconds spent running, not counting the run in progress.
    */
@@ -558,6 +585,20 @@ export interface JobMoveParams {
 }
 
 /**
+ * `fs.freeSpace` params.
+ */
+export interface FsFreeSpaceParams {
+  /**
+   * Absolute folder.
+   */
+  directory?: string;
+  /**
+   * ULID; absent means the default queue.
+   */
+  queue?: string;
+}
+
+/**
  * `queue.create` params.
  */
 export interface QueueCreateParams {
@@ -785,6 +826,13 @@ export class EngineApi {
    */
   jobMove(params: JobMoveParams = {}): Promise<JobsResult> {
     return this.caller.call("job.move", params) as Promise<JobsResult>;
+  }
+
+  /**
+   * The room on the volume a download would land on, and the volume's name.
+   */
+  fsFreeSpace(params: FsFreeSpaceParams = {}): Promise<FreeSpaceResult> {
+    return this.caller.call("fs.freeSpace", params) as Promise<FreeSpaceResult>;
   }
 
   /**
