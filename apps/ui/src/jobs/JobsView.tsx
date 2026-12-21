@@ -4,6 +4,8 @@
 import { onCleanup, Show } from "solid-js";
 
 import { AddDialog } from "../add/AddDialog";
+import { createAddSession } from "../add/session";
+import { createAddTriggers } from "../add/triggers";
 import { Banner } from "../components";
 import type { JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
@@ -15,7 +17,7 @@ import { isEmptyKnown } from "./empty";
 import { EmptyState } from "./EmptyState";
 import { sizeBase } from "./format";
 import { EditSheet } from "../edit/EditSheet";
-import { actionRunner, createAddOpener, createDialogs, whileConnected } from "./hooks";
+import { actionRunner, createDialogs, whileConnected } from "./hooks";
 import { ListAndDetails } from "./ListAndDetails";
 import { RedownloadDialog } from "./RedownloadDialog";
 import { RemoveDialog } from "./RemoveDialog";
@@ -39,7 +41,8 @@ export function JobsView(props: JobsViewProps) {
   const { api, table } = data;
   const isMac = /mac/i.test(navigator.platform);
   const base = sizeBase(navigator.platform);
-  const adder = createAddOpener(isMac);
+  const adder = createAddSession();
+  createAddTriggers(adder, isMac, adder.open);
   const reveal = createReveal(props.sidebar, table);
   const added = (jobs: JobView[]) => {
     adder.close();
