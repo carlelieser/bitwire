@@ -619,6 +619,7 @@ dependencies = [
  "bw-app",
  "bw-core",
  "bw-testkit",
+ "bytes",
  "schemars 1.2.3",
  "serde",
  "serde_json",

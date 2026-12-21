@@ -1,12 +1,14 @@
 //! Digests end to end over the real HTTP adapter and SHA-256 verifier: a
 //! response whose `Content-Digest` is wrong is fetched again, and the file
 //! is placed only once that digest, `Repr-Digest`, and the user's checksum
-//! all match.
+//! all match. A `Content-MD5` the same bytes fail twice is wrong itself,
+//! and stops being checked.
 
 mod support;
 
-use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin};
+use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope};
 use bw_core::job::State;
+use bw_testkit::server::DigestField;
 use support::{Download, PATH, SIZE, sha256_hex, until};
 
 #[tokio::test(flavor = "multi_thread")]
@@ -37,4 +39,36 @@ async fn a_wrong_content_digest_is_fetched_again_before_the_file_is_placed() {
         "{:?}",
         job.checksums
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_content_md5_the_same_bytes_fail_twice_stops_being_checked() {
+    let download = Download::serving(
+        vec![DigestField::ReprDigest, DigestField::ContentMd5],
+        |settings| settings,
+    )
+    .await;
+    let full = format!("bytes=0-{}", SIZE - 1);
+    download.server.wrong_content_digest(PATH, &full);
+    download.server.wrong_content_digest(PATH, &full);
+    let hex = sha256_hex(&download.body);
+    let user = Checksum::whole_file(Algorithm::Sha256, &hex, ChecksumOrigin::User).expect("checksum");
+
+    let id = download.add(user).await;
+    until(|| async { download.state(id).await.is_terminal() }).await;
+
+    assert_eq!(download.state(id).await, State::Complete);
+    let job = download.engine.job(id).await.expect("job");
+    assert!(job.ignores_content_digest);
+    let piece = job.checksums.last().expect("the failed piece");
+    assert_eq!(
+        (piece.algorithm.clone(), piece.scope.clone()),
+        (Algorithm::Md5, ChecksumScope::Range(0..SIZE))
+    );
+    assert!(
+        job.checksums[0].is_verified(),
+        "the user's checksum was not checked"
+    );
+    let file = download.folder.path().join("data.bin");
+    assert_eq!(std::fs::read(file).expect("downloaded file"), download.body);
 }

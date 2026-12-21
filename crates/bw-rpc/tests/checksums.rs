@@ -4,7 +4,7 @@ use bw_core::api::ErrorKind;
 use bw_core::ports::VerifyPort;
 use bw_testkit::fakes::{FNV1A_64, FnvVerifier};
 use serde_json::{Value, json};
-use support::{HANGING, Peer, SLOW, URL};
+use support::{BAD, HANGING, Peer, SLOW, URL};
 
 const BODY: &[u8] = b"twelve bytes";
 const OTHER: &str = "https://example.com/other.bin";
@@ -209,4 +209,25 @@ async fn a_probe_replies_by_the_deadline_while_a_sidecar_never_answers() {
     assert_eq!(probe["size"], BODY.len());
     assert!(probe.get("publishedChecksum").is_none(), "{probe}");
     assert_eq!(started.elapsed(), bw_app::SIDECAR_DEADLINE);
+}
+
+/// Every fetch of the file sends other bytes, none matching the server's
+/// digest: the job fails, and shows the failed range and its digest.
+#[tokio::test(start_paused = true)]
+async fn a_range_that_fails_its_content_digest_twice_shows_its_blocks_and_digest() {
+    let mut peer = Peer::ready().await;
+    peer.serve(BAD, BODY);
+
+    let failed = settled(&mut peer, json!({ "input": BAD }), "failed").await;
+    let id = failed["id"].clone();
+    let job = peer
+        .ok("job.get", json!({ "id": id, "include": ["segments"] }))
+        .await;
+
+    assert_eq!(job["error"]["kind"], "checksum_mismatch");
+    let end = BODY.len();
+    assert_eq!(job["segments"]["failed"], json!([[0, end]]));
+    let piece = &job["checksums"][0];
+    assert_eq!(piece["range"], json!([0, end]));
+    assert_eq!(piece["status"], "mismatch");
 }

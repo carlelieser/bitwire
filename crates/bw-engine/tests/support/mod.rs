@@ -34,10 +34,20 @@ pub struct Download {
 
 impl Download {
     pub async fn start(settings: impl FnOnce(Settings) -> Settings) -> Self {
+        Self::serving(
+            vec![DigestField::ReprDigest, DigestField::ContentDigest],
+            settings,
+        )
+        .await
+    }
+
+    /// An engine on defaults changed by `settings`, and a file served with
+    /// the `digests` fields.
+    pub async fn serving(digests: Vec<DigestField>, settings: impl FnOnce(Settings) -> Settings) -> Self {
         let server = FaultServer::start().await;
         let body: Vec<u8> = (0..SIZE).map(|index| (index % 251) as u8).collect();
         let resource = Resource {
-            digests: vec![DigestField::ReprDigest, DigestField::ContentDigest],
+            digests,
             ..Resource::new(body.clone())
         };
         server.serve(PATH, resource);
