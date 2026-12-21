@@ -1,0 +1,185 @@
+// The fake engine's downloads: what each job method does to them.
+
+import type { AddResult, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobView, ListResult, ProbeResult } from "../engine/rpc.gen";
+import type { EventBus } from "./events";
+import { detailOf } from "./jobs";
+import { placed } from "./order";
+import { probeOf } from "./probes";
+
+const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
+const PAGE = 1000;
+
+interface Selection {
+  ids?: readonly string[];
+  filter?: JobFilter;
+}
+
+export class FakeJobs {
+  private readonly jobs = new Map<string, JobView>();
+  private readonly bus: EventBus;
+  private readonly defaultQueue: string;
+  private nextId: number;
+  /** Jobs that start downloading on the next tick. */
+  readonly starting = new Set<string>();
+
+  constructor(jobs: readonly JobView[], bus: EventBus, defaultQueue: string) {
+    this.bus = bus;
+    this.defaultQueue = defaultQueue;
+    this.nextId = jobs.length + 1;
+    for (const entry of jobs) {
+      this.jobs.set(entry.id, entry);
+    }
+  }
+
+  all(): JobView[] {
+    return [...this.jobs.values()];
+  }
+
+  list(params: JobListParams): ListResult {
+    const query = params.query?.toLowerCase() ?? "";
+    const matching = this.all().filter((entry) => entry.name.toLowerCase().includes(query));
+    const from = params.cursor === undefined ? 0 : matching.findIndex((entry) => entry.id === params.cursor) + 1;
+    const page = matching.slice(from, from + (params.limit ?? PAGE));
+    const last = page.at(-1);
+    return last !== undefined && from + page.length < matching.length ? { jobs: page, nextCursor: last.id } : { jobs: page };
+  }
+
+  get(params: JobGetParams): JobView {
+    const entry = this.require(params.id, "job.get");
+    return params.include === undefined ? entry : { ...entry, ...detailOf(entry) };
+  }
+
+  /** Applies the changes and tells listeners: a state change when the state moved, else an update. */
+  change(id: string, changes: Partial<JobView>): JobView {
+    const before = this.require(id, "change");
+    const after = { ...before, ...changes };
+    this.jobs.set(id, after);
+    if (after.state === before.state) {
+      this.bus.emit("job.updated", { job: after });
+    } else {
+      this.bus.emit("job.state", { id, job: after, previous: before.state });
+    }
+    return after;
+  }
+
+  /** Changes a job without telling anyone, as progress does between events. */
+  quietly(id: string, changes: Partial<JobView>): JobView {
+    const after = { ...this.require(id, "update"), ...changes };
+    this.jobs.set(id, after);
+    return after;
+  }
+
+  select(selection: Selection): JobView[] {
+    const { ids, filter } = selection;
+    const isChosen = (entry: JobView) => ids === undefined || ids.includes(entry.id);
+    const isInQueue = (entry: JobView) => filter?.queue === undefined || entry.queue === filter.queue;
+    const isInState = (entry: JobView) => filter?.state === undefined || entry.state === filter.state;
+    return this.all().filter((entry) => isChosen(entry) && isInQueue(entry) && isInState(entry));
+  }
+
+  add(params: JobAddParams): AddResult {
+    const added: JobView[] = [];
+    const skipped: JobView[] = [];
+    const policy = params.onDuplicate ?? "error";
+    for (const input of params.inputs) {
+      const existing = this.all().find((entry) => entry.input === input);
+      if (existing === undefined || policy === "add") {
+        added.push(this.create(input, params.options?.queue ?? this.defaultQueue));
+      } else if (policy === "skip") {
+        skipped.push(existing);
+      } else if (policy === "replace") {
+        this.remove([existing.id]);
+        added.push(this.create(input, params.options?.queue ?? this.defaultQueue));
+      } else {
+        throw new Error(`job.add: ${input} is already a download`);
+      }
+    }
+    return skipped.length === 0 ? { jobs: added } : { jobs: added, skipped };
+  }
+
+  pause(selection: Selection): JobView[] {
+    return this.select(selection)
+      .filter((entry) => PAUSABLE.has(entry.state))
+      .map((entry) => this.change(entry.id, { state: "paused", pausedReason: "user", retryAt: undefined, startedAt: undefined }));
+  }
+
+  resume(selection: Selection, isQueuePaused: (queue: string) => boolean): JobView[] {
+    return this.select(selection)
+      .filter((entry) => entry.state === "paused")
+      .map((entry) => (isQueuePaused(entry.queue) ? this.change(entry.id, { pausedReason: "queue" }) : this.start(entry.id)));
+  }
+
+  retry(selection: Selection, isRestart: boolean): JobView[] {
+    return this.select(selection)
+      .filter((entry) => entry.state === "failed")
+      .map((entry) => this.start(entry.id, isRestart ? { completedBytes: 0 } : {}));
+  }
+
+  remove(ids: readonly string[]): string[] {
+    const removed = ids.filter((id) => this.jobs.delete(id));
+    for (const id of removed) {
+      this.bus.emit("job.removed", { id });
+    }
+    return removed;
+  }
+
+  update(id: string, changes: Partial<Pick<JobView, "name" | "directory" | "queue" | "input">>): JobView {
+    return this.change(id, changes);
+  }
+
+  move(params: JobMoveParams): JobView[] {
+    const targets = this.select(params);
+    const queues = new Set(targets.map((entry) => params.queue ?? entry.queue));
+    for (const queue of queues) {
+      const moving = targets.filter((entry) => (params.queue ?? entry.queue) === queue).map((entry) => entry.id);
+      this.renumber(queue, placed(this.orderOf(queue), moving, params));
+    }
+    return targets.map((entry) => this.require(entry.id, "job.move"));
+  }
+
+  /** Ids of a queue's unfinished jobs, first in line first. */
+  orderOf(queue: string): string[] {
+    return this.all()
+      .filter((entry) => entry.queue === queue && entry.position !== undefined)
+      .sort((left, right) => (left.position ?? 0) - (right.position ?? 0))
+      .map((entry) => entry.id);
+  }
+
+  probe(input: string): ProbeResult {
+    return probeOf(input);
+  }
+
+  /** Puts the job to work now; the next tick runs it. */
+  start(id: string, changes: Partial<JobView> = {}): JobView {
+    this.starting.add(id);
+    return this.change(id, { state: "queued", pausedReason: undefined, error: undefined, diskFull: undefined, retryAt: undefined, ...changes });
+  }
+
+  private renumber(queue: string, order: readonly string[]): void {
+    order.forEach((id, position) => {
+      const current = this.require(id, "job.move");
+      if (current.queue !== queue || current.position !== position) {
+        this.change(id, { queue, position });
+      }
+    });
+  }
+
+  private create(input: string, queue: string): JobView {
+    const probe = probeOf(input);
+    const id = `j${this.nextId++}`;
+    const name = probe.suggestedName ?? input;
+    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...(probe.size === undefined ? {} : { totalBytes: probe.size }) };
+    this.jobs.set(id, entry);
+    this.starting.add(id);
+    this.bus.emit("job.added", { job: entry });
+    return entry;
+  }
+
+  private require(id: string, operation: string): JobView {
+    const entry = this.jobs.get(id);
+    if (entry === undefined) {
+      throw new Error(`${operation}: no download with id ${id}`);
+    }
+    return entry;
+  }
+}
