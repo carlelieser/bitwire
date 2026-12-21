@@ -542,6 +542,19 @@ Unlimited levels short-circuit. Limits update live through a `watch` channel.
   (`renameat2(RENAME_NOREPLACE)`, `renamex_np(RENAME_EXCL)`, `MoveFileExW`
   without `MOVEFILE_REPLACE_EXISTING`; `link` + `unlink` where neither
   exists), then applies the origin marker (NFR-S6).
+  - Where the volume has neither (exFAT and FAT on macOS), finalize claims
+    the name: an exclusive create (`O_CREAT | O_EXCL`, `CREATE_NEW`) makes
+    the final path hold a short tag naming the part file, the tag is synced,
+    and the part is renamed over it. A file that exists when the claim is
+    made is never replaced. Unlike the atomic paths, a process that deletes
+    or replaces the claim between the create and the rename loses its file
+    to the rename, and the claim is visible at the final path meanwhile.
+  - A claim left by an interrupted finalize is taken over by the next
+    finalize of the same part. A claim whose part is gone (discarded or
+    moved) does not hold its name: `exists` reports it free, and the next
+    finalize or move onto that name removes it. A crash before the tag
+    reaches the disk can leave an empty file at the name, which counts as
+    someone else's file.
 - Free space is checked before start and at every checkpoint; the job moves
   to `Paused` with reason `disk_full` rather than failing.
 

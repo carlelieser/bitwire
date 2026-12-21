@@ -25,7 +25,8 @@ pub fn move_part(from: &Path, to: &Path) -> Result<(), StorageError> {
     if !exists(&source)? {
         return Ok(());
     }
-    if exists(&destination)? || exists(to)? {
+    let is_held = crate::claim::is_held(to).map_err(|error| storage_error("relocate", to, &error))?;
+    if exists(&destination)? || is_held {
         return Err(taken(to, "a file with this name is already in the folder"));
     }
     let failed = |error: std::io::Error| storage_error("relocate", &destination, &error);

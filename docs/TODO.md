@@ -1,14 +1,32 @@
 # Deferred work
 
-What finished v0.1 items left out. [ROADMAP](ROADMAP.md) has the plan and
-[FEATURES](FEATURES.md) has the full specs; this file tracks the gaps between
-them and the code. When you defer something, add it here; when you build it,
-delete its line in the same commit.
+Work that cannot be done yet, written down so it is not lost. Nothing else
+belongs here. [ROADMAP](ROADMAP.md) has the plan and [FEATURES](FEATURES.md)
+has the full specs.
+
+An item belongs in this file only when one of these is true:
+
+- It depends on a feature that is not built. "Waiting on" names that feature.
+- It needs a decision or a resource that only the maintainer can give. It goes
+  under "Needs the maintainer".
+- It is built but could not be checked on the real system. It goes under "Not
+  verified yet", saying what was run and what was not.
+
+None of these is a reason to add an item:
+
+- The work is large.
+- The work needs an engine or API change.
+- The spec does not cover a detail. Make the conventional choice and write it
+  into the spec in the same change.
+
+In those cases, do the work.
+
+When you build an item, delete its line in the same commit. When the feature
+an item waits on is built, the item is due. A change should leave this file
+shorter, not longer.
 
 "Target" is a v0.1 phase or item from the roadmap. "Unscheduled" means no one
 has decided yet.
-
-State as of item 2.14 (auto-update).
 
 ## Engine
 
@@ -17,7 +35,6 @@ State as of item 2.14 (auto-update).
 | Per-queue speed limits | Bandwidth limiter | Phase 3 |
 | Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
 | Verify checksums | — | Phase 4 |
-| Finalize under `rename`, `skip`, and `fail` on exFAT and FAT volumes on macOS: they have neither `RENAME_EXCL` (`ENOTSUP`) nor hard links, so finalize fails and the part stays | — | Unscheduled |
 | Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
 | **Undo** on the toasts after **Remove** and **Clear completed**, which should bring back the rows (and, for "Moved {n} files to the Trash.", the files); `job.remove` has no inverse | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
@@ -60,13 +77,17 @@ Running downloads keep the settings they started with. This is by design for now
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
+| Sidebar **Categories** group (FEATURES §5 "Sidebar"); the sidebar lists All, the states, and the queues | Categories in the engine (F-3.3) | Unscheduled |
+| Sidebar **Tags** group | Tags in the engine (v1) | v1 |
+| Queue management in the sidebar: **+** beside **Queues**, and a queue's context menu with **Edit…** (name, concurrency, speed limit, folder), **Pause**, **Resume**, **Delete…**; queues are listed and shown as views only | Queue edit sheet, queue speed limit | Unscheduled |
+| Drag to reorder rows in a queue view; the view lists jobs by queue position but the list has no drag handle | Queue moves (`job.move`) in the list | Unscheduled |
+| Empty-state extras: **Add download** to this queue in a queue view, **Set up browser integration** and the paste hint on All, "No downloads" after the history is cleared, and the retention note on Completed | Add dialog queue choice, browser integration, history retention | Unscheduled |
+| Sidebar width and collapse: the sidebar is fixed at `sidebar-width`; DESIGN §2 gives no way to resize or hide it | Spec wording | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Context menu entries **Copy URL**, **Edit…**, **Move to queue ▸**, **Move to top**, **Move to bottom**, and plugin actions; the menu lists the rest | Copy URL shortcut, edit sheet, queue moves, plugins | Unscheduled |
 | Re-download title for several jobs: FEATURES §5.1 gives only "Download {name} again?"; "Download {n} downloads again?" is assumed from the other rows | Spec wording | Unscheduled |
 | Header context menu that shows and hides columns, with the hidden **Connections** column and plugin columns (FEATURES §5 "Job list"); the list shows the seven default columns | Connection counts in the job list, plugins | Unscheduled |
 | Reset the column layout to the defaults; the spec names no control for it, and `defaultLayout()` in `columns.ts` is what it would restore | Spec wording | Unscheduled |
-| Column layout per sidebar view: the layout is stored as `job-columns:<view>` and only `all` exists | Sidebar views | With the sidebar |
 | Search and filter | History search | Phase 4 |
 
 ### Settings window
@@ -84,7 +105,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | **Speed limit** submenu and its **Custom…** window | Bandwidth limiter | Phase 3 |
-| "{n} more…", "Show all", and "{n} failed downloads" open the views they name; today they open the main window | Sidebar | Unscheduled |
 | Failures count as seen once the main window has focus, not once the Failed view is open | Sidebar | Unscheduled |
 | Upload speed while seeding | Torrents | Unscheduled |
 | Drop links on the Dock or menu bar icon | F-1.3 | Phase 3 |
@@ -137,6 +157,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] Job list scrolling with real frame timing; it was measured from a script
 - [ ] Cookies stay off cross-host redirects; the test server can't redirect
 - [ ] No-replace finalize on Linux and Windows: only CI ran it, on the runners' temp folders; NFS, CIFS, FUSE, and vfat on Linux, and FAT and SMB on Windows, were not tried
+- [ ] Finalize by claim on network and FUSE mounts, and the `link` errors that select it on Linux and Windows volumes without hard links; it was run on exFAT (in CI and by hand) and FAT (by hand) disk images on macOS, and elsewhere only forced
 
 ## Needs the maintainer
 

@@ -6,6 +6,8 @@ import { type FailedConnection, StartFailed } from "./engine/StartFailed";
 import { createConnection, type EngineConnection } from "./engine/session";
 import type { EngineInfo, EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
+import { Sidebar } from "./sidebar/Sidebar";
+import { createSidebarState } from "./sidebar/state";
 import { type ClientSettingsStore, ROW_HEIGHTS } from "./settings/client";
 import type { Shell } from "./shell";
 import { UpdateNotice } from "./update/UpdateNotice";
@@ -46,6 +48,8 @@ function Window(props: AppProps & { engine: EngineConnection }) {
   const [now, setNow] = createSignal(Date.now());
   const ticker = setInterval(() => setNow(Date.now()), 100);
   onCleanup(() => clearInterval(ticker));
+  const sidebar = createSidebarState(localStorage);
+  onCleanup(props.shell.onShowView(sidebar.selectKey));
   const connection = () => props.engine.connection();
   /** The last session, so the list keeps its data while the engine is away and loads again after. */
   const session = createMemo<EngineInfo | undefined>((previous) => {
@@ -55,13 +59,11 @@ function Window(props: AppProps & { engine: EngineConnection }) {
   return (
     <div class="window">
       <ToastHost queue={toasts} />
-      <nav class="sidebar" aria-label="Views">
-        <span class="wordmark">Bitwire</span>
-      </nav>
+      <Sidebar state={sidebar} />
       <main class="content">
         <ConnectionBanner state={banner(connection(), now())} onRestart={props.engine.restart} />
         <Show when={session()} keyed fallback={<div class="job-list" aria-busy={true} />}>
-          <JobsView transport={props.transport} shell={props.shell} isDimmed={() => isListDimmed(connection())} rowHeight={ROW_HEIGHTS[props.client.settings().density]} />
+          <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={() => isListDimmed(connection())} rowHeight={ROW_HEIGHTS[props.client.settings().density]} />
         </Show>
       </main>
       <footer class="status-bar">
