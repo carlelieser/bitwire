@@ -899,6 +899,9 @@
           "retry.cap": {
             "type": "string"
           },
+          "retry.max_after": {
+            "type": "string"
+          },
           "retry.max_attempts": {
             "format": "uint32",
             "minimum": 0,
@@ -926,6 +929,7 @@
           "retry.max_attempts",
           "retry.base",
           "retry.cap",
+          "retry.max_after",
           "resume.on_remote_change",
           "storage.preallocate",
           "storage.default_dir",
@@ -1866,6 +1870,16 @@
         },
         {
           "name": "retry.cap",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "retry.max_after",
           "required": false,
           "schema": {
             "type": [

@@ -9,6 +9,7 @@ mod breaking;
 mod gated;
 pub mod held;
 mod paused;
+pub mod quiet_host;
 mod streams;
 
 use std::path::PathBuf;

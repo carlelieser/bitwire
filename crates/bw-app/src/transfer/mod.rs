@@ -38,6 +38,8 @@ pub(crate) struct Attempt<'a> {
     pub shared: &'a Shared,
     pub id: JobId,
     pub stop: &'a mut watch::Receiver<Option<Stop>>,
+    /// The user retried the job: this attempt ignores the host's quiet period.
+    pub is_quiet_waived: bool,
 }
 
 impl Attempt<'_> {
@@ -73,13 +75,14 @@ impl Attempt<'_> {
     async fn probe(&mut self, protocol: &dyn ProtocolPort, source: &SourceRef) -> Result<Probe, Halt> {
         let (caps, clock) = (&self.shared.caps, &*self.shared.jobs.clock);
         let quiet = hosts::key(&source.locator).map(|host| caps.quiet(&host));
-        if let Some(quiet) = &quiet {
+        if let Some(quiet) = quiet.as_ref().filter(|_| !self.is_quiet_waived) {
             self.wait_for_host(quiet).await?;
         }
         let context = RequestContext::default();
         let probe = self.until_stopped(protocol.probe(source, &context)).await?;
         if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&probe, &quiet) {
-            quiet.hold_back(failure, clock.now());
+            let backoff = Backoff::from(&*self.shared.settings.get());
+            quiet.hold_back(failure, clock.now(), &backoff);
         }
         probe.map_err(protocol_failure)
     }
@@ -163,12 +166,17 @@ impl Attempt<'_> {
             Some(host) => hosts::learned_connections(self.shared, host).await,
             None => None,
         };
+        let caps = self.shared.caps.for_host(server.as_deref());
         Limits {
             start: learned.unwrap_or(max).min(max),
             max,
             min_segment: settings.min_segment,
             tuning: settings.tuning,
-            caps: self.shared.caps.for_host(server.as_deref()),
+            caps: if self.is_quiet_waived {
+                caps.ignoring_quiet()
+            } else {
+                caps
+            },
             backoff: Backoff::from(&*settings),
             clock: Arc::clone(&self.shared.jobs.clock),
         }

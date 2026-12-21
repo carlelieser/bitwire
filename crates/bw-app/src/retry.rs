@@ -10,12 +10,13 @@ use crate::Settings;
 /// Never retry one source sooner than this (NFR-R3).
 const MIN_RETRY_GAP: Duration = Duration::from_millis(250);
 
-/// `retry.max_attempts`, `retry.base`, and `retry.cap`.
+/// `retry.max_attempts`, `retry.base`, `retry.cap`, and `retry.max_after`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Backoff {
     max_attempts: u32,
     base: Duration,
     cap: Duration,
+    max_after: Duration,
 }
 
 impl From<&Settings> for Backoff {
@@ -24,11 +25,18 @@ impl From<&Settings> for Backoff {
             max_attempts: settings.max_attempts,
             base: settings.retry_base,
             cap: settings.retry_cap,
+            max_after: settings.retry_max_after,
         }
     }
 }
 
 impl Backoff {
+    /// A server's `Retry-After`, cut to `retry.max_after`: past the limit the
+    /// job tries again anyway, and the server may ask again.
+    pub fn limit_after(&self, after: Duration) -> Duration {
+        after.min(self.max_after)
+    }
+
     /// Full-jitter exponential backoff before try `attempts + 1`, or `None`
     /// once the failure should stand. With one source, `ChangeSource` has
     /// nowhere to go.
@@ -38,7 +46,7 @@ impl Backoff {
         }
         let delay = match failure.retry {
             Retry::Fatal | Retry::ChangeSource => return None,
-            Retry::TransientAfter(delay) => delay,
+            Retry::TransientAfter(delay) => self.limit_after(delay),
             Retry::Transient => {
                 let doubling = 2_u32.saturating_pow(attempts.saturating_sub(1));
                 let ceiling = self.base.saturating_mul(doubling).min(self.cap);

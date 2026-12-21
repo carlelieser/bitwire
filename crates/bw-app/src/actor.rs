@@ -49,10 +49,13 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
         shared,
         id,
         stop: &mut stop,
+        is_quiet_waived: shared.caps.take_quiet_waiver(id),
     };
     let mut attempts = 0;
     loop {
-        let Err(halt) = attempt.run().await else {
+        let outcome = attempt.run().await;
+        attempt.is_quiet_waived = false;
+        let Err(halt) = outcome else {
             return;
         };
         let (failure, has_progressed) = match halt {

@@ -898,6 +898,7 @@ is inspectable via `bitwire config show --effective`.
 | `limits.auto`                  | `false`       | Delay-based yield ([§7.4](#74-bandwidth-control))    |
 | `retry.max_attempts`           | `10`          | Per source, before it is dropped                     |
 | `retry.base`, `retry.cap`      | `"1s"`, `"5m"`| Backoff bounds (full jitter)                         |
+| `retry.max_after`              | `"1h"`        | Longest `Retry-After` honored; a longer one is cut to it (F-2.3) |
 | `resume.on_remote_change`      | `"restart"`   | `restart`, `fail`, `trust`                           |
 | `storage.preallocate`          | `"auto"`      | `auto`, `full`, `none`                               |
 | `storage.conflict`             | `"rename"`    | `rename`, `overwrite`, `skip`, `fail`                |

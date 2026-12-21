@@ -1,0 +1,123 @@
+//! A `Retry-After` is honored up to `retry.max_after`, and the user's
+//! **Retry** starts a job at once whatever its host's quiet period
+//! (FEATURES F-2.3). Time is paused, so it moves only when every task waits.
+
+mod support;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use bw_app::Settings;
+use bw_core::job::{JobErrorKind, State};
+use bw_core::ports::{AdapterFailure, Retry};
+use support::quiet_host::{
+    GATE, SAME_HOST, add, at, busy_for, complete, failure, requests_to, settings, start_with,
+};
+use support::{BLOCK, GatedProtocol, PausedClock, URL};
+
+fn probes_of_second_file(breaking: &support::Breaking) -> Vec<tokio::time::Instant> {
+    let requests = requests_to(breaking, SAME_HOST).into_iter();
+    requests
+        .filter(|request| request.is_probe)
+        .map(|request| request.at)
+        .collect()
+}
+
+fn refused() -> AdapterFailure {
+    AdapterFailure::new(JobErrorKind::HttpStatus, Retry::Fatal, "HTTP 403")
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_retry_after_past_the_limit_holds_the_host_only_for_the_limit() {
+    let limited = Settings {
+        retry_max_after: Duration::from_secs(60),
+        ..settings()
+    };
+    let (fixture, breaking) = start_with(
+        limited,
+        GatedProtocol::gated_at(GATE),
+        Arc::new(PausedClock::default()),
+    )
+    .await;
+    breaking.break_streams_of(URL, at(BLOCK, busy_for(3600)));
+    add(&fixture, URL).await;
+    let replied = failure(&breaking, 1).await;
+
+    let added = add(&fixture, SAME_HOST).await;
+    fixture.protocol.release();
+    complete(&fixture, &[added]).await;
+
+    let probes = probes_of_second_file(&breaking);
+    assert!(
+        probes
+            .iter()
+            .all(|probe| *probe >= replied + Duration::from_secs(60)),
+        "{probes:?}"
+    );
+    assert!(
+        probes
+            .iter()
+            .all(|probe| *probe < replied + Duration::from_secs(120)),
+        "{probes:?}"
+    );
+}
+
+/// A failed job of the second file, and a first job that quiets the host
+/// for `seconds` once it is failed.
+async fn failed_beside_a_quiet_host(
+    seconds: u64,
+) -> (support::Fixture, Arc<support::Breaking>, bw_core::ids::JobId) {
+    let clock = Arc::new(PausedClock::default());
+    let (fixture, breaking) = start_with(settings(), GatedProtocol::gated_at(GATE), clock).await;
+    breaking.fail_next_probe_of(SAME_HOST, refused());
+    let failed = add(&fixture, SAME_HOST).await;
+    fixture.wait_for(failed, |job| job.state.is_terminal()).await;
+    breaking.break_streams_of(URL, at(BLOCK, busy_for(seconds)));
+    add(&fixture, URL).await;
+    failure(&breaking, 2).await;
+    (fixture, breaking, failed)
+}
+
+#[tokio::test(start_paused = true)]
+async fn retry_starts_a_job_at_once_whatever_its_hosts_quiet_period() {
+    let (fixture, breaking, failed) = failed_beside_a_quiet_host(3600).await;
+    let replied = breaking.failed_at()[1];
+
+    fixture.engine.retry(failed, false).await.expect("retry");
+    fixture.protocol.release();
+    fixture.wait_for_state(failed, State::Complete).await;
+
+    let probes = probes_of_second_file(&breaking);
+    assert!(
+        probes.iter().any(|probe| *probe > replied),
+        "the retry probed: {probes:?}"
+    );
+    assert!(
+        probes
+            .iter()
+            .all(|probe| *probe < replied + Duration::from_secs(3600)),
+        "{probes:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_retry_after_to_the_retried_job_quiets_the_host_again() {
+    let (fixture, breaking, failed) = failed_beside_a_quiet_host(10).await;
+    breaking.fail_next_probe_of(SAME_HOST, busy_for(30));
+
+    fixture.engine.retry(failed, false).await.expect("retry");
+    let replied = failure(&breaking, 3).await;
+    let other = add(&fixture, SAME_HOST).await;
+    fixture.protocol.release();
+    complete(&fixture, &[failed, other]).await;
+
+    let probes = probes_of_second_file(&breaking);
+    let later: Vec<_> = probes.iter().filter(|probe| **probe > replied).collect();
+    assert!(!later.is_empty());
+    assert!(
+        later
+            .iter()
+            .all(|probe| **probe >= replied + Duration::from_secs(30)),
+        "{probes:?}"
+    );
+}

@@ -113,7 +113,7 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
     let settings = json!({
         "connections.per_job": 4, "connections.per_host": 16, "connections.global": 64,
         "connections.min_segment": "1MiB", "retry.max_attempts": 10,
-        "retry.base": "1s", "retry.cap": "5m", "resume.on_remote_change": "restart",
+        "retry.base": "1s", "retry.cap": "5m", "retry.max_after": "1h", "resume.on_remote_change": "restart",
         "storage.preallocate": "auto", "storage.default_dir": "/downloads",
         "update.check": true, "update.channel": "stable"
     });

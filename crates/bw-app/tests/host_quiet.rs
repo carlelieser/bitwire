@@ -8,117 +8,16 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_app::{AddJob, Data, Settings, Tuning};
-use bw_core::ids::JobId;
-use bw_core::job::{JobErrorKind, PauseReason, State};
-use bw_core::locator::Locator;
-use bw_core::ports::{AdapterFailure, ClockPort, JobRecord, Retry};
+use bw_app::Data;
+use bw_core::job::{PauseReason, State};
+use bw_core::ports::{ClockPort, JobRecord};
 use bw_core::time::Timestamp;
-use support::{
-    BLOCK, Break, Breaking, Fixture, GatedProtocol, PausedClock, Request, Setup, URL, folder, until,
+use support::quiet_host::{
+    CHUNK, GATE, OTHER_HOST, SAME_HOST, add, at, busy_for, complete, failure, requests_to, reset,
+    sent_between, start, start_on, start_with_clock,
 };
+use support::{BLOCK, GatedProtocol, PausedClock, URL, until};
 use tokio::time::Instant;
-
-const SAME_HOST: &str = "https://example.com/second/file.bin";
-const OTHER_HOST: &str = "https://other.example/file.bin";
-const CHUNK: u64 = 4 * 1024;
-/// Streams that start before this wait here until the release.
-const GATE: u64 = 3 * BLOCK;
-
-/// Two connections over single-block ranges, never replaced or raced, and
-/// sampled too rarely for a sample to open a connection in a test.
-fn settings() -> Settings {
-    Settings {
-        connections_per_job: 2,
-        min_segment: BLOCK,
-        checkpoint_interval: Duration::from_secs(1),
-        tuning: Tuning {
-            sample_every: Duration::from_secs(24 * 60 * 60),
-            slow_for: Duration::MAX,
-            endgame_permille: 0,
-            ..Tuning::default()
-        },
-        ..support::settings()
-    }
-}
-
-/// An engine whose streams break only where a test says.
-async fn start() -> (Fixture, Arc<Breaking>) {
-    start_on(GatedProtocol::gated_at(GATE)).await
-}
-
-async fn start_on(protocol: GatedProtocol) -> (Fixture, Arc<Breaking>) {
-    start_with_clock(protocol, Arc::new(PausedClock::default())).await
-}
-
-async fn start_with_clock(protocol: GatedProtocol, clock: Arc<dyn ClockPort>) -> (Fixture, Arc<Breaking>) {
-    let setup = Setup {
-        settings: settings(),
-        clock,
-        ..Setup::default()
-    };
-    let never = Break {
-        offset: 0,
-        times: 0,
-        failure: reset(),
-    };
-    Fixture::start_breaking(setup, protocol, never).await
-}
-
-fn busy_for(seconds: u64) -> AdapterFailure {
-    let after = Retry::TransientAfter(Duration::from_secs(seconds));
-    AdapterFailure::new(JobErrorKind::HttpStatus, after, "HTTP 503")
-}
-
-fn reset() -> AdapterFailure {
-    AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "reset")
-}
-
-fn at(offset: u64, failure: AdapterFailure) -> Break {
-    Break {
-        offset,
-        times: 1,
-        failure,
-    }
-}
-
-/// Adds a job for `url`; a second job of the same name goes elsewhere.
-async fn add(fixture: &Fixture, url: &str) -> JobId {
-    let directory = (url != URL).then(|| folder().join("elsewhere"));
-    let add = AddJob {
-        input: Locator::parse(url).expect("fixture URL"),
-        directory,
-        queue: None,
-    };
-    fixture.engine.add(add).await.expect("add").id
-}
-
-/// When the `count`th failure was answered, once it was.
-async fn failure(breaking: &Breaking, count: usize) -> Instant {
-    until("the failure", || breaking.failed_at().len() >= count).await;
-    breaking.failed_at()[count - 1]
-}
-
-fn requests_to(breaking: &Breaking, prefix: &str) -> Vec<Request> {
-    let requests = breaking.requests().into_iter();
-    requests
-        .filter(|request| request.url.starts_with(prefix))
-        .collect()
-}
-
-/// Requests to example.com after `start` and before `end`.
-fn sent_between(breaking: &Breaking, start: Instant, end: Instant) -> Vec<Request> {
-    let requests = requests_to(breaking, "https://example.com/").into_iter();
-    requests
-        .filter(|request| start < request.at && request.at < end)
-        .collect()
-}
-
-async fn complete(fixture: &Fixture, ids: &[JobId]) {
-    for &id in ids {
-        fixture.wait_for_state(id, State::Complete).await;
-    }
-}
 
 /// The running job's first stream stalls, so it keeps one connection open
 /// throughout; its other one fails once the gate opens.

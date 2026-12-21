@@ -48,6 +48,8 @@ pub struct SettingsView {
     pub retry_base: String,
     #[serde(rename = "retry.cap")]
     pub retry_cap: String,
+    #[serde(rename = "retry.max_after")]
+    pub retry_max_after: String,
     #[serde(rename = "resume.on_remote_change")]
     pub on_remote_change: RemoteChange,
     #[serde(rename = "storage.preallocate")]
@@ -100,6 +102,8 @@ pub struct SettingsPatch {
     pub retry_base: Option<String>,
     #[serde(rename = "retry.cap", default, skip_serializing_if = "Option::is_none")]
     pub retry_cap: Option<String>,
+    #[serde(rename = "retry.max_after", default, skip_serializing_if = "Option::is_none")]
+    pub retry_max_after: Option<String>,
     #[serde(
         rename = "resume.on_remote_change",
         default,

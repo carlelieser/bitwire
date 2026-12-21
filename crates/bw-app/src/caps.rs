@@ -8,7 +8,9 @@ use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
+use std::time::Instant;
 
+use bw_core::ids::JobId;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::Settings;
@@ -115,6 +117,7 @@ pub(crate) struct HostCaps {
     host: Option<Arc<Cap>>,
     global: Arc<Cap>,
     quiet: Option<HostQuiet>,
+    is_quiet_waived: bool,
 }
 
 impl ConnectionCaps {
@@ -147,7 +150,18 @@ impl ConnectionCaps {
             host: host.map(|host| self.host_cap(host)),
             global: Arc::clone(&self.global),
             quiet: host.map(|host| self.quiet(host)),
+            is_quiet_waived: false,
         }
+    }
+
+    /// Makes `job`'s next attempt ignore its host's quiet period.
+    pub fn waive_quiet(&self, job: JobId) {
+        self.quiet.waive(job);
+    }
+
+    /// Whether the attempt that starts now ignores the quiet period.
+    pub fn take_quiet_waiver(&self, job: JobId) -> bool {
+        self.quiet.take_waiver(job)
     }
 
     pub fn quiet(&self, host: &str) -> HostQuiet {
@@ -167,9 +181,24 @@ impl ConnectionCaps {
 }
 
 impl HostCaps {
-    /// The host's quiet period; `None` without a host.
+    /// The host's quiet period; `None` without a host. A reply still
+    /// quiets it for other jobs when the caps ignore it.
     pub fn quiet(&self) -> Option<&HostQuiet> {
         self.quiet.as_ref()
+    }
+
+    /// When the quiet period that holds back these connections ends.
+    pub fn quiet_until(&self, now: Instant) -> Option<Instant> {
+        let quiet = self.quiet.as_ref().filter(|_| !self.is_quiet_waived);
+        quiet.and_then(|quiet| quiet.until(now))
+    }
+
+    /// The same caps, opening connections whatever the host's quiet period.
+    pub fn ignoring_quiet(self) -> Self {
+        Self {
+            is_quiet_waived: true,
+            ..self
+        }
     }
 
     /// A permit, if both caps have one free that no earlier request waits for.

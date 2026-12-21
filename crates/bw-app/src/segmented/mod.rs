@@ -202,7 +202,7 @@ impl Connections {
     fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
         let link = self.links.remove(&id).expect("every task has a link");
         if let (Err(Halt::Failure { failure, .. }), Some(quiet)) = (&outcome, self.caps.quiet()) {
-            quiet.hold_back(failure, now);
+            quiet.hold_back(failure, now, &self.backoff);
         }
         match outcome {
             // The connection still writing the last claim ends on its own;

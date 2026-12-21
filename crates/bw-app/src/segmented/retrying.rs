@@ -93,7 +93,7 @@ impl Connections {
     }
 
     fn host_quiet_until(&self, now: Instant) -> Option<Instant> {
-        self.caps.quiet().and_then(|quiet| quiet.until(now))
+        self.caps.quiet_until(now)
     }
 
     /// Another connection, such as a racer, still fetches the segment.
