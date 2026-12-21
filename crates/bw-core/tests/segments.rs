@@ -219,3 +219,23 @@ fn resources_beyond_the_block_index_are_refused() {
 
     assert_eq!(SegmentMap::new(size), Err(SegmentMapError::TooLarge { size }));
 }
+
+/// How engines from before failed blocks were kept read a map: the
+/// complete blocks, and nothing after them.
+fn decode_as_before(bytes: &[u8]) -> roaring::RoaringBitmap {
+    roaring::RoaringBitmap::deserialize_from(bytes).expect("an older engine reads the map")
+}
+
+#[test]
+fn an_older_engine_reads_a_map_with_failed_blocks_as_missing_them() {
+    let size = 8 * BLOCK_SIZE;
+    let mut map = SegmentMap::new(size).expect("map");
+    map.mark_complete(0..2 * BLOCK_SIZE);
+    map.mark_complete(4 * BLOCK_SIZE..size);
+    map.mark_failed(2 * BLOCK_SIZE..3 * BLOCK_SIZE);
+
+    let complete = decode_as_before(&map.encode());
+
+    assert_eq!(complete.iter().collect::<Vec<_>>(), [0, 1, 4, 5, 6, 7]);
+    assert!(!complete.contains(2), "a failed block read as complete");
+}
