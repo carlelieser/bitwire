@@ -48,5 +48,6 @@ impl Connections {
             retries: retrying.pending.retries,
         });
         self.fetch.progress.set_links(running.chain(waiting).collect());
+        self.fetch.progress.set_target(self.adapt.target);
     }
 }

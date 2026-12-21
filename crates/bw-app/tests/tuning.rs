@@ -157,3 +157,52 @@ async fn a_learned_count_is_where_the_next_download_starts() {
         "one connection, as learned"
     );
 }
+
+/// The job's connections once one has received bytes.
+async fn downloading(fixture: &Fixture) -> bw_app::OpenConnections {
+    let job = fixture.engine.add(add()).await.expect("add");
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let open = fixture.engine.connections(job.id).await.expect("connections");
+        if open.target.is_some() {
+            return open;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "never downloading: {open:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_running_job_reports_its_target_and_what_the_host_allows() {
+    let state = Arc::new(MemoryState::default());
+    let profile = HostProfile {
+        connections: 1,
+        updated_at: Timestamp(i64::MAX / 2),
+    };
+    let write = StateWrite::PutHostProfile {
+        host: HOST.to_owned(),
+        profile,
+    };
+    state.commit(vec![write]).await.expect("seed");
+    let setup = halves(state, Tuning::default());
+    let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK)).await;
+
+    let open = downloading(&fixture).await;
+
+    assert_eq!((open.target, open.host_limit), (Some(1), Some(1)));
+    fixture.protocol.release();
+}
+
+#[tokio::test]
+async fn a_host_without_a_learned_count_reports_no_limit() {
+    let setup = halves(Arc::default(), Tuning::default());
+    let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK)).await;
+
+    let open = downloading(&fixture).await;
+
+    assert_eq!((open.target, open.host_limit), (Some(2), None));
+    fixture.protocol.release();
+}

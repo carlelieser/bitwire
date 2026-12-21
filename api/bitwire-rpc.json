@@ -439,6 +439,15 @@
               "null"
             ]
           },
+          "hostConnectionLimit": {
+            "description": "Only with `include: [\"connections\"]`: the connection count learned\nfor the job's host; absent when none is stored or it expired.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "id": {
             "description": "ULID.",
             "type": "string"
@@ -506,6 +515,15 @@
           },
           "state": {
             "$ref": "#/components/schemas/JobState"
+          },
+          "targetConnections": {
+            "description": "Only with `include: [\"connections\"]`: how many connections the job\naims for now; absent unless it is downloading over ranges.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "totalBytes": {
             "format": "uint64",

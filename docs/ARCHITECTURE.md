@@ -695,6 +695,10 @@ Conventions:
   keeps both, and by default only partial data is deleted.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query`.
+- `job.get` takes `include` (`segments`, `connections`). `connections` also
+  adds `targetConnections`, the count the job aims for now, and
+  `hostConnectionLimit`, the `HostProfile` count for its host; each is
+  absent when unknown.
 - Categories, rules, schedules, and profiles are values under `settings.*`.
 
 Method schemas are generated from Rust types (`schemars`) into

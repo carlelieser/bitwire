@@ -206,6 +206,11 @@ export interface JobView {
    */
   hasRanges?: boolean;
   /**
+   * Only with `include: ["connections"]`: the connection count learned
+   * for the job's host; absent when none is stored or it expired.
+   */
+  hostConnectionLimit?: number;
+  /**
    * ULID.
    */
   id: string;
@@ -241,6 +246,11 @@ export interface JobView {
    */
   startedAt?: number;
   state: JobState;
+  /**
+   * Only with `include: ["connections"]`: how many connections the job
+   * aims for now; absent unless it is downloading over ranges.
+   */
+  targetConnections?: number;
   totalBytes?: number;
 }
 

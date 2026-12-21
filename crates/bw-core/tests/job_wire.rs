@@ -209,3 +209,20 @@ fn list_params_may_be_empty() {
 
     assert_eq!(params, ListParams::default());
 }
+
+#[test]
+fn connection_counts_are_in_camel_case_and_absent_when_unknown() {
+    let counted = JobView {
+        target_connections: Some(6),
+        host_connection_limit: Some(8),
+        ..JobView::from(&record(State::Active))
+    };
+
+    let wire = serde_json::to_value(counted).expect("serializes");
+    let plain = serde_json::to_value(JobView::from(&record(State::Active))).expect("serializes");
+
+    assert_eq!(wire["targetConnections"], 6);
+    assert_eq!(wire["hostConnectionLimit"], 8);
+    assert!(plain.get("targetConnections").is_none(), "{plain}");
+    assert!(plain.get("hostConnectionLimit").is_none(), "{plain}");
+}

@@ -10,7 +10,7 @@ use bw_core::ports::JobRecord;
 use bw_core::segment::SegmentMap;
 
 use crate::progress::between;
-use crate::{AppError, Engine};
+use crate::{AppError, Engine, hosts};
 
 /// Where a connection is in its life.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +43,12 @@ pub struct OpenConnections {
     /// default; `None` for inputs that are not URLs.
     pub host: Option<String>,
     pub connections: Vec<ConnectionInfo>,
+    /// How many connections the job aims for now; `None` unless it is
+    /// downloading over ranges.
+    pub target: Option<usize>,
+    /// The connection count learned for the host (`HostProfile`); `None`
+    /// when none is stored or it expired.
+    pub host_limit: Option<usize>,
 }
 
 /// The bytes of a job's file that are written.
@@ -87,10 +93,17 @@ impl Engine {
     /// The job's connections; none unless it is downloading.
     pub async fn connections(&self, id: JobId) -> Result<OpenConnections, AppError> {
         let job = self.job(id).await?;
-        let progress = self.core.shared.checkpointer.progress(id);
+        let shared = &self.core.shared;
+        let progress = shared.checkpointer.progress(id);
+        let host_limit = match hosts::key(&job.input) {
+            Some(key) => hosts::learned_connections(shared, &key).await,
+            None => None,
+        };
         Ok(OpenConnections {
             host: host(&job.input),
+            target: progress.as_ref().and_then(|progress| progress.target()),
             connections: progress.map(|progress| progress.links()).unwrap_or_default(),
+            host_limit,
         })
     }
 }

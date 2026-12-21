@@ -56,7 +56,6 @@ has decided yet.
 Job data the API doesn't report, which the detail pane needs:
 
 - [ ] Category; categories are not built yet
-- [ ] The host's learned connection limit, which `HostProfile` holds but the spec gives no field for
 - [ ] The Stalled connection status: FEATURES lists it (Connections tab) without saying when a connection is stalled. The only related rule is slow-connection replacement below 25% of the job median (ARCHITECTURE 7.2), and `bw-adapter-http` has no timeout for a read that gets no data, so a silent connection stays open and shows "Waiting for data" while Downloading at speed 0
 - [ ] Sources, and checksum results; jobs have no source records (multi-source) or checksums yet
 

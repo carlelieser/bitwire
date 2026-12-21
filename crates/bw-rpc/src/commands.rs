@@ -44,6 +44,8 @@ pub async fn get(engine: &Engine, params: Value) -> Outcome {
             retries: connection.retries,
         });
         view.connections = Some(views.collect());
+        view.target_connections = open.target.map(wire_count);
+        view.host_connection_limit = open.host_limit.map(wire_count);
     }
     reply(&view)
 }
@@ -106,6 +108,10 @@ pub fn jobs_result(jobs: &[JobRecord]) -> Outcome {
     reply(&JobsResult {
         jobs: jobs.iter().map(JobView::from).collect(),
     })
+}
+
+fn wire_count(count: usize) -> u32 {
+    u32::try_from(count).unwrap_or(u32::MAX)
 }
 
 fn status(live: Live) -> ConnectionStatus {

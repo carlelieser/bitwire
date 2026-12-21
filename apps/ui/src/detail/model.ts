@@ -101,6 +101,15 @@ export function combine(rows: readonly Row[]): Combined {
   };
 }
 
+/** "6 of 8 connections · this host allows 8"; a count the engine did not report is left out. */
+export function connectionSummary(open: number, job: Pick<JobView, "targetConnections" | "hostConnectionLimit">): string {
+  const of = job.targetConnections;
+  const noun = (of ?? open) === 1 ? "connection" : "connections";
+  const counted = of === undefined ? `${open} ${noun}` : `${open} of ${of} ${noun}`;
+  const limit = job.hostConnectionLimit;
+  return limit === undefined ? counted : `${counted} · this host allows ${limit}`;
+}
+
 /** "120.0–184.0 MB" when both ends share a unit, else both units. */
 export function formatRange(start: number, end: number, base: SizeBase): string {
   const [from, to] = [formatSize(start, base), formatSize(end, base)];

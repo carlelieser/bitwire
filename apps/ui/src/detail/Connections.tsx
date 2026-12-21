@@ -1,15 +1,17 @@
 import { Index, Show } from "solid-js";
 
-import type { ConnectionView } from "../engine/rpc.gen";
+import type { JobView } from "../engine/rpc.gen";
 import { formatSpeed, type SizeBase } from "../jobs/format";
-import { connectionStatus, formatRange } from "./model";
+import { connectionStatus, connectionSummary, formatRange } from "./model";
 
-export function Connections(props: { connections: readonly ConnectionView[]; sizeBase: SizeBase }) {
-  const count = () => props.connections.length;
-  const inFileOrder = () => [...props.connections].sort((left, right) => (left.remaining[0] ?? 0) - (right.remaining[0] ?? 0));
+/** `detail` is absent while the job is not downloading. */
+export function Connections(props: { detail: JobView | undefined; sizeBase: SizeBase }) {
+  const connections = () => props.detail?.connections ?? [];
+  const count = () => connections().length;
+  const inFileOrder = () => [...connections()].sort((left, right) => (left.remaining[0] ?? 0) - (right.remaining[0] ?? 0));
   return (
     <Show when={count() > 0} fallback={<p class="detail-muted">No open connections. Connections open while the download is active.</p>}>
-      <p class="detail-muted numeric">{count() === 1 ? "1 connection" : `${count()} connections`}</p>
+      <p class="detail-muted numeric">{connectionSummary(count(), props.detail ?? {})}</p>
       <table class="detail-table">
         <thead>
           <tr>

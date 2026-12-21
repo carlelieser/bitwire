@@ -69,6 +69,14 @@ pub struct JobView {
     /// Only from `job.get` with `include: ["connections"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connections: Option<Vec<ConnectionView>>,
+    /// Only with `include: ["connections"]`: how many connections the job
+    /// aims for now; absent unless it is downloading over ranges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_connections: Option<u32>,
+    /// Only with `include: ["connections"]`: the connection count learned
+    /// for the job's host; absent when none is stored or it expired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_connection_limit: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -200,6 +208,8 @@ impl From<&JobRecord> for JobView {
             position: job.position,
             segments: None,
             connections: None,
+            target_connections: None,
+            host_connection_limit: None,
         }
     }
 }

@@ -901,8 +901,10 @@ Errors, Downloaded (bytes from this source), and Status (Healthy,
 Unhealthy, Disabled). Row actions: **Copy URL**, **Update link…**; from
 v0.2 **Disable** and an **Add mirror…** button under the table.
 
-**Connections:** summary line "6 of 8 connections · this host allows 8"
-(the learned `HostProfile` value). Table: source host, byte range
+**Connections:** summary line "6 of 8 connections · this host allows 8":
+the open connections, the count the job aims for now (`targetConnections`),
+and the count learned for the host (`HostProfile`, `hostConnectionLimit`);
+a count the engine does not report is left out. Table: source host, byte range
 ("120.0–184.0 MB"), speed, status (Connecting, Downloading, Stalled,
 Retrying), retries. Not active: empty state "No open connections.
 Connections open while the download is active."

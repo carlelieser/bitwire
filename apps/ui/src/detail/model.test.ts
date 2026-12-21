@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ConnectionView, JobView } from "../engine/rpc.gen";
-import { averageSpeed, combine, connectionStatus, formatRange, problem, resumable, runSeconds } from "./model";
+import { averageSpeed, combine, connectionStatus, connectionSummary, formatRange, problem, resumable, runSeconds } from "./model";
 
 const row = (overrides: Partial<JobView>) => ({
   job: { id: "j", queue: "q", name: "a.iso", input: "https://example.com/a.iso", state: "active", completedBytes: 0, createdAt: 0, ...overrides } as JobView,
@@ -99,6 +99,14 @@ describe("connections", () => {
   it("writes a shared unit once", () => {
     expect(formatRange(120_000_000, 184_000_000, 1000)).toBe("120.0–184.0 MB");
     expect(formatRange(900_000, 2_000_000, 1000)).toBe("900.0 KB–2.0 MB");
+  });
+
+  it("sums up the open connections, the target, and what the host allows", () => {
+    expect(connectionSummary(6, { targetConnections: 8, hostConnectionLimit: 8 })).toBe("6 of 8 connections · this host allows 8");
+    expect(connectionSummary(1, { targetConnections: 1 })).toBe("1 of 1 connection");
+    expect(connectionSummary(3, { hostConnectionLimit: 4 })).toBe("3 connections · this host allows 4");
+    expect(connectionSummary(1, {})).toBe("1 connection");
+    expect(connectionSummary(2, {})).toBe("2 connections");
   });
 
   it("labels each connection by its status", () => {
