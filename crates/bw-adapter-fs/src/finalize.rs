@@ -6,21 +6,18 @@ use std::path::{Path, PathBuf};
 
 use bw_core::path::{ConflictPolicy, numbered};
 
+use crate::claim::{self, Holder};
 use crate::noreplace::Mover;
 
-/// Moves `part` to `target`, or under `Rename` to the first free numbered
-/// name beside it. Returns where the file ended up.
-pub(crate) fn place(part: &Path, target: &Path, policy: ConflictPolicy) -> io::Result<PathBuf> {
-    Mover::Native.place(part, target, policy)
-}
-
 impl Mover {
-    fn place(self, part: &Path, target: &Path, policy: ConflictPolicy) -> io::Result<PathBuf> {
+    /// Moves `part` to `target`, or under `Rename` to the first free
+    /// numbered name beside it. Returns where the file ended up.
+    pub(crate) fn place(self, part: &Path, target: &Path, policy: ConflictPolicy) -> io::Result<PathBuf> {
         if policy == ConflictPolicy::Overwrite {
             std::fs::rename(part, target)?;
             return Ok(target.to_owned());
         }
-        match self.move_if_free(part, target) {
+        match self.move_to(part, target) {
             Err(error) if is_taken(&error) && policy == ConflictPolicy::Rename => {
                 self.rename_numbered(part, target)
             }
@@ -31,12 +28,37 @@ impl Mover {
     fn rename_numbered(self, part: &Path, target: &Path) -> io::Result<PathBuf> {
         for n in 1.. {
             let candidate = numbered(target, n);
-            match self.move_if_free(part, &candidate) {
+            match self.move_to(part, &candidate) {
                 Err(error) if is_taken(&error) => continue,
                 outcome => return outcome.map(|()| candidate),
             }
         }
         unreachable!("the numbered names are unbounded")
+    }
+
+    /// Moves `part` to the free name `candidate`. A claim that an
+    /// interrupted finalize of `part` left there is taken over, and a claim
+    /// whose part is gone is cleared first.
+    fn move_to(self, part: &Path, candidate: &Path) -> io::Result<()> {
+        let taken = match self.move_if_free(part, candidate) {
+            Err(error) if is_taken(&error) => error,
+            outcome => return outcome,
+        };
+        match claim::holder(candidate, part)? {
+            Holder::This => std::fs::rename(part, candidate),
+            Holder::Nobody => {
+                remove_if_present(candidate)?;
+                self.move_if_free(part, candidate)
+            }
+            Holder::Other => Err(taken),
+        }
+    }
+}
+
+fn remove_if_present(path: &Path) -> io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        removed => removed,
     }
 }
 
@@ -47,8 +69,7 @@ fn is_taken(error: &io::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const MOVERS: [Mover; 2] = [Mover::Native, Mover::Linked];
+    use crate::noreplace::MOVERS;
 
     fn file(dir: &Path, name: &str, data: &str) -> PathBuf {
         let path = dir.join(name);
