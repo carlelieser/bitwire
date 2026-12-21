@@ -1,7 +1,8 @@
-import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
+import { createMemo, Match, onCleanup, Show, Switch } from "solid-js";
 
-import { Banner, Button, ProgressBar, ToastHost, toasts } from "./components";
-import { banner, type Connection, isListDimmed } from "./engine/connection";
+import { ToastHost, toasts } from "./components";
+import { type Connection, isListDimmed } from "./engine/connection";
+import { ConnectionBanner } from "./engine/ConnectionBanner";
 import { type FailedConnection, StartFailed } from "./engine/StartFailed";
 import { EngineApi } from "./engine/rpc.gen";
 import { createConnection, type EngineConnection } from "./engine/session";
@@ -48,9 +49,6 @@ function createSettingsShortcut(shell: Shell) {
 }
 
 function Window(props: AppProps & { engine: EngineConnection }) {
-  const [now, setNow] = createSignal(Date.now());
-  const ticker = setInterval(() => setNow(Date.now()), 100);
-  onCleanup(() => clearInterval(ticker));
   const sidebar = createSidebarState(localStorage);
   onCleanup(props.shell.onShowView(sidebar.selectKey));
   reportShownView(sidebar.view, props.shell.viewShown);
@@ -67,9 +65,9 @@ function Window(props: AppProps & { engine: EngineConnection }) {
       <ToastHost queue={toasts} />
       <Sidebar state={sidebar} controls={queueControls} isDimmed={isDimmed} isMac={/mac/i.test(navigator.platform)} chooseFolder={props.shell.chooseFolder} />
       <main class="content">
-        <ConnectionBanner state={banner(connection(), now())} onRestart={props.engine.restart} />
+        <ConnectionBanner connection={connection()} onRestart={props.engine.restart} />
         <Show when={session()} keyed fallback={<div class="job-list" aria-busy={true} />}>
-          <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} />
+          <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} />
         </Show>
       </main>
       <footer class="status-bar">
@@ -77,33 +75,6 @@ function Window(props: AppProps & { engine: EngineConnection }) {
         <UpdateNotice shell={props.shell} />
       </footer>
     </div>
-  );
-}
-
-function ConnectionBanner(props: { state: ReturnType<typeof banner>; onRestart: () => void }) {
-  return (
-    <Switch>
-      <Match when={props.state === "starting"}>
-        <Banner severity="info" actions={<ProgressBar label="Starting engine" />}>
-          Starting engine…
-        </Banner>
-      </Match>
-      <Match when={props.state === "slow"}>
-        <Banner severity="warning" actions={<ProgressBar label="Starting engine" />}>
-          The engine is taking longer than usual.
-        </Banner>
-      </Match>
-      <Match when={props.state === "restarting"}>
-        <Banner severity="info" actions={<ProgressBar label="Restarting engine" />}>
-          Restarting engine…
-        </Banner>
-      </Match>
-      <Match when={props.state === "stopped"}>
-        <Banner severity="warning" actions={<Button onClick={props.onRestart}>Restart engine</Button>}>
-          Engine stopped. Reconnecting…
-        </Banner>
-      </Match>
-    </Switch>
   );
 }
 

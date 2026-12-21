@@ -1,0 +1,36 @@
+import { createSignal, Match, onCleanup, Switch } from "solid-js";
+
+import { Banner, Button, ProgressBar } from "../components";
+import { banner, type Connection } from "./connection";
+
+/** What the connection says over a window while the engine is starting, restarting, or away. */
+export function ConnectionBanner(props: { connection: Connection; onRestart: () => void }) {
+  const [now, setNow] = createSignal(Date.now());
+  const ticker = setInterval(() => setNow(Date.now()), 100);
+  onCleanup(() => clearInterval(ticker));
+  const state = () => banner(props.connection, now());
+  return (
+    <Switch>
+      <Match when={state() === "starting"}>
+        <Banner severity="info" actions={<ProgressBar label="Starting engine" />}>
+          Starting engine…
+        </Banner>
+      </Match>
+      <Match when={state() === "slow"}>
+        <Banner severity="warning" actions={<ProgressBar label="Starting engine" />}>
+          The engine is taking longer than usual.
+        </Banner>
+      </Match>
+      <Match when={state() === "restarting"}>
+        <Banner severity="info" actions={<ProgressBar label="Restarting engine" />}>
+          Restarting engine…
+        </Banner>
+      </Match>
+      <Match when={state() === "stopped"}>
+        <Banner severity="warning" actions={<Button onClick={props.onRestart}>Restart engine</Button>}>
+          Engine stopped. Reconnecting…
+        </Banner>
+      </Match>
+    </Switch>
+  );
+}
