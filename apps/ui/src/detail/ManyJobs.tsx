@@ -8,7 +8,7 @@ import type { Row } from "../jobs/table";
 import { combine } from "./model";
 
 /** Two or more selected jobs: what they add up to, and what can be done to them. */
-export function ManyJobs(props: { rows: readonly Row[]; sizeBase: SizeBase; onCommand: (command: Command, ids: string[]) => void }) {
+export function ManyJobs(props: { rows: readonly Row[]; sizeBase: SizeBase; isDisabled: boolean; onCommand: (command: Command, ids: string[]) => void }) {
   const all = () => combine(props.rows);
   const amount = () => {
     const { completedBytes, totalBytes } = all();
@@ -41,7 +41,7 @@ export function ManyJobs(props: { rows: readonly Row[]; sizeBase: SizeBase; onCo
         </Index>
       </dl>
       <div class="actions">
-        <For each={commands()}>{(command) => <Button onClick={() => run(command)}>{ACTION_LABELS[command]}</Button>}</For>
+        <For each={commands()}>{(command) => <Button disabled={props.isDisabled} onClick={() => run(command)}>{ACTION_LABELS[command]}</Button>}</For>
       </div>
     </div>
   );

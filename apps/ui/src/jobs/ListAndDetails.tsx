@@ -4,7 +4,7 @@ import { DetailPane } from "../detail/DetailPane";
 import { createLayout } from "../detail/layout";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { MenuAnchor } from "../components";
-import { type JobAction, openOnEnter } from "./actions";
+import { type JobAction, menuGroups, openOnEnter } from "./actions";
 import type { SizeBase } from "./format";
 import { createClock, type createRefresh } from "./hooks";
 import { JobList } from "./JobList";
@@ -37,7 +37,9 @@ function createListState(props: ListAndDetailsProps) {
     const ids = openOnEnter(selected());
     return ids.length > 0 ? props.onAction("open", ids) : elements.pane?.focus();
   };
-  return { selection, setSelection, menu, setMenu, selected, elements, enter };
+  const hasMenu = () => menuGroups(selected(), props.isDimmed()).length > 0;
+  const openMenu = (anchor: MenuAnchor) => hasMenu() && setMenu(anchor);
+  return { selection, setSelection, menu, setMenu, openMenu, hasMenu, selected, elements, enter };
 }
 
 type ListState = ReturnType<typeof createListState>;
@@ -57,12 +59,14 @@ export function ListAndDetails(props: ListAndDetailsProps) {
           layout={layout}
           sizeBase={props.sizeBase}
           onAction={props.onAction}
-          onMenu={state.setMenu}
+          onMenu={state.openMenu}
+          hasMenu={state.hasMenu()}
+          isDimmed={props.isDimmed()}
           onLeave={() => state.elements.grid?.focus()}
           attach={(element) => (state.elements.pane = element)}
         />
       </Show>
-      <JobMenu rows={state.selected()} anchor={state.menu()} onAction={props.onAction} onClose={() => state.setMenu(null)} />
+      <JobMenu rows={state.selected()} isDimmed={props.isDimmed()} anchor={state.menu()} onAction={props.onAction} onClose={() => state.setMenu(null)} />
     </div>
   );
 }
@@ -92,7 +96,7 @@ function ListColumn(props: { list: ListAndDetailsProps; state: ListState }) {
           reveal={list.reveal}
           onSelect={state.setSelection}
           onEnter={state.enter}
-          onMenu={state.setMenu}
+          onMenu={state.openMenu}
           attach={(element) => (state.elements.grid = element)}
         />
       </Show>

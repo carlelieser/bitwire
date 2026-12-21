@@ -4,7 +4,7 @@ import { createSignal, onCleanup } from "solid-js";
 
 import type { EngineApi } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
-import type { JobAction } from "./actions";
+import { isAvailable, type JobAction } from "./actions";
 import { commandRunner } from "./failure";
 import { planRemoval, type RemovalPlan } from "./removal";
 import { fileRunner, removalRunner } from "./runners";
@@ -92,10 +92,10 @@ export function actionRunner(api: EngineApi, shell: Shell, asks: Asks) {
   };
 }
 
-/** Engine actions do nothing while the list is dimmed; files can still be opened and revealed. */
+/** The backstop: engine actions do nothing while the list is dimmed, though the controls already show it. */
 export function whileConnected(isDimmed: () => boolean, run: (action: JobAction, ids: string[]) => void) {
   return (action: JobAction, ids: string[]) => {
-    if (!isDimmed() || action === "open" || action === "reveal") {
+    if (isAvailable(action, isDimmed())) {
       run(action, ids);
     }
   };

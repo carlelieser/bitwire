@@ -5,7 +5,7 @@ import { type Accessor, createEffect, createMemo, createSignal, For, Index, onCl
 
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
-import { finishedIds, type JobAction } from "./actions";
+import { finishedIds, isAvailable, type JobAction } from "./actions";
 import { pointAnchor, rowAnchor } from "./anchors";
 import { nextSort, spaceActions } from "./commands";
 import { JobRow } from "./JobRow";
@@ -107,13 +107,13 @@ function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
     case "select-all":
       return keys.select(selectAll(keys.selection(), keys.ids()));
     case "space":
-      return spaceActions(rows).forEach((action) => props.onAction(action.command, action.ids));
+      return props.isDimmed() ? undefined : spaceActions(rows).forEach((action) => props.onAction(action.command, action.ids));
     case "enter":
       return props.onEnter();
     case "reveal":
       return props.onAction("reveal", finishedIds(rows));
     case "remove":
-      return props.onAction("remove", selected);
+      return isAvailable("remove", props.isDimmed()) ? props.onAction("remove", selected) : undefined;
     case "menu":
       return openMenuAtFocus(props, keys.selection().focus);
   }

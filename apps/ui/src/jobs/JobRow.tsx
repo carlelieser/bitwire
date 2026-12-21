@@ -16,7 +16,7 @@ import {
   stateText,
   viewState,
 } from "./format";
-import type { JobAction } from "./actions";
+import { isAvailable, type JobAction } from "./actions";
 import { FileIcon, StateIcon } from "./icons";
 import type { Row } from "./table";
 
@@ -136,7 +136,7 @@ export function ActionButton(props: { row: Row; isTabStop?: boolean; isDisabled?
             class="row-action"
             aria-label={action().label}
             title={action().label}
-            disabled={props.isDisabled}
+            disabled={!isAvailable(action().action, props.isDisabled === true)}
             tabIndex={props.isTabStop ? 0 : -1}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={() => props.onAction(action().action)}
