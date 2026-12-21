@@ -34,7 +34,7 @@ async fn inputs(fixture: &Fixture) -> Vec<String> {
     jobs.iter().map(|job| job.input.to_string()).collect()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_duplicate_is_refused_with_its_job_and_adds_nothing() {
     let (fixture, existing) = with_one_job().await;
 
@@ -44,7 +44,7 @@ async fn a_duplicate_is_refused_with_its_job_and_adds_nothing() {
     assert_eq!(inputs(&fixture).await, [URL]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn skip_adds_the_rest_and_names_the_existing_job() {
     let (fixture, existing) = with_one_job().await;
 
@@ -56,7 +56,7 @@ async fn skip_adds_the_rest_and_names_the_existing_job() {
     assert_eq!(inputs(&fixture).await, [URL, OTHER]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn add_keeps_both() {
     let (fixture, _) = with_one_job().await;
 
@@ -66,7 +66,7 @@ async fn add_keeps_both() {
     assert_eq!(inputs(&fixture).await, [URL, OTHER, URL]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn replace_removes_the_old_job_and_downloads_again() {
     let (fixture, existing) = with_one_job().await;
     fixture
@@ -86,7 +86,7 @@ async fn replace_removes_the_old_job_and_downloads_again() {
     fixture.wait_for_state(replacement.id, State::Complete).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_input_given_twice_in_one_call_counts_once() {
     let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
     let twice = || vec![download(URL), download(URL)];

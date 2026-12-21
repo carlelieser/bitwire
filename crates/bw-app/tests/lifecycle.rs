@@ -1,7 +1,6 @@
 mod support;
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use bw_app::{AddJob, Settings};
 use bw_core::ids::JobId;
@@ -9,7 +8,7 @@ use bw_core::job::{PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::scheduler::holds_slot;
 use bw_testkit::fakes::{MemoryState, MemoryStorage};
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
+use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, idle};
 
 fn one_connection(state: Arc<MemoryState>, storage: Arc<MemoryStorage>) -> Setup {
     Setup {
@@ -39,7 +38,7 @@ fn reason(state: State) -> Option<PauseReason> {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn pausing_all_holds_every_unfinished_job_and_resuming_all_releases_only_those() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let running = add(&fixture, "running").await;
@@ -66,7 +65,7 @@ async fn pausing_all_holds_every_unfinished_job_and_resuming_all_releases_only_t
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_stopped_engine_starts_nothing_and_the_next_one_goes_on_where_it_stopped() {
     let (state, storage) = (
         Arc::new(MemoryState::default()),
@@ -82,7 +81,7 @@ async fn a_stopped_engine_starts_nothing_and_the_next_one_goes_on_where_it_stopp
 
     first.engine.stop().await;
     let late = add(&first, "late").await;
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    idle().await;
 
     assert_eq!(first.engine.job(late).await.expect("job").state, State::Queued);
     drop(first);

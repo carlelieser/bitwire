@@ -1,21 +1,62 @@
 //! Runs the real `bitwired` binary in a temporary folder.
 #![allow(dead_code, reason = "each test file uses a different part")]
 
+use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
 
 use bw_core::api::ClientInfo;
 use bw_engine::EngineConfig;
 use bw_rpc_client::{Client, read_token};
 
-pub struct Daemon(pub Child);
+/// The line `bitwired` prints once it listens.
+const LISTENING: &str = "bitwired: listening on ";
+
+/// A running `bitwired`, killed when dropped.
+pub struct Daemon {
+    pub child: Child,
+    /// What it said on stderr until it listened.
+    pub said: String,
+}
+
+impl Daemon {
+    /// Starts `command` and returns once it says it listens.
+    pub fn start(command: &mut Command) -> Self {
+        let mut child = command.spawn().expect("spawn bitwired");
+        let said = listening(&mut child);
+        Self { child, said }
+    }
+}
 
 impl Drop for Daemon {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
+}
+
+/// Reads stderr a byte at a time up to the listening line, so nothing
+/// after it is taken from the pipe.
+fn listening(child: &mut Child) -> String {
+    let mut stderr = child.stderr.take().expect("piped stderr");
+    let mut said = Vec::new();
+    let mut line_start = 0;
+    let mut byte = [0];
+    loop {
+        let read = stderr.read(&mut byte).expect("read stderr");
+        let text = String::from_utf8_lossy(&said);
+        assert!(read == 1, "bitwired ended before it listened: {text}");
+        said.push(byte[0]);
+        if byte[0] != b'\n' {
+            continue;
+        }
+        if said[line_start..].starts_with(LISTENING.as_bytes()) {
+            break;
+        }
+        line_start = said.len();
+    }
+    child.stderr = Some(stderr);
+    String::from_utf8_lossy(&said).into_owned()
 }
 
 /// A config whose data and downloads both live under `dir`.
@@ -25,8 +66,9 @@ pub fn config_in(dir: &Path) -> EngineConfig {
     config
 }
 
-pub fn spawn(config: &EngineConfig) -> Child {
-    command(config).spawn().expect("spawn bitwired")
+/// `bitwired` for `config`, once it listens.
+pub fn spawn(config: &EngineConfig) -> Daemon {
+    Daemon::start(&mut command(config))
 }
 
 /// `bitwired` for `config`, to add flags and variables to.
@@ -43,22 +85,13 @@ pub fn command(config: &EngineConfig) -> Command {
     command
 }
 
-/// The exit code and stderr of `child`; fails the test if it keeps running.
-pub fn exit_within(mut child: Child, limit: Duration) -> (Option<i32>, String) {
-    let deadline = Instant::now() + limit;
-    while child.try_wait().expect("poll child").is_none() {
-        if Instant::now() > deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            panic!("bitwired kept running");
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let output = child.wait_with_output().expect("collect output");
-    (
-        output.status.code(),
-        String::from_utf8_lossy(&output.stderr).into_owned(),
-    )
+/// The exit code and the rest of stderr of `child`, once it exits.
+pub fn exit(child: &mut Child) -> (Option<i32>, String) {
+    let mut said = String::new();
+    let mut stderr = child.stderr.take().expect("piped stderr");
+    stderr.read_to_string(&mut said).expect("read stderr");
+    let status = child.wait().expect("wait for bitwired");
+    (status.code(), said)
 }
 
 pub fn client_info() -> ClientInfo {
@@ -68,17 +101,9 @@ pub fn client_info() -> ClientInfo {
     }
 }
 
-/// Connects once the engine is up and its token is written.
+/// Connects to an engine that listens, so its token is written.
 pub async fn connect(config: &EngineConfig) -> (Client, String) {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        if let (Ok(token), Ok(client)) = (
-            read_token(&config.data_dir),
-            Client::connect(&config.endpoint).await,
-        ) {
-            return (client, token);
-        }
-        assert!(Instant::now() < deadline, "bitwired did not start listening");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let token = read_token(&config.data_dir).expect("token");
+    let client = Client::connect(&config.endpoint).await.expect("connect");
+    (client, token)
 }

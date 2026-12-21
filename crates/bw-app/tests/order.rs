@@ -44,7 +44,7 @@ async fn order(fixture: &Fixture, queue: QueueId) -> Vec<JobId> {
         .collect()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_queue_starts_its_jobs_in_the_order_they_were_put_in() {
     let (fixture, queue, ids) = four_held().await;
     let engine = &fixture.engine;
@@ -69,7 +69,7 @@ async fn a_queue_starts_its_jobs_in_the_order_they_were_put_in() {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn several_jobs_keep_their_order_among_themselves() {
     let (fixture, queue, ids) = four_held().await;
 
@@ -87,7 +87,7 @@ async fn several_jobs_keep_their_order_among_themselves() {
     assert_eq!(order(&fixture, queue).await, expected, "kept as they stood");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_moved_to_another_queue_can_go_first_there() {
     let (fixture, held, ids) = four_held().await;
     let default = fixture.engine.default_queue();
@@ -107,7 +107,7 @@ async fn a_job_moved_to_another_queue_can_go_first_there() {
     assert_eq!(order(&fixture, held).await, [ids[2]]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn bad_placements_change_nothing() {
     let (fixture, queue, ids) = four_held().await;
     let unknown = JobId::from_parts(1, 1);

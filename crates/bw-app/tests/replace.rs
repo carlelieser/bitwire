@@ -9,7 +9,7 @@ mod support;
 
 use std::ops::Range;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bw_app::{AddJob, Engine, Layers, Ports, Settings, Tuning};
 use bw_core::ids::JobId;
@@ -17,15 +17,39 @@ use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, RecordingSink};
 use support::held::{HeldStorage, TickClock};
-use support::{BLOCK, GatedProtocol, URL, body, folder, until};
+use support::{BLOCK, GatedProtocol, URL, Watch, body, folder};
 
 const CUT: u64 = 2 * BLOCK + 4096;
 
 struct Replacing {
     engine: Engine,
     protocol: Arc<GatedProtocol>,
+    state: Arc<MemoryState>,
     storage: Arc<HeldStorage>,
     clock: Arc<TickClock>,
+}
+
+impl Replacing {
+    fn watch(&self) -> Watch {
+        let sources = vec![
+            self.state.commits(),
+            self.protocol.changes(),
+            self.storage.held(),
+            self.clock.woke(),
+        ];
+        Watch::new(sources)
+    }
+
+    async fn until(&self, what: &str, condition: impl Fn() -> bool) {
+        let look = async || {
+            if condition() {
+                Ok(())
+            } else {
+                Err("nothing".to_owned())
+            }
+        };
+        self.watch().until(what, look).await;
+    }
 }
 
 /// Where the protocol's gate and the held write are.
@@ -39,8 +63,9 @@ async fn start(holds: Holds) -> Replacing {
     let storage = Arc::new(HeldStorage::holding_write_at(memory, holds.write_at));
     let protocol = Arc::new(GatedProtocol::gated_at(holds.gate_at));
     let clock = Arc::new(TickClock::new());
+    let state = Arc::new(MemoryState::default());
     let ports = Ports {
-        state: Arc::new(MemoryState::default()),
+        state: state.clone(),
         storage: storage.clone(),
         protocols: vec![protocol.clone()],
         clock: clock.clone(),
@@ -63,6 +88,7 @@ async fn start(holds: Holds) -> Replacing {
     Replacing {
         engine,
         protocol,
+        state,
         storage,
         clock,
     }
@@ -75,14 +101,15 @@ async fn add(replacing: &Replacing) -> JobId {
         queue: None,
     };
     let job = replacing.engine.add(add).await.expect("add");
-    until("both connections held", || {
-        replacing.protocol.at_gate() == 1 && replacing.storage.has_held()
-    })
-    .await;
+    replacing
+        .until("both connections held", || {
+            replacing.protocol.at_gate() == 1 && replacing.storage.has_held()
+        })
+        .await;
     job.id
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_range_cut_mid_block_is_completed_by_its_new_connection() {
     // The second connection waits at the gate after its first chunk; the
     // first waits on a write two chunks before its end.
@@ -94,14 +121,16 @@ async fn a_range_cut_mid_block_is_completed_by_its_new_connection() {
     let id = add(&replacing).await;
 
     replacing.clock.tick();
-    until("the new connection", || replacing.protocol.opens().len() == 3).await;
+    replacing
+        .until("the new connection", || replacing.protocol.opens().len() == 3)
+        .await;
     replacing.protocol.release();
     replacing.storage.release();
 
     assert_finished_without_retry(&replacing, id).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_retired_connection_finishes_its_write_before_its_range_moves_on() {
     // The second connection's first write is held; the first waits at the
     // gate two chunks before its end.
@@ -115,10 +144,11 @@ async fn a_retired_connection_finishes_its_write_before_its_range_moves_on() {
     replacing.clock.tick();
     replacing.protocol.release();
     until_written(&replacing, id, 0..2 * BLOCK).await;
-    until("only the retired connection open", || {
-        replacing.protocol.live(URL) == 1
-    })
-    .await;
+    replacing
+        .until("only the retired connection open", || {
+            replacing.protocol.live(URL) == 1
+        })
+        .await;
     replacing.storage.release();
 
     assert_finished_without_retry(&replacing, id).await;
@@ -135,32 +165,32 @@ async fn assert_finished_without_retry(replacing: &Replacing, id: JobId) {
     assert!(file.as_deref() == Some(&body()[..]), "the file differs");
 }
 
-/// Polls until `range` is written, for at most five seconds.
+/// Waits until `range` is written.
 async fn until_written(replacing: &Replacing, id: JobId, range: Range<u64>) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
+    let look = async || {
         let segments = replacing.engine.segments(id).await.expect("segments");
         let is_written = segments
             .complete
             .iter()
             .any(|done| done.start <= range.start && range.end <= done.end);
         if is_written {
-            return;
+            Ok(())
+        } else {
+            Err(format!("{segments:?}"))
         }
-        assert!(Instant::now() < deadline, "{range:?} never written: {segments:?}");
-        tokio::time::sleep(Duration::from_millis(2)).await;
-    }
+    };
+    replacing.watch().until("the range written", look).await;
 }
 
-/// Polls until the job ends, for at most five seconds.
+/// Waits until the job ends.
 async fn until_terminal(replacing: &Replacing, id: JobId) -> State {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
+    let look = async || {
         let job = replacing.engine.job(id).await.expect("job");
         if job.state.is_terminal() {
-            return job.state;
+            Ok(job.state)
+        } else {
+            Err(format!("{job:?}"))
         }
-        assert!(Instant::now() < deadline, "the job never ended: {job:?}");
-        tokio::time::sleep(Duration::from_millis(2)).await;
-    }
+    };
+    replacing.watch().until("the job end", look).await
 }

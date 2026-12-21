@@ -1,9 +1,10 @@
-//! Repository tasks: layer checks, benchmarks, release helpers.
+//! Repository tasks: layer and test-time checks, benchmarks, release helpers.
 
 pub mod bench;
 pub mod feed;
 mod layers;
 mod metadata;
+pub mod test_time;
 
 use std::path::Path;
 

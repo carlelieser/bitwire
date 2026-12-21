@@ -1,18 +1,15 @@
 mod support;
 
 use std::ops::Range;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bw_app::{AddJob, Data, Settings, Tuning};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
-use bw_core::ports::{AdapterFailure, ClockPort, DomainEvent, JobRecord, Preallocate, Retry, StoragePort};
-use bw_core::time::Timestamp;
-use bw_testkit::fakes::FakeClock;
-use support::{BLOCK, Break, Fixture, GatedProtocol, PausedClock, Setup, URL, body, folder, until};
+use bw_core::ports::{AdapterFailure, DomainEvent, JobRecord, Preallocate, Retry, StoragePort};
+use support::{BLOCK, Break, Fixture, GatedProtocol, Setup, URL, body, folder};
 
 /// The gated protocol's chunk size.
 const CHUNK: u64 = 4 * 1024;
@@ -37,27 +34,9 @@ fn splitting(connections: usize) -> Settings {
     }
 }
 
-/// Backoff passes at once, in virtual time.
-fn on_fake_time(settings: Settings) -> Setup {
-    let clock: Arc<dyn ClockPort> = Arc::new(FakeClock::new(Timestamp(1_700_000_000)));
-    Setup {
-        settings,
-        clock,
-        ..Setup::default()
-    }
-}
-
-/// Time moves only when every task waits, straight to the next timer.
+/// Backoff passes at once: time moves only when every task waits,
+/// straight to the next timer.
 fn on_paused_time(settings: Settings) -> Setup {
-    let clock: Arc<dyn ClockPort> = Arc::new(PausedClock::default());
-    Setup {
-        settings,
-        clock,
-        ..Setup::default()
-    }
-}
-
-fn on_real_time(settings: Settings) -> Setup {
     Setup {
         settings,
         ..Setup::default()
@@ -98,15 +77,16 @@ async fn add(fixture: &Fixture, url: &str, directory: Option<&str>) -> JobId {
 
 /// Polls until one of the job's connections waits to retry.
 async fn until_retrying(fixture: &Fixture, id: JobId) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
+    let look = async || {
         let open = fixture.engine.connections(id).await.expect("connections");
-        if open.connections.iter().any(|connection| connection.retries > 0) {
-            return;
+        let has_retried = open.connections.iter().any(|connection| connection.retries > 0);
+        if has_retried {
+            Ok(())
+        } else {
+            Err(format!("{open:?}"))
         }
-        assert!(Instant::now() < deadline, "no connection retried: {open:?}");
-        tokio::time::sleep(Duration::from_millis(2)).await;
-    }
+    };
+    fixture.watch().until("a connection retrying", look).await;
 }
 
 fn opens_at(fixture: &Fixture, range: &Range<u64>) -> usize {
@@ -136,21 +116,22 @@ async fn has_part(fixture: &Fixture) -> bool {
     storage.read_at(&part, 0..1).await.is_ok()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_failed_connection_retries_the_rest_of_its_range_while_the_others_run() {
     let rule = Break {
         offset: MIDWAY,
         times: 1,
         failure: reset(),
     };
-    let setup = on_fake_time(splitting(4));
+    let setup = on_paused_time(splitting(4));
     let (fixture, breaking) = Fixture::start_breaking(setup, held_at_end(), rule).await;
     let id = add(&fixture, URL, None).await;
 
-    until("the rest of the range reopened", || {
-        opens_at(&fixture, &(MIDWAY..2 * BLOCK)) == 1
-    })
-    .await;
+    fixture
+        .until("the rest of the range reopened", || {
+            opens_at(&fixture, &(MIDWAY..2 * BLOCK)) == 1
+        })
+        .await;
     fixture.protocol.release();
     fixture.wait_for_state(id, State::Complete).await;
 
@@ -165,7 +146,7 @@ async fn a_failed_connection_retries_the_rest_of_its_range_while_the_others_run(
     assert_eq!(file.as_deref(), Some(&body()[..]));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_fatal_failure_of_one_connection_fails_the_job() {
     let expired = AdapterFailure::new(JobErrorKind::LinkExpired, Retry::Fatal, "403");
     let rule = Break {
@@ -173,7 +154,7 @@ async fn a_fatal_failure_of_one_connection_fails_the_job() {
         times: 1,
         failure: expired,
     };
-    let setup = on_real_time(splitting(4));
+    let setup = on_paused_time(splitting(4));
     let (fixture, breaking) = Fixture::start_breaking(setup, held_at_end(), rule).await;
     let id = add(&fixture, URL, None).await;
 
@@ -186,7 +167,7 @@ async fn a_fatal_failure_of_one_connection_fails_the_job() {
     assert_eq!(breaking.probes(), 1, "the job was not retried");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_range_that_keeps_failing_fails_the_job_after_its_attempts() {
     let rule = Break {
         offset: MIDWAY,
@@ -197,7 +178,7 @@ async fn a_range_that_keeps_failing_fails_the_job_after_its_attempts() {
         max_attempts: 2,
         ..splitting(4)
     };
-    let (fixture, breaking) = Fixture::start_breaking(on_fake_time(settings), held_at_end(), rule).await;
+    let (fixture, breaking) = Fixture::start_breaking(on_paused_time(settings), held_at_end(), rule).await;
     let id = add(&fixture, URL, None).await;
 
     let failed = fixture.wait_for(id, |job| job.state.is_terminal()).await;
@@ -209,7 +190,7 @@ async fn a_range_that_keeps_failing_fails_the_job_after_its_attempts() {
     assert_eq!(breaking.probes(), 1, "the job did not start over");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_connection_waiting_to_retry_frees_its_permit() {
     let settings = Settings {
         connections_global: 2,
@@ -220,7 +201,7 @@ async fn a_connection_waiting_to_retry_frees_its_permit() {
         times: 1,
         failure: busy_for_an_hour(),
     };
-    let (fixture, _) = Fixture::start_breaking(on_real_time(settings), held_at_end(), rule).await;
+    let (fixture, _) = Fixture::start_breaking(on_paused_time(settings), held_at_end(), rule).await;
     let first = add(&fixture, URL, None).await;
     until_retrying(&fixture, first).await;
 
@@ -274,7 +255,9 @@ async fn paused(fixture: &Fixture, id: JobId) {
         )
     };
     fixture.wait_for(id, is_paused).await;
-    until("the connections closed", || fixture.protocol.live(URL) == 0).await;
+    fixture
+        .until("the connections closed", || fixture.protocol.live(URL) == 0)
+        .await;
     let open = fixture.engine.connections(id).await.expect("connections");
     assert!(open.connections.is_empty(), "{open:?}");
 
@@ -293,7 +276,9 @@ async fn removed(fixture: &Fixture, id: JobId) {
         .await
         .expect("remove");
 
-    until("the connections closed", || fixture.protocol.live(URL) == 0).await;
+    fixture
+        .until("the connections closed", || fixture.protocol.live(URL) == 0)
+        .await;
     assert!(fixture.engine.job(id).await.is_err(), "the job is gone");
     assert!(!has_part(fixture).await, "its part is deleted");
 }
