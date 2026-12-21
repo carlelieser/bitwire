@@ -66,8 +66,8 @@ export interface ChecksumView {
    */
   actual?: string;
   /**
-   * Lowercase, without dashes: `md5`, `sha1`, `sha256`, `sha512`,
-   * `blake3`, or a verifier plugin's name.
+   * Lowercase: `md5`, `sha1`, `sha256`, `sha512`, `blake3`, or a
+   * verifier plugin's name, which keeps its dashes (`xxh-128`).
    */
   algorithm: string;
   /**
@@ -425,6 +425,22 @@ export type RemoteChange = "restart" | "fail" | "trust";
 
 export interface RemoveResult {
   removed: string[];
+  /**
+   * For `job.restore`, which can bring the removed jobs back for 60 s
+   * and until the engine stops. Absent when none can come back: jobs
+   * whose unfinished data was deleted, and every forgotten job.
+   */
+  undo?: string;
+}
+
+export interface RestoreResult {
+  /**
+   * Ids of restored jobs whose files did not come back: a file has the
+   * name now, so the file stays in the Trash, or the Trash no longer holds
+   * it.
+   */
+  filesNotRestored: string[];
+  jobs: JobView[];
 }
 
 /**
@@ -494,6 +510,11 @@ export interface SettingsView {
   sources: Record<string, SettingSource>;
   "storage.default_dir": string;
   "storage.preallocate": Preallocate;
+  /**
+   * Hosts whose certificates are not checked: exact host names or IP
+   * addresses in canonical form, sorted.
+   */
+  "tls.insecure_hosts": string[];
   "update.channel": UpdateChannel;
   /**
    * Whether the desktop app looks for updates by itself.
@@ -608,6 +629,16 @@ export interface JobRemoveParams {
    * These jobs. When an id is unknown, no job changes.
    */
   ids?: string[];
+}
+
+/**
+ * `job.restore` params.
+ */
+export interface JobRestoreParams {
+  /**
+   * `undo` from the `job.remove` result.
+   */
+  undo: string;
 }
 
 /**
@@ -801,6 +832,10 @@ export interface SettingsPatchParams {
   "retry.max_attempts"?: number;
   "storage.default_dir"?: string;
   "storage.preallocate"?: Preallocate;
+  /**
+   * The whole list, replacing the one in effect.
+   */
+  "tls.insecure_hosts"?: string[];
   "update.channel"?: UpdateChannel;
   "update.check"?: boolean;
 }
@@ -928,6 +963,13 @@ export class EngineApi {
    */
   jobRemove(params: JobRemoveParams = {}): Promise<RemoveResult> {
     return this.caller.call("job.remove", params) as Promise<RemoveResult>;
+  }
+
+  /**
+   * Brings back the jobs a job.remove took off the list, while its undo is open.
+   */
+  jobRestore(params: JobRestoreParams): Promise<RestoreResult> {
+    return this.caller.call("job.restore", params) as Promise<RestoreResult>;
   }
 
   /**

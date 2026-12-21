@@ -198,6 +198,7 @@ unreadable and affected jobs fail with `auth_required`.
 | `Failed`                      | `job.retry`; `job.refreshSource`                   | `Queued`          |
 | `Failed` (in `PostProcessing`) | `job.retry`                                       | `PostProcessing` (from the failed step) |
 | Any                           | `job.remove`                                       | (row deleted)     |
+| (row deleted)                 | `job.restore` within the undo window               | Its state before; a state that holds a slot becomes `Queued` |
 
 - Per-connection retries happen inside `Active`; `Waiting` means the whole
   job is idle on a timer.
@@ -352,8 +353,21 @@ pub trait StoragePort: Send + Sync {
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError>;
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError>;
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError>;
+    async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError>;
+    async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError>;
 }
 ```
+
+`trash` says how the file can come back: `Restorable` with a handle that
+names where the Trash put it and a stamp telling it from a later file the
+Trash keeps under the same name (the file's device and inode on Unix, the
+deletion time on Windows), or `Final` when the Trash did not say where it
+went. `restore` never replaces a file that has the name by then. On
+macOS, `bw-adapter-fs` trashes through `NSFileManager`, which reports
+where the file went, and moves it back with the no-replace mover. On
+Windows and freedesktop systems the `trash` crate restores the item into a
+folder made for it beside the old name, and the no-replace mover takes it
+the last step; a file that finds the name taken goes back to the Trash.
 
 ### 6.5 `ResolverPort`, `PostProcessPort`, `RequestSignerPort`, and `VerifyPort`
 
@@ -711,7 +725,7 @@ the connection's scope, or fails with `version_unsupported`.
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
 | `api`      | `api.hello`                                                                                  | —         | v0.1  |
 | `job`      | `job.get`, `job.list`, `job.probe`                                                           | `read`    | v0.1  |
-| `job`      | `job.add`, `job.update`, `job.pause`, `job.resume`, `job.retry`, `job.move`, `job.remove`, `job.refreshSource`, `job.forget` | `control` | v0.1 |
+| `job`      | `job.add`, `job.update`, `job.pause`, `job.resume`, `job.retry`, `job.move`, `job.remove`, `job.restore`, `job.refreshSource`, `job.forget` | `control` | v0.1 |
 | `job`      | `job.setFiles` (resource selection and priority)                                             | `control` | v0.3  |
 | `queue`    | `queue.list`                                                                                 | `read`    | v0.1  |
 | `queue`    | `queue.create`, `queue.update`, `queue.remove`, `queue.pause`, `queue.resume`, `queue.move`  | `control` | v0.1  |
@@ -752,6 +766,13 @@ Conventions:
   `job.remove` takes
   `deleteData`: `true` trashes finished files and deletes partial data, `false`
   keeps both, and by default only partial data is deleted.
+- `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
+  back with their ids, places, and files from the Trash (FEATURES §5.1
+  "Confirmation dialogs"). The engine holds removed jobs in
+  memory only, for 60 s on its clock, so a restart makes every removal final
+  and leaves nothing to recover. A job whose partial data was deleted is
+  final at once, and so is every forgotten job; `undo` is absent when no
+  removed job can come back.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query`.
 - `job.get` takes `include` (`segments`, `connections`). `connections` also
@@ -775,7 +796,7 @@ RPC errors use the JSON-RPC reserved codes (`-32700`, `-32600`, `-32601`,
 | 1001 | `unauthorized`        | Missing or invalid token                             |
 | 1002 | `forbidden`           | Token scope does not allow the method                |
 | 1003 | `version_unsupported` | No common API version                                |
-| 1101 | `not_found`           | Unknown job, queue, plugin, or token                 |
+| 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.job_id`)        |
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting         |
@@ -840,6 +861,11 @@ deltas rather than full snapshots:
   open, drag-out), auto-update (Tauri updater plugin), single instance, deep
   links `bitwire://add?url=...` (always confirmed in the add dialog, never
   started silently).
+- Windows: `main`, `settings`, and `add`, the add dialog on its own while the
+  main window is hidden. All three load the one front end and choose their
+  screen by window label. The shell's own file-drop handler is off, so links
+  and text dropped on a window reach the page as ordinary drops; files and
+  links dropped on the macOS Dock icon arrive as the app's `Opened` event.
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
 - Components (ADR-0012): Bitwire's own component layer in `apps/ui`, built
@@ -941,11 +967,26 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Plugin reaching the LAN or localhost    | Private, loopback, and link-local addresses refused unless granted `local` or typed by the user; checked on each resolved connection address (defeats DNS rebinding) |
 | Plugin-driven UI abuse                  | Effects (open URL, clipboard, forms) only after a user gesture; `open-url` limited to `http(s)`; sign-in callback is a single-use loopback listener |
 | Cookie leakage                          | Request contexts encrypted at rest; sent only to the origin (scheme, host, port) they were captured for, including its own redirects; a redirect to any other origin is followed without them; deleted with job |
-| TLS downgrade / MITM                    | `rustls` with platform verifier; insecure opt-out per host only            |
+| TLS downgrade / MITM                    | `rustls` with platform verifier; insecure opt-out per host only (below)    |
 | Unknown SFTP host                       | Host keys checked against `known_hosts`; unknown keys fail the job with `host_key_unknown` until the user accepts |
 | Decompression bomb in post-processing   | Extractor enforces ratio and size limits; runs on a capped worker          |
 | Command injection via `exec` steps      | Placeholders are passed as separate arguments; no shell is invoked         |
 | Executable payloads                     | OS origin marker applied (NFR-S6); optional scanner hand-off (FR-I5)       |
+
+**Insecure hosts.** An entry of `tls.insecure_hosts` is one exact host name
+or IP address, matched without regard to case and on any port; it does not
+cover subdomains, and wildcards, address ranges, ports, and paths are
+refused. Names are kept in canonical form (lowercase, IDNA applied, IPv6 in
+brackets). For a listed host only the certificate chain, expiry, and name
+checks are skipped: the certificate must still parse and sign the handshake,
+and protocol versions and cipher suites are unchanged. Each request carries
+the list as its attempt began, so a change applies from the next attempt,
+and each redirect hop is checked on its own host: a listed host redirecting
+to an unlisted one is checked there, and an unlisted host redirecting to a
+listed one is not. Skipping checks does not widen where secrets go: they
+follow a redirect only to the same origin, as above. Connections to listed
+hosts are pooled apart from checked ones, so neither kind ever carries a
+request meant for the other.
 
 **File vault.** With `credentials.backend = "vault"` (headless installs
 without a keychain), secrets live in `<data_dir>/vault`, encrypted with
@@ -960,7 +1001,9 @@ settings stored in DB (`settings.patch`, `bitwire config set`) → environment
 (`BITWIRE_*`) → CLI flags → managed policy. Managed policy
 (`/etc/bitwire/policy.toml`, macOS managed preferences, Windows
 `HKLM\Software\Policies\Bitwire`) locks the keys it sets. The effective config
-is inspectable via `bitwire config show --effective`.
+is inspectable via `bitwire config show --effective`. A variable or `--set`
+writes a list as comma-separated text (`a.example, b.example`); empty text
+is the empty list.
 
 | Key                            | Default       | Meaning                                              |
 | ------------------------------ | ------------- | ---------------------------------------------------- |
@@ -991,7 +1034,7 @@ is inspectable via `bitwire config show --effective`.
 | `proxy.manual.type`, `.host`, `.port` | unset  | Manual proxy: `http`, `https`, `socks5`; credentials via `CredentialPort` |
 | `proxy.remote_dns`             | `true`        | Resolve target names through a SOCKS5 proxy          |
 | `proxy.bypass`                 | `[]`          | Hosts that skip the proxy                            |
-| `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation             |
+| `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation ([§12.3](#123-security)); set from any layer, like every key |
 | `credentials.backend`, `credentials.vault_key_file` | `"keychain"`, unset | `keychain` or `vault` ([§12.3](#123-security)) |
 | `engine.idle_exit`             | `"10m"`       | `never` on headless installs                         |
 | `events.progress_interval`     | `"250ms"`     | Default `job.progress` batching                      |

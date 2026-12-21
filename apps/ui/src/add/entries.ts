@@ -61,5 +61,11 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
   };
   onCleanup(() => clearTimeout(timer));
   parse();
-  return { text, edit, entries, rejected, probe, ...entryEdits(update) };
+  /** Adds lines to what is typed, and checks them at once. */
+  const append = (more: string) => {
+    clearTimeout(timer);
+    setText(`${text().trimEnd()}\n${more}`);
+    parse();
+  };
+  return { text, edit, append, entries, rejected, probe, ...entryEdits(update) };
 }

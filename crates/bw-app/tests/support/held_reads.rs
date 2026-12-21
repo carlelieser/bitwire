@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
-use bw_core::ports::{FreeSpace, Preallocate, StorageError, StoragePort};
+use bw_core::ports::{FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
 use bw_testkit::fakes::MemoryStorage;
 use bytes::Bytes;
 use tokio::sync::watch;
@@ -118,8 +118,12 @@ impl StoragePort for HeldReads {
         self.inner.relocate(from, to).await
     }
 
-    async fn trash(&self, file: &TargetPath) -> Result<(), StorageError> {
+    async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError> {
         self.inner.trash(file).await
+    }
+
+    async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError> {
+        self.inner.restore(trashed, file).await
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {

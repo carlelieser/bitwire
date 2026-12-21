@@ -59,10 +59,10 @@ impl Engine {
         Ok(job)
     }
 
-    /// Removes the job, then overwrites what the store kept of it, so its
-    /// link and name cannot be recovered (F-7.3).
+    /// Removes the job for good, then overwrites what the store kept of it,
+    /// so its link and name cannot be recovered (F-7.3).
     pub async fn forget(&self, id: JobId) -> Result<(), AppError> {
-        self.remove(id, Data::KeepFinished).await?;
+        drop(self.remove(id, Data::KeepFinished).await?);
         self.core.shared.jobs.state.purge().await?;
         Ok(())
     }

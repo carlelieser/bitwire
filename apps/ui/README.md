@@ -27,12 +27,14 @@ with these query parameters:
 
 | Parameter | Values | Default |
 | --- | --- | --- |
-| `window` | `main`, `settings` | the list of scenarios |
+| `window` | `main`, `settings`, `add` (the standalone add window; resize the tab to 640 px wide to see it as the desktop does) | the list of scenarios |
 | `scenario` | see below | `all` |
 | `theme` | `light`, `dark`, `system` | `light` |
 | `density` | `comfortable`, `compact` | `comfortable` |
 | `view` | a sidebar view key: `all`, `state:waiting`, `queue:q-work` | `all` |
 | `add` | `1` opens the add dialog | off |
+| `skip` | `1` starts with *Skip the add dialog* on | off |
+| `text` | What the add window starts with, as the Dock icon or the tray would send it | empty |
 
 Example: `/preview.html?window=main&scenario=low-space&theme=dark&view=state:waiting&add=1`.
 
@@ -48,11 +50,15 @@ Scenarios (`src/preview/scenario.ts`):
 | `integrity` | Checksums in every state on the Integrity tab: unverified, verifying 63% (held there), verified from two origins, mismatch on a failed job, an unsupported plugin algorithm, weak MD5 and SHA-1, and none; two running downloads go on to verify, one matching and one not |
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
+| `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
 | `low-space` | 2 GB free, for the add dialog's warning |
 | `space-unreadable` | The engine cannot read the free space |
+| `undo-files-gone` | **Undo** brings rows back, but the Trash was emptied of their files |
+| `undo-expired` | **Undo** comes too late: the engine has made the removal final |
 | `engine-stops` | The engine goes away after 3 s and stays away |
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
-| `start-failed`, `start-failed-config` | The engine does not start; the second adds the default-settings action |
+| `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
+| `start-failed`, `start-failed-config`, `start-failed-newer` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update |
 
 Checksums: the add dialog's Name and Checksum fields and the editor's Checksum
 field work against the fake engine, which refuses a text the real engine would
@@ -67,10 +73,14 @@ and shows the computed digest. A checksum in any other algorithm, such as
 Progress and state changes arrive on a timer: downloads advance and finish, and
 two waiting jobs retry when their time comes, run for 8 s, and wait again. The
 fake engine answers every RPC method, and changes it is asked for (pause, move,
-queue and settings edits, adds) persist until the page reloads. The settings
+queue and settings edits, adds, removals and their undo) persist until the page
+reloads. The settings
 window opens in its own tab with its own engine, so the two do not share state.
-Shell calls that would leave the page (reveal, open, update) are recorded in
-`bitwirePreview.shellCalls` in the console.
+Shell calls that would leave the page (reveal, open, update, closing the add
+window) are recorded in `bitwirePreview.shellCalls` in the console.
+`bitwirePreview.sendToAdd(text)` sends text to the add dialog the way a drop on
+the Dock icon does. A drop on the page itself is a real browser drop, or a
+`drop` event dispatched with a `DataTransfer`.
 
 ### How it stays in step and out of the build
 
@@ -83,3 +93,36 @@ fake shell implements `Shell`.
 so nothing under `src/preview/` reaches `dist/`; CI fails the build if the string
 `bitwire-preview` appears there. Check locally with
 `pnpm build && ! grep -r bitwire-preview dist`.
+
+### Measuring the job list
+
+NFR-P7 asks that a 10,000-job list scrolls while 100 jobs report progress with a
+p99 frame of at most 16.7 ms and none over 50 ms. Method:
+
+1. Open `/preview.html?window=main&scenario=many-jobs` in a real browser, with
+   the page in front (a hidden tab gets one frame a second).
+2. In the console run `await bitwirePreview.measureScroll({ seconds: 10, pixelsPerSecond: 3000 })`.
+   It watches the idle page for a second to learn the display's refresh
+   interval, then moves `scrollTop` down and up the whole list from each
+   `requestAnimationFrame` and times the frames with the same clock.
+3. A frame is shown on a refresh, so its time is counted in whole refresh
+   intervals. At 120 Hz a 17.4 ms frame is two intervals, the same as a 16.7 ms
+   one, and does not count as a miss.
+
+Results so far, Chrome 156 on an Apple-silicon Mac, 120 Hz display, 10 s runs,
+all taken while other builds were running on the machine. They do not show the
+requirement met:
+
+- 1280 x 800 page at 2x, 3,000 and 20,000 px/s: four of five runs had a p99 of
+  16.6 ms (two refreshes) and none had a frame over 50 ms; the fifth had 10
+  frames over 16.7 ms and a p99 of 24.9 ms.
+- The pane's default size (959 px wide, about 1,150 px high): a p99 of 24 to 25 ms
+  in three runs.
+
+NFR-P7 is therefore not yet verified. It needs runs on an otherwise idle machine
+at the default window size; record them here and then delete the matching line
+in `docs/TODO.md`. The figures are not a CI gate.
+
+The refresh that runs four times a second used to redraw every visible row; it
+cost about 5 ms of script in a scrolling page. It now redraws only the rows whose
+job changed (`src/jobs/rowSignals.ts`) and costs about 1.7 ms.

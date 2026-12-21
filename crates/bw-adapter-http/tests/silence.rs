@@ -61,7 +61,10 @@ impl Silent {
         RangeRequest {
             source,
             context: RequestContext::default(),
-            options: RequestOptions { read_timeout },
+            options: RequestOptions {
+                read_timeout,
+                ..RequestOptions::default()
+            },
             range: 0..self.body.len() as u64,
             validator: None,
         }

@@ -14,6 +14,10 @@ describe("startActions", () => {
     expect(startActions("invalidSettings").map((action) => action.label)).toEqual(["Restart engine"]);
   });
 
+  it("offers only checking for updates when the data is newer than this version, since a restart cannot help", () => {
+    expect(startActions("newerData").map((action) => action.label)).toEqual(["Check for updates"]);
+  });
+
   it("adds starting with default settings for an invalid configuration", () => {
     expect(startActions("invalidConfiguration").map((action) => action.label)).toEqual(["Restart engine", "Start with default settings"]);
   });

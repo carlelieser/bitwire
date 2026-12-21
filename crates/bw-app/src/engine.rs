@@ -22,6 +22,7 @@ use crate::jobs::Jobs;
 use crate::schedule;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, requeue_interrupted};
+use crate::undo::Removals;
 use crate::{AppError, Ports, Settings};
 
 /// What the job actors share.
@@ -46,6 +47,7 @@ pub(crate) struct Shared {
     /// and while `job.update` changes a checksum, so a file is never placed
     /// against checksums older than the job's.
     pub placing: tokio::sync::Mutex<()>,
+    pub removals: Removals,
 }
 
 impl Shared {
@@ -115,6 +117,7 @@ impl Engine {
             naming: tokio::sync::Mutex::default(),
             queues: tokio::sync::Mutex::default(),
             placing: tokio::sync::Mutex::default(),
+            removals: Removals::default(),
         };
         let core = Arc::new(Core {
             shared,

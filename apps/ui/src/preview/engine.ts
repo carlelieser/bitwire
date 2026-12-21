@@ -7,6 +7,7 @@ import { EventBus } from "./events";
 import { FakeJobs } from "./fakeJobs";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
+import { FakeUndo } from "./fakeUndo";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
 
@@ -21,6 +22,7 @@ export class FakeEngine implements EngineMethods {
   private readonly queues: FakeQueues;
   private readonly settings: FakeSettings;
   private readonly simulation: Simulation;
+  private readonly undo: FakeUndo;
   private readonly space: Scenario["space"];
   private readonly hadJobsAtStart: boolean;
 
@@ -31,6 +33,7 @@ export class FakeEngine implements EngineMethods {
     this.queues = new FakeQueues(queueList, this.bus, this.jobs);
     this.settings = new FakeSettings(scenario.settings(), this.bus);
     this.simulation = new Simulation(this.jobs, this.bus, sample);
+    this.undo = new FakeUndo(this.jobs, scenario.undo);
     this.space = scenario.space;
     this.hadJobsAtStart = scenario.hasHadJobs;
   }
@@ -56,7 +59,8 @@ export class FakeEngine implements EngineMethods {
   jobAdd: EngineApi["jobAdd"] = async (params) => this.jobs.add(params);
   jobPause: EngineApi["jobPause"] = async (params = {}) => ({ jobs: this.jobs.pause(params) });
   jobResume: EngineApi["jobResume"] = async (params = {}) => ({ jobs: this.jobs.resume(params, (queue) => this.queues.isPaused(queue)) });
-  jobRemove: EngineApi["jobRemove"] = async (params = {}) => ({ removed: this.jobs.remove(this.jobs.select(params).map((entry) => entry.id)) });
+  jobRemove: EngineApi["jobRemove"] = async (params = {}) => this.undo.remove(params);
+  jobRestore: EngineApi["jobRestore"] = async (params) => this.undo.restore(params);
   jobUpdate: EngineApi["jobUpdate"] = async ({ id, ...changes }) => this.jobs.update(id, changes);
   jobRetry: EngineApi["jobRetry"] = async (params = {}) => ({ jobs: this.jobs.retry(params, params.isRestart === true) });
   jobRefreshSource: EngineApi["jobRefreshSource"] = async ({ id, input }) => this.jobs.update(id, { input });

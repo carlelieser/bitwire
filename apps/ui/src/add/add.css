@@ -153,3 +153,25 @@
   grid-column: 3 / -1;
   color: var(--danger);
 }
+
+.drop-hint {
+  position: fixed;
+  inset: var(--space-2);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--scrim);
+  pointer-events: none;
+}
+
+.drop-hint span {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-popover);
+  color: var(--accent-ink);
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line) var(--type-title-family);
+}

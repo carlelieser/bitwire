@@ -30,39 +30,6 @@ export function createRefresh() {
   return { revision, markDirty: () => (isDirty = true), now: () => setRevision((value) => value + 1) };
 }
 
-/** The add dialog opens on ⌘/Ctrl+N, and on a paste outside a text field. */
-export function createAddOpener(isMac: boolean) {
-  const [initial, setInitial] = createSignal<string | null>(null);
-  const [queue, setQueue] = createSignal<string | undefined>(undefined);
-  /** `queue` preselects that queue; any other way of opening leaves the dialog's own choice. */
-  const open = (text: string, preset?: string) => {
-    setQueue(preset);
-    setInitial(text);
-  };
-  const isTextField = (target: EventTarget | null) =>
-    target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-  const onKey = (event: KeyboardEvent) => {
-    if (event.key === "n" && (isMac ? event.metaKey : event.ctrlKey) && initial() === null) {
-      event.preventDefault();
-      open("");
-    }
-  };
-  const onPaste = (event: ClipboardEvent) => {
-    const text = event.clipboardData?.getData("text/plain").trim() ?? "";
-    if (text !== "" && !isTextField(event.target) && initial() === null) {
-      event.preventDefault();
-      open(text);
-    }
-  };
-  document.addEventListener("keydown", onKey);
-  document.addEventListener("paste", onPaste);
-  onCleanup(() => {
-    document.removeEventListener("keydown", onKey);
-    document.removeEventListener("paste", onPaste);
-  });
-  return { initial, queue, open, close: () => setInitial(null) };
-}
-
 /** Unix seconds, updated often enough for "12 min ago". */
 export function createClock() {
   const [now, setNow] = createSignal(Date.now() / 1000);

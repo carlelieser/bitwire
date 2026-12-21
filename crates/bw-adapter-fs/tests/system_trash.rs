@@ -1,5 +1,5 @@
-//! The system Trash, or Recycle Bin, takes a file, without touching the
-//! Trash of whoever runs the tests:
+//! The system Trash, or Recycle Bin, takes a file and gives it back,
+//! without touching the Trash of whoever runs the tests:
 //!
 //! - Linux: `XDG_DATA_HOME` points into a temp folder, where the Trash is.
 //! - macOS: the file lives on a disk image, which has its own `.Trashes`.
@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use bw_adapter_fs::FsStorage;
 use bw_core::path::TargetPath;
-use bw_core::ports::StoragePort;
+use bw_core::ports::{StoragePort, Trashed};
 
 const NAME: &str = "bitwire-trash-test.txt";
 
@@ -88,15 +88,15 @@ impl Sandbox {
         })
     }
 
-    /// The Recycle Bin has no stable place to look; the caller checks the
-    /// file left its folder.
+    /// The Recycle Bin has no stable place to look; giving the file back
+    /// shows it was there.
     fn holds(&self, _name: &str) -> bool {
         true
     }
 }
 
 #[test]
-fn the_system_trash_takes_a_file() {
+fn the_system_trash_takes_a_file_and_gives_it_back() {
     let Some(sandbox) = Sandbox::new() else {
         eprintln!("skipped: the Recycle Bin cannot be isolated outside CI");
         return;
@@ -104,17 +104,37 @@ fn the_system_trash_takes_a_file() {
     let path = sandbox.folder.join(NAME);
     std::fs::write(&path, b"safe to delete").expect("write");
 
-    trash(&path);
-
+    let handle = trash(&path);
     assert!(!path.exists(), "the file is still where it was");
     assert!(sandbox.holds(NAME), "the file is not in the Trash");
+    restore(&handle, &path);
+
+    assert_eq!(std::fs::read(&path).expect("restored"), b"safe to delete");
+    assert_eq!(
+        std::fs::read_dir(&sandbox.folder).expect("folder").count(),
+        1,
+        "the restore left something behind"
+    );
+    #[cfg(not(windows))]
+    assert!(!sandbox.holds(NAME), "the Trash still holds the file");
 }
 
-fn trash(path: &Path) {
+fn trash(path: &Path) -> String {
     let target = TargetPath::new(path.to_owned()).expect("absolute");
+    match run(FsStorage::new().trash(&target)).expect("trash") {
+        Trashed::Restorable(handle) => handle,
+        Trashed::Final => panic!("the Trash did not say how to give the file back"),
+    }
+}
+
+fn restore(handle: &str, path: &Path) {
+    let target = TargetPath::new(path.to_owned()).expect("absolute");
+    run(FsStorage::new().restore(handle, &target)).expect("restore");
+}
+
+fn run<T>(work: impl Future<Output = T>) -> T {
     tokio::runtime::Builder::new_current_thread()
         .build()
         .expect("runtime")
-        .block_on(FsStorage::new().trash(&target))
-        .expect("trash");
+        .block_on(work)
 }

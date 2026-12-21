@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 pub use self::checksum::{ChecksumOriginView, ChecksumStatus, ChecksumView};
 pub use self::params::{
     DEFAULT_PAGE, JobsResult, ListParams, ListResult, MAX_PAGE, MoveParams, ProbeParams, ProbeResult,
-    RemoveParams, RemoveResult,
 };
 pub use self::state::{JobState, PausedReason};
 use super::commands::{ConnectionView, SegmentsView};

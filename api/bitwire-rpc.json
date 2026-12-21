@@ -144,7 +144,7 @@
             ]
           },
           "algorithm": {
-            "description": "Lowercase, without dashes: `md5`, `sha1`, `sha256`, `sha512`,\n`blake3`, or a verifier plugin's name.",
+            "description": "Lowercase: `md5`, `sha1`, `sha256`, `sha512`, `blake3`, or a\nverifier plugin's name, which keeps its dashes (`xxh-128`).",
             "type": "string"
           },
           "expected": {
@@ -984,10 +984,39 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "undo": {
+            "description": "For `job.restore`, which can bring the removed jobs back for 60 s\nand until the engine stops. Absent when none can come back: jobs\nwhose unfinished data was deleted, and every forgotten job.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "removed"
+        ],
+        "type": "object"
+      },
+      "RestoreResult": {
+        "properties": {
+          "filesNotRestored": {
+            "description": "Ids of restored jobs whose files did not come back: a file has the\nname now, so the file stays in the Trash, or the Trash no longer holds\nit.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "jobs",
+          "filesNotRestored"
         ],
         "type": "object"
       },
@@ -1164,6 +1193,13 @@
           "storage.preallocate": {
             "$ref": "#/components/schemas/Preallocate"
           },
+          "tls.insecure_hosts": {
+            "description": "Hosts whose certificates are not checked: exact host names or IP\naddresses in canonical form, sorted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "update.channel": {
             "$ref": "#/components/schemas/UpdateChannel"
           },
@@ -1188,6 +1224,7 @@
           "storage.default_dir",
           "update.check",
           "update.channel",
+          "tls.insecure_hosts",
           "sources"
         ],
         "type": "object"
@@ -1561,6 +1598,28 @@
         }
       },
       "summary": "Removes jobs, and their files if asked.",
+      "x-scope": "control"
+    },
+    {
+      "name": "job.restore",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "undo",
+          "required": true,
+          "schema": {
+            "description": "`undo` from the `job.remove` result.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/RestoreResult"
+        }
+      },
+      "summary": "Brings back the jobs a job.remove took off the list, while its undo is open.",
       "x-scope": "control"
     },
     {
@@ -2254,6 +2313,20 @@
               {
                 "type": "null"
               }
+            ]
+          }
+        },
+        {
+          "name": "tls.insecure_hosts",
+          "required": false,
+          "schema": {
+            "description": "The whole list, replacing the one in effect.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
             ]
           }
         },

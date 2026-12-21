@@ -11,6 +11,7 @@ import { canRestore, clearCompleted, countCompleted, downloads, resetAll, restor
 import type { ClientSettingsStore } from "./client";
 import { DurationSetting } from "./DurationSetting";
 import { ChoiceSetting, FolderSetting, NumberSetting } from "./EngineFields";
+import { InsecureHostsSetting } from "./InsecureHosts";
 import { createLeftOver, leftOverText } from "./leftOver";
 import { Row } from "./Row";
 import { CHANNELS, CheckNow, UpdateCheckSetting } from "./UpdateFields";
@@ -48,6 +49,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           <TrayNotice shell={props.shell} />
           <LeftOverNotice shell={props.shell} />
           {row("folder", (label) => <FolderSetting engine={props.engine} label={label} chooseFolder={props.shell.chooseFolder} />)}
+          {row("skipAddDialog", (label) => <SwitchSetting client={props.client} label={label} setting="skipAddDialog" />)}
           {row("updateCheck", (label) => <UpdateCheckSetting engine={props.engine} label={label} />)}
           {row("updateChannel", (label) => <ChoiceSetting engine={props.engine} setting="update.channel" label={label} options={() => CHANNELS} />)}
           {row("updateNow", (label) => <CheckNow shell={props.shell} engine={props.engine} label={label} />)}
@@ -72,6 +74,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
         <Match when={props.section.id === "advanced"}>
           {row("preallocate", (label) => <ChoiceSetting engine={props.engine} setting="storage.preallocate" label={label} options={() => PREALLOCATE} />)}
           {row("onRemoteChange", (label) => <ChoiceSetting engine={props.engine} setting="resume.on_remote_change" label={label} options={() => REMOTE_CHANGE} />)}
+          {row("insecureHosts", (label) => <InsecureHostsSetting engine={props.engine} label={label} />)}
           {row("restart", (label) => <RestartEngine connection={props.connection} label={label} />)}
           {row("dataFolder", (label) => <DataFolder shell={props.shell} dataDir={props.dataDir} label={label} />)}
           {row("resetAll", (label) => <ResetAll {...props} label={label} />)}
@@ -97,7 +100,7 @@ function AppearanceChoice(props: SectionsProps & { label: string; setting: "them
   );
 }
 
-function SwitchSetting(props: { client: ClientSettingsStore; label: string; setting: "showSpeed" | "alwaysInDock" }) {
+function SwitchSetting(props: { client: ClientSettingsStore; label: string; setting: "showSpeed" | "alwaysInDock" | "skipAddDialog" }) {
   return (
     <Row label={props.label} messageId={`${props.setting}-message`}>
       <Toggle label={props.label} isOn={props.client.settings()[props.setting]} onChange={(isOn) => props.client.patch({ [props.setting]: isOn })} />

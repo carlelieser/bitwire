@@ -1,0 +1,35 @@
+//! How `bitwired` ends when the engine refuses to start.
+
+use std::path::PathBuf;
+
+use bw_core::exit;
+use bw_core::ports::{StateError, StateErrorKind};
+use bw_engine::StartError;
+
+#[test]
+fn a_database_from_a_newer_engine_ends_with_its_own_code() {
+    let error = StartError::State(StateError::new(
+        StateErrorKind::NewerSchema,
+        "schema 9 is newer than 8",
+    ));
+
+    assert_eq!(error.exit_code(), exit::NEWER_DATABASE);
+}
+
+#[test]
+fn other_refusals_keep_their_codes() {
+    let corrupt = StartError::State(StateError::new(
+        StateErrorKind::Corrupt,
+        "a value no longer decodes",
+    ));
+
+    assert_eq!(corrupt.exit_code(), 1);
+    assert_eq!(
+        StartError::AlreadyRunning(PathBuf::new()).exit_code(),
+        exit::ALREADY_RUNNING
+    );
+    assert_eq!(
+        StartError::Settings(String::new()).exit_code(),
+        exit::INVALID_SETTINGS
+    );
+}

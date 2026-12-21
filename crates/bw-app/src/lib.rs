@@ -35,6 +35,7 @@ mod settings;
 mod space;
 mod startup;
 mod transfer;
+mod undo;
 mod verify;
 
 use std::path::PathBuf;
@@ -42,6 +43,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::api::settings::{RemoteChange, UpdateChannel};
+use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::ports::{
     ClockPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort, VerifyPort,
 };
@@ -57,6 +59,7 @@ pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};
 pub use remove::Data;
 pub use settings::{ConfigFile, Layers};
+pub use undo::{Removed, Restored};
 
 /// The adapters the engine runs on, chosen by the composition root.
 #[derive(Clone)]
@@ -85,6 +88,8 @@ pub struct Settings {
     pub retry_max_after: Duration,
     /// How often progress is checkpointed and published.
     pub checkpoint_interval: Duration,
+    /// How long `job.restore` can bring back what a `job.remove` took.
+    pub undo_window: Duration,
     /// `connections.per_job`: concurrent range requests per job.
     pub connections_per_job: usize,
     /// `connections.per_host` and `connections.global`: concurrent range
@@ -109,6 +114,8 @@ pub struct Settings {
     /// which does the updating.
     pub update_check: bool,
     pub update_channel: UpdateChannel,
+    /// `tls.insecure_hosts`: hosts whose certificates are not checked.
+    pub insecure_hosts: InsecureHosts,
     pub tuning: Tuning,
 }
 
@@ -149,6 +156,7 @@ impl Settings {
             retry_cap: Duration::from_secs(300),
             retry_max_after: Duration::from_secs(3_600),
             checkpoint_interval: Duration::from_secs(1),
+            undo_window: Duration::from_secs(60),
             connections_per_job: 8,
             connections_per_host: 16,
             connections_global: 64,
@@ -159,6 +167,7 @@ impl Settings {
             preallocate: Preallocate::Auto,
             update_check: true,
             update_channel: UpdateChannel::Stable,
+            insecure_hosts: InsecureHosts::default(),
             tuning: Tuning::default(),
         }
     }
@@ -167,6 +176,7 @@ impl Settings {
     pub(crate) fn request_options(&self) -> RequestOptions {
         RequestOptions {
             read_timeout: Some(self.read_timeout),
+            insecure_hosts: self.insecure_hosts.clone(),
         }
     }
 }

@@ -1,18 +1,19 @@
-import { type Accessor, createComputed, createEffect, createMemo, createSignal, type JSX, on, Show } from "solid-js";
+import { type Accessor, createComputed, createEffect, createSignal, type JSX, on, Show } from "solid-js";
 
 import { DetailPane } from "../detail/DetailPane";
 import { type ColumnState, createColumnState } from "./columnState";
 import { createLayout } from "../detail/layout";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { MenuAnchor } from "../components";
-import { type JobAction, menuGroups, openOnEnter, type QueueChoice } from "./actions";
+import { type JobAction, menuGroups, openOnEnter, queueChoices } from "./actions";
 import type { SizeBase } from "./format";
 import { createClock, type createRefresh } from "./hooks";
 import { JobList } from "./JobList";
 import { JobMenu } from "./JobMenu";
 import type { RowMoves } from "./rowDrag";
 import { type View, viewKey } from "../sidebar/views";
-import { EMPTY, type Selection } from "./selection";
+import { EMPTY } from "./selection";
+import type { SelectedJobs } from "./selected";
 import type { JobTable, Sort } from "./table";
 
 interface ListAndDetailsProps {
@@ -28,15 +29,15 @@ interface ListAndDetailsProps {
   view: Accessor<View>;
   onAction: (action: JobAction, ids: string[], queue?: string) => void;
   reorder: RowMoves;
+  chosen: SelectedJobs;
   /** Above the list. */
   children: JSX.Element;
 }
 
 /** What the list and the pane share: the selection, the menu, and where Enter goes. */
 function createListState(props: ListAndDetailsProps) {
-  const [selection, setSelection] = createSignal<Selection>(EMPTY);
+  const { selection, setSelection, selected } = props.chosen;
   const [menu, setMenu] = createSignal<MenuAnchor | null>(null);
-  const selected = createMemo(() => (props.refresh.revision(), [...selection().selected].flatMap((id) => props.table.row(id) ?? [])));
   const elements: { grid?: HTMLDivElement; pane?: HTMLElement } = {};
   const enter = () => {
     const ids = openOnEnter(selected());
@@ -49,10 +50,6 @@ function createListState(props: ListAndDetailsProps) {
   const hasMenu = () => menuGroups(selected(), props.isDimmed(), queueChoices(props.queueNames())).length > 0;
   const openMenu = (anchor: MenuAnchor) => hasMenu() && setMenu(anchor);
   return { selection, setSelection, menu, setMenu, openMenu, hasMenu, selected, elements, enter };
-}
-
-function queueChoices(names: ReadonlyMap<string, string>): QueueChoice[] {
-  return [...names].map(([id, name]) => ({ id, name }));
 }
 
 type ListState = ReturnType<typeof createListState>;

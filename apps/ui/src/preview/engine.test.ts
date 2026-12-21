@@ -243,6 +243,17 @@ describe("settings", () => {
     expect(view["connections.per_host"]).toBe(4);
     expect(view["connections.global"]).toBe(128);
   });
+
+  it("keeps insecure hosts as the engine does and refuses one that is not a host", async () => {
+    const { engine } = start();
+
+    const view = await engine.settingsPatch({ "tls.insecure_hosts": ["NAS.local", "10.0.0.2", "nas.local"] });
+
+    expect(view["tls.insecure_hosts"]).toEqual(["10.0.0.2", "nas.local"]);
+    await expect(engine.settingsPatch({ "tls.insecure_hosts": ["bad!host"] })).rejects.toThrow('tls.insecure_hosts "bad!host" is not a host name or IP address');
+    await expect(engine.settingsPatch({ "tls.insecure_hosts": ["999.1.1.1"] })).rejects.toThrow('tls.insecure_hosts "999.1.1.1" is not a host name or IP address');
+    await expect(new FakeEngine(SCENARIOS["insecure-hosts-variable"], NOW).settingsPatch({ "tls.insecure_hosts": [] })).rejects.toThrow(/fixed by environment/);
+  });
 });
 
 describe("free space", () => {
@@ -263,5 +274,34 @@ describe("history", () => {
     await first.jobRemove({ ids: added.jobs.map((entry) => entry.id) });
 
     expect((await first.engineStatus()).hasHadJobs).toBe(true);
+  });
+});
+
+describe("undo", () => {
+  it("puts removed jobs back where they were", async () => {
+    const { engine } = start();
+    const before = (await engine.jobList()).jobs.map((entry) => entry.id);
+    const removed = await engine.jobRemove({ ids: before.slice(0, 2), deleteData: false });
+
+    const restored = await engine.jobRestore({ undo: removed.undo ?? "" });
+
+    expect((await engine.jobList()).jobs.map((entry) => entry.id)).toEqual(before);
+    expect(restored.filesNotRestored).toEqual([]);
+  });
+
+  it("brings back rows whose files the Trash no longer holds", async () => {
+    const engine = new FakeEngine(SCENARIOS["undo-files-gone"], NOW);
+    const removed = await engine.jobRemove({ filter: { state: "complete" }, deleteData: true });
+
+    const restored = await engine.jobRestore({ undo: removed.undo ?? "" });
+
+    expect(restored.filesNotRestored).toEqual(removed.removed);
+  });
+
+  it("cannot bring back a cancelled download", async () => {
+    const { engine, find } = start();
+    const running = await find("ubuntu-26.04-desktop-amd64.iso");
+
+    expect((await engine.jobRemove({ ids: [running?.id ?? ""] })).undo).toBeUndefined();
   });
 });
