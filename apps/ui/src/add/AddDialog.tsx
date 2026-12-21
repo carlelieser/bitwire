@@ -6,6 +6,7 @@ import { createSignal, For, Show } from "solid-js";
 import { Button, FieldMessage, InlineAlert, Select, Sheet, SplitButton } from "../components";
 import type { EngineApi, FsFreeSpaceParams, JobView, QueueView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
+import { EntryDetail } from "./EntryDetail";
 import { EntryList } from "./EntryList";
 import type { FindJob } from "./entries";
 import { type AddForm, createAddForm } from "./form";
@@ -65,6 +66,7 @@ export function AddDialog(props: AddDialogProps) {
         <Show when={form.entries().length > 0}>
           <EntryList form={form} sizeBase={props.sizeBase} />
         </Show>
+        <Show when={form.selected()}>{(entry) => <EntryDetail form={form} entry={entry()} />}</Show>
         <FolderField form={form} queue={queues.selected()} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
         <Show when={queues.failure()}>
           {(message) => <InlineAlert severity="warning">{`Bitwire couldn't load your queues: ${message()}`}</InlineAlert>}

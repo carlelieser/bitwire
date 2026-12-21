@@ -3,16 +3,17 @@
 import { createSignal } from "solid-js";
 
 import type { EngineApi, JobView } from "../engine/rpc.gen";
-import { createEntries, type FindJob } from "./entries";
+import { createEntries, createSelection, type FindJob } from "./entries";
 import { createFolderField } from "./folderField";
-import { reason, submit, toAdd } from "./model";
+import { hasBadChecksum, reason, submit, toAdd } from "./model";
 
 export function createAddForm(api: EngineApi, initial: string, findJob: FindJob) {
   const list = createEntries(api, initial, findJob);
   const field = createFolderField();
   const [failure, setFailure] = createSignal<string | null>(null);
   const [isSubmitting, setSubmitting] = createSignal(false);
-  const canSubmit = () => toAdd(list.entries()).length > 0 && field.isFolderValid() && !isSubmitting();
+  const isReady = () => toAdd(list.entries()).length > 0 && !toAdd(list.entries()).some(hasBadChecksum);
+  const canSubmit = () => isReady() && field.isFolderValid() && !isSubmitting();
   const send = async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<JobView[] | undefined> => {
     setSubmitting(true);
     try {
@@ -27,7 +28,7 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob)
       setSubmitting(false);
     }
   };
-  return { ...list, ...field, failure, canSubmit, send };
+  return { ...list, ...createSelection(list.entries), ...field, failure, canSubmit, send };
 }
 
 export type AddForm = ReturnType<typeof createAddForm>;

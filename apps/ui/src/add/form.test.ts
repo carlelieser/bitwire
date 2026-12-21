@@ -9,6 +9,56 @@ function openForm() {
   return createRoot(() => createAddForm(api, "", () => undefined));
 }
 
+/** Rows stay checked while their probe is out, so a probe that never answers leaves them ready to add. */
+function formWith(...inputs: string[]) {
+  const api = new EngineApi({ call: () => new Promise(() => undefined) });
+  return createRoot(() => createAddForm(api, inputs.join("\n"), () => undefined));
+}
+
+describe("checksum", () => {
+  const URL_A = "https://a.example/a.iso";
+  const URL_B = "https://a.example/b.iso";
+
+  it("blocks adding while a row to add has a checksum nothing recognizes", () => {
+    const form = formWith(URL_A);
+
+    form.setChecksum(URL_A, "abc");
+    expect(form.canSubmit()).toBe(false);
+
+    form.setChecksum(URL_A, "a".repeat(64));
+    expect(form.canSubmit()).toBe(true);
+  });
+
+  it("does not hold back the others for a bad checksum on a row left out", () => {
+    const form = formWith(URL_A, URL_B);
+
+    form.setChecksum(URL_B, "abc");
+    expect(form.canSubmit()).toBe(false);
+
+    form.toggle(URL_B);
+    expect(form.canSubmit()).toBe(true);
+  });
+
+  it("keeps each row's name and checksum apart", () => {
+    const form = formWith(URL_A, URL_B);
+
+    form.setName(URL_A, "one.iso");
+    form.setChecksum(URL_B, "a".repeat(32));
+
+    expect(form.entries().map((entry) => [entry.name, entry.checksum])).toEqual([["one.iso", undefined], [undefined, "a".repeat(32)]]);
+  });
+
+  it("looks at the only row, and at a chosen row among several", () => {
+    expect(formWith(URL_A).selected()?.input).toBe(URL_A);
+
+    const form = formWith(URL_A, URL_B);
+    expect(form.selected()).toBeUndefined();
+
+    form.select(URL_B);
+    expect(form.selected()?.input).toBe(URL_B);
+  });
+});
+
 describe("chooseFolder", () => {
   it("puts the picked folder in the field, starting from the current one", async () => {
     const form = openForm();

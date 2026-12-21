@@ -18,7 +18,19 @@ function entryEdits(update: Update) {
   const toggle = (input: string) => update(input, (entry) => ({ ...entry, isChecked: !entry.isChecked }));
   const choose = (input: string, choice: DuplicateChoice) =>
     update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice } }));
-  return { toggle, choose };
+  const setName = (input: string, name: string) => update(input, (entry) => ({ ...entry, name }));
+  const setChecksum = (input: string, checksum: string) => update(input, (entry) => ({ ...entry, checksum }));
+  return { toggle, choose, setName, setChecksum };
+}
+
+/** The row whose name and checksum show: the one picked, or the only one. */
+export function createSelection(entries: () => readonly Entry[]) {
+  const [picked, select] = createSignal<string | undefined>(undefined);
+  const selected = () => {
+    const all = entries();
+    return all.find((entry) => entry.input === picked()) ?? (all.length === 1 ? all[0] : undefined);
+  };
+  return { selected, select };
 }
 
 /** Entries parsed from the text, each probed once; editing re-parses after a pause. */

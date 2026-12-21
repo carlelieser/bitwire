@@ -1466,6 +1466,11 @@ with columns checkbox, name, size, type, status. Folder, queue, and start
 option apply to every checked row and sit below the list. Selecting a row
 opens a detail panel under the list with that row's name, checksum,
 overwrite option, and Advanced section. The checksum field is per row only.
+With one row the panel needs no selecting: Name and Checksum sit right below
+the list, above Folder. With several, clicking or focusing a row selects it. A
+row to be added whose checksum is not recognized says "Checksum not
+recognized" under its name, so the disabled **Download** has a visible cause
+even when another row is selected.
 
 **Folder resolution**, first match wins:
 
@@ -1484,9 +1489,11 @@ plugin's name, rendered like plugin settings; values are passed to the
 resolver as answers.
 
 **Checksum:** one field; the algorithm is detected from length or an
-`algo:` prefix (MD5, SHA-1, SHA-256, BLAKE3). When a `{url}.sha256` sibling
-exists and `checksum.sidecar_discovery` is on, the field shows a **Use
-published checksum** button.
+`algo:` prefix (MD5, SHA-1, SHA-256, SHA-512, BLAKE3; bare BLAKE3 digests are
+as long as SHA-256's, so it needs its prefix). A prefix the engine does not
+know is taken as a verifier plugin's name and shown as typed. When a
+`{url}.sha256` sibling exists and `checksum.sidecar_discovery` is on, the field
+shows a **Use published checksum** button.
 
 **Name clashes** with an existing file in the target folder follow
 `storage.conflict` (default `rename`: `name (1).ext`); overwriting is
@@ -1520,7 +1527,7 @@ can be read, the dialog says nothing.
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From queue {queue}", or "Default folder" | — | — |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
 | Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256" | — | — |
-| Checksum malformed | Field message, error | Under the checksum field | "Not a recognized checksum (MD5, SHA-1, SHA-256, BLAKE3)." | — | Disabled |
+| Checksum malformed | Field message, error | Under the checksum field | "Not a recognized checksum (MD5, SHA-1, SHA-256, SHA-512, BLAKE3)." | — | Disabled |
 | Engine rejects the add | Inline alert, error | Top of the dialog | The engine's error message, e.g. "Engine unavailable." | **Retry** | Dialog stays open; input kept |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
 | Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads" | **Show** (opens the window with the jobs selected) | — |

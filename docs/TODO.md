@@ -111,7 +111,7 @@ Running downloads keep the settings they started with. This is by design for now
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
+| The Advanced section | Per-job request options | Phase 3 |
 | Name-clash messages | Conflict handling | Phase 4 |
 | Sign-in for protected links | Credentials | Phase 3 |
 | Open from drag and drop or the clipboard toast | F-1.2, F-1.3 | Phase 3 |
