@@ -9,6 +9,7 @@ import type { EngineInfo, EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
 import { createQueueControls } from "./sidebar/queueControls";
 import { Sidebar } from "./sidebar/Sidebar";
+import { reportShownView } from "./sidebar/shownView";
 import { createSidebarState } from "./sidebar/state";
 import { type ClientSettingsStore, ROW_HEIGHTS } from "./settings/client";
 import type { Shell } from "./shell";
@@ -52,6 +53,7 @@ function Window(props: AppProps & { engine: EngineConnection }) {
   onCleanup(() => clearInterval(ticker));
   const sidebar = createSidebarState(localStorage);
   onCleanup(props.shell.onShowView(sidebar.selectKey));
+  reportShownView(sidebar.view, props.shell.viewShown);
   const connection = () => props.engine.connection();
   const isDimmed = () => isListDimmed(connection());
   const queueControls = createQueueControls(new EngineApi(props.transport), sidebar);

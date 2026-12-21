@@ -42,10 +42,33 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
         .manage(update::Updates::default())
 }
 
+/// The commands the web views may call.
+fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder.invoke_handler(tauri::generate_handler![
+        session::engine_connect,
+        session::engine_restart,
+        session::engine_start_with_default_settings,
+        settings_file::reveal_set_aside_settings,
+        left_over::left_over_settings,
+        session::engine_call,
+        settings_window::open_settings,
+        choose_folder,
+        job_file::open_job_file,
+        job_file::reveal_job_file,
+        window::apply_shell_settings,
+        window::has_tray,
+        window::view_shown,
+        update::update_status,
+        update::update_check,
+        update::update_install,
+        data_folder::reveal_data_folder
+    ])
+}
+
 /// Opens the main window and runs until the user quits. The engine keeps
 /// running unless they asked to stop it.
 pub fn run() {
-    let builder = with_state(tauri::Builder::default())
+    let builder = with_commands(with_state(tauri::Builder::default()))
         // First, so a second start ends before it does anything else.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| window::show(app)))
         .plugin(tauri_plugin_opener::init())
@@ -56,25 +79,7 @@ pub fn run() {
             Ok(tray::start(app.handle())?)
         })
         .on_window_event(window::on_event)
-        .on_menu_event(|app, event| tray::on_menu(app, event.id().as_ref()))
-        .invoke_handler(tauri::generate_handler![
-            session::engine_connect,
-            session::engine_restart,
-            session::engine_start_with_default_settings,
-            settings_file::reveal_set_aside_settings,
-            left_over::left_over_settings,
-            session::engine_call,
-            settings_window::open_settings,
-            choose_folder,
-            job_file::open_job_file,
-            job_file::reveal_job_file,
-            window::apply_shell_settings,
-            window::has_tray,
-            update::update_status,
-            update::update_check,
-            update::update_install,
-            data_folder::reveal_data_folder
-        ]);
+        .on_menu_event(|app, event| tray::on_menu(app, event.id().as_ref()));
     #[cfg(target_os = "macos")]
     let builder = builder.menu(settings_window::menu);
     builder
