@@ -32,8 +32,9 @@ pub async fn get(engine: &Engine, params: Value) -> Outcome {
         });
     }
     if params.include.contains(&Include::Connections) {
-        let connections = engine.connections(id).await.map_err(app_error)?;
-        let views = connections.iter().map(|connection| ConnectionView {
+        let open = engine.connections(id).await.map_err(app_error)?;
+        let views = open.connections.iter().map(|connection| ConnectionView {
+            host: open.host.clone(),
             remaining: [connection.remaining.start, connection.remaining.end],
             bytes_per_second: connection.bytes_per_second,
             is_racer: connection.is_racer,

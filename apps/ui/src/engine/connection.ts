@@ -38,11 +38,11 @@ export async function connect(transport: EngineTransport, now: () => number, upd
   try {
     update({ kind: "connected", info: await transport.connect() });
   } catch (error) {
-    update({ kind: "failed", cause: describe(error) });
+    update({ kind: "failed", cause: causeOf(error) });
   }
 }
 
-function describe(error: unknown): string {
+export function causeOf(error: unknown): string {
   if (typeof error === "string" && error.length > 0) {
     return error;
   }
