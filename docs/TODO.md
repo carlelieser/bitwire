@@ -32,7 +32,7 @@ has decided yet.
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Per-queue speed limits, and the palette's speed-limit commands (**Set speed limit**, `limit 5`) | Bandwidth limiter | Phase 3 |
+| The palette's speed-limit commands (**Set speed limit**, `limit 5`) | — | Phase 3 |
 | Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
 | The rest of checksum verification (F-4.1): `Content-Digest` checked on each `206`, with the bad chunk fetched again and its source demoted; the obsolete `Digest` and `Content-MD5` headers; sidecar discovery (`checksum.sidecar_discovery`) with **Use published checksum** in the add dialog; and the checksum status column in the job list | — | Phase 4 |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
@@ -59,7 +59,7 @@ Job data the API doesn't report, which the detail pane needs:
 | --- | --- | --- |
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
-| Keys for features not built yet, such as speed limits and file conflicts | Their features | With each feature |
+| Keys for features not built yet, such as upload speed limits and file conflicts | Their features | With each feature |
 
 Running downloads keep the settings they started with. This is by design for now.
 

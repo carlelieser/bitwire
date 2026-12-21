@@ -13,6 +13,7 @@ async fn create(engine: &Engine, name: &str) -> QueueRecord {
         name: name.to_owned(),
         max_active: 1,
         directory: None,
+        download_limit: None,
     };
     engine.create_queue(new).await.expect("create")
 }

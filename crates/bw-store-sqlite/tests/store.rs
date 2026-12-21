@@ -15,6 +15,7 @@ fn main_queue() -> QueueRecord {
         directory: None,
         is_paused: false,
         position: 0,
+        download_limit: None,
     }
 }
 
@@ -280,6 +281,7 @@ async fn queue_positions_survive_reopening() {
         directory: None,
         is_paused: false,
         position,
+        download_limit: None,
     };
     let (older, newer) = (queue(1, 4), queue(2, 3));
     let store = SqliteStore::open(&path).expect("open");

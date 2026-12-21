@@ -7,10 +7,10 @@ use std::time::Duration;
 
 use bw_core::api::settings::{SettingSources, SettingsView};
 use bw_core::ports::{StorageErrorKind, StoragePort};
-use bw_core::units::{format_duration, format_size};
+use bw_core::units::{format_duration, format_rate, format_size};
 use serde_json::Value;
 
-use super::parse::{choice, count, duration, extensions, folder, hosts, size};
+use super::parse::{choice, count, duration, extensions, folder, hosts, rate, rates, size};
 use crate::{AppError, Settings};
 
 const PER_JOB: RangeInclusive<u16> = 1..=32;
@@ -189,6 +189,22 @@ pub(crate) const KEYS: &[Key] = &[
             Ok(())
         },
     },
+    Key {
+        name: "limits.download",
+        kind: Kind::Text,
+        set: |settings, value| {
+            settings.download_limit = rate(value)?;
+            Ok(())
+        },
+    },
+    Key {
+        name: "limits.presets",
+        kind: Kind::List,
+        set: |settings, value| {
+            settings.limit_presets = rates(value)?;
+            Ok(())
+        },
+    },
 ];
 
 pub(crate) fn key(name: &str) -> Option<&'static Key> {
@@ -215,6 +231,8 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         update_check: settings.update_check,
         update_channel: settings.update_channel,
         insecure_hosts: settings.insecure_hosts.names().map(str::to_owned).collect(),
+        download_limit: settings.download_limit.map(format_rate),
+        limit_presets: settings.limit_presets.iter().copied().map(format_rate).collect(),
         sources,
     }
 }

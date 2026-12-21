@@ -15,6 +15,7 @@ use bw_core::segment::initial;
 use tokio::sync::watch;
 
 use crate::actor::{Halt, Stop};
+use crate::bandwidth::Paced;
 use crate::engine::Shared;
 use crate::halt::{no_adapter, protocol_failure, storage_halt};
 use crate::hosts;
@@ -64,7 +65,10 @@ impl Attempt<'_> {
             Ok(prefix) => prefix,
             Err(halt) => return Err(self.release(&prepared, halt).await),
         };
-        if let Err(halt) = self.transfer(protocol, source, &prepared).await {
+        // Held past the transfer, which asks the limiter whether it waited.
+        let paced: Arc<dyn ProtocolPort> =
+            Arc::new(Paced::new(&self.shared.bandwidth, (self.id, job.queue), protocol));
+        if let Err(halt) = self.transfer(Arc::clone(&paced), source, &prepared).await {
             prefix.abort();
             return Err(halt);
         }
@@ -170,7 +174,8 @@ impl Attempt<'_> {
         let mut connections = Connections::new(fetch, &limits, now);
         connections.start(initial(&missing, limits.start, limits.min_segment), now);
         let (outcome, settled) = self.run_connections(connections).await;
-        if let Some(host) = host {
+        // A count learned under a limit says nothing about the host.
+        if let Some(host) = host.filter(|_| !self.shared.bandwidth.has_waited(self.id)) {
             hosts::remember(self.shared, &host, settled).await;
         }
         match outcome {

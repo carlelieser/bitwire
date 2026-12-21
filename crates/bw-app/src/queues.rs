@@ -9,18 +9,21 @@ use bw_core::ports::{DomainEvent, JobRecord, QueueRecord, StateWrite};
 
 use crate::actor::Stop;
 use crate::jobs::Placement;
+use crate::limits::checked_limit;
 use crate::{AppError, Engine, fresh};
 
 const MAX_ACTIVE: std::ops::RangeInclusive<u16> = 1..=32;
 const MAX_NAME_CHARS: usize = 64;
 
 /// What `Engine::create_queue` makes.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NewQueue {
     pub name: String,
     pub max_active: u16,
     /// Absolute folder for its jobs; `None` uses `storage.default_dir`.
     pub directory: Option<PathBuf>,
+    /// Bytes per second; `None` is unlimited.
+    pub download_limit: Option<u64>,
 }
 
 /// What `Engine::update_queue` changes; `None` keeps a field.
@@ -30,6 +33,8 @@ pub struct QueueChange {
     pub max_active: Option<u16>,
     /// `Some(None)` clears the folder.
     pub directory: Option<Option<PathBuf>>,
+    /// `Some(None)` removes the limit.
+    pub download_limit: Option<Option<u64>>,
 }
 
 impl Engine {
@@ -63,11 +68,13 @@ impl Engine {
             directory: None,
             is_paused: false,
             position: self.next_position().await?,
+            download_limit: None,
         };
         let change = QueueChange {
             name: Some(new.name),
             max_active: Some(new.max_active),
             directory: Some(new.directory),
+            download_limit: Some(new.download_limit),
         };
         self.store_queue(queue, change).await
     }
@@ -93,9 +100,12 @@ impl Engine {
         let to = self.default_queue;
         jobs.update_many(&ids, |job| job.queue = to, vec![StateWrite::DeleteQueue(id)])
             .await?;
+        let bandwidth = &self.core.shared.bandwidth;
         for job in ids {
+            bandwidth.moved(job, to);
             jobs.events.publish(DomainEvent::JobUpdated { job });
         }
+        bandwidth.forget_queue(id);
         jobs.events.publish(DomainEvent::QueueRemoved { queue: id });
         self.core.kick();
         Ok(())
@@ -166,6 +176,7 @@ impl Engine {
         let jobs = &self.core.shared.jobs;
         let changed = jobs.arrange(ids, placement, queue).await?;
         for job in &changed {
+            self.core.shared.bandwidth.moved(job.id, job.queue);
             jobs.events.publish(DomainEvent::JobUpdated { job: job.id });
         }
         self.core.kick();
@@ -197,12 +208,17 @@ impl Engine {
         if let Some(directory) = change.directory {
             queue.directory = directory.map(folder).transpose()?;
         }
+        if let Some(limit) = change.download_limit {
+            queue.download_limit = limit.map(checked_limit).transpose()?;
+        }
         self.commit_queue(queue).await
     }
 
     async fn commit_queue(&self, queue: QueueRecord) -> Result<QueueRecord, AppError> {
         let jobs = &self.core.shared.jobs;
         jobs.commit(vec![StateWrite::PutQueue(queue.clone())]).await?;
+        let bandwidth = &self.core.shared.bandwidth;
+        bandwidth.set_queue(queue.id, queue.download_limit);
         jobs.events.publish(DomainEvent::QueueChanged { queue: queue.id });
         self.core.kick();
         Ok(queue)

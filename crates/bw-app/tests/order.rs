@@ -21,6 +21,7 @@ async fn four_held() -> (Fixture, QueueId, Vec<JobId>) {
         name: "Held".to_owned(),
         max_active: 1,
         directory: None,
+        download_limit: None,
     };
     let queue = fixture.engine.create_queue(new).await.expect("queue").id;
     fixture.engine.pause_queue(queue).await.expect("pause");

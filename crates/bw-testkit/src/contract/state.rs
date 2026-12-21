@@ -32,6 +32,7 @@ pub(super) fn queue(id: QueueId, name: &str) -> QueueRecord {
         directory: None,
         is_paused: false,
         position: 0,
+        download_limit: None,
     }
 }
 

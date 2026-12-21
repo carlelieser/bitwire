@@ -24,6 +24,7 @@ pub(crate) async fn default_queue(jobs: &Jobs) -> Result<QueueId, AppError> {
         directory: None,
         is_paused: false,
         position: 0,
+        download_limit: None,
     };
     let setting = StateWrite::PutSetting {
         key: DEFAULT_QUEUE_SETTING.to_owned(),

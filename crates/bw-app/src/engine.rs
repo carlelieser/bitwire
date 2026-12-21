@@ -16,14 +16,15 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::actor::Stop;
+use crate::bandwidth::Bandwidth;
 use crate::caps::ConnectionCaps;
 use crate::checkpoint::{self, Checkpointer};
 use crate::jobs::Jobs;
-use crate::schedule;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, requeue_interrupted};
 use crate::undo::Removals;
 use crate::{AppError, Ports, Settings};
+use crate::{limits, schedule};
 
 /// What the job actors share.
 pub(crate) struct Shared {
@@ -33,6 +34,7 @@ pub(crate) struct Shared {
     pub settings: LiveSettings,
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
+    pub bandwidth: Arc<Bandwidth>,
     pub net_env: Arc<dyn NetEnvPort>,
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     /// Held from picking a job's file name to storing it, so no two jobs
@@ -105,6 +107,7 @@ impl Engine {
         requeue_interrupted(&jobs).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
         let caps = ConnectionCaps::new(&settings.get());
+        let bandwidth = limits::limiter(&jobs, &settings).await?;
         let shared = Shared {
             jobs,
             storage: ports.storage,
@@ -112,6 +115,7 @@ impl Engine {
             settings,
             checkpointer: Checkpointer::default(),
             caps,
+            bandwidth,
             net_env: ports.net_env,
             verifiers: ports.verifiers,
             naming: tokio::sync::Mutex::default(),
@@ -150,6 +154,7 @@ impl Engine {
         let shared = &self.core.shared;
         let next = shared.settings.reset(&shared.jobs, keys).await?;
         shared.caps.sync(&shared.settings);
+        limits::sync(shared);
         Ok(next)
     }
 
@@ -161,6 +166,7 @@ impl Engine {
             .patch(&shared.jobs, shared.storage.as_ref(), patch)
             .await?;
         shared.caps.sync(&shared.settings);
+        limits::sync(shared);
         Ok(next)
     }
 

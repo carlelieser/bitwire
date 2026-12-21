@@ -5,6 +5,7 @@
 
 mod actor;
 mod add;
+mod bandwidth;
 mod caps;
 mod checkpoint;
 mod claims;
@@ -20,6 +21,7 @@ mod hosts;
 mod inspect;
 mod jobs;
 mod lifecycle;
+mod limits;
 mod live;
 mod name;
 mod plan;
@@ -77,6 +79,9 @@ pub struct Ports {
 /// What the clipboard monitor offers until `clipboard.extensions` says otherwise.
 const DEFAULT_CLIPBOARD_EXTENSIONS: [&str; 7] = ["iso", "zip", "dmg", "exe", "msi", "7z", "rar"];
 
+/// `limits.presets` until set: 1, 5, and 10 MB/s.
+const DEFAULT_LIMIT_PRESETS: [u64; 3] = [1_000_000, 5_000_000, 10_000_000];
+
 /// Effective configuration the use cases read (ARCHITECTURE §12.4).
 #[derive(Clone, Debug)]
 pub struct Settings {
@@ -123,6 +128,12 @@ pub struct Settings {
     pub update_channel: UpdateChannel,
     /// `tls.insecure_hosts`: hosts whose certificates are not checked.
     pub insecure_hosts: InsecureHosts,
+    /// `limits.download`: the engine's download limit in bytes per second;
+    /// `None` is unlimited. Applies to running transfers at once.
+    pub download_limit: Option<u64>,
+    /// `limits.presets`: the limits the tray and status bar offer, in bytes
+    /// per second, slowest first.
+    pub limit_presets: Vec<u64>,
     pub tuning: Tuning,
 }
 
@@ -177,6 +188,8 @@ impl Settings {
             update_check: true,
             update_channel: UpdateChannel::Stable,
             insecure_hosts: InsecureHosts::default(),
+            download_limit: None,
+            limit_presets: DEFAULT_LIMIT_PRESETS.to_vec(),
             tuning: Tuning::default(),
         }
     }

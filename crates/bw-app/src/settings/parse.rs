@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use bw_core::bandwidth::RATES;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::units::{parse_duration, parse_size};
 use serde::de::DeserializeOwned;
@@ -27,6 +28,41 @@ where
 pub(super) fn size(value: &Value, range: &RangeInclusive<u64>) -> Result<u64, Reason> {
     let text = value.as_str().ok_or("must be text such as \"1MiB\"")?;
     within(parse_size(text).ok_or("is not a size")?, range)
+}
+
+/// A limit per second such as `"5MB"`; `null` or `"unlimited"` is none.
+pub(super) fn rate(value: &Value) -> Result<Option<u64>, Reason> {
+    if value.is_null() || value.as_str() == Some(UNLIMITED) {
+        return Ok(None);
+    }
+    limit(value).map(Some)
+}
+
+const UNLIMITED: &str = "unlimited";
+const MAX_PRESETS: usize = 8;
+
+/// Limits per second, slowest first, each once.
+pub(super) fn rates(value: &Value) -> Result<Vec<u64>, Reason> {
+    let items = value
+        .as_array()
+        .ok_or("must be a list of limits such as \"5MB\"")?;
+    if items.len() > MAX_PRESETS {
+        return Err(format!("must have at most {MAX_PRESETS} limits"));
+    }
+    let mut kept = items.iter().map(limit).collect::<Result<Vec<_>, _>>()?;
+    kept.sort_unstable();
+    kept.dedup();
+    Ok(kept)
+}
+
+fn limit(value: &Value) -> Result<u64, Reason> {
+    let not_a_limit = "is not a limit per second such as \"5MB\" or \"500KB\"";
+    let text = value.as_str().ok_or(not_a_limit)?;
+    let bytes = parse_size(text).ok_or(not_a_limit)?;
+    if RATES.contains(&bytes) {
+        return Ok(bytes);
+    }
+    Err("must be from 1KB to 100GB per second".to_owned())
 }
 
 pub(super) fn duration(value: &Value, range: &RangeInclusive<Duration>) -> Result<Duration, Reason> {
