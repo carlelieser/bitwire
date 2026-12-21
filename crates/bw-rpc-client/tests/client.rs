@@ -115,7 +115,8 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
         "connections.min_segment": "1MiB", "retry.max_attempts": 10,
         "retry.base": "1s", "retry.cap": "5m", "resume.on_remote_change": "restart",
         "storage.preallocate": "auto", "storage.default_dir": "/downloads",
-        "update.check": true, "update.channel": "stable"
+        "update.check": true, "update.channel": "stable",
+        "sources": { "connections.per_job": { "layer": "flag", "origin": "--set" } }
     });
     let reply = settings.clone();
     let script = tokio::spawn(async move {
