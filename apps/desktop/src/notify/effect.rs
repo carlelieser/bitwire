@@ -1,18 +1,20 @@
 //! What an activated notification does.
 
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
+use super::Alerts;
 use super::content::Effect;
 use crate::{add, complaint, job_file, window};
 
-/// Asks the main window to select these jobs.
+/// Tells the main window that jobs wait for it to select them.
 const SHOW_JOBS: &str = "show-jobs";
 
 pub async fn run(app: &AppHandle, effect: &Effect) {
     let done = match effect {
         Effect::ShowJobs { ids } => {
+            *app.state::<Alerts>().shown_jobs() = ids.clone();
             window::show(app);
-            app.emit_to(window::MAIN, SHOW_JOBS, ids)
+            app.emit_to(window::MAIN, SHOW_JOBS, ())
                 .map_err(|error| format!("Bitwire can't reach its window: {error}."))
         }
         Effect::OpenJob { id } => job_file::open_job_file(app.clone(), id.clone()).await,

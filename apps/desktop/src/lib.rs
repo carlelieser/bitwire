@@ -70,6 +70,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         clipboard::clipboard_access,
         notify::notification_permission,
         notify::notify_added,
+        notify::take_shown_jobs,
         notify::open_notification_settings,
         window::apply_shell_settings,
         window::has_tray,

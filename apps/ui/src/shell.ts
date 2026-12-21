@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 
 import { subscribe } from "./engine/tauri";
+import { followShownJobs } from "./notify/shownJobs";
 import type { AddedJob, ClipboardAccess, CopiedLink, NotificationPermission } from "./notify/types";
 import type { ClientSettings } from "./settings/client";
 import type { LeftOver } from "./settings/leftOver";
@@ -51,7 +52,7 @@ export interface Shell {
   closeAddWindow(): Promise<void>;
   /** The tray menu asked to see a job. */
   onShowJob(listener: (id: string) => void): () => void;
-  /** A notification asked to see jobs. */
+  /** A notification asked to see jobs, now or before this window started. */
   onShowJobs(listener: (ids: string[]) => void): () => void;
   /** The tray menu asked to open a sidebar view, named by its stored key. */
   onShowView(listener: (key: string) => void): () => void;
@@ -81,7 +82,7 @@ export const tauriShell: Shell = {
   onClipboardFailed: (listener) => subscribe("clipboard-failed", listener),
   onNotificationRefused: (listener) => subscribe("notification-refused", listener),
   notifyAdded: (jobs) => void invoke("notify_added", { jobs }),
-  onShowJobs: (listener) => subscribe("show-jobs", listener),
+  onShowJobs: (listener) => followShownJobs({ listen: (heard) => subscribe("show-jobs", heard), take: () => invoke<string[]>("take_shown_jobs") }, listener),
   notificationPermission: () => invoke("notification_permission"),
   openNotificationSettings: () => invoke("open_notification_settings"),
   openSettings: (section) => invoke("open_settings", { section }),

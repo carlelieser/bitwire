@@ -58,18 +58,25 @@ pub enum Permission {
 
 pub struct Alerts {
     notifier: Mutex<Notifier>,
+    /// The jobs a notification asked the main window to show, until it takes them.
+    shown_jobs: Mutex<Vec<String>>,
 }
 
 impl Alerts {
     pub fn new(clock: Arc<dyn ClockPort>) -> Self {
         Self {
             notifier: Mutex::new(Notifier::new(clock)),
+            shown_jobs: Mutex::default(),
         }
     }
 
     /// Nothing in it is left half changed.
     fn notifier(&self) -> MutexGuard<'_, Notifier> {
         self.notifier.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn shown_jobs(&self) -> MutexGuard<'_, Vec<String>> {
+        self.shown_jobs.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -137,6 +144,13 @@ pub fn notify_added(app: AppHandle, jobs: Vec<AddedJob>) {
     if !jobs.is_empty() {
         post(&app, Kind::Added, wording::added(&jobs));
     }
+}
+
+/// The jobs a notification asked the main window to show, once; the window
+/// takes them when it has a job list and whenever the shell says they wait.
+#[tauri::command]
+pub fn take_shown_jobs(app: AppHandle) -> Vec<String> {
+    std::mem::take(&mut *app.state::<Alerts>().shown_jobs())
 }
 
 #[tauri::command]
