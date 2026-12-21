@@ -110,3 +110,32 @@ async fn reset_puts_the_named_settings_back() {
     assert_eq!(one["retry.max_attempts"], 3);
     assert_eq!(all, before);
 }
+
+#[tokio::test]
+async fn the_insecure_hosts_are_reported_patched_whole_and_checked() {
+    let mut peer = Peer::ready().await;
+    let before = peer.ok("settings.get", json!(null)).await;
+
+    let patched = peer
+        .ok(
+            "settings.patch",
+            json!({ "tls.insecure_hosts": ["NAS.local", "10.0.0.2"] }),
+        )
+        .await;
+    let wildcard = peer
+        .call("settings.patch", json!({ "tls.insecure_hosts": ["*.local"] }))
+        .await;
+    let not_a_list = peer
+        .call("settings.patch", json!({ "tls.insecure_hosts": "nas.local" }))
+        .await;
+
+    assert_eq!(before["tls.insecure_hosts"], json!([]));
+    assert_eq!(before["sources"]["tls.insecure_hosts"]["layer"], "default");
+    assert_eq!(patched["tls.insecure_hosts"], json!(["10.0.0.2", "nas.local"]));
+    assert_eq!(patched["sources"]["tls.insecure_hosts"]["layer"], "stored");
+    assert_eq!(error_kind(&wildcard), Some(ErrorKind::InvalidInput));
+    let message = &wildcard.error.as_ref().expect("an error").message;
+    assert!(message.contains("tls.insecure_hosts"), "{message}");
+    assert_eq!(error_kind(&not_a_list), Some(ErrorKind::InvalidParams));
+    assert_eq!(peer.ok("settings.get", json!(null)).await, patched);
+}

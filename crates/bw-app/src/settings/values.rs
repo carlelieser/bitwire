@@ -10,7 +10,7 @@ use bw_core::ports::{StorageErrorKind, StoragePort};
 use bw_core::units::{format_duration, format_size};
 use serde_json::Value;
 
-use super::parse::{choice, count, duration, folder, size};
+use super::parse::{choice, count, duration, folder, hosts, size};
 use crate::{AppError, Settings};
 
 const PER_JOB: RangeInclusive<u16> = 1..=32;
@@ -30,6 +30,8 @@ pub(crate) enum Kind {
     Number,
     Switch,
     Text,
+    /// Comma-separated; empty text is the empty list.
+    List,
 }
 
 /// The reason a value is refused, without the key.
@@ -163,6 +165,14 @@ pub(crate) const KEYS: &[Key] = &[
             Ok(())
         },
     },
+    Key {
+        name: "tls.insecure_hosts",
+        kind: Kind::List,
+        set: |settings, value| {
+            settings.insecure_hosts = hosts(value)?;
+            Ok(())
+        },
+    },
 ];
 
 pub(crate) fn key(name: &str) -> Option<&'static Key> {
@@ -186,6 +196,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         default_dir: settings.default_dir.display().to_string(),
         update_check: settings.update_check,
         update_channel: settings.update_channel,
+        insecure_hosts: settings.insecure_hosts.names().map(str::to_owned).collect(),
         sources,
     }
 }

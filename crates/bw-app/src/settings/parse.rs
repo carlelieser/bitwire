@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::units::{parse_duration, parse_size};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -36,6 +37,16 @@ pub(super) fn duration(value: &Value, range: &RangeInclusive<Duration>) -> Resul
 
 pub(super) fn choice<T: DeserializeOwned>(value: &Value) -> Result<T, Reason> {
     serde_json::from_value(value.clone()).map_err(|error| error.to_string())
+}
+
+pub(super) fn hosts(value: &Value) -> Result<InsecureHosts, Reason> {
+    let not_a_list = "must be a list of host names";
+    let entries = value.as_array().ok_or(not_a_list)?;
+    let names = entries
+        .iter()
+        .map(|entry| entry.as_str().ok_or(not_a_list))
+        .collect::<Result<Vec<_>, _>>()?;
+    InsecureHosts::parse(names).map_err(|invalid| invalid.to_string())
 }
 
 pub(super) fn folder(value: &Value) -> Result<PathBuf, Reason> {

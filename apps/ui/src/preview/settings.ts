@@ -20,6 +20,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "retry.max_attempts": 10,
   "storage.default_dir": "/Users/preview/Downloads",
   "storage.preallocate": "auto",
+  "tls.insecure_hosts": [],
   "update.channel": "stable",
   "update.check": true,
 };
