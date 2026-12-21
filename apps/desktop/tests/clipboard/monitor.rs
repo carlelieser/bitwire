@@ -309,3 +309,36 @@ fn switching_the_monitor_off_forgets_the_links_it_offered() {
 
     assert_eq!(desk.offered(), [toast(&[LINK]), toast(&[LINK])]);
 }
+
+#[test]
+fn what_was_copied_while_the_system_refused_is_not_offered_once_it_allows() {
+    let (mut setup, desk) = (setup(), FakeDesk::default());
+    look(&mut setup, &desk);
+    *setup.board.access.lock().expect("access") = Ok(Access::Blocked);
+    look(&mut setup, &desk);
+    setup.board.copy(LINK);
+
+    *setup.board.access.lock().expect("access") = Ok(Access::Allowed);
+    look(&mut setup, &desk);
+    look(&mut setup, &desk);
+
+    assert_eq!((setup.board.clipboard().reads, desk.offered()), (0, vec![]));
+}
+
+#[test]
+fn a_look_the_system_did_not_allow_does_not_count_as_one_that_worked() {
+    let mut setup = setup();
+    let focused = FakeDesk::default();
+    let behind = FakeDesk {
+        is_focused: false,
+        ..FakeDesk::default()
+    };
+    *setup.board.access.lock().expect("access") = Ok(Access::FocusedOnly);
+    setup.board.clipboard().count_fails = Some("busy".to_owned());
+
+    look(&mut setup, &focused);
+    look(&mut setup, &behind);
+    look(&mut setup, &focused);
+
+    assert_eq!(focused.failures(), ["busy"]);
+}

@@ -84,7 +84,7 @@ impl Monitor {
         };
         self.ledger.forget_expired(self.clock.now());
         match self.observe(desk, &extensions).await {
-            Ok(()) => self.has_failed = false,
+            Ok(has_looked) => self.has_failed &= !has_looked,
             Err(cause) if !self.has_failed => {
                 self.has_failed = true;
                 desk.failed(&cause);
@@ -93,22 +93,35 @@ impl Monitor {
         }
     }
 
-    async fn observe(&mut self, desk: &dyn Desk, extensions: &[String]) -> Result<(), String> {
+    /// Whether the system let the monitor look.
+    async fn observe(&mut self, desk: &dyn Desk, extensions: &[String]) -> Result<bool, String> {
         let access = self.board.access().await;
-        if !may_look(access.inspect_err(|_| self.last = None)?, desk.is_focused()) {
-            return Ok(());
+        match access.inspect_err(|_| self.last = None)? {
+            Access::Allowed => {}
+            Access::FocusedOnly if desk.is_focused() => {}
+            // A copy made while the window was behind is offered once it is focused.
+            Access::FocusedOnly => return Ok(false),
+            // What was copied while the system refused is never offered.
+            Access::Blocked => {
+                self.last = None;
+                return Ok(false);
+            }
         }
         // A watcher that failed counts anew once it is started again.
-        let count = self.board.change_count().await.inspect_err(|_| self.last = None)?;
+        let count = self
+            .board
+            .change_count()
+            .await
+            .inspect_err(|_| self.last = None)?;
         let has_moved = self.last.is_some_and(|last| last != count);
         // Counted before the read, so a read that fails or is refused is not
         // tried again, which on macOS would ask the person again.
         self.last = Some(count);
         if !has_moved {
-            return Ok(());
+            return Ok(true);
         }
         let Copied::Text(text) = self.board.read().await? else {
-            return Ok(());
+            return Ok(true);
         };
         let links = copied_links(&text, extensions);
         drop(text);
@@ -121,14 +134,6 @@ impl Monitor {
             };
             desk.offer(Offer { links: fresh, way });
         }
-        Ok(())
-    }
-}
-
-fn may_look(access: Access, is_focused: bool) -> bool {
-    match access {
-        Access::Allowed => true,
-        Access::Blocked => false,
-        Access::FocusedOnly => is_focused,
+        Ok(true)
     }
 }
