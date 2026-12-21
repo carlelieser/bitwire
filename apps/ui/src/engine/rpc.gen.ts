@@ -362,6 +362,23 @@ export interface SegmentsView {
 }
 
 /**
+ * The layer a setting's value comes from (ARCHITECTURE §12.4), lowest first.
+ */
+export type SettingLayer = "default" | "file" | "stored" | "environment" | "flag";
+
+/**
+ * Where one setting's value comes from.
+ */
+export interface SettingSource {
+  layer: SettingLayer;
+  /**
+   * The file path, variable name, or `--set` that holds the value;
+   * absent for defaults and stored values.
+   */
+  origin?: string;
+}
+
+/**
  * The `settings.changed` notification.
  */
 export interface SettingsChangedEvent {
@@ -381,6 +398,10 @@ export interface SettingsView {
   "retry.base": string;
   "retry.cap": string;
   "retry.max_attempts": number;
+  /**
+   * The layer each setting above comes from, by its key.
+   */
+  sources: Record<string, unknown>;
   "storage.default_dir": string;
   "storage.preallocate": Preallocate;
   "update.channel": UpdateChannel;
