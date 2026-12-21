@@ -41,17 +41,35 @@ function split(text: string): { name: string; algorithm: string; hex: string } |
   return isAlgorithmName(name) ? { name, algorithm: normalizeAlgorithm(name), hex: trimEdge(text.slice(colon + 1)) } : undefined;
 }
 
+/** A checksum text the engine accepts. */
+export interface ParsedChecksum {
+  /** Lowercase without dashes, as the engine names it. */
+  algorithm: string;
+  /** The algorithm as typed, which a plugin's name is shown as. */
+  name: string;
+  /** Lowercase hex. */
+  expected: string;
+}
+
+/** The checksum a text names; none when the engine would refuse it. */
+export function parseChecksum(typed: string): ParsedChecksum | undefined {
+  const found = split(trimEdge(typed));
+  if (found === undefined || !isDigest(found.hex, found.algorithm)) {
+    return undefined;
+  }
+  return { algorithm: found.algorithm, name: found.name, expected: found.hex.toLowerCase() };
+}
+
 /** Blank is no checksum; anything else is recognized, with the algorithm's name, or malformed. */
 export function readChecksum(typed: string): ChecksumText {
-  const text = trimEdge(typed);
-  if (text === "") {
+  if (trimEdge(typed) === "") {
     return { kind: "none" };
   }
-  const found = split(text);
-  if (found === undefined || !isDigest(found.hex, found.algorithm)) {
+  const parsed = parseChecksum(typed);
+  if (parsed === undefined) {
     return { kind: "malformed" };
   }
-  return { kind: "recognized", label: digestBytes(found.algorithm) === undefined ? found.name : algorithmLabel(found.algorithm) };
+  return { kind: "recognized", label: digestBytes(parsed.algorithm) === undefined ? parsed.name : algorithmLabel(parsed.algorithm) };
 }
 
 export const MALFORMED_TEXT = "Not a recognized checksum (MD5, SHA-1, SHA-256, SHA-512, BLAKE3).";
