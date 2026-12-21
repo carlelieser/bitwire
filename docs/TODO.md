@@ -49,7 +49,6 @@ Job data the API doesn't report, which the detail pane needs:
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | `settings.get` saying which layer each value comes from (default, `config.toml`, stored, `BITWIRE_*`, `--set`), for `config show --effective` and the Settings window | — | Unscheduled |
-| The Start failed screen's *Invalid configuration* cause and **Start with default settings**; `bitwired` reports a refused layer only as `invalid settings: …` on stderr, exit 1 | — | Unscheduled |
 | `config.toml` in the config folder of ARCHITECTURE §8.2 on Linux and Windows for the desktop app, which passes `--data-dir`, so the engine reads it from the data folder | — | Unscheduled |
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |

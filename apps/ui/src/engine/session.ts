@@ -3,7 +3,7 @@
 
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
-import { connect, type Connection } from "./connection";
+import { connect, failureOf, type Connection } from "./connection";
 import { startReconnecting } from "./reconnect";
 import type { EngineTransport } from "./transport";
 
@@ -23,7 +23,7 @@ export function createConnection(transport: EngineTransport) {
     isConnected: () => connection().kind === "connected",
     start,
     /** The outcome arrives as a change, like one from another window. */
-    restart: () => void transport.restart().catch((error: unknown) => setConnection({ kind: "failed", cause: String(error) })),
+    restart: () => void transport.restart().catch((error: unknown) => setConnection({ kind: "failed", ...failureOf(error) })),
   };
 }
 

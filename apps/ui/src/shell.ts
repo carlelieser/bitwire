@@ -34,6 +34,10 @@ export interface Shell {
   installUpdate(): Promise<void>;
   /** Shows the engine's data folder in the file manager; rejects with why it could not. */
   revealDataFolder(): Promise<void>;
+  /** Sets the refused `config.toml` aside and starts the engine without it; resolves with the file's new name, rejects with why it could not start. */
+  startWithDefaultSettings(): Promise<string>;
+  /** Shows a file that `startWithDefaultSettings` set aside in the file manager. */
+  revealSetAsideSettings(name: string): Promise<void>;
 }
 
 const CLIENT_SETTINGS = "client-settings";
@@ -54,4 +58,9 @@ export const tauriShell: Shell = {
   checkForUpdate: () => invoke("update_check"),
   installUpdate: () => invoke("update_install"),
   revealDataFolder: () => invoke("reveal_data_folder"),
+  startWithDefaultSettings: async () => {
+    const started = await invoke<{ savedAs: string }>("engine_start_with_default_settings");
+    return started.savedAs;
+  },
+  revealSetAsideSettings: (name) => invoke("reveal_set_aside_settings", { name }),
 };

@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+
+import { ToastQueue } from "../components/toasts";
+import { connect, failureOf } from "./connection";
+import { defaultSettingsMessage, startActions, startWithDefaultSettings } from "./failure";
+import type { EngineTransport } from "./transport";
+
+const CAUSE = "Your settings are invalid: /data/config.toml: connections.per_jobs is not a setting";
+
+describe("startActions", () => {
+  it("offers only a restart for any other cause", () => {
+    expect(startActions("other").map((action) => action.label)).toEqual(["Restart engine"]);
+    expect(startActions(undefined).map((action) => action.label)).toEqual(["Restart engine"]);
+    expect(startActions("invalidSettings").map((action) => action.label)).toEqual(["Restart engine"]);
+  });
+
+  it("adds starting with default settings for an invalid configuration", () => {
+    expect(startActions("invalidConfiguration").map((action) => action.label)).toEqual(["Restart engine", "Start with default settings"]);
+  });
+});
+
+describe("failureOf", () => {
+  it("carries the shell's cause and reason as they came", () => {
+    expect(failureOf({ cause: CAUSE, reason: "invalidConfiguration" })).toEqual({ cause: CAUSE, reason: "invalidConfiguration" });
+  });
+
+  it("keeps a plain message as a cause without a reason", () => {
+    expect(failureOf("The engine stopped while starting.")).toEqual({ cause: "The engine stopped while starting." });
+  });
+
+  it("shows the engine's message on the failed connection", async () => {
+    const refusing = { connect: () => Promise.reject({ cause: CAUSE, reason: "invalidConfiguration" }) } as unknown as EngineTransport;
+    const seen: unknown[] = [];
+
+    await connect(refusing, () => 0, (connection) => seen.push(connection));
+
+    expect(seen.at(-1)).toEqual({ kind: "failed", cause: CAUSE, reason: "invalidConfiguration" });
+  });
+});
+
+describe("startWithDefaultSettings", () => {
+  it("says where the previous settings went, with Reveal to show them", async () => {
+    const queue = new ToastQueue();
+    const revealed: string[] = [];
+    const shell = {
+      startWithDefaultSettings: () => Promise.resolve("config.toml.broken-2026-12-21"),
+      revealSetAsideSettings: (name: string) => Promise.resolve(void revealed.push(name)),
+    };
+
+    const why = await startWithDefaultSettings(shell, queue);
+
+    expect(why).toBeUndefined();
+    expect(queue.items[0]?.message).toBe(defaultSettingsMessage("config.toml.broken-2026-12-21"));
+    expect(queue.items[0]?.message).toBe("Started with default settings. Your previous settings were saved as config.toml.broken-2026-12-21.");
+    expect(queue.items[0]?.action?.label).toBe("Reveal");
+    queue.items[0]?.action?.onClick();
+    expect(revealed).toEqual(["config.toml.broken-2026-12-21"]);
+  });
+
+  it("returns why the engine still did not start, with no toast", async () => {
+    const queue = new ToastQueue();
+    const shell = {
+      startWithDefaultSettings: () => Promise.reject({ cause: "The engine stopped while starting.", reason: "other" }),
+      revealSetAsideSettings: () => Promise.resolve(),
+    };
+
+    expect(await startWithDefaultSettings(shell, queue)).toBe("The engine stopped while starting.");
+    expect(queue.items).toHaveLength(0);
+  });
+});
