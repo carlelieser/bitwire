@@ -1,0 +1,126 @@
+// The palette's items, built from what the window can do right now
+// (FEATURES §5 "Command palette").
+
+import { ACTION_LABELS, type JobAction, type MenuEntry } from "../jobs/actions";
+import { type ViewState, VIEW_LABELS } from "../jobs/format";
+import { sectionsFor, type SectionId } from "../settings/catalog";
+import type { ClientSettings } from "../settings/client";
+import type { Counts } from "../sidebar/counts";
+import { ALL, STATE_ORDER, type View } from "../sidebar/views";
+import type { JobView } from "../engine/rpc.gen";
+import { rank } from "./match";
+import type { Item, Sources } from "./model";
+
+export const DOWNLOAD_MATCHES = 5;
+
+/** Everything the palette can do; the window supplies each. */
+export interface Actions {
+  jobAction: (action: JobAction, ids: string[], queue?: string) => void;
+  showJob: (id: string) => void;
+  showView: (view: View) => void;
+  openSettings: (section?: SectionId) => Promise<void>;
+  add: (text: string) => void;
+  pauseAll: () => Promise<void>;
+  resumeAll: () => Promise<void>;
+  patchSettings: (changes: Partial<ClientSettings>) => void;
+  restartEngine: () => void;
+  checkForUpdates: () => Promise<void>;
+}
+
+export interface PaletteContext {
+  /** The engine is away: its commands are left out. */
+  isDimmed: boolean;
+  isMac: boolean;
+  /** The context menu's groups for the selected jobs. */
+  selection: readonly (readonly MenuEntry[])[];
+  queueNames: ReadonlyMap<string, string>;
+  /** `null` until the list has loaded. */
+  counts: Counts | null;
+  jobs: () => Iterable<JobView>;
+  settings: ClientSettings;
+  actions: Actions;
+}
+
+const ACTIVE_STATES: readonly ViewState[] = ["downloading", "queued", "waiting"];
+
+const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+function selectionItems(context: PaletteContext): Item[] {
+  const { actions } = context;
+  return context.selection.flat().flatMap((entry): Item[] => {
+    if (entry.targets !== undefined) {
+      return entry.targets.map((target) => ({
+        id: `selection:${entry.action}:${target.id}`,
+        group: "Selection",
+        label: `${ACTION_LABELS[entry.action]}: ${target.name}`,
+        run: () => actions.jobAction(entry.action, target.ids, target.id),
+      }));
+    }
+    return [{ id: `selection:${entry.action}`, group: "Selection", label: ACTION_LABELS[entry.action], run: () => actions.jobAction(entry.action, entry.ids) }];
+  });
+}
+
+function viewItems(context: PaletteContext): Item[] {
+  const { actions } = context;
+  const views: { id: string; label: string; view: View }[] = [
+    { id: "all", label: "All", view: ALL },
+    ...STATE_ORDER.map((state) => ({ id: state, label: VIEW_LABELS[state], view: { kind: "state", state } as View })),
+    ...[...context.queueNames].map(([id, name]) => ({ id: `queue:${id}`, label: name, view: { kind: "queue", id } as View })),
+  ];
+  return views.map(({ id, label, view }) => ({ id: `go:${id}`, group: "Go to", label: `Go to ${label}`, aliases: [label], run: () => actions.showView(view) }));
+}
+
+function settingsItems(context: PaletteContext): Item[] {
+  const { actions } = context;
+  const hint = context.isMac ? "⌘," : "Ctrl+,";
+  const sections = sectionsFor(navigator.platform).map(({ id, label }): Item => ({ id: `go:settings:${id}`, group: "Go to", label: `Go to Settings: ${label}`, aliases: [label], run: () => void actions.openSettings(id) }));
+  return [{ id: "go:settings", group: "Go to", label: "Go to Settings", hint, aliases: ["preferences"], run: () => void actions.openSettings() }, ...sections];
+}
+
+function pauseItems(context: PaletteContext): Item[] {
+  const { counts, actions } = context;
+  if (context.isDimmed || counts === null) {
+    return [];
+  }
+  const hasActive = ACTIVE_STATES.some((state) => counts.states[state] > 0);
+  return [
+    ...(hasActive ? [{ id: "pause-all", group: "Commands", label: "Pause all", run: () => void actions.pauseAll() } satisfies Item] : []),
+    ...(counts.states.paused > 0 ? [{ id: "resume-all", group: "Commands", label: "Resume all", run: () => void actions.resumeAll() } satisfies Item] : []),
+  ];
+}
+
+function appearanceItems(context: PaletteContext): Item[] {
+  const { settings, actions } = context;
+  const themes = (["system", "light", "dark"] as const).filter((theme) => theme !== settings.theme);
+  const densities = (["comfortable", "compact"] as const).filter((density) => density !== settings.density);
+  return [
+    ...themes.map((theme): Item => ({ id: `theme:${theme}`, group: "Commands", label: `Theme: ${capitalized(theme)}`, aliases: ["appearance"], run: () => actions.patchSettings({ theme }) })),
+    ...densities.map((density): Item => ({ id: `density:${density}`, group: "Commands", label: `Density: ${capitalized(density)}`, aliases: ["row height"], run: () => actions.patchSettings({ density }) })),
+  ];
+}
+
+function commandItems(context: PaletteContext): Item[] {
+  const { actions } = context;
+  return [
+    { id: "add", group: "Commands", label: "Add download", hint: context.isMac ? "⌘N" : "Ctrl+N", aliases: ["new", "link", "url"], run: () => actions.add("") },
+    ...pauseItems(context),
+    ...appearanceItems(context),
+    { id: "restart-engine", group: "Commands", label: "Restart engine", run: actions.restartEngine },
+    { id: "check-for-updates", group: "Commands", label: "Check for updates", aliases: ["upgrade", "version"], run: () => void actions.checkForUpdates() },
+  ];
+}
+
+function downloadItems(context: PaletteContext, query: string): Item[] {
+  const jobs = [...context.jobs()];
+  return rank(jobs, query, (job) => [job.name]).slice(0, DOWNLOAD_MATCHES).map((job) => ({ id: `job:${job.id}`, group: "Downloads", label: job.name, run: () => context.actions.showJob(job.id) }));
+}
+
+export function buildSources(context: PaletteContext): Sources {
+  return {
+    selection: selectionItems(context),
+    goTo: [...viewItems(context), ...settingsItems(context)],
+    commands: commandItems(context),
+    downloads: (query) => downloadItems(context, query),
+    addLink: (url) => ({ id: "add-link", group: "Top", label: `Add ${url}`, run: () => context.actions.add(url) }),
+  };
+}

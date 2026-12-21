@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use bw_core::exit;
 use bw_core::paths::{self, Endpoint};
-use bw_core::ports::StateError;
+use bw_core::ports::{StateError, StateErrorKind};
 use bw_rpc::{Listener, ServerConfig};
 use bw_store_sqlite::SqliteStore;
 use tokio::sync::watch;
@@ -99,6 +99,7 @@ impl StartError {
         match self {
             Self::AlreadyRunning(_) => exit::ALREADY_RUNNING,
             Self::Settings(_) => exit::INVALID_SETTINGS,
+            Self::State(error) if error.kind == StateErrorKind::NewerSchema => exit::NEWER_DATABASE,
             _ => 1,
         }
     }

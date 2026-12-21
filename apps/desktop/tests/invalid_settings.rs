@@ -8,7 +8,7 @@ use std::process::Command;
 
 use bitwire_desktop::link::{self, Failure, Folders, Reason};
 use bitwire_desktop::settings_file;
-use bw_core::paths;
+use bw_core::{exit, paths};
 use bw_engine::{Engine, EngineConfig};
 
 const DATA_DIR: &str = "BITWIRE_TEST_DATA_DIR";
@@ -107,6 +107,24 @@ async fn another_exit_is_not_an_invalid_configuration() {
     let failure = refused(&Folders::in_data(dir.path().join("data")), Path::new("false")).await;
 
     assert_eq!(failure.reason, Reason::Other);
+}
+
+#[tokio::test]
+async fn a_database_from_a_newer_version_asks_for_an_update_and_no_restart() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().expect("temp dir");
+    let script = dir.path().join("engine.sh");
+    std::fs::write(&script, format!("#!/bin/sh\nexit {}\n", exit::NEWER_DATABASE)).expect("write script");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("make it run");
+
+    let failure = refused(&Folders::in_data(dir.path().join("data")), &script).await;
+
+    assert_eq!(failure.reason, Reason::NewerData);
+    assert_eq!(
+        failure.cause,
+        "This version is older than your data. Update Bitwire."
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

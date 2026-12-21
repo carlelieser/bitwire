@@ -1,7 +1,7 @@
 // The settings window (FEATURES §5 "Settings"): sections on the left, the
 // chosen one, or every match of the search, on the right.
 
-import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { InlineAlert, ToastHost, toasts } from "../components";
 import { EngineApi } from "../engine/rpc.gen";
@@ -11,7 +11,7 @@ import type { Shell } from "../shell";
 import type { ClientSettingsStore } from "./client";
 import { createEngineSettings } from "./engine";
 import { SectionContent } from "./SectionContent";
-import { search, type SectionId, sectionsFor } from "./catalog";
+import { parseSection, search, type SectionId, sectionsFor } from "./catalog";
 import "./settings.css";
 
 export interface SettingsWindowProps {
@@ -30,13 +30,14 @@ export function SettingsWindow(props: SettingsWindowProps) {
   });
   const sections = sectionsFor(navigator.platform);
   const [query, setQuery] = createSignal("");
-  const [chosen, setChosen] = createSignal<SectionId>("general");
+  const [chosen, setChosen] = createSignal<SectionId>(parseSection(new URLSearchParams(location.search).get("section")) ?? "general");
   const found = createMemo(() => search(sections, query()));
   const shown = () => (query().trim() === "" ? found().filter((section) => section.id === chosen()) : found());
   const choose = (id: SectionId) => {
     setQuery("");
     setChosen(id);
   };
+  onCleanup(props.shell.onShowSection((name) => choose(parseSection(name) ?? chosen())));
   return (
     <div class="settings-window">
       <ToastHost queue={toasts} />

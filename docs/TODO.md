@@ -32,7 +32,7 @@ has decided yet.
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Per-queue speed limits | Bandwidth limiter | Phase 3 |
+| Per-queue speed limits, and the palette's speed-limit commands (**Set speed limit**, `limit 5`) | Bandwidth limiter | Phase 3 |
 | Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
 | Verify checksums | — | Phase 4 |
 | Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
@@ -75,8 +75,8 @@ Running downloads keep the settings they started with. This is by design for now
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | **Speed limit** field in the queue sheet (FEATURES §5 "Sidebar") | Bandwidth limiter | Phase 3 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
-| Plugin actions in the job context menu (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
-| Search and filter | History search | Phase 4 |
+| Plugin actions in the job context menu and the command palette (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
+| Search and filter, and the palette's "Search downloads for…" row | History search | Phase 4 |
 
 ### Settings window
 
@@ -103,7 +103,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Publish packages and feeds from the release workflow; they are uploaded as workflow artifacts | The real signing key | Phase 5 |
 | Staged rollout of stable releases (10%, 50%, 100% over 72 h), with a halt on crashes | Crash reports | Unscheduled |
 | `nightly` channel; ARCHITECTURE §15 names it, but nothing defines its feed file, its version numbers (they must be MSI-safe and order against `0.2.0-1` and `0.2.0`), which releases reach it, what switching to or from it does, or its settings label | Those rules in [RELEASING](RELEASING.md) and FEATURES | Unscheduled |
-| **Check for updates** in the command palette and on the "older than your data" screen | Those screens | Unscheduled |
 | Release notes in the update UI: the feed (ARCHITECTURE §15, RELEASING) has no notes field, and FEATURES does not say where notes show or whether they are plain text or Markdown | A feed field and those rules in [RELEASING](RELEASING.md) and FEATURES | Unscheduled |
 
 ### Add dialog
@@ -135,7 +134,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] Moving files to the Recycle Bin on Windows: the test runs only in CI, since a developer's own Recycle Bin cannot be redirected, and checks that the file left its folder, not that the Recycle Bin holds it
 - [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start
 - [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
-- [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, theme changes reaching the other window, the standalone add window (size, place, focus, above other windows) while the main window is hidden, links and text dropped on the main window, and links and files dropped on the Dock icon, which also needs the Info.plist types of a built app
+- [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, theme changes reaching the other window, the standalone add window (size, place, focus, above other windows) while the main window is hidden, links and text dropped on the main window, and links and files dropped on the Dock icon, which also needs the Info.plist types of a built app, the settings window opening on a section from the palette, and the older-than-your-data screen with a real newer database
 - [ ] **Reveal** for the data folder in the settings window: the file manager showing it on each OS, and the message when it cannot
 - [ ] Installing an update on Windows and Linux; it was run on macOS with a throwaway key
 - [ ] The signed packages and feed steps of the release workflow
