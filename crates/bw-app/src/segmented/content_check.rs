@@ -1,13 +1,15 @@
 //! Checking one response against the digests it gives of its content
 //! (`Content-Digest`, ARCHITECTURE §7.6). Every byte read is hashed,
 //! claimed or not, and the verdict comes when the last byte the digests
-//! cover is read; a response read only in part is not checked.
+//! cover is read. Until then none of the response's bytes count as on disk.
 
 use std::ops::Range;
 use std::sync::Arc;
 
 use bw_core::checksum::{Algorithm, Digest};
-use bw_core::ports::{ContentDigests, VerifyPort};
+use bw_core::job::JobErrorKind;
+use bw_core::ports::{AdapterFailure, ContentDigests, Retry, VerifyPort};
+use bw_core::request::RangeRequest;
 use bytes::Bytes;
 
 use crate::actor::Halt;
@@ -32,16 +34,18 @@ pub(super) struct Mismatch {
 }
 
 impl ContentCheck {
-    /// A check of the response starting at `position`; `None` when it gives
-    /// no digest a verifier computes, or covers bytes from elsewhere.
+    /// A check of the response to a request for `requested`; `None` when it
+    /// gives no digest a verifier computes. Digests of bytes the request
+    /// does not read whole cannot be checked, so the response is refused.
     pub async fn start(
         verifiers: &[Arc<dyn VerifyPort>],
         digests: Option<&ContentDigests>,
-        position: u64,
+        requested: &Range<u64>,
     ) -> Result<Option<Self>, Halt> {
-        let Some(digests) = digests.filter(|digests| digests.covers.start == position) else {
+        let Some(digests) = digests else {
             return Ok(None);
         };
+        uncheckable(&digests.covers, requested).map_or(Ok(()), Err)?;
         let mut algorithms: Vec<Algorithm> = Vec::new();
         for (algorithm, _) in &digests.digests {
             if !algorithms.contains(algorithm) {
@@ -71,7 +75,8 @@ impl ContentCheck {
         }
     }
 
-    /// Whether every byte the digests cover was read by `position`.
+    /// Whether every byte the digests cover was read by `position`. Digests
+    /// of a body of unknown length cover it up to the end of the stream.
     pub fn is_complete(&self, position: u64) -> bool {
         position >= self.covers.end
     }
@@ -95,4 +100,30 @@ impl ContentCheck {
             None => Ok(()),
         }
     }
+}
+
+/// Why digests that cover `covers` cannot be checked on a response to a
+/// request for `requested`, if they cannot: they cover bytes before it, or
+/// past its end, such as a `200` to a closed range or a larger `206`.
+fn uncheckable(covers: &Range<u64>, requested: &Range<u64>) -> Option<Halt> {
+    let is_within = covers.start == requested.start && covers.end <= requested.end;
+    if is_within {
+        return None;
+    }
+    let end = |end: u64| match end {
+        RangeRequest::OPEN_END => "the end".to_owned(),
+        end => format!("byte {end}"),
+    };
+    let message = format!(
+        "the server's Content-Digest covers bytes {} to {}, not the {} to {} asked for",
+        covers.start,
+        end(covers.end),
+        requested.start,
+        end(requested.end),
+    );
+    Some(Halt::from(AdapterFailure::new(
+        JobErrorKind::Network,
+        Retry::Transient,
+        message,
+    )))
 }

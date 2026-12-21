@@ -74,12 +74,19 @@ pub struct Served {
     pub gate_at: u64,
     /// Downloads before this one, counted from 0, are not held.
     pub gate_downloads_from: usize,
+    /// Streams that start at or past `gate_at` are not held.
+    pub is_gating_earlier_starts: bool,
     pub gate: watch::Sender<bool>,
+    /// Streams fail with a transient network error once they reach this.
+    pub fail_at: u64,
     /// Set once a stream waits at `gate_at`.
     pub reached: Arc<watch::Sender<bool>>,
     /// Each stream gives the digest of its correct bytes in this algorithm,
     /// as `Content-Digest` does.
     pub content_digest: Option<Algorithm>,
+    /// Content digests cover the whole body, whatever range is asked for,
+    /// as a `200` to a range request gives them.
+    pub is_digesting_whole_body: bool,
     /// Streams starting at one of these offsets give a wrong content
     /// digest, once per entry.
     pub wrong_content_at: Mutex<Vec<u64>>,
@@ -92,6 +99,9 @@ impl Served {
         Self {
             gate_at: u64::MAX,
             gate_downloads_from: 0,
+            is_gating_earlier_starts: false,
+            fail_at: u64::MAX,
+            is_digesting_whole_body: false,
             body,
             digests,
             later_digests: None,
@@ -117,6 +127,11 @@ impl Served {
     /// The content digests a stream of `range` gives.
     async fn content_digests(&self, range: Range<u64>) -> Option<ContentDigests> {
         let algorithm = self.content_digest.clone()?;
+        let range = if self.is_digesting_whole_body {
+            0..self.body.len() as u64
+        } else {
+            range
+        };
         let is_wrong = {
             let mut wrong = self.wrong_content_at.lock().expect("wrong digests");
             let at = wrong.iter().position(|at| *at == range.start);
@@ -197,7 +212,9 @@ impl ProtocolPort for Served {
         if let Some(first) = first.filter(|_| range.start == 0) {
             *first = FLIPPED;
         }
-        let gate_at = if download >= self.gate_downloads_from {
+        let is_gated = download >= self.gate_downloads_from;
+        let is_later_start = self.is_gating_earlier_starts && range.start >= self.gate_at;
+        let gate_at = if is_gated && !is_later_start {
             self.gate_at
         } else {
             u64::MAX
@@ -208,6 +225,7 @@ impl ProtocolPort for Served {
             gate_at,
             gate: self.gate.subscribe(),
             reached: Arc::clone(&self.reached),
+            fail_at: self.fail_at,
             digests,
         };
         Ok(Box::new(stream))
@@ -220,6 +238,7 @@ struct Stream {
     gate_at: u64,
     gate: watch::Receiver<bool>,
     reached: Arc<watch::Sender<bool>>,
+    fail_at: u64,
     digests: Option<ContentDigests>,
 }
 
@@ -236,8 +255,16 @@ impl ByteStream for Stream {
                 std::future::pending::<()>().await;
             }
         }
+        if self.at >= self.fail_at {
+            let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "connection reset");
+            return Err(ProtocolError::Failed(failure));
+        }
         let until_gate = self.gate_at.saturating_sub(self.at).max(1);
-        let length = (64 * 1024).min(self.bytes.len()).min(until_gate as usize);
+        let until_failure = self.fail_at.saturating_sub(self.at);
+        let length = (64 * 1024)
+            .min(self.bytes.len())
+            .min(until_gate as usize)
+            .min(until_failure as usize);
         self.at += length as u64;
         Ok(Some(self.bytes.split_to(length)))
     }

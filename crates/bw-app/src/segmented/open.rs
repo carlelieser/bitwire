@@ -47,8 +47,12 @@ impl Connections {
         true
     }
 
+    /// Half of the largest range a connection still fetches. A response
+    /// under a content check is not split: cut short, none of the bytes it
+    /// fetched would count, and all of them would be fetched again.
     fn steal(&self) -> Option<std::ops::Range<u64>> {
-        let (_, largest) = self.active().max_by_key(|(_, link)| {
+        let unchecked = self.active().filter(|(_, link)| !link.read.is_checking());
+        let (_, largest) = unchecked.max_by_key(|(_, link)| {
             let rest = link.segment.remaining();
             rest.end - rest.start
         })?;

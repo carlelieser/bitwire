@@ -516,9 +516,10 @@ Free-form tags on jobs; filter and rules can match on tags.
 - **Per-chunk check.** A range whose response fails its `Content-Digest`
   is checked when the response ends and fetched again alone, through the
   retry policy; its blocks show as failed in the segment map until written
-  again. Once retries run out the job fails with `checksum_mismatch`. A
-  response read only in part is not checked; its bytes rest on the
-  whole-file checksums.
+  again. Once retries run out the job fails with `checksum_mismatch`. No
+  byte of a checked response counts as downloaded until its check
+  passes: one cut short by a pause, a stop, a crash, a dropped
+  connection, or a racer leaves its bytes to be fetched again.
 - **Sidecar files.** While `checksum.sidecar_discovery` is on, probing a
   link looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder,
   without the URL's query, through the same adapter and settings as the

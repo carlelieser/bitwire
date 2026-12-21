@@ -15,7 +15,7 @@ use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::ports::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64, FnvVerifier};
 use support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv, storage};
-use support::within;
+use support::{idle, within};
 use tokio::sync::watch;
 
 fn mismatch() -> State {
@@ -240,29 +240,24 @@ impl VerifyPort for Reporting {
     }
 }
 
-/// The first range arrives with a flipped byte, which hashing during the
-/// transfer reads, a chunk at a time, before the range's last byte and its
-/// content digest arrive. The whole file must then be hashed again from its start, not
-/// judged on the dropped bytes.
+/// The first range arrives with a flipped byte and is held just before its
+/// end. Hashing during the transfer reads only bytes that count as on disk,
+/// so it reads none of the range before its content digest is checked,
+/// and the whole file is judged on the bytes fetched again.
 #[tokio::test(start_paused = true)]
-async fn hashing_that_read_a_rejected_range_starts_over() {
+async fn hashing_during_the_transfer_waits_for_a_response_to_pass_its_check() {
     let protocol = Arc::new(Served {
         corrupt_downloads: 1,
         gate_at: 8 * UNIT - 1,
-        ..digested(16 * UNIT).await
+        ..digested(8 * UNIT).await
     });
     let verifier = Arc::new(Reporting::default());
-    let setup = Setup {
-        connections: 2,
-        ..Setup::new(protocol.clone())
-    };
-    let fixture = Fixture::start_verifying(setup, verifier.clone()).await;
+    let fixture = Fixture::start_verifying(Setup::new(protocol.clone()), verifier.clone()).await;
     let id = fixture.add().await;
-    let mut whole_file = verifier.whole_file.subscribe();
-    let has_read = within(whole_file.wait_for(|hashed| *hashed >= 4 * UNIT))
-        .await
-        .is_some();
-    assert!(has_read, "hashing never read the first range");
+    let mut reached = protocol.reached.subscribe();
+    assert!(within(reached.wait_for(|is_held| *is_held)).await.is_some());
+    idle().await;
+    assert_eq!(*verifier.whole_file.borrow(), 0, "hashed unchecked bytes");
 
     protocol.gate.send_replace(true);
     let done = fixture.settled(id).await;
@@ -270,5 +265,5 @@ async fn hashing_that_read_a_rejected_range_starts_over() {
     assert_eq!(done.state, State::Complete);
     assert_eq!(done.mismatch_restarts, 0, "judged on dropped bytes");
     let placed = fixture.storage.file(&fixture.target());
-    assert_eq!(placed.as_deref(), Some(&body(16 * UNIT)[..]));
+    assert_eq!(placed.as_deref(), Some(&body(8 * UNIT)[..]));
 }

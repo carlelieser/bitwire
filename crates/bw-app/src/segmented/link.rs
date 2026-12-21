@@ -57,16 +57,17 @@ impl Link {
     pub fn status(&self, now: Instant, stall_after: Duration) -> ConnectionStatus {
         if now.saturating_duration_since(self.read.last_at()) >= stall_after {
             ConnectionStatus::Stalled
-        } else if self.has_progressed() {
+        } else if self.read.bytes() > 0 {
             ConnectionStatus::Downloading
         } else {
             ConnectionStatus::Connecting
         }
     }
 
-    /// Its stream delivered bytes before it ended, and they were kept.
+    /// Bytes it fetched count as on disk: they were written, and passed
+    /// any check of their response.
     pub fn has_progressed(&self) -> bool {
-        self.read.bytes() > 0 && self.read.rejected().is_none()
+        self.read.settled() > 0
     }
 }
 
@@ -84,51 +85,113 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Rece
         validator: (range.start > 0).then(|| fetch.validator.clone()).flatten(),
     };
     let stream = fetch.protocol.open(request).await.map_err(protocol_failure)?;
-    let opened = Opened {
-        stream,
-        position: range.start,
+    let check = ContentCheck::start(&fetch.verifiers, stream.content_digests(), &range).await?;
+    read.set_checking(check.is_some());
+    let connection = Connection {
+        fetch: &fetch,
+        segment: &segment,
+        read: &read,
     };
-    copy(&fetch, &segment, opened, &read).await
+    connection.copy(stream, range.start, check).await
 }
 
-/// A stream and the offset of the first byte it delivers: where the request
-/// asked to start, though other streams on the segment may since have
-/// written past it.
-struct Opened {
-    stream: Box<dyn ByteStream>,
-    position: u64,
+/// One connection's task: its job's shared parts, its segment, and what it read.
+struct Connection<'a> {
+    fetch: &'a Fetch,
+    segment: &'a Segment,
+    read: &'a Received,
 }
 
-/// Writes what this stream is first to deliver, until the segment is done
-/// or the stream ends. A response that gives digests of its content is
-/// checked once its last byte is read.
-async fn copy(fetch: &Fetch, segment: &Segment, opened: Opened, read: &Received) -> Result<(), Halt> {
-    let Opened {
-        mut stream,
-        mut position,
-    } = opened;
-    let digests = stream.content_digests();
-    let mut check = ContentCheck::start(&fetch.verifiers, digests, position).await?;
-    loop {
-        let Some(bytes) = stream.next_chunk().await.map_err(protocol_failure)? else {
-            return ended(fetch, segment);
-        };
-        let length = bytes.len() as u64;
-        read.add(length, fetch.clock.now());
-        let claimed = segment.claim(position, length);
-        write(fetch, segment, &claimed, bytes.slice(within(&claimed, position))).await?;
-        if let Some(check) = &mut check {
-            check.read(bytes).await;
+impl Connection<'_> {
+    /// Writes what this stream, delivering from `position`, is first to
+    /// deliver, until the segment is done or the stream ends. The claims of
+    /// a checked response count only once its last covered byte is read
+    /// and its digests match.
+    async fn copy(
+        &self,
+        mut stream: Box<dyn ByteStream>,
+        mut position: u64,
+        mut check: Option<ContentCheck>,
+    ) -> Result<(), Halt> {
+        loop {
+            let Some(bytes) = stream.next_chunk().await.map_err(protocol_failure)? else {
+                if let Some(check) = check.take() {
+                    self.judge(check).await?;
+                }
+                return ended(self.fetch, self.segment);
+            };
+            let length = bytes.len() as u64;
+            self.read.add(length, self.fetch.clock.now());
+            let claimed = self.segment.claim(position, length);
+            let is_checked = check.is_some();
+            self.write(&claimed, bytes.slice(within(&claimed, position)), is_checked)
+                .await?;
+            if let Some(check) = &mut check {
+                check.read(bytes).await;
+            }
+            position += length;
+            if let Some(complete) = check.take_if(|check| check.is_complete(position)) {
+                self.judge(complete).await?;
+            }
+            if self.segment.is_done() {
+                return Ok(());
+            }
         }
-        position += length;
-        if let Some(complete) = check.take_if(|check| check.is_complete(position)) {
-            complete
-                .finish()
-                .await
-                .map_err(|mismatch| reject(fetch, read, &mismatch))?;
-        }
-        if segment.is_done() {
+    }
+
+    /// Writes the claimed bytes and records them as written, or, for a
+    /// checked response, holds them back. A claim that fails to write is
+    /// not recorded, so its bytes count as missing.
+    async fn write(&self, claimed: &Range<u64>, bytes: Bytes, is_checked: bool) -> Result<(), Halt> {
+        if claimed.is_empty() {
             return Ok(());
+        }
+        let progress = &self.fetch.progress;
+        if is_checked {
+            self.read.hold(claimed.clone());
+        }
+        let written = self
+            .fetch
+            .storage
+            .write_at(&progress.part, claimed.start, bytes)
+            .await;
+        self.segment.finished(claimed);
+        written.map_err(storage_halt)?;
+        let length = claimed.end - claimed.start;
+        if is_checked {
+            progress.count(length);
+        } else {
+            progress.wrote(claimed.clone(), length);
+            self.read.settle(length);
+        }
+        progress
+            .failure()
+            .map_or(Ok(()), |error| Err(storage_halt(error)))
+    }
+
+    /// Counts the held claims once the response matches its digests;
+    /// otherwise drops them, so they are fetched again.
+    async fn judge(&self, check: ContentCheck) -> Result<(), Halt> {
+        self.read.set_checking(false);
+        match check.finish().await {
+            Ok(()) => {
+                self.settle();
+                Ok(())
+            }
+            Err(mismatch) => {
+                self.read.take_unchecked();
+                Err(reject(self.fetch, self.read, &mismatch))
+            }
+        }
+    }
+
+    /// Counts every claim still held back, unless the coordinator took
+    /// them to fetch again first.
+    fn settle(&self) {
+        for claim in self.read.take_unchecked() {
+            let length = claim.end - claim.start;
+            self.fetch.progress.wrote(claim, 0);
+            self.read.settle(length);
         }
     }
 }
@@ -140,22 +203,6 @@ fn within(claimed: &Range<u64>, position: u64) -> Range<usize> {
     }
     let offset = |at: u64| usize::try_from(at - position).expect("within the chunk");
     offset(claimed.start)..offset(claimed.end)
-}
-
-/// Writes the claimed bytes and records them as written. A claim that fails
-/// to write is not recorded, so its bytes count as missing.
-async fn write(fetch: &Fetch, segment: &Segment, claimed: &Range<u64>, bytes: Bytes) -> Result<(), Halt> {
-    if claimed.is_empty() {
-        return Ok(());
-    }
-    let progress = &fetch.progress;
-    let written = fetch.storage.write_at(&progress.part, claimed.start, bytes).await;
-    segment.finished(claimed);
-    written.map_err(storage_halt)?;
-    progress.wrote(claimed.clone(), claimed.end - claimed.start);
-    progress
-        .failure()
-        .map_or(Ok(()), |error| Err(storage_halt(error)))
 }
 
 /// Drops the bytes of a response that failed its content digest, so they

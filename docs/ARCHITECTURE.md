@@ -495,8 +495,10 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    restarts from zero after an interruption.
 3. **Work stealing**: when a connection finishes, it takes the second half of
    the largest unfinished segment (largest *remaining time* when per-segment
-   speed is known). The donor stops at the split point: an HTTP/2 or HTTP/3
-   stream is reset there; an HTTP/1.1 connection is closed there.
+   speed is known) whose response is not under a content check
+   ([§7.6](#76-verification)). The donor stops at the split point: an
+   HTTP/2 or HTTP/3 stream is reset there; an HTTP/1.1 connection is
+   closed there.
 4. **Slow-connection replacement**: a connection below 25% of the job median
    speed for 10 s is closed and its range is re-split.
 5. **Silent connections**: a connection that has received nothing for
@@ -632,9 +634,20 @@ implementations where available.
     both `sha-256=10, sha-512=5`.
 - A response with a content digest is hashed as it is read, every byte,
   on the verifier's hashers in `spawn_blocking` batches of up to 1 MiB, and
-  checked when its last covered byte is read. A response read only in part
-  (its segment was split, raced, paused, or stopped, or the connection
-  failed) is not checked; its bytes rest on the whole-file checksums.
+  checked when its last covered byte is read. Its bytes are written as
+  they arrive, but none of them counts as complete, in memory or in any
+  checkpoint, until the check passes. A response that ends sooner, for
+  any reason (pause, stop, crash, a failed connection, a racer that took
+  its segment's last bytes, a slow connection replaced), leaves its bytes
+  to be fetched again: within the attempt they go back in line, once any
+  write to them has landed; a later attempt finds them missing. Each
+  connection counts only the bytes it wrote itself, after its own
+  response passed, so what is on disk is what was hashed. An idle
+  connection does not split a segment whose response is under check: cut
+  short, none of what that response fetched would count. A response
+  whose digests cover bytes outside the range asked for (a `200` to a
+  closed range, a larger `206`) cannot be checked from what is read; it
+  fails like a dropped connection, and nothing of it counts.
 - When the check fails, the blocks the range touches are marked failed in
   the segment map and dropped from what is written, and only that range is
   queued again after the retry policy's backoff, counting a retry. With no

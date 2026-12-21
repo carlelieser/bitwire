@@ -130,6 +130,8 @@ impl Connections {
     }
 
     /// Every other connection on a finished or retired segment ends soon.
+    /// The claims of responses they will not finish checking are fetched
+    /// again, once their writes have landed.
     pub(super) fn retire_segment(&mut self, segment: &Arc<Segment>) {
         let sharing = self
             .links
@@ -137,6 +139,14 @@ impl Connections {
             .filter(|link| Arc::ptr_eq(&link.segment, segment));
         for link in sharing {
             link.is_retired = true;
+            let unchecked = link.read.take_unchecked().into_iter();
+            self.handovers.extend(unchecked.map(|range| Handover {
+                segment: Arc::clone(segment),
+                pending: Pending {
+                    range,
+                    retries: link.retries,
+                },
+            }));
         }
     }
 }

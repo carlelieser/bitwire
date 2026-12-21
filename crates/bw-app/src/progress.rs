@@ -163,6 +163,12 @@ impl Progress {
         self.wrote.notify_one();
     }
 
+    /// Counts `fresh_bytes` written that do not count as on disk yet, for
+    /// the speed the next checkpoint reports.
+    pub fn count(&self, fresh_bytes: u64) {
+        self.lock().fresh_bytes += fresh_bytes;
+    }
+
     /// Drops `range`, whose bytes failed a per-chunk checksum, and returns
     /// the bytes to fetch again; the next checkpoint stores the change.
     pub fn reject(&self, range: Range<u64>) -> Range<u64> {

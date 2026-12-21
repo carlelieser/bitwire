@@ -3,6 +3,7 @@
 //! retries stay inside `Active`; the attempt fails only when no connection
 //! is left running (ARCHITECTURE §5.1).
 
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -24,10 +25,18 @@ pub(super) struct Retrying {
 
 impl Connections {
     /// Retries the failed connection's range on its own while another
-    /// connection still runs. Otherwise, or once the range has used up its
-    /// attempts, the failure ends the attempt.
-    pub(super) fn on_failed(&mut self, link: &Link, halt: Halt, now: Instant) -> Result<(), Halt> {
-        if self.is_held(&link.segment) {
+    /// connection still runs, with the `unchecked` claims of the response
+    /// it did not finish checking. Otherwise, or once the range has used up
+    /// its attempts, the failure ends the attempt.
+    pub(super) fn on_failed(
+        &mut self,
+        link: &Link,
+        unchecked: Vec<Range<u64>>,
+        halt: Halt,
+        now: Instant,
+    ) -> Result<(), Halt> {
+        let is_held = self.is_held(&link.segment);
+        if is_held && unchecked.is_empty() {
             return Ok(());
         }
         let Halt::Failure { failure, .. } = &halt else {
@@ -42,8 +51,9 @@ impl Connections {
         };
         let due = now + delay;
         self.hold_back(failure, due);
-        let range = link.segment.take_rest();
-        if !range.is_empty() {
+        // A racer still fetching the segment keeps its rest.
+        let rest = (!is_held).then(|| link.segment.take_rest());
+        for range in joined(unchecked, rest) {
             let pending = Pending { range, retries };
             self.retrying.push(Retrying { pending, due });
         }
@@ -132,6 +142,19 @@ impl Connections {
         self.active()
             .any(|(_, other)| Arc::ptr_eq(&other.segment, segment))
     }
+}
+
+/// `ranges` and then `rest`, without empty ones, each joined to the one
+/// before when they touch.
+fn joined(ranges: Vec<Range<u64>>, rest: Option<Range<u64>>) -> Vec<Range<u64>> {
+    let mut joined: Vec<Range<u64>> = Vec::new();
+    for range in ranges.into_iter().chain(rest).filter(|range| !range.is_empty()) {
+        match joined.last_mut() {
+            Some(last) if last.end == range.start => last.end = range.end,
+            _ => joined.push(range),
+        }
+    }
+    joined
 }
 
 /// The failure stands for the whole job: its range used up its attempts, or
