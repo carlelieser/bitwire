@@ -2,7 +2,8 @@
 
 use std::time::Duration;
 
-use bw_core::ports::{AdapterFailure, ClockPort, Retry};
+use bw_core::job::JobErrorKind;
+use bw_core::ports::{AdapterFailure, ClockPort, NetEnvPort, Retry};
 use bw_core::time::Timestamp;
 
 use crate::Settings;
@@ -63,4 +64,10 @@ pub(crate) fn wall_after(clock: &dyn ClockPort, delay: Duration) -> Timestamp {
     let whole = i64::try_from(delay.as_secs()).unwrap_or(i64::MAX);
     let seconds = whole.saturating_add(i64::from(delay.subsec_nanos() > 0));
     Timestamp(clock.wall().0.saturating_add(seconds))
+}
+
+/// Whether `failure` is a network failure of a machine with no network,
+/// which uses none of the job's retries.
+pub(crate) fn is_offline(net_env: &dyn NetEnvPort, failure: &AdapterFailure) -> bool {
+    failure.kind == JobErrorKind::Network && !net_env.is_online()
 }

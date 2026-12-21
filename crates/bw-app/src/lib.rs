@@ -39,7 +39,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::api::settings::{RemoteChange, UpdateChannel};
-use bw_core::ports::{ClockPort, EventSink, Preallocate, ProtocolPort, StatePort, StoragePort};
+use bw_core::ports::{ClockPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort};
 
 pub use add::{AddJob, Added};
 pub use edit::JobChange;
@@ -59,6 +59,7 @@ pub struct Ports {
     pub protocols: Vec<Arc<dyn ProtocolPort>>,
     pub clock: Arc<dyn ClockPort>,
     pub events: Arc<dyn EventSink>,
+    pub net_env: Arc<dyn NetEnvPort>,
 }
 
 /// Effective configuration the use cases read (ARCHITECTURE §12.4).

@@ -23,7 +23,7 @@ use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::ports::{ClockPort, JobRecord};
 use bw_core::time::Timestamp;
-use bw_testkit::fakes::{MemoryState, MemoryStorage, RecordingSink};
+use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, RecordingSink};
 use bytes::Bytes;
 
 pub use breaking::{Break, Breaking, Request};
@@ -98,6 +98,7 @@ pub struct Fixture {
     pub storage: Arc<MemoryStorage>,
     pub events: Arc<RecordingSink>,
     pub protocol: Arc<GatedProtocol>,
+    pub net_env: Arc<FakeNetEnv>,
 }
 
 pub fn folder() -> PathBuf {
@@ -119,6 +120,7 @@ pub struct Setup {
     pub settings: Settings,
     pub layers: Layers,
     pub clock: Arc<dyn ClockPort>,
+    pub net_env: Arc<FakeNetEnv>,
 }
 
 impl Default for Setup {
@@ -133,6 +135,7 @@ impl Default for Setup {
             settings: settings(),
             layers: Layers::default(),
             clock: Arc::new(RealClock),
+            net_env: Arc::default(),
         }
     }
 }
@@ -166,6 +169,7 @@ impl Fixture {
             settings,
             layers,
             clock,
+            net_env,
         } = setup;
         let events = Arc::new(RecordingSink::default());
         let protocol = Arc::new(protocol);
@@ -175,6 +179,7 @@ impl Fixture {
             protocols: vec![protocol.clone()],
             clock,
             events: events.clone(),
+            net_env: net_env.clone(),
         };
         let engine = Engine::start(ports, settings, layers).await?;
         Ok(Self {
@@ -182,6 +187,7 @@ impl Fixture {
             storage,
             events,
             protocol,
+            net_env,
         })
     }
 
@@ -196,6 +202,7 @@ impl Fixture {
             protocols: vec![breaking.clone()],
             clock: setup.clock,
             events: events.clone(),
+            net_env: setup.net_env.clone(),
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await
@@ -205,6 +212,7 @@ impl Fixture {
             storage: setup.storage,
             events,
             protocol,
+            net_env: setup.net_env,
         };
         (fixture, breaking)
     }

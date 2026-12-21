@@ -5,14 +5,17 @@ use std::time::Duration;
 
 use bw_core::ids::JobId;
 use bw_core::job::{Event, PauseReason};
-use bw_core::ports::{AdapterFailure, JobRecord};
+use bw_core::ports::{AdapterFailure, ClockPort, JobRecord, NetEnvPort};
 use tokio::sync::watch;
 
 use crate::disk_full;
 use crate::engine::Shared;
 use crate::jobs::Change;
-use crate::retry::{Backoff, wall_after};
+use crate::retry::{Backoff, is_offline, wall_after};
 use crate::transfer::{Attempt, stopped};
+
+/// How often a job that waits for the network checks whether it is back.
+const NETWORK_POLL: Duration = Duration::from_secs(2);
 
 /// A command that ends a running job.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +70,12 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
                 has_progressed,
             } => (failure, has_progressed),
         };
+        if is_offline(&*shared.net_env, &failure) {
+            if !wait_for_network(&mut attempt).await {
+                return;
+            }
+            continue;
+        }
         attempts = if has_progressed { 1 } else { attempts + 1 };
         let backoff = Backoff::from(&*shared.settings.get());
         let Some(delay) = backoff.delay(&failure, attempts) else {
@@ -94,6 +103,35 @@ async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
         extra: Vec::new(),
     };
     drop(shared.jobs.apply_change(id, change).await);
+}
+
+/// Spends the time the network is down in `Waiting`, with no retry time
+/// since none is known, and without using an attempt; false when the job
+/// was stopped or moved on.
+async fn wait_for_network(attempt: &mut Attempt<'_>) -> bool {
+    let jobs = &attempt.shared.jobs;
+    if jobs
+        .apply(attempt.id, Event::Stalled, "network down")
+        .await
+        .is_err()
+    {
+        return false;
+    }
+    let net_env = &*attempt.shared.net_env;
+    tokio::select! {
+        biased;
+        _ = stopped(attempt.stop) => return false,
+        () = until_online(net_env, &*jobs.clock) => {}
+    }
+    jobs.apply(attempt.id, Event::WaitEnded, "network up")
+        .await
+        .is_ok()
+}
+
+async fn until_online(net_env: &dyn NetEnvPort, clock: &dyn ClockPort) {
+    while !net_env.is_online() {
+        clock.sleep(NETWORK_POLL).await;
+    }
 }
 
 /// Spends `delay` in `Waiting`; false when the job was stopped or moved on.

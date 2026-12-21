@@ -18,7 +18,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
 
-use bw_core::ports::{ClockPort, ProtocolPort, StoragePort};
+use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort};
 use bw_core::request::SourceRef;
 use bw_core::validator::Validator;
 use tokio::task::{Id, JoinSet};
@@ -54,6 +54,7 @@ pub(crate) struct Limits {
     pub caps: HostCaps,
     pub backoff: Backoff,
     pub clock: Arc<dyn ClockPort>,
+    pub net_env: Arc<dyn NetEnvPort>,
 }
 
 /// What the coordinator wakes for.
@@ -102,6 +103,7 @@ pub(crate) struct Connections {
     handovers: Vec<Handover>,
     backoff: Backoff,
     clock: Arc<dyn ClockPort>,
+    net_env: Arc<dyn NetEnvPort>,
     /// The server asked for no new request before this.
     quiet_until: Option<Instant>,
     sampled_at: Instant,
@@ -124,6 +126,7 @@ impl Connections {
             handovers: Vec::new(),
             backoff: limits.backoff,
             clock: Arc::clone(&limits.clock),
+            net_env: Arc::clone(&limits.net_env),
             quiet_until: None,
             sampled_at: now,
             caps: limits.caps.clone(),
