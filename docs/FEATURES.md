@@ -764,6 +764,14 @@ position, text, and action for each message.
 - Clicking a header sorts ascending, again descending, a third time returns
   to the default. While a column sort is active, drag to reorder is off and
   rows show no drag handle.
+- Rows move by the grip at the start of the Name cell, shown on hover and on
+  selected rows. Dragging a selected row moves every selected row, kept in
+  their order and gathered at the drop point; dragging an unselected row
+  moves it alone. A line marks where they land; the list scrolls when the
+  pointer nears its top or bottom edge; `Esc` cancels. `Alt+↑` / `Alt+↓`
+  moves the selected rows one place. Neither works while the engine is
+  disconnected. A refused move shows the toast "Bitwire couldn't move
+  {the download | n downloads}: {reason}".
 - Sorting by Speed, ETA, or Progress orders rows once, when the header is
   clicked; live values do not move rows. Clicking the header again re-sorts.
 - A row whose job leaves the current view (finishes while viewing

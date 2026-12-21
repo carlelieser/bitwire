@@ -10,6 +10,7 @@ import type { SizeBase } from "./format";
 import { createClock, type createRefresh } from "./hooks";
 import { JobList } from "./JobList";
 import { JobMenu } from "./JobMenu";
+import type { RowMoves } from "./rowDrag";
 import { type View, viewKey } from "../sidebar/views";
 import { EMPTY, type Selection } from "./selection";
 import type { JobTable, Sort } from "./table";
@@ -26,6 +27,7 @@ interface ListAndDetailsProps {
   rowHeight: number;
   view: Accessor<View>;
   onAction: (action: JobAction, ids: string[]) => void;
+  reorder: RowMoves;
   /** Above the list. */
   children: JSX.Element;
 }
@@ -108,6 +110,7 @@ function ListColumn(props: { list: ListAndDetailsProps; state: ListState; column
           onEnter={state.enter}
           onMenu={state.openMenu}
           attach={(element) => (state.elements.grid = element)}
+          reorder={list.reorder}
         />
       </Show>
     </div>

@@ -2,7 +2,7 @@
 // (FEATURES §5 "Messages").
 
 import { toasts, type ToastQueue } from "../components/toasts";
-import type { EngineApi } from "../engine/rpc.gen";
+import type { EngineApi, JobMoveParams } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { describe } from "./failure";
 import { type RemovalPlan, removalRequests, removalToast } from "./removal";
@@ -40,5 +40,17 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
         queue.show({ message: `Bitwire couldn't ${isFinished ? "remove" : "cancel"} ${what}: ${describe(error)}` });
       }
     }
+  };
+}
+
+/** Moves jobs within their queue (`job.move`); a refusal shows as a toast. */
+export function moveRunner(api: EngineApi, queue: ToastQueue = toasts) {
+  return (params: JobMoveParams): Promise<void> => {
+    const count = params.ids?.length ?? 0;
+    const what = count === 1 ? "the download" : `${count} downloads`;
+    return api.jobMove(params).then(
+      () => undefined,
+      (error: unknown) => void queue.show({ message: `Bitwire couldn't move ${what}: ${describe(error)}` }),
+    );
   };
 }
