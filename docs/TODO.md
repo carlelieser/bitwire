@@ -60,7 +60,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Signal the process that holds `engine.lock` (SIGTERM at 5 s, SIGKILL at 10 s), which also covers an engine this shell did not start and one an update waits on; **Restart engine** kills only the engine the shell started, 10 s after asking it to stop | — | Unscheduled |
-| **Copy** in the detail pane changes its own label; it should confirm with a toast | — | Unscheduled |
 | Context menu, including the detail pane's **⋯** | — | Unscheduled |
 | Delete with its confirmation dialog | — | Unscheduled |
 | Open and Reveal in the list, including `Enter` on a finished job; the tray menu has both | Commands for the window | Unscheduled |
