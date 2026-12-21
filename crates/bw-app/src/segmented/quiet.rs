@@ -37,6 +37,12 @@ impl Quiet {
         let mut until = self.until.lock().expect("quiet lock");
         *until = (*until).max(Some(end));
         drop(until);
+        self.hold_back_host(failure, now);
+    }
+
+    /// Quiets the job's host for every job when `failure` carries a
+    /// `Retry-After`, for as long as the backoff honors one.
+    pub fn hold_back_host(&self, failure: &AdapterFailure, now: Instant) {
         if let Some(host) = self.caps.quiet() {
             host.hold_back(failure, now, &self.backoff);
         }

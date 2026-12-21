@@ -46,6 +46,8 @@ impl Connections {
             return Err(standing(halt));
         };
         let due = now + delay;
+        // A `Retry-After` holds back the job's other requests until `due`.
+        self.fetch.quiet.hold_back(failure, now);
         if is_push_back(failure) {
             self.adapt.push_back(self.running());
         }

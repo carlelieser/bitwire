@@ -233,11 +233,11 @@ impl Connections {
     /// Hands the ended connection's slot on. A connection that failed
     /// while it still held a range is retried or fails the attempt, and the
     /// claims of a response it ended before checking are fetched again. Any
-    /// `Retry-After` quiets the job and its host.
+    /// `Retry-After` quiets the host for every job.
     fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
         let link = self.links.remove(&id).expect("every task has a link");
         if let Err(Halt::Failure { failure, .. }) = &outcome {
-            self.fetch.quiet.hold_back(failure, now);
+            self.fetch.quiet.hold_back_host(failure, now);
         }
         match outcome {
             Err(halt) if link.read.rejected().is_some() => self.on_rejected(&link, halt)?,
