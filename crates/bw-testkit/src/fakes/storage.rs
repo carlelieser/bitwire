@@ -177,4 +177,8 @@ impl StoragePort for MemoryStorage {
         state.trashed.insert(path.to_owned(), data);
         Ok(())
     }
+
+    async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
+        Ok(self.lock().files.contains_key(file.as_path()))
+    }
 }

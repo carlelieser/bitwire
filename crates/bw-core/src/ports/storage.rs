@@ -36,6 +36,8 @@ pub trait StoragePort: Send + Sync {
     /// Moves a finished file to the Trash or Recycle Bin, and never deletes
     /// it outright. Fails with `NotFound` when there is no such file.
     async fn trash(&self, file: &TargetPath) -> Result<(), StorageError>;
+    /// Whether a finished file already has the name `file`; parts do not count.
+    async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError>;
 }
 
 /// How much a part reserves up front (`storage.preallocate`).

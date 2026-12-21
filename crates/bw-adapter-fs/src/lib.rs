@@ -257,4 +257,13 @@ impl StoragePort for FsStorage {
         let (trash, file) = (self.trash.clone(), file.as_path().to_owned());
         blocking("trash", move || trash.take(&file)).await
     }
+
+    async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
+        let file = file.as_path().to_owned();
+        blocking("exists", move || {
+            file.try_exists()
+                .map_err(|error| storage_error("exists", &file, &error))
+        })
+        .await
+    }
 }
