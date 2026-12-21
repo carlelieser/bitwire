@@ -21,7 +21,7 @@ use tauri::AppHandle;
 
 use super::activation::DEFAULT_PART;
 use super::center::{self, Heard};
-use super::macos::age_since_delivered;
+use super::macos::{age_since_delivered, remove_expired};
 use super::requests::arguments_in;
 
 define_class!(
@@ -57,6 +57,7 @@ define_class!(
             if let Some(answer) = center::answer_of(&heard_of(response)) {
                 super::answer(self.ivars(), &answer);
             }
+            remove_expired();
             done.call(());
         }
     }

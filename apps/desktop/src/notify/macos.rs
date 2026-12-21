@@ -26,7 +26,7 @@ use tokio::sync::oneshot;
 use super::activation::DEFAULT_PART;
 use super::center::{self, Delivered};
 use super::content::Notification;
-use super::notifier::{ANSWERABLE, AT_QUIT};
+use super::notifier::AT_QUIT;
 use super::{Alerts, Permission, delegate, requests};
 
 const DENIED: &str = "Notifications are turned off for Bitwire in System Settings.";
@@ -130,19 +130,20 @@ fn ask_authorization() -> oneshot::Receiver<bool> {
 }
 
 /// Shows it; the delegate hears the answer. The center keeps no expiry, so
-/// the shell removes it once it can no longer be answered.
+/// each notification shown, and each answer, removes what can no longer be
+/// answered.
 pub async fn show(app: &AppHandle, notification: &Notification) -> Result<(), String> {
     ensure_allowed(app).await?;
     add(notification)
         .await
         .map_err(|_| UNANSWERED.to_owned())?
         .map_err(|cause| format!("Bitwire can't show a notification: {cause}."))?;
-    let id = notification.id.clone();
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(ANSWERABLE).await;
-        remove(&[id]);
-    });
+    remove_expired();
     Ok(())
+}
+
+pub(super) fn remove_expired() {
+    with_delivered(|delivered| remove(&center::expired(&delivered)));
 }
 
 fn add(notification: &Notification) -> oneshot::Receiver<Result<(), String>> {

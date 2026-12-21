@@ -1234,9 +1234,9 @@ system refuses shows the toast "Bitwire couldn't show a notification:
 {reason}", once per run. A notification can be answered for 24 hours, on
 the screen or from the system's list (Notification Center, the Action
 Center); then it leaves the list, and the shell forgets it. On macOS,
-which keeps no expiry, the run that showed it removes it then, the next
-start removes one left from an earlier run, and an answer that comes
-later does nothing. A notification stays in the system's list after
+which keeps no expiry, the shell removes it with the next notification it
+shows or the next answer it hears after then, or at the next start, and
+an answer that comes later does nothing. A notification stays in the system's list after
 Bitwire quits only where a later run can act on it: on Windows and macOS,
 a finished or failed job's notification carries its job, so **Open**,
 **Reveal**, **Show**, and activating the notification itself work from

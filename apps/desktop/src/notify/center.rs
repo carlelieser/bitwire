@@ -78,6 +78,11 @@ pub fn gone_at_quit(delivered: &[Delivered]) -> Vec<String> {
     ids_where(delivered, |shown| !shown.carries_job())
 }
 
+/// What can no longer be answered, by when the system delivered it.
+pub fn expired(delivered: &[Delivered]) -> Vec<String> {
+    ids_where(delivered, |shown| shown.age >= ANSWERABLE)
+}
+
 /// Which of `gone` the center still lists.
 pub fn still_listed(gone: &[String], delivered: &[Delivered]) -> Vec<String> {
     ids_where(delivered, |shown| gone.contains(&shown.id))

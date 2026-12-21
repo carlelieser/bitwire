@@ -1106,7 +1106,8 @@ arguments a toast carries for that part, in the same form; a response is
 taken only when the string under the part it names is exactly that form
 and names the response's own request identifier, and only within 24
 hours of the notification's delivery date. The center keeps no expiry, so
-the run removes a notification 24 hours after showing it. At exit the
+each notification shown and each response heard removes every delivered
+one whose delivery date is 24 hours ago or more. At exit the
 shell removes this run's unanswered notifications other than jobs'; at
 start, every delivered one that carries no job, or was delivered 24 hours
 ago or more, other than this run's. One category per set of buttons

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use bitwire_desktop::clipboard::CopiedLink;
 use bitwire_desktop::notify::activation::parts_of;
-use bitwire_desktop::notify::center::{Delivered, gone_at_quit, gone_at_start, still_listed};
+use bitwire_desktop::notify::center::{Delivered, expired, gone_at_quit, gone_at_start, still_listed};
 use bitwire_desktop::notify::content::{Content, Kind, Notification};
 use bitwire_desktop::notify::notifier::ANSWERABLE;
 use bitwire_desktop::notify::wording::{added, copied_links, failed, finished};
@@ -122,4 +122,16 @@ fn a_removal_is_confirmed_once_the_center_no_longer_lists_it() {
     let left = still_listed(&gone, &[listed.job.clone(), listed.added.clone()]);
 
     assert_eq!(left, [listed.added.id]);
+}
+
+#[test]
+fn what_was_delivered_24_hours_ago_or_more_can_no_longer_be_answered_and_is_removed() {
+    let listed = listed();
+    let just_in_time = Delivered {
+        age: ANSWERABLE - Duration::from_secs(1),
+        ..listed.job.clone()
+    };
+
+    assert_eq!(expired(&listed.all()), [listed.old_job.id]);
+    assert_eq!(expired(&[just_in_time]), Vec::<String>::new());
 }
