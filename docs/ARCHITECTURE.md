@@ -465,6 +465,12 @@ idle conn D arrives → split the largest remaining range at its midpoint,
 
 1. **Probe** the source: size, range support, validator, digests. Requests
    send `Accept-Encoding: identity` so ranges and digests refer to file bytes.
+   The adapter follows `301`, `302`, `303`, `307`, and `308` redirects, up to
+   ten in a row, and resolves a relative `Location` against the URL that sent
+   it. Every hop carries the same `Range` and `If-Range`. An eleventh redirect
+   fails the request with a fatal `http_status` error; a loop ends the same
+   way. Cookies and extra headers go only to the origin they were captured
+   for ([§12.3](#123-security)).
 2. **Initial plan**: `n = min(connections.per_job, host_budget, ceil(size / min_segment))`
    equal segments. If ranges are unsupported, the size is unknown, or the
    server applies a content coding anyway, the job uses a single stream that
@@ -549,6 +555,9 @@ Unlimited levels short-circuit. Limits update live through a `watch` channel.
   | macOS   | `fcntl(F_PREALLOCATE)` (contiguous, then any) + `ftruncate`    | same as `auto`                           |
   | Windows | Sparse file (`FSCTL_SET_SPARSE`) + `SetEndOfFile`              | `FileAllocationInfo` reservation; NTFS zero-fills gaps before out-of-order writes |
 
+  A volume without sparse files (FAT, exFAT, some network shares) answers
+  `FSCTL_SET_SPARSE` with `ERROR_INVALID_FUNCTION` or `ERROR_NOT_SUPPORTED`
+  and gets a plain resize; any other failure fails the job's preparation.
   `SetFileValidData` is never used: it needs `SE_MANAGE_VOLUME_NAME` and can
   expose stale disk contents. `none` skips preallocation everywhere.
 - Positional writes (`pwrite` / `WriteFile` with an `OVERLAPPED` offset) from
@@ -917,7 +926,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Hostile plugin                          | WASM sandbox, capability grants, resource limits, signed packages          |
 | Plugin reaching the LAN or localhost    | Private, loopback, and link-local addresses refused unless granted `local` or typed by the user; checked on each resolved connection address (defeats DNS rebinding) |
 | Plugin-driven UI abuse                  | Effects (open URL, clipboard, forms) only after a user gesture; `open-url` limited to `http(s)`; sign-in callback is a single-use loopback listener |
-| Cookie leakage                          | Request contexts encrypted at rest; sent only to the host they were captured for and its redirects on the same site; deleted with job |
+| Cookie leakage                          | Request contexts encrypted at rest; sent only to the origin (scheme, host, port) they were captured for, including its own redirects; a redirect to any other origin is followed without them; deleted with job |
 | TLS downgrade / MITM                    | `rustls` with platform verifier; insecure opt-out per host only            |
 | Unknown SFTP host                       | Host keys checked against `known_hosts`; unknown keys fail the job with `host_key_unknown` until the user accepts |
 | Decompression bomb in post-processing   | Extractor enforces ratio and size limits; runs on a capped worker          |

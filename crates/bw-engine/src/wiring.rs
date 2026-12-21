@@ -33,7 +33,7 @@ pub async fn app(
         protocols: vec![Arc::new(http)],
         clock,
         events: Arc::new(events),
-        net_env: Arc::new(OsNetEnv),
+        net_env: Arc::new(OsNetEnv::new()),
         verifiers: vec![Arc::new(DigestVerifier::default())],
     };
     let engine = bw_app::Engine::start(ports, Settings::new(download_dir), layers)
