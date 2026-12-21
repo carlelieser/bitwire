@@ -1,5 +1,7 @@
 //! The one engine session every window shares, and the commands that use it.
 
+use std::process::Child;
+
 use bw_core::api::settings::SettingsView;
 use bw_rpc_client::{Client, ClientError};
 use serde::Serialize;
@@ -20,6 +22,9 @@ const ENGINE_STATE: &str = "engine-state";
 #[derive(Default)]
 pub struct Connection {
     session: Mutex<Option<Session>>,
+    /// The engine process this shell started, kept past its session so a
+    /// stuck engine can still be killed.
+    engine: Mutex<Option<Child>>,
 }
 
 struct Session {
@@ -86,7 +91,7 @@ pub async fn restart(app: &AppHandle) -> Result<EngineInfo, String> {
     let mut session = connection.session.lock().await;
     announce(app, Change::Restarting);
     drop(session.take());
-    let restarted = match link::stop(&data_dir()?).await {
+    let restarted = match stop_engine(app).await {
         Ok(()) => open(app, &mut session).await,
         Err(cause) => Err(cause),
     };
@@ -115,7 +120,12 @@ pub async fn stop(app: &AppHandle) -> Result<(), String> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
     close(app, &mut session);
-    link::stop(&data_dir()?).await
+    stop_engine(app).await
+}
+
+async fn stop_engine(app: &AppHandle) -> Result<(), String> {
+    let mut engine = app.state::<Connection>().engine.lock().await.take();
+    link::stop_owned(&data_dir()?, engine.as_mut(), link::STOP_TIMEOUT).await
 }
 
 #[tauri::command]
@@ -153,8 +163,9 @@ pub fn data_dir() -> Result<std::path::PathBuf, String> {
 
 async fn open(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) -> Result<EngineInfo, String> {
     let data_dir = data_dir()?;
-    let (client, info) = link::open(&data_dir, &link::engine_binary()).await?;
+    let (client, info, engine) = link::open_owned(&data_dir, &link::engine_binary()).await?;
     let events = link::open_events(&data_dir).await?;
+    *app.state::<Connection>().engine.lock().await = engine;
     **session = Some(Session {
         client,
         info: info.clone(),
