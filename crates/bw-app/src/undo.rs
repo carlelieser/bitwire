@@ -1,0 +1,190 @@
+//! Undo for `job.remove` (FEATURES §5.1 "Confirmation dialogs"). The engine
+//! keeps removed jobs in memory, never on disk, for `undo_window` on its
+//! clock; the removal is final once the window closes or the engine stops,
+//! so a crash leaves nothing to recover.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use bw_core::ids::{JobId, QueueId, RemovalId};
+use bw_core::job::State;
+use bw_core::path::TargetPath;
+use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite, Trashed};
+use bw_core::scheduler::holds_slot;
+
+use crate::{AppError, Engine, fresh};
+
+/// A removed job as Undo brings it back.
+#[derive(Debug)]
+pub struct Removed {
+    pub(crate) job: JobRecord,
+    pub(crate) resources: Vec<ResourceRecord>,
+    /// Its segment maps, as `PutSegmentMap` writes.
+    pub(crate) maps: Vec<StateWrite>,
+    /// Where its file is or will be; no other job takes this name meanwhile.
+    pub(crate) target: TargetPath,
+    /// How its file left for the Trash, when it did.
+    pub(crate) trashed: Option<Trashed>,
+}
+
+/// What [`Engine::restore`] brought back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Restored {
+    pub jobs: Vec<JobRecord>,
+    /// The restored jobs whose files stay in the Trash: the system's Trash
+    /// gives none back, a file has the name now, or the Trash lost it.
+    pub in_trash: Vec<JobId>,
+}
+
+/// Removals whose undo window is open.
+#[derive(Debug, Default)]
+pub(crate) struct Removals {
+    open: Mutex<HashMap<RemovalId, Held>>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Held {
+    until: Instant,
+    jobs: Vec<Removed>,
+}
+
+impl Removals {
+    fn hold(&self, id: RemovalId, held: Held) {
+        self.lock().insert(id, held);
+    }
+
+    /// Removal `id`, while its window is open at `now`.
+    fn take(&self, id: RemovalId, now: Instant) -> Option<Held> {
+        let mut open = self.lock();
+        close_by(&mut open, now);
+        open.remove(&id)
+    }
+
+    /// Forgets every removal whose window closed by `now`.
+    fn close(&self, now: Instant) {
+        close_by(&mut self.lock(), now);
+    }
+
+    /// The names removed jobs keep while Undo can bring them back.
+    pub fn held_targets(&self, now: Instant) -> Vec<TargetPath> {
+        let mut open = self.lock();
+        close_by(&mut open, now);
+        let jobs = open.values().flat_map(|held| &held.jobs);
+        jobs.map(|removed| removed.target.clone()).collect()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<RemovalId, Held>> {
+        self.open.lock().expect("removals lock")
+    }
+}
+
+fn close_by(open: &mut HashMap<RemovalId, Held>, now: Instant) {
+    open.retain(|_, held| now < held.until);
+}
+
+impl Engine {
+    /// Keeps `removed` for [`Engine::restore`] until the undo window closes;
+    /// `None` when there is nothing to keep.
+    pub fn keep_for_undo(&self, removed: Vec<Removed>) -> Option<RemovalId> {
+        if removed.is_empty() {
+            return None;
+        }
+        let shared = &self.core.shared;
+        let clock = Arc::clone(&shared.jobs.clock);
+        let window = shared.settings.get().undo_window;
+        let id = fresh::id(&*clock, RemovalId::from_parts);
+        let until = clock.now() + window;
+        shared.removals.hold(id, Held { until, jobs: removed });
+        let core = Arc::downgrade(&self.core);
+        tokio::spawn(async move {
+            clock.sleep(window).await;
+            if let Some(core) = core.upgrade() {
+                core.shared.removals.close(clock.now());
+            }
+        });
+        Some(id)
+    }
+
+    /// Brings back the jobs of removal `id` where they were in their queues,
+    /// then their files from the Trash. A job that was running queues again;
+    /// one whose queue is gone joins the default queue.
+    pub async fn restore(&self, id: RemovalId) -> Result<Restored, AppError> {
+        let shared = &self.core.shared;
+        let now = shared.jobs.clock.now();
+        let held = shared
+            .removals
+            .take(id, now)
+            .ok_or(AppError::UnknownRemoval(id))?;
+        let jobs = match self.put_back(&held.jobs).await {
+            Ok(jobs) => jobs,
+            Err(error) => {
+                shared.removals.hold(id, held);
+                return Err(error);
+            }
+        };
+        self.core.kick();
+        let mut in_trash = Vec::new();
+        for removed in &held.jobs {
+            if !self.untrash(removed).await {
+                in_trash.push(removed.job.id);
+            }
+        }
+        Ok(Restored { jobs, in_trash })
+    }
+
+    /// Stores the removed jobs again, in one batch, and announces them.
+    async fn put_back(&self, removed: &[Removed]) -> Result<Vec<JobRecord>, AppError> {
+        let jobs = &self.core.shared.jobs;
+        let queues: HashSet<QueueId> = jobs.state.queues().await?.iter().map(|queue| queue.id).collect();
+        let returned: Vec<JobRecord> = removed
+            .iter()
+            .map(|one| returning(&one.job, &queues, self.default_queue))
+            .collect();
+        let writes = removed
+            .iter()
+            .zip(&returned)
+            .flat_map(|(one, job)| writes(one, job));
+        jobs.commit(writes.collect()).await?;
+        for job in &returned {
+            let added = DomainEvent::JobAdded {
+                job: job.id,
+                queue: job.queue,
+            };
+            jobs.events.publish(added);
+        }
+        Ok(returned)
+    }
+
+    /// Whether the job's file is out of the Trash, or never went there.
+    async fn untrash(&self, removed: &Removed) -> bool {
+        let storage = &self.core.shared.storage;
+        match &removed.trashed {
+            None => true,
+            Some(Trashed::Final) => false,
+            Some(Trashed::Restorable(trashed)) => storage.restore(trashed, &removed.target).await.is_ok(),
+        }
+    }
+}
+
+/// The job as it comes back: in a queue that exists, and queued again if
+/// its removal stopped it mid-run.
+fn returning(job: &JobRecord, queues: &HashSet<QueueId>, default_queue: QueueId) -> JobRecord {
+    let mut job = job.clone();
+    if !queues.contains(&job.queue) {
+        job.queue = default_queue;
+    }
+    if holds_slot(job.state) {
+        job.state = State::Queued;
+        job.started_at = None;
+        job.retry_at = None;
+    }
+    job
+}
+
+fn writes(removed: &Removed, job: &JobRecord) -> Vec<StateWrite> {
+    let mut writes = vec![StateWrite::put_job(job.clone())];
+    writes.extend(removed.resources.iter().cloned().map(StateWrite::PutResource));
+    writes.extend(removed.maps.iter().cloned());
+    writes
+}

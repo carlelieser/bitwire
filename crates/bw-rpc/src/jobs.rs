@@ -7,7 +7,7 @@ use bw_app::{AddJob, AppError, Data, Engine};
 use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult};
-use bw_core::api::remove::{RemoveParams, RemoveResult};
+use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::ids::JobId;
 use bw_core::job::State;
@@ -140,12 +140,29 @@ pub async fn remove(engine: &Engine, params: Value) -> Outcome {
         Some(false) => Data::Keep,
     };
     let selected = Selected::find(engine, &params.jobs).await?;
-    let mut removed = Vec::new();
+    let (mut removed, mut held) = (Vec::new(), Vec::new());
     for id in &selected.ids {
-        let done = selected.outcome(engine.remove(*id, data).await)?;
-        removed.extend(done.map(|()| id.to_string()));
+        let Some(outcome) = selected.outcome(engine.remove(*id, data).await)? else {
+            continue;
+        };
+        removed.push(id.to_string());
+        held.extend(outcome);
     }
-    reply(&RemoveResult { removed })
+    let undo = engine.keep_for_undo(held).map(|removal| removal.to_string());
+    reply(&RemoveResult { removed, undo })
+}
+
+pub async fn restore(engine: &Engine, params: Value) -> Outcome {
+    let params: RestoreParams = parse(params)?;
+    let removal = params
+        .undo
+        .parse()
+        .map_err(|_| invalid_params(format!("{:?} is not an undo id", params.undo)))?;
+    let restored = engine.restore(removal).await.map_err(app_error)?;
+    reply(&RestoreResult {
+        jobs: restored.jobs.iter().map(JobView::from).collect(),
+        in_trash: restored.in_trash.iter().map(ToString::to_string).collect(),
+    })
 }
 
 pub fn job_id(text: &str) -> Result<JobId, RpcError> {
@@ -166,7 +183,9 @@ pub fn invalid_params(message: impl Into<String>) -> RpcError {
 
 pub fn app_error(error: AppError) -> RpcError {
     let kind = match &error {
-        AppError::UnknownJob(_) | AppError::UnknownQueue(_) => ErrorKind::NotFound,
+        AppError::UnknownJob(_) | AppError::UnknownQueue(_) | AppError::UnknownRemoval(_) => {
+            ErrorKind::NotFound
+        }
         AppError::Duplicate(_) => ErrorKind::Duplicate,
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
         AppError::InvalidInput(_) | AppError::Adapter(_) => ErrorKind::InvalidInput,

@@ -7,7 +7,7 @@ use bw_core::api::job::{JobView, JobsResult, ListParams, ListResult, MoveParams,
 use bw_core::api::queue::{
     QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
 };
-use bw_core::api::remove::{RemoveParams, RemoveResult};
+use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
 use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 use serde_json::Value;
@@ -91,6 +91,11 @@ impl Client {
 
     pub async fn job_remove(&mut self, params: &RemoveParams) -> Result<RemoveResult, ClientError> {
         self.request("job.remove", params).await
+    }
+
+    /// Brings back what a `job.remove` took, while its undo is open.
+    pub async fn job_restore(&mut self, params: &RestoreParams) -> Result<RestoreResult, ClientError> {
+        self.request("job.restore", params).await
     }
 
     /// Moves jobs to another queue or place, or none when an id is unknown.

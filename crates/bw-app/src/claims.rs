@@ -75,9 +75,14 @@ impl Shared {
         self.storage.exists(target).await.map_err(AppError::Storage)
     }
 
-    /// The targets of every job that holds its name, except job `except`.
+    /// The targets of every job that holds its name, except job `except`,
+    /// and of removed jobs while Undo can bring them back.
     async fn claimed_targets(&self, except: Option<JobId>) -> Result<HashSet<TargetPath>, AppError> {
-        let mut targets = HashSet::new();
+        let mut targets: HashSet<TargetPath> = self
+            .removals
+            .held_targets(self.jobs.clock.now())
+            .into_iter()
+            .collect();
         for job in self.jobs.state.jobs(None).await? {
             if Some(job.id) != except && holds_name(&job) {
                 targets.insert(self.claimed_target(&job).await?);
@@ -87,7 +92,7 @@ impl Shared {
     }
 
     /// Where `job`'s file is or will be: its stored name, else its job name.
-    async fn claimed_target(&self, job: &JobRecord) -> Result<TargetPath, AppError> {
+    pub(crate) async fn claimed_target(&self, job: &JobRecord) -> Result<TargetPath, AppError> {
         let resources = self.jobs.state.resources(job.id).await?;
         let name = resources.first().map_or(&job.name, |resource| &resource.name);
         self.target(job, name)

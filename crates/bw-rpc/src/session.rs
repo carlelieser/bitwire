@@ -110,6 +110,7 @@ impl Session {
             "job.pause" => jobs::pause(engine, params).await,
             "job.resume" => jobs::resume(engine, params).await,
             "job.remove" => jobs::remove(engine, params).await,
+            "job.restore" => jobs::restore(engine, params).await,
             "job.update" => commands::update(engine, params).await,
             "job.retry" => commands::retry(engine, params).await,
             "job.refreshSource" => commands::refresh_source(engine, params).await,

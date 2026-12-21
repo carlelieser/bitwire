@@ -35,7 +35,6 @@ has decided yet.
 | Per-queue speed limits | Bandwidth limiter | Phase 3 |
 | Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
 | Verify checksums | — | Phase 4 |
-| Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
 | **Undo** on the toasts after **Remove** and **Clear completed**, which should bring back the rows (and, for "Moved {n} files to the Trash.", the files); `job.remove` has no inverse | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |

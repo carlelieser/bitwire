@@ -1406,6 +1406,25 @@ After confirming:
 | Clear completed | "Cleared {n} downloads." | **Undo** |
 | Cancel | None; partial data is deleted | — |
 
+**Undo** on these toasts:
+
+- It is offered while the toast shows. The engine keeps a removal for 60 s
+  on its own clock, and until it stops; Undo after that shows the toast
+  "Bitwire couldn't undo: {reason}".
+- It brings back every job the toast counts, with its id, state, queue, and
+  place in the queue. A job that was running queues again; one whose queue
+  was deleted meanwhile joins the Default queue. Until the removal is final,
+  no new or renamed download takes a removed job's file name.
+- The rows come back unselected, and the selection stays as it is: the
+  person may have selected other rows since.
+- Files moved to the Trash go back to the names they had, on Windows and
+  Linux. A file stays in the Trash when another file has its name by then or
+  the Trash no longer holds it, and always on macOS, whose Trash gives files
+  back only through the Finder. Then a second toast says "1 file is still in
+  the Trash." / "{n} files are still in the Trash.", with no action.
+- Cancel has none: partial data is deleted at once. Neither has **Forget
+  job** (F-7.3).
+
 #### Command palette
 
 | Property | Value |

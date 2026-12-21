@@ -94,7 +94,7 @@ pub async fn forget(engine: &Engine, params: Value) -> Outcome {
         let done = selected.outcome(engine.forget(*id).await)?;
         removed.extend(done.map(|()| id.to_string()));
     }
-    reply(&RemoveResult { removed })
+    reply(&RemoveResult { removed, undo: None })
 }
 
 pub async fn pause_all(engine: &Engine) -> Outcome {
