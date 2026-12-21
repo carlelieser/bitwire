@@ -117,6 +117,7 @@ impl Engine {
     pub async fn reset_settings(&self, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;
         let next = shared.settings.reset(&shared.jobs, keys).await?;
+        shared.caps.sync(&shared.settings);
         Ok(settings::view(&next))
     }
 
@@ -127,6 +128,7 @@ impl Engine {
             .settings
             .patch(&shared.jobs, shared.storage.as_ref(), patch)
             .await?;
+        shared.caps.sync(&shared.settings);
         Ok(settings::view(&next))
     }
 

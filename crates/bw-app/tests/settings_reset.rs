@@ -23,6 +23,8 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
     let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
     let change = SettingsPatch {
         connections_per_job: Some(4),
+        connections_per_host: Some(6),
+        connections_global: Some(100),
         min_segment: Some("4MiB".to_owned()),
         max_attempts: Some(3),
         retry_base: Some("2s".to_owned()),
@@ -42,13 +44,22 @@ async fn a_reset_forgets_the_stored_values_of_its_keys() {
     let (state, fixture) = changed().await;
     let before = fixture.engine.settings();
 
-    let keys = vec!["connections.per_job".to_owned()];
+    let keys = [
+        "connections.per_job",
+        "connections.per_host",
+        "connections.global",
+    ];
+    let keys = keys.map(str::to_owned).to_vec();
     let view = fixture.engine.reset_settings(Some(keys)).await.expect("reset");
 
     assert_eq!(view.connections_per_job, 8);
+    assert_eq!(view.connections_per_host, 16);
+    assert_eq!(view.connections_global, 64);
     assert_eq!(view.min_segment, before.min_segment, "other keys stay");
     assert_eq!(fixture.engine.settings(), view);
     assert_eq!(state.setting("connections.per_job").await.expect("read"), None);
+    assert_eq!(state.setting("connections.per_host").await.expect("read"), None);
+    assert_eq!(state.setting("connections.global").await.expect("read"), None);
 }
 
 #[tokio::test]

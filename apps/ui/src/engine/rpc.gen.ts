@@ -330,7 +330,9 @@ export interface SettingsChangedEvent {
  * Every engine setting in effect; also the `settings.changed` payload.
  */
 export interface SettingsView {
+  "connections.global": number;
   "connections.min_segment": string;
+  "connections.per_host": number;
   "connections.per_job": number;
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
@@ -600,7 +602,9 @@ export interface QueueResumeParams {
  * `settings.patch` params.
  */
 export interface SettingsPatchParams {
+  "connections.global"?: number;
   "connections.min_segment"?: string;
+  "connections.per_host"?: number;
   "connections.per_job"?: number;
   "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;

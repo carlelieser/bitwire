@@ -1,6 +1,9 @@
 mod support;
 
+use std::time::Duration;
+
 use bw_app::{AddJob, Data, Settings};
+use bw_core::api::settings::SettingsPatch;
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
@@ -112,4 +115,113 @@ async fn end(fixture: &Fixture, id: JobId, ending: Ending) {
         Ending::Failure => return,
     }
     until("the connections closed", || fixture.protocol.live(FIRST) == 0).await;
+}
+
+fn limits(per_host: Option<u16>, global: Option<u16>) -> SettingsPatch {
+    SettingsPatch {
+        connections_per_host: per_host,
+        connections_global: global,
+        ..SettingsPatch::default()
+    }
+}
+
+/// Lets the engine act on what it was given before the next look.
+async fn settle() {
+    tokio::time::sleep(Duration::from_millis(100)).await;
+}
+
+#[tokio::test]
+async fn a_raised_host_limit_opens_connections_a_job_was_waiting_for() {
+    let fixture = Fixture::start_with(capped(1, 64), GatedProtocol::held()).await;
+    let id = add(&fixture, FIRST).await;
+    until("one connection", || fixture.protocol.live(FIRST) == 1).await;
+    settle().await;
+    assert_eq!(fixture.protocol.live(FIRST), 1);
+
+    fixture
+        .engine
+        .patch_settings(&limits(Some(2), None))
+        .await
+        .expect("patch");
+
+    until("two connections", || fixture.protocol.live(FIRST) == 2).await;
+    fixture.protocol.release();
+    fixture.wait_for_state(id, State::Complete).await;
+}
+
+#[tokio::test]
+async fn a_lowered_host_limit_keeps_open_connections_and_caps_the_next() {
+    let fixture = Fixture::start_with(capped(2, 64), GatedProtocol::held()).await;
+    let holder = add(&fixture, FIRST).await;
+    until("the cap taken", || fixture.protocol.live(FIRST) == 2).await;
+
+    fixture
+        .engine
+        .patch_settings(&limits(Some(1), None))
+        .await
+        .expect("patch");
+    let waiter = add(&fixture, SECOND).await;
+    settle().await;
+    assert_eq!(fixture.protocol.live(FIRST), 2, "open connections stay");
+    assert_eq!(fixture.protocol.live(SECOND), 0);
+
+    fixture.engine.pause(holder).await.expect("pause");
+    until("the waiter connected", || fixture.protocol.live(SECOND) >= 1).await;
+    settle().await;
+    assert_eq!(fixture.protocol.live(SECOND), 1);
+    fixture.protocol.release();
+    fixture.wait_for_state(waiter, State::Complete).await;
+}
+
+#[tokio::test]
+async fn raising_a_limit_again_before_connections_close_loses_no_place() {
+    let fixture = Fixture::start_with(capped(2, 64), GatedProtocol::held()).await;
+    let holder = add(&fixture, FIRST).await;
+    until("the cap taken", || fixture.protocol.live(FIRST) == 2).await;
+    fixture
+        .engine
+        .patch_settings(&limits(Some(1), None))
+        .await
+        .expect("patch");
+    fixture
+        .engine
+        .patch_settings(&limits(Some(2), None))
+        .await
+        .expect("patch");
+
+    let waiter = add(&fixture, SECOND).await;
+    settle().await;
+    assert_eq!(
+        fixture.protocol.live(SECOND),
+        0,
+        "no place is added while all are out"
+    );
+    fixture.engine.pause(holder).await.expect("pause");
+
+    until("the waiter has both", || fixture.protocol.live(SECOND) == 2).await;
+    fixture.protocol.release();
+    fixture.wait_for_state(waiter, State::Complete).await;
+}
+
+#[tokio::test]
+async fn a_lowered_total_limit_caps_connections_opened_afterwards() {
+    let fixture = Fixture::start_with(capped(16, 4), GatedProtocol::held()).await;
+    let holder = add(&fixture, FIRST).await;
+    until("two connections", || fixture.protocol.live(FIRST) == 2).await;
+    fixture
+        .engine
+        .patch_settings(&limits(None, Some(1)))
+        .await
+        .expect("patch");
+
+    let waiter = add(&fixture, ELSEWHERE).await;
+    settle().await;
+    assert_eq!(fixture.protocol.live(ELSEWHERE), 0, "the total is already past 1");
+    fixture.engine.pause(holder).await.expect("pause");
+
+    until("the waiter connected", || fixture.protocol.live(ELSEWHERE) >= 1).await;
+    settle().await;
+    assert_eq!(fixture.protocol.live(ELSEWHERE), 1);
+    fixture.protocol.release();
+    fixture.wait_for_state(waiter, State::Complete).await;
 }

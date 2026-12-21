@@ -111,7 +111,8 @@ async fn engine_errors_keep_their_kind() {
 async fn a_settings_patch_sends_only_the_keys_it_sets() {
     let (mut client, mut engine) = pair();
     let settings = json!({
-        "connections.per_job": 4, "connections.min_segment": "1MiB", "retry.max_attempts": 10,
+        "connections.per_job": 4, "connections.per_host": 16, "connections.global": 64,
+        "connections.min_segment": "1MiB", "retry.max_attempts": 10,
         "retry.base": "1s", "retry.cap": "5m", "resume.on_remote_change": "restart",
         "storage.preallocate": "auto", "storage.default_dir": "/downloads",
         "update.check": true, "update.channel": "stable"
@@ -126,6 +127,8 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
     });
     let patch = bw_core::api::settings::SettingsPatch {
         connections_per_job: Some(4),
+        connections_per_host: Some(6),
+        connections_global: Some(100),
         ..Default::default()
     };
 
@@ -133,7 +136,10 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
 
     let request = script.await.expect("script");
     assert_eq!(request["method"], "settings.patch");
-    assert_eq!(request["params"], json!({ "connections.per_job": 4 }));
+    assert_eq!(
+        request["params"],
+        json!({ "connections.per_job": 4, "connections.per_host": 6, "connections.global": 100 })
+    );
     assert_eq!(serde_json::to_value(view).expect("serialize"), settings);
 }
 
