@@ -90,10 +90,7 @@ async fn a_job_whose_file_cannot_move_stays_where_it_was() {
         .prepare(&taken, None, Preallocate::None)
         .await
         .expect("prepare");
-    storage
-        .finalize(part, ConflictPolicy::Fail)
-        .await
-        .expect("finalize");
+    storage.close(part).await.expect("close");
     let change = JobChange {
         directory: Some(place("taken")),
         ..JobChange::default()
@@ -111,6 +108,66 @@ async fn a_job_whose_file_cannot_move_stays_where_it_was() {
             ..
         }
     ));
+}
+
+async fn finished_file(fixture: &Fixture, path: PathBuf) {
+    let taken = TargetPath::new(path).expect("absolute");
+    let storage: &dyn StoragePort = &*fixture.storage;
+    let part = storage
+        .prepare(&taken, None, Preallocate::None)
+        .await
+        .expect("prepare");
+    storage
+        .finalize(part, ConflictPolicy::Fail)
+        .await
+        .expect("finalize");
+}
+
+#[tokio::test]
+async fn a_queued_job_cannot_take_a_name_a_file_holds() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let new = NewQueue {
+        name: "Held".to_owned(),
+        max_active: 1,
+        directory: None,
+    };
+    let held = fixture.engine.create_queue(new).await.expect("queue").id;
+    fixture.engine.pause_queue(held).await.expect("pause");
+    let id = add(&fixture, place("queued"), Some(held)).await;
+    finished_file(&fixture, place("queued").join("taken.bin")).await;
+    let change = JobChange {
+        name: Some("taken.bin".to_owned()),
+        ..JobChange::default()
+    };
+
+    let refused = fixture.engine.update_job(id, change).await;
+
+    let Err(AppError::InvalidInput(reason)) = refused else {
+        panic!("{refused:?}");
+    };
+    assert!(reason.contains("taken.bin"), "{reason}");
+    let job = fixture.engine.job(id).await.expect("job");
+    assert_ne!(job.name, "taken.bin");
+}
+
+#[tokio::test]
+async fn a_refused_rename_leaves_an_active_job_running() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
+    let id = halfway(&fixture, place("running")).await;
+    finished_file(&fixture, place("running").join("taken.bin")).await;
+    let change = JobChange {
+        name: Some("taken.bin".to_owned()),
+        ..JobChange::default()
+    };
+
+    let refused = fixture.engine.update_job(id, change).await;
+
+    assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{refused:?}");
+    let job = fixture.engine.job(id).await.expect("job");
+    assert_eq!(job.state, State::Active);
+    assert_eq!(job.directory, Some(place("running")));
+    fixture.protocol.release();
+    fixture.wait_for_state(id, State::Complete).await;
 }
 
 #[tokio::test]

@@ -82,6 +82,7 @@ impl Engine {
             name,
             directory,
         };
+        self.refuse_taken(&planned).await?;
         let is_active = holds_slot(job.state);
         if is_active {
             shared
@@ -97,6 +98,29 @@ impl Engine {
                 .apply(job.id, Event::Resume(ResumeScope::Job), COMMAND)
                 .await?;
             self.core.kick();
+        }
+        Ok(())
+    }
+
+    /// Refuses a move onto a name a finished file already holds, before the
+    /// job is touched.
+    async fn refuse_taken(&self, planned: &Move) -> Result<(), AppError> {
+        if planned.from == planned.to {
+            return Ok(());
+        }
+        let is_taken = self
+            .core
+            .shared
+            .storage
+            .exists(&planned.to)
+            .await
+            .map_err(AppError::Storage)?;
+        if is_taken {
+            let name = planned.to.as_path().file_name().unwrap_or_default();
+            return Err(AppError::InvalidInput(format!(
+                "a file named {} already exists in this folder",
+                name.to_string_lossy()
+            )));
         }
         Ok(())
     }
