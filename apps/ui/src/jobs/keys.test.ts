@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+
+import { type KeyInput, keyIntent } from "./keys";
+
+const press = (key: string, more: Partial<KeyInput> = {}): KeyInput => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...more });
+
+describe("keyIntent", () => {
+  it("moves with the arrows and extends with Shift", () => {
+    expect(keyIntent(press("ArrowDown"), true)).toEqual({ type: "move", step: 1, extend: false });
+    expect(keyIntent(press("ArrowUp", { shiftKey: true }), true)).toEqual({ type: "move", step: -1, extend: true });
+  });
+
+  it("selects all with ⌘ on macOS and Ctrl elsewhere, not the other way round", () => {
+    expect(keyIntent(press("a", { metaKey: true }), true)).toEqual({ type: "select-all" });
+    expect(keyIntent(press("a", { ctrlKey: true }), false)).toEqual({ type: "select-all" });
+    expect(keyIntent(press("a", { ctrlKey: true }), true)).toBeUndefined();
+    expect(keyIntent(press("a"), false)).toBeUndefined();
+  });
+
+  it("maps Space and Enter, and ignores other keys", () => {
+    expect(keyIntent(press(" "), false)).toEqual({ type: "space" });
+    expect(keyIntent(press("Enter"), false)).toEqual({ type: "enter" });
+    expect(keyIntent(press("x"), false)).toBeUndefined();
+  });
+});

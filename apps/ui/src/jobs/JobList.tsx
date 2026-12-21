@@ -6,6 +6,7 @@ import { type Accessor, createEffect, createMemo, createSignal, For, Index, onCl
 import type { SizeBase } from "./format";
 import { type Command, nextSort, spaceActions } from "./commands";
 import { JobRow } from "./JobRow";
+import { keyIntent } from "./keys";
 import { click, move, prune, type Selection, selectAll } from "./selection";
 import type { JobTable, Row, Sort, SortKey } from "./table";
 
@@ -85,18 +86,25 @@ interface Keys {
 /** Arrows move, ⌘/Ctrl+A selects all, Space pauses or resumes. */
 function keyHandler(props: JobListProps, keys: Keys) {
   return (event: KeyboardEvent) => {
-    const isToggle = props.isMac ? event.metaKey : event.ctrlKey;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      keys.select(move(keys.selection(), event.key === "ArrowDown" ? 1 : -1, event.shiftKey, keys.ids()));
-    } else if (event.key === "a" && isToggle) {
-      keys.select(selectAll(keys.selection(), keys.ids()));
-    } else if (event.key === " ") {
-      const rows = [...keys.selection().selected].flatMap((id) => props.table.row(id) ?? []);
-      spaceActions(rows).forEach((action) => props.onCommand(action.command, action.ids));
-    } else if (event.key === "Enter") {
-      props.onEnter();
-    } else {
+    const intent = keyIntent(event, props.isMac);
+    if (intent === undefined) {
       return;
+    }
+    switch (intent.type) {
+      case "move":
+        keys.select(move(keys.selection(), intent.step, intent.extend, keys.ids()));
+        break;
+      case "select-all":
+        keys.select(selectAll(keys.selection(), keys.ids()));
+        break;
+      case "space": {
+        const rows = [...keys.selection().selected].flatMap((id) => props.table.row(id) ?? []);
+        spaceActions(rows).forEach((action) => props.onCommand(action.command, action.ids));
+        break;
+      }
+      case "enter":
+        props.onEnter();
+        break;
     }
     event.preventDefault();
   };

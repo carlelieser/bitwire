@@ -1,0 +1,33 @@
+// What a key does in the job list (FEATURES §5 "Selection and keyboard").
+
+export interface KeyInput {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+}
+
+export type KeyIntent =
+  | { type: "move"; step: -1 | 1; extend: boolean }
+  | { type: "select-all" }
+  | { type: "space" }
+  | { type: "enter" };
+
+/** `undefined` for keys the list leaves alone. */
+export function keyIntent(input: KeyInput, isMac: boolean): KeyIntent | undefined {
+  const hasToggleKey = isMac ? input.metaKey : input.ctrlKey;
+  switch (input.key) {
+    case "ArrowDown":
+      return { type: "move", step: 1, extend: input.shiftKey };
+    case "ArrowUp":
+      return { type: "move", step: -1, extend: input.shiftKey };
+    case "a":
+      return hasToggleKey ? { type: "select-all" } : undefined;
+    case " ":
+      return { type: "space" };
+    case "Enter":
+      return { type: "enter" };
+    default:
+      return undefined;
+  }
+}
