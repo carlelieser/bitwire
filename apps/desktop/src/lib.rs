@@ -48,7 +48,10 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
         .manage(window::Dock::default())
         .manage(add::Pending::default())
         .manage(update::Updates::default())
-        .manage(notify::Alerts::new(std::sync::Arc::new(link::TokioClock)))
+        .manage(notify::Alerts::new(
+            std::sync::Arc::new(link::TokioClock),
+            std::sync::Arc::new(notify::desk::System),
+        ))
         .manage(clipboard::Watching::default())
 }
 
