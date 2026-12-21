@@ -140,27 +140,46 @@ async fn prepare_creates_a_missing_folder() {
         .expect("write into the new folder");
 }
 
+/// Moves one file with a name no one else uses to the person's own Trash
+/// and straight back, so the Trash ends as it was; on macOS the system
+/// gives no Trash of a test's own. Ignored elsewhere, where CI runs it in
+/// isolation.
 #[tokio::test]
-#[ignore = "leaves a file in the real Trash on macOS"]
+#[cfg_attr(not(target_os = "macos"), ignore = "uses the real Trash")]
 async fn the_system_trash_takes_a_file_and_gives_it_back() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let path = dir.path().join("bitwire-trash-test.txt");
+    let name = format!("bitwire-trash-test-{}.txt", std::process::id());
+    let path = dir.path().join(name);
     std::fs::write(&path, b"safe to delete").expect("write");
     let target = TargetPath::new(path.clone()).expect("absolute");
     let storage = FsStorage::new();
 
     let trashed = storage.trash(&target).await.expect("trash");
-
-    assert!(!path.exists());
-    if cfg!(target_os = "macos") {
-        assert_eq!(trashed, Trashed::Final);
-        return;
-    }
     let Trashed::Restorable(trashed) = trashed else {
         panic!("the Trash did not say how to give the file back");
     };
+    let _cleanup = InTrash(trashed.clone());
+    assert!(!path.exists());
     storage.restore(&trashed, &target).await.expect("restore");
+
     assert_eq!(std::fs::read(&path).expect("restored"), b"safe to delete");
+}
+
+/// Deletes the test's file from the Trash if a failed restore left it
+/// there; on macOS a handle's last line is where the Trash put it.
+struct InTrash(String);
+
+impl Drop for InTrash {
+    fn drop(&mut self) {
+        let held = self.0.lines().last().map(std::path::Path::new);
+        let is_ours = held.is_some_and(|held| {
+            held.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("bitwire-trash-test-"))
+        });
+        if cfg!(target_os = "macos") && is_ours {
+            drop(std::fs::remove_file(held.expect("checked")));
+        }
+    }
 }
 
 #[tokio::test]

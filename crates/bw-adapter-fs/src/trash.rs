@@ -1,6 +1,14 @@
-//! Moving finished files to the Trash or Recycle Bin, and back. The `trash`
-//! crate is named only in `system`, since it gets no more releases.
+//! Moving finished files to the Trash or Recycle Bin, and back, never over
+//! a file that took the name meanwhile. The `trash` crate is named only in
+//! `system`, since it gets no more releases.
 
+pub(crate) mod handle;
+#[cfg(any(
+    test,
+    windows,
+    all(unix, not(target_vendor = "apple"), not(target_os = "android"))
+))]
+pub(crate) mod staging;
 mod system;
 
 use std::io;
@@ -31,13 +39,17 @@ impl Trash {
         }
     }
 
-    /// Moves the file `trashed` names back to `path`, unless `path` is taken.
+    /// Moves the file `trashed` names back to `path`, unless `path` is
+    /// taken, making `path`'s folder again if it was deleted.
     pub fn give_back(&self, trashed: &str, path: &Path, mover: Mover) -> Result<(), StorageError> {
         match self {
-            Self::System => system::give_back(trashed, path),
-            Self::Folder(_) => mover
-                .move_if_free(Path::new(trashed), path)
-                .map_err(|error| storage_error("restore", path, &error)),
+            Self::System => system::give_back(trashed, path, mover),
+            Self::Folder(_) => {
+                handle::reopen_folder(path)?;
+                mover
+                    .move_if_free(Path::new(trashed), path)
+                    .map_err(|error| handle::not_moved(path, &error))
+            }
         }
     }
 }

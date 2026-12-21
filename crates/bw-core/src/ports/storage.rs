@@ -37,8 +37,9 @@ pub trait StoragePort: Send + Sync {
     /// it outright. Fails with `NotFound` when there is no such file.
     async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError>;
     /// Moves the file the Trash holds as `trashed` back to `file`, the name
-    /// it had, and never replaces a file there: fails with `AlreadyExists`
-    /// when `file` is taken, and with `NotFound` when the Trash no longer
+    /// it had, making its folder again if it was deleted, and never replaces
+    /// a file there: fails with `AlreadyExists` when `file` is taken, leaving
+    /// the file in the Trash, and with `NotFound` when the Trash no longer
     /// holds it.
     async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError>;
     /// Whether a finished file already has the name `file`; parts do not count.
@@ -58,8 +59,7 @@ pub enum Trashed {
     /// With [`StoragePort::restore`], by this name for it, which only the
     /// storage that trashed it understands.
     Restorable(String),
-    /// Not by Bitwire: this system's Trash gives files back only through
-    /// its own window.
+    /// Not by Bitwire: the Trash did not say where it put the file.
     Final,
 }
 

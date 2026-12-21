@@ -133,7 +133,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] The add dialog's free-space warning in the running desktop app and in a browser: it was tested through its model only
 - [ ] Free space and the volume name on Windows and Linux: the Windows drive letter and the Linux mount point were not run on those systems, and the volume's label is not read on either; only macOS was run
 - [ ] Windows sparse files: CI runs the call, but a failure falls back to a plain resize, so no test shows a part file ends up sparse
-- [ ] Moving files to the Trash on Windows and Linux, and back out of it; the only test of the system Trash is ignored in CI, and only its trashing half was run, on macOS
+- [ ] Moving files to the Trash on Windows and Linux, and back out of it: the test of the system Trash runs on macOS only, and is ignored on the others
 - [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start
 - [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, and theme changes reaching the other window

@@ -356,10 +356,16 @@ pub trait StoragePort: Send + Sync {
 }
 ```
 
-`trash` says how the file can come back: `Restorable` with the Trash's name
-for it on Windows and freedesktop systems, `Final` on macOS, whose Trash
-gives files back only through the Finder. `restore` never replaces a file
-that has the name by then.
+`trash` says how the file can come back: `Restorable` with a handle that
+names where the Trash put it and a stamp telling it from a later file the
+Trash keeps under the same name (the file's device and inode on Unix, the
+deletion time on Windows), or `Final` when the Trash did not say where it
+went. `restore` never replaces a file that has the name by then. On
+macOS, `bw-adapter-fs` trashes through `NSFileManager`, which reports
+where the file went, and moves it back with the no-replace mover. On
+Windows and freedesktop systems the `trash` crate restores the item into a
+folder made for it beside the old name, and the no-replace mover takes it
+the last step; a file that finds the name taken goes back to the Trash.
 
 ### 6.5 `ResolverPort`, `PostProcessPort`, `RequestSignerPort`, and `VerifyPort`
 
@@ -720,8 +726,8 @@ Conventions:
   `deleteData`: `true` trashes finished files and deletes partial data, `false`
   keeps both, and by default only partial data is deleted.
 - `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
-  back with their ids, places, and files from the Trash where the OS allows
-  (FEATURES §5.1 "Confirmation dialogs"). The engine holds removed jobs in
+  back with their ids, places, and files from the Trash (FEATURES §5.1
+  "Confirmation dialogs"). The engine holds removed jobs in
   memory only, for 60 s on its clock, so a restart makes every removal final
   and leaves nothing to recover. A job whose partial data was deleted is
   final at once, and so is every forgotten job; `undo` is absent when no
