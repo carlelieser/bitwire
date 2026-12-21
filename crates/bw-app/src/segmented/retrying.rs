@@ -25,16 +25,11 @@ pub(super) struct Retrying {
 
 impl Connections {
     /// Retries the failed connection's range on its own while another
-    /// connection still runs, with the `unchecked` claims of the response
-    /// it did not finish checking. Otherwise, or once the range has used up
-    /// its attempts, the failure ends the attempt.
-    pub(super) fn on_failed(
-        &mut self,
-        link: &Link,
-        unchecked: Vec<Range<u64>>,
-        halt: Halt,
-        now: Instant,
-    ) -> Result<(), Halt> {
+    /// connection still runs, with the claims of the response it did not
+    /// finish checking. Otherwise, or once the range has used up its
+    /// attempts, the failure ends the attempt.
+    pub(super) fn on_failed(&mut self, link: &Link, halt: Halt, now: Instant) -> Result<(), Halt> {
+        let unchecked = link.read.take_unchecked();
         let is_held = self.is_held(&link.segment);
         if is_held && unchecked.is_empty() {
             return Ok(());

@@ -225,12 +225,11 @@ impl Connections {
     /// claims of a response it ended before checking are fetched again.
     fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
         let link = self.links.remove(&id).expect("every task has a link");
-        let unchecked = link.read.take_unchecked();
         match outcome {
             Err(halt) if link.read.rejected().is_some() => self.on_rejected(&link, halt)?,
-            Err(halt) if !link.is_retired && !link.is_racer => self.on_failed(&link, unchecked, halt, now)?,
+            Err(halt) if !link.is_retired && !link.is_racer => self.on_failed(&link, halt, now)?,
             outcome => {
-                self.requeue(&link, unchecked);
+                self.requeue(&link);
                 // The connection still writing the last claim ends on its
                 // own; retiring it would let `close` cancel the write.
                 if outcome.is_ok() && !link.segment.is_writing() {
@@ -245,8 +244,9 @@ impl Connections {
 
     /// Queues again, for the next connection, claims of a response the
     /// ended connection did not finish checking, and what it gave back.
-    fn requeue(&mut self, link: &Link, unchecked: Vec<Range<u64>>) {
+    fn requeue(&mut self, link: &Link) {
         let retries = link.retries;
+        let unchecked = link.read.take_unchecked();
         let ranges = unchecked.into_iter().chain(link.read.take_given_back());
         let pending = ranges.map(|range| Pending { range, retries });
         self.unassigned.extend(pending);

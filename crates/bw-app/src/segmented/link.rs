@@ -108,9 +108,9 @@ async fn fetch_segment(fetch: &Fetch, segment: &Arc<Segment>, read: &Received) -
             .open(request(fetch, &asked))
             .await
             .map_err(protocol_failure)?;
-        let digests = stream.content_digests();
-        let Some(check) = opened(fetch, &hold, digests, &asked).await? else {
-            continue;
+        let check = match connection.opened(&hold, stream.content_digests(), &asked).await? {
+            Opened::Read(check) => check,
+            Opened::AskAgain => continue,
         };
         connection.copy(stream, asked.start, check).await?;
         if segment.is_done() {
@@ -123,34 +123,44 @@ async fn fetch_segment(fetch: &Fetch, segment: &Arc<Segment>, read: &Received) -
     Ok(())
 }
 
-/// The check of a response to a request for `asked`, from its headers;
-/// `None` when it is to be asked for again a piece at a time.
-async fn opened(
-    fetch: &Fetch,
-    hold: &Hold,
-    digests: Option<&ContentDigests>,
-    asked: &Range<u64>,
-) -> Result<Option<Option<ContentCheck>>, Halt> {
-    let mut check = ContentCheck::start(fetch, digests, asked).await?;
-    if check.is_some() {
-        fetch.range_checks.saw_digests();
+/// What a connection does with a response, once its headers arrive.
+enum Opened {
+    /// Reads it, under this check or none.
+    Read(Option<ContentCheck>),
+    /// Closes it unread and asks again, a piece at a time.
+    AskAgain,
+}
+
+impl Connection<'_> {
+    /// What to do with a response to a request for `asked`, from its headers.
+    async fn opened(
+        &self,
+        hold: &Hold,
+        digests: Option<&ContentDigests>,
+        asked: &Range<u64>,
+    ) -> Result<Opened, Halt> {
+        let fetch = self.fetch;
+        let mut check = ContentCheck::start(fetch, digests, asked).await?;
+        if check.is_some() {
+            fetch.range_checks.saw_digests();
+        }
+        // Only a body from byte 0 holds the whole file; a resumed one holds its
+        // rest, whose digest is neither kept nor checked.
+        if let Some(whole) = check.take_if(|_| !fetch.can_split)
+            && asked.start == 0
+        {
+            keep_whole_file(fetch, whole.as_whole_file()).await?;
+        }
+        let Some(check) = check else {
+            hold.release();
+            return Ok(Opened::Read(None));
+        };
+        if is_beyond_a_piece(fetch, &check) {
+            return Ok(Opened::AskAgain);
+        }
+        hold.keep(asked.end);
+        Ok(Opened::Read(Some(check)))
     }
-    // Only a body from byte 0 holds the whole file; a resumed one holds its
-    // rest, whose digest is neither kept nor checked.
-    if let Some(whole) = check.take_if(|_| !fetch.can_split)
-        && asked.start == 0
-    {
-        keep_whole_file(fetch, whole.as_whole_file()).await?;
-    }
-    let Some(check) = check else {
-        hold.release();
-        return Ok(Some(None));
-    };
-    if is_beyond_a_piece(fetch, &check) {
-        return Ok(None);
-    }
-    hold.keep(asked.end);
-    Ok(Some(Some(check)))
 }
 
 /// Keeps the digests of a body that cannot be asked for in pieces as
