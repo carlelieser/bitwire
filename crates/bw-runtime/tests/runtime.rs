@@ -3,7 +3,7 @@ use bw_core::ports::{DomainEvent, EventSink};
 use bw_runtime::{BroadcastEvents, TokioClock};
 use bw_testkit::contract;
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn tokio_clock_meets_the_contract() {
     contract::clock::run(&TokioClock).await;
 }

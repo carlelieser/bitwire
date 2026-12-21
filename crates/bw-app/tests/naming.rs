@@ -11,7 +11,7 @@ use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
 use bw_core::ports::{JobRecord, StoragePort};
 use bw_testkit::fakes::MemoryStorage;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, until};
+use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder};
 
 const THREE: [&str; 3] = ["file.bin", "file (1).bin", "file (2).bin"];
 
@@ -42,7 +42,7 @@ fn names(jobs: &[JobRecord]) -> Vec<&str> {
     jobs.iter().map(|job| job.name.as_str()).collect()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_second_and_third_job_with_one_name_are_numbered() {
     let fixture = holding().await;
 
@@ -51,7 +51,7 @@ async fn a_second_and_third_job_with_one_name_are_numbered() {
     assert_eq!(names(&jobs), THREE);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn jobs_added_together_are_numbered_against_each_other() {
     let fixture = holding().await;
 
@@ -60,7 +60,7 @@ async fn jobs_added_together_are_numbered_against_each_other() {
     assert_eq!(names(&jobs), THREE);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_finished_file_takes_its_name_from_a_new_job() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let done = add(&fixture).await;
@@ -71,7 +71,7 @@ async fn a_finished_file_takes_its_name_from_a_new_job() {
     assert_eq!(next.name, "file (1).bin");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_completed_job_whose_file_is_gone_leaves_its_name_free() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let done = add(&fixture).await;
@@ -85,7 +85,7 @@ async fn a_completed_job_whose_file_is_gone_leaves_its_name_free() {
     assert_eq!(next.name, "file.bin");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_same_name_in_another_folder_is_not_taken() {
     let fixture = holding().await;
     add(&fixture).await;
@@ -96,7 +96,7 @@ async fn the_same_name_in_another_folder_is_not_taken() {
     assert_eq!(other.name, "file.bin");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_numbered_name_stays_within_the_byte_limit() {
     let fixture = holding().await;
     let long = format!("https://example.com/files/{}.bin", "x".repeat(251));
@@ -108,7 +108,7 @@ async fn a_numbered_name_stays_within_the_byte_limit() {
     assert!(numbered.name.ends_with(" (1).bin"), "{}", numbered.name);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn numbered_jobs_each_complete_with_their_own_file() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let jobs = add_together(&fixture, 3).await;
@@ -152,7 +152,7 @@ fn sorted_names(jobs: &[JobRecord]) -> Vec<String> {
     names
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn jobs_the_server_gives_one_name_are_numbered_and_keep_their_bytes() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
 
@@ -166,7 +166,7 @@ async fn jobs_the_server_gives_one_name_are_numbered_and_keep_their_bytes() {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_name_the_server_suggests_is_numbered_when_a_finished_file_has_it() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     fixture.protocol.suggest(&url_of("a.bin"), "taken.bin");
@@ -181,7 +181,7 @@ async fn a_name_the_server_suggests_is_numbered_when_a_finished_file_has_it() {
     complete_all(&fixture, &second).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_resumed_job_keeps_the_name_it_has() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let url = url_of("a.bin");
@@ -215,7 +215,7 @@ async fn meeting_at_file_bin() -> Fixture {
     Fixture::start_with(setup, GatedProtocol::gated_at(2 * BLOCK)).await
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn jobs_planned_together_never_pick_one_name() {
     let fixture = meeting_at_file_bin().await;
 
@@ -224,7 +224,7 @@ async fn jobs_planned_together_never_pick_one_name() {
     assert_eq!(sorted_names(&jobs), ["file (1).bin", "file.bin"]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_add_during_a_plan_does_not_pick_the_planned_name() {
     let fixture = meeting_at_file_bin().await;
     fixture
@@ -232,10 +232,11 @@ async fn an_add_during_a_plan_does_not_pick_the_planned_name() {
         .add(download_to(&url_of("a.bin"), None))
         .await
         .expect("add");
-    until("the plan to check file.bin", || {
-        fixture.storage.rendezvous_arrivals() >= 1
-    })
-    .await;
+    fixture
+        .until("the plan to check file.bin", || {
+            fixture.storage.rendezvous_arrivals() >= 1
+        })
+        .await;
 
     let added = fixture
         .engine

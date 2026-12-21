@@ -58,7 +58,7 @@ fn is_held_by_queue(job: &JobRecord) -> bool {
     )
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_queue_runs_at_most_its_limit_in_the_order_jobs_were_added() {
     let fixture = start(GatedProtocol::gated_at(BLOCK)).await;
     let queue = fixture
@@ -84,7 +84,7 @@ async fn a_queue_runs_at_most_its_limit_in_the_order_jobs_were_added() {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn queues_list_default_first_and_refuse_bad_values() {
     let fixture = start(GatedProtocol::open()).await;
     let created = fixture
@@ -128,7 +128,7 @@ async fn queues_list_default_first_and_refuse_bad_values() {
     assert_eq!(fixture.engine.queues().await.expect("queues").len(), 2);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn pausing_a_queue_pauses_its_jobs_and_resuming_restarts_only_those() {
     let fixture = start(GatedProtocol::gated_at(BLOCK)).await;
     let queue = fixture
@@ -166,7 +166,7 @@ async fn pausing_a_queue_pauses_its_jobs_and_resuming_restarts_only_those() {
     ));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn removing_a_queue_moves_its_jobs_to_the_default_queue() {
     let fixture = start(GatedProtocol::open()).await;
     let queue = fixture
@@ -193,7 +193,7 @@ async fn removing_a_queue_moves_its_jobs_to_the_default_queue() {
     assert!(matches!(missing, Err(AppError::UnknownQueue(_))));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_moved_out_of_a_paused_queue_starts() {
     let fixture = start(GatedProtocol::open()).await;
     let queue = fixture
@@ -225,7 +225,7 @@ async fn a_job_moved_out_of_a_paused_queue_starts() {
     fixture.wait_for_state(job.id, State::Complete).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_without_a_folder_goes_to_its_queues_folder() {
     let fixture = start(GatedProtocol::open()).await;
     let nightly = folder().join("nightly");

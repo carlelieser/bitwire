@@ -8,7 +8,7 @@ fn error_kind(response: &bw_core::api::Response) -> Option<ErrorKind> {
     response.error.as_ref().and_then(|error| error.kind())
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_patch_answers_with_and_pushes_the_settings_in_effect() {
     let mut peer = Peer::ready().await;
     peer.ok("events.subscribe", json!({ "kinds": ["settings.changed"] }))
@@ -36,7 +36,7 @@ async fn a_patch_answers_with_and_pushes_the_settings_in_effect() {
     assert_eq!(changed["settings"], patched);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_out_of_range_value_is_invalid_input_and_changes_nothing() {
     let mut peer = Peer::ready().await;
     let before = peer.ok("settings.get", json!(null)).await;
@@ -58,7 +58,7 @@ async fn an_out_of_range_value_is_invalid_input_and_changes_nothing() {
     assert_eq!(peer.ok("settings.get", json!(null)).await, before);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_missing_download_folder_is_invalid_input_and_changes_nothing() {
     let mut peer = Peer::ready().await;
     let before = peer.ok("settings.get", json!(null)).await;
@@ -74,7 +74,7 @@ async fn a_missing_download_folder_is_invalid_input_and_changes_nothing() {
     assert_eq!(peer.ok("settings.get", json!(null)).await, before);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_unknown_key_or_a_wrong_type_is_invalid_params() {
     let mut peer = Peer::ready().await;
 
@@ -87,7 +87,7 @@ async fn an_unknown_key_or_a_wrong_type_is_invalid_params() {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn reset_puts_the_named_settings_back() {
     let mut peer = Peer::ready().await;
     let before = peer.ok("settings.get", json!({})).await;

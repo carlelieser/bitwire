@@ -4,7 +4,6 @@
 mod support;
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use bw_app::{AddJob, Engine, Layers, Ports, Settings, Tuning};
 use bw_core::ids::JobId;
@@ -12,15 +11,39 @@ use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, RecordingSink};
 use support::held::{HeldStorage, TickClock};
-use support::{BLOCK, GatedProtocol, URL, body, folder, until};
+use support::{BLOCK, GatedProtocol, URL, Watch, body, folder};
 
 const LAST_CHUNK: u64 = 4 * BLOCK - 4096;
 
 struct Race {
     engine: Engine,
     protocol: Arc<GatedProtocol>,
+    state: Arc<MemoryState>,
     storage: Arc<HeldStorage>,
     clock: Arc<TickClock>,
+}
+
+impl Race {
+    fn watch(&self) -> Watch {
+        let sources = vec![
+            self.state.commits(),
+            self.protocol.changes(),
+            self.storage.held(),
+            self.clock.woke(),
+        ];
+        Watch::new(sources)
+    }
+
+    async fn until(&self, what: &str, condition: impl Fn() -> bool) {
+        let look = async || {
+            if condition() {
+                Ok(())
+            } else {
+                Err("nothing".to_owned())
+            }
+        };
+        self.watch().until(what, look).await;
+    }
 }
 
 /// One connection held before the last chunk, a write of that chunk held,
@@ -30,8 +53,9 @@ async fn start() -> Race {
     let storage = Arc::new(HeldStorage::holding_write_at(memory, LAST_CHUNK));
     let protocol = Arc::new(GatedProtocol::gated_at(LAST_CHUNK - 1));
     let clock = Arc::new(TickClock::new());
+    let state = Arc::new(MemoryState::default());
     let ports = Ports {
-        state: Arc::new(MemoryState::default()),
+        state: state.clone(),
         storage: storage.clone(),
         protocols: vec![protocol.clone()],
         clock: clock.clone(),
@@ -51,12 +75,13 @@ async fn start() -> Race {
     Race {
         engine,
         protocol,
+        state,
         storage,
         clock,
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_racer_whose_range_was_claimed_opens_nothing_and_waits_for_the_write() {
     let race = start().await;
     let add = AddJob {
@@ -65,7 +90,7 @@ async fn a_racer_whose_range_was_claimed_opens_nothing_and_waits_for_the_write()
         queue: None,
     };
     let job = race.engine.add(add).await.expect("add");
-    until("the connection at the last chunk", || {
+    race.until("the connection at the last chunk", || {
         race.protocol.at_gate() == 1
     })
     .await;
@@ -74,7 +99,7 @@ async fn a_racer_whose_range_was_claimed_opens_nothing_and_waits_for_the_write()
     // it before the racer starts, and its write is held.
     race.clock.tick();
     race.protocol.release();
-    until("the held write", || race.storage.has_held()).await;
+    race.until("the held write", || race.storage.has_held()).await;
     race.storage.release();
 
     let done = until_terminal(&race, job.id).await;
@@ -84,15 +109,15 @@ async fn a_racer_whose_range_was_claimed_opens_nothing_and_waits_for_the_write()
     assert_eq!(file.as_deref(), Some(&body()[..]));
 }
 
-/// Polls until the job ends, for at most five seconds.
+/// Waits until the job ends.
 async fn until_terminal(race: &Race, id: JobId) -> State {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
+    let look = async || {
         let job = race.engine.job(id).await.expect("job");
         if job.state.is_terminal() {
-            return job.state;
+            Ok(job.state)
+        } else {
+            Err(format!("{job:?}"))
         }
-        assert!(Instant::now() < deadline, "the job never ended: {job:?}");
-        tokio::time::sleep(Duration::from_millis(2)).await;
-    }
+    };
+    race.watch().until("the job end", look).await
 }

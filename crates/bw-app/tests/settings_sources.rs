@@ -47,7 +47,7 @@ fn from(layer: SettingLayer, origin: Option<&str>) -> SettingSource {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn every_setting_names_the_layer_that_holds_its_value() {
     let fixture = start().await;
     let patch = SettingsPatch {
@@ -70,7 +70,7 @@ async fn every_setting_names_the_layer_that_holds_its_value() {
     assert_eq!(view.sources.len(), 15, "one entry per setting");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn resetting_a_stored_value_gives_it_back_to_the_layer_below() {
     let fixture = start().await;
     let patch = SettingsPatch {

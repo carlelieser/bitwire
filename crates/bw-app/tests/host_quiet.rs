@@ -16,7 +16,7 @@ use support::quiet_host::{
     CHUNK, GATE, OTHER_HOST, SAME_HOST, add, at, busy_for, complete, failure, requests_to, reset,
     sent_between, start, start_on, start_with_clock,
 };
-use support::{BLOCK, GatedProtocol, PausedClock, URL, until};
+use support::{BLOCK, GatedProtocol, PausedClock, URL};
 use tokio::time::Instant;
 
 /// The running job's first stream stalls, so it keeps one connection open
@@ -27,21 +27,23 @@ async fn a_running_job_opens_nothing_on_the_host_until_another_jobs_retry_after_
     breaking.break_streams_of(URL, at(BLOCK, busy_for(30)));
     breaking.break_streams_of(SAME_HOST, at(GATE + CHUNK, reset()));
     add(&fixture, SAME_HOST).await;
-    until("the running job opened its ranges", || {
-        requests_to(&breaking, SAME_HOST).len() >= 3
-    })
-    .await;
+    fixture
+        .until("the running job opened its ranges", || {
+            requests_to(&breaking, SAME_HOST).len() >= 3
+        })
+        .await;
 
     let busy = add(&fixture, URL).await;
-    let replied = failure(&breaking, 1).await;
+    let replied = failure(&fixture, &breaking, 1).await;
     fixture.protocol.release();
     let over = replied + Duration::from_secs(30);
     tokio::time::sleep_until(over).await;
-    until("the running job reopened its range", || {
-        let mut requests = requests_to(&breaking, SAME_HOST).into_iter();
-        requests.any(|request| request.at >= over)
-    })
-    .await;
+    fixture
+        .until("the running job reopened its range", || {
+            let mut requests = requests_to(&breaking, SAME_HOST).into_iter();
+            requests.any(|request| request.at >= over)
+        })
+        .await;
     fixture.wait_for_state(busy, State::Complete).await;
 
     let early = sent_between(&breaking, replied, over);
@@ -55,7 +57,7 @@ async fn a_job_added_to_the_quiet_host_waits_to_probe() {
     let (fixture, breaking) = start().await;
     breaking.break_streams_of(URL, at(BLOCK, busy_for(30)));
     let busy = add(&fixture, URL).await;
-    let replied = failure(&breaking, 1).await;
+    let replied = failure(&fixture, &breaking, 1).await;
 
     let added = add(&fixture, SAME_HOST).await;
     fixture.protocol.release();
@@ -78,7 +80,7 @@ async fn a_retry_after_on_a_probe_quiets_the_host() {
     breaking.fail_next_probe_of(URL, busy_for(30));
     fixture.protocol.release();
     let busy = add(&fixture, URL).await;
-    let replied = failure(&breaking, 1).await;
+    let replied = failure(&fixture, &breaking, 1).await;
 
     let added = add(&fixture, SAME_HOST).await;
     let over = replied + Duration::from_secs(30);
@@ -94,7 +96,7 @@ async fn another_host_is_not_held_back() {
     let (fixture, breaking) = start().await;
     breaking.break_streams_of(URL, at(BLOCK, busy_for(30)));
     let busy = add(&fixture, URL).await;
-    let replied = failure(&breaking, 1).await;
+    let replied = failure(&fixture, &breaking, 1).await;
 
     let other = add(&fixture, OTHER_HOST).await;
     fixture.protocol.release();
@@ -115,10 +117,10 @@ async fn holds_until_the_later_end(later: u64, seconds: u64) {
     breaking.break_streams_of(URL, at(BLOCK, busy_for(30)));
     breaking.break_streams_of(URL, at(GATE + CHUNK, busy_for(seconds)));
     let busy = add(&fixture, URL).await;
-    let first = failure(&breaking, 1).await;
+    let first = failure(&fixture, &breaking, 1).await;
     tokio::time::sleep_until(first + Duration::from_secs(later)).await;
     fixture.protocol.release();
-    let second = failure(&breaking, 2).await;
+    let second = failure(&fixture, &breaking, 2).await;
 
     let added = add(&fixture, SAME_HOST).await;
     let over = (first + Duration::from_secs(30)).max(second + Duration::from_secs(seconds));
@@ -162,7 +164,7 @@ async fn a_job_waiting_out_the_quiet_period_stops_cleanly() {
         let (fixture, breaking) = start().await;
         breaking.break_streams_of(URL, at(BLOCK, busy_for(3600)));
         add(&fixture, URL).await;
-        let replied = failure(&breaking, 1).await;
+        let replied = failure(&fixture, &breaking, 1).await;
         let waiting = add(&fixture, SAME_HOST).await;
         fixture.wait_for_state(waiting, State::Waiting).await;
 
@@ -189,7 +191,7 @@ async fn a_job_waiting_for_the_host_says_when_the_quiet_period_ends() {
     let (fixture, breaking) = start_with_clock(GatedProtocol::gated_at(GATE), clock.clone()).await;
     breaking.break_streams_of(URL, at(BLOCK, busy_for(30)));
     let busy = add(&fixture, URL).await;
-    let replied_at = failure(&breaking, 1).await;
+    let replied_at = failure(&fixture, &breaking, 1).await;
     let replied = clock.wall().0;
 
     let added = add(&fixture, SAME_HOST).await;
@@ -213,7 +215,7 @@ async fn a_longer_retry_after_moves_the_time_a_waiting_job_reports() {
     breaking.break_streams_of(URL, at(BLOCK, busy_for(30)));
     breaking.break_streams_of(URL, at(GATE + CHUNK, busy_for(120)));
     let busy = add(&fixture, URL).await;
-    let first = failure(&breaking, 1).await;
+    let first = failure(&fixture, &breaking, 1).await;
     let added = add(&fixture, SAME_HOST).await;
     let before = fixture
         .wait_for_state(added, State::Waiting)
@@ -224,7 +226,7 @@ async fn a_longer_retry_after_moves_the_time_a_waiting_job_reports() {
 
     tokio::time::sleep_until(first + Duration::from_secs(10)).await;
     fixture.protocol.release();
-    failure(&breaking, 2).await;
+    failure(&fixture, &breaking, 2).await;
     tokio::time::sleep_until(first + Duration::from_secs(31)).await;
     let after = fixture
         .wait_for(added, |job| job.retry_at > Some(Timestamp(before + 60)))
