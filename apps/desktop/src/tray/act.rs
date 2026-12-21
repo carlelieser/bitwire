@@ -27,7 +27,7 @@ pub fn on_menu(app: &AppHandle, id: &str) {
 
 /// Says what went wrong over the main window, since a message of its own
 /// would look like the system's.
-fn complain(app: &AppHandle, cause: &str) {
+pub fn complain(app: &AppHandle, cause: &str) {
     window::show(app);
     let message = app
         .dialog()

@@ -80,6 +80,12 @@ pub fn apply_shell_settings(app: AppHandle, show_speed: bool, always_in_dock: bo
     with_main(&app, |window| set_dock(&app, window.is_visible()?));
 }
 
+/// Brings the main window forward, opening it if it is hidden.
+#[tauri::command]
+pub fn show_main_window(app: AppHandle) {
+    show(&app);
+}
+
 /// The main window shows the sidebar view with this stored key.
 #[tauri::command]
 pub fn view_shown(app: AppHandle, key: String) {

@@ -3,10 +3,12 @@
 //! (ARCHITECTURE §10.1).
 
 pub mod add;
+pub mod clipboard;
 mod data_folder;
 pub mod job_file;
 pub mod left_over;
 pub mod link;
+pub mod notify;
 pub mod opened;
 mod session;
 pub mod settings_file;
@@ -60,6 +62,13 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         choose_folder,
         job_file::open_job_file,
         job_file::reveal_job_file,
+        clipboard::clipboard_access,
+        clipboard::clipboard_change_count,
+        clipboard::clipboard_read,
+        notify::notification_permission,
+        notify::notify,
+        notify::open_notification_settings,
+        window::show_main_window,
         window::apply_shell_settings,
         window::has_tray,
         window::view_shown,

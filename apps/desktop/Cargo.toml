@@ -22,20 +22,35 @@ tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tokio = { version = "1", features = ["macros", "sync", "time"] }
 
+# Notifications on Windows and Linux (ARCHITECTURE §13).
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+notify-rust = "4.19.1"
+
 # Asks the Linux session bus whether the desktop shows tray icons; already
 # there through the single-instance plugin.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "5", default-features = false }
 # Signals the process holding `engine.lock` through a pidfd.
 rustix = { version = "1", features = ["process"] }
+# Reads the clipboard of X11 and, through data-control, of Wayland.
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 
-# Reads which process holds `engine.lock`, and signals it.
+# Reads which process holds `engine.lock`, and signals it. The pasteboard and
+# the notification center are Apple's own APIs.
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
 libc = "0.2"
+mac-usernotifications = "0.3.1"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSPasteboard", "NSResponder", "block2", "std"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSError", "NSSet", "NSString", "block2", "std"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
     "Win32_System_RestartManager",
     "Win32_System_Threading",
 ] }
