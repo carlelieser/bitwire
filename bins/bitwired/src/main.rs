@@ -3,13 +3,15 @@
 //! `bitwired [--data-dir <path>] [--download-dir <path>] [--set <key>=<value>]...`
 //! starts the engine, prints where it listens, and runs until interrupted
 //! or terminated. Each `--set` sets one setting over `config.toml`, the
-//! stored settings, and `BITWIRE_*` variables.
+//! stored settings, and `BITWIRE_*` variables. A refused start exits with
+//! `bw_core::exit` codes: 3 when another engine runs, 78 when a settings
+//! layer is invalid, 1 otherwise; 2 is a usage error.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use bw_core::paths::Endpoint;
-use bw_engine::{Engine, EngineConfig, StartError};
+use bw_engine::{Engine, EngineConfig};
 
 const USAGE: &str = "usage: bitwired [--data-dir <path>] [--download-dir <path>] [--set <key>=<value>]...";
 
@@ -78,13 +80,9 @@ async fn main() -> ExitCode {
     };
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
-        Err(error @ StartError::AlreadyRunning(_)) => {
-            eprintln!("bitwired: {error}");
-            return ExitCode::from(3);
-        }
         Err(error) => {
             eprintln!("bitwired: {error}");
-            return ExitCode::FAILURE;
+            return ExitCode::from(error.exit_code());
         }
     };
     let endpoint = match engine.endpoint() {

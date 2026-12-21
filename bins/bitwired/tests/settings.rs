@@ -71,7 +71,7 @@ async fn the_file_a_variable_and_a_flag_layer_over_the_defaults() {
 fn refused_start(bitwired: &mut std::process::Command) -> String {
     let child = bitwired.spawn().expect("spawn bitwired");
     let (status, stderr) = exit_within(child, Duration::from_secs(20));
-    assert_eq!(status, Some(1), "{stderr}");
+    assert_eq!(status, Some(78), "{stderr}");
     stderr
 }
 
