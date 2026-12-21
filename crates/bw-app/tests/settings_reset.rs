@@ -36,6 +36,8 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         preallocate: Some(Preallocate::Full),
         default_dir: Some(folder().join("elsewhere").display().to_string()),
         sidecar_discovery: Some(true),
+        clipboard_enabled: Some(true),
+        clipboard_extensions: Some(vec!["pdf".to_owned()]),
         update_check: Some(false),
         update_channel: Some(UpdateChannel::Beta),
         insecure_hosts: Some(vec!["nas.local".to_owned()]),

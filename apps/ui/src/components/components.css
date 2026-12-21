@@ -218,6 +218,10 @@
   font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
 }
 
+.bw-field-message[data-severity="warning"] {
+  color: var(--warning);
+}
+
 .bw-field-message[data-severity="danger"] {
   color: var(--danger);
 }

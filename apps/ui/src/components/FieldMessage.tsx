@@ -1,7 +1,7 @@
 export interface FieldMessageProps {
   /** Referenced by the field's `aria-describedby`. */
   id: string;
-  severity: "info" | "danger";
+  severity: "info" | "warning" | "danger";
   text: string;
 }
 

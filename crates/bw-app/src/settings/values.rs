@@ -10,7 +10,7 @@ use bw_core::ports::{StorageErrorKind, StoragePort};
 use bw_core::units::{format_duration, format_size};
 use serde_json::Value;
 
-use super::parse::{choice, count, duration, folder, hosts, size};
+use super::parse::{choice, count, duration, extensions, folder, hosts, size};
 use crate::{AppError, Settings};
 
 const PER_JOB: RangeInclusive<u16> = 1..=32;
@@ -158,6 +158,22 @@ pub(crate) const KEYS: &[Key] = &[
         },
     },
     Key {
+        name: "clipboard.enabled",
+        kind: Kind::Switch,
+        set: |settings, value| {
+            settings.clipboard_enabled = value.as_bool().ok_or("must be true or false")?;
+            Ok(())
+        },
+    },
+    Key {
+        name: "clipboard.extensions",
+        kind: Kind::List,
+        set: |settings, value| {
+            settings.clipboard_extensions = extensions(value)?;
+            Ok(())
+        },
+    },
+    Key {
         name: "update.check",
         kind: Kind::Switch,
         set: |settings, value| {
@@ -203,6 +219,8 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         preallocate: settings.preallocate,
         default_dir: settings.default_dir.display().to_string(),
         sidecar_discovery: settings.sidecar_discovery,
+        clipboard_enabled: settings.clipboard_enabled,
+        clipboard_extensions: settings.clipboard_extensions.clone(),
         update_check: settings.update_check,
         update_channel: settings.update_channel,
         insecure_hosts: settings.insecure_hosts.names().map(str::to_owned).collect(),

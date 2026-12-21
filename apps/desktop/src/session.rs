@@ -12,9 +12,9 @@ use tokio::sync::{Mutex, MutexGuard};
 
 use crate::call_failure::CallFailure;
 use crate::link::{self, EngineInfo, Failure};
-use crate::settings_file;
 use crate::tray::{self, Tray, face::Link};
 use crate::update;
+use crate::{clipboard, notify, settings_file};
 
 /// Each engine notification, as `{ method, params }`.
 const ENGINE_EVENT: &str = "engine-event";
@@ -225,14 +225,28 @@ async fn open(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) ->
         tray: tauri::async_runtime::spawn(tray::follow(app.clone(), data_dir)),
     });
     announce(app, Change::Connected { info: info.clone() });
+    tauri::async_runtime::spawn(learn_settings(app.clone()));
     Ok(info)
 }
 
+/// The settings the shell itself follows; `settings.changed` keeps them current.
+async fn learn_settings(app: AppHandle) {
+    let asked_after = app.state::<clipboard::Watching>().changes();
+    match settings(&app).await {
+        Ok(view) => app
+            .state::<clipboard::Watching>()
+            .learned(clipboard::watched_of(&view), asked_after),
+        Err(cause) => eprintln!("bitwire: can't read the engine's settings: {cause}"),
+    }
+}
+
 /// Passes on notifications until the engine is gone, then ends the session.
-/// Aborted when the session ends first.
+/// The shell's own followers hear them first. Aborted when the session ends first.
 async fn forward(app: AppHandle, events: Client) {
     let windows = app.clone();
     link::forward(events, move |notification| {
+        notify::on_engine_event(&windows, &notification);
+        clipboard::on_engine_event(&windows, &notification);
         drop(windows.emit(ENGINE_EVENT, notification));
     })
     .await;

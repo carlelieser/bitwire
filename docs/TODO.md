@@ -80,10 +80,10 @@ Running downloads keep the settings they started with. This is by design for now
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| General: category folders, open at login, clipboard watching, language | Their features | With each feature |
+| General: category folders, open at login, language | Their features | With each feature |
 | Downloads: file conflicts, checksum discovery, history retention; only **Clear completed** is there | Their features | With each feature |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
-| Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
+| Sections for Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 
 ### Tray and menu bar
 
@@ -108,7 +108,6 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Name-clash messages | Conflict handling | Phase 4 |
 | Sign-in for protected links | Credentials | Phase 3 |
-| The clipboard monitor and its offer (F-1.2), with the **Clipboard monitor** setting; the OS notification for it and for "Added {name}" while the main window is hidden | Native clipboard reading for each OS; OS notifications | Phase 3 |
 | Drops of `.torrent` and `.metalink` files (the web view cannot pass a file's path), and of links on the macOS menu bar icon | Torrent and metalink adapters; a tray library with drop events | v0.2 |
 
 ### Detail pane
@@ -130,6 +129,8 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] The Recycle Bin on a developer's Windows machine: a developer's own Recycle Bin cannot be redirected, so the test runs only on CI runners, where it shows a file leaves its folder, is listed by the Recycle Bin under the handle Bitwire keeps, and comes back to its name through Bitwire's restore folder; no run outside CI
 - [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start
 - [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
+- [ ] The clipboard monitor and OS notifications with their buttons on Windows and Linux: built, with their logic tested, but never run. On macOS the packaged debug app ran once: it started the engine, a localhost download finished while its window was not in front, and the shell asked for notification permission, whose prompt the system log shows was displayed and was left unanswered; so no Bitwire notification or its buttons, no clipboard read (the monitor stayed off), no paste alert, and none of the Settings notices were seen in the real app
+- [ ] Windows toasts answered from the Action Center (ARCHITECTURE §13): the per-user registration and its removal by both installers, the COM activator, the run Windows starts for a job's toast after Bitwire quit, the elevated run that registers no activator, and toasts built with the `windows` crate are written, with their XML, activation arguments, registry values, and uninstall steps tested on every OS; no toast was shown, timed out, or activated on Windows, and no installer with the uninstall steps was built or run
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, theme changes reaching the other window, the standalone add window (size, place, focus, above other windows) while the main window is hidden, links and text dropped on the main window, and links and files dropped on the Dock icon, which also needs the Info.plist types of a built app, the settings window opening on a section from the palette, and the older-than-your-data screen with a real newer database
 - [ ] **Reveal** for the data folder in the settings window: the file manager showing it on each OS, and the message when it cannot
 - [ ] Installing an update on Windows and Linux; it was run on macOS with a throwaway key

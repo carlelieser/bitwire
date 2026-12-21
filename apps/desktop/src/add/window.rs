@@ -23,15 +23,21 @@ fn main_state(app: &AppHandle) -> Option<MainWindow> {
 
 /// Opens the add dialog with `text` in it, where the main window's state says.
 pub fn open(app: &AppHandle, text: &str) -> tauri::Result<()> {
-    let target = destination(main_state(app));
-    app.state::<Pending>().push(target, text);
-    match target {
-        Destination::Sheet => {
-            main_window::show(app);
-            app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ())
+    match destination(main_state(app)) {
+        Destination::Sheet => open_in_main(app, text),
+        Destination::Standalone => {
+            app.state::<Pending>().push(Destination::Standalone, text);
+            open_standalone(app)
         }
-        Destination::Standalone => open_standalone(app),
     }
+}
+
+/// Brings the main window forward and gives the text to its dialog, whatever
+/// state the window was in.
+pub fn open_in_main(app: &AppHandle, text: &str) -> tauri::Result<()> {
+    app.state::<Pending>().push(Destination::Sheet, text);
+    main_window::show(app);
+    app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ())
 }
 
 fn open_standalone(app: &AppHandle) -> tauri::Result<()> {

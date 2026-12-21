@@ -4,11 +4,29 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 
 import { subscribe } from "./engine/tauri";
+import { followShownJobs } from "./notify/shownJobs";
+import type { AddedJob, ClipboardAccess, CopiedLink, NotificationPermission } from "./notify/types";
 import type { ClientSettings } from "./settings/client";
 import type { LeftOver } from "./settings/leftOver";
 import type { UpdateStatus } from "./update/status";
 
+/** The client settings only the shell can apply. */
+export type ShellSettings = Pick<ClientSettings, "showSpeed" | "alwaysInDock" | "notifyFinished" | "notifyFailed" | "notifyAdded" | "notifyClipboard">;
+
 export interface Shell {
+  /** What the system lets the clipboard monitor do; the shell runs the monitor itself (FEATURES F-1.2). */
+  clipboardAccess(): Promise<ClipboardAccess>;
+  /** The monitor offers links while the person looks at the main window. */
+  onClipboardOffer(listener: (links: CopiedLink[]) => void): () => void;
+  /** The monitor can't read the clipboard, with why. */
+  onClipboardFailed(listener: (cause: string) => void): () => void;
+  /** The system refused to show a notification, with why; told once. */
+  onNotificationRefused(listener: (cause: string) => void): () => void;
+  /** Tells of jobs the add window added while the main window is hidden. */
+  notifyAdded(jobs: AddedJob[]): void;
+  notificationPermission(): Promise<NotificationPermission>;
+  /** Opens the system's notification settings; rejects with the reason when it can't. */
+  openNotificationSettings(): Promise<void>;
   /** Opens the settings window, at `section` when given; rejects with the reason when it can't. */
   openSettings(section?: string): Promise<void>;
   /** The settings window, already open, was asked to show a section. */
@@ -19,7 +37,7 @@ export interface Shell {
   announceClientSettings(): void;
   onClientSettings(listener: () => void): () => void;
   /** Applies the client settings only the shell can: menu bar and Dock. */
-  applySettings(settings: Pick<ClientSettings, "showSpeed" | "alwaysInDock">): void;
+  applySettings(settings: ShellSettings): void;
   /** Opens a finished job's file with its default app; rejects with the reason when it can't. */
   openJobFile(id: string): Promise<void>;
   /** Shows a finished job's file in the file manager; rejects with the reason when it can't. */
@@ -34,6 +52,8 @@ export interface Shell {
   closeAddWindow(): Promise<void>;
   /** The tray menu asked to see a job. */
   onShowJob(listener: (id: string) => void): () => void;
+  /** A notification asked to see jobs, now or before this window started. */
+  onShowJobs(listener: (ids: string[]) => void): () => void;
   /** The tray menu asked to open a sidebar view, named by its stored key. */
   onShowView(listener: (key: string) => void): () => void;
   /** The window shows the sidebar view with this stored key; the tray counts failures as seen only on Failed. */
@@ -57,12 +77,20 @@ export interface Shell {
 const CLIENT_SETTINGS = "client-settings";
 
 export const tauriShell: Shell = {
+  clipboardAccess: () => invoke<ClipboardAccess>("clipboard_access"),
+  onClipboardOffer: (listener) => subscribe("clipboard-offer", listener),
+  onClipboardFailed: (listener) => subscribe("clipboard-failed", listener),
+  onNotificationRefused: (listener) => subscribe("notification-refused", listener),
+  notifyAdded: (jobs) => void invoke("notify_added", { jobs }),
+  onShowJobs: (listener) => followShownJobs({ listen: (heard) => subscribe("show-jobs", heard), take: () => invoke<string[]>("take_shown_jobs") }, listener),
+  notificationPermission: () => invoke("notification_permission"),
+  openNotificationSettings: () => invoke("open_notification_settings"),
   openSettings: (section) => invoke("open_settings", { section }),
   onShowSection: (listener) => subscribe("show-section", listener),
   chooseFolder: (current) => invoke<string | null>("choose_folder", { current }),
   announceClientSettings: () => void emit(CLIENT_SETTINGS),
   onClientSettings: (listener) => subscribe(CLIENT_SETTINGS, listener),
-  applySettings: ({ showSpeed, alwaysInDock }) => void invoke("apply_shell_settings", { showSpeed, alwaysInDock }),
+  applySettings: (settings) => void invoke("apply_shell_settings", { settings: shellSettings(settings) }),
   openJobFile: (id) => invoke("open_job_file", { id }),
   revealJobFile: (id) => invoke("reveal_job_file", { id }),
   hasTray: () => invoke<boolean>("has_tray"),
@@ -84,3 +112,9 @@ export const tauriShell: Shell = {
   revealSetAsideSettings: (name) => invoke("reveal_set_aside_settings", { name }),
   leftOverSettings: () => invoke<LeftOver | null>("left_over_settings"),
 };
+
+/** Only the settings the shell applies, whatever else the object carries. */
+function shellSettings(settings: ShellSettings): ShellSettings {
+  const { showSpeed, alwaysInDock, notifyFinished, notifyFailed, notifyAdded, notifyClipboard } = settings;
+  return { showSpeed, alwaysInDock, notifyFinished, notifyFailed, notifyAdded, notifyClipboard };
+}

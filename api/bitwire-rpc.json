@@ -1381,6 +1381,17 @@
             "description": "Whether `job.probe` looks for a checksum file published next to the URL.",
             "type": "boolean"
           },
+          "clipboard.enabled": {
+            "description": "Whether the desktop app watches the clipboard for links to offer.",
+            "type": "boolean"
+          },
+          "clipboard.extensions": {
+            "description": "The file extensions the clipboard monitor offers, lowercase and without a dot.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "connections.global": {
             "format": "uint16",
             "maximum": 65535,
@@ -1468,6 +1479,8 @@
           "storage.preallocate",
           "storage.default_dir",
           "checksum.sidecar_discovery",
+          "clipboard.enabled",
+          "clipboard.extensions",
           "update.check",
           "update.channel",
           "tls.insecure_hosts",
@@ -2439,6 +2452,29 @@
           "schema": {
             "type": [
               "boolean",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "clipboard.enabled",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "clipboard.extensions",
+          "required": false,
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
               "null"
             ]
           }
