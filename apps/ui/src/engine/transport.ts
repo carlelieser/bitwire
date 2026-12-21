@@ -11,8 +11,15 @@ export interface EngineInfo {
   dataDir: string;
 }
 
+/** What the shell found out about why the engine did not start. */
+export type FailureReason = "other" | "invalidConfiguration" | "invalidSettings";
+
 /** What happened to the connection every window shares. */
-export type EngineChange = { kind: "connected"; info: EngineInfo } | { kind: "restarting" } | { kind: "stopped" } | { kind: "failed"; cause: string };
+export type EngineChange =
+  | { kind: "connected"; info: EngineInfo }
+  | { kind: "restarting" }
+  | { kind: "stopped" }
+  | { kind: "failed"; cause: string; reason?: FailureReason };
 
 /** One `events.subscribe` notification, as the engine sent it. */
 export interface EngineNotification {

@@ -2,6 +2,7 @@ import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-
 
 import { Banner, Button, ProgressBar, ToastHost, toasts } from "./components";
 import { banner, type Connection, isListDimmed } from "./engine/connection";
+import { type FailedConnection, StartFailed } from "./engine/StartFailed";
 import { createConnection, type EngineConnection } from "./engine/session";
 import type { EngineInfo, EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
@@ -22,7 +23,7 @@ export function App(props: AppProps) {
   return (
     <Switch fallback={<Window {...props} engine={engine} />}>
       <Match when={engine.connection().kind === "failed" && engine.connection()}>
-        {(failed) => <StartFailed cause={(failed() as { cause: string }).cause} onRestart={engine.start} />}
+        {(failed) => <StartFailed failure={failed() as FailedConnection} shell={props.shell} onRestart={engine.start} />}
       </Match>
     </Switch>
   );
@@ -113,19 +114,5 @@ function StatusText(props: { connection: Connection }) {
         }}
       </Match>
     </Switch>
-  );
-}
-
-function StartFailed(props: { cause: string; onRestart: () => void }) {
-  return (
-    <div class="start-failed" role="alert">
-      <h1 class="title">Bitwire couldn't start the engine.</h1>
-      <p>{props.cause}</p>
-      <div class="actions">
-        <Button variant="primary" onClick={props.onRestart}>
-          Restart engine
-        </Button>
-      </div>
-    </div>
   );
 }

@@ -1,6 +1,6 @@
 // The engine connection states from FEATURES §5 "Engine connection".
 
-import type { EngineInfo, EngineTransport } from "./transport";
+import type { EngineInfo, EngineTransport, FailureReason } from "./transport";
 
 export type Connection =
   | { kind: "connecting"; since: number }
@@ -8,7 +8,7 @@ export type Connection =
   /** Was connected; the engine or the connection ended. */
   | { kind: "stopped" }
   | { kind: "restarting" }
-  | { kind: "failed"; cause: string };
+  | { kind: "failed"; cause: string; reason?: FailureReason };
 
 /** Below this, connecting shows nothing beyond the window. */
 export const STARTING_AFTER_MS = 300;
@@ -43,8 +43,17 @@ export async function connect(transport: EngineTransport, now: () => number, upd
   try {
     update({ kind: "connected", info: await transport.connect() });
   } catch (error) {
-    update({ kind: "failed", cause: causeOf(error) });
+    update({ kind: "failed", ...failureOf(error) });
   }
+}
+
+/** The shell answers a refused start with `{ cause, reason }`; anything else has only a cause. */
+export function failureOf(error: unknown): { cause: string; reason?: FailureReason } {
+  if (typeof error === "object" && error !== null && "cause" in error && typeof error.cause === "string" && error.cause.length > 0) {
+    const reason = "reason" in error ? (error.reason as FailureReason) : undefined;
+    return { cause: error.cause, reason };
+  }
+  return { cause: causeOf(error) };
 }
 
 export function causeOf(error: unknown): string {
