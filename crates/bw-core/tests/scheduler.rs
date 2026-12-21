@@ -39,6 +39,7 @@ fn job(n: u128, queue: QueueId, state: State) -> JobRecord {
         retry_at: None,
         elapsed_seconds: 0,
         position: i64::try_from(n).expect("small n"),
+        checksums: Vec::new(),
     }
 }
 

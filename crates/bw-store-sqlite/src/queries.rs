@@ -5,6 +5,7 @@ use bw_core::time::Timestamp;
 use bw_core::validator::Validator;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
+use crate::checksums;
 use crate::codec::{
     corrupt, decode_directory, decode_profile, decode_queue_policy, decode_state, decode_validator,
     encode_locator, encode_options, encode_profile, encode_queue_policy, encode_state, encode_validator,
@@ -34,7 +35,7 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
             ],
         ),
         StateWrite::DeleteQueue(id) => transaction.execute("DELETE FROM queues WHERE id = ?1", [id.to_string()]),
-        StateWrite::PutJob(job) => put_job(transaction, &job),
+        StateWrite::PutJob(job) => put_job(transaction, &job).and_then(|_| checksums::put(transaction, &job).map(|()| 1)),
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
         StateWrite::PutResource(resource) => put_resource(transaction, &resource),
         StateWrite::PutSegmentMap { resource, map } => transaction.execute(
@@ -153,6 +154,7 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         elapsed_seconds: from_sql_int(row.get(15)?),
         retry_at: row.get::<_, Option<i64>>(18)?.map(Timestamp),
         position: row.get(10)?,
+        checksums: Vec::new(),
     })
 }
 
@@ -185,17 +187,28 @@ pub fn queues(connection: &mut Connection) -> rusqlite::Result<Vec<QueueRecord>>
 
 pub fn job(connection: &mut Connection, id: JobId) -> rusqlite::Result<Option<JobRecord>> {
     let sql = format!("SELECT {JOB_COLUMNS} FROM jobs WHERE id = ?1");
-    connection
+    let job = connection
         .query_row(&sql, [id.to_string()], job_from_row)
-        .optional()
+        .optional()?;
+    job.map(|job| {
+        let checksums = checksums::of_job(connection, id)?;
+        Ok(JobRecord { checksums, ..job })
+    })
+    .transpose()
 }
 
 pub fn jobs(connection: &mut Connection, queue: Option<QueueId>) -> rusqlite::Result<Vec<JobRecord>> {
     let sql =
         format!("SELECT {JOB_COLUMNS} FROM jobs WHERE ?1 IS NULL OR queue_id = ?1 ORDER BY position, id");
+    let mut checksums = checksums::by_job(connection)?;
     let mut statement = connection.prepare(&sql)?;
     let rows = statement.query_map([queue.map(|queue| queue.to_string())], job_from_row)?;
-    rows.collect()
+    rows.map(|row| {
+        let job = row?;
+        let checksums = checksums.remove(&job.id.to_string()).unwrap_or_default();
+        Ok(JobRecord { checksums, ..job })
+    })
+    .collect()
 }
 
 pub fn resources(connection: &mut Connection, job: JobId) -> rusqlite::Result<Vec<ResourceRecord>> {

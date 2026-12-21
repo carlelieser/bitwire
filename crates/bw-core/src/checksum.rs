@@ -130,12 +130,34 @@ pub enum ChecksumOrigin {
     Plugin,
 }
 
+impl ChecksumOrigin {
+    pub const ALL: [Self; 5] = [Self::User, Self::Header, Self::Metalink, Self::Sidecar, Self::Plugin];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Header => "header",
+            Self::Metalink => "metalink",
+            Self::Sidecar => "sidecar",
+            Self::Plugin => "plugin",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|origin| origin.name() == name)
+    }
+}
+
+/// An expected digest, and what the last verification computed.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Checksum {
     pub algorithm: Algorithm,
     pub expected: Digest,
     pub scope: ChecksumScope,
     pub origin: ChecksumOrigin,
+    /// The digest the file had when last hashed; differs from `expected`
+    /// after a mismatch.
+    pub actual: Option<Digest>,
     pub verified_at: Option<Timestamp>,
 }
 
@@ -156,16 +178,18 @@ impl std::error::Error for ChecksumError {}
 
 impl Checksum {
     /// A whole-file checksum from a hex digest, checked against the
-    /// algorithm's digest length when it is built in.
+    /// algorithm's digest length when it is built in. An empty digest or
+    /// algorithm name is refused.
     pub fn whole_file(
         algorithm: Algorithm,
         hex: &str,
         origin: ChecksumOrigin,
     ) -> Result<Self, ChecksumError> {
-        let digest = Digest::from_hex(hex.trim());
+        let digest = Digest::from_hex(hex.trim()).filter(|digest| !digest.as_bytes().is_empty());
         let expected_len = algorithm.digest_len();
+        let is_named = !algorithm.name().is_empty();
         let is_valid = |digest: &Digest| expected_len.is_none_or(|len| digest.as_bytes().len() == len);
-        let expected = digest.filter(is_valid).ok_or_else(|| ChecksumError {
+        let expected = digest.filter(|digest| is_named && is_valid(digest)).ok_or_else(|| ChecksumError {
             algorithm: algorithm.clone(),
             input: hex.to_owned(),
         })?;
@@ -174,7 +198,62 @@ impl Checksum {
             expected,
             scope: ChecksumScope::WholeFile,
             origin,
+            actual: None,
             verified_at: None,
         })
     }
+
+    /// A whole-file checksum as people write one: `algorithm:hex`, or bare
+    /// hex whose length names the algorithm (32 digits MD5, 40 SHA-1, 64
+    /// SHA-256, 128 SHA-512). BLAKE3 needs its prefix, as its digests are
+    /// as long as SHA-256's.
+    pub fn from_text(text: &str, origin: ChecksumOrigin) -> Result<Self, ChecksumError> {
+        let text = text.trim();
+        let (algorithm, hex) = match text.split_once(':') {
+            Some((name, hex)) if is_algorithm_name(name) => (Algorithm::from_name(name), hex),
+            Some(_) => (Algorithm::Other(String::new()), text),
+            None => (algorithm_of_length(text.len()), text),
+        };
+        Self::whole_file(algorithm, hex, origin)
+    }
+
+    /// Whether the last verification found the file matches.
+    pub fn is_verified(&self) -> bool {
+        self.verified_at.is_some()
+    }
+
+    /// Whether the last verification found a different digest.
+    pub fn is_mismatch(&self) -> bool {
+        self.actual.as_ref().is_some_and(|actual| *actual != self.expected)
+    }
+}
+
+/// Letters, digits, and dashes, as in `sha-256` or `xxh3`.
+fn is_algorithm_name(name: &str) -> bool {
+    let is_named = name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+    is_named && name.bytes().any(|byte| byte.is_ascii_alphabetic())
+}
+
+/// The built-in algorithm a bare hex digest of `length` digits is taken for.
+fn algorithm_of_length(length: usize) -> Algorithm {
+    let guessed = [Algorithm::Md5, Algorithm::Sha1, Algorithm::Sha256, Algorithm::Sha512]
+        .into_iter()
+        .find(|algorithm| algorithm.digest_len().is_some_and(|bytes| bytes * 2 == length));
+    guessed.unwrap_or_else(|| Algorithm::Other(String::new()))
+}
+
+/// `existing` with the checksums of `origin` replaced by those just
+/// `found` there. One found again unchanged keeps what verifying it found.
+pub fn with_found(existing: &[Checksum], found: &[Checksum], origin: ChecksumOrigin) -> Vec<Checksum> {
+    let is_same = |old: &Checksum, new: &Checksum| {
+        (&old.algorithm, &old.expected, &old.scope) == (&new.algorithm, &new.expected, &new.scope)
+    };
+    let kept = existing.iter().filter(|checksum| checksum.origin != origin).cloned();
+    let fresh = found.iter().map(|new| {
+        let earlier = existing
+            .iter()
+            .find(|old| old.origin == origin && is_same(old, new));
+        earlier.unwrap_or(new).clone()
+    });
+    kept.chain(fresh).collect()
 }

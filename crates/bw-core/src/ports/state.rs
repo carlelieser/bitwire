@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 
+use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
@@ -140,6 +141,9 @@ pub struct JobRecord {
     pub elapsed_seconds: u64,
     /// Order among jobs; within a queue, lower starts first.
     pub position: i64,
+    /// The digests the file must match, from the user, the server, or a
+    /// sidecar file, with what the last verification found (F-4.1).
+    pub checksums: Vec<Checksum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

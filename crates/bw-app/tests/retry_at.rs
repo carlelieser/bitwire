@@ -90,6 +90,7 @@ fn stale_waiting_job(queue: QueueId) -> JobRecord {
         retry_at: Some(Timestamp(NOW - 100)),
         elapsed_seconds: 0,
         position: 0,
+        checksums: Vec::new(),
     }
 }
 

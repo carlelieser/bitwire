@@ -123,6 +123,7 @@ fn repr_digest(member: &str) -> Option<Checksum> {
         expected: Digest::from_bytes(bytes),
         scope: ChecksumScope::WholeFile,
         origin: ChecksumOrigin::Header,
+        actual: None,
         verified_at: None,
     })
 }

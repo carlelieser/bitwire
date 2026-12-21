@@ -2,6 +2,7 @@
 //! per engine, WAL mode, `synchronous=NORMAL`, embedded forward-only
 //! migrations. Queries run on Tokio's blocking pool.
 
+mod checksums;
 mod codec;
 mod migrate;
 mod queries;
