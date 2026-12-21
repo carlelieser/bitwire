@@ -136,19 +136,6 @@ async fn prepare_creates_a_missing_folder() {
 }
 
 #[tokio::test]
-#[ignore = "leaves a file in the real Trash"]
-async fn the_system_trash_takes_a_file() {
-    let dir = tempfile::tempdir().expect("temp dir");
-    let path = dir.path().join("bitwire-trash-test.txt");
-    std::fs::write(&path, b"safe to delete").expect("write");
-    let target = TargetPath::new(path.clone()).expect("absolute");
-
-    FsStorage::new().trash(&target).await.expect("trash");
-
-    assert!(!path.exists());
-}
-
-#[tokio::test]
 async fn a_file_is_not_a_download_folder() {
     let dir = tempfile::tempdir().expect("temp dir");
     let file = dir.path().join("file.bin");
