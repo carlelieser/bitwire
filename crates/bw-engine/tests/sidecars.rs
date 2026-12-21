@@ -211,6 +211,24 @@ async fn a_redirected_sidecar_is_labelled_with_the_file_that_answered() {
     assert_eq!(published.url, download.server.url(mirror));
 }
 
+/// Adds a job whose probe gets `Retry-After`, quieting the host, and
+/// returns once it did.
+async fn quiet_by_another_job(download: &Download) {
+    let retry_after = Duration::from_secs(60);
+    download.server.serve(OTHER, Resource::new(vec![0; 16]));
+    download
+        .server
+        .inject(OTHER, Fault::TooManyRequests { retry_after });
+    let job = AddJob {
+        input: download.locator(OTHER),
+        directory: None,
+        queue: None,
+    };
+    let other = download.engine.add(NewJob::from(job));
+    let other = other.await.expect("add").id;
+    until(|| async { download.engine.job(other).await.expect("job").retry_at.is_some() }).await;
+}
+
 /// The lookup waits for the host's one connection, held by a download's
 /// range; meanwhile another job's probe gets `Retry-After`. Once the
 /// connection is free, the host is quiet, and the lookup sends nothing.
@@ -237,19 +255,7 @@ async fn a_sidecar_sends_nothing_to_a_host_gone_quiet_while_it_waited() {
         () = tokio::task::yield_now() => {}
     }
 
-    let retry_after = Duration::from_secs(60);
-    download.server.serve(OTHER, Resource::new(vec![0; 16]));
-    download
-        .server
-        .inject(OTHER, Fault::TooManyRequests { retry_after });
-    let job = AddJob {
-        input: download.locator(OTHER),
-        directory: None,
-        queue: None,
-    };
-    let other = download.engine.add(NewJob::from(job));
-    let other = other.await.expect("add").id;
-    until(|| async { download.engine.job(other).await.expect("job").retry_at.is_some() }).await;
+    quiet_by_another_job(&download).await;
     let asked = paths(&download.server).len();
     gate.open();
 
