@@ -23,6 +23,7 @@ use super::activation::DEFAULT_PART;
 use super::center::{self, Heard};
 use super::macos::{age_since_delivered, remove_expired};
 use super::requests::arguments_in;
+use super::unwind::contained;
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements, and `Delegate` does not implement `Drop`.
@@ -54,10 +55,12 @@ define_class!(
             response: &UNNotificationResponse,
             done: &DynBlock<dyn Fn()>,
         ) {
-            if let Some(answer) = center::answer_of(&heard_of(response)) {
-                super::answer(self.ivars(), &answer);
-            }
-            remove_expired();
+            contained("hearing a notification's response", || {
+                if let Some(answer) = center::answer_of(&heard_of(response)) {
+                    super::answer(self.ivars(), &answer);
+                }
+                remove_expired();
+            });
             done.call(());
         }
     }

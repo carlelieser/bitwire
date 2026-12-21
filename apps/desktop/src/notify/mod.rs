@@ -29,6 +29,7 @@ pub mod requests;
 mod settings;
 pub mod shown;
 pub mod toast;
+pub mod unwind;
 #[cfg(windows)]
 mod windows;
 pub mod wording;

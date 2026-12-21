@@ -27,6 +27,7 @@ use super::activation::DEFAULT_PART;
 use super::center::{self, Delivered};
 use super::content::Notification;
 use super::notifier::AT_QUIT;
+use super::unwind::contained;
 use super::{Alerts, Permission, delegate, requests};
 
 const DENIED: &str = "Notifications are turned off for Bitwire in System Settings.";
@@ -96,8 +97,10 @@ pub async fn permission(_app: &AppHandle) -> Result<Permission, String> {
 fn ask_status() -> oneshot::Receiver<UNAuthorizationStatus> {
     let (sender, status) = once();
     let heard = RcBlock::new(move |settings: NonNull<UNNotificationSettings>| {
-        // SAFETY: the system passes settings that live for this call.
-        send_once(&sender, unsafe { settings.as_ref() }.authorizationStatus());
+        contained("hearing the notification settings", || {
+            // SAFETY: the system passes settings that live for this call.
+            send_once(&sender, unsafe { settings.as_ref() }.authorizationStatus());
+        });
     });
     notification_center().getNotificationSettingsWithCompletionHandler(&heard);
     status
@@ -120,8 +123,11 @@ async fn request_authorization() -> Result<bool, String> {
 
 fn ask_authorization() -> oneshot::Receiver<bool> {
     let (sender, granted) = once();
-    let asked =
-        RcBlock::new(move |granted: Bool, _error: *mut NSError| send_once(&sender, granted.as_bool()));
+    let asked = RcBlock::new(move |granted: Bool, _error: *mut NSError| {
+        contained("hearing the permission answer", || {
+            send_once(&sender, granted.as_bool())
+        });
+    });
     notification_center().requestAuthorizationWithOptions_completionHandler(
         UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
         &asked,
@@ -149,9 +155,11 @@ pub(super) fn remove_expired() {
 fn add(notification: &Notification) -> oneshot::Receiver<Result<(), String>> {
     let (sender, added) = once();
     let done = RcBlock::new(move |error: *mut NSError| {
-        // SAFETY: the system passes an error or null; an error lives for this call.
-        let refused = unsafe { error.as_ref() }.map(|error| error.localizedDescription().to_string());
-        send_once(&sender, refused.map_or(Ok(()), Err));
+        contained("hearing a notification shown", || {
+            // SAFETY: the system passes an error or null; an error lives for this call.
+            let refused = unsafe { error.as_ref() }.map(|error| error.localizedDescription().to_string());
+            send_once(&sender, refused.map_or(Ok(()), Err));
+        });
     });
     notification_center()
         .addNotificationRequest_withCompletionHandler(&requests::request_of(notification), Some(&done));
@@ -174,12 +182,14 @@ fn remove(ids: &[String]) {
 /// Hands `then` what the center lists, on the thread the center answers on.
 fn with_delivered(then: impl Fn(Vec<Delivered>) + 'static) {
     let listed = RcBlock::new(move |delivered: NonNull<NSArray<UNNotification>>| {
-        // SAFETY: the system passes an array that lives for this call.
-        let delivered = unsafe { delivered.as_ref() }
-            .iter()
-            .map(|notification| delivered_of(&notification))
-            .collect();
-        then(delivered);
+        contained("hearing the delivered notifications", || {
+            // SAFETY: the system passes an array that lives for this call.
+            let delivered = unsafe { delivered.as_ref() }
+                .iter()
+                .map(|notification| delivered_of(&notification))
+                .collect();
+            then(delivered);
+        });
     });
     notification_center().getDeliveredNotificationsWithCompletionHandler(&listed);
 }

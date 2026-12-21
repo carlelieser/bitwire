@@ -18,6 +18,7 @@ mod registration;
 mod shown;
 mod sweeps;
 mod toast;
+mod unwind;
 mod wording;
 
 use bw_core::api::job::JobView;
