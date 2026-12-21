@@ -476,6 +476,7 @@ dependencies = [
  "bw-testkit",
  "bytes",
  "fs4",
+ "rustix",
  "tempfile",
  "tokio",
  "trash",
