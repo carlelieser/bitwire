@@ -85,9 +85,12 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Rece
         if rest.is_empty() {
             return Ok(());
         }
-        let asked = asked(&fetch, &rest);
-        // Kept from a split until the headers show whether a check covers it.
-        segment.reserve(asked.end.min(asked.start.saturating_add(fetch.piece)));
+        let is_piece = is_by_piece(&fetch);
+        let asked = asked(&fetch, &rest, is_piece);
+        if is_piece {
+            // Kept from a split until the headers show whether a check covers it.
+            segment.reserve(asked.end);
+        }
         let stream = fetch
             .protocol
             .open(request(&fetch, &asked))
@@ -122,16 +125,15 @@ async fn opened(
     if let Some(whole) = check.take_if(|_| !fetch.can_split) {
         keep_whole_file(fetch, whole.as_whole_file()).await?;
     }
-    if check
-        .as_ref()
-        .is_some_and(|check| is_beyond_a_piece(fetch, check))
-    {
+    let Some(check) = check else {
+        segment.reserve(asked.start);
+        return Ok(Some(None));
+    };
+    if is_beyond_a_piece(fetch, &check) {
         return Ok(None);
     }
-    if check.is_none() {
-        segment.reserve(asked.start);
-    }
-    Ok(Some(check))
+    segment.reserve(asked.end);
+    Ok(Some(Some(check)))
 }
 
 /// Keeps the digests of a body that cannot be asked for in pieces as
@@ -146,21 +148,27 @@ async fn keep_whole_file(fetch: &Fetch, found: Vec<Checksum>) -> Result<(), Halt
         .map_err(|_| Halt::Gone)
 }
 
-/// What to ask for of `rest`: the piece it starts in, once the job has
-/// seen a content digest and can ask for ranges; otherwise all of it.
-fn asked(fetch: &Fetch, rest: &Range<u64>) -> Range<u64> {
-    if !fetch.can_split || !fetch.range_checks.has_seen_digests() {
+/// What to ask for of `rest`: the piece it starts in, or all of it.
+fn asked(fetch: &Fetch, rest: &Range<u64>, is_piece: bool) -> Range<u64> {
+    if !is_piece {
         return rest.clone();
     }
     let end = (rest.start / fetch.piece + 1).saturating_mul(fetch.piece);
     rest.start..end.min(rest.end)
 }
 
+/// Whether requests ask for one piece each: the job has seen a content
+/// digest and can ask for ranges. Until then a request is split like one
+/// with no check, as every request of a server that sends no digest is.
+fn is_by_piece(fetch: &Fetch) -> bool {
+    fetch.can_split && fetch.range_checks.has_seen_digests()
+}
+
 /// A checked response that covers more than a piece is closed before its
 /// body is read, and asked for again a piece at a time: none of its bytes
 /// would count before its end.
 fn is_beyond_a_piece(fetch: &Fetch, check: &ContentCheck) -> bool {
-    fetch.can_split && check.covered() > fetch.piece
+    check.covered() > fetch.piece
 }
 
 fn request(fetch: &Fetch, asked: &Range<u64>) -> RangeRequest {

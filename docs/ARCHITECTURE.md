@@ -675,10 +675,15 @@ implementations where available.
   time. Each piece that passes counts at once, so it is progress: it
   resets the connection's retries as any written byte does, a pause
   keeps it, and the segment map and `job.progress` move a piece at a
-  time. A connection keeps the first piece of each request from a split
-  from the moment the request goes out until its headers show no
-  content check, and for the whole response when they do; an idle
-  connection splits only what lies past it. Racing and slow-connection
+  time. Once requests go by piece, a connection keeps the piece it asks
+  for from a split from the moment the request goes out until its
+  headers show no content check, and for the whole of a checked
+  response; an idle connection splits only what lies past it. Before
+  that, and always for a server that sends no digest, a request is
+  split like any other (§7.2), headers or not, so such a download makes
+  the requests it made before content checks; a checked response whose
+  segment a split shortened before its headers came is read only to
+  where the segment now ends, and its bytes are fetched again. Racing and slow-connection
   replacement follow §7.2 alike for checked and unchecked connections;
   either costs a checked connection at most the piece under way.
 - A source that cannot be asked for pieces (no ranges, or no known size)

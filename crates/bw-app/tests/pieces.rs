@@ -81,14 +81,17 @@ async fn a_pause_near_the_end_keeps_every_verified_piece() {
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// The second connection's request gets no response until the first
-/// connection is done. The idle first connection does not split the range
+/// A job whose server sends digests asks in pieces from the start. The
+/// second connection's request gets no response until the first
+/// connection is done; the idle first connection does not split the range
 /// before its headers show the check that covers it, so no byte is
 /// fetched twice.
 #[tokio::test(start_paused = true)]
-async fn a_range_is_not_split_before_its_headers_arrive() {
+async fn a_range_asked_in_pieces_is_not_split_before_its_headers_arrive() {
+    let whole = checksum(FNV1A_64.clone(), fnv(&body(8 * UNIT)).await);
     let protocol = Arc::new(Served {
         held_open_at: 4 * UNIT,
+        digests: vec![whole],
         ..digesting(8 * UNIT)
     });
     let setup = Setup {
