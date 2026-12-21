@@ -20,16 +20,21 @@ const PAUSED: Partial<Record<string, Problem>> = {
   input_required: { text: "The download needs more information." },
 };
 
+/** Failures with words and a fix of their own; any other shows the engine's message. */
 const FAILED: Partial<Record<string, Problem>> = {
   auth_required: { text: "The server needs a sign-in.", action: RETRY },
   link_expired: { text: "The link no longer works.", action: UPDATE_LINK },
   no_source: { text: "The link no longer works.", action: UPDATE_LINK },
   checksum_mismatch: { text: "The file doesn't match its checksum.", action: { label: "Re-download", does: "restart" } },
   remote_changed: { text: "The file changed on the server.", action: { label: "Re-download", does: "restart" } },
-  network: { text: "The connection to the server failed.", action: RETRY },
-  http_status: { text: "The server answered with an error.", action: RETRY },
-  tls: { text: "Bitwire couldn't make a secure connection to the server.", action: RETRY },
-  storage: { text: "Bitwire couldn't write the file.", action: RETRY },
+};
+
+/** What to say about the other failures when the engine gave no message. */
+const UNEXPLAINED: Partial<Record<string, string>> = {
+  network: "The connection to the server failed.",
+  http_status: "The server answered with an error.",
+  tls: "Bitwire couldn't make a secure connection to the server.",
+  storage: "Bitwire couldn't write the file.",
 };
 
 /** Failed jobs, and paused jobs that wait on something other than the user's own pause. */
@@ -40,7 +45,27 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "error">):
   if (job.state !== "failed") {
     return undefined;
   }
-  return FAILED[job.error?.kind ?? ""] ?? { text: "The download failed.", action: RETRY };
+  const kind = job.error?.kind ?? "";
+  return FAILED[kind] ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };
+}
+
+/** The Resumable row: "Yes" or "No" from range support, absent until the source answered. */
+export function resumable(job: Pick<JobView, "hasRanges">): string | undefined {
+  if (job.hasRanges === undefined) {
+    return undefined;
+  }
+  return job.hasRanges ? "Yes" : "No";
+}
+
+/** Seconds the job has run, with the run in progress counted up to `now` (Unix seconds). */
+export function runSeconds(job: Pick<JobView, "elapsedSeconds" | "startedAt">, now: number): number {
+  const current = job.startedAt === undefined ? 0 : Math.max(0, now - job.startedAt);
+  return (job.elapsedSeconds ?? 0) + current;
+}
+
+/** Bytes per second over the time the job ran; times are whole seconds, so at least one. */
+export function averageSpeed(job: Pick<JobView, "completedBytes" | "elapsedSeconds">): number {
+  return job.completedBytes / Math.max(1, job.elapsedSeconds ?? 0);
 }
 
 /** Several selected jobs taken together. */
