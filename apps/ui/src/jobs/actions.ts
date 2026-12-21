@@ -68,6 +68,11 @@ export interface QueueChoice {
   name: string;
 }
 
+/** The queues by id and name, as the menu lists them. */
+export function queueChoices(names: ReadonlyMap<string, string>): QueueChoice[] {
+  return [...names].map(([id, name]) => ({ id, name }));
+}
+
 /** Jobs that are not finished, which can be moved and edited. */
 export function unfinishedIds(rows: readonly Row[]): string[] {
   return rows.filter((row) => !isComplete(row)).map((row) => row.job.id);
