@@ -22,14 +22,25 @@ async fn discovering() -> Download {
     .await
 }
 
-/// Moves the clock to the lookup's deadline once `ready` completes.
-async fn deadline_after(download: &Download, ready: impl std::future::Future<Output = ()>) {
-    ready.await;
-    let deadline = download
-        .clock
-        .sleeping(|sleeper| sleeper.due == SIDECAR_DEADLINE)
-        .await;
-    download.clock.advance_to(deadline.due);
+/// What `lookup` gives once the clock passes its deadline, after `ready`
+/// completes while it runs; the test fails if the lookup goes on past it.
+async fn by_the_deadline<T>(
+    download: &Download,
+    lookup: impl Future<Output = T>,
+    ready: impl Future<Output = ()>,
+) -> T {
+    let mut lookup = std::pin::pin!(lookup);
+    tokio::select! {
+        biased;
+        _ = &mut lookup => panic!("the lookup ended before the test was ready"),
+        () = ready => {}
+    }
+    download.clock.advance(SIDECAR_DEADLINE);
+    tokio::select! {
+        biased;
+        found = &mut lookup => found,
+        () = std::future::ready(()) => panic!("the lookup went on past its deadline"),
+    }
 }
 
 fn sidecar_resource(text: String) -> Resource {
@@ -115,7 +126,7 @@ async fn a_sidecar_that_never_answers_publishes_nothing_by_the_deadline() {
 
     let input = download.locator(PATH);
     let lookup = download.engine.published_checksum(&input);
-    let (published, ()) = tokio::join!(lookup, deadline_after(&download, gate.held()));
+    let published = by_the_deadline(&download, lookup, gate.held()).await;
 
     assert_eq!(published, None);
     assert_eq!(
@@ -170,7 +181,7 @@ async fn a_sidecar_waits_for_a_free_connection_to_its_host() {
 
     let input = download.locator(PATH);
     let lookup = download.engine.published_checksum(&input);
-    let (published, ()) = tokio::join!(lookup, deadline_after(&download, async {}));
+    let published = by_the_deadline(&download, lookup, tokio::task::yield_now()).await;
 
     assert_eq!(published, None);
     assert_eq!(

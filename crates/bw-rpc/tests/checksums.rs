@@ -204,7 +204,9 @@ async fn a_probe_replies_by_the_deadline_while_a_sidecar_never_answers() {
     peer.serve(SLOW, BODY);
     let started = tokio::time::Instant::now();
 
-    let probe = peer.ok("job.probe", json!({ "input": SLOW })).await;
+    let patience = bw_app::SIDECAR_DEADLINE + std::time::Duration::from_secs(1);
+    let reply = tokio::time::timeout(patience, peer.ok("job.probe", json!({ "input": SLOW })));
+    let probe = reply.await.expect("the probe waited past the deadline");
 
     assert_eq!(probe["size"], BODY.len());
     assert!(probe.get("publishedChecksum").is_none(), "{probe}");
