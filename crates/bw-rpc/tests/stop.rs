@@ -8,7 +8,6 @@ use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
-use std::time::Duration;
 
 use bw_core::api::frame_header;
 use bw_core::paths::Endpoint;
@@ -34,9 +33,6 @@ fn serve_until_stopped(socket: PathBuf, ready: &mpsc::Sender<()>, checked: &mpsc
 
 fn connect(socket: &Path) -> UnixStream {
     let mut stream = UnixStream::connect(socket).expect("connect");
-    stream
-        .set_read_timeout(Some(Duration::from_secs(10)))
-        .expect("timeout");
     let greeting = call(&mut stream, "api.hello", &hello(TOKEN, &[1])).expect("hello");
     assert!(greeting["error"].is_null(), "{greeting}");
     stream

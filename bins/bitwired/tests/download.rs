@@ -3,14 +3,12 @@
 
 mod support;
 
-use std::time::Duration;
-
 use bw_core::api::add::{AddOptions, AddParams, OnDuplicate};
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::JobState;
 use bw_rpc_client::{Client, Event};
 use bw_testkit::server::{FaultServer, Resource};
-use support::{Daemon, client_info, config_in, connect, spawn};
+use support::{client_info, config_in, connect, spawn};
 
 #[tokio::test]
 async fn bitwired_downloads_an_added_url_to_disk() {
@@ -19,7 +17,7 @@ async fn bitwired_downloads_an_added_url_to_disk() {
     server.serve("/files/report.pdf", Resource::new(body.clone()));
     let dir = tempfile::tempdir().expect("temp dir");
     let config = config_in(dir.path());
-    let _daemon = Daemon(spawn(&config));
+    let _daemon = spawn(&config);
     let (mut client, token) = connect(&config).await;
     client.hello(&token, client_info()).await.expect("hello");
 
@@ -50,18 +48,13 @@ async fn bitwired_downloads_an_added_url_to_disk() {
 
 /// The state the job ends in, from its `job.state` events.
 async fn wait_until_finished(client: &mut Client, id: &str) -> JobState {
-    let wait = async {
-        loop {
-            let Event::JobState(change) = client.next_event().await.expect("event") else {
-                continue;
-            };
-            let is_final = matches!(change.job.state, JobState::Complete | JobState::Failed);
-            if change.id == id && is_final {
-                return change.job.state;
-            }
+    loop {
+        let Event::JobState(change) = client.next_event().await.expect("event") else {
+            continue;
+        };
+        let is_final = matches!(change.job.state, JobState::Complete | JobState::Failed);
+        if change.id == id && is_final {
+            return change.job.state;
         }
-    };
-    tokio::time::timeout(Duration::from_secs(20), wait)
-        .await
-        .expect("job finished in time")
+    }
 }

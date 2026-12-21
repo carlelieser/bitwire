@@ -2,10 +2,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 use xtask::bench::{self, Results};
-use xtask::feed;
+use xtask::{feed, test_time};
 
 const USAGE: &str = "usage:
   cargo xtask check-layers [--manifest-path <path>]
+  cargo xtask check-test-time
   cargo xtask bench [--record <machine>] [--compare <machine>]
   cargo xtask fuzz [<target>] [--seconds <n>]
   cargo xtask update-feed <packages> <output> [--url <base>]";
@@ -14,6 +15,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.split_first() {
         Some((task, rest)) if task == "check-layers" => run_check_layers(rest),
+        Some((task, [])) if task == "check-test-time" => run_check_test_time(),
         Some((task, rest)) if task == "bench" => run_bench(rest),
         Some((task, rest)) if task == "fuzz" => run_fuzz(rest),
         Some((task, rest)) if task == "update-feed" => run_update_feed(rest),
@@ -61,6 +63,18 @@ fn run_check_layers(args: &[String]) -> Result<(), Failure> {
         return Err(format!("check-layers: {} violation(s)", violations.len()).into());
     }
     println!("check-layers: ok");
+    Ok(())
+}
+
+fn run_check_test_time() -> Result<(), Failure> {
+    let findings = test_time::check(&repo_root()).map_err(|error| format!("check-test-time: {error}"))?;
+    for finding in &findings {
+        eprintln!("check-test-time: {finding}");
+    }
+    if !findings.is_empty() {
+        return Err(format!("check-test-time: {} finding(s)", findings.len()).into());
+    }
+    println!("check-test-time: ok");
     Ok(())
 }
 

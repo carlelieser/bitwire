@@ -11,7 +11,7 @@ use bw_app::Settings;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::ports::{AdapterFailure, DomainEvent, Retry};
 use support::quiet_host::{GATE, add, at, complete, requests_to, settings, start_with};
-use support::{BLOCK, Fixture, GatedProtocol, PausedClock, URL, until};
+use support::{BLOCK, Fixture, GatedProtocol, PausedClock, URL};
 
 const OUTAGE: Duration = Duration::from_secs(60);
 
@@ -87,11 +87,12 @@ async fn a_connection_failing_offline_is_retried_without_failing_the_attempt() {
     breaking.break_streams_of(URL, at(BLOCK, unreachable()));
     add(&fixture, URL).await;
 
-    until("the broken range reopened", || {
-        let opens = requests_to(&breaking, URL).into_iter();
-        opens.filter(|request| !request.is_probe).count() >= 3
-    })
-    .await;
+    fixture
+        .until("the broken range reopened", || {
+            let opens = requests_to(&breaking, URL).into_iter();
+            opens.filter(|request| !request.is_probe).count() >= 3
+        })
+        .await;
 
     assert!(
         !has_waited(&fixture),

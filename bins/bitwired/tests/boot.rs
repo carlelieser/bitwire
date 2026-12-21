@@ -2,17 +2,15 @@
 
 mod support;
 
-use std::time::Duration;
-
 use bw_core::api::{ErrorKind, Scope};
 use bw_rpc_client::{ClientError, read_token};
-use support::{Daemon, client_info, connect, exit_within, spawn};
+use support::{client_info, command, connect, exit, spawn};
 
 #[tokio::test]
 async fn bitwired_answers_hello_with_its_token() {
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());
-    let _daemon = Daemon(spawn(&config));
+    let _daemon = spawn(&config);
 
     let (mut client, token) = connect(&config).await;
     let hello = client.hello(&token, client_info()).await.expect("hello");
@@ -29,7 +27,7 @@ async fn bitwired_answers_hello_with_its_token() {
 async fn bitwired_refuses_a_wrong_token() {
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());
-    let _daemon = Daemon(spawn(&config));
+    let _daemon = spawn(&config);
 
     let (mut client, _) = connect(&config).await;
     let error = client
@@ -47,10 +45,11 @@ async fn bitwired_refuses_a_wrong_token() {
 async fn a_second_engine_on_the_same_data_dir_refuses_to_start() {
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());
-    let _daemon = Daemon(spawn(&config));
+    let _daemon = spawn(&config);
     let (_client, token) = connect(&config).await;
 
-    let (status, stderr) = exit_within(spawn(&config), Duration::from_secs(20));
+    let mut second = command(&config).spawn().expect("spawn bitwired");
+    let (status, stderr) = exit(&mut second);
 
     assert_eq!(status, Some(3));
     assert!(stderr.contains("already running"), "{stderr}");
@@ -65,13 +64,13 @@ async fn a_second_engine_on_the_same_data_dir_refuses_to_start() {
 async fn engine_shutdown_stops_bitwired_cleanly() {
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());
-    let child = spawn(&config);
+    let mut daemon = spawn(&config);
     let (mut client, token) = connect(&config).await;
     client.hello(&token, client_info()).await.expect("hello");
 
     client.engine_shutdown().await.expect("engine.shutdown");
 
-    let (status, stderr) = exit_within(child, Duration::from_secs(20));
+    let (status, stderr) = exit(&mut daemon.child);
     assert_eq!(status, Some(0), "{stderr}");
 }
 
@@ -84,7 +83,7 @@ fn token_and_socket_are_owner_only() {
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
     let dir = tempfile::tempdir().expect("temp dir");
     let config = support::config_in(dir.path());
-    let _daemon = Daemon(spawn(&config));
+    let _daemon = spawn(&config);
     runtime.block_on(connect(&config));
     let mode = |path: &Path| std::fs::metadata(path).expect("metadata").permissions().mode() & 0o777;
 

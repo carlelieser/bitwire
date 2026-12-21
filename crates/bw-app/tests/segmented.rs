@@ -30,7 +30,7 @@ fn sorted(mut ranges: Vec<std::ops::Range<u64>>) -> Vec<std::ops::Range<u64>> {
     ranges
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_opens_one_range_per_connection() {
     let fixture = Fixture::start_with(splitting(8), GatedProtocol::open()).await;
 
@@ -47,7 +47,7 @@ async fn a_job_opens_one_range_per_connection() {
     assert_eq!(file.as_deref(), Some(&body()[..]));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_finished_connection_takes_half_of_the_largest_remaining_range() {
     let fixture = Fixture::start_with(splitting(2), GatedProtocol::gated_at(2 * BLOCK)).await;
     let job = fixture.engine.add(add()).await.expect("add");
@@ -70,7 +70,7 @@ async fn a_finished_connection_takes_half_of_the_largest_remaining_range() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_source_without_ranges_uses_one_connection() {
     let fixture = Fixture::start_with(splitting(8), GatedProtocol::open().without_ranges()).await;
 
