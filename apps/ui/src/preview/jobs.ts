@@ -3,6 +3,7 @@
 
 import type { ConnectionStatus, ConnectionView, JobState, JobView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
+import type { LogSeed } from "./fakeLog";
 import { QUEUE_DEFAULT, QUEUE_NIGHT, QUEUE_WORK } from "./queues";
 
 const MB = 1_000_000;
@@ -16,6 +17,10 @@ export interface SampleJobs {
   retrying: string[];
   /** Jobs that stay part-way through verifying, with the bytes hashed. */
   held: { id: string; verifiedBytes: number }[];
+  /** Logs written by hand, by job id; other jobs get one from their state. */
+  logs?: Record<string, LogSeed>;
+  /** Jobs whose logs gain an entry every second. */
+  growing?: string[];
 }
 
 /** One name per state; a state added to the schema fails the check until it has one. */
