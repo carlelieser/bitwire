@@ -1,9 +1,10 @@
 use std::time::Duration;
 
 use bitwire_desktop::clipboard::CopiedLink;
+use bitwire_desktop::notify::activation::activation_of;
 use bitwire_desktop::notify::content::{Answer, Content, Effect, Kind, Notification, Response};
 use bitwire_desktop::notify::toast::{
-    Dismissal, JOBS_GROUP, RUN_GROUP, activation_of, group_of, response_of, windows_ticks, xml_of,
+    Dismissal, JOBS_GROUP, RUN_GROUP, group_of, response_of, windows_ticks, xml_of,
 };
 use bitwire_desktop::notify::wording::{copied_links, failed, finished};
 use bw_core::api::job::JobView;
@@ -122,44 +123,6 @@ fn every_part_of_a_toast_comes_back_as_itself_with_what_it_does() {
             activation_of(&carried),
             answer(button(action.id), Some(action.effect.clone()))
         );
-    }
-}
-
-#[test]
-fn an_activation_without_a_job_answers_only_the_notification_it_names() {
-    assert_eq!(
-        activation_of(&format!("{ID} default")),
-        answer(Response::Default, None)
-    );
-    assert_eq!(
-        activation_of(&format!("{ID} download")),
-        answer(button("download"), None)
-    );
-}
-
-#[test]
-fn arguments_not_exactly_in_bitwires_form_are_ignored() {
-    let refused = [
-        String::new(),
-        ID.to_owned(),
-        "bitwire-3 open".to_owned(),
-        format!("{} open", ID.to_uppercase()),
-        format!("{ID}0 open"),
-        format!("{ID}  open"),
-        format!("{ID} open "),
-        format!("{ID} Open"),
-        format!("{ID} op3n"),
-        format!("{ID} abcdefghijklmnopq"),
-        format!("{ID} open run {JOB}"),
-        format!("{ID} open open"),
-        format!("{ID} open open {JOB} more"),
-        format!("{ID} open open id-disk.iso"),
-        format!("{ID} open open {}", JOB.to_lowercase()),
-        format!("{ID}\topen"),
-    ];
-
-    for arguments in refused {
-        assert_eq!(activation_of(&arguments), None, "{arguments:?}");
     }
 }
 

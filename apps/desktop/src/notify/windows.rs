@@ -22,7 +22,7 @@ use super::content::{Answer, Notification};
 use super::notifier::ANSWERABLE;
 use super::registration::{self, App, Identity, Reach};
 use super::toast::{self, Dismissal, Sweep};
-use super::{Permission, activator, answer, elevation};
+use super::{Permission, activation, activator, answer, elevation};
 
 /// What the toasts show as the app's icon, written beside its data.
 const ICON: &[u8] = include_bytes!("../../icons/128x128.png");
@@ -182,7 +182,7 @@ fn show_now(app: &AppHandle, notification: &Notification, app_id: &str) -> windo
 
 /// The toast's activation while it is on the screen; the activator hears it too, and the notifier answers once.
 fn activate(app: &AppHandle, arguments: &str) {
-    if let Some(heard) = toast::activation_of(arguments) {
+    if let Some(heard) = activation::activation_of(arguments) {
         answer(app, &heard);
     }
 }

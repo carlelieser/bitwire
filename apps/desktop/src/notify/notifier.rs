@@ -17,6 +17,8 @@ use super::ids;
 pub const MAX_WAITING: usize = 100;
 /// How long a notification can be answered; the system is asked to remove it then.
 pub const ANSWERABLE: Duration = Duration::from_secs(24 * 60 * 60);
+/// How long quitting waits for each answer of the system that removes notifications.
+pub const AT_QUIT: Duration = Duration::from_secs(2);
 
 pub struct Notifier {
     clock: Arc<dyn ClockPort>,
