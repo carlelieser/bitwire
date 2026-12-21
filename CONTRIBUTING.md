@@ -20,10 +20,24 @@ BITWIRE_DATA_DIR=/tmp/bitwire-dev pnpm tauri dev
 ```
 
 Run both from the repository root. `tauri dev` starts the UI dev server on
-port 1420 and the app finds `bitwired` beside its own binary. The running app
-is unpackaged, so macOS has no bundle for it: OS notifications there need
-`pnpm tauri build --debug --bundles app`, and the app in
-`target/debug/bundle/macos`.
+port 1420 and the app finds `bitwired` beside its own binary. A debug build
+that finds none there starts the one built into its own `target` folder.
+
+The running app is unpackaged, so macOS has no bundle for it, and OS
+notifications there need the packaged debug app, signed again after
+bundling since the bundler signs only its binary:
+
+```sh
+cargo build -p bitwired
+pnpm tauri build --debug --bundles app
+codesign --force --deep -s - target/debug/bundle/macos/Bitwire.app
+open --env BITWIRE_DATA_DIR=/tmp/bitwire-dev target/debug/bundle/macos/Bitwire.app
+```
+
+The bundle holds no `bitwired`; the debug app starts the one in
+`target/debug`. When the checkout is in a folder macOS protects, such as
+Documents or Desktop, macOS asks once whether Bitwire may open files there
+before the engine can start.
 
 ## Tests
 

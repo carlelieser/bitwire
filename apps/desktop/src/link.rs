@@ -44,13 +44,21 @@ pub fn data_dir() -> Option<PathBuf> {
     Folders::per_user().map(|folders| folders.data)
 }
 
-/// The engine binary installed beside this one, else the one on `PATH`.
+/// The engine binary installed beside this one; in a debug build, else the
+/// one built with it, which a debug app bundle does not contain; else the
+/// one on `PATH`.
 pub fn engine_binary() -> PathBuf {
     let name = format!("bitwired{}", std::env::consts::EXE_SUFFIX);
-    std::env::current_exe()
+    let beside = std::env::current_exe()
         .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join(&name)))
-        .filter(|path| path.is_file())
+        .and_then(|exe| exe.parent().map(|dir| dir.join(&name)));
+    let built = option_env!("BITWIRE_PROFILE_DIR")
+        .filter(|_| cfg!(debug_assertions))
+        .map(|dir| Path::new(dir).join(&name));
+    [beside, built]
+        .into_iter()
+        .flatten()
+        .find(|path| path.is_file())
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
