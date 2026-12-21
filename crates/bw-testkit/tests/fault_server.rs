@@ -1,7 +1,8 @@
 //! The fault server over a raw TCP client, so its faults are observed
-//! exactly as sent.
+//! exactly as sent. Time is paused, so a timed fault lasts exactly as long
+//! as it says, and its timer fires only once every task waits.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bw_testkit::server::{Fault, FaultServer, Resource};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -64,7 +65,7 @@ async fn server() -> FaultServer {
     server
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn serves_whole_bodies_and_ranges() {
     let server = server().await;
 
@@ -78,7 +79,7 @@ async fn serves_whole_bodies_and_ranges() {
     assert_eq!(suffix.body, &BODY[32..]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn unsatisfiable_ranges_get_416() {
     let server = server().await;
 
@@ -88,7 +89,7 @@ async fn unsatisfiable_ranges_get_416() {
     assert_eq!(reply.header("content-range"), Some("bytes */36"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn unknown_paths_get_404_and_requests_are_recorded() {
     let server = server().await;
 
@@ -100,7 +101,7 @@ async fn unknown_paths_get_404_and_requests_are_recorded() {
     assert_eq!(recorded[0].range.as_deref(), Some("bytes=0-1"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn drop_cuts_the_body_short_once() {
     let server = server().await;
     server.inject("/file", Fault::DropAfter(5));
@@ -113,20 +114,20 @@ async fn drop_cuts_the_body_short_once() {
     assert_eq!(next.body, BODY);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn stall_pauses_mid_body() {
     let server = server().await;
     let pause = Duration::from_millis(300);
     server.inject("/file", Fault::StallAfter { bytes: 3, pause });
 
-    let started = Instant::now();
+    let started = tokio::time::Instant::now();
     let reply = get(&server, "/file", &[]).await;
 
-    assert!(started.elapsed() >= pause);
+    assert_eq!(started.elapsed(), pause);
     assert_eq!(reply.body, BODY);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn wrong_range_shifts_what_is_sent() {
     let server = server().await;
     server.inject("/file", Fault::WrongRange { shift: 2 });
@@ -137,7 +138,7 @@ async fn wrong_range_shifts_what_is_sent() {
     assert_eq!(reply.header("content-range"), Some("bytes 12-17/36"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn changed_etag_makes_if_range_serve_the_whole_body() {
     let server = server().await;
     server.inject("/file", Fault::ChangeEtag("\"v2\"".into()));
@@ -154,7 +155,7 @@ async fn changed_etag_makes_if_range_serve_the_whole_body() {
     assert_eq!(reply.body, BODY);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn too_many_requests_carries_retry_after() {
     let server = server().await;
     server.inject(
@@ -170,7 +171,7 @@ async fn too_many_requests_carries_retry_after() {
     assert_eq!(reply.header("retry-after"), Some("7"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn corrupt_byte_flips_one_byte() {
     let server = server().await;
     server.inject("/file", Fault::CorruptByte { offset: 12 });
@@ -181,7 +182,7 @@ async fn corrupt_byte_flips_one_byte() {
     assert_eq!(differing, [2]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn ignore_range_and_status_faults() {
     let server = server().await;
     server.inject("/file", Fault::IgnoreRange);
