@@ -8,7 +8,6 @@
 mod breaking;
 mod gated;
 pub mod held;
-mod paused;
 pub mod quiet_host;
 mod streams;
 mod wait;
@@ -25,8 +24,8 @@ use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, RecordingSink};
 use bytes::Bytes;
 
 pub use breaking::{Break, Breaking, Request};
+pub use bw_testkit::fakes::PausedClock;
 pub use gated::GatedProtocol;
-pub use paused::PausedClock;
 pub use wait::{Watch, idle, within};
 
 pub const URL: &str = "https://example.com/files/file.bin";

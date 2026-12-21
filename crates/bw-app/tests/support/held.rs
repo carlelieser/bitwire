@@ -11,11 +11,9 @@ use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
 use bw_core::ports::{ClockPort, FreeSpace, Preallocate, StorageError, StoragePort};
 use bw_core::time::Timestamp;
-use bw_testkit::fakes::{Changes, MemoryStorage};
+use bw_testkit::fakes::{Changes, MemoryStorage, PausedClock};
 use bytes::Bytes;
 use tokio::sync::watch;
-
-use super::PausedClock;
 
 /// [`MemoryStorage`] whose first write at `held_at` waits for the release.
 pub struct HeldStorage {
