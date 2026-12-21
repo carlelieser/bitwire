@@ -123,6 +123,16 @@ Drop links, URL-list text files, and any file type an installed adapter
 accepts (`.torrent`, `.metalink` from v0.2/v0.3) onto the window, the macOS
 menu-bar icon, or the Dock icon. Windows and Linux tray icons accept no drops.
 
+- A drag that can be added dims the window with the label "Drop links to add
+  them". A drop is a link, selected text, or a text file (`.txt`, `.text`,
+  `.list`, `.urls`, up to 1 MiB) with one entry per line. The dialog opens with
+  them, or adds them to the dialog that is open. A file of another kind gets
+  a toast, "Bitwire can't add {name}. Drop links, or a text file of links.",
+  until its adapter exists; the web view can't pass the engine a file's path.
+- On the Dock icon, links and text files act the same, and any other file goes
+  in as its path, which the engine accepts or refuses in the row's status. The
+  drop opens the add dialog where F-5.1 says: a sheet while the main window is
+  open, the standalone window otherwise.
 - **Accept:** dropping a link and a 10-line `.txt` opens the add dialog with 11 entries.
 
 ### F-1.4 Browser capture — `MVP` · FR-A2, FR-A3

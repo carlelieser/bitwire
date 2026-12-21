@@ -7,6 +7,7 @@ mod data_folder;
 pub mod job_file;
 pub mod left_over;
 pub mod link;
+pub mod opened;
 mod session;
 pub mod settings_file;
 mod settings_window;
@@ -90,10 +91,23 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("the Bitwire window failed to start")
         .run(|_app, _event| {
-            // A click on the Dock icon while the window is hidden.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { .. } = _event {
-                window::show(_app);
-            }
+            on_macos_event(_app, &_event);
         });
+}
+
+/// A click on the Dock icon while the window is hidden, and links or files
+/// dropped on it.
+#[cfg(target_os = "macos")]
+fn on_macos_event(app: &tauri::AppHandle, event: &tauri::RunEvent) {
+    match event {
+        tauri::RunEvent::Reopen { .. } => window::show(app),
+        tauri::RunEvent::Opened { urls } => {
+            let dropped = opened::text(urls, opened::read_list);
+            if let Err(error) = add::open(app, &dropped) {
+                eprintln!("bitwire: can't open the add dialog: {error}");
+            }
+        }
+        _ => {}
+    }
 }

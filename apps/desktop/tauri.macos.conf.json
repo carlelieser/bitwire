@@ -1,0 +1,14 @@
+{
+  "bundle": {
+    "fileAssociations": [
+      {
+        "name": "Link list",
+        "description": "A list of links to download",
+        "ext": ["txt"],
+        "contentTypes": ["public.plain-text", "public.url"],
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ]
+  }
+}

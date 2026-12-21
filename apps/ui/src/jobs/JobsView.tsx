@@ -4,6 +4,8 @@
 import { onCleanup, Show } from "solid-js";
 
 import { AddDialog } from "../add/AddDialog";
+import { createDropTarget } from "../add/drop";
+import { DropHint } from "../add/DropHint";
 import { receiveAddRequests } from "../add/incoming";
 import { routeToAdd } from "../add/quick";
 import { createAddSession } from "../add/session";
@@ -48,6 +50,7 @@ export function JobsView(props: JobsViewProps) {
   const adder = createAddSession();
   const route = routeToAdd({ api, session: adder, findJob: (input) => table.withInput(input)?.job, isSkipping: props.skipAddDialog, storage: localStorage });
   createAddTriggers(adder, isMac, route);
+  const isDropOver = createDropTarget(route);
   const reveal = createReveal(props.sidebar, table);
   const added = (jobs: JobView[]) => {
     adder.close();
@@ -72,6 +75,7 @@ export function JobsView(props: JobsViewProps) {
           <EmptyState view={props.sidebar.view()} hasPaused={(data.counts()?.states.paused ?? 0) > 0} hasHadJobs={data.hasHadJobs() === true} isMac={isMac} onAdd={onAdd} onResumeAll={() => onAction("resume", data.pausedIds())} />
         </Show>
       </ListAndDetails>
+      <DropHint isOver={isDropOver} />
       <RemoveDialog removal={removal} sizeBase={base} />
       <RedownloadDialog redownload={redownload} sizeBase={base} />
       <Show when={edit.jobs()}>

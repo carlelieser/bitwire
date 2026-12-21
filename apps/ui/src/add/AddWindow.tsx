@@ -13,6 +13,8 @@ import { JobTable } from "../jobs/table";
 import type { Shell } from "../shell";
 import { ToastHost, toasts } from "../components";
 import { AddDialog } from "./AddDialog";
+import { createDropTarget } from "./drop";
+import { DropHint } from "./DropHint";
 import { receiveAddRequests } from "./incoming";
 import { createAddSession } from "./session";
 
@@ -47,9 +49,11 @@ function StandaloneDialog(props: AddWindowProps) {
   void sync.start(props.transport);
   const added = createAddSession();
   receiveAddRequests(props.shell, (text) => (added.isOpen() ? added.offer(text) : added.open(text)));
+  const isDropOver = createDropTarget(added.offer);
   const close = () => void props.shell.closeAddWindow();
   return (
     <Show when={added.isOpen()}>
+      <DropHint isOver={isDropOver} />
       <AddDialog
           api={api}
           isStandalone

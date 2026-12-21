@@ -63,7 +63,8 @@ window opens in its own tab with its own engine, so the two do not share state.
 Shell calls that would leave the page (reveal, open, update, closing the add
 window) are recorded in `bitwirePreview.shellCalls` in the console.
 `bitwirePreview.sendToAdd(text)` sends text to the add dialog the way a drop on
-the Dock icon does.
+the Dock icon does. A drop on the page itself is a real browser drop, or a
+`drop` event dispatched with a `DataTransfer`.
 
 ### How it stays in step and out of the build
 
