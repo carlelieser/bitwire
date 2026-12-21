@@ -259,12 +259,14 @@ fn algorithm_of_length(length: usize) -> Algorithm {
     guessed.unwrap_or_else(|| Algorithm::Other(String::new()))
 }
 
+/// Whether two checksums expect the same digest of the same bytes.
+fn is_same(old: &Checksum, new: &Checksum) -> bool {
+    (&old.algorithm, &old.expected, &old.scope) == (&new.algorithm, &new.expected, &new.scope)
+}
+
 /// `existing` with the checksums of `origin` replaced by those just
 /// `found` there. One found again unchanged keeps what verifying it found.
 pub fn with_found(existing: &[Checksum], found: &[Checksum], origin: ChecksumOrigin) -> Vec<Checksum> {
-    let is_same = |old: &Checksum, new: &Checksum| {
-        (&old.algorithm, &old.expected, &old.scope) == (&new.algorithm, &new.expected, &new.scope)
-    };
     let kept = existing
         .iter()
         .filter(|checksum| checksum.origin != origin)
@@ -276,4 +278,13 @@ pub fn with_found(existing: &[Checksum], found: &[Checksum], origin: ChecksumOri
         earlier.unwrap_or(new).clone()
     });
     kept.chain(fresh).collect()
+}
+
+/// `existing` with those `found` that it lacks added: after a mismatch the
+/// checksums the file failed stay, whatever the source says next.
+pub fn with_added(existing: &[Checksum], found: &[Checksum]) -> Vec<Checksum> {
+    let fresh = found
+        .iter()
+        .filter(|new| !existing.iter().any(|old| is_same(old, new)));
+    existing.iter().chain(fresh).cloned().collect()
 }

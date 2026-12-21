@@ -126,6 +126,7 @@ impl Engine {
             elapsed_seconds: 0,
             position: 0,
             checksums: checksum.into_iter().collect(),
+            mismatch_restarts: 0,
         };
         Ok((record, name.map(|_| id)))
     }

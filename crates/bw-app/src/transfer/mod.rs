@@ -6,7 +6,7 @@ mod host_wait;
 
 use std::sync::Arc;
 
-use bw_core::checksum::{ChecksumOrigin, with_found};
+use bw_core::checksum::{ChecksumOrigin, with_added, with_found};
 use bw_core::ids::JobId;
 use bw_core::job::Event;
 use bw_core::ports::{JobRecord, Preallocate, Probe, ProtocolError, ProtocolPort, ResourceRecord};
@@ -61,7 +61,11 @@ impl Attempt<'_> {
             edit: |job: &mut JobRecord| {
                 job.mime = probe.mime.as_ref().map(ToString::to_string);
                 job.has_ranges = Some(probe.has_ranges);
-                job.checksums = with_found(&job.checksums, &probe.digests, ChecksumOrigin::Header);
+                job.checksums = if job.mismatch_restarts == 0 {
+                    with_found(&job.checksums, &probe.digests, ChecksumOrigin::Header)
+                } else {
+                    with_added(&job.checksums, &probe.digests)
+                };
             },
             extra: Vec::new(),
         };

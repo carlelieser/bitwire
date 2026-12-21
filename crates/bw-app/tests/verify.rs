@@ -63,7 +63,11 @@ async fn verifying_reports_the_bytes_hashed_up_to_the_whole_file() {
 async fn a_wrong_digest_downloads_again_once_then_fails_and_keeps_the_part() {
     let body = body(MIB);
     let wrong = Digest::from_bytes(vec![0; 8]);
-    let protocol = Arc::new(Served::new(body.clone(), vec![checksum(FNV1A_64.clone(), wrong)]));
+    // A second restart would probe again and find the link expired.
+    let protocol = Arc::new(Served {
+        expires_after: 2,
+        ..Served::new(body.clone(), vec![checksum(FNV1A_64.clone(), wrong)])
+    });
     let fixture = Fixture::start(Setup::new(protocol.clone())).await;
 
     let id = fixture.add().await;
@@ -201,7 +205,10 @@ async fn bytes_written_in_order_are_hashed_before_the_download_ends() {
 async fn a_re_download_forgets_what_verifying_found_and_may_restart_again() {
     let body = body(MIB);
     let wrong = Digest::from_bytes(vec![0; 8]);
-    let protocol = Arc::new(Served::new(body, vec![checksum(FNV1A_64.clone(), wrong)]));
+    let protocol = Arc::new(Served {
+        expires_after: 4,
+        ..Served::new(body, vec![checksum(FNV1A_64.clone(), wrong)])
+    });
     let fixture = Fixture::start(Setup::new(protocol.clone())).await;
     let id = fixture.add().await;
     fixture.settled(id).await;

@@ -202,6 +202,7 @@ fn active_job(queue: bw_core::ids::QueueId) -> JobRecord {
         elapsed_seconds: 0,
         position: 0,
         checksums: Vec::new(),
+        mismatch_restarts: 0,
     }
 }
 

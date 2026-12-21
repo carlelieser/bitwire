@@ -35,6 +35,7 @@ fn job(completed_bytes: u64) -> JobRecord {
         elapsed_seconds: 0,
         position: 0,
         checksums: Vec::new(),
+        mismatch_restarts: 0,
     }
 }
 

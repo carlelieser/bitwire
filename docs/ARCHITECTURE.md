@@ -603,9 +603,13 @@ implementations where available.
 - A whole-file mismatch restarts the resource once. A second mismatch fails
   the job with `checksum_mismatch`; the part file is kept for inspection and
   never renamed to the final path. The computed digest is stored as
-  `actual`; a stored mismatch is how the engine knows the restart happened.
-  Re-download (`job.retry` with `isRestart`) clears `actual`, so the fresh
-  download gets its own restart; a plain retry verifies the kept bytes again.
+  `actual`. The job counts its restarts (`mismatch_restarts`), so the one
+  restart is known across engine restarts and whatever later probes
+  report; the restart clears `actual`, and the new download reads as not
+  yet verified. After a restart the source's checksums are only added to:
+  a digest the first file failed stays enforced. Re-download (`job.retry`
+  with `isRestart`) clears `actual` and the count, so the fresh download
+  gets its own restart; a plain retry verifies the kept bytes again.
 - A checksum changed with `job.update` while the job runs applies to the
   verification that follows, or to the one under way: the verdict is
   taken against the checksums the job has when hashing ends, and hashing

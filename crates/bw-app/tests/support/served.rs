@@ -64,6 +64,8 @@ pub struct Served {
     pub corrupt_downloads: usize,
     pub downloads: AtomicUsize,
     pub gate_at: u64,
+    /// Downloads before this one, counted from 0, are not held.
+    pub gate_downloads_from: usize,
     pub gate: watch::Sender<bool>,
     /// Set once a stream waits at `gate_at`.
     pub reached: Arc<watch::Sender<bool>>,
@@ -73,6 +75,7 @@ impl Served {
     pub fn new(body: Bytes, digests: Vec<Checksum>) -> Self {
         Self {
             gate_at: u64::MAX,
+            gate_downloads_from: 0,
             body,
             digests,
             later_digests: None,
@@ -142,17 +145,24 @@ impl ProtocolPort for Served {
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
         let range = request.range.start..request.range.end.min(self.body.len() as u64);
         let mut bytes = self.body.slice(range.start as usize..range.end as usize).to_vec();
-        if range.start == 0 {
-            let download = self.downloads.fetch_add(1, Ordering::SeqCst);
-            let first = bytes.first_mut().filter(|_| download < self.corrupt_downloads);
-            if let Some(first) = first {
-                *first = FLIPPED;
-            }
+        let download = if range.start == 0 {
+            self.downloads.fetch_add(1, Ordering::SeqCst)
+        } else {
+            self.downloads().saturating_sub(1)
+        };
+        let first = bytes.first_mut().filter(|_| download < self.corrupt_downloads);
+        if let Some(first) = first.filter(|_| range.start == 0) {
+            *first = FLIPPED;
         }
+        let gate_at = if download >= self.gate_downloads_from {
+            self.gate_at
+        } else {
+            u64::MAX
+        };
         let stream = Stream {
             at: range.start,
             bytes: bytes.into(),
-            gate_at: self.gate_at,
+            gate_at,
             gate: self.gate.subscribe(),
             reached: Arc::clone(&self.reached),
         };

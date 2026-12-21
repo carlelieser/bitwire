@@ -55,6 +55,7 @@ pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         elapsed_seconds: 0,
         position: i64::try_from(n).expect("small n"),
         checksums: Vec::new(),
+        mismatch_restarts: 0,
     }
 }
 

@@ -8,7 +8,7 @@ mod prefix;
 use std::sync::Arc;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumScope, Digest};
-use bw_core::ports::{DomainEvent, StorageError, VerifyPort};
+use bw_core::ports::{DomainEvent, JobRecord, StorageError, VerifyPort};
 use bw_core::time::Timestamp;
 use tokio::sync::MutexGuard;
 
@@ -65,7 +65,7 @@ impl<'a> Attempt<'a> {
             let placing = shared.placing.lock().await;
             let job = shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
             if is_covered(verifiers, &job.checksums, &found) {
-                return Ok((verdict(job.checksums, &found, shared.jobs.clock.wall()), placing));
+                return Ok((verdict(job, &found, shared.jobs.clock.wall()), placing));
             }
             drop(placing);
             digests = hashers_for(verifiers, &job.checksums).await?;
@@ -79,13 +79,12 @@ async fn hashers_for(verifiers: &[Arc<dyn VerifyPort>], checksums: &[Checksum]) 
         .map_err(HasherFailure::halt)
 }
 
-fn verdict(checksums: Vec<Checksum>, found: &[(Algorithm, Digest)], now: Timestamp) -> Verdict {
-    let has_restarted = checksums.iter().any(Checksum::is_mismatch);
-    let checksums = checked(checksums, found, now);
+fn verdict(job: JobRecord, found: &[(Algorithm, Digest)], now: Timestamp) -> Verdict {
+    let checksums = checked(job.checksums, found, now);
     Verdict {
         is_mismatch: checksums.iter().any(Checksum::is_mismatch),
         checksums,
-        has_restarted,
+        has_restarted: job.mismatch_restarts > 0,
     }
 }
 

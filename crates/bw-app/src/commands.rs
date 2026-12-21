@@ -27,6 +27,7 @@ impl Engine {
                 if is_restart {
                     job.completed_bytes = 0;
                     job.elapsed_seconds = 0;
+                    job.mismatch_restarts = 0;
                     for checksum in &mut job.checksums {
                         checksum.actual = None;
                         checksum.verified_at = None;

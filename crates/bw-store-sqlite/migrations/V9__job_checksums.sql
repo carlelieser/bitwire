@@ -1,6 +1,7 @@
 -- Schema v9: checksums belong to the job, and are known before its
 -- resource is (F-4.1): a user's checksum comes with `job.add`. The old
--- table was never written.
+-- table was never written. A job counts the downloads a mismatch started
+-- over, so the one automatic restart is known whatever its checksums hold.
 
 DROP INDEX checksums_by_resource;
 DROP TABLE checksums;
@@ -16,3 +17,5 @@ CREATE TABLE checksums (
     verified_at  INTEGER,
     PRIMARY KEY (job_id, position)
 );
+
+ALTER TABLE jobs ADD COLUMN mismatch_restarts INTEGER NOT NULL DEFAULT 0;

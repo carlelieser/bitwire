@@ -107,7 +107,10 @@ impl Attempt<'_> {
             event: Event::DigestMismatch { has_restarted: false },
             command: COMMAND,
             edit: |job: &mut JobRecord| {
-                job.checksums = checksums;
+                // The next download is not checked yet; the count, not a
+                // stored mismatch, says this one was the restart.
+                job.checksums = checksums.into_iter().map(unchecked).collect();
+                job.mismatch_restarts += 1;
                 job.completed_bytes = 0;
             },
             extra: empty_map.into_iter().collect(),
@@ -144,6 +147,14 @@ impl Attempt<'_> {
             Ok(()) => Halt::Gone,
             Err(error) => storage_halt(error),
         }
+    }
+}
+
+fn unchecked(checksum: Checksum) -> Checksum {
+    Checksum {
+        actual: None,
+        verified_at: None,
+        ..checksum
     }
 }
 

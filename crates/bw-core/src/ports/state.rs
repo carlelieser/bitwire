@@ -144,6 +144,9 @@ pub struct JobRecord {
     /// The digests the file must match, from the user, the server, or a
     /// sidecar file, with what the last verification found (F-4.1).
     pub checksums: Vec<Checksum>,
+    /// Downloads started over after a checksum mismatch since the job was
+    /// added or last re-downloaded; one is allowed (ARCHITECTURE §7.6).
+    pub mismatch_restarts: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
