@@ -12,13 +12,15 @@ use bw_core::path::TargetPath;
 use bw_core::ports::{AdapterFailure, ClockPort, DomainEvent, JobRecord, Preallocate, Retry, StoragePort};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::FakeClock;
-use support::{BLOCK, Break, Fixture, GatedProtocol, Setup, URL, body, folder, until};
+use support::{BLOCK, Break, Fixture, GatedProtocol, PausedClock, Setup, URL, body, folder, until};
 
 /// The gated protocol's chunk size.
 const CHUNK: u64 = 4 * 1024;
 /// Halfway through the second block.
 const MIDWAY: u64 = BLOCK + BLOCK / 2;
-const SECOND: &str = "https://example.com/second/file.bin";
+const MINUTE: Duration = Duration::from_secs(60);
+/// Another host, which a `Retry-After` from the first does not hold back.
+const SECOND: &str = "https://example.org/second/file.bin";
 
 /// Up to `connections` connections over single-block ranges, never
 /// replaced or raced, so every open is one the test expects.
@@ -45,6 +47,16 @@ fn on_fake_time(settings: Settings) -> Setup {
     }
 }
 
+/// Time moves only when every task waits, straight to the next timer.
+fn on_paused_time(settings: Settings) -> Setup {
+    let clock: Arc<dyn ClockPort> = Arc::new(PausedClock::default());
+    Setup {
+        settings,
+        clock,
+        ..Setup::default()
+    }
+}
+
 fn on_real_time(settings: Settings) -> Setup {
     Setup {
         settings,
@@ -60,6 +72,13 @@ fn held_at_end() -> GatedProtocol {
 
 fn reset() -> AdapterFailure {
     AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "reset")
+}
+
+/// A reply that asks for a minute's wait, which a paused clock passes once
+/// every task waits.
+fn busy_for_a_minute() -> AdapterFailure {
+    let minute = Retry::TransientAfter(MINUTE);
+    AdapterFailure::new(JobErrorKind::HttpStatus, minute, "HTTP 503")
 }
 
 /// A reply that asks for an hour's wait, which outlasts every test.
@@ -221,15 +240,15 @@ enum Ending {
     Removal,
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_stops_cleanly_while_a_connection_waits_to_retry() {
     for ending in [Ending::Pause, Ending::Removal] {
         let rule = Break {
             offset: BLOCK,
             times: 1,
-            failure: busy_for_an_hour(),
+            failure: busy_for_a_minute(),
         };
-        let setup = on_real_time(splitting(2));
+        let setup = on_paused_time(splitting(2));
         let (fixture, _) = Fixture::start_breaking(setup, held_at_end(), rule).await;
         let id = add(&fixture, URL, None).await;
         until_retrying(&fixture, id).await;
@@ -241,7 +260,8 @@ async fn a_job_stops_cleanly_while_a_connection_waits_to_retry() {
     }
 }
 
-/// Pauses the job, then shows it resumes to completion.
+/// Pauses the job, then shows it resumes to completion once the host's
+/// `Retry-After` is over.
 async fn paused(fixture: &Fixture, id: JobId) {
     fixture.engine.pause(id).await.expect("pause");
     let is_paused = |job: &JobRecord| {
@@ -260,6 +280,7 @@ async fn paused(fixture: &Fixture, id: JobId) {
 
     fixture.protocol.release();
     fixture.engine.resume(id).await.expect("resume");
+    tokio::time::sleep(MINUTE).await;
     fixture.wait_for_state(id, State::Complete).await;
     let file = fixture.storage.file(&folder().join("file.bin"));
     assert_eq!(file.as_deref(), Some(&body()[..]));

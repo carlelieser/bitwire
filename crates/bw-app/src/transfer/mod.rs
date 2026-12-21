@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use bw_core::ids::JobId;
 use bw_core::job::Event;
-use bw_core::ports::{JobRecord, Preallocate, ProtocolPort, ResourceRecord};
+use bw_core::ports::{JobRecord, Preallocate, Probe, ProtocolError, ProtocolPort, ResourceRecord};
 use bw_core::request::{RangeRequest, RequestContext, SourceRef};
 use bw_core::segment::initial;
 use tokio::sync::watch;
@@ -44,10 +44,7 @@ impl Attempt<'_> {
         let job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         let protocol = self.shared.protocol_for(&job).ok_or_else(no_adapter)?;
         let (previous, source) = self.source(&job).await?;
-        let probe = self
-            .until_stopped(protocol.probe(&source, &RequestContext::default()))
-            .await?;
-        let probe = probe.map_err(protocol_failure)?;
+        let probe = self.probe(&*protocol, &source).await?;
         let plan = {
             let _naming = self.shared.naming.lock().await;
             let plan = self.plan(&job, previous, &probe).await?;
@@ -68,6 +65,22 @@ impl Attempt<'_> {
         let prepared = self.prepare(plan).await?;
         self.transfer(protocol, source, &prepared).await?;
         self.finish(&prepared).await
+    }
+
+    /// Probes once the host's quiet period is over. A `Retry-After` reply
+    /// quiets the host for every job.
+    async fn probe(&mut self, protocol: &dyn ProtocolPort, source: &SourceRef) -> Result<Probe, Halt> {
+        let (caps, clock) = (&self.shared.caps, &*self.shared.jobs.clock);
+        let quiet = hosts::key(&source.locator).map(|host| caps.quiet(&host));
+        if let Some(quiet) = &quiet {
+            self.until_stopped(quiet.wait(clock)).await?;
+        }
+        let context = RequestContext::default();
+        let probe = self.until_stopped(protocol.probe(source, &context)).await?;
+        if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&probe, &quiet) {
+            quiet.hold_back(failure, clock.now());
+        }
+        probe.map_err(protocol_failure)
     }
 
     /// Opens the part file and tracks it; a fresh start first drops stale bytes.

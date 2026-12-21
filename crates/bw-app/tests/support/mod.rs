@@ -1,8 +1,13 @@
 //! A real-time clock and an engine wired to fakes and the gated protocol.
-#![allow(dead_code, reason = "each test binary uses part of the shared support")]
+#![allow(
+    dead_code,
+    unused_imports,
+    reason = "each test binary uses part of the shared support"
+)]
 
 mod breaking;
 mod gated;
+mod paused;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,8 +23,9 @@ use bw_core::time::Timestamp;
 use bw_testkit::fakes::{MemoryState, MemoryStorage, RecordingSink};
 use bytes::Bytes;
 
-pub use breaking::{Break, Breaking};
+pub use breaking::{Break, Breaking, Request};
 pub use gated::GatedProtocol;
+pub use paused::PausedClock;
 
 pub const URL: &str = "https://example.com/files/file.bin";
 /// One segment-map block.
