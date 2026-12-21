@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAdded, formatEta, formatRetryIn, formatSize, percent, secondsLeft, sizeBase, splitName, stateText } from "./format";
+import { formatAdded, formatConnections, formatEta, formatRetryIn, formatSize, percent, secondsLeft, sizeBase, splitName, stateText } from "./format";
 
 describe("sizes", () => {
   it("uses decimal units on macOS and binary elsewhere, with one decimal", () => {
@@ -104,5 +104,12 @@ describe("waiting state text", () => {
   it("rounds a part of a second up, and never writes 60 s", () => {
     expect(formatRetryIn(0.2)).toBe("1 s");
     expect(formatRetryIn(59.5)).toBe("1 min");
+  });
+});
+
+describe("formatConnections", () => {
+  it("shows the count while connections are open and nothing otherwise", () => {
+    expect(formatConnections(6)).toBe("6");
+    expect(formatConnections(0)).toBe("");
   });
 });

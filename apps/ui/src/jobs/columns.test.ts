@@ -6,6 +6,10 @@ import {
   type ColumnLayout,
   defaultLayout,
   fitColumns,
+  isHideable,
+  isShown,
+  shownColumns,
+  toggleColumn,
   MAX_WIDTH,
   minWidth,
   moveColumn,
@@ -43,8 +47,8 @@ describe("resizeColumn", () => {
 
 describe("moveColumn", () => {
   it("moves a column to where another is, and the ones between shift", () => {
-    expect(keys(moveColumn(defaultLayout(), "name", "progress"))).toEqual(["size", "progress", "name", "speed", "eta", "state", "added"]);
-    expect(keys(moveColumn(defaultLayout(), "added", "size"))).toEqual(["name", "added", "size", "progress", "speed", "eta", "state"]);
+    expect(keys(moveColumn(defaultLayout(), "name", "progress"))).toEqual(["size", "progress", "name", "speed", "eta", "state", "added", "connections"]);
+    expect(keys(moveColumn(defaultLayout(), "added", "size"))).toEqual(["name", "added", "size", "progress", "speed", "eta", "state", "connections"]);
   });
 
   it("keeps every column and its width", () => {
@@ -75,7 +79,7 @@ describe("neighbour", () => {
 
 describe("fitColumns", () => {
   it("keeps every column when there is room", () => {
-    expect(fitColumns(defaultLayout(), 2000)).toEqual(defaultLayout());
+    expect(fitColumns(defaultLayout(), 2000)).toEqual(shownColumns(defaultLayout()));
   });
 
   it("drops the least telling columns first, in layout order", () => {
@@ -83,6 +87,14 @@ describe("fitColumns", () => {
 
     expect(keys(fitColumns(layout, 690))).toEqual(["name", "size", "progress", "speed", "state"]);
     expect(keys(fitColumns(layout, 600))).toEqual(["name", "progress", "speed", "state"]);
+  });
+
+  it("drops a column the person turned on last of those that can go", () => {
+    const layout = toggleColumn(defaultLayout(), "connections");
+
+    expect(keys(fitColumns(layout, 760))).toContain("connections");
+    expect(keys(fitColumns(layout, 760))).not.toContain("added");
+    expect(keys(fitColumns(layout, 10))).toEqual(["name", "progress", "state"]);
   });
 
   it("never drops name, progress, or state", () => {
@@ -119,16 +131,68 @@ describe("stored layouts", () => {
     ["not JSON", "{oops"],
     ["not an object", "42"],
     ["another version", JSON.stringify({ version: 2, columns: defaultLayout() })],
-    ["a missing column", JSON.stringify({ version: 1, columns: defaultLayout().slice(1) })],
     ["a repeated column", JSON.stringify({ version: 1, columns: [...defaultLayout().slice(1), { key: "size", width: 80 }] })],
     ["an unknown column", JSON.stringify({ version: 1, columns: [...defaultLayout().slice(1), { key: "gone", width: 80 }] })],
   ])("is rejected when it is %s", (_name, text) => {
     expect(parseLayout(text)).toBeNull();
   });
 
+  it("keeps a layout stored before a column existed, and adds that column hidden at the end", () => {
+    const old = defaultLayout().filter((column) => column.key !== "connections");
+    const stored = JSON.stringify({ version: 1, columns: moveColumn(resizeColumn(old, "size", 90), "state", "name") });
+    const parsed = parseLayout(stored) as ColumnLayout;
+
+    expect(keys(parsed)).toEqual(["state", "name", "size", "progress", "speed", "eta", "added", "connections"]);
+    expect(widthOf(parsed, "size")).toBe(90);
+    expect(isShown(parsed, "connections")).toBe(false);
+  });
+
   it("clamps stored widths into range", () => {
     const stored = JSON.stringify({ version: 1, columns: defaultLayout().map((column) => ({ ...column, width: 1 })) });
 
     expect(parseLayout(stored)?.every((column) => column.width === minWidth(column.key))).toBe(true);
+  });
+});
+
+describe("hiding columns", () => {
+  it("hides Connections by default and shows the other seven", () => {
+    expect(keys(shownColumns(defaultLayout()))).toEqual(["name", "size", "progress", "speed", "eta", "state", "added"]);
+    expect(isShown(defaultLayout(), "connections")).toBe(false);
+  });
+
+  it("shows a hidden column where it was and hides a shown one", () => {
+    const shown = toggleColumn(defaultLayout(), "connections");
+    const hidden = toggleColumn(shown, "speed");
+
+    expect(keys(shownColumns(shown))).toEqual(["name", "size", "progress", "speed", "eta", "state", "added", "connections"]);
+    expect(keys(shownColumns(hidden))).toEqual(["name", "size", "progress", "eta", "state", "added", "connections"]);
+    expect(keys(hidden)).toEqual(keys(defaultLayout()));
+  });
+
+  it("keeps a hidden column's width for when it comes back", () => {
+    const resized = resizeColumn(defaultLayout(), "speed", 150);
+
+    expect(widthOf(toggleColumn(toggleColumn(resized, "speed"), "speed"), "speed")).toBe(150);
+  });
+
+  it("never hides Name", () => {
+    const layout = defaultLayout();
+
+    expect(isHideable("name")).toBe(false);
+    expect(toggleColumn(layout, "name")).toBe(layout);
+  });
+
+  it("stores which columns are hidden, and never reads Name as hidden", () => {
+    const layout = toggleColumn(toggleColumn(defaultLayout(), "connections"), "added");
+    const parsed = parseLayout(serializeLayout(layout)) as ColumnLayout;
+    const tampered = JSON.stringify({ version: 1, columns: defaultLayout().map((column) => (column.key === "name" ? { ...column, isHidden: true } : column)) });
+
+    expect(isShown(parsed, "added")).toBe(false);
+    expect(isShown(parsed, "connections")).toBe(true);
+    expect(isShown(parseLayout(tampered) as ColumnLayout, "name")).toBe(true);
+  });
+
+  it("does not fit a hidden column into the room", () => {
+    expect(keys(fitColumns(defaultLayout(), 2000))).not.toContain("connections");
   });
 });

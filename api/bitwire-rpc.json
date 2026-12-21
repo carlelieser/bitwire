@@ -277,6 +277,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "connections": {
+            "description": "Open connections; those waiting out a backoff do not count.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "type": "string"
           },
@@ -292,7 +298,8 @@
         "required": [
           "id",
           "completedBytes",
-          "bytesPerSecond"
+          "bytesPerSecond",
+          "connections"
         ],
         "type": "object"
       },
