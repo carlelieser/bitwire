@@ -3,6 +3,8 @@
 //! jobs that finish or fail, links the clipboard monitor offers, and jobs
 //! the add window added.
 
+#[cfg(windows)]
+mod activator;
 pub mod alerts;
 pub mod content;
 mod effect;
@@ -11,8 +13,10 @@ mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod notifier;
+pub mod registration;
 mod settings;
 pub mod shown;
+pub mod toast;
 #[cfg(windows)]
 mod windows;
 pub mod wording;
@@ -66,6 +70,11 @@ impl Alerts {
     fn notifier(&self) -> MutexGuard<'_, Notifier> {
         self.notifier.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Readies the system's notifications; on Windows, registers the app for them.
+pub fn start(app: &AppHandle) {
+    platform::start(app);
 }
 
 /// Follows the person's switches, and shows what waited for them.

@@ -20,6 +20,9 @@ pub fn permission_of(status: AuthorizationStatus) -> Permission {
     }
 }
 
+/// Nothing to ready: the system knows the app from its bundle or its bus name.
+pub fn start(_app: &AppHandle) {}
+
 pub async fn permission(_app: &AppHandle) -> Result<Permission, String> {
     let settings = center::get_notification_settings().await.map_err(failed)?;
     Ok(permission_of(settings.authorization_status))

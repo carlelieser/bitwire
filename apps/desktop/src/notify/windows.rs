@@ -1,32 +1,93 @@
-//! Windows toasts through `tauri-winrt-notification`, the backend of
-//! `notify-rust`, used directly so that every toast reports to one place
-//! instead of holding a thread until it is answered (ARCHITECTURE §13).
-//!
-//! The library listens to the toast's own `Activated` event and registers no
-//! COM activator, which Windows needs to hand over an activation from the
-//! Action Center, so the buttons and the click work while the toast is on
-//! the screen.
+//! Windows toasts, shown and answered through the `windows` crate. The
+//! shell registers its own AppUserModelID and COM activator for the current
+//! user at every start (`registration`), so the buttons and the click work
+//! from the screen and from the Action Center, installed or not
+//! (ARCHITECTURE §13).
 
-use tauri::AppHandle;
-use tauri_winrt_notification::{Toast, ToastDismissalReason};
-use windows::UI::Notifications::{NotificationSetting, ToastNotificationManager};
-use windows::core::HSTRING;
+use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::content::{Notification, Response};
-use super::{Permission, answer};
+use tauri::{AppHandle, Manager};
+use windows::Data::Xml::Dom::XmlDocument;
+use windows::Foundation::{DateTime, IReference, PropertyValue, TypedEventHandler};
+use windows::UI::Notifications::{
+    NotificationSetting, ToastActivatedEventArgs, ToastDismissalReason, ToastDismissedEventArgs,
+    ToastNotification, ToastNotificationManager,
+};
+use windows::core::{HSTRING, IInspectable, Interface, Ref};
+use windows_registry::CURRENT_USER;
 
-/// The id the installer gives the Start menu shortcut, which toasts need
-/// to show; a build that was not installed shows under PowerShell's.
-fn app_id(app: &AppHandle) -> String {
-    if cfg!(debug_assertions) {
-        Toast::POWERSHELL_APP_ID.to_owned()
-    } else {
-        app.config().identifier.clone()
+use super::content::Notification;
+use super::notifier::ANSWERABLE;
+use super::registration::{self, App, Identity};
+use super::toast::{self, Dismissal};
+use super::{Permission, activator, answer};
+
+/// What the toasts show as the app's icon, written beside its data.
+const ICON: &[u8] = include_bytes!("../../icons/128x128.png");
+
+static REGISTERED: OnceLock<Result<Identity, String>> = OnceLock::new();
+
+/// Registers the app for toasts; whether that worked is what Settings shows.
+pub fn start(app: &AppHandle) {
+    drop(REGISTERED.set(register(app)));
+}
+
+fn register(app: &AppHandle) -> Result<Identity, String> {
+    let failed = |cause: &dyn std::fmt::Display| {
+        format!("Bitwire can't register its notifications with Windows: {cause}.")
+    };
+    let identity = registration::identity(&app.config().identifier, cfg!(debug_assertions));
+    for value in registration::values(&identity, &app_of(app)?) {
+        CURRENT_USER
+            .create(&value.key)
+            .and_then(|key| key.set_string(value.name, &value.data))
+            .map_err(|error| failed(&error))?;
+    }
+    activator::register(app.clone(), identity.activator)?;
+    // What the Action Center still holds from an earlier run names notifications this run never showed.
+    ToastNotificationManager::History()
+        .and_then(|history| history.ClearWithId(&HSTRING::from(&identity.app_id)))
+        .map_err(|error| failed(&error))?;
+    Ok(identity)
+}
+
+fn app_of(app: &AppHandle) -> Result<App, String> {
+    let executable =
+        std::env::current_exe().map_err(|error| format!("Bitwire can't find its own program: {error}."))?;
+    let folder = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| format!("Bitwire can't find a folder for its data: {error}."))?;
+    let icon = folder.join("notification.png");
+    std::fs::create_dir_all(&folder)
+        .and_then(|()| std::fs::write(&icon, ICON))
+        .map_err(|error| {
+            format!(
+                "Bitwire can't save its notification icon in {}: {error}.",
+                folder.display()
+            )
+        })?;
+    Ok(App {
+        display_name: app
+            .config()
+            .product_name
+            .clone()
+            .unwrap_or_else(|| "Bitwire".to_owned()),
+        icon: icon.display().to_string(),
+        executable: executable.display().to_string(),
+    })
+}
+
+fn identity() -> Result<&'static Identity, String> {
+    match REGISTERED.get() {
+        Some(registered) => registered.as_ref().map_err(Clone::clone),
+        None => Err("Bitwire hasn't registered its notifications with Windows yet.".to_owned()),
     }
 }
 
-pub async fn permission(app: &AppHandle) -> Result<Permission, String> {
-    let id = HSTRING::from(app_id(app));
+pub async fn permission(_app: &AppHandle) -> Result<Permission, String> {
+    let id = HSTRING::from(&identity()?.app_id);
     let setting = ToastNotificationManager::CreateToastNotifierWithId(&id)
         .and_then(|notifier| notifier.Setting())
         .map_err(|error| format!("Bitwire can't ask whether it may notify: {error}."))?;
@@ -38,57 +99,63 @@ pub async fn permission(app: &AppHandle) -> Result<Permission, String> {
 }
 
 pub async fn show(app: &AppHandle, notification: &Notification) -> Result<(), String> {
+    let app_id = identity()?.app_id.clone();
     let (app, notification) = (app.clone(), notification.clone());
-    let shown = tauri::async_runtime::spawn_blocking(move || toast_of(&app, &notification).show()).await;
+    let shown = tauri::async_runtime::spawn_blocking(move || show_now(&app, &notification, &app_id)).await;
     shown
         .map_err(|error| format!("Bitwire can't show a notification: {error}."))?
-        .map_err(|error| format!("Bitwire can't show a notification: {error:?}."))
+        .map_err(|error| format!("Bitwire can't show a notification: {error}."))
 }
 
-fn toast_of(app: &AppHandle, notification: &Notification) -> Toast {
-    let content = &notification.content;
-    let mut toast = Toast::new(&app_id(app))
-        .title(&content.title)
-        .text1(&content.body);
-    for action in &content.actions {
-        toast = toast.add_button(action.label, action.id);
-    }
-    let (activated, dismissed) = (app.clone(), app.clone());
-    let (id, closed_id) = (notification.id.clone(), notification.id.clone());
-    toast
-        .on_activated(move |action| {
-            let response = action.map_or(Response::Default, Response::Action);
-            answer(&activated, &id, response);
-            Ok(())
-        })
-        .on_dismissed(move |reason| {
-            if let Some(response) = dismissal(reason) {
-                answer(&dismissed, &closed_id, response);
+fn show_now(app: &AppHandle, notification: &Notification, app_id: &str) -> windows::core::Result<()> {
+    let document = XmlDocument::new()?;
+    document.LoadXml(&HSTRING::from(toast::xml_of(notification)))?;
+    let toast = ToastNotification::CreateToastNotification(&document)?;
+    toast.SetExpirationTime(&expiration()?)?;
+    let activated = app.clone();
+    toast.Activated(&TypedEventHandler::new(move |_, args: Ref<IInspectable>| {
+        if let Some(arguments) = arguments_of(&args) {
+            activate(&activated, &arguments);
+        }
+        Ok(())
+    }))?;
+    let (dismissed, id) = (app.clone(), notification.id.clone());
+    toast.Dismissed(&TypedEventHandler::new(
+        move |_, args: Ref<ToastDismissedEventArgs>| {
+            let reason = args.ok().and_then(ToastDismissedEventArgs::Reason).ok();
+            if let Some(response) = toast::response_of(reason.and_then(dismissal_of)) {
+                answer(&dismissed, &id, response);
             }
             Ok(())
-        })
+        },
+    ))?;
+    ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))?.Show(&toast)
 }
 
-/// A toast that timed out moved to the Action Center and is kept, as far as
-/// the notifier keeps any, in case Windows still reports its activation; any
-/// other dismissal is final.
-fn dismissal(reason: Option<ToastDismissalReason>) -> Option<Response> {
-    (reason != Some(ToastDismissalReason::TimedOut)).then_some(Response::Closed)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_toast_that_timed_out_is_still_waiting_and_any_other_is_closed() {
-        assert_eq!(dismissal(Some(ToastDismissalReason::TimedOut)), None);
-        for reason in [
-            Some(ToastDismissalReason::UserCanceled),
-            Some(ToastDismissalReason::ApplicationHidden),
-            None,
-        ] {
-            assert_eq!(dismissal(reason), Some(Response::Closed));
-        }
+/// The toast's activation while it is on the screen; the activator hears it too, and the notifier answers once.
+fn activate(app: &AppHandle, arguments: &str) {
+    if let Some((id, response)) = toast::activation_of(arguments) {
+        answer(app, &id, response);
     }
+}
+
+fn arguments_of(args: &Ref<IInspectable>) -> Option<String> {
+    let activated = args.ok().ok()?.cast::<ToastActivatedEventArgs>().ok()?;
+    activated.Arguments().ok().map(|arguments| arguments.to_string())
+}
+
+fn dismissal_of(reason: ToastDismissalReason) -> Option<Dismissal> {
+    match reason {
+        ToastDismissalReason::UserCanceled => Some(Dismissal::UserCanceled),
+        ToastDismissalReason::ApplicationHidden => Some(Dismissal::ApplicationHidden),
+        ToastDismissalReason::TimedOut => Some(Dismissal::TimedOut),
+        _ => None,
+    }
+}
+
+/// When the Action Center is to drop the toast: once it can no longer be answered.
+fn expiration() -> windows::core::Result<IReference<DateTime>> {
+    let since_epoch = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let ticks = toast::windows_ticks(since_epoch + ANSWERABLE);
+    PropertyValue::CreateDateTime(DateTime { UniversalTime: ticks })?.cast()
 }

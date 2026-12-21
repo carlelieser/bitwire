@@ -90,6 +90,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             update::start(app.handle());
+            notify::start(app.handle());
             clipboard::start(app.handle());
             Ok(tray::start(app.handle())?)
         })

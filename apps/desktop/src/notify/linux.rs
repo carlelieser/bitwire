@@ -31,6 +31,9 @@ fn failed(error: &zbus::Error) -> String {
     format!("Bitwire can't show a notification: {error}.")
 }
 
+/// Nothing to ready: the system knows the app from its bundle or its bus name.
+pub fn start(_app: &AppHandle) {}
+
 /// The specification gives no way to ask whether notifications are on.
 #[allow(clippy::unused_async)]
 pub async fn permission(_app: &AppHandle) -> Result<Permission, String> {

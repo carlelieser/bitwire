@@ -9,7 +9,9 @@ mod alerts;
 #[cfg(target_os = "macos")]
 mod macos;
 mod notifier;
+mod registration;
 mod shown;
+mod toast;
 mod wording;
 
 use bw_core::api::job::JobView;
