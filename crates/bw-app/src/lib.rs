@@ -24,6 +24,7 @@ mod name;
 mod plan;
 mod progress;
 mod queues;
+mod quiet;
 mod remove;
 mod retry;
 mod schedule;

@@ -2,6 +2,7 @@
 //! (FEATURES F-2.1, ARCHITECTURE §12.4). A connection opens only once it
 //! holds a permit of both, and frees them as it ends. A changed limit
 //! applies to connections that open afterwards; open ones keep running.
+//! A host's caps also carry its quiet period after a `Retry-After`.
 
 use std::collections::HashMap;
 use std::pin::Pin;
@@ -11,6 +12,7 @@ use std::sync::{Arc, Mutex, Weak};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::Settings;
+use crate::quiet::{HostQuiet, QuietHosts};
 use crate::settings::LiveSettings;
 
 /// A semaphore whose size can change while permits are out.
@@ -93,6 +95,7 @@ pub(crate) struct ConnectionCaps {
     global: Arc<Cap>,
     /// A host's cap lives while a job of that host holds it.
     hosts: Mutex<HashMap<String, Weak<Cap>>>,
+    quiet: Arc<QuietHosts>,
     /// One resize at a time, each from the settings then in effect.
     syncing: Mutex<()>,
 }
@@ -111,6 +114,7 @@ pub(crate) type Acquiring = Pin<Box<dyn Future<Output = Permit> + Send>>;
 pub(crate) struct HostCaps {
     host: Option<Arc<Cap>>,
     global: Arc<Cap>,
+    quiet: Option<HostQuiet>,
 }
 
 impl ConnectionCaps {
@@ -119,6 +123,7 @@ impl ConnectionCaps {
             per_host: AtomicUsize::new(settings.connections_per_host.max(1)),
             global: Cap::new(settings.connections_global.max(1)),
             hosts: Mutex::default(),
+            quiet: Arc::default(),
             syncing: Mutex::default(),
         }
     }
@@ -141,7 +146,12 @@ impl ConnectionCaps {
         HostCaps {
             host: host.map(|host| self.host_cap(host)),
             global: Arc::clone(&self.global),
+            quiet: host.map(|host| self.quiet(host)),
         }
+    }
+
+    pub fn quiet(&self, host: &str) -> HostQuiet {
+        HostQuiet::new(Arc::clone(&self.quiet), host)
     }
 
     fn host_cap(&self, host: &str) -> Arc<Cap> {
@@ -157,6 +167,11 @@ impl ConnectionCaps {
 }
 
 impl HostCaps {
+    /// The host's quiet period; `None` without a host.
+    pub fn quiet(&self) -> Option<&HostQuiet> {
+        self.quiet.as_ref()
+    }
+
     /// A permit, if both caps have one free that no earlier request waits for.
     pub fn try_acquire(&self) -> Option<Permit> {
         let host = match &self.host {

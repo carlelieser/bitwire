@@ -1,0 +1,150 @@
+// The job list's columns: their order and widths, kept per view
+// (FEATURES §5 "Job list": headers drag to reorder and resize; the layout persists).
+
+import type { SortKey } from "./table";
+
+export type ColumnKey = SortKey;
+
+export interface ColumnWidth {
+  key: ColumnKey;
+  /** Pixels. */
+  width: number;
+}
+
+/** Every column, once, in display order. */
+export type ColumnLayout = readonly ColumnWidth[];
+
+interface ColumnSpec {
+  label: string;
+  width: number;
+  min: number;
+  isEnd: boolean;
+}
+
+/** In default order. */
+const SPECS: Record<ColumnKey, ColumnSpec> = {
+  name: { label: "Name", width: 200, min: 112, isEnd: false },
+  size: { label: "Size", width: 76, min: 72, isEnd: true },
+  progress: { label: "Progress", width: 120, min: 64, isEnd: false },
+  speed: { label: "Speed", width: 84, min: 80, isEnd: true },
+  eta: { label: "ETA", width: 64, min: 56, isEnd: true },
+  state: { label: "State", width: 150, min: 124, isEnd: false },
+  added: { label: "Added", width: 88, min: 80, isEnd: false },
+};
+
+export const MAX_WIDTH = 640;
+
+/** Shown only while the list is wide enough; the first goes first. */
+const DROP_ORDER: readonly ColumnKey[] = ["added", "eta", "size", "speed"];
+
+const KEYS = Object.keys(SPECS) as ColumnKey[];
+
+export function columnLabel(key: ColumnKey): string {
+  return SPECS[key].label;
+}
+
+export function isEndColumn(key: ColumnKey): boolean {
+  return SPECS[key].isEnd;
+}
+
+export function minWidth(key: ColumnKey): number {
+  return SPECS[key].min;
+}
+
+export function defaultLayout(): ColumnLayout {
+  return KEYS.map((key) => ({ key, width: SPECS[key].width }));
+}
+
+/** Within the column's limits; the default when `wanted` is not a number. */
+export function clampWidth(key: ColumnKey, wanted: number): number {
+  if (!Number.isFinite(wanted)) {
+    return SPECS[key].width;
+  }
+  return Math.round(Math.min(MAX_WIDTH, Math.max(SPECS[key].min, wanted)));
+}
+
+export function resizeColumn(layout: ColumnLayout, key: ColumnKey, wanted: number): ColumnLayout {
+  return layout.map((column) => (column.key === key ? { key, width: clampWidth(key, wanted) } : column));
+}
+
+/** `key` takes the place of `target`; the columns between shift over. */
+export function moveColumn(layout: ColumnLayout, key: ColumnKey, target: ColumnKey): ColumnLayout {
+  const moving = layout.find((column) => column.key === key);
+  const to = layout.findIndex((column) => column.key === target);
+  if (moving === undefined || to < 0 || key === target) {
+    return layout;
+  }
+  const rest = layout.filter((column) => column.key !== key);
+  return [...rest.slice(0, to), moving, ...rest.slice(to)];
+}
+
+/** The key `step` places from `key` among `keys`; `undefined` past either end. */
+export function neighbour(keys: readonly ColumnKey[], key: ColumnKey, step: -1 | 1): ColumnKey | undefined {
+  return keys[keys.indexOf(key) + step];
+}
+
+/** The columns that fit in `available` pixels, in layout order, narrowed toward their minimums if they still do not. */
+export function fitColumns(layout: ColumnLayout, available: number): ColumnLayout {
+  let shown = layout;
+  for (const dropped of DROP_ORDER) {
+    if (totalWidth(shown) <= available) {
+      break;
+    }
+    shown = shown.filter((column) => column.key !== dropped);
+  }
+  return narrow(shown, available);
+}
+
+function totalWidth(layout: ColumnLayout): number {
+  return layout.reduce((sum, column) => sum + column.width, 0);
+}
+
+function narrow(layout: ColumnLayout, available: number): ColumnLayout {
+  const slack = layout.reduce((sum, column) => sum + column.width - SPECS[column.key].min, 0);
+  const deficit = totalWidth(layout) - available;
+  if (deficit <= 0 || slack <= 0) {
+    return layout;
+  }
+  const share = Math.min(1, deficit / slack);
+  return layout.map((column) => ({ key: column.key, width: Math.round(column.width - (column.width - SPECS[column.key].min) * share) }));
+}
+
+/** The grid tracks for `shown`, with a last one that takes what is left. */
+export function trackTemplate(shown: ColumnLayout): string {
+  return `${shown.map((column) => `${column.width}px`).join(" ")} minmax(0, 1fr)`;
+}
+
+export function serializeLayout(layout: ColumnLayout): string {
+  return JSON.stringify({ version: 1, columns: layout });
+}
+
+/** `null` for text this version did not write: not JSON, another version, or not every column once. */
+export function parseLayout(text: string | null): ColumnLayout | null {
+  if (text === null) {
+    return null;
+  }
+  let stored: unknown;
+  try {
+    stored = JSON.parse(text);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return null;
+    }
+    throw error;
+  }
+  return validLayout(stored);
+}
+
+function validLayout(stored: unknown): ColumnLayout | null {
+  const { version, columns } = (stored ?? {}) as { version?: unknown; columns?: unknown };
+  if (version !== 1 || !Array.isArray(columns) || columns.length !== KEYS.length) {
+    return null;
+  }
+  const layout = columns.map((column: ColumnWidth) => ({ key: column?.key, width: Number(column?.width) }));
+  const isEveryColumnOnce = KEYS.every((key) => layout.filter((column) => column.key === key).length === 1);
+  return isEveryColumnOnce ? resizeAll(layout as ColumnWidth[]) : null;
+}
+
+function resizeAll(layout: ColumnLayout): ColumnLayout {
+  return layout.map((column) => ({ key: column.key, width: clampWidth(column.key, column.width) }));
+}

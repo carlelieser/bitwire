@@ -149,11 +149,11 @@ impl Connections {
         self.adapt.target
     }
 
-    /// The next connection to end, permit to arrive, or backoff to end;
-    /// `None` once no connection runs and none is waited for.
+    /// The next connection to end, permit to arrive, or backoff or quiet
+    /// period to end; `None` once no connection runs and none is waited for.
     pub async fn next(&mut self) -> Option<Turn> {
         let (has_tasks, is_acquiring) = (!self.tasks.is_empty(), self.acquiring.is_some());
-        let due = self.next_due();
+        let due = self.next_due(self.clock.now());
         let backoff = due.map(|due| due.saturating_duration_since(self.clock.now()));
         let clock = Arc::clone(&self.clock);
         let acquiring = &mut self.acquiring;
@@ -197,9 +197,13 @@ impl Connections {
     }
 
     /// Hands the ended connection's slot on. A connection that failed
-    /// while it still held a range is retried or fails the attempt.
+    /// while it still held a range is retried or fails the attempt. Any
+    /// `Retry-After` quiets the host for every job.
     fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
         let link = self.links.remove(&id).expect("every task has a link");
+        if let (Err(Halt::Failure { failure, .. }), Some(quiet)) = (&outcome, self.caps.quiet()) {
+            quiet.hold_back(failure, now);
+        }
         match outcome {
             // The connection still writing the last claim ends on its own;
             // retiring it would let `close` cancel the write.
