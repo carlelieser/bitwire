@@ -1421,9 +1421,14 @@ activates **Add paused**; in the list, `Space` toggles the focused row.
 
 **Messages:**
 
+The free space is that of the volume the download will land on: when the
+folder does not exist yet, the nearest folder above it that does. When none
+can be read, the dialog says nothing.
+
 | Situation | Component | Position | Text | Action | Download button |
 | --- | --- | --- | --- | --- | --- |
 | Not enough disk space | Inline alert, warning | Above the footer | "Not enough space on {volume}. Needs {total}, {free} free." Appends "Some sizes are unknown." when applicable | **Change folder** (opens the folder picker) | Enabled |
+| Free space can't be read | None | — | Nothing is shown and the Download button stays enabled | — | Enabled |
 | Invalid lines in input | Inline alert, warning | Above the list | "{n} lines aren't valid URLs and were skipped." | **Show lines** (expands the rejected lines inside the alert) | Enabled |
 | Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |

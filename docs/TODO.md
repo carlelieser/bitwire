@@ -106,7 +106,6 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
 | Name-clash messages | Conflict handling | Phase 4 |
-| Free-space warning when the folder's free space can't be read, such as a folder that doesn't exist yet; the dialog shows nothing, since FEATURES words no message and doesn't say whether to measure the nearest folder that exists | A decision on the wording | Unscheduled |
 | Sign-in for protected links | Credentials | Phase 3 |
 | Open from drag and drop or the clipboard toast | F-1.2, F-1.3 | Phase 3 |
 | Quick add, and the standalone window when the main window is hidden | — | Unscheduled |
