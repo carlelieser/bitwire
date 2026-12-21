@@ -24,7 +24,6 @@ State as of item 2.14 (auto-update).
 | Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
-| `resume.on_remote_change`: `fail` and `trust`; today it always restarts | — | Unscheduled |
 | Check for a name clash when renaming before the download starts; today it surfaces at finalize | — | Unscheduled |
 
 ## API
@@ -51,7 +50,6 @@ Job data the API doesn't report, which the detail pane needs:
 | `config.toml`, `BITWIRE_*` variables, and command-line flags as settings layers | — | Unscheduled |
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
-| Check that the download folder exists and is writable; today only that the path is absolute | — | Unscheduled |
 | Keys for features not built yet, such as speed limits and file conflicts | Their features | With each feature |
 
 Running downloads keep the settings they started with. This is by design for now.
@@ -112,7 +110,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
-| **Choose…** for the folder; the shell command exists and the settings window uses it | — | Unscheduled |
 | Name-clash messages | Conflict handling | Phase 4 |
 | Free-space warning | — | Unscheduled |
 | Sign-in for protected links | Credentials | Phase 3 |

@@ -7,6 +7,7 @@
 
 mod allocate;
 mod finalize;
+mod folder;
 mod io;
 mod relocate;
 mod trash;
@@ -256,5 +257,10 @@ impl StoragePort for FsStorage {
     async fn trash(&self, file: &TargetPath) -> Result<(), StorageError> {
         let (trash, file) = (self.trash.clone(), file.as_path().to_owned());
         blocking("trash", move || trash.take(&file)).await
+    }
+
+    async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
+        let folder = folder.to_owned();
+        blocking("check_folder", move || folder::check(&folder)).await
     }
 }

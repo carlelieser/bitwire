@@ -32,6 +32,7 @@ pub struct GatedProtocol {
     slow_first_at: Option<(u64, Duration)>,
     /// Opens after the first `.0` take `.1` to answer.
     late_opens: Option<(usize, Duration)>,
+    validator: Mutex<Validator>,
     gate: watch::Sender<bool>,
     opens: Mutex<Vec<Range<u64>>>,
     failures: Mutex<VecDeque<AdapterFailure>>,
@@ -46,6 +47,7 @@ impl GatedProtocol {
             stall_first_at: None,
             slow_first_at: None,
             late_opens: None,
+            validator: Mutex::new(Validator::StrongEtag("\"v1\"".to_owned())),
             gate: watch::Sender::new(false),
             opens: Mutex::new(Vec::new()),
             failures: Mutex::new(VecDeque::new()),
@@ -100,6 +102,11 @@ impl GatedProtocol {
 
     pub fn release(&self) {
         self.gate.send_replace(true);
+    }
+
+    /// The source's file changed: later probes answer with `validator`.
+    pub fn changed_to(&self, validator: Validator) {
+        *self.validator.lock().expect("lock") = validator;
     }
 
     pub fn fail_next_open(&self, failure: AdapterFailure) {
@@ -162,7 +169,7 @@ impl ProtocolPort for GatedProtocol {
         Ok(Probe {
             size: Some(body().len() as u64),
             has_ranges: self.has_ranges,
-            validator: Some(Validator::StrongEtag("\"v1\"".to_owned())),
+            validator: Some(self.validator.lock().expect("lock").clone()),
             suggested_name: Some("file.bin".to_owned()),
             mime: "application/octet-stream".parse().ok(),
             ..Probe::default()
