@@ -12,6 +12,8 @@ export interface Row {
   speed: number;
   /** Open connections from the latest progress event; 0 when idle. */
   connections: number;
+  /** Bytes hashed so far, from the latest progress event while the job verifies. */
+  verifiedBytes?: number;
 }
 
 export type SortKey = "name" | "size" | "progress" | "speed" | "eta" | "state" | "added" | "connections";
@@ -62,6 +64,11 @@ function comparer(sort: Sort): Compare {
     const order = typeof a === "string" ? collator.compare(a, String(b)) : a - (b as number);
     return sign * order || byAdded(right, left);
   };
+}
+
+/** The row field for the bytes hashed, absent when unknown. */
+function verified(bytes: number | undefined): Pick<Row, "verifiedBytes"> {
+  return bytes === undefined ? {} : { verifiedBytes: bytes };
 }
 
 export class JobTable {
@@ -157,7 +164,7 @@ export class JobTable {
 
   private put(job: JobView): Change {
     const existing = this.rows.get(job.id);
-    this.rows.set(job.id, { job, speed: existing?.speed ?? 0, connections: existing?.connections ?? 0 });
+    this.rows.set(job.id, { job, speed: existing?.speed ?? 0, connections: existing?.connections ?? 0, ...verified(existing?.verifiedBytes) });
     if (existing !== undefined) {
       return this.settle(existing.job, job);
     }
@@ -204,7 +211,7 @@ export class JobTable {
         continue;
       }
       const job = { ...row.job, completedBytes: update.completedBytes, totalBytes: update.totalBytes ?? row.job.totalBytes };
-      this.rows.set(update.id, { job, speed: update.bytesPerSecond, connections: update.connections });
+      this.rows.set(update.id, { job, speed: update.bytesPerSecond, connections: update.connections, ...verified(update.verifiedBytes) });
       change = "rows";
     }
     return change;

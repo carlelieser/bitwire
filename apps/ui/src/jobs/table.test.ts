@@ -43,6 +43,23 @@ describe("JobTable", () => {
     expect(table.row("j1")?.speed).toBe(0);
   });
 
+  it("keeps the bytes hashed while a job verifies and drops them when it leaves that state", () => {
+    const table = new JobTable();
+    table.load([job("j1", { state: "verifying", completedBytes: 100 })]);
+    const hashed = (verifiedBytes: number) => ({ method: "job.progress", params: { seq: 1, jobs: [{ id: "j1", completedBytes: 100, bytesPerSecond: 0, connections: 0, verifiedBytes }] } });
+
+    table.apply(hashed(63));
+    table.apply({ method: "job.updated", params: { seq: 2, job: job("j1", { state: "verifying", completedBytes: 100, name: "renamed.iso" }) } });
+    expect(table.row("j1")?.verifiedBytes).toBe(63);
+
+    table.apply(progress("j1", 100, 0));
+    expect(table.row("j1")?.verifiedBytes).toBeUndefined();
+
+    table.apply(hashed(80));
+    table.apply({ method: "job.state", params: { seq: 3, id: "j1", previous: "verifying", job: job("j1", { state: "complete" }) } });
+    expect(table.row("j1")?.verifiedBytes).toBeUndefined();
+  });
+
   it("takes the connection count from progress and drops it when a job stops", () => {
     const table = new JobTable();
     table.load([job("j1", { state: "active" })]);
