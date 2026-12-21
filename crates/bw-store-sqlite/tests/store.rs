@@ -28,6 +28,7 @@ async fn data_survives_reopening() {
         max_active: 3,
         directory: None,
         is_paused: false,
+        position: 0,
     };
     let store = SqliteStore::open(&path).expect("open");
     store
@@ -144,6 +145,7 @@ async fn a_purged_job_leaves_nothing_in_the_files() {
         max_active: 3,
         directory: None,
         is_paused: false,
+        position: 0,
     };
     let secret = "private-holiday-photos";
     let job = queued(queue.id, secret);
@@ -204,4 +206,92 @@ async fn migrating_to_schema_two_keeps_the_order_jobs_were_added_in() {
     let jobs = store.jobs(None).await.expect("jobs");
     let order: Vec<(JobId, i64)> = jobs.iter().map(|job| (job.id, job.position)).collect();
     assert_eq!(order, vec![(added[0], 0), (added[1], 1), (added[2], 2)]);
+}
+
+/// A database at schema 7 holding queues made in the order `ids` lists.
+fn schema_seven_with_queues(path: &std::path::Path, ids: &[QueueId]) {
+    let mut connection = Connection::open(path).expect("raw open");
+    let sources = [
+        ("V1__initial", include_str!("../migrations/V1__initial.sql")),
+        (
+            "V2__job_position",
+            include_str!("../migrations/V2__job_position.sql"),
+        ),
+        (
+            "V3__job_error_message",
+            include_str!("../migrations/V3__job_error_message.sql"),
+        ),
+        ("V4__job_probe", include_str!("../migrations/V4__job_probe.sql")),
+        (
+            "V5__job_elapsed",
+            include_str!("../migrations/V5__job_elapsed.sql"),
+        ),
+        (
+            "V6__job_disk_full",
+            include_str!("../migrations/V6__job_disk_full.sql"),
+        ),
+        (
+            "V7__job_retry_at",
+            include_str!("../migrations/V7__job_retry_at.sql"),
+        ),
+    ];
+    let migrations: Vec<refinery::Migration> = sources
+        .iter()
+        .map(|(name, sql)| refinery::Migration::unapplied(name, sql).expect("migration"))
+        .collect();
+    refinery::Runner::new(&migrations)
+        .run(&mut connection)
+        .expect("schema 7");
+    for id in ids {
+        connection
+            .execute(
+                "INSERT INTO queues (id, name, max_active) VALUES (?1, ?1, 1)",
+                [id.to_string()],
+            )
+            .expect("queue");
+    }
+}
+
+#[tokio::test]
+async fn migrating_to_schema_eight_keeps_the_order_queues_were_made_in() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let made = [
+        QueueId::from_parts(1, 1),
+        QueueId::from_parts(5, 2),
+        QueueId::from_parts(9, 3),
+    ];
+    schema_seven_with_queues(&path, &[made[2], made[0], made[1]]);
+
+    let store = SqliteStore::open(&path).expect("migrate");
+
+    let queues = store.queues().await.expect("queues");
+    let order: Vec<(QueueId, i64)> = queues.iter().map(|queue| (queue.id, queue.position)).collect();
+    assert_eq!(order, vec![(made[0], 0), (made[1], 1), (made[2], 2)]);
+}
+
+#[tokio::test]
+async fn queue_positions_survive_reopening() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let queue = |n: u64, position: i64| QueueRecord {
+        id: QueueId::from_parts(n, u128::from(n)),
+        name: format!("Queue {n}"),
+        max_active: 1,
+        directory: None,
+        is_paused: false,
+        position,
+    };
+    let (older, newer) = (queue(1, 4), queue(2, 3));
+    let store = SqliteStore::open(&path).expect("open");
+    let writes = vec![
+        StateWrite::PutQueue(older.clone()),
+        StateWrite::PutQueue(newer.clone()),
+    ];
+    store.commit(writes).await.expect("commit");
+    drop(store);
+
+    let reopened = SqliteStore::open(&path).expect("reopen");
+
+    assert_eq!(reopened.queues().await.expect("queues"), vec![newer, older]);
 }

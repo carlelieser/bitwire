@@ -16,7 +16,7 @@ use crate::validator::Validator;
 pub trait StatePort: Send + Sync {
     async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError>;
 
-    /// Every queue, oldest first.
+    /// Every queue, by position, then oldest first.
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError>;
 
     async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError>;
@@ -95,6 +95,8 @@ pub struct QueueRecord {
     pub directory: Option<PathBuf>,
     /// `queue.pause`: none of its jobs start until `queue.resume`.
     pub is_paused: bool,
+    /// Order among queues; lower is listed first.
+    pub position: i64,
 }
 
 /// The volume a job found full and how much more room it needs.

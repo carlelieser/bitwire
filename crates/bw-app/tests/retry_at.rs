@@ -102,6 +102,7 @@ async fn a_job_waiting_when_the_engine_stopped_queues_again_with_no_retry_time()
         max_active: 3,
         directory: None,
         is_paused: true,
+        position: 0,
     };
     let stale = stale_waiting_job(queue.id);
     let id = stale.id;

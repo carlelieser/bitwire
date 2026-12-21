@@ -65,6 +65,7 @@ fn default_queue() -> QueueRecord {
         max_active: 3,
         directory: None,
         is_paused: false,
+        position: 0,
     }
 }
 
