@@ -2,11 +2,13 @@
 
 use std::path::PathBuf;
 
-use bw_app::{Engine, NewQueue, Placement, QueueChange};
-use bw_core::api::RpcError;
+use bw_app::{Engine, NewQueue, Placement, QueueChange, QueuePlacement};
 use bw_core::api::commands::Edge;
 use bw_core::api::job::{JobView, JobsResult, MoveParams};
-use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
+use bw_core::api::queue::{
+    QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
+};
+use bw_core::api::{ErrorKind, RpcError};
 use bw_core::ids::QueueId;
 use bw_core::ports::QueueRecord;
 use serde_json::Value;
@@ -29,14 +31,52 @@ pub fn view(queue: &QueueRecord, default: QueueId) -> QueueView {
     }
 }
 
-pub async fn list(engine: &Engine) -> Outcome {
+/// Answers a `queue.*` method.
+pub async fn call(engine: &Engine, method: &str, params: Value) -> Outcome {
+    match method {
+        "queue.list" => list(engine).await,
+        "queue.create" => create(engine, params).await,
+        "queue.update" => update(engine, params).await,
+        "queue.remove" => remove(engine, params).await,
+        "queue.pause" => pause(engine, params).await,
+        "queue.resume" => resume(engine, params).await,
+        "queue.move" => move_queue(engine, params).await,
+        _ => Err(RpcError::new(
+            ErrorKind::Internal,
+            format!("{method} has no handler"),
+        )),
+    }
+}
+
+async fn list(engine: &Engine) -> Outcome {
     let queues = engine.queues().await.map_err(app_error)?;
+    listed(engine, &queues)
+}
+
+/// `queue.move`.
+async fn move_queue(engine: &Engine, params: Value) -> Outcome {
+    let params: QueueMoveParams = parse(params)?;
+    let placement = match (params.to, params.before.as_deref()) {
+        (Some(Edge::Top), None) => QueuePlacement::Top,
+        (Some(Edge::Bottom), None) => QueuePlacement::Bottom,
+        (None, Some(before)) => QueuePlacement::Before(queue_id(before)?),
+        (Some(_), Some(_)) => return Err(invalid_params("give to or before, not both")),
+        (None, None) => return Err(invalid_params("give to or before")),
+    };
+    let queues = engine
+        .move_queue(queue_id(&params.id)?, placement)
+        .await
+        .map_err(app_error)?;
+    listed(engine, &queues)
+}
+
+fn listed(engine: &Engine, queues: &[QueueRecord]) -> Outcome {
     let default = engine.default_queue();
     let queues = queues.iter().map(|queue| view(queue, default)).collect();
     reply(&QueueListResult { queues })
 }
 
-pub async fn create(engine: &Engine, params: Value) -> Outcome {
+async fn create(engine: &Engine, params: Value) -> Outcome {
     let params: QueueCreateParams = parse(params)?;
     let new = NewQueue {
         name: params.name,
@@ -47,7 +87,7 @@ pub async fn create(engine: &Engine, params: Value) -> Outcome {
     reply(&view(&queue, engine.default_queue()))
 }
 
-pub async fn update(engine: &Engine, params: Value) -> Outcome {
+async fn update(engine: &Engine, params: Value) -> Outcome {
     let params: QueueUpdateParams = parse(params)?;
     let change = QueueChange {
         name: params.name,
@@ -61,7 +101,7 @@ pub async fn update(engine: &Engine, params: Value) -> Outcome {
     reply(&view(&queue, engine.default_queue()))
 }
 
-pub async fn remove(engine: &Engine, params: Value) -> Outcome {
+async fn remove(engine: &Engine, params: Value) -> Outcome {
     let params: QueueIdParams = parse(params)?;
     engine
         .remove_queue(queue_id(&params.id)?)
@@ -70,7 +110,7 @@ pub async fn remove(engine: &Engine, params: Value) -> Outcome {
     Ok(Value::Null)
 }
 
-pub async fn pause(engine: &Engine, params: Value) -> Outcome {
+async fn pause(engine: &Engine, params: Value) -> Outcome {
     let params: QueueIdParams = parse(params)?;
     let queue = engine
         .pause_queue(queue_id(&params.id)?)
@@ -79,7 +119,7 @@ pub async fn pause(engine: &Engine, params: Value) -> Outcome {
     reply(&view(&queue, engine.default_queue()))
 }
 
-pub async fn resume(engine: &Engine, params: Value) -> Outcome {
+async fn resume(engine: &Engine, params: Value) -> Outcome {
     let params: QueueIdParams = parse(params)?;
     let queue = engine
         .resume_queue(queue_id(&params.id)?)

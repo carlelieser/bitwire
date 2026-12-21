@@ -720,7 +720,7 @@
         "type": "object"
       },
       "QueueListResult": {
-        "description": "`queue.list`: the default queue first, then the others oldest first.",
+        "description": "`queue.list` and `queue.move`: the default queue first, then the others\nin the order `queue.move` gave them; a new queue goes last.",
         "properties": {
           "queues": {
             "items": {
@@ -1677,7 +1677,7 @@
           "$ref": "#/components/schemas/QueueListResult"
         }
       },
-      "summary": "Every queue, the default first.",
+      "summary": "Every queue, the default first, then in the user's order.",
       "x-scope": "read"
     },
     {
@@ -1736,7 +1736,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-clearable": true
           }
         },
         {
@@ -1840,6 +1841,52 @@
         }
       },
       "summary": "Releases a queue and queues again the jobs queue.pause paused.",
+      "x-scope": "control"
+    },
+    {
+      "name": "queue.move",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "before",
+          "required": false,
+          "schema": {
+            "description": "Queue id; not with `to`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "to",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Edge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/QueueListResult"
+        }
+      },
+      "summary": "Moves a queue among the user queues; the default queue stays first.",
       "x-scope": "control"
     },
     {

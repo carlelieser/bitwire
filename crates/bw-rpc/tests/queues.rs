@@ -84,6 +84,32 @@ async fn jobs_move_between_queues_and_return_to_the_default_on_removal() {
 }
 
 #[tokio::test]
+async fn queues_move_among_the_user_queues_and_list_in_that_order() {
+    let mut peer = Peer::ready().await;
+    let first = create(&mut peer, "First").await;
+    let second = create(&mut peer, "Second").await;
+    peer.ok("events.subscribe", json!({ "kinds": ["queue.changed"] }))
+        .await;
+
+    let moved = peer
+        .ok("queue.move", json!({ "id": second["id"], "before": first["id"] }))
+        .await;
+    let names = |listed: &Value| -> Vec<Value> {
+        let queues = listed["queues"].as_array().expect("queues");
+        queues.iter().map(|queue| queue["name"].clone()).collect()
+    };
+    assert_eq!(names(&moved), [json!("Default"), json!("Second"), json!("First")]);
+    let changed = peer.notification_named("queue.changed").await;
+    assert!(changed["queue"]["name"].is_string(), "{changed}");
+    assert_eq!(names(&peer.ok("queue.list", json!(null)).await), names(&moved));
+
+    let moved = peer
+        .ok("queue.move", json!({ "id": second["id"], "to": "bottom" }))
+        .await;
+    assert_eq!(names(&moved), [json!("Default"), json!("First"), json!("Second")]);
+}
+
+#[tokio::test]
 async fn bad_queue_calls_are_refused_with_their_kind() {
     let mut peer = Peer::ready().await;
     let listed = peer.ok("queue.list", json!(null)).await;
@@ -108,6 +134,17 @@ async fn bad_queue_calls_are_refused_with_their_kind() {
             json!({ "inputs": [URL], "options": { "queue": unknown } }),
             ErrorKind::NotFound,
         ),
+        (
+            "queue.move",
+            json!({ "id": default, "to": "bottom" }),
+            ErrorKind::InvalidInput,
+        ),
+        (
+            "queue.move",
+            json!({ "id": unknown, "to": "top" }),
+            ErrorKind::NotFound,
+        ),
+        ("queue.move", json!({ "id": unknown }), ErrorKind::InvalidParams),
     ];
     for (method, params, kind) in cases {
         let refused = peer.call(method, params.clone()).await;

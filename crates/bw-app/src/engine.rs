@@ -37,6 +37,9 @@ pub(crate) struct Shared {
     /// plan. Taken after `adding`, never before it. Held only across state
     /// reads and writes and local file checks, never a probe or a halt.
     pub naming: tokio::sync::Mutex<()>,
+    /// Held from reading a queue record to storing it, so a reorder, an
+    /// edit, and a removal never undo each other.
+    pub queues: tokio::sync::Mutex<()>,
 }
 
 impl Shared {
@@ -103,6 +106,7 @@ impl Engine {
             caps,
             net_env: ports.net_env,
             naming: tokio::sync::Mutex::default(),
+            queues: tokio::sync::Mutex::default(),
         };
         let core = Arc::new(Core {
             shared,
