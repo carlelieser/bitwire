@@ -5,7 +5,7 @@ import type { Shell } from "../shell";
 import { failureOf } from "./connection";
 import type { FailureReason } from "./transport";
 
-export type StartAction = "restart" | "startWithDefaultSettings";
+export type StartAction = "restart" | "startWithDefaultSettings" | "checkForUpdates";
 
 export interface StartActionSpec {
   id: StartAction;
@@ -15,8 +15,13 @@ export interface StartActionSpec {
 const RESTART: StartActionSpec = { id: "restart", label: "Restart engine" };
 const DEFAULT_SETTINGS: StartActionSpec = { id: "startWithDefaultSettings", label: "Start with default settings" };
 
-/** Restart is always there; an invalid `config.toml` adds starting without it. */
+const CHECK_FOR_UPDATES: StartActionSpec = { id: "checkForUpdates", label: "Check for updates" };
+
+/** Restart is there unless the data is newer than this version, where only an update helps; an invalid `config.toml` adds starting without it. */
 export function startActions(reason: FailureReason | undefined): StartActionSpec[] {
+  if (reason === "newerData") {
+    return [CHECK_FOR_UPDATES];
+  }
   return reason === "invalidConfiguration" ? [RESTART, DEFAULT_SETTINGS] : [RESTART];
 }
 

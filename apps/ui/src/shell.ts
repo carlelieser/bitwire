@@ -9,7 +9,10 @@ import type { LeftOver } from "./settings/leftOver";
 import type { UpdateStatus } from "./update/status";
 
 export interface Shell {
-  openSettings(): Promise<void>;
+  /** Opens the settings window, at `section` when given; rejects with the reason when it can't. */
+  openSettings(section?: string): Promise<void>;
+  /** The settings window, already open, was asked to show a section. */
+  onShowSection(listener: (section: string) => void): () => void;
   /** Asks for a folder, starting in `current`; `null` when cancelled. */
   chooseFolder(current: string): Promise<string | null>;
   /** Tells every window that client settings changed. */
@@ -23,8 +26,12 @@ export interface Shell {
   revealJobFile(id: string): Promise<void>;
   /** Whether the desktop shows tray icons. */
   hasTray(): Promise<boolean>;
-  /** The tray menu asked for the add dialog. */
+  /** Something outside the window asked for the add dialog: the tray menu, or links dropped on the Dock icon. */
   onAddDownload(listener: () => void): () => void;
+  /** The text waiting for the add dialog in this window, one entry per line; nothing is waiting afterwards. */
+  takeAddText(): Promise<string>;
+  /** Closes the add dialog's own window. */
+  closeAddWindow(): Promise<void>;
   /** The tray menu asked to see a job. */
   onShowJob(listener: (id: string) => void): () => void;
   /** The tray menu asked to open a sidebar view, named by its stored key. */
@@ -50,7 +57,8 @@ export interface Shell {
 const CLIENT_SETTINGS = "client-settings";
 
 export const tauriShell: Shell = {
-  openSettings: () => invoke("open_settings"),
+  openSettings: (section) => invoke("open_settings", { section }),
+  onShowSection: (listener) => subscribe("show-section", listener),
   chooseFolder: (current) => invoke<string | null>("choose_folder", { current }),
   announceClientSettings: () => void emit(CLIENT_SETTINGS),
   onClientSettings: (listener) => subscribe(CLIENT_SETTINGS, listener),
@@ -59,6 +67,8 @@ export const tauriShell: Shell = {
   revealJobFile: (id) => invoke("reveal_job_file", { id }),
   hasTray: () => invoke<boolean>("has_tray"),
   onAddDownload: (listener) => subscribe("add-download", listener),
+  takeAddText: () => invoke<string>("take_add_text"),
+  closeAddWindow: () => invoke("close_add"),
   onShowJob: (listener) => subscribe("show-job", listener),
   onShowView: (listener) => subscribe("show-view", listener),
   viewShown: (key) => void invoke("view_shown", { key }),

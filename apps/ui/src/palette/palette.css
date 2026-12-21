@@ -1,0 +1,74 @@
+/* The command palette (FEATURES §5 "Command palette"). Every value comes from a token (DESIGN §3). */
+
+.palette {
+  display: flex;
+  flex-direction: column;
+}
+
+.palette-input {
+  min-height: calc(var(--control-height) + var(--space-2));
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+
+.palette-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.palette-list {
+  --palette-row: var(--control-height);
+  max-height: calc(var(--palette-rows) * var(--palette-row));
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.palette-heading {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--ink-muted);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line) var(--type-label-family);
+}
+
+.palette-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--palette-row);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: default;
+}
+
+.palette-option[aria-selected="true"] {
+  background: var(--surface-2);
+}
+
+.palette-icon {
+  flex: none;
+  color: var(--ink-muted);
+}
+
+.palette-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-hint {
+  color: var(--ink-muted);
+  font: inherit;
+}
+
+.palette-count {
+  padding: var(--space-1) var(--space-4);
+  border-top: 1px solid var(--border);
+  color: var(--ink-muted);
+}

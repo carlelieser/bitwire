@@ -3,6 +3,7 @@
 import type { FailureReason } from "../engine/transport";
 import type { LeftOver } from "../settings/leftOver";
 import { type SampleJobs, sampleJobs } from "./jobs";
+import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
 import { sampleSettings, withInsecureHosts } from "./settings";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
@@ -28,6 +29,8 @@ export interface Scenario {
   connection: ConnectionPlan;
   /** The engine has had a download before, even when none is left. */
   hasHadJobs: boolean;
+  /** What a check for updates comes to. */
+  updateResult: UpdateStatus;
 }
 
 const LEFT_OVER: LeftOver = { found: "/Users/preview/Library/Application Support/Bitwire/config.toml", readFrom: "/Users/preview/.config/bitwire/config.toml" };
@@ -41,6 +44,7 @@ const EVERYTHING: Scenario = {
   space: { kind: "free", freeBytes: 200 * GB },
   connection: { kind: "up" },
   hasHadJobs: true,
+  updateResult: { kind: "upToDate" },
 };
 
 export const SCENARIOS = {
@@ -66,6 +70,12 @@ export const SCENARIOS = {
     ...EVERYTHING,
     description: "A variable lists the hosts that skip certificate checks, so the window cannot change them.",
     settings: withInsecureHosts(["10.0.0.2", "nas.local"], { layer: "environment", origin: "BITWIRE_TLS_INSECURE_HOSTS" }),
+  },
+  "start-failed-newer": {
+    ...EVERYTHING,
+    description: "The data is newer than this version; checking for updates finds one.",
+    connection: { kind: "refused", cause: "This version is older than your data. Update Bitwire.", reason: "newerData" },
+    updateResult: { kind: "ready", version: "0.2.0" },
   },
   "start-failed-config": {
     ...EVERYTHING,

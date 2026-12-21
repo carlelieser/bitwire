@@ -2,13 +2,15 @@
 //! reach the engine only through these commands, never the socket
 //! (ARCHITECTURE §10.1).
 
+pub mod add;
 mod data_folder;
 pub mod job_file;
 pub mod left_over;
 pub mod link;
+pub mod opened;
 mod session;
 pub mod settings_file;
-mod settings_window;
+pub mod settings_window;
 pub mod tray;
 #[cfg(target_os = "linux")]
 mod tray_host;
@@ -39,6 +41,7 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
         .manage(session::Connection::default())
         .manage(tray::Tray::default())
         .manage(window::Dock::default())
+        .manage(add::Pending::default())
         .manage(update::Updates::default())
 }
 
@@ -52,6 +55,8 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         left_over::left_over_settings,
         session::engine_call,
         settings_window::open_settings,
+        add::window::take_add_text,
+        add::window::close_add,
         choose_folder,
         job_file::open_job_file,
         job_file::reveal_job_file,
@@ -86,10 +91,23 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("the Bitwire window failed to start")
         .run(|_app, _event| {
-            // A click on the Dock icon while the window is hidden.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { .. } = _event {
-                window::show(_app);
-            }
+            on_macos_event(_app, &_event);
         });
+}
+
+/// A click on the Dock icon while the window is hidden, and links or files
+/// dropped on it.
+#[cfg(target_os = "macos")]
+fn on_macos_event(app: &tauri::AppHandle, event: &tauri::RunEvent) {
+    match event {
+        tauri::RunEvent::Reopen { .. } => window::show(app),
+        tauri::RunEvent::Opened { urls } => {
+            let dropped = opened::text(urls, opened::read_list);
+            if let Err(error) = add::open(app, &dropped) {
+                eprintln!("bitwire: can't open the add dialog: {error}");
+            }
+        }
+        _ => {}
+    }
 }

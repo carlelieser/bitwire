@@ -21,6 +21,12 @@ describe("client settings", () => {
     expect(parseClientSettings("null")).toEqual(DEFAULTS);
   });
 
+  it("skips the add dialog only when the stored value is true", () => {
+    expect(DEFAULTS.skipAddDialog).toBe(false);
+    expect(parseClientSettings('{"skipAddDialog":true}').skipAddDialog).toBe(true);
+    expect(parseClientSettings('{"skipAddDialog":"yes"}').skipAddDialog).toBe(false);
+  });
+
   it("stores a change, tells other windows, and reads theirs", () => {
     const storage = memory();
     let announced = 0;
@@ -103,8 +109,8 @@ describe("search", () => {
 
 describe("sections", () => {
   it("offers the menu bar and Dock settings on macOS only", () => {
-    expect(Object.keys(sectionsFor("MacIntel")[0]?.settings ?? {})).toEqual(["folder", "updateCheck", "updateChannel", "updateNow", "showSpeed", "alwaysInDock"]);
-    expect(Object.keys(sectionsFor("Win32")[0]?.settings ?? {})).toEqual(["folder", "updateCheck", "updateChannel", "updateNow"]);
+    expect(Object.keys(sectionsFor("MacIntel")[0]?.settings ?? {})).toEqual(["folder", "skipAddDialog", "updateCheck", "updateChannel", "updateNow", "showSpeed", "alwaysInDock"]);
+    expect(Object.keys(sectionsFor("Win32")[0]?.settings ?? {})).toEqual(["folder", "skipAddDialog", "updateCheck", "updateChannel", "updateNow"]);
   });
 });
 

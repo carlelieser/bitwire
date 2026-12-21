@@ -40,10 +40,16 @@ function createEntries(api: EngineApi, initial: string, findJob: FindJob) {
   };
   onCleanup(() => clearTimeout(timer));
   parse();
+  /** Adds lines to what is typed, and checks them at once. */
+  const append = (more: string) => {
+    clearTimeout(timer);
+    setText(`${text().trimEnd()}\n${more}`);
+    parse();
+  };
   const toggle = (input: string) => update(input, (entry) => ({ ...entry, isChecked: !entry.isChecked }));
   const choose = (input: string, choice: DuplicateChoice) =>
     update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice } }));
-  return { text, edit, entries, rejected, toggle, choose, probe };
+  return { text, edit, append, entries, rejected, toggle, choose, probe };
 }
 
 export function createAddForm(api: EngineApi, initial: string, findJob: FindJob) {

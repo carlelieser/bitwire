@@ -63,3 +63,29 @@ describe("chooseFolder", () => {
     expect(form.folderFailure()).toBeUndefined();
   });
 });
+
+describe("append", () => {
+  function probingForm(initial: string) {
+    const probed: string[] = [];
+    const api = new EngineApi({ call: (_method: string, params?: unknown) => (probed.push((params as { input: string }).input), new Promise(() => undefined)) });
+    return { probed, form: createRoot(() => createAddForm(api, initial, () => undefined)) };
+  }
+
+  it("adds lines to the typed text, probing only the new ones", () => {
+    const { form, probed } = probingForm("https://a.example/one.iso");
+
+    form.append("https://a.example/two.iso\nhttps://a.example/one.iso");
+
+    expect(form.entries().map((entry) => entry.input)).toEqual(["https://a.example/one.iso", "https://a.example/two.iso"]);
+    expect(probed).toEqual(["https://a.example/one.iso", "https://a.example/two.iso"]);
+  });
+
+  it("starts the list when nothing was typed", () => {
+    const { form } = probingForm("");
+
+    form.append("https://a.example/one.iso");
+
+    expect(form.text()).toBe("\nhttps://a.example/one.iso");
+    expect(form.entries()).toHaveLength(1);
+  });
+});
