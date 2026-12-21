@@ -1,3 +1,4 @@
+use bw_core::api::commands::ConnectionView;
 use bw_core::api::job::{JobView, ListParams};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
@@ -18,6 +19,11 @@ fn record(state: State) -> JobRecord {
         completed_bytes: 4,
         created_at: Timestamp(1_700_000_000),
         completed_at: None,
+        error_message: None,
+        mime: None,
+        has_ranges: None,
+        started_at: None,
+        elapsed_seconds: 0,
         position: 0,
     }
 }
@@ -48,6 +54,73 @@ fn a_failed_job_carries_its_error_kind() {
 
     assert_eq!(wire["state"], "failed");
     assert_eq!(wire["error"], json!({ "kind": "link_expired" }));
+}
+
+#[test]
+fn a_failed_job_carries_the_engine_message() {
+    let failed = State::Failed(Failure {
+        kind: JobErrorKind::HttpStatus,
+        failed_step: None,
+    });
+    let job = JobRecord {
+        error_message: Some("example.com answered 500".to_owned()),
+        ..record(failed)
+    };
+
+    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+
+    assert_eq!(
+        wire["error"],
+        json!({ "kind": "http_status", "message": "example.com answered 500" })
+    );
+}
+
+#[test]
+fn a_probed_job_reports_its_type_and_range_support() {
+    let job = JobRecord {
+        mime: Some("application/x-iso9660-image".to_owned()),
+        has_ranges: Some(false),
+        ..record(State::Active)
+    };
+
+    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+    let unprobed = serde_json::to_value(JobView::from(&record(State::Queued))).expect("serializes");
+
+    assert_eq!(wire["mime"], "application/x-iso9660-image");
+    assert_eq!(wire["hasRanges"], false);
+    assert!(
+        unprobed.get("hasRanges").is_none(),
+        "an unprobed job claims range support"
+    );
+}
+
+#[test]
+fn a_running_job_says_when_its_run_began_and_how_long_it_ran_before() {
+    let job = JobRecord {
+        started_at: Some(Timestamp(1_700_000_100)),
+        elapsed_seconds: 42,
+        ..record(State::Active)
+    };
+
+    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+
+    assert_eq!(wire["startedAt"], 1_700_000_100);
+    assert_eq!(wire["elapsedSeconds"], 42);
+}
+
+#[test]
+fn a_connection_names_its_host() {
+    let connection = ConnectionView {
+        host: Some("example.com:8443".to_owned()),
+        remaining: [10, 20],
+        bytes_per_second: 5,
+        is_racer: false,
+    };
+
+    let wire = serde_json::to_value(connection).expect("serializes");
+
+    assert_eq!(wire["host"], "example.com:8443");
+    assert_eq!(wire["remaining"], json!([10, 20]));
 }
 
 #[test]

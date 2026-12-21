@@ -91,7 +91,7 @@ function ConnectionBanner(props: { state: ReturnType<typeof banner>; onRestart: 
       </Match>
       <Match when={props.state === "stopped"}>
         <Banner severity="warning" actions={<Button onClick={props.onRestart}>Restart engine</Button>}>
-          The engine stopped.
+          Engine stopped. Reconnecting…
         </Banner>
       </Match>
     </Switch>
