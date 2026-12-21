@@ -4,12 +4,8 @@
 import { onCleanup, Show } from "solid-js";
 
 import { AddDialog } from "../add/AddDialog";
-import { createDropTarget } from "../add/drop";
 import { DropHint } from "../add/DropHint";
-import { receiveAddRequests } from "../add/incoming";
-import { routeToAdd } from "../add/quick";
-import { createAddSession } from "../add/session";
-import { createAddTriggers } from "../add/triggers";
+import { createAddFlow } from "../add/flow";
 import { Banner } from "../components";
 import type { JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
@@ -47,17 +43,14 @@ export function JobsView(props: JobsViewProps) {
   const { api, table } = data;
   const isMac = /mac/i.test(navigator.platform);
   const base = sizeBase(navigator.platform);
-  const adder = createAddSession();
-  const route = routeToAdd({ api, session: adder, findJob: (input) => table.withInput(input)?.job, isSkipping: props.skipAddDialog, storage: localStorage });
-  createAddTriggers(adder, isMac, route);
-  const isDropOver = createDropTarget(route);
+  const findJob = (input: string) => table.withInput(input)?.job;
+  const { session: adder, isDropOver } = createAddFlow({ api, shell: props.shell, findJob, isMac, isSkipping: props.skipAddDialog });
   const reveal = createReveal(props.sidebar, table);
   const added = (jobs: JobView[]) => {
     adder.close();
     reveal.showJobs(jobs);
   };
   const onAdd = (queue?: string) => adder.open("", queue);
-  receiveAddRequests(props.shell, (text) => (text === "" ? adder.offer(text) : route(text)));
   onCleanup(props.shell.onShowJob(reveal.showId));
   const { removal, redownload, edit, handlers } = createDialogs(api, table);
   const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, handlers));
@@ -82,7 +75,7 @@ export function JobsView(props: JobsViewProps) {
         {(jobs) => <EditSheet api={api} jobs={jobs()} queues={data.queueNames()} sizeBase={base} chooseFolder={props.shell.chooseFolder} onClose={edit.close} />}
       </Show>
       <Show when={adder.initial() !== null}>
-        <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} queue={adder.queue()} arrival={adder.arrival} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />
+        <AddDialog api={api} findJob={findJob} initial={adder.initial() ?? ""} queue={adder.queue()} arrival={adder.arrival} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />
       </Show>
     </>
   );
