@@ -20,8 +20,9 @@ pub(super) struct Received {
     /// Claims of a checked response, on disk or on their way, that do not
     /// count until the check passes.
     unchecked: Mutex<Vec<Range<u64>>>,
-    /// What its response failed a content digest for, to fetch again.
-    rejected: Mutex<Option<Range<u64>>>,
+    /// The claims of its response that failed a content digest, to fetch
+    /// again; empty when the coordinator took them first.
+    rejected: Mutex<Option<Vec<Range<u64>>>>,
 }
 
 impl Received {
@@ -83,11 +84,11 @@ impl Received {
         std::mem::take(&mut *self.unchecked.lock().expect("received lock"))
     }
 
-    pub fn reject(&self, refetch: Range<u64>) {
-        *self.rejected.lock().expect("received lock") = Some(refetch);
+    pub fn reject(&self, claims: Vec<Range<u64>>) {
+        *self.rejected.lock().expect("received lock") = Some(claims);
     }
 
-    pub fn rejected(&self) -> Option<Range<u64>> {
+    pub fn rejected(&self) -> Option<Vec<Range<u64>>> {
         self.rejected.lock().expect("received lock").clone()
     }
 }

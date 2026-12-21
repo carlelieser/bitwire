@@ -71,14 +71,10 @@ impl Coverage {
         }
     }
 
-    /// Drops `range`; returns the bytes to fetch again, whole blocks.
-    fn reject(&mut self, range: Range<u64>) -> Range<u64> {
-        match self {
-            Self::Blocks(map) => map.mark_failed(range),
-            Self::Prefix(end) => {
-                *end = (*end).min(range.start);
-                range
-            }
+    /// Flags the blocks of `range`, whose bytes failed a per-chunk checksum.
+    fn reject(&mut self, range: Range<u64>) {
+        if let Self::Blocks(map) = self {
+            map.mark_failed(range);
         }
     }
 }
@@ -169,17 +165,14 @@ impl Progress {
         self.lock().fresh_bytes += fresh_bytes;
     }
 
-    /// Drops `range`, whose bytes failed a per-chunk checksum, and returns
-    /// the bytes to fetch again; the next checkpoint stores the change.
-    pub fn reject(&self, range: Range<u64>) -> Range<u64> {
+    /// Flags the blocks of `claims`, whose bytes failed a per-chunk
+    /// checksum and never counted; the next checkpoint stores the change.
+    pub fn reject(&self, claims: &[Range<u64>]) {
         let mut tracked = self.lock();
-        let refetch = tracked.coverage.reject(range);
+        for claim in claims {
+            tracked.coverage.reject(claim.clone());
+        }
         tracked.is_dirty = true;
-        let lowest = tracked
-            .rewound_to
-            .map_or(refetch.start, |at| at.min(refetch.start));
-        tracked.rewound_to = Some(lowest);
-        refetch
     }
 
     /// The lowest byte dropped since the last call, if any was.

@@ -648,9 +648,12 @@ implementations where available.
   whose digests cover bytes outside the range asked for (a `200` to a
   closed range, a larger `206`) cannot be checked from what is read; it
   fails like a dropped connection, and nothing of it counts.
-- When the check fails, the blocks the range touches are marked failed in
-  the segment map and dropped from what is written, and only that range is
-  queued again after the retry policy's backoff, counting a retry. With no
+- When the check fails, only the bytes the failing connection claimed
+  from that response are queued again, to the byte, after the retry
+  policy's backoff, counting a retry; the blocks they touch that are not
+  complete are marked failed in the segment map. A complete block holds
+  bytes that passed their own check and is never dropped, so a refetch
+  never reaches into a neighbouring range another connection holds. With no
   other connection left, or once `retry.max_attempts` runs out, the attempt
   fails with `checksum_mismatch` (transient), and the job retries the
   attempt or fails with that kind. The file never takes its final name with

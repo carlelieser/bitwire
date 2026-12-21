@@ -129,18 +129,19 @@ impl SegmentMap {
         }
     }
 
-    /// Drops every block `range` touches, after its bytes failed a per-chunk
-    /// checksum, and returns the bytes of those blocks, to fetch again.
-    pub fn mark_failed(&mut self, range: Range<u64>) -> Range<u64> {
+    /// Flags the blocks `range` touches that are not complete, after its
+    /// bytes failed a per-chunk checksum. A complete block holds bytes that
+    /// passed their own checks and stays; a flagged one is cleared once
+    /// it completes.
+    pub fn mark_failed(&mut self, range: Range<u64>) {
         let end = range.end.min(self.size);
         let first = range.start / BLOCK_SIZE;
         let last = end.div_ceil(BLOCK_SIZE);
         if first < last {
-            let blocks = block_index(first)..block_index(last);
-            self.complete.remove_range(blocks.clone());
-            self.failed.insert_range(blocks);
+            let mut touched = RoaringBitmap::new();
+            touched.insert_range(block_index(first)..block_index(last));
+            self.failed |= touched - &self.complete;
         }
-        first * BLOCK_SIZE..(last * BLOCK_SIZE).min(self.size)
     }
 
     /// The bytes of the failed blocks, in order, not touching.

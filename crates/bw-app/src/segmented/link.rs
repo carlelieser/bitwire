@@ -178,10 +178,7 @@ impl Connection<'_> {
                 self.settle();
                 Ok(())
             }
-            Err(mismatch) => {
-                self.read.take_unchecked();
-                Err(reject(self.fetch, self.read, &mismatch))
-            }
+            Err(mismatch) => Err(reject(self.fetch, self.read, &mismatch)),
         }
     }
 
@@ -205,11 +202,12 @@ fn within(claimed: &Range<u64>, position: u64) -> Range<usize> {
     offset(claimed.start)..offset(claimed.end)
 }
 
-/// Drops the bytes of a response that failed its content digest, so they
-/// are fetched again: the range retries like a failed connection.
+/// Drops the claims of a response that failed its content digest, so they
+/// alone are fetched again, and flags their blocks.
 fn reject(fetch: &Fetch, read: &Received, mismatch: &Mismatch) -> Halt {
-    let refetch = fetch.progress.reject(mismatch.covers.clone());
-    read.reject(refetch);
+    let claims = read.take_unchecked();
+    fetch.progress.reject(&claims);
+    read.reject(claims);
     let host = match &fetch.source.locator {
         Locator::Url(url) => url.host_str().unwrap_or("the server"),
         _ => "the source",

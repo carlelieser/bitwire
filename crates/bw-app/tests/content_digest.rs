@@ -182,3 +182,36 @@ async fn a_job_paused_while_a_failed_range_waits_resumes_to_a_verified_file() {
     assert!(done.checksums[0].is_verified());
     assert_eq!(done.mismatch_restarts, 0);
 }
+
+/// The first range has no content digest and drops a hundred bytes into
+/// its second block; its retry starts there and fails its digest, while the
+/// next range is held. Only the retried bytes are fetched again: the
+/// rejection does not reach back to the block's start.
+#[tokio::test(start_paused = true)]
+async fn a_rejection_that_starts_mid_block_fetches_again_only_its_own_bytes() {
+    let cut = UNIT + 100;
+    let protocol = Arc::new(Served {
+        undigested_before: 1,
+        fail_at: cut,
+        gate_at: 6 * UNIT,
+        ..digested(8 * UNIT).await
+    });
+    protocol.wrong_content_at.lock().expect("wrong").push(cut);
+    let setup = Setup {
+        connections: 2,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+    fixture.until(id, |job| job.completed_bytes == 4 * UNIT).await;
+
+    protocol.gate.send_replace(true);
+    let done = fixture.settled(id).await;
+
+    assert_eq!(done.state, State::Complete);
+    let mut opens = protocol.opens();
+    opens.sort_unstable();
+    assert_eq!(opens, [0, cut, cut, 4 * UNIT]);
+    let placed = fixture.storage.file(&fixture.target());
+    assert_eq!(placed.as_deref(), Some(&body(8 * UNIT)[..]));
+}

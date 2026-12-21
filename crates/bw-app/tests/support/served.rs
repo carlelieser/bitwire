@@ -77,13 +77,16 @@ pub struct Served {
     /// Streams that start at or past `gate_at` are not held.
     pub is_gating_earlier_starts: bool,
     pub gate: watch::Sender<bool>,
-    /// Streams fail with a transient network error once they reach this.
+    /// Streams that start before this fail with a transient network error
+    /// once they reach it.
     pub fail_at: u64,
     /// Set once a stream waits at `gate_at`.
     pub reached: Arc<watch::Sender<bool>>,
     /// Each stream gives the digest of its correct bytes in this algorithm,
     /// as `Content-Digest` does.
     pub content_digest: Option<Algorithm>,
+    /// Streams that start before this give no content digest.
+    pub undigested_before: u64,
     /// Content digests cover the whole body, whatever range is asked for,
     /// as a `200` to a range request gives them.
     pub is_digesting_whole_body: bool,
@@ -101,6 +104,7 @@ impl Served {
             gate_downloads_from: 0,
             is_gating_earlier_starts: false,
             fail_at: u64::MAX,
+            undigested_before: 0,
             is_digesting_whole_body: false,
             body,
             digests,
@@ -127,6 +131,9 @@ impl Served {
     /// The content digests a stream of `range` gives.
     async fn content_digests(&self, range: Range<u64>) -> Option<ContentDigests> {
         let algorithm = self.content_digest.clone()?;
+        if range.start < self.undigested_before {
+            return None;
+        }
         let range = if self.is_digesting_whole_body {
             0..self.body.len() as u64
         } else {
@@ -225,7 +232,11 @@ impl ProtocolPort for Served {
             gate_at,
             gate: self.gate.subscribe(),
             reached: Arc::clone(&self.reached),
-            fail_at: self.fail_at,
+            fail_at: if range.start < self.fail_at {
+                self.fail_at
+            } else {
+                u64::MAX
+            },
             digests,
         };
         Ok(Box::new(stream))

@@ -76,16 +76,26 @@ proptest! {
     }
 
     #[test]
-    fn a_failed_range_is_missing_whole_blocks_until_written_again(size in 1..40 * BLOCK_SIZE, failed in (0..40 * BLOCK_SIZE, 1..4 * BLOCK_SIZE)) {
+    fn failing_a_range_flags_only_its_blocks_that_are_not_complete(size in 1..40 * BLOCK_SIZE, failed in (0..40 * BLOCK_SIZE, 1..4 * BLOCK_SIZE)) {
+        let start = failed.0.min(size - 1);
+        let end = (start + failed.1).min(size);
         let mut map = SegmentMap::new(size).unwrap();
         map.mark_complete(0..size);
-        let start = failed.0.min(size - 1);
-        let refetch = map.mark_failed(start..(start + failed.1).min(size));
+        map.mark_failed(start..end);
+        prop_assert!(map.is_complete(), "a complete block was dropped");
+        prop_assert!(map.failed().is_empty());
 
-        prop_assert!(refetch.start <= start && is_boundary(refetch.start, size) && is_boundary(refetch.end, size));
-        prop_assert_eq!(map.missing(), vec![refetch.clone()]);
-        prop_assert_eq!(map.failed(), vec![refetch.clone()]);
-        map.mark_complete(refetch);
+        let mut map = SegmentMap::new(size).unwrap();
+        map.mark_complete(0..start);
+        map.mark_complete(end..size);
+        let missing = map.missing();
+        map.mark_failed(start..end);
+
+        prop_assert_eq!(map.missing(), missing.clone());
+        prop_assert_eq!(map.failed(), missing.clone());
+        for range in missing {
+            map.mark_complete(range);
+        }
         prop_assert!(map.is_complete());
         prop_assert!(map.failed().is_empty());
     }
