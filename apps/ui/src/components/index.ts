@@ -12,6 +12,7 @@ export { SplitButton, type SplitButtonProps } from "./SplitButton";
 export { Tabs, type TabsProps } from "./Tabs";
 export { SegmentedControl, type SegmentedControlProps } from "./SegmentedControl";
 export { Checkbox, type CheckboxProps } from "./Checkbox";
+export { CommandSurface, type CommandSurfaceProps } from "./CommandSurface";
 export { ConfirmDialog, type ConfirmCheck, type ConfirmDialogProps } from "./ConfirmDialog";
 export { Menu, type MenuAnchor, type MenuItemSpec, type MenuProps } from "./Menu";
 export { Select, type SelectOption, type SelectProps } from "./Select";

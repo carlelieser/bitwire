@@ -10,7 +10,7 @@ pub mod link;
 pub mod opened;
 mod session;
 pub mod settings_file;
-mod settings_window;
+pub mod settings_window;
 pub mod tray;
 #[cfg(target_os = "linux")]
 mod tray_host;

@@ -724,6 +724,11 @@ The Start failed screen adds one action for the cause the engine reports:
 | Data folder not writable | **Reveal data folder** |
 | Engine binary missing or corrupt | **Reinstall Bitwire** (opens the download page) |
 
+On the older-than-your-data screen the message is the heading and there is
+no restart, since only an update helps. **Check for updates** shows its
+result under the message as **Check now** does, and a found update replaces
+the button with **Restart to update**.
+
 After 3 failed restarts in a row the screen adds **Report a problem**; its
 **Copy diagnostics** bundle is assembled by the shell, since no engine is
 running.
@@ -1448,6 +1453,16 @@ of the tray menu.
 An empty query lists the 5 most recent commands, then **Commands**. No
 match shows one row, "Search downloads for '{query}'", which closes the
 palette and fills the job list's search field.
+
+Details the table leaves open. Rows are titled **Recent** for the recent
+commands, and the typed link's row sits first without a heading. A **Go to**
+row reads "Go to {view}", and "Go to Settings: {section}" opens the settings
+window on that section. **Pause all** is listed while any job is running or
+waiting, **Resume all** while any is paused, and neither while the engine is
+away. The current theme and density are not offered again. `⌘/Ctrl+K` while the
+palette is open closes it, and while a sheet or dialog is open it does nothing.
+Choosing a row closes the palette, then runs it. A failed command shows a
+toast. While the search fallback is unbuilt, no match shows "No matches".
 
 #### Add dialog
 

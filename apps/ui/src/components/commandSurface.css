@@ -1,0 +1,28 @@
+/* The command surface: 560 pt wide, its top at a third of the window (FEATURES §5 "Command palette"). */
+
+.bw-command-position {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: calc(100vh / 3);
+  pointer-events: none;
+}
+
+.bw-command {
+  width: min(560px, calc(100vw - 2 * var(--space-4)));
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-dialog);
+  pointer-events: auto;
+  animation: bw-sheet-in var(--motion-dialog);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-command {
+    animation: none;
+  }
+}

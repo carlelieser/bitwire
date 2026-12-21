@@ -2,6 +2,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import { Button, toasts } from "../components";
 import type { Shell } from "../shell";
+import { canCheck, createUpdates, resultText } from "../update/status";
 import type { Connection } from "./connection";
 import { startActions, type StartAction, startWithDefaultSettings } from "./failure";
 
@@ -10,27 +11,52 @@ export type FailedConnection = Extract<Connection, { kind: "failed" }>;
 /** The full-window error when the engine did not start (FEATURES §5 "Engine connection"). */
 export function StartFailed(props: { failure: FailedConnection; shell: Shell; onRestart: () => void }) {
   const [refusal, setRefusal] = createSignal<string>();
+  const updates = createUpdates(props.shell);
+  const isNewerData = () => props.failure.reason === "newerData";
   const run = async (action: StartAction) => {
     if (action === "restart") {
       props.onRestart();
-      return;
+    } else if (action === "checkForUpdates") {
+      await updates.check();
+    } else {
+      setRefusal(await startWithDefaultSettings(props.shell, toasts));
     }
-    setRefusal(await startWithDefaultSettings(props.shell, toasts));
   };
   return (
     <div class="start-failed" role="alert">
-      <h1 class="title">Bitwire couldn't start the engine.</h1>
-      <p>{props.failure.cause}</p>
+      <h1 class="title">{isNewerData() ? props.failure.cause : "Bitwire couldn't start the engine."}</h1>
+      <Show when={!isNewerData()}>
+        <p>{props.failure.cause}</p>
+      </Show>
       <Show when={refusal()}>{(why) => <p>{why()}</p>}</Show>
+      <Show when={isNewerData()}>
+        <UpdateResult updates={updates} />
+      </Show>
       <div class="actions">
         <For each={startActions(props.failure.reason)}>
           {(action) => (
-            <Button variant={action.id === "restart" ? "primary" : undefined} onClick={() => void run(action.id)}>
-              {action.label}
-            </Button>
+            <Show when={action.id !== "checkForUpdates" || updates.status().kind !== "ready"}>
+              <Button variant={action.id === "restart" ? "primary" : undefined} disabled={action.id === "checkForUpdates" && !canCheck(updates.status())} onClick={() => void run(action.id)}>
+                {action.label}
+              </Button>
+            </Show>
           )}
         </For>
+        <Show when={isNewerData() && updates.status().kind === "ready"}>
+          <Button variant="primary" onClick={() => void updates.install()}>
+            Restart to update
+          </Button>
+        </Show>
       </div>
     </div>
+  );
+}
+
+/** What the check found, or why it came to nothing. */
+function UpdateResult(props: { updates: ReturnType<typeof createUpdates> }) {
+  return (
+    <Show when={props.updates.problem() ?? resultText(props.updates.status())}>
+      {(text) => <p role="status">{text()}</p>}
+    </Show>
   );
 }
