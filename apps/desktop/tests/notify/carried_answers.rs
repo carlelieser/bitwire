@@ -4,6 +4,8 @@
 use bitwire_desktop::notify::content::{Kind, Response};
 use bitwire_desktop::notify::notifier::MAX_WAITING;
 
+use bitwire_desktop::notify::wording::added;
+
 use crate::notifier::{button, carrying, done, heard, notifier, open};
 
 const EARLIER_RUN: &str = "bitwire-0123456789abcdef0123456789abcdef";
@@ -65,4 +67,20 @@ fn an_answer_that_carries_nothing_does_nothing_for_a_notification_this_run_did_n
     let mut notifier = notifier();
 
     assert_eq!(notifier.respond(&heard(EARLIER_RUN, &Response::Default)), None);
+}
+
+#[test]
+fn only_what_no_later_run_can_answer_leaves_when_bitwire_quits() {
+    let mut notifier = notifier();
+    let mut shown = |kind, content| notifier.prepare(kind, content).expect("an id").expect("shown").id;
+    let finished = shown(Kind::Finished, done("a.iso"));
+    let added = shown(Kind::Added, added(&[]));
+    let failed = shown(Kind::Failed, done("b.iso"));
+    let offer = shown(Kind::Clipboard, done("c.iso"));
+    drop((finished, failed));
+
+    assert_eq!(notifier.unanswered_of_run(), [added, offer.clone()]);
+
+    assert_eq!(notifier.respond(&heard(&offer, &button("download"))), None);
+    assert_eq!(notifier.unanswered_of_run().len(), 1);
 }

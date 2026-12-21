@@ -114,6 +114,16 @@ impl Notifier {
             .collect()
     }
 
+    /// The notifications shown and not answered yet that no later run can
+    /// answer, since they hold what only this run knows.
+    pub fn unanswered_of_run(&self) -> Vec<String> {
+        self.waiting
+            .iter()
+            .filter(|(notification, _)| !notification.kind.can_outlive_run())
+            .map(|(notification, _)| notification.id.clone())
+            .collect()
+    }
+
     /// The system refused to show notification `id`, or one could not be
     /// made. Whether to say so: only the first time, since the next one would
     /// be refused for the same reason.

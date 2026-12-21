@@ -40,14 +40,40 @@ x11rb = { version = "0.13", features = ["xfixes"] }
 gtk = "0.19"
 
 # Reads which process holds `engine.lock`, and signals it. The pasteboard and
-# the notification center are Apple's own APIs.
+# the notification center are Apple's own APIs, the latter called directly so
+# its delegate is set before the app finishes launching (ARCHITECTURE §13).
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 libc = "0.2"
-mac-usernotifications = "0.3.1"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSPasteboard", "NSResponder", "block2", "std"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSError", "NSSet", "NSString", "block2", "std"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "NSArray",
+    "NSBundle",
+    "NSDate",
+    "NSDictionary",
+    "NSError",
+    "NSObject",
+    "NSSet",
+    "NSString",
+    "block2",
+    "std",
+] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = [
+    "UNNotification",
+    "UNNotificationAction",
+    "UNNotificationCategory",
+    "UNNotificationContent",
+    "UNNotificationRequest",
+    "UNNotificationResponse",
+    "UNNotificationSettings",
+    "UNNotificationSound",
+    "UNNotificationTrigger",
+    "UNUserNotificationCenter",
+    "bitflags",
+    "block2",
+    "std",
+] }
 
 [target.'cfg(windows)'.dependencies]
 # Toasts, whether they are turned on, and the COM activator that hears them

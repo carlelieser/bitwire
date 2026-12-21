@@ -8,7 +8,10 @@ pub mod activation;
 mod activator;
 pub mod alerts;
 pub mod carried;
+pub mod center;
 pub mod content;
+#[cfg(target_os = "macos")]
+mod delegate;
 mod effect;
 #[cfg(windows)]
 mod elevation;
@@ -95,8 +98,9 @@ impl Alerts {
     }
 }
 
-/// Readies the system's notifications; on Windows, registers the app for
-/// them. What an earlier run left that no run can answer is removed.
+/// Readies the system's notifications: on Windows, registers the app for
+/// them; on macOS, sets the delegate that hears every response. What an
+/// earlier run left that no run can answer is removed.
 pub fn start(app: &AppHandle) {
     platform::start(app);
 }

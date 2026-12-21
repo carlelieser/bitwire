@@ -1,8 +1,10 @@
 //! What a notification's activation carries back to the shell, as one line
 //! of words: the notification's id, the part activated, and for a job's
 //! notification the verb and the job, so that a run that did not show it
-//! can act on it (ARCHITECTURE §13). The words come from outside the
-//! process and are taken only in exactly the form given here.
+//! can act on it (ARCHITECTURE §13). Windows hands them back as a toast's
+//! arguments; on macOS the content holds them under each part's id. The
+//! words come from outside the process and are taken only in exactly the
+//! form given here.
 
 use super::carried;
 use super::content::{Answer, Effect, Notification, Response};
@@ -24,6 +26,25 @@ pub fn arguments_of(notification: &Notification, part: &str, effect: &Effect) ->
         arguments.push_str(&format!("{SEPARATOR}{verb}{SEPARATOR}{job}"));
     }
     arguments
+}
+
+/// Each part of `notification`, the notification itself first, with its arguments.
+pub fn parts_of(notification: &Notification) -> Vec<(String, String)> {
+    let content = &notification.content;
+    let buttons = content.actions.iter().map(|action| (action.id, &action.effect));
+    std::iter::once((DEFAULT_PART, &content.effect))
+        .chain(buttons)
+        .map(|(part, effect)| (part.to_owned(), arguments_of(notification, part, effect)))
+        .collect()
+}
+
+/// The part `response` names; none for a notification that was closed.
+pub fn part_of(response: &Response) -> Option<&str> {
+    match response {
+        Response::Default => Some(DEFAULT_PART),
+        Response::Action(id) => Some(id),
+        Response::Closed => None,
+    }
 }
 
 /// What an activation's arguments answer; `None` for any arguments that are
