@@ -8,7 +8,7 @@ import type { JobAction } from "./actions";
 import { commandRunner } from "./failure";
 import { planRemoval, type RemovalPlan } from "./removal";
 import { fileRunner, removalRunner } from "./runners";
-import type { JobTable } from "./table";
+import type { JobTable, Row } from "./table";
 
 /** Visible rows refresh at 4 Hz (FEATURES §5 "Live updates"). */
 const REFRESH_MS = 250;
@@ -62,8 +62,14 @@ export function createClock() {
   return now;
 }
 
-/** Sends each action where it is done: the engine, the shell for files, or `ask` for the removal question. */
-export function actionRunner(api: EngineApi, shell: Shell, ask: (ids: string[]) => void) {
+/** The questions asked before an action runs. */
+export interface Asks {
+  remove: (ids: string[]) => void;
+  redownload: (ids: string[]) => void;
+}
+
+/** Sends each action where it is done: the engine, the shell for files, or `asks` for the questions. */
+export function actionRunner(api: EngineApi, shell: Shell, asks: Asks) {
   const command = commandRunner(api);
   const file = fileRunner(shell);
   return (action: JobAction, ids: string[]) => {
@@ -75,7 +81,11 @@ export function actionRunner(api: EngineApi, shell: Shell, ask: (ids: string[]) 
       return;
     }
     if (action === "cancel" || action === "remove") {
-      ask(ids);
+      asks.remove(ids);
+      return;
+    }
+    if (action === "restart") {
+      asks.redownload(ids);
       return;
     }
     command(action, ids);
@@ -100,5 +110,17 @@ export function createRemoval(api: EngineApi, table: JobTable) {
     ask: (ids: string[]) => setPlan(planRemoval(ids.flatMap((id) => table.row(id) ?? []))),
     close: () => setPlan(null),
     confirm: (asked: RemovalPlan, checked: ReadonlySet<string>) => void remove(asked, checked),
+  };
+}
+
+/** The re-download question: the jobs it is about while it is open, and what confirming does. */
+export function createRedownload(api: EngineApi, table: JobTable) {
+  const [rows, setRows] = createSignal<readonly Row[] | null>(null);
+  const command = commandRunner(api);
+  return {
+    rows,
+    ask: (ids: string[]) => setRows(ids.flatMap((id) => table.row(id) ?? [])),
+    close: () => setRows(null),
+    confirm: (asked: readonly Row[]) => command("restart", asked.map((row) => row.job.id)),
   };
 }

@@ -10,8 +10,9 @@ import { EngineApi, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import type { Shell } from "../shell";
 import { sizeBase } from "./format";
-import { actionRunner, whileConnected, createAddOpener, createRefresh, createRemoval } from "./hooks";
+import { actionRunner, whileConnected, createAddOpener, createRedownload, createRefresh, createRemoval } from "./hooks";
 import { ListAndDetails } from "./ListAndDetails";
+import { RedownloadDialog } from "./RedownloadDialog";
 import { RemoveDialog } from "./RemoveDialog";
 import { describe } from "./failure";
 import { JobSync } from "./sync";
@@ -42,7 +43,8 @@ export function JobsView(props: { transport: EngineTransport; shell: Shell; rowH
   onCleanup(props.shell.onAddDownload(() => adder.initial() === null && onAdd()));
   onCleanup(props.shell.onShowJob((id) => setReveal([id])));
   const removal = createRemoval(api, table);
-  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onAction: whileConnected(props.isDimmed, actionRunner(api, props.shell, removal.ask)), isDimmed: props.isDimmed };
+  const redownload = createRedownload(api, table);
+  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onAction: whileConnected(props.isDimmed, actionRunner(api, props.shell, { remove: removal.ask, redownload: redownload.ask })), isDimmed: props.isDimmed };
   return (
     <>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>
@@ -53,6 +55,7 @@ export function JobsView(props: { transport: EngineTransport; shell: Shell; rowH
         </Show>
       </ListAndDetails>
       <RemoveDialog removal={removal} sizeBase={base} />
+      <RedownloadDialog redownload={redownload} sizeBase={base} />
       <Show when={adder.initial() !== null}>
         <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />
       </Show>
