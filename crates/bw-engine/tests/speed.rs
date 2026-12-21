@@ -14,7 +14,7 @@ use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_runtime::TokioClock;
-use bw_testkit::fakes::{MemoryState, RecordingSink};
+use bw_testkit::fakes::{FakeNetEnv, MemoryState, RecordingSink};
 use bw_testkit::server::{FaultServer, Resource};
 
 const MIB: u64 = 1024 * 1024;
@@ -30,6 +30,7 @@ async fn engine(folder: &std::path::Path) -> Engine {
         protocols: vec![Arc::new(HttpProtocol::new().expect("client builds"))],
         clock: Arc::new(TokioClock),
         events: Arc::new(RecordingSink::default()),
+        net_env: Arc::new(FakeNetEnv::default()),
     };
     let settings = Settings {
         connections_per_job: CONNECTIONS,

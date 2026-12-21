@@ -10,7 +10,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, ProtocolPort, StoragePort};
+use bw_core::ports::{JobRecord, NetEnvPort, ProtocolPort, StoragePort};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -31,6 +31,7 @@ pub(crate) struct Shared {
     pub settings: LiveSettings,
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
+    pub net_env: Arc<dyn NetEnvPort>,
     /// Held from picking a job's file name to storing it, so no two jobs
     /// pick one name: by `job.add`, by `job.update`, and by an attempt's
     /// plan. Taken after `adding`, never before it. Held only across state
@@ -103,6 +104,7 @@ impl Engine {
             settings,
             checkpointer: Checkpointer::default(),
             caps,
+            net_env: ports.net_env,
             naming: tokio::sync::Mutex::default(),
             queues: tokio::sync::Mutex::default(),
         };

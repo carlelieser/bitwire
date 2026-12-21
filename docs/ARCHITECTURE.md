@@ -182,7 +182,8 @@ unreadable and affected jobs fail with `auth_required`.
 | `Starting`                    | Probe reports a MIME type a resolver accepts (not yet resolved) | `Resolving` |
 | `Starting`                    | Probe succeeded                                    | `Active`          |
 | `Starting`, `Resolving`, `Active` | Transient error and no source can progress; network down | `Waiting`  |
-| `Waiting`                     | Backoff elapsed; connectivity restored             | `Starting`        |
+| `Starting`                    | The host is in a quiet period (`Retry-After`) before the probe | `Waiting`  |
+| `Waiting`                     | Backoff or quiet period elapsed; connectivity restored | `Starting`    |
 | `Active`                      | All bytes on disk                                  | `Verifying`       |
 | `Verifying`                   | Digests match or none known; file finalized        | `PostProcessing`  |
 | `Verifying`                   | Mismatch after the one automatic restart           | `Failed`          |
@@ -231,7 +232,7 @@ allocation is negligible at chunk granularity (≥ 16 KiB).
 | `VerifyPort`      | Compute checksum algorithms; check signature schemes            | `digest` (MD5, SHA-1, SHA-256, SHA-512, BLAKE3), `openpgp`, `minisign`, `sigstore` |
 | `PostProcessPort` | Run a step on a finalized resource, a whole job, or a batch     | `move`, `extract`, `exec`, `notify`, `scan`, `merge` |
 | `NotifyPort`      | User notifications                                              | `os`, `none`                           |
-| `NetEnvPort`      | Proxy resolution (incl. PAC), network change, metered state     | `os`                                   |
+| `NetEnvPort`      | Whether the machine is online; proxy resolution (incl. PAC), network change, metered state | `os`                  |
 | `PowerPort`       | Inhibit sleep during transfers; battery state; completion actions | `os`                                 |
 | `ClockPort`       | Monotonic and wall time, timers                                 | `tokio`, `fake` (tests)                |
 | `EventSink`       | Publish domain events to the API layer and notifiers            | `broadcast`                            |
@@ -910,6 +911,7 @@ is inspectable via `bitwire config show --effective`.
 | `limits.auto`                  | `false`       | Delay-based yield ([§7.4](#74-bandwidth-control))    |
 | `retry.max_attempts`           | `10`          | Per source, before it is dropped                     |
 | `retry.base`, `retry.cap`      | `"1s"`, `"5m"`| Backoff bounds (full jitter)                         |
+| `retry.max_after`              | `"1h"`        | Longest `Retry-After` honored; a longer one is cut to it (F-2.3) |
 | `resume.on_remote_change`      | `"restart"`   | `restart`, `fail`, `trust`                           |
 | `storage.preallocate`          | `"auto"`      | `auto`, `full`, `none`                               |
 | `storage.conflict`             | `"rename"`    | `rename`, `overwrite`, `skip`, `fail`                |
