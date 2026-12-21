@@ -7,7 +7,8 @@ import { Button, FieldMessage, InlineAlert, Select, Sheet, SplitButton } from ".
 import type { EngineApi, FsFreeSpaceParams, JobView, QueueView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { EntryList } from "./EntryList";
-import { type AddForm, createAddForm, type FindJob } from "./form";
+import type { FindJob } from "./entries";
+import { type AddForm, createAddForm } from "./form";
 import { toAdd } from "./model";
 import { createQueues, folderSource, type Queues } from "./queues";
 import { createFreeSpace, shortage, shortageText } from "./space";
