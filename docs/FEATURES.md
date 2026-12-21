@@ -1247,6 +1247,14 @@ warning, "This code is shown only once."; **Done**.
 `credentials.backend` is not shown on desktop installs, which always use
 the OS keychain; the file vault is for headless installs.
 
+`settings.get` says which layer each value comes from: default, `config.toml`
+(with its path), stored, a `BITWIRE_*` variable (with its name), or `--set`.
+A value that a variable or `--set` sets cannot be changed in the window: its
+control is disabled, and under it an info line reads "Set by the {name}
+variable." or "Set by the --set flag the engine started with." Values from
+`config.toml` or the defaults can be changed, which stores the change over
+them.
+
 - **Accept:** every control's change is observable through `settings.get`
   within 1 s; with the engine stopped, Appearance stays editable and engine
   settings are disabled; an invalid value leaves the previous value in

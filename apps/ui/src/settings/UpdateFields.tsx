@@ -18,8 +18,8 @@ export function UpdateCheckSetting(props: { engine: EngineSettingsStore; label: 
   const [problem, setProblem] = createSignal<string>();
   const change = async (isOn: boolean) => setProblem(await props.engine.patch({ "update.check": isOn }));
   return (
-    <Row label={props.label} messageId="update.check-message" problem={problem()}>
-      <Switch label={props.label} isOn={props.engine.view()?.["update.check"] ?? false} disabled={!props.engine.isReady()} onChange={(isOn) => void change(isOn)} />
+    <Row label={props.label} messageId="update.check-message" problem={problem()} fixedBy={props.engine.fixedBy("update.check")}>
+      <Switch label={props.label} isOn={props.engine.view()?.["update.check"] ?? false} disabled={!props.engine.isEditable("update.check")} onChange={(isOn) => void change(isOn)} />
     </Row>
   );
 }

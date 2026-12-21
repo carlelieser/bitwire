@@ -401,7 +401,7 @@ export interface SettingsView {
   /**
    * The layer each setting above comes from, by its key.
    */
-  sources: Record<string, unknown>;
+  sources: Record<string, SettingSource>;
   "storage.default_dir": string;
   "storage.preallocate": Preallocate;
   "update.channel": UpdateChannel;
