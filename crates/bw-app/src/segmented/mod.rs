@@ -246,16 +246,6 @@ impl Connections {
         Ok(())
     }
 
-    /// Queues again, for the next connection, claims of a response the
-    /// ended connection did not finish checking, and what it gave back.
-    fn requeue(&mut self, link: &Link) {
-        let retries = link.retries;
-        let unchecked = link.read.take_unchecked();
-        let ranges = unchecked.into_iter().chain(link.read.take_given_back());
-        let pending = ranges.map(|range| Pending { range, retries });
-        self.unassigned.extend(pending);
-    }
-
     /// Stops every connection and waits until none can still write.
     pub async fn close(mut self) {
         self.fetch.progress.set_links(Vec::new());
