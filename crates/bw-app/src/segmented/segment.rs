@@ -43,6 +43,11 @@ impl Hold {
     pub fn release(&self) {
         self.segment.lock().holds.remove(&self.holder);
     }
+
+    /// The segment whose bytes it keeps.
+    pub fn segment(&self) -> &Arc<Segment> {
+        &self.segment
+    }
 }
 
 impl Drop for Hold {

@@ -76,8 +76,8 @@ impl Link {
 /// A `Retry-After` in reply to a piece quiets the job, and its host, at
 /// once, before another connection asks for its next piece; otherwise the
 /// coordinator does when it handles the failure, as without pieces.
-pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Received>) -> Result<(), Halt> {
-    let fetched = fetch_segment(&fetch, &segment, &read).await;
+pub(super) async fn run(fetch: Arc<Fetch>, hold: Hold, read: Arc<Received>) -> Result<(), Halt> {
+    let fetched = fetch_segment(&fetch, &hold, &read).await;
     if let Err(Halt::Failure { failure, .. }) = &fetched
         && is_by_piece(&fetch)
     {
@@ -86,9 +86,9 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Rece
     fetched
 }
 
-async fn fetch_segment(fetch: &Fetch, segment: &Arc<Segment>, read: &Received) -> Result<(), Halt> {
+async fn fetch_segment(fetch: &Fetch, hold: &Hold, read: &Received) -> Result<(), Halt> {
+    let segment = hold.segment();
     let connection = Connection { fetch, segment, read };
-    let hold = segment.hold();
     for sent in 0_u64.. {
         let is_quiet = fetch.quiet.until(fetch.clock.now()).is_some();
         if sent > 0 && is_quiet {
@@ -112,7 +112,7 @@ async fn fetch_segment(fetch: &Fetch, segment: &Arc<Segment>, read: &Received) -
             .open(request(fetch, &asked))
             .await
             .map_err(protocol_failure)?;
-        let check = match connection.opened(&hold, stream.content_digests(), &asked).await? {
+        let check = match connection.opened(hold, stream.content_digests(), &asked).await? {
             Opened::Read(check) => check,
             Opened::AskAgain => continue,
         };
