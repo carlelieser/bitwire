@@ -133,6 +133,19 @@ describe("queues", () => {
 });
 
 describe("refusals", () => {
+  it("fails a probe as the HTTP adapter does, with the status or detail in the data", async () => {
+    const { engine } = start();
+    const probe = (input: string) => engine.jobProbe({ input });
+
+    await expect(probe("https://files.example.org/broken.zip")).rejects.toMatchObject({
+      code: 1104,
+      message: "files.example.org answered 404 Not Found",
+      data: { kind: "invalid_input", error: { kind: "no_source", status: 404 } },
+    });
+    await expect(probe("https://unresolvable.example/a.zip")).rejects.toMatchObject({ data: { error: { kind: "network", detail: "unresolved_host" } } });
+    await expect(probe("https://untrusted.example/a.zip")).rejects.toMatchObject({ data: { error: { kind: "tls", detail: "untrusted_certificate" } } });
+  });
+
   it("refuses a name another download has, naming it in the data", async () => {
     const { engine, find } = start();
     const running = await find("ubuntu-26.04-desktop-amd64.iso");

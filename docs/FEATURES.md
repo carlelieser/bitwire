@@ -759,10 +759,14 @@ position, text, and action for each message.
 
 **Engine errors.** A refused call reaches the window as the engine's code,
 message, and data ([ARCHITECTURE §9.3](ARCHITECTURE.md#93-errors)), never as
-one line of text.
+one line of text. The message is the reason alone; the kind of refusal is in
+the code and data.
 
 - Where a screen gives the wording for a case, the window builds that
-  sentence from the code and data alone, never from the message.
+  sentence from the code and data alone, never from the message: the add
+  dialog's failed probe (an HTTP status, a host that did not resolve, an
+  untrusted certificate) and the edit sheet's taken name and unwritable
+  folder.
 - Everywhere else, `{reason}` and "the engine's reason" are the engine's
   message exactly as sent: no letter changes case and nothing is cut from it.
   A template that ends in "{reason}." adds no second period to a reason that
@@ -1551,7 +1555,7 @@ by the name `/Volumes` lists.
 | Invalid lines in input | Inline alert, warning | Above the list | "{n} lines aren't valid URLs and were skipped." | **Show lines** (expands the rejected lines inside the alert) | Enabled |
 | Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
-| Probe failed | Row status, error | Status column; reason on the second line ("404 Not Found", "Couldn't resolve host", "Certificate not trusted") | "Failed" | **Retry** in the row | Row unchecked |
+| Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
 | Sign-in required | Row status | Status column; username and password fields expand under the row | "Sign-in required" | **Sign in** (probes again with the credentials) | Row unchecked until signed in |
 | Duplicate of an existing job | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
