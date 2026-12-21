@@ -95,7 +95,10 @@ fn a_prefix_names_the_algorithm_including_blake3_and_plugin_ones() {
     let plugin = Checksum::from_text(" xxh3:00ff ", ChecksumOrigin::User);
 
     assert_eq!(blake3.map(|checksum| checksum.algorithm), Ok(Algorithm::Blake3));
-    assert_eq!(plugin.map(|checksum| checksum.algorithm), Ok(Algorithm::Other("xxh3".into())));
+    assert_eq!(
+        plugin.map(|checksum| checksum.algorithm),
+        Ok(Algorithm::Other("xxh3".into()))
+    );
 }
 
 #[test]
@@ -111,7 +114,10 @@ fn unrecognized_checksum_text_is_refused() {
         &format!("sha 256:{}", "a".repeat(64)),
     ];
     for text in refused {
-        assert!(Checksum::from_text(text, ChecksumOrigin::User).is_err(), "{text:?}");
+        assert!(
+            Checksum::from_text(text, ChecksumOrigin::User).is_err(),
+            "{text:?}"
+        );
     }
 }
 

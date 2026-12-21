@@ -6,9 +6,11 @@
 )]
 
 mod breaking;
+mod counting;
 mod gated;
 pub mod held;
 pub mod quiet_host;
+pub mod served;
 mod streams;
 mod wait;
 
@@ -20,7 +22,7 @@ use bw_app::{AppError, Engine, Layers, Ports, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::ports::{ClockPort, JobRecord};
-use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, RecordingSink};
+use bw_testkit::fakes::{FakeNetEnv, FnvVerifier, MemoryState, MemoryStorage, RecordingSink};
 use bytes::Bytes;
 use tokio::sync::watch;
 
@@ -147,6 +149,7 @@ impl Fixture {
             clock,
             events: events.clone(),
             net_env: net_env.clone(),
+            verifiers: vec![Arc::new(FnvVerifier::default())],
         };
         let engine = Engine::start(ports, settings, layers).await?;
         Ok(Self {
@@ -172,6 +175,7 @@ impl Fixture {
             clock: setup.clock,
             events: events.clone(),
             net_env: setup.net_env.clone(),
+            verifiers: vec![Arc::new(FnvVerifier::default())],
         };
         let engine = Engine::start(ports, setup.settings, setup.layers)
             .await

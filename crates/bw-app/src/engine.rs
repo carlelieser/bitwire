@@ -6,11 +6,12 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use bw_core::api::settings::{SettingsPatch, SettingsView};
+use bw_core::checksum::Algorithm;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
-use bw_core::ports::{JobRecord, NetEnvPort, ProtocolPort, StoragePort};
+use bw_core::ports::{JobRecord, NetEnvPort, ProtocolPort, StoragePort, VerifyPort};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -32,6 +33,7 @@ pub(crate) struct Shared {
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
     pub net_env: Arc<dyn NetEnvPort>,
+    pub verifiers: Vec<Arc<dyn VerifyPort>>,
     /// Held from picking a job's file name to storing it, so no two jobs
     /// pick one name: by `job.add`, by `job.update`, and by an attempt's
     /// plan. Taken after `adding`, never before it. Held only across state
@@ -105,6 +107,7 @@ impl Engine {
             checkpointer: Checkpointer::default(),
             caps,
             net_env: ports.net_env,
+            verifiers: ports.verifiers,
             naming: tokio::sync::Mutex::default(),
             queues: tokio::sync::Mutex::default(),
         };
@@ -120,6 +123,14 @@ impl Engine {
         tokio::spawn(checkpoint::run(Arc::downgrade(&core), interval));
         core.kick();
         Ok(Self { core, default_queue })
+    }
+
+    /// Whether a verifier computes `algorithm`, so checksums in it are enforced.
+    pub fn supports(&self, algorithm: &Algorithm) -> bool {
+        let verifiers = &self.core.shared.verifiers;
+        verifiers
+            .iter()
+            .any(|verifier| verifier.algorithms().contains(algorithm))
     }
 
     pub fn settings(&self) -> SettingsView {

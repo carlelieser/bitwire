@@ -6,6 +6,7 @@ mod host_wait;
 
 use std::sync::Arc;
 
+use bw_core::checksum::{ChecksumOrigin, with_found};
 use bw_core::ids::JobId;
 use bw_core::job::Event;
 use bw_core::ports::{JobRecord, Preallocate, Probe, ProtocolError, ProtocolPort, ResourceRecord};
@@ -60,14 +61,19 @@ impl Attempt<'_> {
             edit: |job: &mut JobRecord| {
                 job.mime = probe.mime.as_ref().map(ToString::to_string);
                 job.has_ranges = Some(probe.has_ranges);
+                job.checksums = with_found(&job.checksums, &probe.digests, ChecksumOrigin::Header);
             },
             extra: Vec::new(),
         };
         let jobs = &self.shared.jobs;
-        jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)?;
+        let probed = jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)?;
         let prepared = self.prepare(plan).await?;
-        self.transfer(protocol, source, &prepared).await?;
-        self.finish(&prepared).await
+        let prefix = self.start_hashing(&prepared.progress, &probed.checksums).await;
+        if let Err(halt) = self.transfer(protocol, source, &prepared).await {
+            prefix.abort();
+            return Err(halt);
+        }
+        self.finish(&prepared, prefix).await
     }
 
     /// Probes once the host's quiet period is over, waiting in `Waiting`
@@ -250,7 +256,7 @@ impl Attempt<'_> {
         }
     }
 
-    async fn until_stopped<T>(&mut self, work: impl Future<Output = T>) -> Result<T, Halt> {
+    pub(crate) async fn until_stopped<T>(&mut self, work: impl Future<Output = T>) -> Result<T, Halt> {
         tokio::select! {
             biased;
             stop = stopped(self.stop) => Err(Halt::Stopped(stop)),

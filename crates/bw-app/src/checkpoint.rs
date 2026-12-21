@@ -126,6 +126,7 @@ fn publish(shared: &Shared, synced: &[Synced]) {
             },
             bytes_per_second: entry.snapshot.bytes_per_second,
             connections: entry.snapshot.connections,
+            verified_bytes: None,
         });
     }
 }

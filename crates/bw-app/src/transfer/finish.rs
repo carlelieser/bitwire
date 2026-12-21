@@ -1,21 +1,29 @@
-//! The end of an attempt that fetched every range: checkpoint, move the
-//! part into place, and run the remaining steps.
+//! The end of an attempt that fetched every range: checkpoint, verify,
+//! then move the part into place and run the remaining steps, or after a
+//! mismatch start over once and then fail (ARCHITECTURE §5.1, §7.6).
 
+use bw_core::checksum::Checksum;
 use bw_core::job::{Event, JobErrorKind};
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{AdapterFailure, Retry};
+use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite};
+use bw_core::segment::SegmentMap;
 
 use super::{Attempt, Prepared};
 use crate::actor::Halt;
 use crate::halt::{app_failure, storage_halt};
+use crate::jobs::Change;
 use crate::progress::{Coverage, Progress};
+use crate::verify::{Prefix, Verdict};
+
+const COMMAND: &str = "verify";
 
 impl Attempt<'_> {
-    pub(super) async fn finish(&self, prepared: &Prepared) -> Result<(), Halt> {
+    pub(super) async fn finish(&mut self, prepared: &Prepared, prefix: Prefix) -> Result<(), Halt> {
         let progress = &prepared.progress;
         if let Coverage::Blocks(map) = progress.coverage()
             && !map.is_complete()
         {
+            prefix.abort();
             let message = format!("got {} of {} bytes", map.completed_bytes(), map.size());
             let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, message);
             return Err(self.release(prepared, Halt::from(failure)).await);
@@ -23,18 +31,34 @@ impl Attempt<'_> {
         let checkpointer = &self.shared.checkpointer;
         checkpointer.untrack(self.id).await;
         if let Err(error) = checkpointer.checkpoint_one(self.shared, progress).await {
+            prefix.abort();
             return Err(self.release(prepared, storage_halt(error)).await);
         }
-        self.shared
-            .jobs
-            .apply(self.id, Event::BytesComplete, "transfer")
+        let jobs = &self.shared.jobs;
+        jobs.apply(self.id, Event::BytesComplete, "transfer")
             .await
             .map_err(|_| Halt::Gone)?;
-        self.place(progress).await
+        let verdict = match self.verify(progress, prefix).await {
+            Ok(verdict) => verdict,
+            Err(halt) => return Err(self.release(prepared, halt).await),
+        };
+        match verdict {
+            Verdict {
+                is_mismatch: false,
+                checksums,
+                ..
+            } => self.place(progress, checksums).await,
+            Verdict {
+                has_restarted: false,
+                checksums,
+                ..
+            } => Err(self.restart(progress, checksums).await),
+            Verdict { checksums, .. } => Err(self.reject(progress, checksums).await),
+        }
     }
 
     /// Moves the part into place and runs the remaining steps.
-    async fn place(&self, progress: &Progress) -> Result<(), Halt> {
+    async fn place(&self, progress: &Progress, checksums: Vec<Checksum>) -> Result<(), Halt> {
         let jobs = &self.shared.jobs;
         let placed = self
             .shared
@@ -51,12 +75,84 @@ impl Attempt<'_> {
                 .await
                 .map_err(app_failure)?;
         }
-        for (event, step) in [
-            (Event::Verified, "verify"),
-            (Event::StepsSucceeded, "post-process"),
-        ] {
-            jobs.apply(self.id, event, step).await.map_err(|_| Halt::Gone)?;
-        }
+        let verified = Change {
+            event: Event::Verified,
+            command: COMMAND,
+            edit: |job: &mut JobRecord| job.checksums = checksums,
+            extra: Vec::new(),
+        };
+        jobs.apply_change(self.id, verified)
+            .await
+            .map_err(|_| Halt::Gone)?;
+        jobs.apply(self.id, Event::StepsSucceeded, "post-process")
+            .await
+            .map_err(|_| Halt::Gone)?;
         Ok(())
     }
+
+    /// The first mismatch: drops the bytes and starts the download over.
+    async fn restart(&self, progress: &Progress, checksums: Vec<Checksum>) -> Halt {
+        let empty_map = match progress.coverage() {
+            Coverage::Blocks(map) => {
+                SegmentMap::new(map.size())
+                    .ok()
+                    .map(|empty| StateWrite::PutSegmentMap {
+                        resource: progress.resource,
+                        map: empty.encode(),
+                    })
+            }
+            Coverage::Prefix(_) => None,
+        };
+        let change = Change {
+            event: Event::DigestMismatch { has_restarted: false },
+            command: COMMAND,
+            edit: |job: &mut JobRecord| {
+                job.checksums = checksums;
+                job.completed_bytes = 0;
+            },
+            extra: empty_map.into_iter().collect(),
+        };
+        if self.shared.jobs.apply_change(self.id, change).await.is_err() {
+            return Halt::Gone;
+        }
+        match self.shared.storage.discard(progress.part).await {
+            Ok(()) => Halt::Restart,
+            Err(error) => storage_halt(error),
+        }
+    }
+
+    /// A second mismatch fails the job; the part stays for inspection and
+    /// never takes the final name.
+    async fn reject(&self, progress: &Progress, checksums: Vec<Checksum>) -> Halt {
+        let message = checksums
+            .iter()
+            .find(|checksum| checksum.is_mismatch())
+            .map(mismatch_message);
+        let change = Change {
+            event: Event::DigestMismatch { has_restarted: true },
+            command: COMMAND,
+            edit: |job: &mut JobRecord| {
+                job.checksums = checksums;
+                job.error_message = message;
+            },
+            extra: Vec::new(),
+        };
+        if self.shared.jobs.apply_change(self.id, change).await.is_err() {
+            return Halt::Gone;
+        }
+        match self.shared.storage.close(progress.part).await {
+            Ok(()) => Halt::Gone,
+            Err(error) => storage_halt(error),
+        }
+    }
+}
+
+fn mismatch_message(checksum: &Checksum) -> String {
+    let actual = checksum.actual.as_ref().map(bw_core::checksum::Digest::to_hex);
+    format!(
+        "the file's {} is {}, expected {}",
+        checksum.algorithm,
+        actual.unwrap_or_default(),
+        checksum.expected.to_hex()
+    )
 }

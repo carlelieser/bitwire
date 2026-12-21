@@ -305,6 +305,15 @@
               "integer",
               "null"
             ]
+          },
+          "verifiedBytes": {
+            "description": "Set while the job is `verifying`: bytes from the start of the file\nhashed so far, out of `completedBytes`.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [

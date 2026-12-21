@@ -35,13 +35,16 @@ mod settings;
 mod space;
 mod startup;
 mod transfer;
+mod verify;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::api::settings::{RemoteChange, UpdateChannel};
-use bw_core::ports::{ClockPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort};
+use bw_core::ports::{
+    ClockPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort, VerifyPort,
+};
 use bw_core::request::RequestOptions;
 
 pub use add::{AddJob, Added};
@@ -64,6 +67,8 @@ pub struct Ports {
     pub clock: Arc<dyn ClockPort>,
     pub events: Arc<dyn EventSink>,
     pub net_env: Arc<dyn NetEnvPort>,
+    /// Checksum algorithms; a checksum none of them computes is not enforced.
+    pub verifiers: Vec<Arc<dyn VerifyPort>>,
 }
 
 /// Effective configuration the use cases read (ARCHITECTURE §12.4).

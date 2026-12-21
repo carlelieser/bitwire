@@ -146,6 +146,11 @@ export interface JobProgress {
   connections: number;
   id: string;
   totalBytes?: number;
+  /**
+   * Set while the job is `verifying`: bytes from the start of the file
+   * hashed so far, out of `completedBytes`.
+   */
+  verifiedBytes?: number;
 }
 
 /**

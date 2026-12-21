@@ -586,6 +586,7 @@ dependencies = [
 name = "bw-engine"
 version = "0.0.0"
 dependencies = [
+ "bw-adapter-digest",
  "bw-adapter-fs",
  "bw-adapter-http",
  "bw-adapter-os",

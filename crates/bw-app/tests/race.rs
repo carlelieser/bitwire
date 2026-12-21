@@ -61,6 +61,7 @@ async fn start() -> Race {
         clock: clock.clone(),
         events: Arc::new(RecordingSink::default()),
         net_env: Arc::new(FakeNetEnv::default()),
+        verifiers: Vec::new(),
     };
     let settings = Settings {
         tuning: Tuning {
