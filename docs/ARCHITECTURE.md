@@ -196,6 +196,7 @@ unreadable and affected jobs fail with `auth_required`.
 | `Failed`                      | `job.retry`; `job.refreshSource`                   | `Queued`          |
 | `Failed` (in `PostProcessing`) | `job.retry`                                       | `PostProcessing` (from the failed step) |
 | Any                           | `job.remove`                                       | (row deleted)     |
+| (row deleted)                 | `job.restore` within the undo window               | Its state before; a state that holds a slot becomes `Queued` |
 
 - Per-connection retries happen inside `Active`; `Waiting` means the whole
   job is idle on a timer.
@@ -350,8 +351,21 @@ pub trait StoragePort: Send + Sync {
     async fn flush(&self, part: &PartHandle) -> Result<(), StorageError>;
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError>;
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError>;
+    async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError>;
+    async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError>;
 }
 ```
+
+`trash` says how the file can come back: `Restorable` with a handle that
+names where the Trash put it and a stamp telling it from a later file the
+Trash keeps under the same name (the file's device and inode on Unix, the
+deletion time on Windows), or `Final` when the Trash did not say where it
+went. `restore` never replaces a file that has the name by then. On
+macOS, `bw-adapter-fs` trashes through `NSFileManager`, which reports
+where the file went, and moves it back with the no-replace mover. On
+Windows and freedesktop systems the `trash` crate restores the item into a
+folder made for it beside the old name, and the no-replace mover takes it
+the last step; a file that finds the name taken goes back to the Trash.
 
 ### 6.5 `ResolverPort`, `PostProcessPort`, `RequestSignerPort`, and `VerifyPort`
 
@@ -688,7 +702,7 @@ the connection's scope, or fails with `version_unsupported`.
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
 | `api`      | `api.hello`                                                                                  | —         | v0.1  |
 | `job`      | `job.get`, `job.list`, `job.probe`                                                           | `read`    | v0.1  |
-| `job`      | `job.add`, `job.update`, `job.pause`, `job.resume`, `job.retry`, `job.move`, `job.remove`, `job.refreshSource`, `job.forget` | `control` | v0.1 |
+| `job`      | `job.add`, `job.update`, `job.pause`, `job.resume`, `job.retry`, `job.move`, `job.remove`, `job.restore`, `job.refreshSource`, `job.forget` | `control` | v0.1 |
 | `job`      | `job.setFiles` (resource selection and priority)                                             | `control` | v0.3  |
 | `queue`    | `queue.list`                                                                                 | `read`    | v0.1  |
 | `queue`    | `queue.create`, `queue.update`, `queue.remove`, `queue.pause`, `queue.resume`, `queue.move`  | `control` | v0.1  |
@@ -720,6 +734,13 @@ Conventions:
   (`error` default, `add`, `skip`, `replace`). `job.remove` takes
   `deleteData`: `true` trashes finished files and deletes partial data, `false`
   keeps both, and by default only partial data is deleted.
+- `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
+  back with their ids, places, and files from the Trash (FEATURES §5.1
+  "Confirmation dialogs"). The engine holds removed jobs in
+  memory only, for 60 s on its clock, so a restart makes every removal final
+  and leaves nothing to recover. A job whose partial data was deleted is
+  final at once, and so is every forgotten job; `undo` is absent when no
+  removed job can come back.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query`.
 - `job.get` takes `include` (`segments`, `connections`). `connections` also
@@ -743,7 +764,7 @@ RPC errors use the JSON-RPC reserved codes (`-32700`, `-32600`, `-32601`,
 | 1001 | `unauthorized`        | Missing or invalid token                             |
 | 1002 | `forbidden`           | Token scope does not allow the method                |
 | 1003 | `version_unsupported` | No common API version                                |
-| 1101 | `not_found`           | Unknown job, queue, plugin, or token                 |
+| 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.job_id`)        |
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting         |

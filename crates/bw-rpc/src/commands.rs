@@ -9,7 +9,8 @@ use bw_core::api::commands::{
     ConnectionStatus, ConnectionView, GetParams, Include, RefreshParams, RetryParams, SegmentsView,
     UpdateParams,
 };
-use bw_core::api::job::{JobView, JobsResult, RemoveResult};
+use bw_core::api::job::{JobView, JobsResult};
+use bw_core::api::remove::RemoveResult;
 use bw_core::ports::JobRecord;
 use serde_json::Value;
 
@@ -93,7 +94,7 @@ pub async fn forget(engine: &Engine, params: Value) -> Outcome {
         let done = selected.outcome(engine.forget(*id).await)?;
         removed.extend(done.map(|()| id.to_string()));
     }
-    reply(&RemoveResult { removed })
+    reply(&RemoveResult { removed, undo: None })
 }
 
 pub async fn pause_all(engine: &Engine) -> Outcome {

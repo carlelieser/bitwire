@@ -7,13 +7,11 @@ use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
-use bw_core::api::job::{
-    JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult, RemoveParams,
-    RemoveResult,
-};
+use bw_core::api::job::{JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult};
 use bw_core::api::queue::{
     QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
 };
+use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
 use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
@@ -50,7 +48,7 @@ const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Meth
     }
 }
 
-pub const METHODS: [Method; 29] = [
+pub const METHODS: [Method; 30] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
@@ -129,6 +127,15 @@ pub const METHODS: [Method; 29] = [
         ..method(
             "job.remove",
             "Removes jobs, and their files if asked.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<RestoreParams>),
+        result: reference::<RestoreResult>,
+        ..method(
+            "job.restore",
+            "Brings back the jobs a job.remove took off the list, while its undo is open.",
             Scope::Control,
         )
     },

@@ -35,6 +35,7 @@ mod settings;
 mod space;
 mod startup;
 mod transfer;
+mod undo;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -55,6 +56,7 @@ pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};
 pub use remove::Data;
 pub use settings::{ConfigFile, Layers};
+pub use undo::{Removed, Restored};
 
 /// The adapters the engine runs on, chosen by the composition root.
 #[derive(Clone)]
@@ -84,6 +86,8 @@ pub struct Settings {
     pub retry_max_after: Duration,
     /// How often progress is checkpointed and published.
     pub checkpoint_interval: Duration,
+    /// How long `job.restore` can bring back what a `job.remove` took.
+    pub undo_window: Duration,
     /// `connections.per_job`: concurrent range requests per job.
     pub connections_per_job: usize,
     /// `connections.per_host` and `connections.global`: concurrent range
@@ -154,6 +158,7 @@ impl Settings {
             retry_cap: Duration::from_secs(300),
             retry_max_after: Duration::from_secs(3_600),
             checkpoint_interval: Duration::from_secs(1),
+            undo_window: Duration::from_secs(60),
             connections_per_job: 8,
             connections_per_host: 16,
             connections_global: 64,

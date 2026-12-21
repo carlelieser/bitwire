@@ -502,6 +502,8 @@ dependencies = [
  "bw-testkit",
  "bytes",
  "fs4",
+ "objc2",
+ "objc2-foundation",
  "rustix",
  "tempfile",
  "tokio",

@@ -114,7 +114,9 @@ async fn end(fixture: &Fixture, id: JobId, ending: Ending) {
         Ending::Pause => {
             fixture.engine.pause(id).await.expect("pause");
         }
-        Ending::Removal => fixture.engine.remove(id, Data::Keep).await.expect("remove"),
+        Ending::Removal => {
+            fixture.engine.remove(id, Data::Keep).await.expect("remove");
+        }
         Ending::Failure => return,
     }
     fixture
