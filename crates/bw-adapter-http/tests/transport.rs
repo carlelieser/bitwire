@@ -1,8 +1,8 @@
-//! Concurrent ranges: HTTP/2 multiplexing, rate-capped servers, and TLS trust.
+//! Concurrent ranges: HTTP/2 multiplexing, a connection per HTTP/1.1
+//! range, and TLS trust.
 
 use std::ops::Range;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use bw_adapter_http::HttpProtocol;
 use bw_core::ids::{ResourceId, SourceId};
@@ -10,8 +10,10 @@ use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
 use bw_core::ports::{ByteStream, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
+use bw_core::time::Timestamp;
 use bw_runtime::TokioClock;
-use bw_testkit::server::{FaultServer, Resource};
+use bw_testkit::fakes::ManualClock;
+use bw_testkit::server::{Fault, FaultServer, Gate, Resource};
 use bytes::Bytes;
 
 const PATH: &str = "/files/data.bin";
@@ -125,33 +127,42 @@ async fn a_certificate_from_an_unknown_ca_is_refused() {
     assert_eq!(failure.kind, JobErrorKind::Tls, "{}", failure.message);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_rate_cap_holds_each_connection_and_not_the_total() {
-    const RATE: u64 = 1024 * KIB;
+/// A server that caps each connection's rate cannot cap the total when
+/// every range has a connection of its own: all four ranges are open and
+/// sending at once. Each server gate holds one response until the test
+/// opens it, and the clock never moves, so no timer decides the outcome.
+#[tokio::test]
+async fn each_range_streams_on_its_own_connection_at_once() {
     let server = FaultServer::start().await;
-    let data = body(1024 * KIB);
+    let data = body(64 * KIB);
     server.serve(PATH, Resource::new(data.clone()));
-    server.limit_rate(Some(RATE));
+    let gates: Vec<Gate> = (0..4).map(|_| Gate::new()).collect();
+    for gate in &gates {
+        let fault = Fault::Held {
+            after: 0,
+            gate: gate.clone(),
+        };
+        server.inject(PATH, fault);
+    }
     let source = source(&server);
-    let port = HttpProtocol::new(Arc::new(TokioClock)).expect("client builds");
+    let clock = Arc::new(ManualClock::new(Timestamp(1_700_000_000)));
+    let port = HttpProtocol::new(clock).expect("client builds");
 
-    let started = Instant::now();
-    let parts = fetch_all(&port, &source, &quarters(data.len() as u64)).await;
-    let elapsed = started.elapsed();
+    let fetching = tokio::spawn({
+        let ranges = quarters(data.len() as u64);
+        async move { fetch_all(&port, &source, &ranges).await }
+    });
+    for gate in &gates {
+        gate.held().await;
+    }
+    let connections = server.connections();
+    gates.iter().for_each(Gate::open);
+    let parts = fetching.await.expect("fetch task");
 
-    assert_eq!(parts.concat(), data.to_vec());
-    let one_connection = Duration::from_secs_f64(data.len() as f64 / RATE as f64);
-    assert!(
-        elapsed >= one_connection / 4 - Duration::from_millis(50),
-        "each response is capped: {elapsed:?}"
-    );
-    assert!(
-        elapsed < one_connection * 3 / 4,
-        "four connections beat one: {elapsed:?}"
-    );
     assert_eq!(
-        server.connections().peak_open,
-        4,
-        "HTTP/1.1 needs a connection per range"
+        (connections.open, connections.in_flight),
+        (4, 4),
+        "{connections:?}"
     );
+    assert_eq!(parts.concat(), data.to_vec());
 }

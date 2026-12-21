@@ -89,15 +89,20 @@ p99 frame of at most 16.7 ms and none over 50 ms. Method:
    intervals. At 120 Hz a 17.4 ms frame is two intervals, the same as a 16.7 ms
    one, and does not count as a miss.
 
-Result, Chrome 156 on an Apple-silicon Mac, 120 Hz display, 1280 x 800 page at
-2x, other builds running on the machine: 10 s runs at 3,000 and 20,000 px/s gave
-a p99 of 16.6 ms (two intervals), a longest frame of 24.9 ms (three) in most
-runs, and no frame over 50 ms; one 3,000 px/s run in five had 10 frames over
-16.7 ms and a p99 of 24.9 ms while the machine was loaded.
+Results so far, Chrome 156 on an Apple-silicon Mac, 120 Hz display, 10 s runs,
+all taken while other builds were running on the machine. They do not show the
+requirement met:
+
+- 1280 x 800 page at 2x, 3,000 and 20,000 px/s: four of five runs had a p99 of
+  16.6 ms (two refreshes) and none had a frame over 50 ms; the fifth had 10
+  frames over 16.7 ms and a p99 of 24.9 ms.
+- The pane's default size (959 px wide, about 1,150 px high): a p99 of 24 to 25 ms
+  in three runs.
+
+NFR-P7 is therefore not yet verified. It needs runs on an otherwise idle machine
+at the default window size; record them here and then delete the matching line
+in `docs/TODO.md`. The figures are not a CI gate.
 
 The refresh that runs four times a second used to redraw every visible row; it
 cost about 5 ms of script in a scrolling page. It now redraws only the rows whose
-job changed (`src/jobs/rowSignals.ts`) and costs about 1.7 ms. A narrow page
-(the pane's default, 959 px wide, about 1,150 px high) showed a p99 of 24 to
-25 ms in three runs on a loaded machine, so measure at 1280 x 800 and on a quiet
-machine; the figures above are not a CI gate.
+job changed (`src/jobs/rowSignals.ts`) and costs about 1.7 ms.

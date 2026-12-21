@@ -141,7 +141,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] **Reveal** for the data folder in the settings window: the file manager showing it on each OS, and the message when it cannot
 - [ ] Installing an update on Windows and Linux; it was run on macOS with a throwaway key
 - [ ] The signed packages and feed steps of the release workflow
-- [ ] Cookies stay off cross-host redirects; the test server can't redirect
+- [ ] NFR-P7 (10,000 jobs scrolling while 100 report progress, p99 frame <= 16.7 ms) on an otherwise idle machine at the preview's default window size: the `many-jobs` scenario and `bitwirePreview.measureScroll` are the method and `apps/ui/README.md` "Measuring the job list" is where to record it; the runs so far were on a busy machine and missed it
 - [ ] No-replace finalize on Linux and Windows: only CI ran it, on the runners' temp folders; NFS, CIFS, FUSE, and vfat on Linux, and FAT and SMB on Windows, were not tried
 - [ ] Finalize by claim on network and FUSE mounts, and the `link` errors that select it on Linux and Windows volumes without hard links; it was run on exFAT (in CI and by hand) and FAT (by hand) disk images on macOS, and elsewhere only forced
 
