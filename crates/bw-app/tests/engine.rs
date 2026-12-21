@@ -216,7 +216,7 @@ async fn a_job_left_active_by_a_crash_runs_again() {
     let writes = vec![
         StateWrite::PutQueue(queue),
         setting,
-        StateWrite::PutJob(interrupted.clone()),
+        StateWrite::put_job(interrupted.clone()),
     ];
     state.commit(writes).await.expect("seed");
 

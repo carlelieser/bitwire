@@ -138,7 +138,7 @@ async fn a_purged_job_leaves_nothing_in_the_files() {
         has_ranges: None,
         position: 0,
     };
-    let writes = vec![StateWrite::PutQueue(queue), StateWrite::PutJob(job.clone())];
+    let writes = vec![StateWrite::PutQueue(queue), StateWrite::put_job(job.clone())];
     store.commit(writes).await.expect("commit");
     store
         .commit(vec![StateWrite::DeleteJob(job.id)])

@@ -71,7 +71,7 @@ async fn queues_read_back_oldest_first(state: &dyn StatePort) {
 
 async fn a_queue_with_jobs_is_not_deleted(state: &dyn StatePort) {
     state
-        .commit(vec![StateWrite::PutJob(job(OLDER))])
+        .commit(vec![StateWrite::put_job(job(OLDER))])
         .await
         .expect("commit");
     let refused = state.commit(vec![StateWrite::DeleteQueue(OLDER)]).await;
@@ -80,7 +80,7 @@ async fn a_queue_with_jobs_is_not_deleted(state: &dyn StatePort) {
         Err(StateErrorKind::MissingParent)
     );
 
-    let moved = vec![StateWrite::PutJob(job(NEWER)), StateWrite::DeleteQueue(OLDER)];
+    let moved = vec![StateWrite::put_job(job(NEWER)), StateWrite::DeleteQueue(OLDER)];
     state.commit(moved).await.expect("a queue no job is in deletes");
     let ids: Vec<QueueId> = state
         .queues()

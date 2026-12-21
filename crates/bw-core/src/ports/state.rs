@@ -48,8 +48,9 @@ pub enum StateWrite {
     PutQueue(QueueRecord),
     /// Removes a queue; fails while any job is still in it.
     DeleteQueue(QueueId),
-    /// Inserts or replaces a job; its queue must exist.
-    PutJob(JobRecord),
+    /// Inserts or replaces a job; its queue must exist. Boxed, since a job
+    /// record is much larger than any other write.
+    PutJob(Box<JobRecord>),
     /// Removes a job with its resources and segment maps.
     DeleteJob(JobId),
     /// Inserts or replaces a resource; its job must exist.
@@ -69,6 +70,12 @@ pub enum StateWrite {
         host: String,
         profile: HostProfile,
     },
+}
+
+impl StateWrite {
+    pub fn put_job(job: JobRecord) -> Self {
+        Self::PutJob(Box::new(job))
+    }
 }
 
 /// What the engine learned about one `scheme://host:port` (ARCHITECTURE §5).

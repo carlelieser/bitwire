@@ -88,7 +88,7 @@ impl Jobs {
             job.completed_at = Some(self.clock.wall());
         }
         let mut writes = change.extra;
-        writes.push(StateWrite::PutJob(job.clone()));
+        writes.push(StateWrite::put_job(job.clone()));
         self.state.commit(writes).await?;
         if previous != current {
             let at = self.clock.wall();
@@ -113,7 +113,7 @@ impl Jobs {
         let mut job = self.get(id).await?;
         change(&mut job);
         let mut writes = extra;
-        writes.push(StateWrite::PutJob(job.clone()));
+        writes.push(StateWrite::put_job(job.clone()));
         self.state.commit(writes).await?;
         Ok(job)
     }
@@ -133,7 +133,7 @@ impl Jobs {
             change(&mut job);
             changed.push(job);
         }
-        let mut writes: Vec<StateWrite> = changed.iter().cloned().map(StateWrite::PutJob).collect();
+        let mut writes: Vec<StateWrite> = changed.iter().cloned().map(StateWrite::put_job).collect();
         writes.extend(extra);
         self.state.commit(writes).await?;
         Ok(changed)
@@ -149,7 +149,7 @@ impl Jobs {
                 continue;
             };
             job.completed_bytes = completed_bytes;
-            writes.push(StateWrite::PutJob(job));
+            writes.push(StateWrite::put_job(job));
             writes.extend(map);
         }
         self.state.commit(writes).await.map_err(AppError::from)
@@ -194,7 +194,7 @@ impl Jobs {
         rest.splice(at..at, moved);
         let changed = renumber(rest, &chosen);
         self.state
-            .commit(changed.iter().cloned().map(StateWrite::PutJob).collect())
+            .commit(changed.iter().cloned().map(StateWrite::put_job).collect())
             .await?;
         Ok(changed)
     }

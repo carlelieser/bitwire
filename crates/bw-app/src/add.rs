@@ -130,7 +130,7 @@ impl Engine {
         for (position, record) in (jobs.next_position().await?..).zip(records.iter_mut()) {
             record.position = position;
         }
-        jobs.commit(records.iter().cloned().map(StateWrite::PutJob).collect())
+        jobs.commit(records.iter().cloned().map(StateWrite::put_job).collect())
             .await?;
         for record in records.iter() {
             jobs.events.publish(DomainEvent::JobAdded {

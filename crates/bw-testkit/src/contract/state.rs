@@ -87,7 +87,7 @@ async fn resources_read_back_exactly(state: &dyn StatePort) {
             ..resource(n, owner.id)
         })
         .collect();
-    let mut writes = vec![StateWrite::PutJob(owner.clone())];
+    let mut writes = vec![StateWrite::put_job(owner.clone())];
     writes.extend(resources.iter().cloned().map(StateWrite::PutResource));
     commit(state, writes).await;
 
@@ -108,8 +108,8 @@ async fn failed_batches_change_nothing(state: &dyn StatePort) {
 
     let error = state
         .commit(vec![
-            StateWrite::PutJob(valid.clone()),
-            StateWrite::PutJob(orphan),
+            StateWrite::put_job(valid.clone()),
+            StateWrite::put_job(orphan),
         ])
         .await
         .expect_err("a job in a missing queue must fail the batch");
@@ -128,7 +128,7 @@ async fn deleting_a_job_removes_its_resources(state: &dyn StatePort) {
     commit(
         state,
         vec![
-            StateWrite::PutJob(doomed.clone()),
+            StateWrite::put_job(doomed.clone()),
             StateWrite::PutResource(part.clone()),
             StateWrite::PutSegmentMap {
                 resource: part.id,
@@ -162,7 +162,7 @@ async fn settings_and_maps_are_replaced(state: &dyn StatePort) {
     commit(
         state,
         vec![
-            StateWrite::PutJob(owner),
+            StateWrite::put_job(owner),
             StateWrite::PutResource(part.clone()),
             StateWrite::PutSegmentMap {
                 resource: part.id,
@@ -199,7 +199,9 @@ async fn search_matches_word_prefixes_newest_first(state: &dyn StatePort) {
     let newer = job(41, MAIN, "ubuntu server", "https://cdimage.example.org/s");
     commit(
         state,
-        [&older, &newer].map(|job| StateWrite::PutJob(job.clone())).into(),
+        [&older, &newer]
+            .map(|job| StateWrite::put_job(job.clone()))
+            .into(),
     )
     .await;
 

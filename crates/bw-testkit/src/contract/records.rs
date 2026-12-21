@@ -32,8 +32,8 @@ async fn records_read_back_exactly(state: &dyn StatePort) {
         vec![
             StateWrite::PutQueue(queue(MAIN, "Main")),
             StateWrite::PutQueue(queue(OTHER, "Other")),
-            StateWrite::PutJob(second.clone()),
-            StateWrite::PutJob(first.clone()),
+            StateWrite::put_job(second.clone()),
+            StateWrite::put_job(first.clone()),
         ],
     )
     .await;
@@ -87,7 +87,7 @@ async fn every_state_round_trips(state: &dyn StatePort) {
     for (n, expected) in (100..).zip(states) {
         let mut record = job(n, MAIN, "state", "https://example.com/state");
         record.state = expected;
-        commit(state, vec![StateWrite::PutJob(record.clone())]).await;
+        commit(state, vec![StateWrite::put_job(record.clone())]).await;
         let stored = state.job(record.id).await.expect("job").expect("stored job");
         assert_eq!(stored.state, expected, "state did not round-trip");
         commit(state, vec![StateWrite::DeleteJob(record.id)]).await;
@@ -103,7 +103,7 @@ async fn detail_fields_read_back(state: &dyn StatePort) {
     failed.error_message = Some("request to example.com failed: reset".to_owned());
     failed.mime = Some("application/zip".to_owned());
     failed.has_ranges = Some(false);
-    commit(state, vec![StateWrite::PutJob(failed.clone())]).await;
+    commit(state, vec![StateWrite::put_job(failed.clone())]).await;
 
     let stored = state.job(failed.id).await.expect("job");
 
