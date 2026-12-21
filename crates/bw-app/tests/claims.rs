@@ -72,5 +72,5 @@ async fn a_failed_jobs_name_is_refused_to_another_job() {
 
     let refused = rename(&fixture, waiting, "file.bin").await;
 
-    assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{refused:?}");
+    assert!(matches!(refused, Err(AppError::NameTaken(_))), "{refused:?}");
 }

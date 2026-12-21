@@ -89,13 +89,18 @@ async fn notifications_before_a_reply_are_kept_for_next_event() {
 }
 
 #[tokio::test]
-async fn engine_errors_keep_their_kind() {
+async fn engine_errors_keep_their_code_message_and_data() {
     let (mut client, mut engine) = pair();
+    let sent = json!({
+        "code": 1104,
+        "message": "invalid input: a file named file.bin already exists in this folder",
+        "data": { "kind": "invalid_input", "takenName": "file.bin", "added": [1, 2] },
+    });
+    let reply = sent.clone();
     tokio::spawn(async move {
         let request = engine.request().await;
-        let error = json!({ "code": 1101, "message": "no job j9", "data": { "kind": "not_found" } });
         engine
-            .send(json!({ "jsonrpc": "2.0", "id": request["id"], "error": error }))
+            .send(json!({ "jsonrpc": "2.0", "id": request["id"], "error": reply }))
             .await;
     });
 
@@ -104,7 +109,8 @@ async fn engine_errors_keep_their_kind() {
     let Err(ClientError::Rpc(error)) = refused else {
         panic!("expected an RPC error")
     };
-    assert_eq!(error.kind(), Some(ErrorKind::NotFound));
+    assert_eq!(error.kind(), Some(ErrorKind::InvalidInput));
+    assert_eq!(serde_json::to_value(&error).expect("JSON"), sent);
 }
 
 #[tokio::test]

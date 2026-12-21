@@ -97,6 +97,49 @@ export interface EngineStatus {
   version: string;
 }
 
+/**
+ * Why a probe failed, as a failed job would say it.
+ */
+export interface ErrorCause {
+  /**
+   * A job error kind such as `network` or `tls` (ARCHITECTURE §9.3).
+   */
+  kind: string;
+}
+
+/**
+ * What an RPC error's `data` carries (ARCHITECTURE §9.3), so a client can
+ * tell refusals apart without reading the message.
+ */
+export interface ErrorData {
+  /**
+   * A probe that reached the source and failed.
+   */
+  error?: ErrorCause;
+  /**
+   * `duplicate`: the job that already has the input.
+   */
+  jobId?: string;
+  /**
+   * Repeats the code's name.
+   */
+  kind: ErrorKind;
+  /**
+   * `storage`: what went wrong on disk.
+   */
+  storage?: StorageErrorKind;
+  /**
+   * `invalid_input`: a file of this name is already in the folder.
+   */
+  takenName?: string;
+}
+
+/**
+ * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
+ * Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
+ */
+export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" | "invalid_params" | "internal" | "unauthorized" | "forbidden" | "version_unsupported" | "not_found" | "invalid_state" | "duplicate" | "invalid_input" | "unsupported_locator" | "storage" | "plugin" | "capability_denied" | "busy";
+
 export interface FreeSpaceResult {
   freeBytes: number;
   /**
@@ -369,6 +412,23 @@ export interface ResyncEvent {
 }
 
 /**
+ * A refused call. `data` is kept as sent, so a client passes on what a
+ * newer engine adds; the engine always sends an [`ErrorData`].
+ */
+export interface RpcError {
+  /**
+   * A code from ARCHITECTURE §9.3.
+   */
+  code: number;
+  data?: ErrorData;
+  /**
+   * What the engine said, for people; clients tell refusals apart by
+   * `code` and `data`.
+   */
+  message: string;
+}
+
+/**
  * The bytes of a job's file that are written.
  */
 export interface SegmentsView {
@@ -434,6 +494,11 @@ export interface SettingsView {
    */
   "update.check": boolean;
 }
+
+/**
+ * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
+ */
+export type StorageErrorKind = "no_space" | "permission_denied" | "not_found" | "unknown_part" | "other" | "already_exists";
 
 export interface SubscribeResult {
   subscription: number;

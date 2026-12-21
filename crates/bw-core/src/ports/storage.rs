@@ -70,7 +70,8 @@ pub enum Preallocate {
 }
 
 /// What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum StorageErrorKind {
     NoSpace,
     PermissionDenied,

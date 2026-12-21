@@ -17,6 +17,8 @@ pub enum AppError {
     },
     /// The input or folder cannot be downloaded, with the reason.
     InvalidInput(String),
+    /// A file of this name is already in the folder.
+    NameTaken(String),
     /// This job already has the input.
     Duplicate(JobId),
     /// No protocol adapter handles the input.
@@ -45,6 +47,10 @@ impl fmt::Display for AppError {
                 )
             }
             Self::InvalidInput(reason) => write!(formatter, "invalid input: {reason}"),
+            Self::NameTaken(name) => write!(
+                formatter,
+                "invalid input: a file named {name} already exists in this folder"
+            ),
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
             Self::Unsupported(input) => write!(formatter, "no adapter downloads {input}"),
             Self::Adapter(failure) => write!(formatter, "{failure}"),

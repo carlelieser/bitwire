@@ -737,6 +737,9 @@ file; CI fails if either is stale.
 
 RPC errors use the JSON-RPC reserved codes (`-32700`, `-32600`, `-32601`,
 `-32602`, `-32603`) plus the stable codes below; `data.kind` repeats the name.
+`message` is the engine's account for people. Clients tell refusals apart by
+`code` and `data`, never by the message; `api/bitwire-rpc.json` describes the
+error under `x-error`.
 
 | Code | Kind                  | Meaning                                              |
 | ---- | --------------------- | ---------------------------------------------------- |
@@ -745,10 +748,10 @@ RPC errors use the JSON-RPC reserved codes (`-32700`, `-32600`, `-32601`,
 | 1003 | `version_unsupported` | No common API version                                |
 | 1101 | `not_found`           | Unknown job, queue, plugin, or token                 |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
-| 1103 | `duplicate`           | Input matches an existing job (`data.job_id`)        |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting         |
+| 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
-| 1301 | `storage`             | Target not writable or out of space                  |
+| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`) |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |

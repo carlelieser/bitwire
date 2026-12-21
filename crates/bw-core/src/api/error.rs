@@ -1,6 +1,12 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::ports::StorageErrorKind;
+
 /// Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
 /// Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum ErrorKind {
     ParseError,
     InvalidRequest,
@@ -75,4 +81,44 @@ impl ErrorKind {
             Self::Busy => (1501, "busy"),
         }
     }
+}
+
+/// What an RPC error's `data` carries (ARCHITECTURE §9.3), so a client can
+/// tell refusals apart without reading the message.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ErrorData {
+    /// Repeats the code's name.
+    pub kind: ErrorKind,
+    /// `duplicate`: the job that already has the input.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_id: Option<String>,
+    /// A probe that reached the source and failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<ErrorCause>,
+    /// `invalid_input`: a file of this name is already in the folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_name: Option<String>,
+    /// `storage`: what went wrong on disk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage: Option<StorageErrorKind>,
+}
+
+impl ErrorData {
+    pub fn of(kind: ErrorKind) -> Self {
+        Self {
+            kind,
+            job_id: None,
+            error: None,
+            taken_name: None,
+            storage: None,
+        }
+    }
+}
+
+/// Why a probe failed, as a failed job would say it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ErrorCause {
+    /// A job error kind such as `network` or `tls` (ARCHITECTURE §9.3).
+    pub kind: String,
 }

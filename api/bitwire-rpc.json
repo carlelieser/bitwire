@@ -184,6 +184,91 @@
         ],
         "type": "object"
       },
+      "ErrorCause": {
+        "description": "Why a probe failed, as a failed job would say it.",
+        "properties": {
+          "kind": {
+            "description": "A job error kind such as `network` or `tls` (ARCHITECTURE §9.3).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "ErrorData": {
+        "description": "What an RPC error's `data` carries (ARCHITECTURE §9.3), so a client can\ntell refusals apart without reading the message.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCause"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A probe that reached the source and failed."
+          },
+          "jobId": {
+            "description": "`duplicate`: the job that already has the input.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ErrorKind",
+            "description": "Repeats the code's name."
+          },
+          "storage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StorageErrorKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`storage`: what went wrong on disk."
+          },
+          "takenName": {
+            "description": "`invalid_input`: a file of this name is already in the folder.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "ErrorKind": {
+        "description": "Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus\nBitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].",
+        "enum": [
+          "parse_error",
+          "invalid_request",
+          "method_not_found",
+          "invalid_params",
+          "internal",
+          "unauthorized",
+          "forbidden",
+          "version_unsupported",
+          "not_found",
+          "invalid_state",
+          "duplicate",
+          "invalid_input",
+          "unsupported_locator",
+          "storage",
+          "plugin",
+          "capability_denied",
+          "busy"
+        ],
+        "type": "string"
+      },
       "FreeSpaceResult": {
         "properties": {
           "freeBytes": {
@@ -853,6 +938,35 @@
         ],
         "type": "object"
       },
+      "RpcError": {
+        "description": "A refused call. `data` is kept as sent, so a client passes on what a\nnewer engine adds; the engine always sends an [`ErrorData`].",
+        "properties": {
+          "code": {
+            "description": "A code from ARCHITECTURE §9.3.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "description": "What the engine said, for people; clients tell refusals apart by\n`code` and `data`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
       "SegmentsView": {
         "description": "The bytes of a job's file that are written.",
         "properties": {
@@ -1039,6 +1153,26 @@
           "sources"
         ],
         "type": "object"
+      },
+      "StorageErrorKind": {
+        "description": "What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.",
+        "oneOf": [
+          {
+            "enum": [
+              "no_space",
+              "permission_denied",
+              "not_found",
+              "unknown_part",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "already_exists",
+            "description": "Finalize found the target taken under `ConflictPolicy::Fail` or `Skip`.",
+            "type": "string"
+          }
+        ]
       },
       "SubscribeResult": {
         "properties": {
@@ -2208,6 +2342,9 @@
     }
   ],
   "openrpc": "1.3.2",
+  "x-error": {
+    "$ref": "#/components/schemas/RpcError"
+  },
   "x-notifications": [
     {
       "name": "job.added",

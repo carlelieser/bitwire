@@ -36,6 +36,13 @@ fn error_kinds_have_stable_codes_and_names() {
 }
 
 #[test]
+fn error_kinds_serialize_as_their_names() {
+    for kind in ErrorKind::ALL {
+        assert_eq!(serde_json::to_value(kind).unwrap(), kind.name());
+    }
+}
+
+#[test]
 fn errors_carry_their_kind_in_data() {
     let error = RpcError::new(ErrorKind::VersionUnsupported, "no common version");
 

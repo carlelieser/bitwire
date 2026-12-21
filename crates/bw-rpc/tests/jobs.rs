@@ -227,6 +227,20 @@ async fn a_duplicate_names_the_existing_job_unless_told_what_to_do() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_name_another_job_holds_is_refused_with_that_name() {
+    let mut peer = Peer::ready().await;
+    let holder = add(&mut peer, &[HANGING]).await[0].clone();
+    let other = add(&mut peer, &[URL]).await[0]["id"].clone();
+
+    let refused = peer
+        .call("job.update", json!({ "id": other, "name": holder["name"] }))
+        .await;
+
+    assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidInput));
+    assert_eq!(refused.error.expect("error").data["takenName"], holder["name"]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn delete_data_decides_what_happens_to_a_finished_file() {
     let file = support::folder().join("file.bin");
     for (params, is_trashed) in [(json!({}), false), (json!({ "deleteData": true }), true)] {

@@ -143,10 +143,10 @@ async fn a_queued_job_cannot_take_a_name_a_file_holds() {
 
     let refused = fixture.engine.update_job(id, change).await;
 
-    let Err(AppError::InvalidInput(reason)) = refused else {
+    let Err(AppError::NameTaken(name)) = refused else {
         panic!("{refused:?}");
     };
-    assert!(reason.contains("taken.bin"), "{reason}");
+    assert_eq!(name, "taken.bin");
     let job = fixture.engine.job(id).await.expect("job");
     assert_ne!(job.name, "taken.bin");
 }
@@ -163,7 +163,7 @@ async fn a_refused_rename_leaves_an_active_job_running() {
 
     let refused = fixture.engine.update_job(id, change).await;
 
-    assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{refused:?}");
+    assert!(matches!(refused, Err(AppError::NameTaken(_))), "{refused:?}");
     let job = fixture.engine.job(id).await.expect("job");
     assert_eq!(job.state, State::Active);
     assert_eq!(job.directory, Some(place("running")));
@@ -200,10 +200,10 @@ async fn a_queued_jobs_name_is_refused_to_another_job() {
 
     let refused = rename(&fixture, second, "alpha.bin").await;
 
-    let Err(AppError::InvalidInput(reason)) = refused else {
+    let Err(AppError::NameTaken(name)) = refused else {
         panic!("{refused:?}");
     };
-    assert!(reason.contains("alpha.bin"), "{reason}");
+    assert_eq!(name, "alpha.bin");
     assert_eq!(
         fixture.engine.job(second).await.expect("job").name,
         "file (1).bin"
@@ -222,8 +222,8 @@ async fn an_active_or_paused_jobs_name_is_refused_to_another_job() {
     fixture.engine.pause(running).await.expect("pause");
     let paused = rename(&fixture, other, "file.bin").await;
 
-    assert!(matches!(active, Err(AppError::InvalidInput(_))), "{active:?}");
-    assert!(matches!(paused, Err(AppError::InvalidInput(_))), "{paused:?}");
+    assert!(matches!(active, Err(AppError::NameTaken(_))), "{active:?}");
+    assert!(matches!(paused, Err(AppError::NameTaken(_))), "{paused:?}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -236,7 +236,7 @@ async fn a_job_refused_for_a_name_keeps_running() {
 
     let refused = rename(&fixture, running, "alpha.bin").await;
 
-    assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{refused:?}");
+    assert!(matches!(refused, Err(AppError::NameTaken(_))), "{refused:?}");
     assert_eq!(
         fixture.engine.job(running).await.expect("job").state,
         State::Active

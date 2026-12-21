@@ -1,7 +1,8 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use super::ErrorKind;
+use super::{ErrorData, ErrorKind};
 
 /// A request id: a number or a string, echoed in the response.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,20 +34,30 @@ impl Request {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// A refused call. `data` is kept as sent, so a client passes on what a
+/// newer engine adds; the engine always sends an [`ErrorData`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RpcError {
+    /// A code from ARCHITECTURE §9.3.
     pub code: i64,
+    /// What the engine said, for people; clients tell refusals apart by
+    /// `code` and `data`.
     pub message: String,
     #[serde(default, skip_serializing_if = "Value::is_null")]
+    #[schemars(with = "Option<ErrorData>")]
     pub data: Value,
 }
 
 impl RpcError {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
+        Self::with_data(ErrorData::of(kind), message)
+    }
+
+    pub fn with_data(data: ErrorData, message: impl Into<String>) -> Self {
         Self {
-            code: kind.code(),
+            code: data.kind.code(),
             message: message.into(),
-            data: json!({ "kind": kind.name() }),
+            data: serde_json::to_value(data).expect("error data is plain JSON"),
         }
     }
 

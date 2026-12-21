@@ -1,11 +1,11 @@
 //! The OpenRPC document for `api/bitwire-rpc.json` (ARCHITECTURE §9.2).
 
-use bw_core::api::API_VERSION;
 use bw_core::api::events::{
     EVENT_KINDS, JobEvent, JobRemovedEvent, JobStateEvent, ProgressEvent, ResyncEvent,
 };
 use bw_core::api::queue::QueueChangedEvent;
 use bw_core::api::settings::SettingsChangedEvent;
+use bw_core::api::{API_VERSION, RpcError};
 use schemars::generate::SchemaSettings;
 use schemars::{Schema, SchemaGenerator};
 use serde_json::{Map, Value, json};
@@ -13,7 +13,8 @@ use serde_json::{Map, Value, json};
 use crate::catalog::{METHODS, Method};
 
 /// Every method callable after `api.hello`, with shared types under
-/// `components.schemas`.
+/// `components.schemas`. `x-error` is the shape of every refused call;
+/// OpenRPC lists errors only as fixed code and message pairs.
 pub fn document() -> Value {
     let mut settings = SchemaSettings::draft2020_12();
     settings.definitions_path = "/components/schemas".into();
@@ -23,12 +24,14 @@ pub fn document() -> Value {
         .map(|method| describe(method, &mut generator))
         .collect();
     let notifications = notifications(&mut generator);
+    let error = generator.subschema_for::<RpcError>();
     let schemas: Map<String, Value> = generator.take_definitions(true);
     json!({
         "openrpc": "1.3.2",
         "info": { "title": "Bitwire engine API", "version": API_VERSION.to_string() },
         "methods": methods,
         "x-notifications": notifications,
+        "x-error": error,
         "components": { "schemas": schemas },
     })
 }
