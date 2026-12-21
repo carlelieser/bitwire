@@ -6,10 +6,14 @@ use bw_core::ports::{FreeSpace, StorageError, StorageErrorKind};
 
 use crate::io::storage_error;
 
+#[cfg(any(test, windows))]
+mod drives;
 #[cfg(not(any(windows, target_os = "macos")))]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(any(test, not(any(windows, target_os = "macos"))))]
+mod mounts;
 #[cfg(windows)]
 mod windows;
 

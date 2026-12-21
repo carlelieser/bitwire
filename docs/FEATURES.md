@@ -1504,7 +1504,10 @@ activates **Add paused**; in the list, `Space` toggles the focused row.
 
 The free space is that of the volume the download will land on: when the
 folder does not exist yet, the nearest folder above it that does. When none
-can be read, the dialog says nothing.
+can be read, the dialog says nothing. The volume is named by its label. A
+volume with no readable label is named by its drive (`D:`), share, or the
+folder it is mounted in on Windows, by its mount point on Linux, and on macOS
+by the name `/Volumes` lists.
 
 | Situation | Component | Position | Text | Action | Download button |
 | --- | --- | --- | --- | --- | --- |
