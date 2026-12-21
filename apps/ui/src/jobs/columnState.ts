@@ -1,5 +1,6 @@
 // The list's column layout as the window uses it: kept per view in storage,
-// fitted to the room the list has, and previewed while a column is dragged.
+// with its columns shown, hidden, or reset, fitted to the room the list has,
+// and previewed while a column is dragged.
 
 import { type Accessor, createComputed, createMemo, createSignal, on } from "solid-js";
 
@@ -12,6 +13,7 @@ import {
   parseLayout,
   resizeColumn,
   serializeLayout,
+  toggleColumn,
   trackTemplate,
 } from "./columns";
 
@@ -52,6 +54,10 @@ export function createColumnState(storage: Pick<Storage, "getItem" | "setItem">,
     resize: (key: ColumnKey, width: number) => commit(resizeColumn(stored(), key, width)),
     cancel: () => setDraft(null),
     move: (key: ColumnKey, target: ColumnKey) => commit(moveColumn(stored(), key, target)),
+    /** Every column, shown or hidden, in layout order. */
+    layout: stored,
+    toggle: (key: ColumnKey) => commit(toggleColumn(stored(), key)),
+    reset: () => commit(defaultLayout()),
   };
 }
 

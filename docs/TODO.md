@@ -63,8 +63,6 @@ Job data the API doesn't report, which the detail pane needs:
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| `settings.get` saying which layer each value comes from (default, `config.toml`, stored, `BITWIRE_*`, `--set`), for `config show --effective` and the Settings window | — | Unscheduled |
-| Telling the user in the app that a `config.toml` is left in the data folder of a Linux or Windows install, which the engine no longer reads (it only says so on stderr) | — | Unscheduled |
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
 | Keys for features not built yet, such as speed limits and file conflicts | Their features | With each feature |
@@ -84,10 +82,8 @@ Running downloads keep the settings they started with. This is by design for now
 | Empty-state extras: **Add download** to this queue in a queue view, **Set up browser integration** and the paste hint on All, "No downloads" after the history is cleared, and the retention note on Completed | Add dialog queue choice, browser integration, history retention | Unscheduled |
 | Sidebar width and collapse: the sidebar is fixed at `sidebar-width`; DESIGN §2 gives no way to resize or hide it | Spec wording | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
-| Context menu entries **Copy URL**, **Edit…**, **Move to queue ▸**, **Move to top**, **Move to bottom**, and plugin actions; the menu lists the rest | Copy URL shortcut, edit sheet, queue moves, plugins | Unscheduled |
+| Plugin actions in the job context menu (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
 | Re-download title for several jobs: FEATURES §5.1 gives only "Download {name} again?"; "Download {n} downloads again?" is assumed from the other rows | Spec wording | Unscheduled |
-| Header context menu that shows and hides columns, with the hidden **Connections** column and plugin columns (FEATURES §5 "Job list"); the list shows the seven default columns | Connection counts in the job list, plugins | Unscheduled |
-| Reset the column layout to the defaults; the spec names no control for it, and `defaultLayout()` in `columns.ts` is what it would restore | Spec wording | Unscheduled |
 | Search and filter | History search | Phase 4 |
 
 ### Settings window
@@ -126,7 +122,6 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
 | Name-clash messages | Conflict handling | Phase 4 |
-| Free-space warning when the folder's free space can't be read, such as a folder that doesn't exist yet; the dialog shows nothing, since FEATURES words no message and doesn't say whether to measure the nearest folder that exists | A decision on the wording | Unscheduled |
 | Sign-in for protected links | Credentials | Phase 3 |
 | Open from drag and drop or the clipboard toast | F-1.2, F-1.3 | Phase 3 |
 | Quick add, and the standalone window when the main window is hidden | — | Unscheduled |

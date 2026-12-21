@@ -5,11 +5,13 @@ import { applicable, type Command } from "./commands";
 import type { Row } from "./table";
 
 /** A job-list action: an engine command or one the window runs itself. */
-export type JobAction = Command | "open" | "reveal" | "cancel" | "remove";
+export type JobAction = Command | "open" | "reveal" | "copy" | "edit" | "moveTop" | "moveBottom" | "moveToQueue" | "cancel" | "remove";
 
-/** Everything but opening and revealing files goes through the engine. */
+/** What the window does without the engine: files, and the clipboard. */
+const LOCAL_ACTIONS: ReadonlySet<JobAction> = new Set(["open", "reveal", "copy"]);
+
 export function isEngineAction(action: JobAction): boolean {
-  return action !== "open" && action !== "reveal";
+  return !LOCAL_ACTIONS.has(action);
 }
 
 /** While the list is dimmed, only the actions that need no engine remain. */
@@ -37,14 +39,45 @@ export const ACTION_LABELS: Record<JobAction, string> = {
   restart: "Re-download",
   open: "Open",
   reveal: "Reveal",
+  copy: "Copy URL",
+  edit: "Edit…",
+  moveTop: "Move to top",
+  moveBottom: "Move to bottom",
+  moveToQueue: "Move to queue",
   cancel: "Cancel…",
   remove: "Remove…",
 };
 
-/** A menu item and the jobs it acts on. */
+/** A queue the jobs can move to, and those of them not in it already. */
+export interface QueueTarget {
+  id: string;
+  name: string;
+  ids: string[];
+}
+
+/** A menu item and the jobs it acts on; Move to queue also lists where they can go. */
 export interface MenuEntry {
   action: JobAction;
   ids: string[];
+  targets?: QueueTarget[];
+}
+
+/** A queue the engine has. */
+export interface QueueChoice {
+  id: string;
+  name: string;
+}
+
+/** Jobs that are not finished, which can be moved and edited. */
+export function unfinishedIds(rows: readonly Row[]): string[] {
+  return rows.filter((row) => !isComplete(row)).map((row) => row.job.id);
+}
+
+/** Every queue, with the jobs not in it; a queue that holds them all is left out. */
+export function queueTargets(rows: readonly Row[], queues: readonly QueueChoice[]): QueueTarget[] {
+  const movable = rows.filter((row) => !isComplete(row));
+  const targets = queues.map((queue) => ({ ...queue, ids: movable.filter((row) => row.job.queue !== queue.id).map((row) => row.job.id) }));
+  return targets.filter((target) => target.ids.length > 0);
 }
 
 /**
@@ -52,15 +85,23 @@ export interface MenuEntry {
  * An action is listed when it applies to at least one selected job; the
  * others are left out, not disabled. While dimmed, engine actions are left out too.
  */
-export function menuGroups(rows: readonly Row[], isDimmed = false): MenuEntry[][] {
+export function menuGroups(rows: readonly Row[], isDimmed = false, queues: readonly QueueChoice[] = []): MenuEntry[][] {
   const finished = finishedIds(rows);
-  const unfinished = rows.filter((row) => !isComplete(row)).map((row) => row.job.id);
+  const unfinished = unfinishedIds(rows);
+  const targets = queueTargets(rows, queues);
   const groups: MenuEntry[][] = [
     applicable(rows).map(({ command, ids }) => ({ action: command, ids })),
     [
       { action: "open", ids: finished },
       { action: "reveal", ids: finished },
+      { action: "copy", ids: rows.map((row) => row.job.id) },
     ],
+    [
+      { action: "moveToQueue", ids: targets.length > 0 ? unfinished : [], targets },
+      { action: "moveTop", ids: unfinished },
+      { action: "moveBottom", ids: unfinished },
+    ],
+    [{ action: "edit", ids: unfinished }],
     [
       { action: "cancel", ids: unfinished },
       { action: "remove", ids: finished },

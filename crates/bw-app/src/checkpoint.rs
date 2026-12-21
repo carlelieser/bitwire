@@ -125,6 +125,7 @@ fn publish(shared: &Shared, synced: &[Synced]) {
                 Coverage::Prefix(_) => None,
             },
             bytes_per_second: entry.snapshot.bytes_per_second,
+            connections: entry.snapshot.connections,
         });
     }
 }

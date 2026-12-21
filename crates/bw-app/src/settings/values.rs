@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use bw_core::api::settings::SettingsView;
+use bw_core::api::settings::{SettingSources, SettingsView};
 use bw_core::ports::{StorageErrorKind, StoragePort};
 use bw_core::units::{format_duration, format_size, parse_duration, parse_size};
 use serde::de::DeserializeOwned;
@@ -151,7 +151,7 @@ pub(crate) fn key(name: &str) -> Option<&'static Key> {
     KEYS.iter().find(|key| key.name == name)
 }
 
-pub(crate) fn view(settings: &Settings) -> SettingsView {
+pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView {
     SettingsView {
         connections_per_job: u16::try_from(settings.connections_per_job).unwrap_or(u16::MAX),
         connections_per_host: u16::try_from(settings.connections_per_host).unwrap_or(u16::MAX),
@@ -166,6 +166,7 @@ pub(crate) fn view(settings: &Settings) -> SettingsView {
         default_dir: settings.default_dir.display().to_string(),
         update_check: settings.update_check,
         update_channel: settings.update_channel,
+        sources,
     }
 }
 

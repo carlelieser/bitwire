@@ -2,6 +2,8 @@
 //! dotted keys (ARCHITECTURE §12.4). Sizes and durations are text, as in
 //! `config.toml`: `"1MiB"`, `"5m"`.
 
+use std::collections::BTreeMap;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +32,35 @@ pub enum RemoteChange {
     /// Keep the stored bytes and fetch only what is missing.
     Trust,
 }
+
+/// The layer a setting's value comes from (ARCHITECTURE §12.4), lowest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SettingLayer {
+    /// The built-in default.
+    Default,
+    /// `config.toml`.
+    File,
+    /// Stored by `settings.patch`.
+    Stored,
+    /// A `BITWIRE_*` variable. It fixes the value: `settings.patch` refuses the key.
+    Environment,
+    /// A `--set` flag. It fixes the value: `settings.patch` refuses the key.
+    Flag,
+}
+
+/// Where one setting's value comes from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SettingSource {
+    pub layer: SettingLayer,
+    /// The file path, variable name, or `--set` that holds the value;
+    /// absent for defaults and stored values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+}
+
+/// Where each setting comes from, by its key.
+pub type SettingSources = BTreeMap<String, SettingSource>;
 
 /// Every engine setting in effect; also the `settings.changed` payload.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -61,6 +92,8 @@ pub struct SettingsView {
     pub update_check: bool,
     #[serde(rename = "update.channel")]
     pub update_channel: UpdateChannel,
+    /// The layer each setting above comes from, by its key.
+    pub sources: SettingSources,
 }
 
 /// `settings.patch`: the keys to change. Every value is checked before

@@ -26,6 +26,7 @@ pub enum DomainEvent {
         completed_bytes: u64,
         total_bytes: Option<u64>,
         bytes_per_second: u64,
+        connections: u32,
     },
     /// Name, files, tags, or other metadata changed.
     JobUpdated {

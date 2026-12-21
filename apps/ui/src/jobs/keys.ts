@@ -13,6 +13,8 @@ export type KeyIntent =
   | { type: "space" }
   | { type: "enter" }
   | { type: "reveal" }
+  | { type: "copy" }
+  | { type: "edit" }
   | { type: "remove" }
   | { type: "menu" };
 
@@ -30,6 +32,10 @@ export function keyIntent(input: KeyInput, isMac: boolean): KeyIntent | undefine
       return { type: "space" };
     case "r":
       return hasToggleKey ? { type: "reveal" } : undefined;
+    case "c":
+      return hasToggleKey ? { type: "copy" } : undefined;
+    case "e":
+      return hasToggleKey ? { type: "edit" } : undefined;
     case "Delete":
       return { type: "remove" };
     case "Backspace":

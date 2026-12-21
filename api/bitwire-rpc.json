@@ -277,6 +277,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "connections": {
+            "description": "Open connections; those waiting out a backoff do not count.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "type": "string"
           },
@@ -292,7 +298,8 @@
         "required": [
           "id",
           "completedBytes",
-          "bytesPerSecond"
+          "bytesPerSecond",
+          "connections"
         ],
         "type": "object"
       },
@@ -848,6 +855,55 @@
         ],
         "type": "object"
       },
+      "SettingLayer": {
+        "description": "The layer a setting's value comes from (ARCHITECTURE §12.4), lowest first.",
+        "oneOf": [
+          {
+            "const": "default",
+            "description": "The built-in default.",
+            "type": "string"
+          },
+          {
+            "const": "file",
+            "description": "`config.toml`.",
+            "type": "string"
+          },
+          {
+            "const": "stored",
+            "description": "Stored by `settings.patch`.",
+            "type": "string"
+          },
+          {
+            "const": "environment",
+            "description": "A `BITWIRE_*` variable. It fixes the value: `settings.patch` refuses the key.",
+            "type": "string"
+          },
+          {
+            "const": "flag",
+            "description": "A `--set` flag. It fixes the value: `settings.patch` refuses the key.",
+            "type": "string"
+          }
+        ]
+      },
+      "SettingSource": {
+        "description": "Where one setting's value comes from.",
+        "properties": {
+          "layer": {
+            "$ref": "#/components/schemas/SettingLayer"
+          },
+          "origin": {
+            "description": "The file path, variable name, or `--set` that holds the value;\nabsent for defaults and stored values.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "layer"
+        ],
+        "type": "object"
+      },
       "SettingsChangedEvent": {
         "description": "The `settings.changed` notification.",
         "properties": {
@@ -907,6 +963,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "sources": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SettingSource"
+            },
+            "description": "The layer each setting above comes from, by its key.",
+            "type": "object"
+          },
           "storage.default_dir": {
             "type": "string"
           },
@@ -934,7 +997,8 @@
           "storage.preallocate",
           "storage.default_dir",
           "update.check",
-          "update.channel"
+          "update.channel",
+          "sources"
         ],
         "type": "object"
       },

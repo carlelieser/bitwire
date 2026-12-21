@@ -4,10 +4,18 @@
 import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
 
 import { reason } from "../add/model";
-import type { EngineApi, SettingsChangedEvent, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
+import type { EngineApi, SettingSource, SettingsChangedEvent, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 
-export type SettingsKey = keyof SettingsView;
+export type SettingsKey = Exclude<keyof SettingsView, "sources">;
+
+/** Where a value fixed by the environment or a flag comes from, in words; `undefined` when a change can still take effect. */
+export function fixedBy(source: SettingSource | undefined): string | undefined {
+  if (source?.layer === "environment") {
+    return `Set by the ${source.origin} variable.`;
+  }
+  return source?.layer === "flag" ? "Set by the --set flag the engine started with." : undefined;
+}
 
 /** Why the engine refused, or `undefined` when it did as asked. */
 export type Outcome = Promise<string | undefined>;
@@ -46,11 +54,16 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
       return reason(error);
     }
   };
+  const isReady = () => isConnected() && view() !== undefined;
   return {
     view,
     failure,
     /** Whether the settings can be changed now. */
-    isReady: () => isConnected() && view() !== undefined,
+    isReady,
+    /** Why `key` cannot be changed, when a variable or flag sets it. */
+    fixedBy: (key: SettingsKey) => fixedBy(view()?.sources?.[key]),
+    /** Whether `key` can be changed now. */
+    isEditable: (key: SettingsKey) => isReady() && fixedBy(view()?.sources?.[key]) === undefined,
     patch: (changes: SettingsPatchParams) => change(api.settingsPatch(changes)),
     /** Every setting when no keys are given. */
     reset,
