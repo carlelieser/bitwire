@@ -6,12 +6,16 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::ports::{
     HostProfile, JobRecord, QueueRecord, ResourceRecord, StateError, StateErrorKind, StatePort, StateWrite,
 };
+use tokio::sync::watch;
+
+use super::Changes;
 
 /// Engine state in memory. A commit applies to a copy and swaps it in, so
 /// a failed batch changes nothing.
 #[derive(Debug, Default)]
 pub struct MemoryState {
     data: Mutex<Data>,
+    commits: Changes,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -115,6 +119,11 @@ fn locator_text(job: &JobRecord) -> String {
 }
 
 impl MemoryState {
+    /// Sees every commit that succeeds after this call.
+    pub fn commits(&self) -> watch::Receiver<u64> {
+        self.commits.subscribe()
+    }
+
     fn read<T>(&self, read: impl FnOnce(&Data) -> T) -> Result<T, StateError> {
         Ok(read(&self.data.lock().expect("state lock")))
     }
@@ -127,6 +136,8 @@ impl StatePort for MemoryState {
         let mut next = data.clone();
         writes.into_iter().try_for_each(|write| next.apply(write))?;
         *data = next;
+        drop(data);
+        self.commits.report();
         Ok(())
     }
 

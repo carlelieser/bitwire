@@ -103,7 +103,7 @@ fn read(view: &SettingsView, key: &str) -> Value {
     serde_json::to_value(view).expect("serialize")[key].clone()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn each_layer_wins_over_the_ones_below_it() {
     for ladder in ladders() {
         let default = read(
@@ -141,7 +141,7 @@ async fn refusal(layers: Layers) -> String {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_invalid_value_in_any_layer_refuses_the_start_and_names_its_source() {
     let path = config_path().display().to_string();
     let cases = [
@@ -176,7 +176,7 @@ async fn an_invalid_value_in_any_layer_refuses_the_start_and_names_its_source() 
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_unknown_key_in_the_file_or_a_flag_refuses_the_start() {
     let in_file = Layers {
         file: file(json!({ "connections.per_jobs": 4 })),
@@ -197,7 +197,7 @@ async fn an_unknown_key_in_the_file_or_a_flag_refuses_the_start() {
     assert!(reason.contains("--set: no.such_key is not a setting"), "{reason}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_variable_that_names_no_setting_is_left_alone() {
     let layers = Layers {
         environment: vec![("BITWIRE_DATA_DIR".into(), "/elsewhere".into())],
@@ -207,7 +207,7 @@ async fn a_variable_that_names_no_setting_is_left_alone() {
     assert!(start(layers, None).await.is_ok());
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn retry_bounds_are_checked_once_every_layer_applies() {
     let layers = Layers {
         file: file(json!({ "retry.base": "10m" })),
@@ -227,7 +227,7 @@ fn per_job(count: u16) -> SettingsPatch {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_patch_to_a_key_a_variable_sets_is_refused_and_stores_nothing() {
     let state = Arc::new(MemoryState::default());
     let setup = Setup {
@@ -250,7 +250,7 @@ async fn a_patch_to_a_key_a_variable_sets_is_refused_and_stores_nothing() {
     assert_eq!(state.setting("connections.per_job").await.expect("read"), None);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_patch_wins_over_the_file_and_a_reset_goes_back_to_it() {
     let layers = Layers {
         file: file(json!({ "connections.per_job": 2 })),

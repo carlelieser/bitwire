@@ -13,7 +13,7 @@ async fn create(peer: &mut Peer, name: &str) -> Value {
         .await
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn queues_are_created_changed_and_listed_default_first() {
     let mut peer = Peer::ready().await;
     peer.ok("events.subscribe", json!({ "kinds": ["queue.changed"] }))
@@ -47,7 +47,7 @@ async fn queues_are_created_changed_and_listed_default_first() {
     assert_eq!(queues[1], updated);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn jobs_move_between_queues_and_return_to_the_default_on_removal() {
     let mut peer = Peer::ready().await;
     let held = create(&mut peer, "Held").await;
@@ -83,7 +83,7 @@ async fn jobs_move_between_queues_and_return_to_the_default_on_removal() {
     assert_eq!(job["queue"], listed["queues"][0]["id"]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn queues_move_among_the_user_queues_and_list_in_that_order() {
     let mut peer = Peer::ready().await;
     let first = create(&mut peer, "First").await;
@@ -109,7 +109,7 @@ async fn queues_move_among_the_user_queues_and_list_in_that_order() {
     assert_eq!(names(&moved), [json!("Default"), json!("First"), json!("Second")]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn bad_queue_calls_are_refused_with_their_kind() {
     let mut peer = Peer::ready().await;
     let listed = peer.ok("queue.list", json!(null)).await;

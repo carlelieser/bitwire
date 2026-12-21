@@ -59,7 +59,7 @@ async fn full_disk_over(setup: Setup, protocol: GatedProtocol) -> (Fixture, JobR
     (fixture, paused)
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_full_disk_pause_names_the_volume_and_the_room_it_lacks() {
     let (_fixture, job) = full_disk(setup(Arc::default(), AVAILABLE)).await;
 
@@ -67,7 +67,7 @@ async fn a_full_disk_pause_names_the_volume_and_the_room_it_lacks() {
     assert_eq!(job.disk_full, Some(shortfall()));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_shortfall_survives_a_restart() {
     let state = Arc::new(MemoryState::default());
     let (first, job) = full_disk(setup(state.clone(), AVAILABLE)).await;
@@ -80,7 +80,7 @@ async fn the_shortfall_survives_a_restart() {
     assert_eq!(reloaded.disk_full, Some(shortfall()));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_volume_with_room_again_is_named_without_a_shortfall() {
     let (_fixture, job) = full_disk(setup(Arc::default(), 10 * BLOCK)).await;
 
@@ -88,7 +88,7 @@ async fn a_volume_with_room_again_is_named_without_a_shortfall() {
     assert_eq!(job.disk_full, Some(volume_only()));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_of_unknown_size_names_the_volume_without_a_shortfall() {
     let protocol = GatedProtocol::open().without_size();
     let (_fixture, job) = full_disk_over(setup(Arc::default(), AVAILABLE), protocol).await;
@@ -97,7 +97,7 @@ async fn a_job_of_unknown_size_names_the_volume_without_a_shortfall() {
     assert_eq!(job.disk_full, Some(volume_only()));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn resuming_drops_the_shortfall() {
     let (fixture, job) = full_disk(setup(Arc::default(), AVAILABLE)).await;
     assert_eq!(job.disk_full, Some(shortfall()));
