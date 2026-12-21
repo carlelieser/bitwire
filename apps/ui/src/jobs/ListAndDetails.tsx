@@ -3,7 +3,7 @@ import { type Accessor, createMemo, createSignal, type JSX, Show } from "solid-j
 import { DetailPane } from "../detail/DetailPane";
 import { createLayout } from "../detail/layout";
 import type { EngineApi } from "../engine/rpc.gen";
-import type { Command } from "./commands";
+import { type JobAction, openOnEnter } from "./actions";
 import type { SizeBase } from "./format";
 import { createClock, type createRefresh } from "./hooks";
 import { JobList } from "./JobList";
@@ -19,7 +19,7 @@ interface ListAndDetailsProps {
   sizeBase: SizeBase;
   isMac: boolean;
   rowHeight: number;
-  onCommand: (command: Command, ids: string[]) => void;
+  onAction: (action: JobAction, ids: string[]) => void;
   /** Above the list. */
   children: JSX.Element;
 }
@@ -33,6 +33,10 @@ export function ListAndDetails(props: ListAndDetailsProps) {
   const selected = createMemo(() => (refresh.revision(), [...selection().selected].flatMap((id) => table.row(id) ?? [])));
   let grid: HTMLDivElement | undefined;
   let pane: HTMLElement | undefined;
+  const enter = () => {
+    const ids = openOnEnter(selected());
+    return ids.length > 0 ? props.onAction("open", ids) : pane?.focus();
+  };
   const sort = (next: Sort | null) => {
     table.setSort(next);
     refresh.now();
@@ -50,11 +54,11 @@ export function ListAndDetails(props: ListAndDetailsProps) {
             selection={selection}
             sizeBase={props.sizeBase}
             isMac={props.isMac}
-            onCommand={props.onCommand}
+            onAction={props.onAction}
             onSort={sort}
             reveal={props.reveal}
             onSelect={setSelection}
-            onEnter={() => pane?.focus()}
+            onEnter={enter}
             attach={(element) => (grid = element)}
           />
         </Show>
@@ -66,7 +70,7 @@ export function ListAndDetails(props: ListAndDetailsProps) {
           queueNames={props.queueNames}
           layout={layout}
           sizeBase={props.sizeBase}
-          onCommand={props.onCommand}
+          onAction={props.onAction}
           onLeave={() => grid?.focus()}
           attach={(element) => (pane = element)}
         />

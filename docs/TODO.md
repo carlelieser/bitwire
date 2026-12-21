@@ -63,7 +63,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Signal the process that holds `engine.lock` (SIGTERM at 5 s, SIGKILL at 10 s), which also covers an engine this shell did not start and one an update waits on; **Restart engine** kills only the engine the shell started, 10 s after asking it to stop | — | Unscheduled |
 | Context menu, including the detail pane's **⋯** | — | Unscheduled |
 | Delete with its confirmation dialog | — | Unscheduled |
-| Open and Reveal in the list, including `Enter` on a finished job; the tray menu has both | Commands for the window | Unscheduled |
 | Resize and reorder columns | — | Unscheduled |
 | "Retry in" detail on waiting jobs; dim rows while the engine is disconnected | — | Unscheduled |
 | Search and filter | History search | Phase 4 |

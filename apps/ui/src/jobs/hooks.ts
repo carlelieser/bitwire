@@ -2,6 +2,12 @@
 
 import { createSignal, onCleanup } from "solid-js";
 
+import type { EngineApi } from "../engine/rpc.gen";
+import type { Shell } from "../shell";
+import type { JobAction } from "./actions";
+import { commandRunner } from "./failure";
+import { fileRunner } from "./runners";
+
 /** Visible rows refresh at 4 Hz (FEATURES §5 "Live updates"). */
 const REFRESH_MS = 250;
 
@@ -52,4 +58,20 @@ export function createClock() {
   const timer = setInterval(() => setNow(Date.now() / 1000), 30_000);
   onCleanup(() => clearInterval(timer));
   return now;
+}
+
+/** Sends each action where it is done: the engine, or the shell for files. */
+export function actionRunner(api: EngineApi, shell: Shell) {
+  const command = commandRunner(api);
+  const file = fileRunner(shell);
+  return (action: JobAction, ids: string[]) => {
+    if (ids.length === 0) {
+      return;
+    }
+    if (action === "open" || action === "reveal") {
+      void file(action, ids);
+      return;
+    }
+    command(action, ids);
+  };
 }

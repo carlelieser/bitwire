@@ -6,6 +6,7 @@ import { type Accessor, Match, Show, Switch } from "solid-js";
 import { reason } from "../add/model";
 import { InlineAlert, Tabs } from "../components";
 import type { EngineApi } from "../engine/rpc.gen";
+import type { JobAction } from "../jobs/actions";
 import type { Command } from "../jobs/commands";
 import { type SizeBase, splitName, stateText, viewState } from "../jobs/format";
 import { FileIcon, StateIcon } from "../jobs/icons";
@@ -29,7 +30,7 @@ export interface DetailPaneProps {
   queueNames: Accessor<ReadonlyMap<string, string>>;
   layout: Layout;
   sizeBase: SizeBase;
-  onCommand: (command: Command, ids: string[]) => void;
+  onAction: (action: JobAction, ids: string[]) => void;
   /** Esc: back to the list. */
   onLeave: () => void;
   attach: (pane: HTMLElement) => void;
@@ -49,7 +50,7 @@ export function DetailPane(props: DetailPaneProps) {
       <aside ref={props.attach} class="detail-pane" style={{ width: `${props.layout.width()}px` }} aria-label="Details" tabIndex={-1} onKeyDown={onKeyDown}>
         <Switch>
           <Match when={props.rows.length > 1}>
-            <ManyJobs rows={props.rows} sizeBase={props.sizeBase} onCommand={props.onCommand} />
+            <ManyJobs rows={props.rows} sizeBase={props.sizeBase} onCommand={props.onAction} />
           </Match>
           <Match when={props.rows[0]}>{(row) => <OneJob pane={props} row={row()} />}</Match>
         </Switch>
@@ -63,7 +64,7 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   const layout = props.pane.layout;
   const period = () => (layout.tab() === "overview" ? OVERVIEW_MS : CONNECTIONS_MS);
   const live = createDetail(props.pane.api, job, period);
-  const run = (command: Command) => props.pane.onCommand(command, [job().id]);
+  const run = (command: Command) => props.pane.onAction(command, [job().id]);
   const overview = () => (
     <Overview api={props.pane.api} row={props.row} detail={live.detail()} queueName={props.pane.queueNames().get(job().queue)} sizeBase={props.pane.sizeBase} onCommand={run} />
   );
@@ -75,7 +76,7 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   ];
   return (
     <>
-      <Header row={props.row} onCommand={run} />
+      <Header row={props.row} onAction={(action) => props.pane.onAction(action, [job().id])} />
       <Show when={live.failure()}>
         {(failure) => <InlineAlert severity="danger">Bitwire couldn't load the details: {reason(failure())}</InlineAlert>}
       </Show>
@@ -84,7 +85,7 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   );
 }
 
-function Header(props: { row: Row; onCommand: (command: Command) => void }) {
+function Header(props: { row: Row; onAction: (action: JobAction) => void }) {
   const job = () => props.row.job;
   const state = () => stateText(job());
   return (
@@ -97,7 +98,7 @@ function Header(props: { row: Row; onCommand: (command: Command) => void }) {
           {state().label}
         </p>
       </div>
-      <ActionButton row={props.row} isTabStop onAction={props.onCommand} />
+      <ActionButton row={props.row} isTabStop onAction={props.onAction} />
     </header>
   );
 }

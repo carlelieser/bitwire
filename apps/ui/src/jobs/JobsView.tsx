@@ -10,9 +10,9 @@ import { EngineApi, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import type { Shell } from "../shell";
 import { sizeBase } from "./format";
-import { createAddOpener, createRefresh } from "./hooks";
+import { actionRunner, createAddOpener, createRefresh } from "./hooks";
 import { ListAndDetails } from "./ListAndDetails";
-import { commandRunner, describe } from "./failure";
+import { describe } from "./failure";
 import { JobSync } from "./sync";
 import { JobTable } from "./table";
 import "./joblist.css";
@@ -40,7 +40,7 @@ export function JobsView(props: { transport: EngineTransport; shell: Shell; rowH
   const onAdd = () => adder.open("");
   onCleanup(props.shell.onAddDownload(() => adder.initial() === null && onAdd()));
   onCleanup(props.shell.onShowJob((id) => setReveal([id])));
-  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onCommand: commandRunner(api) };
+  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onAction: actionRunner(api, props.shell) };
   return (
     <>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>

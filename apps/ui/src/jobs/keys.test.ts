@@ -17,6 +17,12 @@ describe("keyIntent", () => {
     expect(keyIntent(press("a"), false)).toBeUndefined();
   });
 
+  it("reveals with ⌘R on macOS and Ctrl+R elsewhere", () => {
+    expect(keyIntent(press("r", { metaKey: true }), true)).toEqual({ type: "reveal" });
+    expect(keyIntent(press("r", { ctrlKey: true }), false)).toEqual({ type: "reveal" });
+    expect(keyIntent(press("r"), false)).toBeUndefined();
+  });
+
   it("maps Space and Enter, and ignores other keys", () => {
     expect(keyIntent(press(" "), false)).toEqual({ type: "space" });
     expect(keyIntent(press("Enter"), false)).toEqual({ type: "enter" });

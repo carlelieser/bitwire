@@ -4,7 +4,8 @@
 import { type Accessor, createEffect, createMemo, createSignal, For, Index, onCleanup, onMount } from "solid-js";
 
 import type { SizeBase } from "./format";
-import { type Command, nextSort, spaceActions } from "./commands";
+import { finishedIds, type JobAction } from "./actions";
+import { nextSort, spaceActions } from "./commands";
 import { JobRow } from "./JobRow";
 import { keyIntent } from "./keys";
 import { click, move, prune, type Selection, selectAll } from "./selection";
@@ -33,13 +34,13 @@ export interface JobListProps {
   /** Pixels; follows the density setting. */
   rowHeight: number;
   isMac: boolean;
-  onCommand: (command: Command, ids: string[]) => void;
+  onAction: (action: JobAction, ids: string[]) => void;
   onSort: (sort: Sort | null) => void;
   /** Jobs to select and scroll to once they are all in the table. */
   reveal: Accessor<readonly string[]>;
   selection: Accessor<Selection>;
   onSelect: (selection: Selection) => void;
-  /** Enter: go on to the selected job's details. */
+  /** Enter or double-click: open the selected finished jobs, or go on to the details. */
   onEnter: () => void;
   /** The grid, so focus can come back to it. */
   attach: (grid: HTMLDivElement) => void;
@@ -83,8 +84,9 @@ interface Keys {
   ids: Accessor<readonly string[]>;
 }
 
-/** Arrows move, ⌘/Ctrl+A selects all, Space pauses or resumes. */
+/** Arrows move, ⌘/Ctrl+A selects all, Space pauses or resumes, ⌘/Ctrl+R reveals. */
 function keyHandler(props: JobListProps, keys: Keys) {
+  const selectedRows = () => [...keys.selection().selected].flatMap((id) => props.table.row(id) ?? []);
   return (event: KeyboardEvent) => {
     const intent = keyIntent(event, props.isMac);
     if (intent === undefined) {
@@ -97,13 +99,14 @@ function keyHandler(props: JobListProps, keys: Keys) {
       case "select-all":
         keys.select(selectAll(keys.selection(), keys.ids()));
         break;
-      case "space": {
-        const rows = [...keys.selection().selected].flatMap((id) => props.table.row(id) ?? []);
-        spaceActions(rows).forEach((action) => props.onCommand(action.command, action.ids));
+      case "space":
+        spaceActions(selectedRows()).forEach((action) => props.onAction(action.command, action.ids));
         break;
-      }
       case "enter":
         props.onEnter();
+        break;
+      case "reveal":
+        props.onAction("reveal", finishedIds(selectedRows()));
         break;
     }
     event.preventDefault();
@@ -185,7 +188,8 @@ function Slot(props: { list: JobListProps; id: string; index: number; isSelected
           now={props.list.now()}
           sizeBase={props.list.sizeBase}
           onPointer={props.onPointer}
-          onAction={(command) => props.list.onCommand(command, [props.id])}
+          onAction={(action) => props.list.onAction(action, [props.id])}
+          onActivate={props.list.onEnter}
         />
       )}
     </>
