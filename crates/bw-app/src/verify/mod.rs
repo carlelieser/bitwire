@@ -12,7 +12,7 @@ use bw_core::ports::{DomainEvent, StorageError};
 use bw_core::time::Timestamp;
 
 pub(crate) use self::digests::Digests;
-use self::digests::PartFile;
+use self::digests::{HasherFailure, PartFile};
 pub(crate) use self::prefix::Prefix;
 use crate::actor::Halt;
 use crate::engine::Shared;
@@ -31,9 +31,16 @@ pub(crate) struct Verdict {
 
 impl Attempt<'_> {
     /// Starts hashing what the transfer writes in order, for `checksums`.
-    pub(crate) async fn start_hashing(&self, progress: &Arc<Progress>, checksums: &[Checksum]) -> Prefix {
-        let digests = Digests::new(&self.shared.verifiers, checksums).await;
-        Prefix::start(Arc::clone(&self.shared.storage), Arc::clone(progress), digests)
+    pub(crate) async fn start_hashing(
+        &self,
+        progress: &Arc<Progress>,
+        checksums: &[Checksum],
+    ) -> Result<Prefix, Halt> {
+        let digests = Digests::new(&self.shared.verifiers, checksums)
+            .await
+            .map_err(HasherFailure::halt)?;
+        let storage = Arc::clone(&self.shared.storage);
+        Ok(Prefix::start(storage, Arc::clone(progress), digests))
     }
 
     /// Hashes what the transfer has not, and compares. Checksums changed
@@ -43,7 +50,9 @@ impl Attempt<'_> {
         let verifiers = &self.shared.verifiers;
         let mut digests = prefix.stop().await.map_err(storage_halt)?;
         if !digests.covers(verifiers, &job.checksums) {
-            digests = Digests::new(verifiers, &job.checksums).await;
+            digests = Digests::new(verifiers, &job.checksums)
+                .await
+                .map_err(HasherFailure::halt)?;
         }
         let shared = self.shared;
         let hashing = hash_rest(shared, progress, digests);

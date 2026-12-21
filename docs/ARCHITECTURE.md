@@ -611,7 +611,8 @@ implementations where available.
 - Algorithms and signature schemes come from `VerifyPort` adapters; plugin
   verifiers hash after the transfer completes, not incrementally. A checksum
   whose algorithm no adapter provides is shown as unsupported and not
-  enforced.
+  enforced. An adapter that lists an algorithm but cannot hash with it
+  fails the job with `plugin_fault`; the check is never skipped.
 
 ## 8. Persistence
 

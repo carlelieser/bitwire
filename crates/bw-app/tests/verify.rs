@@ -217,3 +217,33 @@ async fn a_re_download_forgets_what_verifying_found_and_may_restart_again() {
     assert_eq!(failed.state, State::Failed(mismatch));
     assert_eq!(protocol.downloads(), 4, "the second attempt restarted once too");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_verifier_that_makes_no_hasher_fails_the_job_instead_of_skipping_the_check() {
+    let body = body(MIB);
+    let protocol = Arc::new(Served::new(
+        body.clone(),
+        vec![checksum(FNV1A_64.clone(), fnv(&body).await)],
+    ));
+    let faulty = Arc::new(Counting {
+        is_faulty: true,
+        ..Counting::default()
+    });
+    let fixture = Fixture::start_verifying(Setup::new(protocol), faulty).await;
+
+    let id = fixture.add().await;
+    let failed = fixture.settled(id).await;
+
+    let fault = Failure {
+        kind: JobErrorKind::PluginFault,
+        failed_step: None,
+    };
+    assert_eq!(failed.state, State::Failed(fault));
+    assert_eq!(
+        fixture.storage.file(&fixture.target()),
+        None,
+        "the file was placed unchecked"
+    );
+    let message = failed.error_message.unwrap_or_default();
+    assert!(message.contains("fnv1a64"), "message {message:?}");
+}

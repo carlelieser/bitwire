@@ -6,7 +6,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bw_core::checksum::{Algorithm, Digest};
 use bw_core::ids::AdapterId;
-use bw_core::ports::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};
+use bw_core::job::JobErrorKind;
+use bw_core::ports::{AdapterFailure, Hasher, Retry, SignatureCheck, Signer, VerifyError, VerifyPort};
 use bw_testkit::fakes::FnvVerifier;
 use tokio::sync::watch;
 
@@ -15,6 +16,8 @@ use tokio::sync::watch;
 pub struct Counting {
     pub inner: FnvVerifier,
     pub hashed: Arc<watch::Sender<u64>>,
+    /// Lists its algorithms but makes no hasher, as a faulty plugin might.
+    pub is_faulty: bool,
 }
 
 struct CountingHasher {
@@ -48,6 +51,11 @@ impl VerifyPort for Counting {
     }
 
     async fn hasher(&self, algorithm: &Algorithm) -> Result<Box<dyn Hasher>, VerifyError> {
+        if self.is_faulty {
+            let failure =
+                AdapterFailure::new(JobErrorKind::PluginFault, Retry::Fatal, "the verifier crashed");
+            return Err(VerifyError::Failed(failure));
+        }
         let inner = self.inner.hasher(algorithm).await?;
         Ok(Box::new(CountingHasher {
             inner,

@@ -4,8 +4,11 @@
 use std::sync::Arc;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumScope, Digest};
+use bw_core::job::JobErrorKind;
 use bw_core::path::PartHandle;
-use bw_core::ports::{Hasher, StorageError, StoragePort, VerifyPort};
+use bw_core::ports::{AdapterFailure, Hasher, Retry, StorageError, StoragePort, VerifyError, VerifyPort};
+
+use crate::actor::Halt;
 
 /// How much of the part is read and hashed at a time.
 pub(super) const CHUNK: u64 = 4 * 1024 * 1024;
@@ -16,6 +19,25 @@ pub(crate) struct PartFile<'a> {
     pub part: &'a PartHandle,
 }
 
+/// A verifier that computes `algorithm` made no hasher for it.
+#[derive(Debug)]
+pub(crate) struct HasherFailure {
+    pub algorithm: Algorithm,
+    pub error: VerifyError,
+}
+
+impl HasherFailure {
+    /// Fails the job: a checksum that cannot be computed is not skipped.
+    pub fn halt(self) -> Halt {
+        let message = format!("could not hash the file with {}: {}", self.algorithm, self.error);
+        Halt::from(AdapterFailure::new(
+            JobErrorKind::PluginFault,
+            Retry::Fatal,
+            message,
+        ))
+    }
+}
+
 /// One hasher per algorithm the checksums need, and how far they got.
 pub(crate) struct Digests {
     hashers: Vec<(Algorithm, Box<dyn Hasher>)>,
@@ -24,22 +46,24 @@ pub(crate) struct Digests {
 
 impl Digests {
     /// Hashers for the whole-file checksums some verifier computes; the
-    /// others are not enforced.
-    pub async fn new(verifiers: &[Arc<dyn VerifyPort>], checksums: &[Checksum]) -> Self {
+    /// others are not enforced. A verifier that lists an algorithm and
+    /// then makes no hasher for it fails the verification.
+    pub async fn new(
+        verifiers: &[Arc<dyn VerifyPort>],
+        checksums: &[Checksum],
+    ) -> Result<Self, HasherFailure> {
         let mut hashers: Vec<(Algorithm, Box<dyn Hasher>)> = Vec::new();
         for algorithm in enforced(verifiers, checksums) {
             let verifier = verifiers
                 .iter()
                 .find(|verifier| verifier.algorithms().contains(&algorithm));
-            let hasher = match verifier {
-                Some(verifier) => verifier.hasher(&algorithm).await.ok(),
-                None => None,
-            };
-            if let Some(hasher) = hasher {
-                hashers.push((algorithm, hasher));
+            let Some(verifier) = verifier else { continue };
+            match verifier.hasher(&algorithm).await {
+                Ok(hasher) => hashers.push((algorithm, hasher)),
+                Err(error) => return Err(HasherFailure { algorithm, error }),
             }
         }
-        Self { hashers, hashed: 0 }
+        Ok(Self { hashers, hashed: 0 })
     }
 
     /// Whether no checksum is enforced, so nothing needs hashing.

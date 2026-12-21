@@ -68,7 +68,10 @@ impl Attempt<'_> {
         let jobs = &self.shared.jobs;
         let probed = jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)?;
         let prepared = self.prepare(plan).await?;
-        let prefix = self.start_hashing(&prepared.progress, &probed.checksums).await;
+        let prefix = match self.start_hashing(&prepared.progress, &probed.checksums).await {
+            Ok(prefix) => prefix,
+            Err(halt) => return Err(self.release(&prepared, halt).await),
+        };
         if let Err(halt) = self.transfer(protocol, source, &prepared).await {
             prefix.abort();
             return Err(halt);
