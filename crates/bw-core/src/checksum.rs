@@ -127,16 +127,21 @@ pub enum ChecksumScope {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChecksumOrigin {
     User,
+    /// A probe's header, such as `Repr-Digest`.
     Header,
+    /// The `Content-Digest` of a body from byte 0 that covers the whole
+    /// file; later probes do not replace it.
+    Body,
     Metalink,
     Sidecar,
     Plugin,
 }
 
 impl ChecksumOrigin {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::User,
         Self::Header,
+        Self::Body,
         Self::Metalink,
         Self::Sidecar,
         Self::Plugin,
@@ -146,6 +151,7 @@ impl ChecksumOrigin {
         match self {
             Self::User => "user",
             Self::Header => "header",
+            Self::Body => "body",
             Self::Metalink => "metalink",
             Self::Sidecar => "sidecar",
             Self::Plugin => "plugin",

@@ -90,7 +90,7 @@ impl ContentCheck {
             expected: expected.clone(),
             scope: ChecksumScope::WholeFile,
             resource: None,
-            origin: ChecksumOrigin::Header,
+            origin: ChecksumOrigin::Body,
             actual: None,
             verified_at: None,
         };

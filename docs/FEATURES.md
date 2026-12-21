@@ -600,7 +600,10 @@ Free-form tags on jobs; filter and rules can match on tags.
   its digest is checked as the whole file's when the download verifies;
   a body resumed from a later byte, as a server that takes ranges but
   gives no size sends after an interruption, covers only the rest, so
-  its digest is not checked. Either way its bytes count as they arrive.
+  its digest is not checked, but the first body's digest still holds for
+  the file, whose validator a resume needs to match, and the finished
+  file is verified against it. Either way its bytes count as they
+  arrive.
 - **Sidecar files.** While `checksum.sidecar_discovery` is on, probing a
   link looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder,
   without the URL's query, through the same adapter and settings as the

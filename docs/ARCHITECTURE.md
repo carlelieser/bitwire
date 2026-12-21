@@ -146,7 +146,7 @@ Job *───1 Profile
 | `Resource`    | `id`, `job_id`, `name`, `relative_path`, `size: Option<u64>`, `mime`, `validator`, `state`, `is_selected` |
 | `Source`      | `id`, `resource_id`, `locator`, `protocol` (adapter id), `health` (EWMA speed, error count), `request_context` ref |
 | `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges, and a bitmap of blocks whose bytes failed a per-chunk checksum and are not written again yet (never complete) |
-| `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `resource` (none for the job's only resource; jobs with several, such as torrents in v0.3, name theirs), `origin` (user, header, metalink, sidecar, plugin), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists |
+| `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `resource` (none for the job's only resource; jobs with several, such as torrents in v0.3, name theirs), `origin` (user, header, body, metalink, sidecar, plugin; `job.get` shows body as header), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists |
 | `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
 
@@ -703,16 +703,19 @@ implementations where available.
 - A source that cannot be asked for pieces (no ranges, or no known size)
   sends one body per attempt, on one connection. A body from byte 0
   covers the whole file, so its content digest is kept as a whole-file
-  checksum (origin `header`), stored on the job before any byte of the
+  checksum (origin `body`), stored on the job before any byte of the
   body counts; the bytes count as they arrive, as without the header,
   and the file is checked when it verifies, with the restart rule below.
   A body resumed from a later byte, which only a source that serves
   ranges of unknown size sends, covers the rest of the file alone: its
   digest is neither kept nor checked, and its bytes count as they arrive.
   Each attempt's probe replaces the header checksums of the attempt
-  before, except after a whole-file mismatch restart (below), so a
-  resumed file is checked against the checksums the job holds besides,
-  such as the user's, a sidecar's, or the probe's. A job paused while it
+  before, except after a whole-file mismatch restart (below). The first
+  body's digest stays while an attempt resumes the file, since a resume
+  needs the validator to still match, so the resumed file is checked
+  against it as well as against the checksums the job holds besides,
+  such as the user's, a sidecar's, or the probe's; an attempt that
+  starts again from byte 0 drops it for the new body's. A job paused while it
   verifies keeps the first body's digest, since it resumes without a
   probe. On a source that serves ranges of a known size the whole-file
   response is checked as one piece when it is no larger than one, and
@@ -724,7 +727,7 @@ implementations where available.
   | --- | --- | --- | --- | --- |
   | Size known, ranges | pieces, each checked | the missing pieces, each checked | from byte 0, in checked pieces | from byte 0, in checked pieces |
   | Size known, no ranges | one body from byte 0, its digest kept as the file's | from byte 0 again, its digest kept as the file's | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
-  | Size unknown, ranges | one body from byte 0, its digest kept as the file's | from the last byte written, its digest neither kept nor checked | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
+  | Size unknown, ranges | one body from byte 0, its digest kept as the file's | from the last byte written, its digest neither kept nor checked; the file checked against the first body's | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
   | Size unknown, no ranges | one body from byte 0, its digest kept as the file's | from byte 0 again, its digest kept as the file's | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
 
 - A response

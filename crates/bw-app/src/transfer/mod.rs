@@ -60,7 +60,7 @@ impl Attempt<'_> {
             self.record(&plan).await?;
             plan
         };
-        let probed = self.store_probe(&probe).await?;
+        let probed = self.store_probe(&probe, &plan).await?;
         let prepared = self.prepare(plan).await?;
         let prefix = match self.start_hashing(&prepared.progress, &probed.checksums).await {
             Ok(prefix) => prefix,
@@ -74,18 +74,24 @@ impl Attempt<'_> {
     }
 
     /// Stores what the probe found and moves the job to `Active`. After a
-    /// mismatch restart, the checksums the file failed stay.
-    async fn store_probe(&self, probe: &Probe) -> Result<JobRecord, Halt> {
+    /// mismatch restart, the checksums the file failed stay. A body's
+    /// digest of the whole file stays while `plan` resumes that file,
+    /// which its validator still matches.
+    async fn store_probe(&self, probe: &Probe, plan: &Plan) -> Result<JobRecord, Halt> {
+        let is_resumed = plan.coverage.completed_bytes() > 0;
         let change = Change {
             event: Event::ProbeSucceeded,
             command: "probe",
             edit: |job: &mut JobRecord| {
                 job.mime = probe.mime.as_ref().map(ToString::to_string);
                 job.has_ranges = Some(probe.has_ranges);
-                job.checksums = if job.mismatch_restarts == 0 {
+                job.checksums = if job.mismatch_restarts > 0 {
+                    with_added(&job.checksums, &probe.digests)
+                } else if is_resumed {
                     with_found(&job.checksums, &probe.digests, ChecksumOrigin::Header)
                 } else {
-                    with_added(&job.checksums, &probe.digests)
+                    let found = with_found(&job.checksums, &probe.digests, ChecksumOrigin::Header);
+                    with_found(&found, &[], ChecksumOrigin::Body)
                 };
             },
             extra: Vec::new(),
