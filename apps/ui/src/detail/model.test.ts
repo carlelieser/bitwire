@@ -107,7 +107,9 @@ describe("connections", () => {
     expect(connectionStatus(connection({ status: "connecting", bytesPerSecond: 0 }))).toBe("Connecting");
     expect(connectionStatus(connection({ status: "retrying", bytesPerSecond: 0 }))).toBe("Retrying");
     expect(connectionStatus(connection({}))).toBe("Downloading");
-    expect(connectionStatus(connection({ bytesPerSecond: 0 }))).toBe("Waiting for data");
+    expect(connectionStatus(connection({ bytesPerSecond: 0 }))).toBe("Downloading");
+    expect(connectionStatus(connection({ status: "stalled", bytesPerSecond: 0 }))).toBe("Stalled");
+    expect(connectionStatus(connection({ status: "stalled", isRacer: true }))).toBe("Stalled");
     expect(connectionStatus(connection({ isRacer: true }))).toBe("Racing a slow connection");
   });
 });

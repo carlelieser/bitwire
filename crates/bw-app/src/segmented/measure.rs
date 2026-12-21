@@ -1,7 +1,6 @@
 //! Measuring each connection's speed, and showing the connections in the
 //! job's progress.
 
-use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use super::Connections;
@@ -14,7 +13,7 @@ impl Connections {
         let elapsed = now.saturating_duration_since(self.sampled_at).as_millis().max(1);
         self.sampled_at = now;
         for link in self.links.values_mut() {
-            let read = link.read.load(Ordering::Relaxed);
+            let read = link.read.bytes();
             let gained = u128::from(read - link.sampled);
             link.bytes_per_second = u64::try_from(gained * 1_000 / elapsed).unwrap_or(u64::MAX);
             link.sampled = read;
@@ -33,8 +32,9 @@ impl Connections {
     /// Shows the running connections, and those waiting to retry, in the
     /// job's progress.
     pub(super) fn publish(&self) {
+        let now = self.clock.now();
         let running = self.active().map(|(_, link)| ConnectionInfo {
-            status: link.status(),
+            status: link.status(now, self.stall_after),
             remaining: link.segment.remaining(),
             bytes_per_second: link.bytes_per_second,
             is_racer: link.is_racer,

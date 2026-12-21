@@ -58,6 +58,11 @@
             "type": "string"
           },
           {
+            "const": "stalled",
+            "description": "Open, and nothing has arrived for `connections.stall_after`.",
+            "type": "string"
+          },
+          {
             "const": "retrying",
             "description": "Its range waits out a backoff; its speed is 0.",
             "type": "string"
@@ -951,6 +956,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "connections.read_timeout": {
+            "type": "string"
+          },
+          "connections.stall_after": {
+            "type": "string"
+          },
           "resume.on_remote_change": {
             "$ref": "#/components/schemas/RemoteChange"
           },
@@ -994,6 +1005,8 @@
           "connections.per_host",
           "connections.global",
           "connections.min_segment",
+          "connections.read_timeout",
+          "connections.stall_after",
           "retry.max_attempts",
           "retry.base",
           "retry.cap",
@@ -1956,6 +1969,26 @@
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "connections.read_timeout",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "connections.stall_after",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
               "null"
             ]
           }

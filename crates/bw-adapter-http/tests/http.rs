@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bw_adapter_http::HttpProtocol;
@@ -6,8 +7,9 @@ use bw_core::ids::{ResourceId, SourceId};
 use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
 use bw_core::ports::{AdapterFailure, ByteStream, ProtocolError, ProtocolPort, Retry};
-use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
+use bw_runtime::TokioClock;
 use bw_testkit::contract;
 use bw_testkit::server::{Fault, FaultServer, Resource};
 use bytes::Bytes;
@@ -28,13 +30,14 @@ async fn serving() -> (FaultServer, SourceRef) {
 }
 
 fn http() -> HttpProtocol {
-    HttpProtocol::new().expect("client builds")
+    HttpProtocol::new(Arc::new(TokioClock)).expect("client builds")
 }
 
 fn request(source: &SourceRef, range: Range<u64>, validator: Option<Validator>) -> RangeRequest {
     RangeRequest {
         source: source.clone(),
         context: RequestContext::default(),
+        options: RequestOptions::default(),
         range,
         validator,
     }
@@ -77,7 +80,7 @@ async fn probe_reads_ranges_validator_and_name() {
     let (_server, source) = serving().await;
 
     let probe = http()
-        .probe(&source, &RequestContext::default())
+        .probe(&source, &RequestContext::default(), RequestOptions::default())
         .await
         .expect("probe");
 

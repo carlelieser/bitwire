@@ -86,7 +86,10 @@ describe("search", () => {
       perHost: "Per server",
       total: "Total",
       minSegment: "Smallest segment",
+      readTimeout: "Silent server timeout",
+      stallAfter: "Show stalled after",
       maxAttempts: "Retries per source",
+      maxAfter: "Longest requested wait",
     });
     expect(search(SECTIONS, "per server").map((section) => Object.keys(section.settings))).toEqual([["perHost"]]);
   });
@@ -175,7 +178,16 @@ describe("actions", () => {
     await restore(subject.stores, "connections");
 
     expect(subject.resets).toEqual([
-      ["connections.per_job", "connections.per_host", "connections.global", "connections.min_segment", "retry.max_attempts"],
+      [
+        "connections.per_job",
+        "connections.per_host",
+        "connections.global",
+        "connections.min_segment",
+        "connections.read_timeout",
+        "connections.stall_after",
+        "retry.max_attempts",
+        "retry.max_after",
+      ],
     ]);
   });
 

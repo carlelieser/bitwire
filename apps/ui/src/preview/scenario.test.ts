@@ -38,7 +38,7 @@ describe("the all scenario", () => {
     const active = sample.find((entry) => entry.state === "active");
     const statuses = detailOf(active ?? sample[0]!).connections?.map((connection) => connection.status);
 
-    expect(statuses).toEqual(["downloading", "connecting", "retrying"]);
+    expect(statuses).toEqual(["downloading", "connecting", "stalled", "retrying"]);
   });
 
   it("has a paused queue and settings from every layer", () => {

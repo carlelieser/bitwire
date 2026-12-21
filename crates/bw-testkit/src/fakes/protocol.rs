@@ -6,7 +6,7 @@ use bw_core::ids::AdapterId;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort, Retry};
-use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bytes::Bytes;
 
 /// Serves registered bodies by URL, in small chunks so callers see
@@ -53,7 +53,12 @@ impl ProtocolPort for MemoryProtocol {
         if is_served { Handles::Host } else { Handles::No }
     }
 
-    async fn probe(&self, source: &SourceRef, _: &RequestContext) -> Result<Probe, ProtocolError> {
+    async fn probe(
+        &self,
+        source: &SourceRef,
+        _: &RequestContext,
+        _: RequestOptions,
+    ) -> Result<Probe, ProtocolError> {
         let body = self.body(&source.locator)?;
         Ok(Probe {
             size: Some(body.len() as u64),

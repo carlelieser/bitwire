@@ -1,5 +1,5 @@
 //! An HTTP/1.1 and HTTP/2 server on `127.0.0.1`, plain or over TLS, that serves registered bodies with
-//! range support and misbehaves on cue: drops, stalls, wrong ranges,
+//! range support and misbehaves on cue: drops, stalls, holds, wrong ranges,
 //! changing ETags, 429s, corrupt bytes (ARCHITECTURE §14).
 //!
 //! Faults are queued per path and each applies to one request, in order;
@@ -26,7 +26,7 @@ use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
 use url::Url;
 
-pub use fault::Fault;
+pub use fault::{Fault, Gate};
 
 /// A body the server serves at a path.
 #[derive(Clone, Debug)]

@@ -67,7 +67,7 @@ async fn every_setting_names_the_layer_that_holds_its_value() {
         source(&view, "storage.preallocate"),
         from(SettingLayer::Default, None)
     );
-    assert_eq!(view.sources.len(), 13, "one entry per setting");
+    assert_eq!(view.sources.len(), 15, "one entry per setting");
 }
 
 #[tokio::test]

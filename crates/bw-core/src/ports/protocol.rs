@@ -8,7 +8,7 @@ use super::{AdapterFailure, InputForm};
 use crate::checksum::Checksum;
 use crate::ids::AdapterId;
 use crate::locator::{Handles, Locator};
-use crate::request::{RangeRequest, RequestContext, SourceRef, SourceState};
+use crate::request::{RangeRequest, RequestContext, RequestOptions, SourceRef, SourceState};
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -20,7 +20,12 @@ pub trait ProtocolPort: Send + Sync {
 
     fn handles(&self, locator: &Locator) -> Handles;
 
-    async fn probe(&self, source: &SourceRef, context: &RequestContext) -> Result<Probe, ProtocolError>;
+    async fn probe(
+        &self,
+        source: &SourceRef,
+        context: &RequestContext,
+        options: RequestOptions,
+    ) -> Result<Probe, ProtocolError>;
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError>;
 }

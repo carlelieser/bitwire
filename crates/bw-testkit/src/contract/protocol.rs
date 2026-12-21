@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use bw_core::locator::Handles;
 use bw_core::ports::{ByteStream, ProtocolPort};
-use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bytes::Bytes;
 
 /// A source the adapter can reach and the exact bytes it serves.
@@ -32,7 +32,13 @@ fn claims_the_fixture_source(port: &dyn ProtocolPort, fixture: &Fixture) {
 }
 
 async fn probe_reports_the_size(port: &dyn ProtocolPort, fixture: &Fixture) {
-    let probe = port.probe(&fixture.source, &RequestContext::default()).await;
+    let probe = port
+        .probe(
+            &fixture.source,
+            &RequestContext::default(),
+            RequestOptions::default(),
+        )
+        .await;
     let probe = probe.unwrap_or_else(|error| panic!("probe failed: {error}"));
     if let Some(size) = probe.size {
         assert_eq!(size, fixture.body.len() as u64, "probe reported the wrong size");
@@ -43,6 +49,7 @@ async fn open_yields_exactly_the_range(port: &dyn ProtocolPort, fixture: &Fixtur
     let request = RangeRequest {
         source: fixture.source.clone(),
         context: RequestContext::default(),
+        options: RequestOptions::default(),
         range: range.clone(),
         validator: None,
     };
