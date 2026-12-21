@@ -54,7 +54,7 @@ export function JobsView(props: { transport: EngineTransport; shell: Shell; rowH
         </Show>
       </ListAndDetails>
       <Show when={adder.initial() !== null}>
-        <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} />
+        <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />
       </Show>
     </>
   );
