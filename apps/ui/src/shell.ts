@@ -29,6 +29,8 @@ export interface Shell {
   onShowJob(listener: (id: string) => void): () => void;
   /** The tray menu asked to open a sidebar view, named by its stored key. */
   onShowView(listener: (key: string) => void): () => void;
+  /** The window shows the sidebar view with this stored key; the tray counts failures as seen only on Failed. */
+  viewShown(key: string): void;
   updateStatus(): Promise<UpdateStatus>;
   onUpdateStatus(listener: (status: UpdateStatus) => void): () => void;
   /** Looks for an update and downloads it; the status tells how it goes. */
@@ -59,6 +61,7 @@ export const tauriShell: Shell = {
   onAddDownload: (listener) => subscribe("add-download", listener),
   onShowJob: (listener) => subscribe("show-job", listener),
   onShowView: (listener) => subscribe("show-view", listener),
+  viewShown: (key) => void invoke("view_shown", { key }),
   updateStatus: () => invoke<UpdateStatus>("update_status"),
   onUpdateStatus: (listener) => subscribe("update-status", listener),
   checkForUpdate: () => invoke("update_check"),

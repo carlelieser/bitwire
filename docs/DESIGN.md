@@ -52,7 +52,7 @@ Bitwire is a download manager people leave running for hours. The interface is a
 
 - Spacing is a 4px scale, `space-1` to `space-6`. Pane and sheet padding is `space-4`; form fields stack at `space-3`; sections at `space-5`.
 - Two densities change only row height: `row-comfortable` (36px) and `row-compact` (28px). Controls stay `control-height` in both.
-- Default layout: sidebar `sidebar-width`, job list fills, detail pane `detail-pane-width`, status bar `status-bar-height`. Panes are divided by a `border` hairline, never by shadow.
+- Default layout: sidebar `sidebar-width`, job list fills, detail pane `detail-pane-width`, status bar `status-bar-height`. Panes are divided by a `border` hairline, never by shadow. The sidebar keeps `sidebar-width`: it neither resizes nor collapses.
 
 #### Shape and elevation
 

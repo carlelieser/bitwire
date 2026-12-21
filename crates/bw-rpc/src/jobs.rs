@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 
 use bw_app::{AddJob, AppError, Data, Engine};
 use bw_core::api::add::{AddParams, AddResult};
+use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{
-    DEFAULT_PAGE, EngineStatus, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult,
-    RemoveParams, RemoveResult,
+    DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult, RemoveParams,
+    RemoveResult,
 };
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::ids::JobId;
@@ -32,6 +33,7 @@ pub async fn status(engine: &Engine, version: &str) -> Outcome {
         running_jobs: count(holds_slot),
         queued_jobs: count(|state| state == State::Queued),
         paused_jobs: count(|state| matches!(state, State::Paused { .. })),
+        has_had_jobs: engine.has_had_jobs().await.map_err(app_error)?,
     })
 }
 

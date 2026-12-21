@@ -262,6 +262,16 @@
   }
 }
 
+.empty-hint {
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+}
+
+.empty-key {
+  margin-left: var(--space-1);
+  font-family: inherit;
+  opacity: 0.7;
+}
+
 .drag-handle {
   display: grid;
   flex: none;

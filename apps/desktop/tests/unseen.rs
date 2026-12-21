@@ -3,8 +3,9 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use bitwire_desktop::tray::face::{DOWNLOADING_VIEW, FAILED_VIEW};
 use bitwire_desktop::tray::jobs::Jobs;
-use bitwire_desktop::tray::unseen::{FILE_NAME, Store};
+use bitwire_desktop::tray::unseen::{FILE_NAME, Store, is_seen_now};
 use bw_core::api::job::JobView;
 use serde_json::json;
 use tempfile::TempDir;
@@ -73,6 +74,15 @@ fn seen_failures_are_removed_from_the_stored_set() {
     store.save_if_changed(jobs.unseen_ids()).unwrap();
 
     assert!(Store::open(path_in(&folder)).ids.is_empty());
+}
+
+#[test]
+fn failures_are_seen_only_while_the_focused_window_shows_the_failed_view() {
+    assert!(is_seen_now(true, Some(FAILED_VIEW)));
+    assert!(!is_seen_now(false, Some(FAILED_VIEW)));
+    assert!(!is_seen_now(true, Some(DOWNLOADING_VIEW)));
+    assert!(!is_seen_now(true, Some("all")));
+    assert!(!is_seen_now(true, None));
 }
 
 #[test]

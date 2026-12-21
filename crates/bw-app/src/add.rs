@@ -10,7 +10,7 @@ use bw_core::locator::Locator;
 use bw_core::ports::{DomainEvent, JobRecord, StateWrite};
 
 use crate::engine::absolute;
-use crate::{AppError, Data, Engine, fresh, name};
+use crate::{AppError, Data, Engine, fresh, history, name};
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,8 +136,9 @@ impl Engine {
         for (position, record) in (jobs.next_position().await?..).zip(records.iter_mut()) {
             record.position = position;
         }
-        jobs.commit(records.iter().cloned().map(StateWrite::put_job).collect())
-            .await?;
+        let mut writes: Vec<StateWrite> = records.iter().cloned().map(StateWrite::put_job).collect();
+        writes.push(history::started());
+        jobs.commit(writes).await?;
         for record in records.iter() {
             jobs.events.publish(DomainEvent::JobAdded {
                 job: record.id,

@@ -663,6 +663,13 @@ and at most two actions.
 | A category              | No downloads in this category              | —                                             |
 | Search / filter         | No results for "…"                         | **Clear search**                              |
 
+The **Add download** button shows its shortcut, `⌘N` or `Ctrl+N`. The paste
+hint reads "Or paste a URL anywhere with ⌘V." (`Ctrl+V` off macOS). "No jobs
+ever" comes from the engine (`engine.status` `hasHadJobs`): any job added,
+even if since removed, makes All read "No downloads". All shows no empty state
+until the engine has answered; if it cannot, the list's banner says
+"Bitwire couldn't load your download history: {reason}".
+
 #### Engine connection
 
 The window never waits on the engine to draw. States, shown in the status
@@ -1020,7 +1027,8 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
    ago", each with a submenu **Open**, **Reveal**; then **Show all**
    (Completed view).
 8. "{n} failed downloads", only while unseen failures exist; opens the
-   Failed view.
+   Failed view. A failure is seen once the main window has focus while it
+   shows the Failed view; the window tells the shell which view it shows.
 9. Separator.
 10. **Open Bitwire**, **Settings…**.
 11. **Quit Bitwire**; **Stop downloads and quit** while jobs are active.
@@ -1361,7 +1369,7 @@ is deleted.
 | Cancel (incomplete) | "Cancel {name}?" / "Cancel {n} downloads?" | "{size} downloaded so far." | "Delete downloaded data" (on) | **Keep downloading** / **Cancel download** |
 | Remove (finished) | "Remove {name} from the list?" / "Remove {n} downloads from the list?" | "The file stays on disk unless you choose otherwise." | "Move the file to the Trash" (off) | **Keep** / **Remove** |
 | `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
-| Re-download | "Download {name} again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
+| Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
 | Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost." | — | **Keep** / **Restore** |
@@ -1463,6 +1471,8 @@ published checksum** button.
 opt-in per row.
 
 **Remembered across opens:** last queue and the Advanced disclosure state.
+Opened from **Add download** in an empty queue view, the dialog starts on
+that queue instead; only a queue the user picks is remembered.
 The folder is not remembered; resolution decides it.
 
 **Keyboard:** `Enter` activates **Download**, `Esc` cancels, `⌘/Ctrl+Enter`

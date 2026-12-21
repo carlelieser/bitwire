@@ -45,6 +45,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): { shell: Sh
     revealDataFolder: async () => record("revealDataFolder"),
     startWithDefaultSettings: async () => (record("startWithDefaultSettings"), SET_ASIDE),
     revealSetAsideSettings: async (name) => record(`revealSetAsideSettings ${name}`),
+    viewShown: (key) => record(`viewShown ${key}`),
     leftOverSettings: async () => deps.leftOver,
   };
   return { shell, showAdd: () => addListeners.forEach((listener) => listener()) };

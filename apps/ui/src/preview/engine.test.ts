@@ -163,3 +163,17 @@ describe("free space", () => {
     await expect(new FakeEngine(SCENARIOS["space-unreadable"], NOW).fsFreeSpace()).rejects.toThrow(/could not be read/);
   });
 });
+
+describe("history", () => {
+  it("tells a first run from a cleared history, and remembers an added download", async () => {
+    const first = new FakeEngine(SCENARIOS.empty, NOW);
+    const cleared = new FakeEngine(SCENARIOS["empty-cleared"], NOW);
+
+    expect((await first.engineStatus()).hasHadJobs).toBe(false);
+    expect((await cleared.engineStatus()).hasHadJobs).toBe(true);
+    const added = await first.jobAdd({ inputs: ["https://example.com/small-file.bin"] });
+    await first.jobRemove({ ids: added.jobs.map((entry) => entry.id) });
+
+    expect((await first.engineStatus()).hasHadJobs).toBe(true);
+  });
+});
