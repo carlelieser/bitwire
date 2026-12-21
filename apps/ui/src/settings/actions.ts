@@ -1,7 +1,9 @@
 // What the settings window's buttons do beyond changing one setting.
 
 import type { EngineApi } from "../engine/rpc.gen";
+import { reason } from "../add/model";
 import { loadAll } from "../jobs/sync";
+import type { Shell } from "../shell";
 import type { ClientSettings, ClientSettingsStore } from "./client";
 import type { EngineSettingsStore, Outcome, SettingsKey } from "./engine";
 import type { SectionId } from "./catalog";
@@ -9,8 +11,8 @@ import type { SectionId } from "./catalog";
 /** The engine settings each section's **Restore defaults** resets. */
 const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
   general: ["storage.default_dir", "update.check", "update.channel"],
-  connections: ["connections.per_job", "connections.min_segment", "retry.max_attempts"],
-  advanced: ["storage.preallocate"],
+  connections: ["connections.per_job", "connections.per_host", "connections.global", "connections.min_segment", "retry.max_attempts"],
+  advanced: ["storage.preallocate", "resume.on_remote_change"],
 };
 
 /** And the settings this app keeps itself. */
@@ -62,4 +64,14 @@ export async function clearCompleted(api: EngineApi): Promise<number> {
 /** "1 completed download", "2 completed downloads". */
 export function downloads(count: number, kind = ""): string {
   return `${count.toLocaleString()} ${kind}${count === 1 ? "download" : "downloads"}`;
+}
+
+/** Why the data folder could not be shown; `undefined` when it was. */
+export async function revealDataFolder(shell: Pick<Shell, "revealDataFolder">): Outcome {
+  try {
+    await shell.revealDataFolder();
+    return undefined;
+  } catch (error) {
+    return reason(error);
+  }
 }

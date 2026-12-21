@@ -28,12 +28,21 @@ export const SECTIONS: readonly Section[] = [
   {
     id: "connections",
     label: "Connections",
-    settings: { perJob: "Per download", minSegment: "Smallest segment", maxAttempts: "Retries per source" },
+    settings: {
+      perJob: "Per download",
+      perHost: "Per server",
+      total: "Total",
+      minSegment: "Smallest segment",
+      maxAttempts: "Retries per source",
+    },
   },
   {
     id: "advanced",
     label: "Advanced",
-    settings: { preallocate: "Reserve disk space up front", restart: "Restart engine", dataFolder: "Data folder", resetAll: "Reset all settings" },
+    settings: {
+      preallocate: "Reserve disk space up front",
+      onRemoteChange: "If the server's file changes",
+      restart: "Restart engine", dataFolder: "Data folder", resetAll: "Reset all settings" },
   },
 ];
 

@@ -21,6 +21,7 @@ State as of item 2.14 (auto-update).
 | Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
+| Number a job whose server-suggested name (`probe.suggested_name`, `crates/bw-app/src/plan.rs` `plan`) is taken by a file or another unfinished job; today only the name given at add is numbered, and a clash at start fails with a storage error | Name check at plan time, shared with `job.add` numbering in `claims.rs` | Unscheduled |
 | Honor `Retry-After` across jobs: only the job that got the reply holds back its new requests, and F-2.3's acceptance asks for no request to that host from any job until it is over | A per-host request gate shared by jobs | Unscheduled |
 | Stop counting retries while the network is down (F-2.3); per-connection and per-attempt retries both count every failure today | Network-down detection | Unscheduled |
 | Slow-connection replacement (`retire` in `segmented/replace.rs`) re-splits a range mid-block; the new segment's `first` is the cut, and `SegmentMap::mark_complete` rounds a start up to the next block, so the cut block may never be marked complete and `finish` in `transfer.rs` falls back to a job-level restart. Inferred from the code, not reproduced; the same mechanism was observed in a test of the per-connection retry path before it kept the segment's `first` | — | Unscheduled |
@@ -63,7 +64,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Signal the process that holds `engine.lock` (SIGTERM at 5 s, SIGKILL at 10 s), which also covers an engine this shell did not start and one an update waits on; **Restart engine** kills only the engine the shell started, 10 s after asking it to stop | — | Unscheduled |
-| **Copy** in the detail pane changes its own label; it should confirm with a toast | — | Unscheduled |
 | Context menu, including the detail pane's **⋯** | — | Unscheduled |
 | Delete with its confirmation dialog | — | Unscheduled |
 | Open and Reveal in the list, including `Enter` on a finished job; the tray menu has both | Commands for the window | Unscheduled |
@@ -77,10 +77,9 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | General: category folders, open at login, clipboard watching, language | Their features | With each feature |
 | Downloads: file conflicts, checksum discovery, history retention; only **Clear completed** is there | Their features | With each feature |
-| Connections: per-server and total limits, changed remote files, insecure hosts | Engine keys | Phase 3 |
+| Advanced: **Skip certificate checks for** (`tls.insecure_hosts`) | Engine key | Phase 3 |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
-| **Reveal** for the data folder; it only shows the path | Desktop shell command | Unscheduled |
 | "Cleared {n} downloads" as a toast with **Undo**; it shows under the button today | — | Unscheduled |
 
 ### Tray and menu bar
@@ -133,6 +132,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] Moving files to the Trash on Windows and Linux; the only test of the system Trash is ignored in CI, and it was run on macOS
 - [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, and theme changes reaching the other window
+- [ ] **Reveal** for the data folder in the settings window: the file manager showing it on each OS, and the message when it cannot
 - [ ] Installing an update on Windows and Linux; it was run on macOS with a throwaway key
 - [ ] Killing a stuck engine on Windows; the tests are Unix-only
 - [ ] The signed packages and feed steps of the release workflow

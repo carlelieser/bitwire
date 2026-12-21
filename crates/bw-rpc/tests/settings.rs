@@ -17,11 +17,18 @@ async fn a_patch_answers_with_and_pushes_the_settings_in_effect() {
     let patched = peer
         .ok(
             "settings.patch",
-            json!({ "connections.per_job": 4, "retry.cap": "10m" }),
+            json!({
+                "connections.per_job": 4,
+                "connections.per_host": 6,
+                "connections.global": 100,
+                "retry.cap": "10m"
+            }),
         )
         .await;
 
     assert_eq!(patched["connections.per_job"], 4);
+    assert_eq!(patched["connections.per_host"], 6);
+    assert_eq!(patched["connections.global"], 100);
     assert_eq!(patched["retry.cap"], "10m");
     assert_eq!(patched["retry.max_attempts"], 10);
     assert_eq!(peer.ok("settings.get", json!(null)).await, patched);
@@ -40,6 +47,10 @@ async fn an_out_of_range_value_is_invalid_input_and_changes_nothing() {
             json!({ "connections.per_job": 4, "connections.min_segment": "1KiB" }),
         )
         .await;
+    let too_many = peer
+        .call("settings.patch", json!({ "connections.global": 257 }))
+        .await;
+    assert_eq!(error_kind(&too_many), Some(ErrorKind::InvalidInput));
 
     assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidInput));
     let message = &refused.error.as_ref().expect("an error").message;
@@ -82,16 +93,20 @@ async fn reset_puts_the_named_settings_back() {
     let before = peer.ok("settings.get", json!({})).await;
     peer.ok(
         "settings.patch",
-        json!({ "connections.per_job": 4, "retry.max_attempts": 3 }),
+        json!({ "connections.per_job": 4, "connections.per_host": 6, "retry.max_attempts": 3 }),
     )
     .await;
 
     let one = peer
-        .ok("settings.reset", json!({ "keys": ["connections.per_job"] }))
+        .ok(
+            "settings.reset",
+            json!({ "keys": ["connections.per_job", "connections.per_host"] }),
+        )
         .await;
     let all = peer.ok("settings.reset", json!({})).await;
 
     assert_eq!(one["connections.per_job"], before["connections.per_job"]);
+    assert_eq!(one["connections.per_host"], before["connections.per_host"]);
     assert_eq!(one["retry.max_attempts"], 3);
     assert_eq!(all, before);
 }

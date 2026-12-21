@@ -37,8 +37,8 @@ impl Engine {
         Ok(added.jobs.remove(0))
     }
 
-    /// Adds every job or, when one is refused, none. A job's folder is
-    /// fixed now, so a later change to `storage.default_dir` leaves its
+    /// Adds every job or, when one is refused, none. A job whose name is
+    /// taken in its folder is numbered. A job's folder is fixed now, so a later change to `storage.default_dir` leaves its
     /// part file where it is.
     pub async fn add_all(&self, adds: Vec<AddJob>, on_duplicate: OnDuplicate) -> Result<Added, AppError> {
         let _adding = self.core.adding.lock().await;
@@ -51,6 +51,7 @@ impl Engine {
         } else {
             self.settle_duplicates(&mut records, on_duplicate).await?
         };
+        self.number_taken(&mut records).await?;
         self.store_new(&mut records).await?;
         Ok(Added {
             jobs: records,

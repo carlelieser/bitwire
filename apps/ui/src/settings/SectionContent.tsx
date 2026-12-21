@@ -7,13 +7,13 @@ import { Button, ConfirmDialog, InlineAlert, SegmentedControl, Switch as Toggle 
 import type { EngineApi } from "../engine/rpc.gen";
 import type { EngineConnection } from "../engine/session";
 import type { Shell } from "../shell";
-import { canRestore, clearCompleted, countCompleted, downloads, resetAll, restore, type Stores } from "./actions";
+import { canRestore, clearCompleted, countCompleted, downloads, resetAll, restore, revealDataFolder, type Stores } from "./actions";
 import type { ClientSettingsStore } from "./client";
 import { ChoiceSetting, FolderSetting, NumberSetting } from "./EngineFields";
 import { Row } from "./Row";
 import { CHANNELS, CheckNow, UpdateCheckSetting } from "./UpdateFields";
 import type { Section } from "./catalog";
-import { PREALLOCATE, segmentSizes } from "./values";
+import { PREALLOCATE, REMOTE_CHANGE, segmentSizes } from "./values";
 
 export interface SectionsProps extends Stores {
   api: EngineApi;
@@ -58,13 +58,16 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
         <Match when={props.section.id === "downloads"}>{row("clear", (label) => <ClearCompleted {...props} label={label} />)}</Match>
         <Match when={props.section.id === "connections"}>
           {row("perJob", (label) => <NumberSetting engine={props.engine} setting="connections.per_job" label={label} min={1} max={32} />)}
+          {row("perHost", (label) => <NumberSetting engine={props.engine} setting="connections.per_host" label={label} min={1} max={64} />)}
+          {row("total", (label) => <NumberSetting engine={props.engine} setting="connections.global" label={label} min={1} max={256} />)}
           {row("minSegment", (label) => <ChoiceSetting engine={props.engine} setting="connections.min_segment" label={label} options={segmentSizes} />)}
           {row("maxAttempts", (label) => <NumberSetting engine={props.engine} setting="retry.max_attempts" label={label} min={0} max={50} />)}
         </Match>
         <Match when={props.section.id === "advanced"}>
           {row("preallocate", (label) => <ChoiceSetting engine={props.engine} setting="storage.preallocate" label={label} options={() => PREALLOCATE} />)}
+          {row("onRemoteChange", (label) => <ChoiceSetting engine={props.engine} setting="resume.on_remote_change" label={label} options={() => REMOTE_CHANGE} />)}
           {row("restart", (label) => <RestartEngine connection={props.connection} label={label} />)}
-          {row("dataFolder", (label) => <Row label={label} messageId="data-folder-message"><span class="setting-path">{props.dataDir ?? "—"}</span></Row>)}
+          {row("dataFolder", (label) => <DataFolder shell={props.shell} dataDir={props.dataDir} label={label} />)}
           {row("resetAll", (label) => <ResetAll {...props} label={label} />)}
         </Match>
       </Switch>
@@ -157,6 +160,18 @@ function ClearCompleted(props: SectionsProps & { label: string }) {
           onConfirm={() => void clear()}
         />
       </Show>
+    </Row>
+  );
+}
+
+function DataFolder(props: { shell: Shell; dataDir: string | undefined; label: string }) {
+  const [problem, setProblem] = createSignal<string>();
+  return (
+    <Row label={props.label} messageId="data-folder-message" problem={problem()}>
+      <div class="setting-folder">
+        <span class="setting-path">{props.dataDir ?? "—"}</span>
+        <Button onClick={() => void revealDataFolder(props.shell).then(setProblem)}>Reveal</Button>
+      </div>
     </Row>
   );
 }

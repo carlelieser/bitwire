@@ -7,11 +7,11 @@ import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { Command } from "../jobs/commands";
 import { formatAbsolute, formatEta, formatSize, formatSpeed, percent, secondsLeft, type SizeBase, viewState } from "../jobs/format";
 import type { Row } from "../jobs/table";
+import { copier } from "./copy";
 import { averageSpeed, problem, resumable, runSeconds } from "./model";
 import { SegmentMap } from "./SegmentMap";
 import { UpdateLink } from "./UpdateLink";
 
-const COPIED_MS = 2000;
 const CLOCK_MS = 1000;
 
 export interface OverviewProps {
@@ -141,24 +141,12 @@ function Item(props: { label: string; children: JSX.Element }) {
   );
 }
 
-/** Says what happened in place, then offers to copy again. */
+const copyText = copier();
+
 function CopyButton(props: { text: string }) {
-  const [label, setLabel] = createSignal("Copy");
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(timer));
-  const say = (text: string) => {
-    setLabel(text);
-    clearTimeout(timer);
-    timer = setTimeout(() => setLabel("Copy"), COPIED_MS);
-  };
-  const copy = () =>
-    navigator.clipboard.writeText(props.text).then(
-      () => say("Copied"),
-      () => say("Couldn't copy"),
-    );
   return (
-    <button type="button" class="bw-link-button" aria-live="polite" onClick={() => void copy()}>
-      {label()}
+    <button type="button" class="bw-link-button" onClick={() => void copyText(props.text, "URL")}>
+      Copy
     </button>
   );
 }
