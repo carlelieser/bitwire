@@ -14,7 +14,6 @@ State as of item 2.14 (auto-update).
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Retry one failed connection instead of the whole attempt | Retry work | Phase 3 |
 | Per-queue speed limits | Bandwidth limiter | Phase 3 |
 | Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
 | Verify checksums | — | Phase 4 |
@@ -22,6 +21,9 @@ State as of item 2.14 (auto-update).
 | Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
+| Honor `Retry-After` across jobs: only the job that got the reply holds back its new requests, and F-2.3's acceptance asks for no request to that host from any job until it is over | A per-host request gate shared by jobs | Unscheduled |
+| Stop counting retries while the network is down (F-2.3); per-connection and per-attempt retries both count every failure today | Network-down detection | Unscheduled |
+| Slow-connection replacement (`retire` in `segmented/replace.rs`) re-splits a range mid-block; the new segment's `first` is the cut, and `SegmentMap::mark_complete` rounds a start up to the next block, so the cut block may never be marked complete and `finish` in `transfer.rs` falls back to a job-level restart. Inferred from the code, not reproduced; the same mechanism was observed in a test of the per-connection retry path before it kept the segment's `first` | — | Unscheduled |
 
 ## API
 
@@ -37,7 +39,8 @@ Job data the API doesn't report, which the detail pane needs:
 
 - [ ] Space needed and volume name when the disk is full; `StoragePort` reports neither free space nor the volume, and a `disk_full` pause keeps no details
 - [ ] Category; categories are not built yet
-- [ ] Each connection's retry count, waiting on retrying one connection; and the host's learned limit, which `HostProfile` holds but the spec gives no field for
+- [ ] The host's learned connection limit, which `HostProfile` holds but the spec gives no field for
+- [ ] Each connection's status (the spec lists "Connecting, Downloading, Stalled, Retrying"); a connection waiting out a backoff is listed with speed 0, and the Connections tab shows "Waiting for data"
 - [ ] Sources, and checksum results; jobs have no source records (multi-source) or checksums yet
 
 ## Settings

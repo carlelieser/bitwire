@@ -19,6 +19,9 @@ export function Connections(props: { connections: readonly ConnectionView[]; siz
               Speed
             </th>
             <th scope="col">Status</th>
+            <th scope="col" class="end">
+              Retries
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -29,6 +32,7 @@ export function Connections(props: { connections: readonly ConnectionView[]; siz
                 <td class="numeric">{formatRange(connection().remaining[0] ?? 0, connection().remaining[1] ?? 0, props.sizeBase)}</td>
                 <td class="numeric end">{formatSpeed(connection().bytesPerSecond, props.sizeBase)}</td>
                 <td>{connectionStatus(connection())}</td>
+                <td class="numeric end">{connection().retries}</td>
               </tr>
             )}
           </Index>
