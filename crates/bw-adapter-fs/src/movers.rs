@@ -22,3 +22,8 @@ async fn the_native_rename_meets_the_contract() {
 async fn hard_links_meet_the_contract() {
     meets_the_contract(Mover::Linked).await;
 }
+
+#[tokio::test]
+async fn claims_meet_the_contract() {
+    meets_the_contract(Mover::Claimed).await;
+}

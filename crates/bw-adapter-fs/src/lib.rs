@@ -6,6 +6,7 @@
 //! a part waits for its queue to drain first.
 
 mod allocate;
+mod claim;
 mod finalize;
 mod folder;
 mod io;
@@ -278,8 +279,7 @@ impl StoragePort for FsStorage {
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
         let file = file.as_path().to_owned();
         blocking("exists", move || {
-            file.try_exists()
-                .map_err(|error| storage_error("exists", &file, &error))
+            claim::is_held(&file).map_err(|error| storage_error("exists", &file, &error))
         })
         .await
     }
