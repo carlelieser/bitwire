@@ -7,6 +7,7 @@ mod clock;
 
 mod alerts;
 mod notifier;
+mod shown;
 mod wording;
 
 use bw_core::api::job::JobView;

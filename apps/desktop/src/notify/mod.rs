@@ -12,6 +12,7 @@ mod linux;
 mod macos;
 pub mod notifier;
 mod settings;
+pub mod shown;
 #[cfg(windows)]
 mod windows;
 pub mod wording;
