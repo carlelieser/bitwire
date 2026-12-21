@@ -32,7 +32,7 @@ const SPECS: Record<ColumnKey, ColumnSpec> = {
   progress: { label: "Progress", width: 120, min: 64, isEnd: false },
   speed: { label: "Speed", width: 84, min: 80, isEnd: true },
   eta: { label: "ETA", width: 64, min: 56, isEnd: true },
-  state: { label: "State", width: 150, min: 124, isEnd: false },
+  state: { label: "State", width: 216, min: 124, isEnd: false },
   added: { label: "Added", width: 88, min: 80, isEnd: false },
   connections: { label: "Connections", width: 104, min: 96, isEnd: true, isHiddenByDefault: true },
 };

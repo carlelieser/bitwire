@@ -95,7 +95,7 @@ function titleKey(event: KeyboardEvent, props: TitleProps) {
   if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
     event.preventDefault();
     event.stopPropagation();
-    props.onMenu(boxAnchor(event.currentTarget as HTMLElement));
+    props.onMenu(boxAnchor(event.currentTarget as HTMLElement, true));
     return;
   }
   const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : undefined;
