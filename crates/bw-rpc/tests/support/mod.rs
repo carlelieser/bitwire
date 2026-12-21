@@ -13,16 +13,18 @@ use bw_core::ids::AdapterId;
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{ByteStream, DomainEvent, EventSink, Probe, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, SourceRef};
-use bw_core::time::Timestamp;
 use bw_rpc::{ServerConfig, serve_connection};
-use bw_testkit::fakes::{FakeClock, MemoryProtocol, MemoryState, MemoryStorage};
+use bw_testkit::fakes::{MemoryProtocol, MemoryState, MemoryStorage, PausedClock};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::sync::broadcast;
 
 pub const TOKEN: &str = "0123456789abcdef";
 pub const URL: &str = "https://example.com/file.bin";
-const WAIT: Duration = Duration::from_secs(5);
+/// Longer than any wait a test sets up. The tests run on paused time, which
+/// moves only once every task waits, so the bound passes only when nothing
+/// but time is left to happen, however slow the runner.
+const PATIENCE: Duration = Duration::from_secs(2 * 60 * 60);
 
 struct Broadcast(broadcast::Sender<DomainEvent>);
 
@@ -92,7 +94,7 @@ pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<
         state: Arc::new(MemoryState::default()),
         storage,
         protocols: vec![protocol],
-        clock: Arc::new(FakeClock::new(Timestamp(1_700_000_000))),
+        clock: Arc::new(PausedClock::default()),
         events: Arc::new(Broadcast(sender.clone())),
         net_env: Arc::new(bw_testkit::fakes::FakeNetEnv::default()),
     };
@@ -161,7 +163,7 @@ impl Peer {
             self.stream.read_exact(&mut body).await.expect("read");
             serde_json::from_slice::<Value>(&body).expect("JSON")
         };
-        tokio::time::timeout(WAIT, read).await.expect("a message in time")
+        tokio::time::timeout(PATIENCE, read).await.expect("a message")
     }
 
     /// The next response, keeping notifications that arrive first.
