@@ -1119,7 +1119,8 @@ actions, and no category asks for the dismiss action, with which a
 dismissal after Bitwire quit would start it for nothing. On Linux the
 notification server cannot start Bitwire, so the shell removes its
 unanswered notifications at exit, with `CloseNotification` to the server
-that showed each.
+that showed each, waiting at most two seconds for the servers to answer
+so that a stalled one does not hold up quitting.
 
 **An elevated Bitwire on Windows** registers no activator: it writes the
 AppUserModelID without `CustomActivator`, removing one an unelevated run
