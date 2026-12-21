@@ -2,6 +2,7 @@ import { createSignal, For, onCleanup } from "solid-js";
 
 import { Toast } from "./Toast";
 import type { ToastQueue } from "./toasts";
+import { isUndoKey, UNDO } from "./undoKey";
 
 import "./toast.css";
 
@@ -9,6 +10,14 @@ import "./toast.css";
 export function ToastHost(props: { queue: ToastQueue }) {
   const [items, setItems] = createSignal(props.queue.items);
   onCleanup(props.queue.subscribe(() => setItems(props.queue.items)));
+  const isMac = /mac/i.test(navigator.platform);
+  const onKey = (event: KeyboardEvent) => {
+    if (isUndoKey(event, isMac) && props.queue.runNewest(UNDO)) {
+      event.preventDefault();
+    }
+  };
+  document.addEventListener("keydown", onKey);
+  onCleanup(() => document.removeEventListener("keydown", onKey));
   return (
     <div class="bw-toast-host">
       <For each={items()}>

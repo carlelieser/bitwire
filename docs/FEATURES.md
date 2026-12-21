@@ -1451,9 +1451,11 @@ After confirming:
 
 **Undo** on these toasts:
 
-- It is offered while the toast shows. The engine keeps a removal for 60 s
-  on its own clock, and until it stops; Undo after that shows the toast
-  "Bitwire couldn't undo: {reason}".
+- It is offered while the toast shows, in whichever window showed it, as
+  the toast's button and as `⌘/Ctrl+Z`, which runs the newest toast's
+  **Undo** unless focus is in a text field. The engine keeps a removal for
+  60 s on its own clock, and until it stops; Undo after that shows the
+  toast "Bitwire couldn't undo: {reason}".
 - It brings back every job the toast counts, with its id, state, queue, and
   place in the queue. A job that was running queues again; one whose queue
   was deleted meanwhile joins the Default queue. Until the removal is final,
