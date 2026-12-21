@@ -67,7 +67,20 @@ impl Delivered {
 /// What the start sweep removes: what no later run can answer, other than
 /// what `this_run` showed and still waits on.
 pub fn gone_at_start(delivered: &[Delivered], this_run: &[String]) -> Vec<String> {
-    ids_where(delivered, |shown| !shown.is_kept() && !this_run.contains(&shown.id))
+    ids_where(delivered, |shown| {
+        !shown.is_kept() && !this_run.contains(&shown.id)
+    })
+}
+
+/// What quitting removes: whatever carries no job, however old, since no
+/// later run can answer it.
+pub fn gone_at_quit(delivered: &[Delivered]) -> Vec<String> {
+    ids_where(delivered, |shown| !shown.carries_job())
+}
+
+/// Which of `gone` the center still lists.
+pub fn still_listed(gone: &[String], delivered: &[Delivered]) -> Vec<String> {
+    ids_where(delivered, |shown| gone.contains(&shown.id))
 }
 
 fn ids_where(delivered: &[Delivered], is_gone: impl Fn(&Delivered) -> bool) -> Vec<String> {

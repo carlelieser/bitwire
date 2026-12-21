@@ -9,14 +9,16 @@
 )]
 
 use std::ptr::NonNull;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError, mpsc};
+use std::time::Duration;
 
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::Bool;
 use objc2_foundation::{NSArray, NSBundle, NSError, NSSet, NSString};
 use objc2_user_notifications::{
-    UNAuthorizationOptions, UNAuthorizationStatus, UNNotification, UNNotificationSettings, UNUserNotificationCenter,
+    UNAuthorizationOptions, UNAuthorizationStatus, UNNotification, UNNotificationSettings,
+    UNUserNotificationCenter,
 };
 use tauri::{AppHandle, Manager};
 use tokio::sync::oneshot;
@@ -24,7 +26,7 @@ use tokio::sync::oneshot;
 use super::activation::DEFAULT_PART;
 use super::center::{self, Delivered};
 use super::content::Notification;
-use super::notifier::ANSWERABLE;
+use super::notifier::{ANSWERABLE, AT_QUIT};
 use super::{Alerts, Permission, delegate, requests};
 
 const DENIED: &str = "Notifications are turned off for Bitwire in System Settings.";
@@ -60,22 +62,28 @@ pub fn start(app: &AppHandle) {
     delegate::install(app.clone());
     register_categories();
     let app = app.clone();
-    let sweep = RcBlock::new(move |delivered: NonNull<NSArray<UNNotification>>| {
-        let of_this_run = app.state::<Alerts>().notifier().unanswered();
-        // SAFETY: the system passes an array that lives for this call.
-        let delivered: Vec<Delivered> = unsafe { delivered.as_ref() }
-            .iter()
-            .map(|notification| delivered_of(&notification))
-            .collect();
-        remove(&center::gone_at_start(&delivered, &of_this_run));
+    with_delivered(move |delivered| {
+        let this_run = app.state::<Alerts>().notifier().unanswered();
+        remove(&center::gone_at_start(&delivered, &this_run));
     });
-    notification_center().getDeliveredNotificationsWithCompletionHandler(&sweep);
 }
 
-/// Removes this run's unanswered notifications that no later run can answer.
-pub fn stop(app: &AppHandle) {
-    if bundled().is_ok() {
-        remove(&app.state::<Alerts>().notifier().unanswered_of_run());
+/// Removes every notification that carries no job, and waits a little for
+/// the center to confirm it, since the process ends right after.
+pub fn stop(_app: &AppHandle) {
+    if bundled().is_err() {
+        return;
+    }
+    let Some(delivered) = delivered_within(AT_QUIT) else {
+        return eprintln!("bitwire: the notification center did not list its notifications as Bitwire quit");
+    };
+    let gone = center::gone_at_quit(&delivered);
+    remove(&gone);
+    let left = delivered_within(AT_QUIT).map(|listed| center::still_listed(&gone, &listed));
+    if left.is_none_or(|left| !left.is_empty()) {
+        eprintln!(
+            "bitwire: the notification center did not confirm removing the notifications as Bitwire quit"
+        );
     }
 }
 
@@ -162,6 +170,26 @@ fn remove(ids: &[String]) {
     notification_center().removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&ids));
 }
 
+/// Hands `then` what the center lists, on the thread the center answers on.
+fn with_delivered(then: impl Fn(Vec<Delivered>) + 'static) {
+    let listed = RcBlock::new(move |delivered: NonNull<NSArray<UNNotification>>| {
+        // SAFETY: the system passes an array that lives for this call.
+        let delivered = unsafe { delivered.as_ref() }
+            .iter()
+            .map(|notification| delivered_of(&notification))
+            .collect();
+        then(delivered);
+    });
+    notification_center().getDeliveredNotificationsWithCompletionHandler(&listed);
+}
+
+/// What the center lists, waiting at most `bound` for it to answer.
+fn delivered_within(bound: Duration) -> Option<Vec<Delivered>> {
+    let (sender, listed) = mpsc::sync_channel(1);
+    with_delivered(move |delivered| drop(sender.try_send(delivered)));
+    listed.recv_timeout(bound).ok()
+}
+
 fn delivered_of(notification: &UNNotification) -> Delivered {
     let request = notification.request();
     Delivered {
@@ -171,7 +199,7 @@ fn delivered_of(notification: &UNNotification) -> Delivered {
     }
 }
 
-pub(super) fn age_since_delivered(notification: &UNNotification) -> std::time::Duration {
+pub(super) fn age_since_delivered(notification: &UNNotification) -> Duration {
     center::age_of(notification.date().timeIntervalSinceNow())
 }
 

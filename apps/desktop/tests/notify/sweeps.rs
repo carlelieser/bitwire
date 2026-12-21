@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use bitwire_desktop::clipboard::CopiedLink;
 use bitwire_desktop::notify::activation::parts_of;
-use bitwire_desktop::notify::center::{Delivered, gone_at_start};
+use bitwire_desktop::notify::center::{Delivered, gone_at_quit, gone_at_start, still_listed};
 use bitwire_desktop::notify::content::{Content, Kind, Notification};
 use bitwire_desktop::notify::notifier::ANSWERABLE;
 use bitwire_desktop::notify::wording::{added, copied_links, failed, finished};
@@ -91,4 +91,35 @@ fn the_start_sweep_removes_what_no_later_run_can_answer_but_not_this_runs_own() 
     let gone = gone_at_start(&listed.all(), &this_run);
 
     assert_eq!(gone, [listed.old_job.id, listed.offer.id]);
+}
+
+#[test]
+fn quitting_removes_whatever_carries_no_job_however_old() {
+    let listed = listed();
+
+    let gone = gone_at_quit(&listed.all());
+
+    assert_eq!(gone, [listed.offer.id, listed.added.id]);
+}
+
+#[test]
+fn quitting_removes_every_offer_the_center_lists_past_those_the_notifier_remembers() {
+    let offers: Vec<Delivered> = (0..150)
+        .map(|index| Delivered {
+            id: format!("bitwire-{index:032x}"),
+            ..listed().offer
+        })
+        .collect();
+
+    assert_eq!(gone_at_quit(&offers).len(), 150);
+}
+
+#[test]
+fn a_removal_is_confirmed_once_the_center_no_longer_lists_it() {
+    let listed = listed();
+    let gone = [listed.offer.id.clone(), listed.added.id.clone()];
+
+    let left = still_listed(&gone, &[listed.job.clone(), listed.added.clone()]);
+
+    assert_eq!(left, [listed.added.id]);
 }
