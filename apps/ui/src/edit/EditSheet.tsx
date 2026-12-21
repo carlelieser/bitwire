@@ -1,9 +1,10 @@
-// The edit sheet (FEATURES §5 "Job editor"): name, folder, and queue of
-// unfinished jobs.
+// The edit sheet (FEATURES §5 "Job editor"): name, folder, queue, and
+// checksum of unfinished jobs.
 
 import { Show } from "solid-js";
 
 import { createFreeSpace } from "../add/space";
+import { ChecksumField } from "../checksum/ChecksumField";
 import { Button, FieldMessage, InlineAlert, Select, Sheet } from "../components";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
@@ -40,6 +41,9 @@ export function EditSheet(props: EditSheetProps) {
         </Show>
         <FolderField form={form} sheet={props} />
         <QueueField form={form} sheet={props} />
+        <Show when={fields.includes("checksum")}>
+          <ChecksumField value={form.value("checksum")} refusal={form.refused()?.field === "checksum" ? form.refused()?.text : undefined} onInput={(text) => form.set("checksum", text)} />
+        </Show>
       </div>
     </Sheet>
   );

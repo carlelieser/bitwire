@@ -46,7 +46,7 @@ has decided yet.
 | --- | --- | --- |
 | `job.get` `include`: `log` and `request` | Stored job events; stored request and response headers | Unscheduled |
 | `job.add` per-job connections, speed limit, headers, sign-in, user agent, and referrer | Per-job request options | Phase 3 |
-| Edit those same fields with `job.update` | Per-job request options | Phase 3 |
+| Edit those same fields with `job.update`, and the Advanced section of the add dialog and the editor | Per-job request options | Phase 3 |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
 
@@ -111,7 +111,6 @@ Running downloads keep the settings they started with. This is by design for now
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| The Advanced section | Per-job request options | Phase 3 |
 | Name-clash messages | Conflict handling | Phase 4 |
 | Sign-in for protected links | Credentials | Phase 3 |
 | Open from drag and drop or the clipboard toast | F-1.2, F-1.3 | Phase 3 |

@@ -1362,8 +1362,10 @@ collapsed: headers (key/value list), username and password (the password
 field reads "Saved" when stored and is never prefilled), user agent,
 referrer.
 
-Until per-job request options and checksums are built (see
-[TODO](TODO.md)), the sheet has Name, Folder, and Queue only. With several
+Until per-job request options are built (see [TODO](TODO.md)), the sheet has
+Name, Folder, Queue, and Checksum only. Checksum holds the one the user gave,
+written `algorithm:hex`, and **Save** replaces it; clearing the field removes
+it. Checksums from the server or a sidecar file are not editable. With several
 jobs selected only Folder and Queue appear; a field whose values differ shows
 "Mixed" as placeholder; fields left untouched are not applied.
 
