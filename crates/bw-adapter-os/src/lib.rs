@@ -2,4 +2,4 @@
 
 mod net_env;
 
-pub use net_env::{OsNetEnv, has_route};
+pub use net_env::{OsNetEnv, Routes, SystemRoutes};

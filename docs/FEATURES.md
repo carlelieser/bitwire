@@ -307,7 +307,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 - A `Retry-After` is honored up to `retry.max_after` (default 1 h, a range of 1 s to 24 h). A longer one is cut to that limit: the job and the host wait the limit, then the job tries again, and a new `Retry-After` starts a new wait that counts as an attempt.
 - **Retry** on a failed job starts it at once, ignoring its host's quiet period for that attempt only; the period still holds back other jobs. A new `Retry-After` in reply to the retried attempt quiets the host as usual.
 - A server that sends nothing for `connections.read_timeout` (default 30 s, a range of 5 s to 10 min), for a response or mid-body, fails that connection with a transient error, and its range is retried from the last byte received. A body that keeps sending, however slowly, never times out. A changed value applies from the next attempt.
-- Network-down detection pauses retry counting until connectivity returns. The engine asks `NetEnvPort` whether the machine is online after a network failure; the OS adapter says offline when the system has no route to the internet, checked without sending a packet. Offline, the failure uses no attempt of the job or of a connection, and the job shows as `Waiting` with no retry time until the network is back. A failure while online counts as before, so a reachable network with an unreachable host still fails the job.
+- Network-down detection pauses retry counting until connectivity returns. The engine asks `NetEnvPort` whether the machine is online after a network failure; the OS adapter says offline when the system has no route to the internet over IPv4 or IPv6, checked without sending a packet. Only an answer that names a missing route (network unreachable, host unreachable, address not available) counts; any other error leaves the machine online, so a failure that is not about routing never waives a retry. Offline, the failure uses no attempt of the job or of a connection, and the job shows as `Waiting` with no retry time until the network is back. A failure while online counts as before, so a reachable network with an unreachable host still fails the job.
 - **Accept:** NFR-R3 verification; a `Retry-After: 30` reply produces no request to that host for 30 s; a 60 s network outage consumes zero attempts.
 
 ### F-2.4 Bandwidth limits — `MVP` · FR-T4
@@ -515,6 +515,7 @@ Free-form tags on jobs; filter and rules can match on tags.
 
 - Name precedence: user-supplied → `Content-Disposition` (RFC 6266,
   `filename*` first) → last URL path segment, percent-decoded → `download`.
+  The URL is the one that answered, after redirects.
   Every candidate passes the sanitizer.
 - Files appear at their final name only when complete and verified.
 - Conflict policy when the name exists: rename (`name (1).ext`, default),
@@ -1535,7 +1536,10 @@ activates **Add paused**; in the list, `Space` toggles the focused row.
 
 The free space is that of the volume the download will land on: when the
 folder does not exist yet, the nearest folder above it that does. When none
-can be read, the dialog says nothing.
+can be read, the dialog says nothing. The volume is named by its label. A
+volume with no readable label is named by its drive (`D:`), share, or the
+folder it is mounted in on Windows, by its mount point on Linux, and on macOS
+by the name `/Volumes` lists.
 
 | Situation | Component | Position | Text | Action | Download button |
 | --- | --- | --- | --- | --- | --- |

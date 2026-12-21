@@ -30,10 +30,6 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "apps/desktop/tests/stop/clock.rs",
         "an origin the manual clock never waits on",
     ),
-    (
-        "crates/bw-adapter-http/tests/transport.rs",
-        "a real socket rate cap; left to the HTTP adapter's owners",
-    ),
 ];
 
 /// Folders never scanned: build output, dependencies, and fixtures.
