@@ -13,7 +13,7 @@ use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite, Trashed};
 use bw_core::scheduler::holds_slot;
 
-use crate::{AppError, Engine, fresh};
+use crate::{AppError, Engine, fresh, jobs};
 
 /// A removed job as Undo brings it back.
 #[derive(Debug)]
@@ -186,7 +186,8 @@ fn returning(job: &JobRecord, queues: &HashSet<QueueId>, default_queue: QueueId)
 }
 
 fn writes(removed: &Removed, job: &JobRecord) -> Vec<StateWrite> {
-    let mut writes = vec![StateWrite::put_job(job.clone())];
+    // The removal deleted the job's checksums with it.
+    let mut writes = jobs::stored(job, &[]);
     writes.extend(removed.resources.iter().cloned().map(StateWrite::PutResource));
     writes.extend(removed.maps.iter().cloned());
     writes

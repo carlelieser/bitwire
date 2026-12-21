@@ -1,11 +1,13 @@
 //! Verification of downloads of every shape (F-4.1, ARCHITECTURE §7.6):
 //! with the user's and the server's checksums together, of an empty file,
-//! and of a file whose size the server does not say.
+//! of a file whose size the server does not say, and of one brought back
+//! by undoing its removal.
 
 mod support;
 
 use std::sync::Arc;
 
+use bw_app::Data;
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, Digest};
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::ports::VerifyPort;
@@ -119,4 +121,23 @@ async fn a_file_of_unknown_size_is_verified_once_it_ends() {
     assert_eq!(fixture.storage.file(&fixture.target()), Some(body.to_vec()));
     assert_eq!(done.checksums[0].actual, Some(fnv(&body).await));
     assert!(done.checksums[0].is_verified());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_undone_removal_brings_the_checksums_back() {
+    let body = body(MIB);
+    let protocol = Arc::new(Served::new(body.clone(), Vec::new()));
+    let fixture = Fixture::start(Setup::new(protocol)).await;
+    let id = fixture
+        .add_checked(Some(mine(&digest(&FNV1A_32, &body).await)))
+        .await;
+    let done = fixture.settled(id).await;
+
+    let engine = &fixture.engine;
+    let removed = engine.remove(id, Data::Keep).await.expect("remove");
+    let removal = engine.keep_for_undo(removed.into_iter().collect()).expect("kept");
+    engine.restore(removal).await.expect("restore");
+
+    let back = engine.job(id).await.expect("restored");
+    assert_eq!(back.checksums, done.checksums, "the checksums did not come back");
 }
