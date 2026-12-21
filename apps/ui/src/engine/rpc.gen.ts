@@ -490,7 +490,8 @@ export type LogLevel = "info" | "warning" | "error";
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
 
 /**
- * Why a job is paused.
+ * Why a job is paused. Resume scopes match on it, so `engine.resumeAll`
+ * never resumes a job the user paused individually.
  */
 export type PausedReason = "disk_full" | "adapter_disabled" | "user" | "all" | "queue" | "input_required";
 

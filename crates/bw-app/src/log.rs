@@ -37,9 +37,9 @@ pub(crate) fn transition(event: Event, previous: State, job: &JobRecord) -> Opti
             error: failure.kind,
             message: job.error_message.clone(),
         }),
-        (Event::Pause(_), State::Paused { reason, .. }) if previous != job.state => Some(LogEvent::Paused {
-            reason: reason.into(),
-        }),
+        (Event::Pause(_), State::Paused { reason, .. }) if previous != job.state => {
+            Some(LogEvent::Paused { reason })
+        }
         (Event::Resume(_), _) => Some(LogEvent::Resumed),
         (Event::Retry, _) => Some(LogEvent::Retried),
         (Event::RefreshSource, _) => Some(LogEvent::LinkUpdated),

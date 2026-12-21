@@ -117,7 +117,7 @@ pub struct DiskFullView {
 /// Why a paused job waits, or what a failed one failed with.
 fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
     match job.state {
-        State::Paused { reason, .. } => (Some(reason.into()), None),
+        State::Paused { reason, .. } => (Some(reason), None),
         State::Failed(Failure { kind, .. }) => (
             None,
             Some(JobErrorView {

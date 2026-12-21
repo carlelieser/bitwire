@@ -5,8 +5,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::api::job::PausedReason;
-use crate::job::JobErrorKind;
+use crate::job::{JobErrorKind, PauseReason};
 use crate::locator::Locator;
 use crate::time::Timestamp;
 
@@ -64,7 +63,7 @@ pub enum LogEvent {
         retry_at: i64,
     },
     Paused {
-        reason: PausedReason,
+        reason: PauseReason,
     },
     Resumed,
     /// Hashing the file against its checksums.
@@ -99,7 +98,7 @@ impl LogEvent {
             | Self::HostBusy { .. }
             | Self::ChecksumMismatch { .. } => LogLevel::Warning,
             Self::Paused { reason } => match reason {
-                PausedReason::User | PausedReason::All | PausedReason::Queue => LogLevel::Info,
+                PauseReason::User | PauseReason::All | PauseReason::Queue => LogLevel::Info,
                 _ => LogLevel::Warning,
             },
             _ => LogLevel::Info,

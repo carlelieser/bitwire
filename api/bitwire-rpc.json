@@ -1266,7 +1266,7 @@
         ]
       },
       "PausedReason": {
-        "description": "Why a job is paused.",
+        "description": "Why a job is paused. Resume scopes match on it, so `engine.resumeAll`\nnever resumes a job the user paused individually.",
         "oneOf": [
           {
             "enum": [
@@ -1292,7 +1292,7 @@
           },
           {
             "const": "input_required",
-            "description": "A plugin needs answers; `job.answer` resumes the job.",
+            "description": "A plugin returned `needs-input`; `job.answer` resumes the job.",
             "type": "string"
           }
         ]
