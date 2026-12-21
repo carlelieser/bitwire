@@ -369,11 +369,11 @@ export interface RemoveResult {
 
 export interface RestoreResult {
   /**
-   * Ids of restored jobs whose files stay in the Trash: the system's Trash
-   * gives none back (macOS), a file has the name now, or the Trash no
-   * longer holds it.
+   * Ids of restored jobs whose files did not come back: a file has the
+   * name now, so the file stays in the Trash, or the Trash no longer holds
+   * it.
    */
-  inTrash: string[];
+  filesNotRestored: string[];
   jobs: JobView[];
 }
 

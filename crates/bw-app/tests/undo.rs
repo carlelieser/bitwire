@@ -97,7 +97,7 @@ async fn a_removed_job_comes_back_as_it_was() {
     let restored = undo.fixture.engine.restore(removal).await.expect("restore");
 
     assert_eq!(restored.jobs, vec![before.clone()]);
-    assert_eq!(restored.in_trash, Vec::<JobId>::new());
+    assert_eq!(restored.files_not_restored, Vec::<JobId>::new());
     assert_eq!(undo.fixture.engine.job(id).await, Ok(before));
     assert_eq!(undo.fixture.storage.file(&path()).as_deref(), Some(&body()[..]));
 }
@@ -111,7 +111,7 @@ async fn a_trashed_file_comes_back_from_the_trash() {
 
     let restored = undo.fixture.engine.restore(removal).await.expect("restore");
 
-    assert_eq!(restored.in_trash, Vec::<JobId>::new());
+    assert_eq!(restored.files_not_restored, Vec::<JobId>::new());
     assert_eq!(undo.fixture.storage.file(&path()).as_deref(), Some(&body()[..]));
     assert_eq!(undo.fixture.storage.trashed(&path()), None);
 }
@@ -125,7 +125,7 @@ async fn a_file_stays_in_the_trash_rather_than_replace_one_that_took_its_name() 
 
     let restored = undo.fixture.engine.restore(removal).await.expect("restore");
 
-    assert_eq!(restored.in_trash, vec![id]);
+    assert_eq!(restored.files_not_restored, vec![id]);
     assert_eq!(restored.jobs[0].id, id);
     let kept = undo.fixture.storage.file(&path());
     assert_eq!(kept.as_deref(), Some(&b"someone else's"[..]));
@@ -148,7 +148,7 @@ async fn a_trash_that_gives_nothing_back_still_returns_the_job() {
 
     let restored = undo.fixture.engine.restore(removal).await.expect("restore");
 
-    assert_eq!(restored.in_trash, vec![id]);
+    assert_eq!(restored.files_not_restored, vec![id]);
     assert_eq!(
         undo.fixture.engine.job(id).await.map(|job| job.state),
         Ok(State::Complete)
@@ -233,7 +233,7 @@ async fn a_removed_job_keeps_its_name_while_undo_can_bring_it_back() {
     let restored = undo.fixture.engine.restore(removal).await.expect("restore");
 
     assert_eq!(second.name, "file (1).bin");
-    assert_eq!(restored.in_trash, Vec::<JobId>::new());
+    assert_eq!(restored.files_not_restored, Vec::<JobId>::new());
     assert_eq!(undo.fixture.storage.file(&path()).as_deref(), Some(&body()[..]));
 }
 

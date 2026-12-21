@@ -32,9 +32,9 @@ pub struct Removed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Restored {
     pub jobs: Vec<JobRecord>,
-    /// The restored jobs whose files stay in the Trash: the system's Trash
-    /// gives none back, a file has the name now, or the Trash lost it.
-    pub in_trash: Vec<JobId>,
+    /// The restored jobs whose files did not come back: a file has the name
+    /// now, so the file stays in the Trash, or the Trash no longer holds it.
+    pub files_not_restored: Vec<JobId>,
 }
 
 /// Removals whose undo window is open.
@@ -124,13 +124,16 @@ impl Engine {
             }
         };
         self.core.kick();
-        let mut in_trash = Vec::new();
+        let mut files_not_restored = Vec::new();
         for removed in &held.jobs {
             if !self.untrash(removed).await {
-                in_trash.push(removed.job.id);
+                files_not_restored.push(removed.job.id);
             }
         }
-        Ok(Restored { jobs, in_trash })
+        Ok(Restored {
+            jobs,
+            files_not_restored,
+        })
     }
 
     /// Stores the removed jobs again, in one batch, and announces them.

@@ -187,16 +187,16 @@ describe("undo", () => {
     const restored = await engine.jobRestore({ undo: removed.undo ?? "" });
 
     expect((await engine.jobList()).jobs.map((entry) => entry.id)).toEqual(before);
-    expect(restored.inTrash).toEqual([]);
+    expect(restored.filesNotRestored).toEqual([]);
   });
 
-  it("keeps trashed files in the Trash as on macOS", async () => {
-    const engine = new FakeEngine(SCENARIOS["undo-keeps-files"], NOW);
+  it("brings back rows whose files the Trash no longer holds", async () => {
+    const engine = new FakeEngine(SCENARIOS["undo-files-gone"], NOW);
     const removed = await engine.jobRemove({ filter: { state: "complete" }, deleteData: true });
 
     const restored = await engine.jobRestore({ undo: removed.undo ?? "" });
 
-    expect(restored.inTrash).toEqual(removed.removed);
+    expect(restored.filesNotRestored).toEqual(removed.removed);
   });
 
   it("cannot bring back a cancelled download", async () => {

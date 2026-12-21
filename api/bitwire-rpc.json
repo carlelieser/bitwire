@@ -848,8 +848,8 @@
       },
       "RestoreResult": {
         "properties": {
-          "inTrash": {
-            "description": "Ids of restored jobs whose files stay in the Trash: the system's Trash\ngives none back (macOS), a file has the name now, or the Trash no\nlonger holds it.",
+          "filesNotRestored": {
+            "description": "Ids of restored jobs whose files did not come back: a file has the\nname now, so the file stays in the Trash, or the Trash no longer holds\nit.",
             "items": {
               "type": "string"
             },
@@ -864,7 +864,7 @@
         },
         "required": [
           "jobs",
-          "inTrash"
+          "filesNotRestored"
         ],
         "type": "object"
       },

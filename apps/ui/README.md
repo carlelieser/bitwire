@@ -49,7 +49,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `empty-cleared` | No downloads left after a cleared history |
 | `low-space` | 2 GB free, for the add dialog's warning |
 | `space-unreadable` | The engine cannot read the free space |
-| `undo-keeps-files` | **Undo** brings rows back but trashed files stay in the Trash, as on macOS |
+| `undo-files-gone` | **Undo** brings rows back, but the Trash was emptied of their files |
 | `undo-expired` | **Undo** comes too late: the engine has made the removal final |
 | `engine-stops` | The engine goes away after 3 s and stays away |
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |

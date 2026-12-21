@@ -42,8 +42,8 @@ pub struct RestoreParams {
 #[serde(rename_all = "camelCase")]
 pub struct RestoreResult {
     pub jobs: Vec<JobView>,
-    /// Ids of restored jobs whose files stay in the Trash: the system's Trash
-    /// gives none back (macOS), a file has the name now, or the Trash no
-    /// longer holds it.
-    pub in_trash: Vec<String>,
+    /// Ids of restored jobs whose files did not come back: a file has the
+    /// name now, so the file stays in the Trash, or the Trash no longer holds
+    /// it.
+    pub files_not_restored: Vec<String>,
 }

@@ -4,8 +4,8 @@
 import type { JobRemoveParams, JobRestoreParams, RemoveResult, RestoreResult } from "../engine/rpc.gen";
 import type { FakeJobs, Taken } from "./fakeJobs";
 
-/** What Undo does: everything comes back, the files stay in the Trash as on macOS, or the removal is final already. */
-export type UndoPlan = "restores" | "keepsFiles" | "expired";
+/** What Undo does: everything comes back, the rows come back without files the Trash no longer holds, or the removal is final already. */
+export type UndoPlan = "restores" | "filesGone" | "expired";
 
 interface Held {
   taken: Taken[];
@@ -41,7 +41,7 @@ export class FakeUndo {
     }
     this.held.delete(undo);
     const jobs = this.jobs.putBack(held.taken);
-    const isKept = held.isTrashed && this.plan === "keepsFiles";
-    return { jobs, inTrash: isKept ? jobs.filter((entry) => entry.state === "complete").map((entry) => entry.id) : [] };
+    const isGone = held.isTrashed && this.plan === "filesGone";
+    return { jobs, filesNotRestored: isGone ? jobs.filter((entry) => entry.state === "complete").map((entry) => entry.id) : [] };
   }
 }

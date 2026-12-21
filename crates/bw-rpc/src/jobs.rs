@@ -161,7 +161,11 @@ pub async fn restore(engine: &Engine, params: Value) -> Outcome {
     let restored = engine.restore(removal).await.map_err(app_error)?;
     reply(&RestoreResult {
         jobs: restored.jobs.iter().map(JobView::from).collect(),
-        in_trash: restored.in_trash.iter().map(ToString::to_string).collect(),
+        files_not_restored: restored
+            .files_not_restored
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
     })
 }
 

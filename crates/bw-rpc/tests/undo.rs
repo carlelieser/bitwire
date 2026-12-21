@@ -42,7 +42,7 @@ async fn undo_brings_back_a_removed_job_and_its_trashed_file() {
 
     assert_eq!(restored["jobs"][0]["id"], id);
     assert_eq!(restored["jobs"][0]["state"], "complete");
-    assert_eq!(restored["inTrash"], json!([]));
+    assert_eq!(restored["filesNotRestored"], json!([]));
     assert_eq!(added["job"]["id"], id);
     assert_eq!(peer.storage.file(&file).as_deref(), Some(&b"twelve bytes"[..]));
     let again = peer.call("job.restore", json!({ "undo": removed["undo"] })).await;
