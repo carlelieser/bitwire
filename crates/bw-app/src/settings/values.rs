@@ -18,6 +18,7 @@ const PER_HOST: RangeInclusive<u16> = 1..=64;
 const GLOBAL: RangeInclusive<u16> = 1..=256;
 const MIN_SEGMENT: RangeInclusive<u64> = 256 * 1024..=16 * 1024 * 1024;
 const READ_TIMEOUT: RangeInclusive<Duration> = Duration::from_secs(5)..=Duration::from_secs(600);
+const STALL_AFTER: RangeInclusive<Duration> = Duration::from_secs(1)..=Duration::from_secs(600);
 const MAX_ATTEMPTS: RangeInclusive<u32> = 0..=50;
 const RETRY_BASE: RangeInclusive<Duration> = Duration::from_millis(100)..=Duration::from_secs(3_600);
 const RETRY_CAP: RangeInclusive<Duration> = Duration::from_secs(1)..=Duration::from_secs(86_400);
@@ -79,6 +80,14 @@ pub(crate) const KEYS: &[Key] = &[
         kind: Kind::Text,
         set: |settings, value| {
             settings.read_timeout = duration(value, &READ_TIMEOUT)?;
+            Ok(())
+        },
+    },
+    Key {
+        name: "connections.stall_after",
+        kind: Kind::Text,
+        set: |settings, value| {
+            settings.stall_after = duration(value, &STALL_AFTER)?;
             Ok(())
         },
     },
@@ -167,6 +176,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         connections_global: u16::try_from(settings.connections_global).unwrap_or(u16::MAX),
         min_segment: format_size(settings.min_segment),
         read_timeout: format_duration(settings.read_timeout),
+        stall_after: format_duration(settings.stall_after),
         max_attempts: settings.max_attempts,
         retry_base: format_duration(settings.retry_base),
         retry_cap: format_duration(settings.retry_cap),
@@ -184,6 +194,12 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
 pub(crate) fn check_across(settings: &Settings) -> Result<(), AppError> {
     if settings.retry_base > settings.retry_cap {
         return Err(invalid("retry.base", "is longer than retry.cap"));
+    }
+    if settings.stall_after >= settings.read_timeout {
+        return Err(invalid(
+            "connections.stall_after",
+            "is not shorter than connections.read_timeout",
+        ));
     }
     Ok(())
 }

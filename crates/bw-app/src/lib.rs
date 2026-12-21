@@ -93,6 +93,9 @@ pub struct Settings {
     /// while a response or the next body bytes are due, before the request
     /// fails and is retried.
     pub read_timeout: Duration,
+    /// `connections.stall_after`: how long a connection may receive nothing
+    /// before it shows as stalled; shorter than the read timeout.
+    pub stall_after: Duration,
     /// `resume.on_remote_change`.
     pub on_remote_change: RemoteChange,
     /// `storage.preallocate`.
@@ -146,6 +149,7 @@ impl Settings {
             connections_global: 64,
             min_segment: 1024 * 1024,
             read_timeout: Duration::from_secs(30),
+            stall_after: Duration::from_secs(10),
             on_remote_change: RemoteChange::Restart,
             preallocate: Preallocate::Auto,
             update_check: true,

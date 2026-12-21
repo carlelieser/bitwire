@@ -142,6 +142,7 @@ impl Attempt<'_> {
             validator: prepared.resource.validator.clone(),
             size: prepared.resource.size,
             options: self.shared.settings.get().request_options(),
+            clock: Arc::clone(&self.shared.jobs.clock),
         };
         let now = self.shared.jobs.clock.now();
         let mut connections = Connections::new(fetch, &limits, now);
@@ -178,6 +179,7 @@ impl Attempt<'_> {
             max,
             min_segment: settings.min_segment,
             tuning: settings.tuning,
+            stall_after: settings.stall_after,
             caps: if self.is_quiet_waived {
                 caps.ignoring_quiet()
             } else {

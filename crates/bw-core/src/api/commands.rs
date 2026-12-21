@@ -41,6 +41,8 @@ pub enum ConnectionStatus {
     /// Requested, and no byte has arrived yet.
     Connecting,
     Downloading,
+    /// Open, and nothing has arrived for `connections.stall_after`.
+    Stalled,
     /// Its range waits out a backoff; its speed is 0.
     Retrying,
 }

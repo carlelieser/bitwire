@@ -927,8 +927,14 @@ v0.2 **Disable** and an **Add mirror…** button under the table.
 
 **Connections:** summary line "6 of 8 connections · this host allows 8"
 (the learned `HostProfile` value). Table: source host, byte range
-("120.0–184.0 MB"), speed, status (Connecting, Downloading, Stalled,
-Retrying), retries. Not active: empty state "No open connections.
+("120.0–184.0 MB"), speed, status, retries. Status is Connecting until the
+first byte arrives, then Downloading; Stalled once nothing has arrived for
+`connections.stall_after` (default 10 s, a range of 1 s to 10 min, and
+shorter than `connections.read_timeout`), counted from the request until
+the first byte, and Downloading again when bytes come; Retrying while its
+range waits out a backoff. Statuses and speeds are measured once a second.
+A stalled connection stays open until the read timeout fails it
+(ARCHITECTURE §7.2). Not active: empty state "No open connections.
 Connections open while the download is active."
 
 **Integrity:** table with Algorithm, Expected (monospace, truncated in the

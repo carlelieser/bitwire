@@ -75,6 +75,8 @@ pub struct SettingsView {
     pub min_segment: String,
     #[serde(rename = "connections.read_timeout")]
     pub read_timeout: String,
+    #[serde(rename = "connections.stall_after")]
+    pub stall_after: String,
     #[serde(rename = "retry.max_attempts")]
     pub max_attempts: u32,
     #[serde(rename = "retry.base")]
@@ -133,6 +135,12 @@ pub struct SettingsPatch {
         skip_serializing_if = "Option::is_none"
     )]
     pub read_timeout: Option<String>,
+    #[serde(
+        rename = "connections.stall_after",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub stall_after: Option<String>,
     #[serde(
         rename = "retry.max_attempts",
         default,

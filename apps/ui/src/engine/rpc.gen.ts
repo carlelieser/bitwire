@@ -32,7 +32,7 @@ export interface AddResult {
 /**
  * Where a connection is in its life.
  */
-export type ConnectionStatus = "downloading" | "connecting" | "retrying";
+export type ConnectionStatus = "downloading" | "connecting" | "stalled" | "retrying";
 
 /**
  * One connection, open or waiting to retry.
@@ -405,6 +405,7 @@ export interface SettingsView {
   "connections.per_host": number;
   "connections.per_job": number;
   "connections.read_timeout": string;
+  "connections.stall_after": string;
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
@@ -709,6 +710,7 @@ export interface SettingsPatchParams {
   "connections.per_host"?: number;
   "connections.per_job"?: number;
   "connections.read_timeout"?: string;
+  "connections.stall_after"?: string;
   "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;
   "retry.cap"?: string;

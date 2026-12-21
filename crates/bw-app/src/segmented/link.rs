@@ -2,14 +2,14 @@
 //! and written as they arrive.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, ByteStream, Retry};
 use bw_core::request::{RangeRequest, RequestContext};
 
 use super::Fetch;
+use super::received::Received;
 use super::segment::Segment;
 use crate::actor::Halt;
 use crate::halt::{protocol_failure, storage_halt};
@@ -19,8 +19,7 @@ use crate::live::ConnectionStatus;
 #[derive(Debug)]
 pub(super) struct Link {
     pub segment: Arc<Segment>,
-    /// Bytes read from the stream, claimed or not.
-    pub read: Arc<AtomicU64>,
+    pub read: Arc<Received>,
     pub opened_at: Instant,
     /// `read` at the last sample, and the speed since the one before.
     pub sampled: u64,
@@ -38,7 +37,7 @@ impl Link {
     pub fn new(segment: Arc<Segment>, opened_at: Instant, is_racer: bool) -> Self {
         Self {
             segment,
-            read: Arc::default(),
+            read: Arc::new(Received::new(opened_at)),
             opened_at,
             sampled: 0,
             bytes_per_second: 0,
@@ -49,8 +48,12 @@ impl Link {
         }
     }
 
-    pub fn status(&self) -> ConnectionStatus {
-        if self.has_progressed() {
+    /// Stalled once nothing has arrived for `stall_after`, counted from the
+    /// request until the first byte.
+    pub fn status(&self, now: Instant, stall_after: Duration) -> ConnectionStatus {
+        if now.saturating_duration_since(self.read.last_at()) >= stall_after {
+            ConnectionStatus::Stalled
+        } else if self.has_progressed() {
             ConnectionStatus::Downloading
         } else {
             ConnectionStatus::Connecting
@@ -59,11 +62,11 @@ impl Link {
 
     /// Its stream delivered bytes before it ended.
     pub fn has_progressed(&self) -> bool {
-        self.read.load(Ordering::Relaxed) > 0
+        self.read.bytes() > 0
     }
 }
 
-pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<AtomicU64>) -> Result<(), Halt> {
+pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Received>) -> Result<(), Halt> {
     let range = segment.remaining();
     // A racer that starts after the last bytes were claimed has nothing to ask for.
     if range.is_empty() {
@@ -94,7 +97,7 @@ struct Opened {
 
 /// Writes what this stream is first to deliver, until the segment is done
 /// or the stream ends.
-async fn copy(fetch: &Fetch, segment: &Segment, opened: Opened, read: &AtomicU64) -> Result<(), Halt> {
+async fn copy(fetch: &Fetch, segment: &Segment, opened: Opened, read: &Received) -> Result<(), Halt> {
     let Opened {
         mut stream,
         mut position,
@@ -104,7 +107,7 @@ async fn copy(fetch: &Fetch, segment: &Segment, opened: Opened, read: &AtomicU64
             return ended(fetch, segment);
         };
         let length = bytes.len() as u64;
-        read.fetch_add(length, Ordering::Relaxed);
+        read.add(length, fetch.clock.now());
         let claimed = segment.claim(position, length);
         position += length;
         if !claimed.is_empty() {

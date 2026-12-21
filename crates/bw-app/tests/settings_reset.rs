@@ -27,6 +27,7 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         connections_global: Some(100),
         min_segment: Some("4MiB".to_owned()),
         read_timeout: Some("1m".to_owned()),
+        stall_after: Some("20s".to_owned()),
         max_attempts: Some(3),
         retry_base: Some("2s".to_owned()),
         retry_cap: Some("4s".to_owned()),
