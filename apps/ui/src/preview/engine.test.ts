@@ -163,6 +163,7 @@ describe("settings", () => {
 
     expect(view["tls.insecure_hosts"]).toEqual(["10.0.0.2", "nas.local"]);
     await expect(engine.settingsPatch({ "tls.insecure_hosts": ["bad!host"] })).rejects.toThrow('tls.insecure_hosts "bad!host" is not a host name or IP address');
+    await expect(engine.settingsPatch({ "tls.insecure_hosts": ["999.1.1.1"] })).rejects.toThrow('tls.insecure_hosts "999.1.1.1" is not a host name or IP address');
     await expect(new FakeEngine(SCENARIOS["insecure-hosts-variable"], NOW).settingsPatch({ "tls.insecure_hosts": [] })).rejects.toThrow(/fixed by environment/);
   });
 });
