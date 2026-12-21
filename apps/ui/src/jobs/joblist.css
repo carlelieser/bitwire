@@ -190,6 +190,11 @@
   color: var(--ink-disabled);
 }
 
+.job-row[data-outside] .cell,
+.job-row[data-outside] .row-action {
+  color: var(--ink-disabled);
+}
+
 .row-action {
   display: none;
   flex: none;
