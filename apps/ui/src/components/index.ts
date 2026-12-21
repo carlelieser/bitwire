@@ -6,6 +6,7 @@ export { Button, type ButtonProps } from "./Button";
 export { ProgressBar, type ProgressBarProps } from "./ProgressBar";
 export { FieldMessage, type FieldMessageProps } from "./FieldMessage";
 export { InlineAlert, type InlineAlertProps } from "./InlineAlert";
+export { Panel, type PanelProps } from "./Panel";
 export { Sheet, type SheetProps } from "./Sheet";
 export { SplitButton, type SplitButtonProps } from "./SplitButton";
 export { Tabs, type TabsProps } from "./Tabs";

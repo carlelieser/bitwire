@@ -6,12 +6,13 @@ import "../styles";
 
 import { render } from "solid-js/web";
 
+import { AddWindow } from "../add/AddWindow";
 import { App } from "../App";
 import { SettingsWindow } from "../settings/SettingsWindow";
 import { createClientSettingsFor } from "../settings/apply";
 import { FakeEngine } from "./engine";
 import { Launcher } from "./Launcher";
-import { parseQuery, previewHref, seedStorage } from "./query";
+import { parseQuery, type PreviewWindow, previewHref, seedStorage } from "./query";
 import { SCENARIOS } from "./scenario";
 import { createFakeShell, type ShellCalls } from "./shell";
 import { FakeTransport } from "./transport";
@@ -25,19 +26,22 @@ seedStorage(localStorage, query);
 document.documentElement.dataset["bitwirePreview"] = query.scenario;
 document.title = `bitwire-preview: ${query.scenario}`;
 
-function mountWindow(window: "main" | "settings", element: HTMLElement): void {
+function mountWindow(window: PreviewWindow, element: HTMLElement): void {
   const scenario = SCENARIOS[query.scenario];
   const engine = new FakeEngine(scenario, Math.floor(Date.now() / 1000));
   const transport = new FakeTransport(engine, scenario.connection);
   const calls: ShellCalls = [];
   const channel = new BroadcastChannel("bitwire-preview");
-  const { shell, showAdd } = createFakeShell({ leftOver: scenario.leftOver, channel, openSettings: () => void globalThis.open(previewHref(query, "settings"), "_blank") }, calls);
+  const { shell, showAdd, sendToAdd } = createFakeShell({ leftOver: scenario.leftOver, channel, addText: query.text, openSettings: () => void globalThis.open(previewHref(query, "settings"), "_blank") }, calls);
   setInterval(() => engine.tick(Math.floor(Date.now() / 1000)), 1000);
-  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine } });
+  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, sendToAdd } });
   render(() => {
     const client = createClientSettingsFor(shell);
     if (window === "settings") {
       return <SettingsWindow transport={transport} shell={shell} client={client} />;
+    }
+    if (window === "add") {
+      return <AddWindow transport={transport} shell={shell} />;
     }
     if (query.isAddOpen) {
       setTimeout(showAdd, 500);
