@@ -207,6 +207,8 @@ async fn a_job_left_active_by_a_crash_runs_again() {
         error_message: None,
         mime: None,
         has_ranges: None,
+        started_at: None,
+        elapsed_seconds: 0,
         position: 0,
     };
     let setting = StateWrite::PutSetting {

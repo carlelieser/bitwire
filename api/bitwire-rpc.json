@@ -317,6 +317,13 @@
               "null"
             ]
           },
+          "elapsedSeconds": {
+            "default": 0,
+            "description": "Seconds spent running, not counting the run in progress.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "error": {
             "anyOf": [
               {
@@ -383,6 +390,14 @@
               }
             ],
             "description": "Only from `job.get` with `include: [\"segments\"]`."
+          },
+          "startedAt": {
+            "description": "Unix seconds the run in progress began; absent while the job is not running.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "state": {
             "$ref": "#/components/schemas/JobState"

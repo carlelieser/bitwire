@@ -25,6 +25,7 @@ impl Engine {
             edit: |job: &mut JobRecord| {
                 if is_restart {
                     job.completed_bytes = 0;
+                    job.elapsed_seconds = 0;
                 }
             },
             extra,

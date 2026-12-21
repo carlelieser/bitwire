@@ -103,6 +103,8 @@ async fn detail_fields_read_back(state: &dyn StatePort) {
     failed.error_message = Some("request to example.com failed: reset".to_owned());
     failed.mime = Some("application/zip".to_owned());
     failed.has_ranges = Some(false);
+    failed.started_at = Some(Timestamp(1_700_000_500));
+    failed.elapsed_seconds = 75;
     commit(state, vec![StateWrite::put_job(failed.clone())]).await;
 
     let stored = state.job(failed.id).await.expect("job");

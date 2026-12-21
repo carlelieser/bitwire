@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
-import { combine, connectionStatus, formatRange, problem, resumable } from "./model";
+import { averageSpeed, combine, connectionStatus, formatRange, problem, resumable, runSeconds } from "./model";
 
 const row = (overrides: Partial<JobView>) => ({
   job: { id: "j", queue: "q", name: "a.iso", input: "https://example.com/a.iso", state: "active", completedBytes: 0, createdAt: 0, ...overrides } as JobView,
@@ -40,6 +40,19 @@ describe("resumable", () => {
     expect(resumable({ hasRanges: true })).toBe("Yes");
     expect(resumable({ hasRanges: false })).toBe("No");
     expect(resumable({})).toBeUndefined();
+  });
+});
+
+describe("run time", () => {
+  it("adds the run in progress to the runs before it", () => {
+    expect(runSeconds({ elapsedSeconds: 30, startedAt: 1_000 }, 1_045)).toBe(75);
+    expect(runSeconds({ elapsedSeconds: 30 }, 1_045)).toBe(30);
+    expect(runSeconds({}, 1_045)).toBe(0);
+  });
+
+  it("averages the bytes over the time the job ran", () => {
+    expect(averageSpeed({ completedBytes: 1_000, elapsedSeconds: 4 })).toBe(250);
+    expect(averageSpeed({ completedBytes: 1_000, elapsedSeconds: 0 })).toBe(1_000);
   });
 });
 

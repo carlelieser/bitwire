@@ -21,6 +21,8 @@ fn record(state: State) -> JobRecord {
         error_message: None,
         mime: None,
         has_ranges: None,
+        started_at: None,
+        elapsed_seconds: 0,
         position: 0,
     }
 }
@@ -89,6 +91,20 @@ fn a_probed_job_reports_its_type_and_range_support() {
         unprobed.get("hasRanges").is_none(),
         "an unprobed job claims range support"
     );
+}
+
+#[test]
+fn a_running_job_says_when_its_run_began_and_how_long_it_ran_before() {
+    let job = JobRecord {
+        started_at: Some(Timestamp(1_700_000_100)),
+        elapsed_seconds: 42,
+        ..record(State::Active)
+    };
+
+    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+
+    assert_eq!(wire["startedAt"], 1_700_000_100);
+    assert_eq!(wire["elapsedSeconds"], 42);
 }
 
 #[test]

@@ -118,6 +118,10 @@ pub struct JobRecord {
     pub has_ranges: Option<bool>,
     pub created_at: Timestamp,
     pub completed_at: Option<Timestamp>,
+    /// When the run in progress began; `None` while the job holds no queue slot.
+    pub started_at: Option<Timestamp>,
+    /// Seconds spent holding a queue slot in runs that have ended.
+    pub elapsed_seconds: u64,
     /// Order among jobs; within a queue, lower starts first.
     pub position: i64,
 }

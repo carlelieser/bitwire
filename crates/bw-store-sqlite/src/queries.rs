@@ -72,14 +72,15 @@ fn put_resource(transaction: &Transaction<'_>, resource: &ResourceRecord) -> rus
 
 fn put_job(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
     transaction.execute(
-        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
          ON CONFLICT (id) DO UPDATE SET
              queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
              state = excluded.state, total_bytes = excluded.total_bytes,
              completed_bytes = excluded.completed_bytes, created_at = excluded.created_at,
              completed_at = excluded.completed_at, options = excluded.options, position = excluded.position,
-             error_message = excluded.error_message, mime = excluded.mime, has_ranges = excluded.has_ranges",
+             error_message = excluded.error_message, mime = excluded.mime, has_ranges = excluded.has_ranges,
+             started_at = excluded.started_at, elapsed_seconds = excluded.elapsed_seconds",
         params![
             job.id.to_string(),
             job.queue.to_string(),
@@ -95,6 +96,8 @@ fn put_job(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
             job.error_message,
             job.mime,
             job.has_ranges,
+            job.started_at.map(|at| at.0),
+            to_sql_int(job.elapsed_seconds),
         ],
     )
 }
@@ -119,7 +122,7 @@ fn optional_validator(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<V
         .ok_or_else(|| corrupt(column, "validator", &text))
 }
 
-const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges";
+const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds";
 
 fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
@@ -136,6 +139,8 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         has_ranges: row.get(13)?,
         created_at: Timestamp(row.get(7)?),
         completed_at: row.get::<_, Option<i64>>(8)?.map(Timestamp),
+        started_at: row.get::<_, Option<i64>>(14)?.map(Timestamp),
+        elapsed_seconds: from_sql_int(row.get(15)?),
         position: row.get(10)?,
     })
 }

@@ -8,6 +8,8 @@ use std::sync::Arc;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, State, transition};
 use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, StatePort, StateWrite};
+use bw_core::scheduler::holds_slot;
+use bw_core::time::Timestamp;
 use tokio::sync::Mutex;
 
 use crate::AppError;
@@ -84,14 +86,12 @@ impl Jobs {
         }
         (change.edit)(&mut job);
         job.state = current;
-        if current == State::Complete {
-            job.completed_at = Some(self.clock.wall());
-        }
+        let at = self.clock.wall();
+        stamp(&mut job, previous, at);
         let mut writes = change.extra;
         writes.push(StateWrite::put_job(job.clone()));
         self.state.commit(writes).await?;
         if previous != current {
-            let at = self.clock.wall();
             self.events.publish(DomainEvent::JobState {
                 job: id,
                 previous,
@@ -197,6 +197,22 @@ impl Jobs {
             .commit(changed.iter().cloned().map(StateWrite::put_job).collect())
             .await?;
         Ok(changed)
+    }
+}
+
+/// Notes when the job completed, and when a run that holds a queue slot
+/// starts or ends; an ended run adds to the job's elapsed time.
+fn stamp(job: &mut JobRecord, previous: State, at: Timestamp) {
+    if job.state == State::Complete {
+        job.completed_at = Some(at);
+    }
+    match (holds_slot(previous), holds_slot(job.state)) {
+        (false, true) => job.started_at = Some(at),
+        (true, false) => {
+            let run = job.started_at.take().map_or(0, |start| at.0 - start.0);
+            job.elapsed_seconds += u64::try_from(run).unwrap_or(0);
+        }
+        _ => {}
     }
 }
 

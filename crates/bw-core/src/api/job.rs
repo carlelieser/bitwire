@@ -46,6 +46,12 @@ pub struct JobView {
     pub created_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed_at: Option<i64>,
+    /// Unix seconds the run in progress began; absent while the job is not running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<i64>,
+    /// Seconds spent running, not counting the run in progress.
+    #[serde(default)]
+    pub elapsed_seconds: u64,
     /// Order among jobs; within a queue, lower starts first.
     #[serde(default)]
     pub position: i64,
@@ -156,6 +162,8 @@ impl From<&JobRecord> for JobView {
             has_ranges: job.has_ranges,
             created_at: job.created_at.0,
             completed_at: job.completed_at.map(|at| at.0),
+            started_at: job.started_at.map(|at| at.0),
+            elapsed_seconds: job.elapsed_seconds,
             position: job.position,
             segments: None,
             connections: None,

@@ -7,11 +7,12 @@ import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { Command } from "../jobs/commands";
 import { formatAbsolute, formatEta, formatSize, formatSpeed, percent, secondsLeft, type SizeBase, viewState } from "../jobs/format";
 import type { Row } from "../jobs/table";
-import { problem, resumable } from "./model";
+import { averageSpeed, problem, resumable, runSeconds } from "./model";
 import { SegmentMap } from "./SegmentMap";
 import { UpdateLink } from "./UpdateLink";
 
 const COPIED_MS = 2000;
+const CLOCK_MS = 1000;
 
 export interface OverviewProps {
   api: EngineApi;
@@ -90,7 +91,28 @@ function Progress(props: { row: Row; sizeBase: SizeBase }) {
           <span>{pace()}</span>
         </Show>
       </p>
+      <RunTime job={job()} sizeBase={props.sizeBase} />
     </section>
+  );
+}
+
+/** Elapsed time while running; total time and average speed once complete. */
+function RunTime(props: { job: JobView; sizeBase: SizeBase }) {
+  const [now, setNow] = createSignal(Date.now() / 1000);
+  const timer = setInterval(() => setNow(Date.now() / 1000), CLOCK_MS);
+  onCleanup(() => clearInterval(timer));
+  const text = () => {
+    if (props.job.state === "complete") {
+      const average = formatSpeed(averageSpeed(props.job), props.sizeBase);
+      return `Took ${formatEta(props.job.elapsedSeconds ?? 0)} · ${average} average`;
+    }
+    const isRunning = viewState(props.job.state) === "downloading";
+    return isRunning ? `Elapsed ${formatEta(runSeconds(props.job, now()))}` : undefined;
+  };
+  return (
+    <Show when={text()}>
+      {(line) => <p class="detail-progress numeric">{line()}</p>}
+    </Show>
   );
 }
 

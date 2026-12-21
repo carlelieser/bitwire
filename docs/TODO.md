@@ -42,7 +42,6 @@ Job data the API doesn't report, which the detail pane needs:
 
 - [ ] Space needed and volume name when the disk is full
 - [ ] Category; categories are not built yet
-- [ ] Elapsed time and average speed
 - [ ] Each connection's host and retry count, and the host's learned limit
 - [ ] Sources, and checksum results
 

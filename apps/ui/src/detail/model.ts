@@ -57,6 +57,17 @@ export function resumable(job: Pick<JobView, "hasRanges">): string | undefined {
   return job.hasRanges ? "Yes" : "No";
 }
 
+/** Seconds the job has run, with the run in progress counted up to `now` (Unix seconds). */
+export function runSeconds(job: Pick<JobView, "elapsedSeconds" | "startedAt">, now: number): number {
+  const current = job.startedAt === undefined ? 0 : Math.max(0, now - job.startedAt);
+  return (job.elapsedSeconds ?? 0) + current;
+}
+
+/** Bytes per second over the time the job ran; times are whole seconds, so at least one. */
+export function averageSpeed(job: Pick<JobView, "completedBytes" | "elapsedSeconds">): number {
+  return job.completedBytes / Math.max(1, job.elapsedSeconds ?? 0);
+}
+
 /** Several selected jobs taken together. */
 export interface Combined {
   completedBytes: number;

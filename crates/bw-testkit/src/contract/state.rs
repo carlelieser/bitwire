@@ -48,6 +48,8 @@ pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         error_message: None,
         mime: None,
         has_ranges: None,
+        started_at: None,
+        elapsed_seconds: 0,
         position: i64::try_from(n).expect("small n"),
     }
 }

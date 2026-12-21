@@ -146,6 +146,10 @@ export interface JobView {
    */
   directory?: string;
   /**
+   * Seconds spent running, not counting the run in progress.
+   */
+  elapsedSeconds?: number;
+  /**
    * Set when `state` is `failed`.
    */
   error?: JobErrorView;
@@ -180,6 +184,10 @@ export interface JobView {
    * Only from `job.get` with `include: ["segments"]`.
    */
   segments?: SegmentsView;
+  /**
+   * Unix seconds the run in progress began; absent while the job is not running.
+   */
+  startedAt?: number;
   state: JobState;
   totalBytes?: number;
 }

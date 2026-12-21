@@ -19,6 +19,7 @@ fn one_connection(state: Arc<MemoryState>, storage: Arc<MemoryStorage>) -> Setup
             connections_per_job: 1,
             ..support::settings()
         },
+        ..Setup::default()
     }
 }
 
