@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use bw_core::ids::JobId;
 use bw_core::job::State;
+use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
 use bw_core::segment::SegmentMap;
 
@@ -19,6 +20,15 @@ pub struct ConnectionInfo {
     pub bytes_per_second: u64,
     /// It races another connection over the same range.
     pub is_racer: bool,
+}
+
+/// A job's open connections, which all fetch from the job's one source.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenConnections {
+    /// The source's host, with its port when it is not the scheme's
+    /// default; `None` for inputs that are not URLs.
+    pub host: Option<String>,
+    pub connections: Vec<ConnectionInfo>,
 }
 
 /// The bytes of a job's file that are written.
@@ -61,11 +71,25 @@ impl Engine {
     }
 
     /// The job's connections; none unless it is downloading.
-    pub async fn connections(&self, id: JobId) -> Result<Vec<ConnectionInfo>, AppError> {
-        self.job(id).await?;
+    pub async fn connections(&self, id: JobId) -> Result<OpenConnections, AppError> {
+        let job = self.job(id).await?;
         let progress = self.core.shared.checkpointer.progress(id);
-        Ok(progress.map(|progress| progress.links()).unwrap_or_default())
+        Ok(OpenConnections {
+            host: host(&job.input),
+            connections: progress.map(|progress| progress.links()).unwrap_or_default(),
+        })
     }
+}
+
+fn host(input: &Locator) -> Option<String> {
+    let Locator::Url(url) = input else {
+        return None;
+    };
+    let host = url.host_str()?;
+    Some(
+        url.port()
+            .map_or_else(|| host.to_owned(), |port| format!("{host}:{port}")),
+    )
 }
 
 /// The job's completed bytes, taken as one run from the start.

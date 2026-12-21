@@ -8,6 +8,8 @@ use std::sync::Arc;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, State, transition};
 use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, StatePort, StateWrite};
+use bw_core::scheduler::holds_slot;
+use bw_core::time::Timestamp;
 use tokio::sync::Mutex;
 
 use crate::AppError;
@@ -65,6 +67,7 @@ impl Jobs {
 
     /// Like [`Jobs::apply`], also editing the record and storing `extra`
     /// writes in the same batch; nothing changes when the event does not apply.
+    /// A change of state drops the previous failure's message.
     pub async fn apply_change(
         &self,
         id: JobId,
@@ -78,16 +81,17 @@ impl Jobs {
             state: previous,
             command: change.command,
         })?;
+        if previous != current {
+            job.error_message = None;
+        }
         (change.edit)(&mut job);
         job.state = current;
-        if current == State::Complete {
-            job.completed_at = Some(self.clock.wall());
-        }
+        let at = self.clock.wall();
+        stamp(&mut job, previous, at);
         let mut writes = change.extra;
-        writes.push(StateWrite::PutJob(job.clone()));
+        writes.push(StateWrite::put_job(job.clone()));
         self.state.commit(writes).await?;
         if previous != current {
-            let at = self.clock.wall();
             self.events.publish(DomainEvent::JobState {
                 job: id,
                 previous,
@@ -109,7 +113,7 @@ impl Jobs {
         let mut job = self.get(id).await?;
         change(&mut job);
         let mut writes = extra;
-        writes.push(StateWrite::PutJob(job.clone()));
+        writes.push(StateWrite::put_job(job.clone()));
         self.state.commit(writes).await?;
         Ok(job)
     }
@@ -129,7 +133,7 @@ impl Jobs {
             change(&mut job);
             changed.push(job);
         }
-        let mut writes: Vec<StateWrite> = changed.iter().cloned().map(StateWrite::PutJob).collect();
+        let mut writes: Vec<StateWrite> = changed.iter().cloned().map(StateWrite::put_job).collect();
         writes.extend(extra);
         self.state.commit(writes).await?;
         Ok(changed)
@@ -145,7 +149,7 @@ impl Jobs {
                 continue;
             };
             job.completed_bytes = completed_bytes;
-            writes.push(StateWrite::PutJob(job));
+            writes.push(StateWrite::put_job(job));
             writes.extend(map);
         }
         self.state.commit(writes).await.map_err(AppError::from)
@@ -190,9 +194,25 @@ impl Jobs {
         rest.splice(at..at, moved);
         let changed = renumber(rest, &chosen);
         self.state
-            .commit(changed.iter().cloned().map(StateWrite::PutJob).collect())
+            .commit(changed.iter().cloned().map(StateWrite::put_job).collect())
             .await?;
         Ok(changed)
+    }
+}
+
+/// Notes when the job completed, and when a run that holds a queue slot
+/// starts or ends; an ended run adds to the job's elapsed time.
+fn stamp(job: &mut JobRecord, previous: State, at: Timestamp) {
+    if job.state == State::Complete {
+        job.completed_at = Some(at);
+    }
+    match (holds_slot(previous), holds_slot(job.state)) {
+        (false, true) => job.started_at = Some(at),
+        (true, false) => {
+            let run = job.started_at.take().map_or(0, |start| at.0 - start.0);
+            job.elapsed_seconds += u64::try_from(run).unwrap_or(0);
+        }
+        _ => {}
     }
 }
 

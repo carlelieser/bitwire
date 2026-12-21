@@ -82,6 +82,11 @@ fn interrupted_records(map: &SegmentMap) -> (JobId, Vec<StateWrite>) {
         completed_bytes: 2 * BLOCK,
         created_at: Timestamp(1),
         completed_at: None,
+        error_message: None,
+        mime: None,
+        has_ranges: None,
+        started_at: None,
+        elapsed_seconds: 0,
         position: 0,
     };
     let resource = ResourceRecord {
@@ -97,7 +102,7 @@ fn interrupted_records(map: &SegmentMap) -> (JobId, Vec<StateWrite>) {
             key: "queues.default".to_owned(),
             value: queue.id.to_string(),
         },
-        StateWrite::PutJob(job.clone()),
+        StateWrite::put_job(job.clone()),
         StateWrite::PutResource(resource),
         StateWrite::PutSegmentMap {
             resource: RESOURCE,

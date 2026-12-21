@@ -244,6 +244,7 @@ impl ProtocolPort for GatedProtocol {
             has_ranges: self.has_ranges,
             validator: Some(Validator::StrongEtag("\"v1\"".to_owned())),
             suggested_name: Some("file.bin".to_owned()),
+            mime: "application/octet-stream".parse().ok(),
             ..Probe::default()
         })
     }

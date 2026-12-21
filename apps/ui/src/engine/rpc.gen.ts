@@ -35,6 +35,10 @@ export interface AddResult {
 export interface ConnectionView {
   bytesPerSecond: number;
   /**
+   * The host it fetches from, with the port when not the scheme's default.
+   */
+  host?: string;
+  /**
    * It races another connection over the same range.
    */
   isRacer: boolean;
@@ -69,6 +73,10 @@ export interface JobErrorView {
    * A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).
    */
   kind: string;
+  /**
+   * What the engine said about it; absent when it gave no message.
+   */
+  message?: string;
 }
 
 /**
@@ -142,9 +150,18 @@ export interface JobView {
    */
   directory?: string;
   /**
+   * Seconds spent running, not counting the run in progress.
+   */
+  elapsedSeconds?: number;
+  /**
    * Set when `state` is `failed`.
    */
   error?: JobErrorView;
+  /**
+   * Whether the download can resume and run segmented; absent until the
+   * source has been probed.
+   */
+  hasRanges?: boolean;
   /**
    * ULID.
    */
@@ -153,6 +170,10 @@ export interface JobView {
    * The URL, magnet link, or file the job was added with.
    */
   input: string;
+  /**
+   * The media type the source reported.
+   */
+  mime?: string;
   name: string;
   /**
    * Set when `state` is `paused`.
@@ -167,6 +188,10 @@ export interface JobView {
    * Only from `job.get` with `include: ["segments"]`.
    */
   segments?: SegmentsView;
+  /**
+   * Unix seconds the run in progress began; absent while the job is not running.
+   */
+  startedAt?: number;
   state: JobState;
   totalBytes?: number;
 }
