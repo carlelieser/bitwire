@@ -142,8 +142,8 @@ async fn prepare_creates_a_missing_folder() {
 
 /// Moves one file with a name no one else uses to the person's own Trash
 /// and straight back, so the Trash ends as it was; on macOS the system
-/// gives no Trash of a test's own. Ignored elsewhere, where CI runs it in
-/// isolation.
+/// gives no Trash of a test's own. Ignored elsewhere, where CI runs it on
+/// its own (on Linux with a Trash folder of its own).
 #[tokio::test]
 #[cfg_attr(not(target_os = "macos"), ignore = "uses the real Trash")]
 async fn the_system_trash_takes_a_file_and_gives_it_back() {
