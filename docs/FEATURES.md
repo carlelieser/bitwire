@@ -1255,6 +1255,13 @@ variable." or "Set by the --set flag the engine started with." Values from
 `config.toml` or the defaults can be changed, which stores the change over
 them.
 
+On Linux and Windows the engine reads `config.toml` from the config folder
+([ARCHITECTURE §8.2](ARCHITECTURE.md#82-platform-directories)), not the data
+folder. When the data folder still holds a `config.toml`, the General section
+opens with an info alert: "Bitwire no longer reads {file}. It reads {path}:
+move your settings file there to use it." **Dismiss** hides it for good on
+this device. Nothing is moved or deleted.
+
 - **Accept:** every control's change is observable through `settings.get`
   within 1 s; with the engine stopped, Appearance stays editable and engine
   settings are disabled; an invalid value leaves the previous value in

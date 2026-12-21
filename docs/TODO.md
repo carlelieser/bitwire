@@ -48,7 +48,6 @@ Job data the API doesn't report, which the detail pane needs:
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Telling the user in the app that a `config.toml` is left in the data folder of a Linux or Windows install, which the engine no longer reads (it only says so on stderr) | — | Unscheduled |
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
 | Keys for features not built yet, such as speed limits and file conflicts | Their features | With each feature |

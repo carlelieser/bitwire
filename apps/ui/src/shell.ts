@@ -5,6 +5,7 @@ import { emit } from "@tauri-apps/api/event";
 
 import { subscribe } from "./engine/tauri";
 import type { ClientSettings } from "./settings/client";
+import type { LeftOver } from "./settings/leftOver";
 import type { UpdateStatus } from "./update/status";
 
 export interface Shell {
@@ -38,6 +39,8 @@ export interface Shell {
   startWithDefaultSettings(): Promise<string>;
   /** Shows a file that `startWithDefaultSettings` set aside in the file manager. */
   revealSetAsideSettings(name: string): Promise<void>;
+  /** The `config.toml` in the data folder that the engine no longer reads, if any. */
+  leftOverSettings(): Promise<LeftOver | null>;
 }
 
 const CLIENT_SETTINGS = "client-settings";
@@ -63,4 +66,5 @@ export const tauriShell: Shell = {
     return started.savedAs;
   },
   revealSetAsideSettings: (name) => invoke("reveal_set_aside_settings", { name }),
+  leftOverSettings: () => invoke<LeftOver | null>("left_over_settings"),
 };

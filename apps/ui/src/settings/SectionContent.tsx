@@ -10,6 +10,7 @@ import type { Shell } from "../shell";
 import { canRestore, clearCompleted, countCompleted, downloads, resetAll, restore, revealDataFolder, type Stores } from "./actions";
 import type { ClientSettingsStore } from "./client";
 import { ChoiceSetting, FolderSetting, NumberSetting } from "./EngineFields";
+import { createLeftOver, leftOverText } from "./leftOver";
 import { Row } from "./Row";
 import { CHANNELS, CheckNow, UpdateCheckSetting } from "./UpdateFields";
 import type { Section } from "./catalog";
@@ -44,6 +45,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
       <Switch>
         <Match when={props.section.id === "general"}>
           <TrayNotice shell={props.shell} />
+          <LeftOverNotice shell={props.shell} />
           {row("folder", (label) => <FolderSetting engine={props.engine} label={label} chooseFolder={props.shell.chooseFolder} />)}
           {row("updateCheck", (label) => <UpdateCheckSetting engine={props.engine} label={label} />)}
           {row("updateChannel", (label) => <ChoiceSetting engine={props.engine} setting="update.channel" label={label} options={() => CHANNELS} />)}
@@ -96,6 +98,20 @@ function SwitchSetting(props: { client: ClientSettingsStore; label: string; sett
     <Row label={props.label} messageId={`${props.setting}-message`}>
       <Toggle label={props.label} isOn={props.client.settings()[props.setting]} onChange={(isOn) => props.client.patch({ [props.setting]: isOn })} />
     </Row>
+  );
+}
+
+/** A `config.toml` in the data folder, which the engine no longer reads. */
+function LeftOverNotice(props: { shell: Shell }) {
+  const left = createLeftOver(props.shell, localStorage);
+  return (
+    <Show when={left.notice()}>
+      {(leftOver) => (
+        <InlineAlert severity="info" action={{ label: "Dismiss", onClick: left.dismiss }}>
+          {leftOverText(leftOver())}
+        </InlineAlert>
+      )}
+    </Show>
   );
 }
 
