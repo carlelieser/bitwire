@@ -4,6 +4,7 @@
 //! file bytes, and resumed ranges carry `If-Range` with the stored validator.
 
 mod client;
+mod dictionary;
 mod digest_headers;
 mod failure;
 mod headers;

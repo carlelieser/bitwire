@@ -164,8 +164,15 @@ impl Served {
         let mut hasher = FnvVerifier::default().hasher(&algorithm).await.expect("fnv");
         hasher.update(&self.body[range.start as usize..range.end as usize]);
         hasher.update(if is_wrong.is_some() { b"wrong" } else { b"" });
+        // A body of unknown length is digested to its end, as a `200`
+        // without `Content-Length` covers it.
+        let end = if self.is_size_known {
+            range.end
+        } else {
+            RangeRequest::OPEN_END
+        };
         Some(ContentDigests {
-            covers: range,
+            covers: range.start..end,
             digests: vec![(algorithm, hasher.finish())],
         })
     }

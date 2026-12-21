@@ -6,22 +6,12 @@
 //! only when its replacement is absent.
 
 use base64::Engine;
-use base64::alphabet::STANDARD as ALPHABET;
-use base64::engine::DecodePaddingMode;
-use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig};
 use http::HeaderMap;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
 
-/// Byte sequences as RFC 8941 §4.2.7 asks parsers to read them: padding
-/// and non-zero pad bits are allowed, not required. The obsolete fields'
-/// base64 is read the same way.
-const BYTE_SEQUENCE: GeneralPurpose = GeneralPurpose::new(
-    &ALPHABET,
-    GeneralPurposeConfig::new()
-        .with_decode_padding_mode(DecodePaddingMode::Indifferent)
-        .with_decode_allow_trailing_bits(true),
-);
+/// The obsolete fields' base64 is read as byte sequences are.
+use crate::dictionary::{self, BYTE_SEQUENCE};
 
 /// Names the digest registries (RFC 3230, RFC 9530) give algorithms that
 /// `Algorithm::from_name` does not read as built-in. `id-` digests are of
@@ -66,17 +56,13 @@ fn joined(headers: &HeaderMap, name: &str) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join(","))
 }
 
-/// A structured-field dictionary of byte sequences (RFC 8941 §3.2), as
-/// `Repr-Digest` and `Content-Digest` send it. Each member's parameters,
-/// which RFC 9530 gives no meaning, are ignored.
+/// The byte sequences of a structured-field dictionary (RFC 8941 §3.2),
+/// as `Repr-Digest` and `Content-Digest` send it; none when it is not one.
+/// Each member's parameters, which RFC 9530 gives no meaning, are ignored.
 fn dictionary(value: &str) -> Vec<(Algorithm, Digest)> {
-    let member = |member: &str| {
-        let (name, value) = member.trim().split_once('=')?;
-        let item = value.split(';').next()?.trim();
-        let encoded = item.strip_prefix(':')?.strip_suffix(':')?;
-        sized(algorithm(name), encoded)
-    };
-    value.split(',').filter_map(member).collect()
+    let members = dictionary::parse(value).unwrap_or_default();
+    let digest = |(name, bytes): (String, Option<Vec<u8>>)| sized_bytes(algorithm(&name), bytes?);
+    members.into_iter().filter_map(digest).collect()
 }
 
 /// `Digest: SHA-256=<base64>, MD5=<base64>` (RFC 3230 §4.3.2).
@@ -99,7 +85,11 @@ fn algorithm(name: &str) -> Algorithm {
 
 /// The digest `encoded` holds, if it is as long as the algorithm's.
 fn sized(algorithm: Algorithm, encoded: &str) -> Option<(Algorithm, Digest)> {
-    let bytes = BYTE_SEQUENCE.decode(encoded).ok()?;
+    sized_bytes(algorithm, BYTE_SEQUENCE.decode(encoded).ok()?)
+}
+
+/// `bytes` as a digest, if they are as long as the algorithm's.
+fn sized_bytes(algorithm: Algorithm, bytes: Vec<u8>) -> Option<(Algorithm, Digest)> {
     let has_right_length = algorithm.digest_len().is_none_or(|length| length == bytes.len());
     let is_named = !algorithm.name().is_empty();
     (has_right_length && is_named).then(|| (algorithm, Digest::from_bytes(bytes)))
@@ -218,6 +208,38 @@ mod tests {
         ]));
         let algorithms: Vec<_> = digests.iter().map(|(algorithm, _)| algorithm.clone()).collect();
         assert_eq!(algorithms, [Algorithm::Sha256, Algorithm::Sha512]);
+    }
+
+    #[test]
+    fn a_dictionary_that_does_not_parse_is_ignored_whole() {
+        let sha256 = STANDARD.encode([7u8; 32]);
+        for broken in [
+            format!("sha-256=:{sha256}:, sha-512=:AAAA"),
+            format!("sha-256=:{sha256}:,"),
+            format!("SHA-256=:{sha256}:"),
+            format!("sha-256=:{sha256}: sha-512=:AAAA:"),
+        ] {
+            assert_eq!(repr_digests(&broken), [], "{broken}");
+        }
+    }
+
+    #[test]
+    fn of_duplicate_keys_the_last_counts() {
+        let first = STANDARD.encode([1u8; 32]);
+        let last = STANDARD.encode([2u8; 32]);
+        let value = format!("sha-256=:{first}:, sha-512=?1, sha-256=:{last}:");
+        let digests = repr_digests(&value);
+        assert_eq!(digests.len(), 1);
+        assert_eq!(digests[0].expected.as_bytes(), [2u8; 32]);
+    }
+
+    #[test]
+    fn members_that_are_not_byte_sequences_are_skipped() {
+        let sha256 = STANDARD.encode([7u8; 32]);
+        let value = format!("md5=(:AAAA: 1);a=\"b\", sha=?0, x=1.5, sha-256=:{sha256}:;t=tok/en");
+        let digests = repr_digests(&value);
+        assert_eq!(digests.len(), 1);
+        assert_eq!(digests[0].algorithm, Algorithm::Sha256);
     }
 
     #[test]

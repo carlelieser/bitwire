@@ -205,3 +205,27 @@ async fn a_rejection_that_starts_mid_block_fetches_again_only_its_own_bytes() {
     let placed = fixture.storage.file(&fixture.target());
     assert_eq!(placed.as_deref(), Some(&body(8 * UNIT)[..]));
 }
+
+/// The server gives no length, so the response's digest covers it to its
+/// end; it is checked once the stream ends.
+#[tokio::test(start_paused = true)]
+async fn a_response_of_unknown_length_is_checked_when_it_ends() {
+    let protocol = Arc::new(Served {
+        is_size_known: false,
+        ..digested(2 * UNIT).await
+    });
+    protocol.wrong_content_at.lock().expect("wrong").push(0);
+    let fixture = Fixture::start(Setup::new(protocol.clone())).await;
+
+    let id = fixture.add().await;
+    let done = fixture.settled(id).await;
+
+    assert_eq!(done.state, State::Complete);
+    assert_eq!(
+        protocol.opens(),
+        [0, 0],
+        "the failed response was not fetched again"
+    );
+    let placed = fixture.storage.file(&fixture.target());
+    assert_eq!(placed.as_deref(), Some(&body(2 * UNIT)[..]));
+}

@@ -623,14 +623,21 @@ implementations where available.
     instance digest) describe the whole file and join the probe's
     checksums. `Content-Digest` (RFC 9530) and the obsolete `Content-MD5`
     (RFC 1864) describe the content of one response, so on a `206` they
-    cover only its `Content-Range`; a response with a `Content-Encoding`
-    other than `identity` has no usable content digest.
+    cover only its `Content-Range`, and on a `200` its whole body, to the
+    end of the stream when it gives no `Content-Length` (checked when the
+    stream ends). They cover the content as sent, any `Content-Encoding`
+    included; the adapter asks for `identity` and decodes nothing, so
+    that is what is written and checked.
   - An obsolete field is read only when its replacement is absent:
     `Digest` without `Repr-Digest`, `Content-MD5` without
     `Content-Digest`.
-  - Several field lines are joined with `,` (RFC 9110 §5.3). Dictionary
-    members' parameters are ignored, and byte sequences are read with or
-    without `=` padding, as RFC 8941 §4.2.7 asks. `Digest` is read only
+  - Several field lines are joined with `,` (RFC 9110 §5.3). `Repr-Digest`
+    and `Content-Digest` are parsed as RFC 8941 dictionaries: one that
+    does not parse (an upper-case key, a stray character, a trailing
+    comma) is ignored whole; of duplicate keys the last counts; members
+    that are not byte sequences, and every parameter, are skipped. Byte
+    sequences are read with or without `=` padding, as RFC 8941 §4.2.7
+    asks. `Digest` is read only
     for `md5`, `sha`, `sha-256`, `sha-512`, and their `id-` forms, whose
     values are digests too; `sha` is SHA-1.
   - Probes send `Want-Repr-Digest` and ranges send `Want-Content-Digest`,
