@@ -1,13 +1,15 @@
 //! Notifications through `UNUserNotificationCenter`, which needs the packaged
-//! app: the center refuses a process that has no bundle (ARCHITECTURE §13).
+//! app: the center refuses a process that has no bundle. The library hears
+//! only the answers to notifications its own run showed, so Bitwire's leave
+//! Notification Center when it quits and at the next start (ARCHITECTURE §13).
 
 use mac_usernotifications as center;
 use mac_usernotifications::AuthorizationStatus;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use super::content::{Answer, Notification, Response};
 use super::notifier::ANSWERABLE;
-use super::{Permission, answer};
+use super::{Alerts, Permission, answer};
 
 const DENIED: &str = "Notifications are turned off for Bitwire in System Settings.";
 
@@ -20,10 +22,34 @@ pub fn permission_of(status: AuthorizationStatus) -> Permission {
     }
 }
 
-/// Nothing to ready: the system knows the app from its bundle or its bus name.
-pub fn start(_app: &AppHandle) {}
+/// Removes what an earlier run left in Notification Center, which this run cannot answer.
+pub fn start(app: &AppHandle) {
+    if center::check_bundle().is_err() {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        for id in center::get_delivered_notification_ids().await {
+            let is_this_runs = app.state::<Alerts>().notifier().unanswered().contains(&id);
+            if !is_this_runs {
+                center::close_delivered(&id).await;
+            }
+        }
+    });
+}
 
-pub fn stop(_app: &AppHandle) {}
+/// Removes this run's notifications that were not answered.
+pub fn stop(app: &AppHandle) {
+    if center::check_bundle().is_err() {
+        return;
+    }
+    let unanswered = app.state::<Alerts>().notifier().unanswered();
+    tauri::async_runtime::block_on(async {
+        for id in unanswered {
+            center::close_delivered(&id).await;
+        }
+    });
+}
 
 pub async fn permission(_app: &AppHandle) -> Result<Permission, String> {
     let settings = center::get_notification_settings().await.map_err(failed)?;
@@ -46,6 +72,7 @@ pub async fn show(app: &AppHandle, notification: &Notification) -> Result<(), St
     ensure_allowed(app).await?;
     let content = &notification.content;
     let mut request = center::Notification::new()
+        .id(&notification.id)
         .title(&content.title)
         .message(&content.body)
         .default_sound()

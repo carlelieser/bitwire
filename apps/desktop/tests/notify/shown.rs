@@ -63,3 +63,15 @@ fn only_as_many_as_the_notifier_remembers_are_kept() {
         Some("bitwire-1")
     );
 }
+
+#[test]
+fn each_notification_still_shown_is_named_with_the_server_that_showed_it_once() {
+    let mut shown = Shown::default();
+    shown.put(7, SERVER.to_owned(), "bitwire-1".to_owned());
+    shown.put(8, ":1.43".to_owned(), "bitwire-2".to_owned());
+    shown.put(9, SERVER.to_owned(), "bitwire-3".to_owned());
+    shown.bitwire_id(&heard(9, SERVER, Response::Closed));
+
+    assert_eq!(shown.take_all(), [(7, SERVER.to_owned()), (8, ":1.43".to_owned())]);
+    assert_eq!(shown.take_all(), []);
+}

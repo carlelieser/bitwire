@@ -1,7 +1,9 @@
 //! Notifications on Linux through the desktop's notification server on the
 //! session bus (`org.freedesktop.Notifications`). One connection shows them
 //! all and one task hears every answer, so a notification nobody touches
-//! holds nothing but its place in the notifier (ARCHITECTURE §13).
+//! holds nothing but its place in the notifier. The server cannot start
+//! Bitwire to answer one, so those still shown are closed when it quits
+//! (ARCHITECTURE §13).
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -34,7 +36,23 @@ fn failed(error: &zbus::Error) -> String {
 /// Nothing to ready: the system knows the app from its bundle or its bus name.
 pub fn start(_app: &AppHandle) {}
 
-pub fn stop(_app: &AppHandle) {}
+/// Closes each notification still shown, on the server that showed it.
+pub fn stop(_app: &AppHandle) {
+    let Some(bus) = BUS.get() else {
+        return;
+    };
+    let shown = shown().take_all();
+    tauri::async_runtime::block_on(async {
+        for (server_id, server) in shown {
+            let closed = bus
+                .call_method(Some(server.as_str()), PATH, Some(SERVER), "CloseNotification", &(server_id,))
+                .await;
+            if let Err(error) = closed {
+                eprintln!("bitwire: can't close a notification as Bitwire quits: {error}");
+            }
+        }
+    });
+}
 
 /// The specification gives no way to ask whether notifications are on.
 #[allow(clippy::unused_async)]
