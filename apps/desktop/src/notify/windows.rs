@@ -83,7 +83,11 @@ mod tests {
     #[test]
     fn a_toast_that_timed_out_is_still_waiting_and_any_other_is_closed() {
         assert_eq!(dismissal(Some(ToastDismissalReason::TimedOut)), None);
-        for reason in [Some(ToastDismissalReason::UserCanceled), Some(ToastDismissalReason::ApplicationHidden), None] {
+        for reason in [
+            Some(ToastDismissalReason::UserCanceled),
+            Some(ToastDismissalReason::ApplicationHidden),
+            None,
+        ] {
             assert_eq!(dismissal(reason), Some(Response::Closed));
         }
     }

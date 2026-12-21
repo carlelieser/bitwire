@@ -64,7 +64,8 @@ impl Clipboard {
             };
         }
         if std::env::var_os("DISPLAY").is_some() {
-            return x11::Watch::start().map_or_else(Backend::Unavailable, |watch| Backend::X11(Box::new(watch)));
+            return x11::Watch::start()
+                .map_or_else(Backend::Unavailable, |watch| Backend::X11(Box::new(watch)));
         }
         Backend::Unavailable("This desktop has no clipboard Bitwire can watch.".to_owned())
     }

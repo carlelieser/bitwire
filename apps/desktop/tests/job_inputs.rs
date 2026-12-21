@@ -21,13 +21,20 @@ fn send(jobs: &mut Jobs, method: &str, params: Value) {
 
 fn load(list: &[Value]) -> Jobs {
     let mut jobs = Jobs::default();
-    jobs.load(list.iter().map(|job| serde_json::from_value(job.clone()).expect("job")).collect());
+    jobs.load(
+        list.iter()
+            .map(|job| serde_json::from_value(job.clone()).expect("job"))
+            .collect(),
+    );
     jobs
 }
 
 #[test]
 fn a_link_is_a_jobs_whatever_state_the_job_is_in() {
-    let jobs = load(&[job("a", LINK, "failed"), job("b", "https://example.com/b.zip", "complete")]);
+    let jobs = load(&[
+        job("a", LINK, "failed"),
+        job("b", "https://example.com/b.zip", "complete"),
+    ]);
 
     assert!(jobs.has_input(LINK));
     assert!(jobs.has_input("https://example.com/b.zip"));
@@ -38,7 +45,11 @@ fn a_link_is_a_jobs_whatever_state_the_job_is_in() {
 fn a_link_added_later_is_a_jobs_and_a_removed_jobs_link_is_not() {
     let mut jobs = Jobs::default();
 
-    send(&mut jobs, "job.added", json!({ "seq": 1, "job": job("a", LINK, "queued") }));
+    send(
+        &mut jobs,
+        "job.added",
+        json!({ "seq": 1, "job": job("a", LINK, "queued") }),
+    );
     assert!(jobs.has_input(LINK));
     send(&mut jobs, "job.removed", json!({ "seq": 2, "id": "a" }));
 

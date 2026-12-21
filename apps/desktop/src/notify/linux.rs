@@ -147,7 +147,10 @@ mod tests {
     #[test]
     fn the_notification_itself_and_each_button_answer_as_themselves() {
         assert_eq!(response_of(DEFAULT.to_owned()), Response::Default);
-        assert_eq!(response_of("open".to_owned()), Response::Action("open".to_owned()));
+        assert_eq!(
+            response_of("open".to_owned()),
+            Response::Action("open".to_owned())
+        );
     }
 
     #[test]
@@ -159,7 +162,10 @@ mod tests {
         let closed = shown.bitwire_id(7, &Response::Closed);
         let after = shown.bitwire_id(7, &Response::Default);
 
-        assert_eq!((action.as_deref(), closed.as_deref(), after), (Some("bitwire-1"), Some("bitwire-1"), None));
+        assert_eq!(
+            (action.as_deref(), closed.as_deref(), after),
+            (Some("bitwire-1"), Some("bitwire-1"), None)
+        );
     }
 
     #[test]
@@ -170,6 +176,9 @@ mod tests {
         }
 
         assert_eq!(shown.bitwire_id(0, &Response::Default), None);
-        assert_eq!(shown.bitwire_id(1, &Response::Default).as_deref(), Some("bitwire-1"));
+        assert_eq!(
+            shown.bitwire_id(1, &Response::Default).as_deref(),
+            Some("bitwire-1")
+        );
     }
 }
