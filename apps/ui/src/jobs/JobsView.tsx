@@ -29,6 +29,7 @@ import { canReorder } from "./rowOrder";
 import { sendMove } from "./runners";
 import { ViewTitle } from "./ViewTitle";
 import "./joblist.css";
+import "./listtitle.css";
 
 export interface JobsViewProps {
   transport: EngineTransport;
