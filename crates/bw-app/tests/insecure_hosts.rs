@@ -42,7 +42,7 @@ fn source(view: &SettingsView) -> SettingSource {
     view.sources[KEY].clone()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_list_is_empty_by_default_and_reported_with_its_layer() {
     let fixture = start(Layers::default()).await.expect("start");
 
@@ -53,7 +53,7 @@ async fn the_list_is_empty_by_default_and_reported_with_its_layer() {
     assert_eq!(source(&view).layer, SettingLayer::Default);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_stored_list_is_kept_in_canonical_form() {
     let fixture = start(Layers::default()).await.expect("start");
 
@@ -67,7 +67,7 @@ async fn a_stored_list_is_kept_in_canonical_form() {
     assert_eq!(source(&view).layer, SettingLayer::Stored);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_malformed_entry_is_refused_and_changes_nothing() {
     let fixture = start(Layers::default()).await.expect("start");
     fixture
@@ -102,7 +102,7 @@ async fn a_malformed_entry_is_refused_and_changes_nothing() {
     assert_eq!(fixture.engine.settings().insecure_hosts, ["nas.local"]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_list_that_is_not_a_list_of_names_is_refused_in_the_file() {
     let mut values = Map::new();
     values.insert(KEY.to_owned(), json!("nas.local"));
@@ -122,7 +122,7 @@ async fn a_list_that_is_not_a_list_of_names_is_refused_in_the_file() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_variable_sets_a_comma_separated_list_that_the_window_cannot_change() {
     let layers = Layers {
         environment: vec![(VARIABLE.to_owned(), "nas.local, 10.0.0.2".into())],
@@ -144,7 +144,7 @@ async fn a_variable_sets_a_comma_separated_list_that_the_window_cannot_change() 
     assert!(matches!(refused, Err(AppError::InvalidInput(_))), "{refused:?}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_empty_flag_clears_the_list_from_the_file() {
     let mut values = Map::new();
     values.insert(KEY.to_owned(), json!(["nas.local"]));
@@ -163,7 +163,7 @@ async fn an_empty_flag_clears_the_list_from_the_file() {
     assert_eq!(source(&view).layer, SettingLayer::Flag);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_changed_list_applies_from_the_next_attempt() {
     let fixture = Fixture::start(GatedProtocol::held()).await;
     fixture

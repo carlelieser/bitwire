@@ -111,7 +111,7 @@ async fn reset_puts_the_named_settings_back() {
     assert_eq!(all, before);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_insecure_hosts_are_reported_patched_whole_and_checked() {
     let mut peer = Peer::ready().await;
     let before = peer.ok("settings.get", json!(null)).await;
