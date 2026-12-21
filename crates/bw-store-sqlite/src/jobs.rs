@@ -45,10 +45,7 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
             job.started_at.map(|at| at.0),
             to_sql_int(job.elapsed_seconds),
             job.disk_full.as_ref().map(|full| &full.volume),
-            job.disk_full
-                .as_ref()
-                .and_then(|full| full.needed_bytes)
-                .map(to_sql_int),
+            needed_bytes(job),
             job.retry_at.map(|at| at.0),
             job.mismatch_restarts,
             job.ignores_content_digest,
@@ -84,6 +81,12 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         ignores_content_digest: row.get(20)?,
         has_seen_content_digest: row.get(21)?,
     })
+}
+
+/// What a job stopped for a full disk needs, as stored.
+fn needed_bytes(job: &JobRecord) -> Option<i64> {
+    let full = job.disk_full.as_ref()?;
+    full.needed_bytes.map(to_sql_int)
 }
 
 fn disk_full(row: &Row<'_>) -> rusqlite::Result<Option<DiskFull>> {

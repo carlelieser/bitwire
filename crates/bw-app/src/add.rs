@@ -102,10 +102,8 @@ impl Engine {
         self.check(&add)?;
         let shared = &self.core.shared;
         let queue = self.queue(add.queue.unwrap_or(self.default_queue)).await?;
-        let directory = add
-            .directory
-            .or(queue.directory)
-            .unwrap_or_else(|| shared.settings.get().default_dir.clone());
+        let directory = add.directory.or(queue.directory);
+        let directory = directory.unwrap_or_else(|| shared.settings.get().default_dir.clone());
         let id = fresh::id(&*shared.jobs.clock, JobId::from_parts);
         let record = JobRecord {
             id,
