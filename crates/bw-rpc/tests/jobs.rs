@@ -22,7 +22,7 @@ async fn wait_for_state(peer: &mut Peer, id: &Value, state: &str) {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_added_job_downloads_and_reports_its_states() {
     let mut peer = Peer::ready().await;
     peer.serve(URL, b"twelve bytes");
@@ -37,7 +37,7 @@ async fn an_added_job_downloads_and_reports_its_states() {
     assert_eq!(job["completedBytes"], 12);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn one_refused_input_adds_no_jobs() {
     let mut peer = Peer::ready().await;
 
@@ -57,7 +57,7 @@ async fn one_refused_input_adds_no_jobs() {
     assert_eq!(listed["jobs"], json!([]));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_relative_folder_is_invalid_input() {
     let mut peer = Peer::ready().await;
 
@@ -71,7 +71,7 @@ async fn a_relative_folder_is_invalid_input() {
     assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidInput));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn list_pages_with_a_cursor_and_filters_by_query() {
     let mut peer = Peer::ready().await;
     let urls = [
@@ -103,7 +103,7 @@ async fn list_pages_with_a_cursor_and_filters_by_query() {
     assert_eq!(error_kind(&too_many), Some(ErrorKind::InvalidParams));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn pause_resume_and_remove_change_the_job() {
     let mut peer = Peer::ready().await;
     let id = add(&mut peer, &[HANGING]).await[0]["id"].clone();
@@ -122,7 +122,7 @@ async fn pause_resume_and_remove_change_the_job() {
     assert_eq!(error_kind(&gone), Some(ErrorKind::NotFound));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_unknown_id_changes_no_job() {
     let mut peer = Peer::ready().await;
     let id = add(&mut peer, &[HANGING]).await[0]["id"].clone();
@@ -136,7 +136,7 @@ async fn an_unknown_id_changes_no_job() {
     assert_ne!(job["state"], "paused");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn probe_reports_the_source_and_its_failures() {
     let mut peer = Peer::ready().await;
     peer.serve(URL, b"0123456789");
@@ -151,7 +151,7 @@ async fn probe_reports_the_source_and_its_failures() {
     assert_eq!(missing.error.expect("error").data["error"]["kind"], "http_status");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn status_counts_jobs() {
     let mut peer = Peer::ready().await;
     let id = add(&mut peer, &[HANGING]).await[0]["id"].clone();
@@ -163,7 +163,7 @@ async fn status_counts_jobs() {
     assert_eq!(status["pausedJobs"], 1);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn status_tells_a_first_run_from_a_cleared_history() {
     let mut peer = Peer::ready().await;
     let first_run = peer.ok("engine.status", Value::Null).await;
@@ -176,7 +176,7 @@ async fn status_tells_a_first_run_from_a_cleared_history() {
     assert_eq!(cleared["hasHadJobs"], true);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn progress_is_coalesced_and_numbered() {
     let mut peer = Peer::ready().await;
     peer.serve(URL, vec![7; 4_000].as_slice());
@@ -199,7 +199,7 @@ async fn progress_is_coalesced_and_numbered() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn unknown_event_kinds_are_invalid_params() {
     let mut peer = Peer::ready().await;
 
@@ -210,7 +210,7 @@ async fn unknown_event_kinds_are_invalid_params() {
     assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidParams));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_duplicate_names_the_existing_job_unless_told_what_to_do() {
     let mut peer = Peer::ready().await;
     let id = add(&mut peer, &[HANGING]).await[0]["id"].clone();
@@ -226,7 +226,7 @@ async fn a_duplicate_names_the_existing_job_unless_told_what_to_do() {
     assert_eq!(skipped["skipped"][0]["id"], id);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn delete_data_decides_what_happens_to_a_finished_file() {
     let file = support::folder().join("file.bin");
     for (params, is_trashed) in [(json!({}), false), (json!({ "deleteData": true }), true)] {

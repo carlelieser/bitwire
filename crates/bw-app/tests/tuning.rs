@@ -55,7 +55,7 @@ async fn finished(fixture: &Fixture) -> Vec<std::ops::Range<u64>> {
     opens
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_stalled_connection_hands_its_range_to_a_new_one() {
     let protocol = GatedProtocol::open()
         .with_chunk_delay(Duration::from_millis(5))
@@ -70,7 +70,7 @@ async fn a_stalled_connection_hands_its_range_to_a_new_one() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn in_the_endgame_a_stalled_range_is_raced() {
     let tuning = Tuning {
         endgame_permille: 1_000,
@@ -88,7 +88,7 @@ async fn in_the_endgame_a_stalled_range_is_raced() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_racer_writes_its_bytes_where_its_request_started() {
     let tuning = Tuning {
         endgame_permille: 1_000,
@@ -107,7 +107,7 @@ async fn a_racer_writes_its_bytes_where_its_request_started() {
     assert_eq!(opens.len(), 3, "one race: {opens:?}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_server_pushing_back_lowers_the_count_without_failing_the_job() {
     let state = Arc::new(MemoryState::default());
     let protocol = GatedProtocol::open().with_chunk_delay(Duration::from_millis(5));
@@ -135,7 +135,7 @@ async fn a_server_pushing_back_lowers_the_count_without_failing_the_job() {
     assert_eq!(profile.connections, 1, "the host learned to take one connection");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_learned_count_is_where_the_next_download_starts() {
     let state = Arc::new(MemoryState::default());
     let profile = HostProfile {
@@ -161,21 +161,18 @@ async fn a_learned_count_is_where_the_next_download_starts() {
 /// The job's connections once one has received bytes.
 async fn downloading(fixture: &Fixture) -> bw_app::OpenConnections {
     let job = fixture.engine.add(add()).await.expect("add");
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    loop {
+    let look = async || {
         let open = fixture.engine.connections(job.id).await.expect("connections");
         if open.target.is_some() {
-            return open;
+            Ok(open)
+        } else {
+            Err(format!("{open:?}"))
         }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "never downloading: {open:?}"
-        );
-        tokio::time::sleep(Duration::from_millis(2)).await;
-    }
+    };
+    fixture.watch().until("the job downloading", look).await
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_running_job_reports_its_target_and_what_the_host_allows() {
     let state = Arc::new(MemoryState::default());
     let profile = HostProfile {
@@ -196,7 +193,7 @@ async fn a_running_job_reports_its_target_and_what_the_host_allows() {
     fixture.protocol.release();
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_host_without_a_learned_count_reports_no_limit() {
     let setup = halves(Arc::default(), Tuning::default());
     let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK)).await;

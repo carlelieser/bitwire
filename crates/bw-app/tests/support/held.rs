@@ -11,11 +11,9 @@ use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
 use bw_core::ports::{ClockPort, FreeSpace, Preallocate, StorageError, StoragePort};
 use bw_core::time::Timestamp;
-use bw_testkit::fakes::MemoryStorage;
+use bw_testkit::fakes::{Changes, MemoryStorage, PausedClock};
 use bytes::Bytes;
 use tokio::sync::watch;
-
-use super::RealClock;
 
 /// [`MemoryStorage`] whose first write at `held_at` waits for the release.
 pub struct HeldStorage {
@@ -23,6 +21,7 @@ pub struct HeldStorage {
     held_at: u64,
     has_held: AtomicBool,
     gate: watch::Sender<bool>,
+    held: Changes,
 }
 
 impl HeldStorage {
@@ -32,12 +31,18 @@ impl HeldStorage {
             held_at,
             has_held: AtomicBool::new(false),
             gate: watch::Sender::new(false),
+            held: Changes::default(),
         }
     }
 
     /// Whether the held write has arrived.
     pub fn has_held(&self) -> bool {
         self.has_held.load(Ordering::SeqCst)
+    }
+
+    /// Sees the held write arrive, when it arrives after this call.
+    pub fn held(&self) -> watch::Receiver<u64> {
+        self.held.subscribe()
     }
 
     pub fn release(&self) {
@@ -59,6 +64,7 @@ impl StoragePort for HeldStorage {
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
         let is_first_here = offset == self.held_at && !self.has_held.swap(true, Ordering::SeqCst);
         if is_first_here {
+            self.held.report();
             let mut gate = self.gate.subscribe();
             gate.wait_for(|is_open| *is_open)
                 .await
@@ -110,8 +116,9 @@ impl StoragePort for HeldStorage {
 
 /// Sleeps of more than half of [`TickClock::LONG`] wait for
 /// [`TickClock::tick`], which moves monotonic time on by `LONG`; shorter
-/// ones sleep for real.
+/// ones sleep on the [`PausedClock`].
 pub struct TickClock {
+    paused: PausedClock,
     ticks: watch::Sender<u32>,
 }
 
@@ -120,6 +127,7 @@ impl TickClock {
 
     pub fn new() -> Self {
         Self {
+            paused: PausedClock::default(),
             ticks: watch::Sender::new(0),
         }
     }
@@ -127,6 +135,11 @@ impl TickClock {
     /// Wakes the long sleepers.
     pub fn tick(&self) {
         self.ticks.send_modify(|ticks| *ticks += 1);
+    }
+
+    /// Sees every sleep that ends after this call.
+    pub fn woke(&self) -> watch::Receiver<u64> {
+        self.paused.woke()
     }
 
     fn offset(&self) -> Duration {
@@ -137,19 +150,20 @@ impl TickClock {
 #[async_trait]
 impl ClockPort for TickClock {
     fn now(&self) -> Instant {
-        Instant::now() + self.offset()
+        self.paused.now() + self.offset()
     }
 
     fn wall(&self) -> Timestamp {
-        RealClock.wall()
+        self.paused.wall()
     }
 
     async fn sleep(&self, duration: Duration) {
         if duration <= Self::LONG / 2 {
-            tokio::time::sleep(duration).await;
+            self.paused.sleep(duration).await;
             return;
         }
         let mut ticks = self.ticks.subscribe();
         ticks.changed().await.expect("clock lives");
+        self.paused.report_wake();
     }
 }

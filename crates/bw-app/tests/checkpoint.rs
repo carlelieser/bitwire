@@ -25,7 +25,7 @@ fn target() -> TargetPath {
     TargetPath::new(folder().join("file.bin")).expect("absolute")
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_running_job_stores_its_segment_map_as_it_goes() {
     let state = Arc::new(MemoryState::default());
     let fixture = Fixture::start_on(Arc::clone(&state), GatedProtocol::gated_at(2 * BLOCK)).await;
@@ -140,7 +140,7 @@ async fn seed_interrupted(state: &MemoryState, storage: &MemoryStorage) -> JobId
     job
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_restarted_engine_fetches_only_the_blocks_its_map_is_missing() {
     let (state, storage) = (
         Arc::new(MemoryState::default()),

@@ -44,7 +44,7 @@ fn has_the_whole_file(fixture: &Fixture) -> bool {
     fixture.storage.file(&folder().join("file.bin")).as_deref() == Some(&body()[..])
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_retry_goes_on_from_the_bytes_already_on_disk() {
     let (fixture, id) = failed_halfway().await;
     let earlier = fixture.protocol.opens().len();
@@ -56,7 +56,7 @@ async fn a_retry_goes_on_from_the_bytes_already_on_disk() {
     assert!(has_the_whole_file(&fixture));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_restart_fetches_every_byte_again() {
     let (fixture, id) = failed_halfway().await;
     let earlier = fixture.protocol.opens().len();
@@ -69,7 +69,7 @@ async fn a_restart_fetches_every_byte_again() {
     assert!(has_the_whole_file(&fixture));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_new_link_replaces_the_expired_one_and_keeps_progress() {
     let (fixture, id) = failed_halfway().await;
     let earlier = fixture.protocol.opens().len();
@@ -86,7 +86,7 @@ async fn a_new_link_replaces_the_expired_one_and_keeps_progress() {
     assert_eq!(first_open_after(&fixture, earlier), 2 * BLOCK);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn only_failed_jobs_are_retried() {
     let (fixture, id) = failed_halfway().await;
     fixture.engine.retry(id, false).await.expect("retry");
@@ -99,7 +99,7 @@ async fn only_failed_jobs_are_retried() {
     assert!(matches!(refused, Err(AppError::NotAllowed { .. })), "{refused:?}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_forgotten_job_is_gone() {
     let (fixture, id) = failed_halfway().await;
 

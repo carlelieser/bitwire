@@ -49,7 +49,7 @@ async fn has_part(fixture: &Fixture) -> bool {
     fixture.storage.read_at(&part, 0..1).await.is_ok()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_finished_file_goes_to_the_trash_only_when_asked() {
     for data in [Data::Keep, Data::KeepFinished] {
         let (fixture, id) = finished().await;
@@ -64,7 +64,7 @@ async fn a_finished_file_goes_to_the_trash_only_when_asked() {
     assert_eq!(fixture.storage.trashed(&path()).as_deref(), Some(&body()[..]));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_file_that_is_already_gone_does_not_keep_the_job() {
     let (fixture, id) = finished().await;
     let target = TargetPath::new(path()).expect("absolute");
@@ -75,7 +75,7 @@ async fn a_file_that_is_already_gone_does_not_keep_the_job() {
     assert_eq!(fixture.engine.job(id).await, Err(AppError::UnknownJob(id)));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_unfinished_part_is_deleted_unless_kept() {
     for (data, is_kept) in [
         (Data::Keep, true),
@@ -88,7 +88,7 @@ async fn an_unfinished_part_is_deleted_unless_kept() {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_waiting_to_retry_leaves_no_part() {
     let setup = Setup {
         settings: Settings {

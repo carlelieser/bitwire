@@ -42,7 +42,7 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
     (state, fixture)
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_reset_forgets_the_stored_values_of_its_keys() {
     let (state, fixture) = changed().await;
     let before = fixture.engine.settings();
@@ -65,7 +65,7 @@ async fn a_reset_forgets_the_stored_values_of_its_keys() {
     assert_eq!(state.setting("connections.global").await.expect("read"), None);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_reset_without_keys_puts_every_setting_back() {
     let (state, fixture) = changed().await;
 
@@ -87,7 +87,7 @@ async fn a_reset_without_keys_puts_every_setting_back() {
     assert_eq!(restarted.engine.settings(), view);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_refused_reset_changes_nothing() {
     let (_, fixture) = changed().await;
     let cap = SettingsPatch {

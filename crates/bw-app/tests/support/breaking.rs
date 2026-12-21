@@ -94,6 +94,7 @@ impl Breaking {
             is_probe,
         };
         self.log.requests.lock().expect("lock").push(request);
+        self.inner.report();
     }
 
     fn probe_failure(&self, url: &str) -> Option<AdapterFailure> {
@@ -101,6 +102,7 @@ impl Breaking {
         let index = failures.iter().position(|(failing, _)| failing == url)?;
         let (_, failure) = failures.remove(index);
         self.log.failed_at.lock().expect("lock").push(Instant::now());
+        self.inner.report();
         Some(failure)
     }
 }
@@ -110,6 +112,7 @@ struct BreakingStream {
     position: u64,
     url: String,
     log: Arc<Log>,
+    protocol: Arc<GatedProtocol>,
 }
 
 impl BreakingStream {
@@ -121,6 +124,7 @@ impl BreakingStream {
         let rule = rules.iter_mut().find(|rule| applies(rule) && is_at_break(rule))?;
         rule.rule.times -= 1;
         self.log.failed_at.lock().expect("lock").push(Instant::now());
+        self.protocol.report();
         Some(rule.rule.failure.clone())
     }
 }
@@ -172,6 +176,7 @@ impl ProtocolPort for Breaking {
             position,
             url,
             log: Arc::clone(&self.log),
+            protocol: Arc::clone(&self.inner),
         }))
     }
 }
