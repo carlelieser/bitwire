@@ -81,12 +81,19 @@ impl Connections {
         self.publish();
     }
 
-    pub(super) fn next_due(&self) -> Option<Instant> {
-        self.retrying.iter().map(|retrying| retrying.due).min()
+    /// When the next backoff, or the host's quiet period, is over.
+    pub(super) fn next_due(&self, now: Instant) -> Option<Instant> {
+        let backoffs = self.retrying.iter().map(|retrying| retrying.due);
+        backoffs.chain(self.host_quiet_until(now)).min()
     }
 
     pub(super) fn is_quiet(&self, now: Instant) -> bool {
-        self.quiet_until.is_some_and(|until| now < until)
+        let is_job_quiet = self.quiet_until.is_some_and(|until| now < until);
+        is_job_quiet || self.host_quiet_until(now).is_some()
+    }
+
+    fn host_quiet_until(&self, now: Instant) -> Option<Instant> {
+        self.caps.quiet().and_then(|quiet| quiet.until(now))
     }
 
     /// Another connection, such as a racer, still fetches the segment.

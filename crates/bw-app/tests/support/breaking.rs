@@ -1,5 +1,5 @@
 //! A protocol over [`GatedProtocol`] whose streams fail at one offset, and
-//! which counts its probes.
+//! which counts its probes and logs every request and failure it answers.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,6 +10,7 @@ use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, SourceRef};
 use bytes::Bytes;
+use tokio::time::Instant;
 
 use super::GatedProtocol;
 
@@ -20,17 +21,41 @@ pub struct Break {
     pub failure: AdapterFailure,
 }
 
+/// A request the protocol received, on Tokio's clock.
+#[derive(Clone, Debug)]
+pub struct Request {
+    pub at: Instant,
+    pub url: String,
+    pub is_probe: bool,
+}
+
+/// A break, for streams of one URL or of every URL.
+struct Rule {
+    url: Option<String>,
+    rule: Break,
+}
+
+#[derive(Default)]
+struct Log {
+    rules: Mutex<Vec<Rule>>,
+    probe_failures: Mutex<Vec<(String, AdapterFailure)>>,
+    requests: Mutex<Vec<Request>>,
+    failed_at: Mutex<Vec<Instant>>,
+}
+
 pub struct Breaking {
     inner: Arc<GatedProtocol>,
-    rule: Arc<Mutex<Break>>,
+    log: Arc<Log>,
     probes: AtomicUsize,
 }
 
 impl Breaking {
     pub fn new(inner: Arc<GatedProtocol>, rule: Break) -> Self {
+        let log = Log::default();
+        log.rules.lock().expect("lock").push(Rule { url: None, rule });
         Self {
             inner,
-            rule: Arc::new(Mutex::new(rule)),
+            log: Arc::new(log),
             probes: AtomicUsize::new(0),
         }
     }
@@ -39,23 +64,64 @@ impl Breaking {
     pub fn probes(&self) -> usize {
         self.probes.load(Ordering::SeqCst)
     }
+
+    /// Streams of `url` also fail at `rule`'s break.
+    pub fn break_streams_of(&self, url: &str, rule: Break) {
+        let url = Some(url.to_owned());
+        self.log.rules.lock().expect("lock").push(Rule { url, rule });
+    }
+
+    /// The next probe of `url` fails with `failure`.
+    pub fn fail_next_probe_of(&self, url: &str, failure: AdapterFailure) {
+        let mut failures = self.log.probe_failures.lock().expect("lock");
+        failures.push((url.to_owned(), failure));
+    }
+
+    /// Every probe and open so far, in order.
+    pub fn requests(&self) -> Vec<Request> {
+        self.log.requests.lock().expect("lock").clone()
+    }
+
+    /// When each failure was answered, in order.
+    pub fn failed_at(&self) -> Vec<Instant> {
+        self.log.failed_at.lock().expect("lock").clone()
+    }
+
+    fn record(&self, url: String, is_probe: bool) {
+        let request = Request {
+            at: Instant::now(),
+            url,
+            is_probe,
+        };
+        self.log.requests.lock().expect("lock").push(request);
+    }
+
+    fn probe_failure(&self, url: &str) -> Option<AdapterFailure> {
+        let mut failures = self.log.probe_failures.lock().expect("lock");
+        let index = failures.iter().position(|(failing, _)| failing == url)?;
+        let (_, failure) = failures.remove(index);
+        self.log.failed_at.lock().expect("lock").push(Instant::now());
+        Some(failure)
+    }
 }
 
 struct BreakingStream {
     inner: Box<dyn ByteStream>,
     position: u64,
-    rule: Arc<Mutex<Break>>,
+    url: String,
+    log: Arc<Log>,
 }
 
 impl BreakingStream {
-    /// The failure to answer with, when this stream is at the break.
+    /// The failure to answer with, when this stream is at a break.
     fn breaking(&self) -> Option<AdapterFailure> {
-        let mut rule = self.rule.lock().expect("lock");
-        let is_at_break = rule.offset == self.position && rule.times > 0;
-        is_at_break.then(|| {
-            rule.times -= 1;
-            rule.failure.clone()
-        })
+        let mut rules = self.log.rules.lock().expect("lock");
+        let applies = |rule: &Rule| rule.url.as_ref().is_none_or(|url| *url == self.url);
+        let is_at_break = |rule: &Rule| rule.rule.offset == self.position && rule.rule.times > 0;
+        let rule = rules.iter_mut().find(|rule| applies(rule) && is_at_break(rule))?;
+        rule.rule.times -= 1;
+        self.log.failed_at.lock().expect("lock").push(Instant::now());
+        Some(rule.rule.failure.clone())
     }
 }
 
@@ -83,16 +149,24 @@ impl ProtocolPort for Breaking {
 
     async fn probe(&self, source: &SourceRef, context: &RequestContext) -> Result<Probe, ProtocolError> {
         self.probes.fetch_add(1, Ordering::SeqCst);
+        let url = source.locator.to_string();
+        self.record(url.clone(), true);
+        if let Some(failure) = self.probe_failure(&url) {
+            return Err(failure.into());
+        }
         self.inner.probe(source, context).await
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
         let position = request.range.start;
+        let url = request.source.locator.to_string();
+        self.record(url.clone(), false);
         let inner = self.inner.open(request).await?;
         Ok(Box::new(BreakingStream {
             inner,
             position,
-            rule: Arc::clone(&self.rule),
+            url,
+            log: Arc::clone(&self.log),
         }))
     }
 }
