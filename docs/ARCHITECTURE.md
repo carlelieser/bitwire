@@ -598,7 +598,9 @@ implementations where available.
 
 - `Repr-Digest` covers the whole file; `Content-Digest` covers one response
   and so verifies a single segment on a `206`. Probes send
-  `Want-Repr-Digest: sha-256=10, sha-512=5`.
+  `Want-Repr-Digest: sha-256=10, sha-512=5`. Each member's parameters are
+  ignored, and its byte sequence is read with or without `=` padding, as
+  RFC 8941 §4.2.7 asks.
 - A mismatch with per-chunk hashes (Metalink pieces, torrent pieces,
   `Content-Digest`) re-fetches only the bad chunk and demotes its source.
 - A whole-file mismatch restarts the resource once. A second mismatch fails
