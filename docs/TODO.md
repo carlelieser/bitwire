@@ -117,7 +117,6 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Log and Request tabs | `include`: `log`, `request` | Unscheduled |
 | Sources tab | Source data in the API | Unscheduled |
-| Failed blocks in the segment map | Per-chunk checksums (`Content-Digest` on each `206`, F-4.1) | Phase 4 |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
 | **Sign in…** for `auth_required`; it offers Retry today | Credentials | Phase 3 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |

@@ -36,6 +36,8 @@ function seeds(now: number): Seed[] {
     { ...paused, name: "unsupported-plugin-algorithm.iso", checksums: [checksum("xxh3", XXH3, { origin: "plugin", status: "unsupported" }), checksum("sha256", SHA256, { origin: "sidecar" })] },
     { ...done, name: "weak-md5-and-sha1.iso", checksums: [checksum("md5", MD5, { status: "verified", verifiedAt: now - 590 }), checksum("sha1", SHA1, { origin: "header", status: "verified", verifiedAt: now - 590 })] },
     { ...paused, name: "no-checksum.iso" },
+    { ...part, name: "failed-blocks-in-segment-map.iso", state: "failed", completedBytes: 600 * MB, error: { kind: "checksum_mismatch" }, checksums: [checksum("sha256", SHA256)], segments: { size: GB, complete: [], failed: [[300 * MB, 340 * MB], [720 * MB, 728 * MB]] } },
+    { ...paused, name: "failed-blocks-paused.iso", completedBytes: 500 * MB, checksums: [checksum("sha256", SHA256, { origin: "header" })], segments: { size: GB, complete: [], failed: [[96 * MB, 112 * MB]] } },
     { ...live, name: "downloads-then-verifies.iso", checksums: [checksum("sha256", SHA256)] },
     { ...live, name: "downloads-then-mismatches.iso", checksums: [checksum("sha256", `${SHA256.slice(0, -MISMATCH_ENDING.length)}${MISMATCH_ENDING}`)] },
   ];
