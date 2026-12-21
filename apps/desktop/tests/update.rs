@@ -2,6 +2,7 @@ mod support;
 
 use std::time::{Duration, Instant};
 
+use bitwire_desktop::update::progress::Progress;
 use bitwire_desktop::update::release::{self, Package};
 use bitwire_desktop::update::{Check, is_due};
 use bw_core::api::settings::UpdateChannel::{self, Beta, Stable};
@@ -38,7 +39,19 @@ async fn offered(app: &App<MockRuntime>, channel: UpdateChannel) -> Option<Strin
 
 async fn downloaded(app: &App<MockRuntime>) -> Result<Package, String> {
     let update = release::find(app.handle(), Stable).await.expect("check");
-    release::download(update.expect("an update")).await
+    release::download(update.expect("an update"), |_| ()).await
+}
+
+const BIG_SIZE: usize = 2_000_000;
+
+async fn reports(server: &UpdateServer) -> Vec<Progress> {
+    let app = app(server.config());
+    let update = release::find(app.handle(), Stable).await.expect("check");
+    let mut told = Vec::new();
+    release::download(update.expect("an update"), |progress| told.push(progress))
+        .await
+        .expect("download");
+    told
 }
 
 #[tokio::test]
@@ -94,6 +107,48 @@ async fn a_package_signed_for_another_version_is_refused() {
     let refusal = downloaded(&app(server.config())).await.err().expect("a refusal");
 
     assert!(refusal.contains("signature doesn't match"), "{refusal}");
+}
+
+#[tokio::test]
+async fn progress_grows_and_ends_at_the_whole_package() {
+    let server = UpdateServer::start().await;
+    server.publish(
+        "stable",
+        &Release {
+            package: &vec![7; BIG_SIZE],
+            ..signed("1.1.0")
+        },
+    );
+
+    let told = reports(&server).await;
+
+    let received: Vec<u64> = told.iter().map(|it| it.received).collect();
+    assert!(received.len() > 2 && received.len() <= 101, "{}", received.len());
+    assert!(received.windows(2).all(|pair| pair[0] < pair[1]), "{received:?}");
+    assert_eq!(
+        told.last(),
+        Some(&Progress {
+            received: BIG_SIZE as u64,
+            total: Some(BIG_SIZE as u64)
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_package_of_unknown_size_reports_no_percentage() {
+    let server = UpdateServer::start().await;
+    server.publish(
+        "stable",
+        &Release {
+            package: &vec![7; BIG_SIZE],
+            ..signed("1.1.0")
+        },
+    );
+    server.hide_size();
+
+    let told = reports(&server).await;
+
+    assert_eq!(told, []);
 }
 
 #[tokio::test]
