@@ -8,7 +8,7 @@ use bw_core::ports::{StorageError, StoragePort};
 use tokio::sync::oneshot::{self, error::TryRecvError};
 use tokio::task::JoinHandle;
 
-use super::digests::{CHUNK, Digests, PartFile};
+use super::digests::{Digests, PartFile};
 use crate::progress::Progress;
 
 /// The hashing task of one attempt; dropping it ends the task.
@@ -81,9 +81,9 @@ impl Follower {
                 return Ok(self.digests);
             }
             let ready = self.progress.coverage().prefix_end();
-            let hashed = self.digests.hashed();
-            if ready >= hashed.saturating_add(CHUNK) {
-                let whole_chunks = ready - (ready - hashed) % CHUNK;
+            let (hashed, chunk) = (self.digests.hashed(), self.digests.chunk());
+            if ready >= hashed.saturating_add(chunk) {
+                let whole_chunks = ready - (ready - hashed) % chunk;
                 let file = PartFile {
                     storage: &*self.storage,
                     part: &self.progress.part,

@@ -9,9 +9,6 @@ use bw_core::ports::{StorageError, StoragePort, VerifyPort};
 
 use super::hashers::{HasherFailure, Hashers, computing};
 
-/// How much of the part is read and hashed at a time.
-pub(super) const CHUNK: u64 = 4 * 1024 * 1024;
-
 /// A part file and the storage that reads it.
 pub(crate) struct PartFile<'a> {
     pub storage: &'a dyn StoragePort,
@@ -21,6 +18,8 @@ pub(crate) struct PartFile<'a> {
 /// One hasher per algorithm the checksums need, and how far they got.
 pub(crate) struct Digests {
     hashers: Hashers,
+    /// How much of the part is read and hashed at a time.
+    chunk: u64,
     hashed: u64,
     /// Bytes they hashed were dropped since, so their digests are wrong.
     is_spoiled: bool,
@@ -33,10 +32,12 @@ impl Digests {
     pub async fn new(
         verifiers: &[Arc<dyn VerifyPort>],
         checksums: &[Checksum],
+        chunk: u64,
     ) -> Result<Self, HasherFailure> {
         let hashers = Hashers::new(verifiers, enforced(verifiers, checksums)).await?;
         Ok(Self {
             hashers,
+            chunk: chunk.max(1),
             hashed: 0,
             is_spoiled: false,
         })
@@ -49,6 +50,10 @@ impl Digests {
 
     pub fn hashed(&self) -> u64 {
         self.hashed
+    }
+
+    pub fn chunk(&self) -> u64 {
+        self.chunk
     }
 
     /// Spoils the digests when the part was dropped from `rewound_to` on,
@@ -79,7 +84,7 @@ impl Digests {
         if self.hashers.is_empty() || self.hashed >= end {
             return Ok(false);
         }
-        let range = self.hashed..end.min(self.hashed.saturating_add(CHUNK));
+        let range = self.hashed..end.min(self.hashed.saturating_add(self.chunk));
         let bytes = file.storage.read_at(file.part, range.clone()).await?;
         self.hashers.update(vec![bytes]).await;
         self.hashed = range.end;

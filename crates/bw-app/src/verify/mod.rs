@@ -9,7 +9,7 @@ mod prefix;
 use std::sync::Arc;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumScope, Digest};
-use bw_core::ports::{DomainEvent, JobRecord, StorageError, VerifyPort};
+use bw_core::ports::{DomainEvent, JobRecord, StorageError};
 use bw_core::time::Timestamp;
 use tokio::sync::MutexGuard;
 
@@ -39,7 +39,7 @@ impl<'a> Attempt<'a> {
         progress: &Arc<Progress>,
         checksums: &[Checksum],
     ) -> Result<Prefix, Halt> {
-        let digests = hashers_for(&self.shared.verifiers, checksums).await?;
+        let digests = hashers_for(self.shared, checksums).await?;
         let storage = Arc::clone(&self.shared.storage);
         Ok(Prefix::start(storage, Arc::clone(progress), digests))
     }
@@ -60,7 +60,7 @@ impl<'a> Attempt<'a> {
         digests.rewind(progress.take_rewind());
         let job = shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         if !digests.covers(verifiers, &job.checksums) {
-            digests = hashers_for(verifiers, &job.checksums).await?;
+            digests = hashers_for(shared, &job.checksums).await?;
         }
         loop {
             let hashing = hash_rest(shared, progress, digests);
@@ -71,13 +71,14 @@ impl<'a> Attempt<'a> {
                 return Ok((verdict(job, &found, shared.jobs.clock.wall()), placing));
             }
             drop(placing);
-            digests = hashers_for(verifiers, &job.checksums).await?;
+            digests = hashers_for(shared, &job.checksums).await?;
         }
     }
 }
 
-async fn hashers_for(verifiers: &[Arc<dyn VerifyPort>], checksums: &[Checksum]) -> Result<Digests, Halt> {
-    Digests::new(verifiers, checksums)
+async fn hashers_for(shared: &Shared, checksums: &[Checksum]) -> Result<Digests, Halt> {
+    let chunk = shared.settings.get().tuning.hash_chunk;
+    Digests::new(&shared.verifiers, checksums, chunk)
         .await
         .map_err(HasherFailure::halt)
 }

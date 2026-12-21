@@ -137,6 +137,8 @@ pub struct Tuning {
     pub gain_percent: u64,
     /// The share of the file left, in permille, when the slowest range is raced.
     pub endgame_permille: u64,
+    /// How much of the part verification reads and hashes at a time.
+    pub hash_chunk: u64,
 }
 
 impl Default for Tuning {
@@ -147,6 +149,7 @@ impl Default for Tuning {
             slow_for: Duration::from_secs(10),
             gain_percent: 5,
             endgame_permille: 20,
+            hash_chunk: 4 * 1024 * 1024,
         }
     }
 }
