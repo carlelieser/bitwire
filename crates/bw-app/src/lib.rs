@@ -148,6 +148,10 @@ pub struct Tuning {
     pub endgame_permille: u64,
     /// How much of the part verification reads and hashes at a time.
     pub hash_chunk: u64,
+    /// The most a request asks for once the job's responses give content
+    /// digests (ARCHITECTURE §7.6): a whole number of segment-map blocks,
+    /// all lost when its response drops before its check.
+    pub checked_piece: u64,
 }
 
 impl Default for Tuning {
@@ -159,6 +163,7 @@ impl Default for Tuning {
             gain_percent: 5,
             endgame_permille: 20,
             hash_chunk: 4 * 1024 * 1024,
+            checked_piece: 256 * bw_core::segment::BLOCK_SIZE,
         }
     }
 }

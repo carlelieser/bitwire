@@ -1,8 +1,11 @@
 //! One connection: the range requests it makes for its segment.
 
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use bw_core::job::JobErrorKind;
+use bw_core::ports::{AdapterFailure, Retry};
 use bw_core::request::{RangeRequest, RequestContext};
 
 use super::Fetch;
@@ -66,26 +69,93 @@ impl Link {
     }
 }
 
+/// Fetches the segment, one request at a time: the whole of it, or, once
+/// the job has seen a content digest, one piece at a time, so a dropped
+/// response costs at most a piece and each piece that passes counts.
 pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Received>) -> Result<(), Halt> {
-    let range = segment.remaining();
-    // A racer that starts after the last bytes were claimed has nothing to ask for.
-    if range.is_empty() {
-        return Ok(());
-    }
-    let request = RangeRequest {
-        source: fetch.source.clone(),
-        context: RequestContext::default(),
-        options: fetch.options.clone(),
-        range: range.clone(),
-        validator: (range.start > 0).then(|| fetch.validator.clone()).flatten(),
-    };
-    let stream = fetch.protocol.open(request).await.map_err(protocol_failure)?;
-    let check = ContentCheck::start(&fetch, stream.content_digests(), &range).await?;
-    read.set_checking(check.is_some());
     let connection = Connection {
         fetch: &fetch,
         segment: &segment,
         read: &read,
     };
-    connection.copy(stream, range.start, check).await
+    loop {
+        let rest = segment.remaining();
+        // A racer that starts after the last bytes were claimed has nothing to ask for.
+        if rest.is_empty() {
+            return Ok(());
+        }
+        let asked = asked(&fetch, &rest);
+        // Kept from a split until the headers show whether a check covers it.
+        segment.reserve(asked.end.min(asked.start.saturating_add(fetch.piece)));
+        let stream = fetch
+            .protocol
+            .open(request(&fetch, &asked))
+            .await
+            .map_err(protocol_failure)?;
+        let check = ContentCheck::start(&fetch, stream.content_digests(), &asked).await?;
+        if check.is_some() {
+            fetch.range_checks.saw_digests();
+        }
+        if check
+            .as_ref()
+            .is_some_and(|check| is_beyond_a_piece(&fetch, check))
+        {
+            continue;
+        }
+        if check.is_none() {
+            segment.reserve(asked.start);
+        }
+        connection.copy(stream, asked.start, check).await?;
+        if segment.is_done() {
+            return Ok(());
+        }
+        if segment.remaining().start < asked.end {
+            return ended(&fetch, &segment);
+        }
+    }
+}
+
+/// What to ask for of `rest`: the piece it starts in, once the job has
+/// seen a content digest and can ask for ranges; otherwise all of it.
+fn asked(fetch: &Fetch, rest: &Range<u64>) -> Range<u64> {
+    if !fetch.can_split || !fetch.range_checks.has_seen_digests() {
+        return rest.clone();
+    }
+    let piece = fetch.piece.max(1);
+    let end = (rest.start / piece + 1).saturating_mul(piece);
+    rest.start..end.min(rest.end)
+}
+
+/// A checked response that covers more than a piece is closed before its
+/// body is read, and asked for again a piece at a time: none of its bytes
+/// would count before its end.
+fn is_beyond_a_piece(fetch: &Fetch, check: &ContentCheck) -> bool {
+    fetch.can_split && check.covered() > fetch.piece
+}
+
+fn request(fetch: &Fetch, asked: &Range<u64>) -> RangeRequest {
+    RangeRequest {
+        source: fetch.source.clone(),
+        context: RequestContext::default(),
+        options: fetch.options.clone(),
+        range: asked.clone(),
+        validator: (asked.start > 0).then(|| fetch.validator.clone()).flatten(),
+    }
+}
+
+/// A stream may end early only when the size is unknown.
+fn ended(fetch: &Fetch, segment: &Segment) -> Result<(), Halt> {
+    let rest = segment.remaining();
+    if fetch.size.is_none() || rest.is_empty() {
+        return Ok(());
+    }
+    let message = format!(
+        "the server closed the range at byte {} of {}",
+        rest.start, rest.end
+    );
+    Err(Halt::from(AdapterFailure::new(
+        JobErrorKind::Network,
+        Retry::Transient,
+        message,
+    )))
 }

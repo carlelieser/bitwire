@@ -55,6 +55,11 @@ pub(crate) struct Fetch {
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     /// Which content digests are checked, and what failing one does.
     pub range_checks: Arc<RangeChecks>,
+    /// The source serves ranges of a known size, so a checked range can be
+    /// asked for a piece at a time.
+    pub can_split: bool,
+    /// `Tuning::checked_piece`.
+    pub piece: u64,
 }
 
 /// How many connections, how small a range may get, and how a failed

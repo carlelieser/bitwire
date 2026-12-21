@@ -40,7 +40,7 @@ impl Connection<'_> {
                 if let Some(check) = check.take() {
                     self.judge(check).await?;
                 }
-                return ended(self.fetch, self.segment);
+                return Ok(());
             };
             let length = bytes.len() as u64;
             self.read.add(length, self.fetch.clock.now());
@@ -95,7 +95,6 @@ impl Connection<'_> {
     /// once the job finds the digest itself wrong; otherwise drops them, to
     /// fetch again or to fail the job.
     async fn judge(&self, check: ContentCheck) -> Result<(), Halt> {
-        self.read.set_checking(false);
         let retry = match check.finish().await {
             Ok(()) => None,
             Err(mismatch) => match self.fetch.range_checks.judge(&mismatch) {
@@ -154,21 +153,4 @@ fn mismatch_failure(fetch: &Fetch, mismatch: &Mismatch, retry: Retry) -> Adapter
         mismatch.actual.to_hex(),
     );
     AdapterFailure::new(JobErrorKind::ChecksumMismatch, retry, message)
-}
-
-/// A stream may end early only when the size is unknown.
-fn ended(fetch: &Fetch, segment: &Segment) -> Result<(), Halt> {
-    let rest = segment.remaining();
-    if fetch.size.is_none() || rest.is_empty() {
-        return Ok(());
-    }
-    let message = format!(
-        "the server closed the range at byte {} of {}",
-        rest.start, rest.end
-    );
-    Err(Halt::from(AdapterFailure::new(
-        JobErrorKind::Network,
-        Retry::Transient,
-        message,
-    )))
 }

@@ -498,8 +498,8 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    restarts from zero after an interruption.
 3. **Work stealing**: when a connection finishes, it takes the second half of
    the largest unfinished segment (largest *remaining time* when per-segment
-   speed is known) whose response is not under a content check
-   ([§7.6](#76-verification)). The donor stops at the split point: an
+   speed is known), past the piece its current request may hold under a
+   content check ([§7.6](#76-verification)). The donor stops at the split point: an
    HTTP/2 or HTTP/3 stream is reset there; an HTTP/1.1 connection is
    closed there.
 4. **Slow-connection replacement**: a connection below 25% of the job median
@@ -652,9 +652,28 @@ implementations where available.
   to be fetched again: within the attempt they go back in line, once any
   write to them has landed; a later attempt finds them missing. Each
   connection counts only the bytes it wrote itself, after its own
-  response passed, so what is on disk is what was hashed. An idle
-  connection does not split a segment whose response is under check: cut
-  short, none of what that response fetched would count. A response
+  response passed, so what is on disk is what was hashed.
+- So that a held response is never large, checked ranges are asked for in
+  pieces. Pieces lie on a grid of `Tuning::checked_piece` bytes from the
+  file's start (a tuning value like the other §7.2 tunables, not a
+  setting; 16 MiB, 256 segment-map blocks: a drop costs at most 16 MiB,
+  and at the 12 MB/s one of eight connections gets on a 100 MB/s link a
+  piece lasts over a second, so its one extra request costs a few
+  percent). Once any response of the attempt gives a content digest worth
+  checking, each request of a source that serves ranges asks for the rest
+  of the piece it starts in; a response that still covers more than a
+  piece, such as the first of a segment, is closed once its headers
+  arrive, before any body byte is read, and asked for again a piece at a
+  time. Each piece that passes counts at once, so it is progress: it
+  resets the connection's retries as any written byte does, a pause
+  keeps it, and the segment map and `job.progress` move a piece at a
+  time. A connection keeps the first piece of each request from a split
+  from the moment the request goes out until its headers show no
+  content check, and for the whole response when they do; an idle
+  connection splits only what lies past it. Racing and slow-connection
+  replacement follow §7.2 alike for checked and unchecked connections;
+  either costs a checked connection at most the piece under way. A
+  response
   whose digests cover bytes outside the range asked for (a `200` to a
   closed range, a larger `206`) cannot be checked from what is read; it
   fails like a dropped connection, and nothing of it counts.

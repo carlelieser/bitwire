@@ -82,6 +82,11 @@ impl ContentCheck {
         }
     }
 
+    /// How many bytes the digests cover.
+    pub fn covered(&self) -> u64 {
+        self.covers.end - self.covers.start
+    }
+
     /// Whether every byte the digests cover was read by `position`. Digests
     /// of a body of unknown length cover it up to the end of the stream.
     pub fn is_complete(&self, position: u64) -> bool {

@@ -20,6 +20,7 @@ use bytes::Bytes;
 use tokio::sync::watch;
 
 pub use super::counting::Counting;
+pub use super::served_stream::Dropping;
 use super::served_stream::Stream;
 pub use super::verifying::{Events, Fixture, Setup, stopped_at, storage};
 
@@ -103,6 +104,11 @@ pub struct Served {
     pub bad_bytes_at: Mutex<Vec<u64>>,
     /// Where each stream started, in order.
     pub opened_at: Mutex<Vec<u64>>,
+    /// Drops the stream every so many bytes served.
+    pub dropping: Arc<Dropping>,
+    /// A request for a range starting here gets no response until the
+    /// gate opens.
+    pub held_open_at: u64,
 }
 
 impl Served {
@@ -130,6 +136,8 @@ impl Served {
             wrong_content_at: Mutex::new(Vec::new()),
             bad_bytes_at: Mutex::new(Vec::new()),
             opened_at: Mutex::new(Vec::new()),
+            dropping: Arc::new(Dropping::new(u64::MAX)),
+            held_open_at: u64::MAX,
         }
     }
 
@@ -175,6 +183,15 @@ impl Served {
             covers: range.start..end,
             digests: vec![(algorithm, hasher.finish())],
         })
+    }
+
+    /// Waits for the gate before answering a request from `held_open_at`.
+    async fn hold_open(&self, start: u64) {
+        if start == self.held_open_at {
+            self.reached.send_replace(true);
+            let mut gate = self.gate.subscribe();
+            drop(gate.wait_for(|is_open| *is_open).await);
+        }
     }
 
     /// Spoils the first of `bytes`, a stream from `at`, if one is due.
@@ -244,6 +261,7 @@ impl ProtocolPort for Served {
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
         let range = request.range.start..request.range.end.min(self.body.len() as u64);
+        self.hold_open(range.start).await;
         self.opened_at.lock().expect("opens").push(range.start);
         let digests = self.content_digests(range.clone()).await;
         let mut bytes = self.body.slice(range.start as usize..range.end as usize).to_vec();
@@ -276,6 +294,7 @@ impl ProtocolPort for Served {
                 u64::MAX
             },
             digests,
+            dropping: Arc::clone(&self.dropping),
         };
         Ok(Box::new(stream))
     }

@@ -49,6 +49,10 @@ pub struct Setup {
     pub connections: usize,
     /// Reads of the part from here on wait for [`HeldReads::release`].
     pub hold_reads_from: u64,
+    /// The most a request asks for once responses give content digests.
+    pub piece: u64,
+    /// `retry.max_attempts`.
+    pub max_attempts: u32,
 }
 
 impl Setup {
@@ -60,7 +64,24 @@ impl Setup {
             protocol,
             connections: 1,
             hold_reads_from: u64::MAX,
+            piece: Tuning::default().checked_piece,
+            max_attempts: super::settings().max_attempts,
         }
+    }
+}
+
+fn settings(connections: usize, piece: u64, max_attempts: u32) -> Settings {
+    let defaults = super::settings();
+    Settings {
+        connections_per_job: connections,
+        min_segment: UNIT,
+        max_attempts,
+        tuning: Tuning {
+            hash_chunk: HASH_CHUNK,
+            checked_piece: piece,
+            ..defaults.tuning
+        },
+        ..defaults
     }
 }
 
@@ -83,6 +104,8 @@ impl Fixture {
             protocol,
             connections,
             hold_reads_from,
+            piece,
+            max_attempts,
         } = setup;
         let events = Arc::new(Events::default());
         let reads = Arc::new(HeldReads::new(storage.clone()));
@@ -96,16 +119,7 @@ impl Fixture {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![verifier],
         };
-        let defaults = super::settings();
-        let settings = Settings {
-            connections_per_job: connections,
-            min_segment: UNIT,
-            tuning: Tuning {
-                hash_chunk: HASH_CHUNK,
-                ..defaults.tuning
-            },
-            ..defaults
-        };
+        let settings = settings(connections, piece, max_attempts);
         let engine = Engine::start(ports, settings, Layers::default())
             .await
             .expect("engine starts");

@@ -20,13 +20,17 @@ struct Claims {
     rest: Range<u64>,
     /// Starts of claims whose write has not finished.
     writing: BTreeSet<u64>,
+    /// A split leaves the bytes before this to the connection: they are
+    /// asked for in a response that may be under a content check.
+    reserved: u64,
 }
 
 impl Segment {
     pub fn new(range: Range<u64>) -> Self {
         let claims = Claims {
-            rest: range.clone(),
             writing: BTreeSet::new(),
+            reserved: range.start,
+            rest: range,
         };
         Self {
             claims: Mutex::new(claims),
@@ -70,11 +74,18 @@ impl Segment {
         self.lock().writing.remove(&claimed.start);
     }
 
-    /// Gives away the second half of what is left, if both halves are big enough.
+    /// Keeps the bytes before `end` from a split.
+    pub fn reserve(&self, end: u64) {
+        self.lock().reserved = end;
+    }
+
+    /// Gives away the second half of what is left past the reserved bytes,
+    /// if both halves are big enough.
     pub fn give_away(&self, min_segment: u64) -> Option<Range<u64>> {
         let mut claims = self.lock();
-        let (keep, give) = split(&claims.rest, min_segment)?;
-        claims.rest = keep;
+        let free = claims.reserved.clamp(claims.rest.start, claims.rest.end)..claims.rest.end;
+        let (_, give) = split(&free, min_segment)?;
+        claims.rest.end = give.start;
         Some(give)
     }
 
@@ -121,6 +132,15 @@ mod tests {
         assert!(segment.is_writing(), "the first claim is still being written");
         segment.finished(&first);
         assert!(!segment.is_writing());
+    }
+
+    #[test]
+    fn a_split_leaves_the_reserved_bytes() {
+        let segment = Segment::new(0..64 * 1024 * 8);
+        segment.reserve(64 * 1024 * 6);
+
+        assert_eq!(segment.give_away(64 * 1024), Some(64 * 1024 * 7..64 * 1024 * 8));
+        assert_eq!(segment.remaining(), 0..64 * 1024 * 7);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 /// Written by the connection's task as chunks arrive; read by the
@@ -14,9 +14,6 @@ pub(super) struct Received {
     settled: AtomicU64,
     /// When the last chunk arrived; the request's time until one does.
     last_at: Mutex<Instant>,
-    /// Its response is checked against a content digest before any of its
-    /// claims count.
-    is_checking: AtomicBool,
     /// Claims of a checked response, on disk or on their way, that do not
     /// count until the check passes.
     unchecked: Mutex<Vec<Range<u64>>>,
@@ -31,7 +28,6 @@ impl Received {
             bytes: AtomicU64::new(0),
             settled: AtomicU64::new(0),
             last_at: Mutex::new(requested_at),
-            is_checking: AtomicBool::new(false),
             unchecked: Mutex::new(Vec::new()),
             rejected: Mutex::new(None),
         }
@@ -58,14 +54,6 @@ impl Received {
 
     pub fn settle(&self, bytes: u64) {
         self.settled.fetch_add(bytes, Ordering::Relaxed);
-    }
-
-    pub fn is_checking(&self) -> bool {
-        self.is_checking.load(Ordering::Relaxed)
-    }
-
-    pub fn set_checking(&self, is_checking: bool) {
-        self.is_checking.store(is_checking, Ordering::Relaxed);
     }
 
     /// Holds `claim` back until the response's check passes; claims that

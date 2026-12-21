@@ -6,6 +6,7 @@
 
 use std::ops::Range;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::ports::{ContentDigests, JobRecord};
@@ -29,6 +30,8 @@ pub(crate) struct RangeChecks {
     /// `Content-Digest` of part of the file mislabels it.
     whole_file: Vec<(Algorithm, Digest)>,
     size: Option<u64>,
+    /// A response of this attempt gave a content digest worth checking.
+    has_seen_digests: AtomicBool,
     found: Mutex<Found>,
 }
 
@@ -64,8 +67,17 @@ impl RangeChecks {
         Self {
             whole_file,
             size,
+            has_seen_digests: AtomicBool::new(false),
             found: Mutex::new(found),
         }
+    }
+
+    pub fn has_seen_digests(&self) -> bool {
+        self.has_seen_digests.load(Ordering::Relaxed)
+    }
+
+    pub fn saw_digests(&self) {
+        self.has_seen_digests.store(true, Ordering::Relaxed);
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Found> {

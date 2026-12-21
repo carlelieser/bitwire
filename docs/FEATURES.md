@@ -580,7 +580,11 @@ Free-form tags on jobs; filter and rules can match on tags.
   when it went on. Re-download checks them again. No byte of a checked
   response counts as downloaded until its check passes: one cut short by
   a pause, a stop, a crash, a dropped connection, or a racer leaves its
-  bytes to be fetched again.
+  bytes to be fetched again. So once a server sends these digests, the
+  job asks for 16 MiB pieces, and an interruption costs at most the piece
+  under way. While a piece is under check its bytes show in the speed as
+  they arrive, but the progress bar, the segment map and the time left
+  move when it passes, one piece at a time.
 - **Sidecar files.** While `checksum.sidecar_discovery` is on, probing a
   link looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder,
   without the URL's query, through the same adapter and settings as the
