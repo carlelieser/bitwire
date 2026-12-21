@@ -193,3 +193,8 @@ export function stateText(job: Pick<JobView, "state" | "pausedReason" | "error" 
   const detail = job.pausedReason === undefined ? undefined : PAUSE_DETAILS[job.pausedReason];
   return detail === undefined ? { label, tone: "normal" } : { label: `${label} · ${detail}`, tone: "warning" };
 }
+
+/** The open connections of a downloading job; blank when there are none. */
+export function formatConnections(count: number): string {
+  return count > 0 ? String(count) : "";
+}

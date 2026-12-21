@@ -14,7 +14,7 @@ export interface Row {
   connections: number;
 }
 
-export type SortKey = "name" | "size" | "progress" | "speed" | "eta" | "state" | "added";
+export type SortKey = "name" | "size" | "progress" | "speed" | "eta" | "state" | "added" | "connections";
 export type Direction = "ascending" | "descending";
 
 export interface Sort {
@@ -23,7 +23,7 @@ export interface Sort {
 }
 
 /** Live values order rows once, when the sort is chosen; later changes move nothing. */
-const LIVE_KEYS: ReadonlySet<SortKey> = new Set(["progress", "speed", "eta"]);
+const LIVE_KEYS: ReadonlySet<SortKey> = new Set(["progress", "speed", "eta", "connections"]);
 
 /** What an event did to the table. */
 export type Change = "none" | "rows" | "membership" | "resync";
@@ -48,6 +48,7 @@ const KEYS: Record<SortKey, (row: Row) => number | string | undefined> = {
   eta: (row) => secondsLeft(row.job, row.speed),
   state: (row) => viewState(row.job.state),
   added: (row) => row.job.createdAt,
+  connections: (row) => row.connections,
 };
 
 function comparer(sort: Sort): Compare {

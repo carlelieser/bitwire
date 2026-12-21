@@ -753,8 +753,18 @@ position, text, and action for each message.
 | Connections | Hidden | Active connection count | Blank when not downloading |
 | Plugin columns | Hidden | Per the plugin's ui-schema document | — |
 
-- Header context menu shows and hides columns; headers drag to reorder and
-  resize. Layout persists per sidebar view.
+- Header context menu (right-click, `Shift+F10`, or the Menu key on a
+  header) lists every column as a switch in default order, then **Reset
+  columns**. Name is on and cannot be switched off. **Reset columns** restores
+  the default order, widths, and shown columns of the current view only.
+  Headers drag to reorder and resize. Layout, including which columns are
+  hidden, persists per sidebar view; a column hidden and shown again returns
+  to its place and width. The switches keep the menu open so several columns
+  can change at once; `Esc` or **Reset columns** closes it.
+- When the list is too narrow for every shown column, Added goes first, then
+  ETA, Size, Speed, and Connections; Name, Progress, and State always stay.
+- Connections counts the connections open now, from `job.progress`, so it
+  follows the 4 Hz refresh; those waiting out a retry backoff are not open.
 - Row height: 36 pt comfortable, 28 pt compact.
 
 **Sorting and order:**
