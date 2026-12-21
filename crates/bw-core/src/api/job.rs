@@ -1,4 +1,4 @@
-//! Parameters and results of the `job.*` and `engine.status` methods.
+//! Parameters and results of the `job.*` methods.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -291,15 +291,4 @@ impl From<&Probe> for ProbeResult {
             mime: probe.mime.as_ref().map(ToString::to_string),
         }
     }
-}
-
-/// `engine.status`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct EngineStatus {
-    pub version: String,
-    /// Jobs holding a queue slot: starting, active, waiting, and finishing.
-    pub running_jobs: u32,
-    pub queued_jobs: u32,
-    pub paused_jobs: u32,
 }

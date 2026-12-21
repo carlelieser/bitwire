@@ -42,6 +42,8 @@ struct Known {
     link: Link,
     shows_speed: bool,
     store: Option<unseen::Store>,
+    /// The sidebar view the main window last said it shows.
+    shown_view: Option<String>,
 }
 
 impl Known {
@@ -63,6 +65,11 @@ impl Tray {
     /// Whether macOS shows the speed beside the icon.
     pub fn show_speed(&self, is_shown: bool) {
         self.change(|known| known.shows_speed = is_shown);
+    }
+
+    /// The main window shows another sidebar view, named by its stored key.
+    pub fn set_shown_view(&self, key: String) {
+        self.change(|known| known.shown_view = Some(key));
     }
 
     /// Looks again, such as after the main window came forward.
@@ -122,10 +129,10 @@ fn restore_unseen(tray: &Tray) {
 }
 
 fn look(app: &AppHandle) -> (Face, bool) {
-    let is_watched = window::is_main_focused(app);
+    let is_focused = window::is_main_focused(app);
     let tray = app.state::<Tray>();
     let mut known = tray.known();
-    if is_watched {
+    if unseen::is_seen_now(is_focused, known.shown_view.as_deref()) {
         known.jobs.mark_seen();
     }
     known.remember_unseen();

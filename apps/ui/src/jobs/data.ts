@@ -10,6 +10,7 @@ import { countJobs, countOf, sameCounts } from "../sidebar/counts";
 import type { SidebarState } from "../sidebar/state";
 import { describe } from "./failure";
 import { createRefresh } from "./hooks";
+import { createHistory } from "./history";
 import { JobSync } from "./sync";
 import { JobTable } from "./table";
 
@@ -34,6 +35,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
     const current = counts();
     return current === null ? undefined : countOf(current, sidebar.view());
   };
+  const hasHadJobs = createHistory(api, () => (counts()?.all ?? 0) > 0, (error) => setFailure(`Bitwire couldn't load your download history: ${describe(error)}`));
   const pausedIds = () => [...table.jobs()].filter((job) => job.state === "paused").map((job) => job.id);
   createEffect(() => sidebar.setQueues(queues()));
   createEffect(() => sidebar.setCounts(counts()));
@@ -43,7 +45,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
       refresh.now();
     }),
   );
-  return { api, table, refresh, failure, queueNames, counts, viewCount, pausedIds };
+  return { api, table, refresh, failure, queueNames, counts, viewCount, pausedIds, hasHadJobs };
 }
 
 export type JobsData = ReturnType<typeof createJobsData>;
