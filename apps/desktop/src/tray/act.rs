@@ -3,11 +3,10 @@
 use std::path::PathBuf;
 
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 use super::face::Action;
 use super::{Tray, menu};
-use crate::{add, job_file, session, settings_window, window};
+use crate::{add, complaint, job_file, session, settings_window, window};
 
 /// Asks the main window to select the job with this id.
 const SHOW_JOB: &str = "show-job";
@@ -20,25 +19,9 @@ pub fn on_menu(app: &AppHandle, id: &str) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(cause) = act(&app, action).await {
-            complain(&app, &cause);
+            complaint::show(&app, &cause);
         }
     });
-}
-
-/// Says what went wrong over the main window, since a message of its own
-/// would look like the system's.
-pub fn complain(app: &AppHandle, cause: &str) {
-    window::show(app);
-    let message = app
-        .dialog()
-        .message(cause)
-        .title("Bitwire")
-        .kind(MessageDialogKind::Error);
-    let message = match window::main(app) {
-        Some(window) => message.parent(&window),
-        None => message,
-    };
-    message.show(|_| ());
 }
 
 async fn act(app: &AppHandle, action: Action) -> Result<(), String> {

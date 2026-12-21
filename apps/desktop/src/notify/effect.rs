@@ -4,7 +4,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use super::Effect;
-use crate::{job_file, tray, window};
+use crate::{complaint, job_file, window};
 
 /// Asks the main window to select these jobs.
 const SHOW_JOBS: &str = "show-jobs";
@@ -31,6 +31,6 @@ pub async fn run(app: &AppHandle, id: &str, action: &str, effect: &Effect) {
             .map_err(|error| format!("Bitwire can't reach its window: {error}.")),
     };
     if let Err(cause) = done {
-        tray::complain(app, &cause);
+        complaint::show(app, &cause);
     }
 }

@@ -19,7 +19,7 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::Notify;
 
 use crate::{link, window};
-pub use act::{complain, on_menu};
+pub use act::on_menu;
 use face::{Face, Link, face};
 use jobs::{Applied, Jobs};
 

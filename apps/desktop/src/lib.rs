@@ -4,6 +4,7 @@
 
 pub mod add;
 pub mod clipboard;
+mod complaint;
 mod data_folder;
 pub mod job_file;
 pub mod left_over;
