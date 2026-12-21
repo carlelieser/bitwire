@@ -1,12 +1,13 @@
 //! What choosing a menu item does.
 
+use std::path::PathBuf;
+
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-use tauri_plugin_opener::OpenerExt;
 
 use super::face::Action;
-use super::{Tray, jobs, menu};
-use crate::{session, settings_window, window};
+use super::{Tray, menu};
+use crate::{job_file, session, settings_window, window};
 
 /// Asks the main window for the add dialog.
 const ADD_DOWNLOAD: &str = "add-download";
@@ -54,16 +55,10 @@ async fn act(app: &AppHandle, action: Action) -> Result<(), String> {
         Action::PauseAll => session::call(app, "engine.pauseAll").await?,
         Action::ResumeAll => session::call(app, "engine.resumeAll").await?,
         Action::OpenFile(id) => {
-            let file = existing_file(app, &id)?;
-            app.opener()
-                .open_path(file, None::<&str>)
-                .map_err(|error| cannot_open(&error))?;
+            job_file::open(app, existing_file(app, &id)?)?;
         }
         Action::RevealFile(id) => {
-            let file = existing_file(app, &id)?;
-            app.opener()
-                .reveal_item_in_dir(file)
-                .map_err(|error| cannot_open(&error))?;
+            job_file::reveal(app, existing_file(app, &id)?)?;
         }
         Action::Settings => settings_window::open(app)
             .map_err(|error| format!("Bitwire can't open the settings: {error}."))?,
@@ -83,16 +78,10 @@ fn tell(app: &AppHandle, event: &str, detail: &str) -> Result<(), String> {
         .map_err(|error| format!("Bitwire can't reach its window: {error}."))
 }
 
-fn existing_file(app: &AppHandle, id: &str) -> Result<String, String> {
+fn existing_file(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
     let job = app
         .state::<Tray>()
         .finished(id)
         .ok_or("That download is no longer in the list.")?;
-    let file = jobs::file_of(&job).filter(|file| file.exists());
-    let file = file.ok_or_else(|| format!("\"{}\" was moved or deleted.", job.name))?;
-    Ok(file.display().to_string())
-}
-
-fn cannot_open(error: &tauri_plugin_opener::Error) -> String {
-    format!("Bitwire can't open the file: {error}.")
+    job_file::existing(&job)
 }

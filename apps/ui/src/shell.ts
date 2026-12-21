@@ -16,6 +16,10 @@ export interface Shell {
   onClientSettings(listener: () => void): () => void;
   /** Applies the client settings only the shell can: menu bar and Dock. */
   applySettings(settings: Pick<ClientSettings, "showSpeed" | "alwaysInDock">): void;
+  /** Opens a finished job's file with its default app; rejects with the reason when it can't. */
+  openJobFile(id: string): Promise<void>;
+  /** Shows a finished job's file in the file manager; rejects with the reason when it can't. */
+  revealJobFile(id: string): Promise<void>;
   /** Whether the desktop shows tray icons. */
   hasTray(): Promise<boolean>;
   /** The tray menu asked for the add dialog. */
@@ -40,6 +44,8 @@ export const tauriShell: Shell = {
   announceClientSettings: () => void emit(CLIENT_SETTINGS),
   onClientSettings: (listener) => subscribe(CLIENT_SETTINGS, listener),
   applySettings: ({ showSpeed, alwaysInDock }) => void invoke("apply_shell_settings", { showSpeed, alwaysInDock }),
+  openJobFile: (id) => invoke("open_job_file", { id }),
+  revealJobFile: (id) => invoke("reveal_job_file", { id }),
   hasTray: () => invoke<boolean>("has_tray"),
   onAddDownload: (listener) => subscribe("add-download", listener),
   onShowJob: (listener) => subscribe("show-job", listener),
