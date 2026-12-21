@@ -23,7 +23,7 @@ const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
     "retry.max_attempts",
     "retry.max_after",
   ],
-  advanced: ["storage.preallocate", "resume.on_remote_change"],
+  advanced: ["storage.preallocate", "resume.on_remote_change", "tls.insecure_hosts"],
 };
 
 /** And the settings this app keeps itself. */
