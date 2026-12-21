@@ -12,6 +12,7 @@ use bw_core::locator::Locator;
 use bw_core::ports::{ByteStream, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::sidecar::{Published, SIDECARS, Sidecar, file_name};
+use url::Url;
 
 use crate::retry::Backoff;
 use crate::{Engine, fresh, hosts};
@@ -50,12 +51,12 @@ impl Engine {
                 continue;
             };
             let locator = Locator::Url(sidecar_url.clone());
-            let text = self.fetch(&*protocol, locator, sidecar).await;
-            if let Some(checksum) = text.and_then(|text| sidecar.read(&text, &name)) {
-                return Some(Published {
-                    checksum,
-                    url: sidecar_url,
-                });
+            let Some((text, answered_by)) = self.fetch(&*protocol, locator, sidecar).await else {
+                continue;
+            };
+            if let Some(checksum) = sidecar.read(&text, &name) {
+                let url = answered_by.unwrap_or(sidecar_url);
+                return Some(Published { checksum, url });
             }
         }
         None
@@ -80,16 +81,17 @@ impl Engine {
 }
 
 impl Engine {
-    /// The text of the sidecar file at `locator`, fetched over a
-    /// connection the host's caps allow; `None` while the host is quiet, or
-    /// when the file is missing, longer than the sidecar allows, or not
-    /// text. A `Retry-After` reply quiets the host for every job.
+    /// The text of the sidecar file at `locator`, with the URL that
+    /// answered after redirects, fetched over a connection the host's caps
+    /// allow; `None` while the host is quiet, or when the file is missing,
+    /// longer than the sidecar allows, or not text. A `Retry-After` reply
+    /// quiets the host for every job.
     async fn fetch(
         &self,
         protocol: &dyn ProtocolPort,
         locator: Locator,
         sidecar: &Sidecar,
-    ) -> Option<String> {
+    ) -> Option<(String, Option<Url>)> {
         let shared = &self.core.shared;
         let clock = &*shared.jobs.clock;
         let caps = shared.caps.for_host(hosts::key(&locator).as_deref());
@@ -107,9 +109,9 @@ impl Engine {
     }
 }
 
-/// The text of `stream`; `None` when it is longer than the sidecar
-/// allows, or not text.
-async fn read(mut stream: Box<dyn ByteStream>, sidecar: &Sidecar) -> Option<String> {
+/// The text of `stream`, with the URL that answered; `None` when it is
+/// longer than the sidecar allows, or not text.
+async fn read(mut stream: Box<dyn ByteStream>, sidecar: &Sidecar) -> Option<(String, Option<Url>)> {
     let mut bytes = Vec::new();
     while let Some(chunk) = stream.next_chunk().await.ok()? {
         bytes.extend_from_slice(&chunk);
@@ -117,5 +119,6 @@ async fn read(mut stream: Box<dyn ByteStream>, sidecar: &Sidecar) -> Option<Stri
             return None;
         }
     }
-    String::from_utf8(bytes).ok()
+    let text = String::from_utf8(bytes).ok()?;
+    Some((text, stream.answered_by().cloned()))
 }

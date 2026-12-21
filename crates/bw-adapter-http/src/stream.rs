@@ -122,6 +122,10 @@ impl HttpStream {
 
 #[async_trait]
 impl ByteStream for HttpStream {
+    fn answered_by(&self) -> Option<&Url> {
+        Some(&self.url)
+    }
+
     async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError> {
         loop {
             if self.remaining == Some(0) {

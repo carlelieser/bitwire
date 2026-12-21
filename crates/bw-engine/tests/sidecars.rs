@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use bw_app::{SIDECAR_DEADLINE, Settings};
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin};
-use bw_testkit::server::{Fault, Gate, Resource};
+use bw_testkit::server::{Fault, Gate, Redirect, Resource};
 use support::{Download, PATH, paths, sha256_hex};
 
 const SIDECAR: &str = "/files/data.bin.sha256";
@@ -179,4 +179,22 @@ async fn a_sidecar_waits_for_a_free_connection_to_its_host() {
         "over the host's limit"
     );
     gate.open();
+}
+
+/// The sidecar answers from elsewhere; its checksum is labelled with the
+/// file that answered, not the one asked for.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_redirected_sidecar_is_labelled_with_the_file_that_answered() {
+    let download = discovering().await;
+    let mirror = "/mirror/data.bin.sha256";
+    let hex = sha256_hex(&download.body);
+    download
+        .server
+        .serve(mirror, sidecar_resource(format!("{hex}  data.bin\n")));
+    download.server.redirect(SIDECAR, Redirect::new(302, mirror));
+
+    let published = download.engine.published_checksum(&download.locator(PATH)).await;
+
+    let published = published.expect("a published checksum");
+    assert_eq!(published.url, download.server.url(mirror));
 }

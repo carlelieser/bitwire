@@ -305,6 +305,9 @@ pub trait ByteStream: Send {
     /// This response's own digests and the bytes of the resource they
     /// cover: Content-Digest, else Content-MD5.
     fn content_digests(&self) -> Option<&ContentDigests> { None }
+    /// The URL that answered, after redirects; `None` when the adapter
+    /// cannot tell. A sidecar file is labelled with it.
+    fn answered_by(&self) -> Option<&Url> { None }
 }
 ```
 

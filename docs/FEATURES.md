@@ -544,7 +544,10 @@ Free-form tags on jobs; filter and rules can match on tags.
   <hex>`), skipping `#` comments and a leading `./`. A `.sha256` file may
   also hold the bare digest, or a single entry for a file of any name;
   `SHA256SUMS` counts only the entry for the URL's last path segment,
-  percent-decoded. The add dialog offers what it finds with **Use
+  percent-decoded. The sidecar is labelled with the URL that answered,
+  after redirects. A published checksum that verifies shows the file
+  matches the checksum the same server publishes: transfer integrity,
+  not authenticity. The add dialog offers what it finds with **Use
   published checksum**; the filled field reads "SHA-256 from
   {sidecar file}", and the job keeps the sidecar file as the checksum's
   origin. Edited, it is the user's own checksum.
@@ -1025,7 +1028,7 @@ Connections open while the download is active."
 **Integrity:** table with Algorithm, Expected (monospace, truncated in the
 middle, **Copy**), Origin (You, Server header, Metalink, Sidecar file,
 Plugin), and Status (Not yet verified, Verifying {n}%, Verified {time},
-Mismatch). {time} follows the Added column: "just now", "12 min ago", or
+Mismatch, Ignored). {time} follows the Added column: "just now", "12 min ago", or
 "3 h ago" within 24 h, otherwise the localized date, with the absolute time
 in a tooltip. A mismatch row uses the error color with the computed value on a
 second line. **Add checksum…** opens Edit with the Checksum field focused (Edit otherwise
@@ -1038,6 +1041,16 @@ A weak algorithm (MD5, SHA-1) carries the word "Weak" under its name in the
 **Copy** confirms with the toast "Copied checksum". An expected or computed
 digest longer than 13 digits shows its first 6 and last 6, the whole value in
 its tooltip and in the text screen readers read.
+
+A piece checksum (a server's `Content-Digest` that failed, F-4.1) names
+its bytes under the algorithm, "Bytes {start}–{end}", and an Ignored row
+says why on a second line: "The server's digest of these bytes failed
+the same bytes twice, so it is no longer checked." A checksum that came
+from the server or a sidecar file says what Verified proves, under the
+table: "A checksum from the server, or a sidecar file it publishes
+({url}), shows the file arrived as that server sent it. It does not
+show who made the file; only a checksum from the publisher, entered as
+yours, does." {url} is the sidecar file that answered, after redirects.
 
 **Log:** the job's events from the `events` table: time (`HH:MM:SS`, date
 headers between days), level icon (info, warning, error), message.

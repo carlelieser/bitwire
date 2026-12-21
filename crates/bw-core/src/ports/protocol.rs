@@ -4,6 +4,7 @@ use std::ops::Range;
 use async_trait::async_trait;
 use bytes::Bytes;
 use mime::Mime;
+use url::Url;
 
 use super::{AdapterFailure, InputForm};
 use crate::checksum::{Algorithm, Checksum, Digest};
@@ -56,6 +57,12 @@ pub trait ByteStream: Send {
     /// What the response says its content hashes to (`Content-Digest`,
     /// `Content-MD5`); `None` when it says nothing.
     fn content_digests(&self) -> Option<&ContentDigests> {
+        None
+    }
+
+    /// The URL that answered, after redirects; `None` when the adapter
+    /// cannot tell.
+    fn answered_by(&self) -> Option<&Url> {
         None
     }
 }
