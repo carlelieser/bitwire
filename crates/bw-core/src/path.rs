@@ -3,6 +3,8 @@
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
+use crate::filename::{MAX_NAME_BYTES, cut_to};
+
 /// Why a path cannot be a download target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PathErrorKind {
@@ -102,7 +104,8 @@ pub enum ConflictPolicy {
 
 /// The `n`th rename candidate under [`ConflictPolicy::Rename`]:
 /// `file.iso` becomes `file (n).iso`, and `archive.tar.gz` becomes
-/// `archive (n).tar.gz`.
+/// `archive (n).tar.gz`. The stem gives up bytes to keep the name within
+/// the sanitizer's cap.
 pub fn numbered(target: &Path, n: u32) -> PathBuf {
     let name = target
         .file_name()
@@ -114,5 +117,7 @@ pub fn numbered(target: &Path, n: u32) -> PathBuf {
         .find(|&(_, character)| character == '.')
         .map_or(name.len(), |(index, _)| index);
     let (stem, extension) = name.split_at(split_at);
-    target.with_file_name(format!("{stem} ({n}){extension}"))
+    let suffix = format!(" ({n}){extension}");
+    let room = MAX_NAME_BYTES.saturating_sub(suffix.len());
+    target.with_file_name(format!("{}{suffix}", cut_to(stem, room)))
 }

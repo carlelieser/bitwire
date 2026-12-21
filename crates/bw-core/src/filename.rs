@@ -3,7 +3,8 @@
 use unicode_normalization::UnicodeNormalization;
 
 const FALLBACK: &str = "download";
-const MAX_BYTES: usize = 255;
+/// The longest file name, in bytes, that fits every supported file system.
+pub const MAX_NAME_BYTES: usize = 255;
 const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
 const NUMBERED_DEVICES: [&str; 2] = ["COM", "LPT"];
 
@@ -64,9 +65,14 @@ fn is_numbered_device(stem: &str) -> bool {
 }
 
 fn truncate(name: &str) -> &str {
-    let mut end = name.len().min(MAX_BYTES);
-    while !name.is_char_boundary(end) {
+    cut_to(name, MAX_NAME_BYTES)
+}
+
+/// The longest prefix of `text` within `limit` bytes that ends on a character.
+pub(crate) fn cut_to(text: &str, limit: usize) -> &str {
+    let mut end = text.len().min(limit);
+    while !text.is_char_boundary(end) {
         end -= 1;
     }
-    &name[..end]
+    &text[..end]
 }
