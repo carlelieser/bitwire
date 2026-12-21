@@ -421,7 +421,7 @@ export interface ListResult {
 /**
  * One thing that happened to a job.
  */
-export interface LogEntryView {
+export type LogEntryView = {
   /**
    * Unix seconds.
    */
@@ -431,7 +431,55 @@ export interface LogEntryView {
    * Grows with every entry; `logAfter` takes it to fetch only newer ones.
    */
   seq: number;
-}
+} & ({
+  kind: "added";
+} | {
+  kind: "started";
+} | {
+  kind: "redirected";
+  to: string;
+} | {
+  hasRanges: boolean;
+  kind: "downloading";
+  totalBytes?: number;
+} | {
+  error: JobErrorKind;
+  kind: "connection_failed";
+  message: string;
+} | {
+  error: JobErrorKind;
+  kind: "retrying";
+  message: string;
+  retryAt: number;
+} | {
+  kind: "offline";
+} | {
+  kind: "host_busy";
+  retryAt: number;
+} | {
+  kind: "paused";
+  reason: PausedReason;
+} | {
+  kind: "resumed";
+} | {
+  kind: "verifying";
+} | {
+  algorithms: string[];
+  kind: "verified";
+} | {
+  algorithm: string;
+  kind: "checksum_mismatch";
+} | {
+  kind: "completed";
+} | {
+  error: JobErrorKind;
+  kind: "failed";
+  message?: string;
+} | {
+  kind: "retried";
+} | {
+  kind: "link_updated";
+});
 
 export type LogLevel = "info" | "warning" | "error";
 

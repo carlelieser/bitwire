@@ -73,6 +73,9 @@ function docComment(text: string | undefined, indent: string): string {
 
 function declaration(name: string, schema: Schema): string {
   const comment = docComment(schema.description, "");
+  if (schema.properties !== undefined && schema.oneOf !== undefined) {
+    return `${comment}export type ${name} = ${objectBody(schema, "")} & (${typeOf({ oneOf: schema.oneOf })});\n`;
+  }
   if (schema.properties === undefined) {
     return `${comment}export type ${name} = ${typeOf(schema)};\n`;
   }
