@@ -10,7 +10,7 @@ import { EngineApi, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import type { Shell } from "../shell";
 import { sizeBase } from "./format";
-import { actionRunner, createAddOpener, createRefresh, createRemoval } from "./hooks";
+import { actionRunner, whileConnected, createAddOpener, createRefresh, createRemoval } from "./hooks";
 import { ListAndDetails } from "./ListAndDetails";
 import { RemoveDialog } from "./RemoveDialog";
 import { describe } from "./failure";
@@ -20,7 +20,7 @@ import "./joblist.css";
 
 const countFormat = new Intl.NumberFormat();
 
-export function JobsView(props: { transport: EngineTransport; shell: Shell; rowHeight: number }) {
+export function JobsView(props: { transport: EngineTransport; shell: Shell; rowHeight: number; isDimmed: () => boolean }) {
   const api = new EngineApi(props.transport);
   const table = new JobTable();
   const refresh = createRefresh();
@@ -42,7 +42,7 @@ export function JobsView(props: { transport: EngineTransport; shell: Shell; rowH
   onCleanup(props.shell.onAddDownload(() => adder.initial() === null && onAdd()));
   onCleanup(props.shell.onShowJob((id) => setReveal([id])));
   const removal = createRemoval(api, table);
-  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onAction: actionRunner(api, props.shell, removal.ask) };
+  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onAction: whileConnected(props.isDimmed, actionRunner(api, props.shell, removal.ask)), isDimmed: props.isDimmed };
   return (
     <>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>

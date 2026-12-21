@@ -36,6 +36,8 @@ export interface JobListProps {
   /** Pixels; follows the density setting. */
   rowHeight: number;
   isMac: boolean;
+  /** The engine is away: rows stay, dimmed. */
+  isDimmed: () => boolean;
   onAction: (action: JobAction, ids: string[]) => void;
   onSort: (sort: Sort | null) => void;
   /** Jobs to select and scroll to once they are all in the table. */
@@ -173,7 +175,7 @@ export function JobList(props: JobListProps) {
   const pointer = pointerHandlers(props, ids);
   const focus = () => selection().focus;
   return (
-    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} tabIndex={0} onKeyDown={onKeyDown}>
+    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} tabIndex={0} onKeyDown={onKeyDown}>
       <Header table={props.table} revision={props.revision} onSort={props.onSort} />
       <div class="job-viewport" ref={view.attach} onScroll={view.onScroll}>
         <div class="job-rows" style={{ height: `${ids().length * props.rowHeight}px` }}>
@@ -220,6 +222,7 @@ function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: 
           index={props.index}
           height={props.list.rowHeight}
           isSelected={props.isSelected}
+          isDimmed={props.list.isDimmed()}
           now={props.list.now()}
           sizeBase={props.list.sizeBase}
           onPointer={(event) => props.pointer.select(props.id, event)}

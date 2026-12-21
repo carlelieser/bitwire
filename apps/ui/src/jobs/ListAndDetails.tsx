@@ -20,6 +20,7 @@ interface ListAndDetailsProps {
   reveal: Accessor<readonly string[]>;
   sizeBase: SizeBase;
   isMac: boolean;
+  isDimmed: () => boolean;
   rowHeight: number;
   onAction: (action: JobAction, ids: string[]) => void;
   /** Above the list. */
@@ -85,6 +86,7 @@ function ListColumn(props: { list: ListAndDetailsProps; state: ListState }) {
           selection={state.selection}
           sizeBase={list.sizeBase}
           isMac={list.isMac}
+          isDimmed={list.isDimmed}
           onAction={list.onAction}
           onSort={sort}
           reveal={list.reveal}

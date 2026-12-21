@@ -82,6 +82,15 @@ export function actionRunner(api: EngineApi, shell: Shell, ask: (ids: string[]) 
   };
 }
 
+/** Engine actions do nothing while the list is dimmed; files can still be opened and revealed. */
+export function whileConnected(isDimmed: () => boolean, run: (action: JobAction, ids: string[]) => void) {
+  return (action: JobAction, ids: string[]) => {
+    if (!isDimmed() || action === "open" || action === "reveal") {
+      run(action, ids);
+    }
+  };
+}
+
 /** The removal question: the jobs it is about while it is open, and what confirming does. */
 export function createRemoval(api: EngineApi, table: JobTable) {
   const [plan, setPlan] = createSignal<RemovalPlan | null>(null);
