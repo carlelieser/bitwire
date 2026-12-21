@@ -66,7 +66,9 @@ Running downloads keep the settings they started with. This is by design for now
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Context menu entries **Copy URL**, **Edit…**, **Move to queue ▸**, **Move to top**, **Move to bottom**, and plugin actions; the menu lists the rest | Copy URL shortcut, edit sheet, queue moves, plugins | Unscheduled |
 | Re-download title for several jobs: FEATURES §5.1 gives only "Download {name} again?"; "Download {n} downloads again?" is assumed from the other rows | Spec wording | Unscheduled |
-| Resize and reorder columns | — | Unscheduled |
+| Header context menu that shows and hides columns, with the hidden **Connections** column and plugin columns (FEATURES §5 "Job list"); the list shows the seven default columns | Connection counts in the job list, plugins | Unscheduled |
+| Reset the column layout to the defaults; the spec names no control for it, and `defaultLayout()` in `columns.ts` is what it would restore | Spec wording | Unscheduled |
+| Column layout per sidebar view: the layout is stored as `job-columns:<view>` and only `all` exists | Sidebar views | With the sidebar |
 | "Waiting · retry in 30 s" on waiting jobs; `JobView` has no field for when the next attempt starts (needs a unix-seconds `retryAt`, absent unless `state` is `waiting`), and FEATURES §5 does not give the countdown format past "30 s" or how often it updates | `JobView.retryAt`, countdown format and tick rate in the spec | Unscheduled |
 | Search and filter | History search | Phase 4 |
 
