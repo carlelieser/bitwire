@@ -402,6 +402,7 @@ export interface SettingsView {
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
+  "retry.max_after": string;
   "retry.max_attempts": number;
   /**
    * The layer each setting above comes from, by its key.
@@ -704,6 +705,7 @@ export interface SettingsPatchParams {
   "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;
   "retry.cap"?: string;
+  "retry.max_after"?: string;
   "retry.max_attempts"?: number;
   "storage.default_dir"?: string;
   "storage.preallocate"?: Preallocate;

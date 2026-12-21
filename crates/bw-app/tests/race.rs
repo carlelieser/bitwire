@@ -10,7 +10,7 @@ use bw_app::{AddJob, Engine, Layers, Ports, Settings, Tuning};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_testkit::fakes::{MemoryState, MemoryStorage, RecordingSink};
+use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, RecordingSink};
 use support::held::{HeldStorage, TickClock};
 use support::{BLOCK, GatedProtocol, URL, body, folder, until};
 
@@ -36,6 +36,7 @@ async fn start() -> Race {
         protocols: vec![protocol.clone()],
         clock: clock.clone(),
         events: Arc::new(RecordingSink::default()),
+        net_env: Arc::new(FakeNetEnv::default()),
     };
     let settings = Settings {
         tuning: Tuning {
