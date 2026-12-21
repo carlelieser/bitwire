@@ -10,7 +10,8 @@ use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{Mutex, MutexGuard};
 
-use crate::link::{self, EngineInfo};
+use crate::link::{self, EngineInfo, Failure};
+use crate::settings_file;
 use crate::tray::{self, Tray, face::Link};
 use crate::update;
 
@@ -46,10 +47,15 @@ impl Drop for Session {
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum Change {
-    Connected { info: EngineInfo },
+    Connected {
+        info: EngineInfo,
+    },
     Restarting,
     Stopped,
-    Failed { cause: String },
+    Failed {
+        #[serde(flatten)]
+        failure: Failure,
+    },
 }
 
 fn announce(app: &AppHandle, change: Change) {
@@ -64,7 +70,7 @@ fn announce(app: &AppHandle, change: Change) {
 
 /// Joins the session, opening it for the first window that asks.
 #[tauri::command]
-pub async fn engine_connect(app: AppHandle, state: State<'_, Connection>) -> Result<EngineInfo, String> {
+pub async fn engine_connect(app: AppHandle, state: State<'_, Connection>) -> Result<EngineInfo, Failure> {
     let mut session = state.session.lock().await;
     if let Some(session) = &*session {
         return Ok(session.info.clone());
@@ -82,23 +88,65 @@ pub async fn engine_connect(app: AppHandle, state: State<'_, Connection>) -> Res
 
 /// Stops the engine, if one runs, and starts it again.
 #[tauri::command]
-pub async fn engine_restart(app: AppHandle) -> Result<EngineInfo, String> {
+pub async fn engine_restart(app: AppHandle) -> Result<EngineInfo, Failure> {
     restart(&app).await
 }
 
-pub async fn restart(app: &AppHandle) -> Result<EngineInfo, String> {
+pub async fn restart(app: &AppHandle) -> Result<EngineInfo, Failure> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
     announce(app, Change::Restarting);
     drop(session.take());
     let restarted = match stop_engine(app).await {
         Ok(()) => open(app, &mut session).await,
-        Err(cause) => Err(cause),
+        Err(cause) => Err(cause.into()),
     };
-    if let Err(cause) = &restarted {
-        announce(app, Change::Failed { cause: cause.clone() });
+    if let Err(failure) = &restarted {
+        announce(
+            app,
+            Change::Failed {
+                failure: failure.clone(),
+            },
+        );
     }
     restarted
+}
+
+/// What the page needs once the engine runs on its default settings.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultStart {
+    info: EngineInfo,
+    /// The name `config.toml` was given, in the data folder.
+    saved_as: String,
+}
+
+/// Starts the engine without the `config.toml` it refused, which is set
+/// aside under another name for this start and every one after it.
+#[tauri::command]
+pub async fn engine_start_with_default_settings(app: AppHandle) -> Result<DefaultStart, Failure> {
+    let connection = app.state::<Connection>();
+    let mut session = connection.session.lock().await;
+    let aside = settings_file::set_aside(&data_dir()?, &settings_file::today())?;
+    announce(&app, Change::Restarting);
+    match open(&app, &mut session).await {
+        Ok(info) => Ok(DefaultStart {
+            info,
+            saved_as: aside.saved_name(),
+        }),
+        Err(mut failure) => {
+            if let Err(error) = aside.put_back() {
+                failure.cause = format!("{} {error}", failure.cause);
+            }
+            announce(
+                &app,
+                Change::Failed {
+                    failure: failure.clone(),
+                },
+            );
+            Err(failure)
+        }
+    }
 }
 
 /// Installs the update that is ready and starts the app again. Comes back
@@ -109,8 +157,8 @@ pub async fn update(app: &AppHandle) -> Result<(), String> {
     announce(app, Change::Restarting);
     drop(session.take());
     let installed = update::install_kept(app).await;
-    if let Err(cause) = open(app, &mut session).await {
-        announce(app, Change::Failed { cause });
+    if let Err(failure) = open(app, &mut session).await {
+        announce(app, Change::Failed { failure });
     }
     installed
 }
@@ -161,7 +209,7 @@ pub fn data_dir() -> Result<std::path::PathBuf, String> {
     link::data_dir().ok_or_else(|| "Bitwire can't find a folder for its data.".to_owned())
 }
 
-async fn open(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) -> Result<EngineInfo, String> {
+async fn open(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) -> Result<EngineInfo, Failure> {
     let data_dir = data_dir()?;
     let (client, info, engine) = link::open_owned(&data_dir, &link::engine_binary()).await?;
     let events = link::open_events(&data_dir).await?;

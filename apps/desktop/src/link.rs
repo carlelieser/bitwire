@@ -9,13 +9,17 @@ use std::time::{Duration, Instant};
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::{JobView, ListParams, MAX_PAGE};
 use bw_core::api::{ClientInfo, Request};
+use bw_core::exit;
 use bw_core::paths::{self, Endpoint};
 use bw_rpc_client::{Client, ClientError, read_token};
+use failure::Spawned;
 use serde::Serialize;
 
+mod failure;
 mod holder;
 mod stop;
 
+pub use failure::{Failure, Reason};
 pub use stop::{EXIT_WITHIN, KILL_AFTER, TERMINATE_AFTER, stop, stop_owned};
 
 /// How long a freshly started engine may take to listen.
@@ -23,8 +27,6 @@ const START_TIMEOUT: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(100);
 /// Between tries while another engine still holds the data folder.
 const RESPAWN: Duration = Duration::from_millis(500);
-/// `bitwired` exits with this when another engine holds the data folder.
-const ALREADY_RUNNING: i32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,7 +55,7 @@ pub fn engine_binary() -> PathBuf {
 }
 
 /// Connects to the engine for `data_dir`, starting `engine` if none listens.
-pub async fn open(data_dir: &Path, engine: &Path) -> Result<(Client, EngineInfo), String> {
+pub async fn open(data_dir: &Path, engine: &Path) -> Result<(Client, EngineInfo), Failure> {
     let (client, info, _) = open_owned(data_dir, engine).await?;
     Ok((client, info))
 }
@@ -62,7 +64,7 @@ pub async fn open(data_dir: &Path, engine: &Path) -> Result<(Client, EngineInfo)
 pub async fn open_owned(
     data_dir: &Path,
     engine: &Path,
-) -> Result<(Client, EngineInfo, Option<Child>), String> {
+) -> Result<(Client, EngineInfo, Option<Child>), Failure> {
     let endpoint = endpoint(data_dir);
     let (client, process) = match Client::connect(&endpoint).await {
         Ok(client) => (client, None),
@@ -140,17 +142,18 @@ async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInf
     Ok((client, info))
 }
 
-fn spawn(data_dir: &Path, engine: &Path) -> Result<Child, String> {
+fn spawn(data_dir: &Path, engine: &Path) -> Result<Spawned, String> {
     let mut command = Command::new(engine);
     command
         .arg("--data-dir")
         .arg(data_dir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
     hide_console(&mut command);
     command
         .spawn()
+        .map(Spawned::new)
         .map_err(|error| format!("Bitwire can't start the engine at {}: {error}.", engine.display()))
 }
 
@@ -158,28 +161,26 @@ async fn start(
     data_dir: &Path,
     endpoint: &Endpoint,
     engine: &Path,
-) -> Result<(Client, Option<Child>), String> {
-    let mut child = spawn(data_dir, engine)?;
+) -> Result<(Client, Option<Child>), Failure> {
+    let mut process = spawn(data_dir, engine)?;
     let deadline = Instant::now() + START_TIMEOUT;
     while Instant::now() < deadline {
         if let Ok(client) = Client::connect(endpoint).await {
-            return Ok((client, still_running(child)));
+            return Ok((client, still_running(process.child)));
         }
-        match child.try_wait() {
+        match process.child.try_wait() {
             // Another engine has the data folder: either one that is still
             // starting, or one on its way out. Only a new try can tell.
-            Ok(Some(status)) if status.code() == Some(ALREADY_RUNNING) => {
+            Ok(Some(status)) if status.code() == Some(i32::from(exit::ALREADY_RUNNING)) => {
                 tokio::time::sleep(RESPAWN).await;
-                child = spawn(data_dir, engine)?;
+                process = spawn(data_dir, engine)?;
             }
-            Ok(Some(status)) => {
-                return Err(format!("The engine stopped while starting ({status})."));
-            }
-            Err(error) => return Err(format!("Bitwire lost track of the engine: {error}.")),
+            Ok(Some(status)) => return Err(process.failure(status, data_dir)),
+            Err(error) => return Err(format!("Bitwire lost track of the engine: {error}.").into()),
             _ => tokio::time::sleep(POLL).await,
         }
     }
-    Err("The engine didn't start listening in time.".into())
+    Err("The engine didn't start listening in time.".to_owned().into())
 }
 
 /// The process, unless it already left: then another engine answered.

@@ -6,6 +6,7 @@ mod data_folder;
 pub mod job_file;
 pub mod link;
 mod session;
+pub mod settings_file;
 mod settings_window;
 pub mod tray;
 #[cfg(target_os = "linux")]
@@ -58,6 +59,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             session::engine_connect,
             session::engine_restart,
+            session::engine_start_with_default_settings,
+            settings_file::reveal_set_aside_settings,
             session::engine_call,
             settings_window::open_settings,
             choose_folder,

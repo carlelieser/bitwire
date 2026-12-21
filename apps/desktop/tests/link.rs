@@ -32,7 +32,9 @@ async fn says_why_when_the_engine_cannot_be_started() {
         .expect_err("nothing to start");
 
     assert!(
-        error.starts_with("Bitwire can't start the engine at no-such-engine"),
+        error
+            .cause
+            .starts_with("Bitwire can't start the engine at no-such-engine"),
         "{error}"
     );
 }
@@ -47,7 +49,10 @@ async fn says_why_when_the_engine_exits_while_starting() {
         .map(|(_, info)| info)
         .expect_err("engine exits");
 
-    assert!(error.starts_with("The engine stopped while starting"), "{error}");
+    assert!(
+        error.cause.starts_with("The engine stopped while starting"),
+        "{error}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -117,7 +122,7 @@ async fn an_engine_that_found_the_folder_taken_is_tried_again() {
         .map(|(_, info)| info)
         .expect_err("the second try stops with another status");
 
-    assert!(error.contains("exit status: 7"), "{error}");
+    assert!(error.cause.contains("exit status: 7"), "{error}");
 }
 
 /// Writes an executable from a child process. A file this process writes
