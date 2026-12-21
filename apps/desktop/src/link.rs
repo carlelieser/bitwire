@@ -15,6 +15,7 @@ use bw_rpc_client::{Client, ClientError, read_token};
 use failure::Spawned;
 use serde::Serialize;
 
+mod clock;
 mod failure;
 mod folders;
 mod holder;
@@ -22,7 +23,7 @@ mod stop;
 
 pub use failure::{Failure, Reason};
 pub use folders::Folders;
-pub use stop::{EXIT_WITHIN, KILL_AFTER, TERMINATE_AFTER, stop, stop_owned};
+pub use stop::{EXIT_WITHIN, KILL_AFTER, Stopper, TERMINATE_AFTER, stop, stop_owned};
 
 /// How long a freshly started engine may take to listen.
 const START_TIMEOUT: Duration = Duration::from_secs(30);
