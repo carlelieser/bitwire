@@ -223,6 +223,11 @@ export interface JobView {
   position?: number;
   queue: string;
   /**
+   * Unix seconds the next attempt starts; set only when `state` is `waiting`.
+   * A time already past means the attempt is about to start.
+   */
+  retryAt?: number;
+  /**
    * Only from `job.get` with `include: ["segments"]`.
    */
   segments?: SegmentsView;

@@ -64,6 +64,12 @@ export function formatEta(seconds: number | undefined): string {
   return `${Math.floor(hours / 24)} d ${hours % 24} h`;
 }
 
+/** Under a minute in seconds, as the spec's "retry in 30 s"; longer waits use the ETA format. */
+export function formatRetryIn(seconds: number): string {
+  const whole = Math.ceil(seconds);
+  return whole < 60 ? `${whole} s` : formatEta(whole);
+}
+
 /** Relative within a day, then a localized date. Both times are Unix seconds. */
 export function formatAdded(addedAt: number, now: number, locale?: string): string {
   const elapsed = Math.max(0, now - addedAt);
@@ -160,8 +166,18 @@ const ERROR_DETAILS: Record<string, string> = {
 
 export type Tone = "normal" | "warning" | "danger";
 
-/** The State column: label, optional detail, and its status color. */
-export function stateText(job: Pick<JobView, "state" | "pausedReason" | "error">): { label: string; tone: Tone } {
+/** The waiting label, with the countdown while the retry time is still ahead; `now` is Unix seconds. */
+function waitingLabel(retryAt: number | undefined, now: number | undefined): string {
+  const label = VIEW_LABELS.waiting;
+  const secondsToRetry = retryAt === undefined || now === undefined ? 0 : retryAt - now;
+  return secondsToRetry > 0 ? `${label} · retry in ${formatRetryIn(secondsToRetry)}` : label;
+}
+
+/** The State column: label, optional detail, and its status color. Pass `now` (Unix seconds) to count down a waiting job. */
+export function stateText(job: Pick<JobView, "state" | "pausedReason" | "error" | "retryAt">, now?: number): { label: string; tone: Tone } {
+  if (job.state === "waiting") {
+    return { label: waitingLabel(job.retryAt, now), tone: "normal" };
+  }
   if (job.state === "verifying") {
     return { label: "Verifying", tone: "normal" };
   }
