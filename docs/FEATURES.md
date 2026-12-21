@@ -1235,8 +1235,10 @@ system refuses shows the toast "Bitwire couldn't show a notification:
 the screen or from the system's list (Notification Center, the Action
 Center); then it leaves the list, and the shell forgets it. On macOS,
 which keeps no expiry, the shell removes it with the next notification it
-shows or the next answer it hears after then, or at the next start, and
-an answer that comes later does nothing. A notification stays in the system's list after
+shows or the next answer it hears after then, or at the next start. An
+answer that comes later does nothing in a running Bitwire; where Bitwire
+was not running, macOS still starts it to deliver the answer, so its
+window opens as at any start, and nothing more happens. A notification stays in the system's list after
 Bitwire quits only where a later run can act on it: on Windows and macOS,
 a finished or failed job's notification carries its job, so **Open**,
 **Reveal**, **Show**, and activating the notification itself work from
