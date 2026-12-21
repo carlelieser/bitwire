@@ -31,6 +31,13 @@ describe("resizeColumn", () => {
     expect(widthOf(layout, "size")).toBe(widthOf(defaultLayout(), "size"));
   });
 
+  it("gives State room for the countdown at its default width", () => {
+    const iconButtonAndPadding = 74;
+    const countdownText = 128;
+
+    expect(widthOf(defaultLayout(), "state")).toBeGreaterThanOrEqual(iconButtonAndPadding + countdownText);
+  });
+
   it("stops at the minimum width", () => {
     expect(widthOf(resizeColumn(defaultLayout(), "eta", 1), "eta")).toBe(minWidth("eta"));
     expect(widthOf(resizeColumn(defaultLayout(), "eta", -50), "eta")).toBe(minWidth("eta"));
@@ -85,8 +92,8 @@ describe("fitColumns", () => {
   it("drops the least telling columns first, in layout order", () => {
     const layout = moveColumn(defaultLayout(), "added", "name");
 
-    expect(keys(fitColumns(layout, 690))).toEqual(["name", "size", "progress", "speed", "state"]);
-    expect(keys(fitColumns(layout, 600))).toEqual(["name", "progress", "speed", "state"]);
+    expect(keys(fitColumns(layout, 756))).toEqual(["name", "size", "progress", "speed", "state"]);
+    expect(keys(fitColumns(layout, 666))).toEqual(["name", "progress", "speed", "state"]);
   });
 
   it("drops a column the person turned on last of those that can go", () => {
