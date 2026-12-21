@@ -2,6 +2,7 @@
 // fundamentals", FEATURES §5 "Job list").
 
 import type { JobState, JobView, PausedReason } from "../engine/rpc.gen";
+import errorDetails from "./errorDetails.json";
 
 /** Sizes follow the OS: decimal on macOS, binary on Windows and Linux. */
 export type SizeBase = 1000 | 1024;
@@ -152,17 +153,8 @@ const PAUSE_DETAILS: Partial<Record<PausedReason, string>> = {
   input_required: "needs input",
 };
 
-const ERROR_DETAILS: Record<string, string> = {
-  network: "network error",
-  http_status: "server error",
-  tls: "secure connection failed",
-  auth_required: "sign-in required",
-  link_expired: "link expired",
-  remote_changed: "file changed on the server",
-  no_source: "no working source",
-  checksum_mismatch: "checksum mismatch",
-  storage: "can't write the file",
-};
+/** The detail of each job error kind, which the shell's notifications use too; any other kind reads as its words. */
+const ERROR_DETAILS: Record<string, string> = errorDetails;
 
 export type Tone = "normal" | "warning" | "danger";
 

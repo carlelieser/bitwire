@@ -46,6 +46,12 @@ describe("integrityRows", () => {
     expect(only(checksum({ status: "verified", actual: SHA256 }))?.computed).toBeUndefined();
   });
 
+  it("says a server's digest the job stopped checking is ignored, not a mismatch", () => {
+    const row = only(checksum({ origin: "header", status: "ignored", range: [0, 4096], actual: "ab".repeat(32) }));
+
+    expect(row).toMatchObject({ status: "Ignored", isMismatch: false });
+  });
+
   it("says an algorithm nothing provides is not enforced, even while verifying", () => {
     expect(only(checksum({ algorithm: "xxh3", status: "unsupported" }), { isVerifying: true, percent: 10 })?.status).toBe("Unsupported algorithm");
   });

@@ -1,9 +1,9 @@
 // The sections of the settings window and the settings in each, which the
 // search field filters.
 
-export type SectionId = "general" | "appearance" | "downloads" | "connections" | "advanced";
+export type SectionId = "general" | "appearance" | "notifications" | "downloads" | "connections" | "advanced";
 
-const SECTION_IDS: readonly SectionId[] = ["general", "appearance", "downloads", "connections", "advanced"];
+const SECTION_IDS: readonly SectionId[] = ["general", "appearance", "notifications", "downloads", "connections", "advanced"];
 
 /** The section a name stands for, or `undefined` when it names none. */
 export function parseSection(name: string | null): SectionId | undefined {
@@ -24,6 +24,7 @@ export const SECTIONS: readonly Section[] = [
     settings: {
       folder: "Download folder",
       skipAddDialog: "Skip the add dialog",
+      clipboard: "Clipboard monitor",
       updateCheck: "Check for updates automatically",
       updateChannel: "Update channel",
       updateNow: "Updates",
@@ -32,6 +33,17 @@ export const SECTIONS: readonly Section[] = [
     },
   },
   { id: "appearance", label: "Appearance", settings: { theme: "Theme", density: "Density" } },
+  {
+    id: "notifications",
+    label: "Notifications",
+    settings: {
+      finished: "Download finished",
+      failed: "Download failed",
+      added: "Added while the window is hidden",
+      clipboard: "Clipboard link detected",
+      system: "Open system notification settings",
+    },
+  },
   { id: "downloads", label: "Downloads", settings: { publishedChecksums: "Look for published checksums", clear: "Clear completed" } },
   {
     id: "connections",

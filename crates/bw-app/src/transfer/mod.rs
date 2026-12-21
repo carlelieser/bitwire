@@ -1,8 +1,10 @@
 //! One attempt at a job: probe, find what is still missing, fetch it while
 //! the checkpointer records progress, finalize (ARCHITECTURE §7.3, §7.5).
 
+mod connections;
 mod finish;
 mod host_wait;
+mod range_checks;
 
 use std::sync::Arc;
 
@@ -22,7 +24,7 @@ use crate::jobs::Change;
 use crate::plan::Plan;
 use crate::progress::Progress;
 use crate::retry::Backoff;
-use crate::segmented::{Connections, Fetch, Limits};
+use crate::segmented::{Connections, Fetch};
 
 /// A plan with its part file open and its progress tracked.
 struct Prepared {
@@ -152,6 +154,10 @@ impl Attempt<'_> {
         source: SourceRef,
         prepared: &Prepared,
     ) -> Result<(), Halt> {
+        let range_checks = match self.range_checks(prepared).await {
+            Ok(range_checks) => range_checks,
+            Err(halt) => return Err(self.release(prepared, halt).await),
+        };
         let host = hosts::key(&source.locator).filter(|_| prepared.can_split);
         let limits = self.limits(prepared, &source).await;
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
@@ -165,6 +171,8 @@ impl Attempt<'_> {
             size: prepared.resource.size,
             options: self.shared.settings.get().request_options(),
             clock: Arc::clone(&self.shared.jobs.clock),
+            verifiers: self.shared.verifiers.clone(),
+            range_checks: Arc::clone(&range_checks),
         };
         let now = self.shared.jobs.clock.now();
         let mut connections = Connections::new(fetch, &limits, now);
@@ -173,77 +181,11 @@ impl Attempt<'_> {
         if let Some(host) = host {
             hosts::remember(self.shared, &host, settled).await;
         }
-        match outcome {
+        let kept = self.keep_learned(&range_checks).await;
+        match outcome.and(kept) {
             Ok(()) => Ok(()),
             Err(halt) => Err(self.release(prepared, halt).await),
         }
-    }
-
-    /// One connection unless the source serves ranges of a known size;
-    /// otherwise start from what was learned about the host. Either way the
-    /// connections count against the host's caps.
-    async fn limits(&self, prepared: &Prepared, source: &SourceRef) -> Limits {
-        let server = hosts::key(&source.locator);
-        let host = server.as_deref().filter(|_| prepared.can_split);
-        let settings = self.shared.settings.get();
-        let max = if prepared.can_split {
-            settings.connections_per_job
-        } else {
-            1
-        };
-        let learned = match host {
-            Some(host) => hosts::learned_connections(self.shared, host).await,
-            None => None,
-        };
-        let caps = self.shared.caps.for_host(server.as_deref());
-        Limits {
-            start: learned.unwrap_or(max).min(max),
-            max,
-            min_segment: settings.min_segment,
-            tuning: settings.tuning,
-            stall_after: settings.stall_after,
-            caps: if self.is_quiet_waived {
-                caps.ignoring_quiet()
-            } else {
-                caps
-            },
-            backoff: Backoff::from(&*settings),
-            clock: Arc::clone(&self.shared.jobs.clock),
-            net_env: Arc::clone(&self.shared.net_env),
-        }
-    }
-
-    /// Runs the connections until all are done, one fails, or a stop comes,
-    /// sampling their speeds as it goes. Returns the count they settled on.
-    async fn run_connections(&mut self, mut connections: Connections) -> (Result<(), Halt>, usize) {
-        let clock = Arc::clone(&self.shared.jobs.clock);
-        let every = self.shared.settings.get().tuning.sample_every;
-        let mut next_sample = clock.now() + every;
-        let outcome = loop {
-            let wait = next_sample.saturating_duration_since(clock.now());
-            tokio::select! {
-                biased;
-                stop = stopped(self.stop) => break Err(Halt::Stopped(stop)),
-                turn = connections.next() => {
-                    let Some(turn) = turn else { break Ok(()) };
-                    if let Err(halt) = connections.on_turn(turn, clock.now()) {
-                        break Err(halt);
-                    }
-                    if connections.is_finished() {
-                        break Ok(());
-                    }
-                }
-                () = clock.sleep(wait) => {
-                    connections.sample(clock.now());
-                    next_sample = clock.now() + every;
-                    // A clock whose sleep never waits must not starve the connections.
-                    tokio::task::yield_now().await;
-                }
-            }
-        };
-        let settled = connections.target();
-        connections.close().await;
-        (outcome, settled)
     }
 
     /// Checkpoints what was written, then lets go of the part. Removal

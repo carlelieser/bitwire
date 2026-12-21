@@ -11,6 +11,7 @@ use bw_core::segment::SegmentMap;
 use tokio::sync::Notify;
 
 use crate::live::{ConnectionInfo, ConnectionStatus};
+use crate::written::Written;
 
 /// Which bytes are written: blocks of a resource of known size, or a
 /// prefix when the size is unknown.
@@ -54,11 +55,26 @@ impl Coverage {
         }
     }
 
+    /// The bytes of blocks dropped after failing a per-chunk checksum.
+    pub fn failed(&self) -> Vec<Range<u64>> {
+        match self {
+            Self::Blocks(map) => map.failed(),
+            Self::Prefix(_) => Vec::new(),
+        }
+    }
+
     fn mark(&mut self, range: Range<u64>) {
         match self {
             Self::Blocks(map) => map.mark_complete(range),
             Self::Prefix(end) if range.start <= *end => *end = (*end).max(range.end),
             Self::Prefix(_) => {}
+        }
+    }
+
+    /// Flags the blocks of `range`, whose bytes failed a per-chunk checksum.
+    fn reject(&mut self, range: Range<u64>) {
+        if let Self::Blocks(map) = self {
+            map.mark_failed(range);
         }
     }
 }
@@ -78,6 +94,9 @@ pub(crate) struct Progress {
 #[derive(Debug)]
 struct Tracked {
     coverage: Coverage,
+    /// What this attempt wrote, to the byte, so a block written in parts
+    /// by several connections counts once all of it is.
+    written: Written,
     is_dirty: bool,
     /// Bytes written since the last checkpoint, and its time, for the speed
     /// it reports. Counted apart from `coverage`, which grows a block at a time.
@@ -103,6 +122,7 @@ impl Progress {
     pub fn new(job: JobId, resource: ResourceId, part: PartHandle, coverage: Coverage, now: Instant) -> Self {
         let tracked = Tracked {
             coverage,
+            written: Written::default(),
             is_dirty: false,
             fresh_bytes: 0,
             saved_at: now,
@@ -127,11 +147,28 @@ impl Progress {
     /// the next checkpoint syncs it.
     pub fn wrote(&self, range: Range<u64>, fresh_bytes: u64) {
         let mut tracked = self.lock();
-        tracked.coverage.mark(range);
+        let run = tracked.written.add(range);
+        tracked.coverage.mark(run);
         tracked.fresh_bytes += fresh_bytes;
         tracked.is_dirty = true;
         drop(tracked);
         self.wrote.notify_one();
+    }
+
+    /// Counts `fresh_bytes` written that do not count as on disk yet, for
+    /// the speed the next checkpoint reports.
+    pub fn count(&self, fresh_bytes: u64) {
+        self.lock().fresh_bytes += fresh_bytes;
+    }
+
+    /// Flags the blocks of `claims`, whose bytes failed a per-chunk
+    /// checksum and never counted; the next checkpoint stores the change.
+    pub fn reject(&self, claims: &[Range<u64>]) {
+        let mut tracked = self.lock();
+        for claim in claims {
+            tracked.coverage.reject(claim.clone());
+        }
+        tracked.is_dirty = true;
     }
 
     /// Completes once bytes were written since the last call returned.

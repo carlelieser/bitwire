@@ -60,6 +60,9 @@ pub struct Segments {
     pub size: Option<u64>,
     /// In order, not touching.
     pub complete: Vec<Range<u64>>,
+    /// Blocks dropped after failing a per-chunk checksum and not written
+    /// again; in order, not touching.
+    pub failed: Vec<Range<u64>>,
 }
 
 impl Engine {
@@ -72,6 +75,7 @@ impl Engine {
             return Ok(Segments {
                 size: job.total_bytes,
                 complete: coverage.complete(),
+                failed: coverage.failed(),
             });
         }
         let resource = shared.jobs.state.resources(id).await?.into_iter().next();
@@ -88,6 +92,7 @@ impl Engine {
             |map| Segments {
                 size: Some(map.size()),
                 complete: between(&map.missing(), map.size()),
+                failed: map.failed(),
             },
         ))
     }
@@ -128,5 +133,6 @@ fn prefix(job: &JobRecord) -> Segments {
         complete: std::iter::once(0..job.completed_bytes)
             .filter(|range| !range.is_empty())
             .collect(),
+        failed: Vec::new(),
     }
 }

@@ -20,9 +20,11 @@ export function createReveal(sidebar: SidebarState, table: JobTable) {
     ids,
     /** Jobs the engine just returned, which the table may not hold yet. */
     showJobs: (jobs: readonly JobView[]) => show(jobs.map((job) => job.id), jobs),
-    showId: (id: string) => {
-      const known = table.row(id)?.job;
-      show([id], known === undefined ? [] : [known]);
-    },
+    showId: (id: string) => show([id], known(table, [id])),
+    showIds: (ids: string[]) => show(ids, known(table, ids)),
   };
+}
+
+function known(table: JobTable, ids: readonly string[]): JobView[] {
+  return ids.flatMap((id) => table.row(id)?.job ?? []);
 }

@@ -1,0 +1,11 @@
+{
+  "network": "network error",
+  "http_status": "server error",
+  "tls": "secure connection failed",
+  "auth_required": "sign-in required",
+  "link_expired": "link expired",
+  "remote_changed": "file changed on the server",
+  "no_source": "no working source",
+  "checksum_mismatch": "checksum mismatch",
+  "storage": "can't write the file"
+}

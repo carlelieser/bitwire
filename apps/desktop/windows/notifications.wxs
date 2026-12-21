@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Removes what the shell registers for its notifications at each start
+  (ARCHITECTURE §13): the current user's AppUserModelID and activator class,
+  and the icon beside the app's data. The keys must match
+  src/notify/registration.rs, which tests/notify/registration.rs checks.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="TARGETDIR">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="BitwireLocalData" Name="io.github.carlelieser.bitwire" />
+      </Directory>
+    </DirectoryRef>
+    <DirectoryRef Id="BitwireLocalData">
+      <Component Id="NotificationRegistration" Guid="{C20F1306-3682-455E-8656-44E568261531}">
+        <RegistryValue Root="HKCU" Key="Software\carlelieser\Bitwire" Name="NotificationCleanup" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveRegistryKey Root="HKCU" Key="Software\Classes\AppUserModelId\io.github.carlelieser.bitwire.notifications" Action="removeOnUninstall" />
+        <RemoveRegistryKey Root="HKCU" Key="Software\Classes\CLSID\{8675D4F4-422C-4FB9-A72A-A421E8C084B0}" Action="removeOnUninstall" />
+        <RemoveFile Id="NotificationIcon" Name="notification.png" On="uninstall" />
+        <RemoveFolder Id="BitwireLocalData" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

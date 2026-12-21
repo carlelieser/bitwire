@@ -18,6 +18,11 @@ export interface AddEntry {
    * The file's name, instead of the one the server suggests.
    */
   name?: string;
+  /**
+   * A checksum `job.probe` found published next to the URL, written as
+   * `checksum` is; kept with the sidecar file as its origin.
+   */
+  publishedChecksum?: string;
 }
 
 /**
@@ -58,7 +63,7 @@ export type ChecksumOriginView = "metalink" | "plugin" | "user" | "header" | "si
 /**
  * What verifying against a checksum found.
  */
-export type ChecksumStatus = "verified" | "unverified" | "mismatch" | "unsupported";
+export type ChecksumStatus = "verified" | "unverified" | "mismatch" | "unsupported" | "ignored";
 
 export interface ChecksumView {
   /**
@@ -79,6 +84,11 @@ export interface ChecksumView {
    */
   isWeak: boolean;
   origin: ChecksumOriginView;
+  /**
+   * `[start, end)` of the bytes a piece checksum covers, such as the
+   * `Content-Digest` of one response; absent for the whole file.
+   */
+  range?: number[];
   status: ChecksumStatus;
   /**
    * Unix seconds the file was found to match.
@@ -425,6 +435,11 @@ export interface ProbeResult {
    */
   hasRanges: boolean;
   mime?: string;
+  /**
+   * A checksum found in a sidecar file next to the URL; looked for only
+   * while `checksum.sidecar_discovery` is on.
+   */
+  publishedChecksum?: PublishedChecksum;
   size?: number;
   suggestedName?: string;
 }
@@ -436,6 +451,20 @@ export interface ProbeResult {
 export interface ProgressEvent {
   jobs: JobProgress[];
   seq: number;
+}
+
+/**
+ * A checksum published next to a download.
+ */
+export interface PublishedChecksum {
+  /**
+   * `algorithm:hex`, as `job.add` takes it in `publishedChecksum`.
+   */
+  checksum: string;
+  /**
+   * The sidecar file it was read from.
+   */
+  url: string;
 }
 
 /**
@@ -538,6 +567,11 @@ export interface SegmentsView {
    */
   complete: number[][];
   /**
+   * `[start, end)` of blocks whose bytes failed a per-chunk checksum and
+   * are not written again yet, in order, not touching; never complete.
+   */
+  failed?: number[][];
+  /**
    * Absent while the size is unknown.
    */
   size?: number;
@@ -572,6 +606,18 @@ export interface SettingsChangedEvent {
  * Every engine setting in effect; also the `settings.changed` payload.
  */
 export interface SettingsView {
+  /**
+   * Whether `job.probe` looks for a checksum file published next to the URL.
+   */
+  "checksum.sidecar_discovery": boolean;
+  /**
+   * Whether the desktop app watches the clipboard for links to offer.
+   */
+  "clipboard.enabled": boolean;
+  /**
+   * The file extensions the clipboard monitor offers, lowercase and without a dot.
+   */
+  "clipboard.extensions": string[];
   "connections.global": number;
   "connections.min_segment": string;
   "connections.per_host": number;
@@ -903,6 +949,9 @@ export interface QueueMoveParams {
  * `settings.patch` params.
  */
 export interface SettingsPatchParams {
+  "checksum.sidecar_discovery"?: boolean;
+  "clipboard.enabled"?: boolean;
+  "clipboard.extensions"?: string[];
   "connections.global"?: number;
   "connections.min_segment"?: string;
   "connections.per_host"?: number;

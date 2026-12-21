@@ -5,11 +5,12 @@ use bytes::Bytes;
 use http::header::{
     ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, ETAG, IF_RANGE, LOCATION, RANGE, RETRY_AFTER,
 };
-use http::{Method, Request, Response, StatusCode};
+use http::{HeaderName, HeaderValue, Method, Request, Response, StatusCode};
 use http_body_util::BodyExt;
 use hyper::body::Incoming;
 
 use super::body::{Body, Sending, empty, index, stream};
+use super::digest::WRONG_CONTENT;
 use super::{Fault, Open, Recorded, Redirect, Resource, State};
 
 pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<Response<Body>, Infallible> {
@@ -18,6 +19,7 @@ pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<
         fault,
         resource,
         redirect,
+        is_digest_wrong,
     } = take(&state, &request);
     if let Some(redirect) = redirect {
         return Ok(redirected(&redirect));
@@ -30,7 +32,14 @@ pub(super) async fn respond(state: State, request: Request<Incoming>) -> Result<
         (_, None) => empty(StatusCode::NOT_FOUND),
         (Some(Fault::Status(code)), _) => empty(StatusCode::from_u16(code).expect("valid injected status")),
         (Some(Fault::TooManyRequests { retry_after }), _) => too_many(retry_after.as_secs()),
-        (fault, Some(resource)) => serve(&resource, &request, Sending { fault, rate }),
+        (fault, Some(resource)) => {
+            let sending = Sending {
+                fault,
+                rate,
+                is_digest_wrong,
+            };
+            serve(&resource, &request, sending)
+        }
     };
     Ok(response.map(|body| hold_until_sent(body, open)))
 }
@@ -49,6 +58,7 @@ struct Taken {
     fault: Option<Fault>,
     resource: Option<Resource>,
     redirect: Option<Redirect>,
+    is_digest_wrong: bool,
 }
 
 /// Records the request, pops its fault, and applies a pending ETag change.
@@ -78,11 +88,23 @@ fn take(state: &State, request: &Request<Incoming>) -> Taken {
     if let (Some(Fault::ChangeEtag(etag)), Some(resource)) = (&fault, resource) {
         resource.etag = Some(etag.clone());
     }
+    let chosen = shared.wrong_digests.get_mut(&path);
+    let is_digest_wrong = chosen.zip(header(RANGE)).is_some_and(take_chosen);
     Taken {
         fault,
         resource: shared.resources.get(&path).cloned(),
         redirect: shared.redirects.get(&path).cloned(),
+        is_digest_wrong,
     }
+}
+
+/// Whether `range` is among the `chosen` ones, which then forget it.
+fn take_chosen((chosen, range): (&mut Vec<String>, String)) -> bool {
+    let Some(at) = chosen.iter().position(|wanted| *wanted == range) else {
+        return false;
+    };
+    chosen.remove(at);
+    true
 }
 
 fn received(request: &Request<Incoming>) -> Vec<(String, String)> {
@@ -122,24 +144,22 @@ fn serve(resource: &Resource, request: &Request<Incoming>, sending: Sending) -> 
         0
     };
     let sent = (requested.start + shift).min(len)..(requested.end + shift).min(len);
-    let mut data = resource.body.slice(index(sent.start)..index(sent.end)).to_vec();
-    if let Some(Fault::CorruptByte { offset }) = fault
-        && sent.contains(&offset)
-    {
-        data[index(offset - sent.start)] ^= 0xff;
-    }
+    let digests = digest_headers(resource, &sent, sending.is_digest_wrong);
     let body = if request.method() == Method::HEAD {
         Bytes::new()
     } else {
-        Bytes::from(data)
+        Bytes::from(bytes_sent(resource, &sent, fault.as_ref()))
     };
+    let rate = sending.rate;
     let mut response = Response::new(stream(
         body,
         Sending {
             fault,
-            rate: sending.rate,
+            rate,
+            is_digest_wrong: false,
         },
     ));
+    response.headers_mut().extend(digests);
     *response.status_mut() = if is_partial {
         StatusCode::PARTIAL_CONTENT
     } else {
@@ -149,6 +169,28 @@ fn serve(resource: &Resource, request: &Request<Incoming>, sending: Sending) -> 
         is_partial.then(|| format!("bytes {}-{}/{len}", sent.start, sent.end.saturating_sub(1)));
     set_headers(&mut response, resource, sent.end - sent.start, content_range);
     response
+}
+
+/// The bytes `sent` of `resource`, with any byte the fault corrupts.
+fn bytes_sent(resource: &Resource, sent: &Range<u64>, fault: Option<&Fault>) -> Vec<u8> {
+    let mut data = resource.body.slice(index(sent.start)..index(sent.end)).to_vec();
+    if let Some(Fault::CorruptByte { offset }) = fault
+        && sent.contains(offset)
+    {
+        data[index(offset - sent.start)] ^= 0xff;
+    }
+    data
+}
+
+/// The digest fields `resource` sends with the bytes `sent`, of the
+/// intended bytes, whatever a fault does to them, unless chosen wrong.
+fn digest_headers(resource: &Resource, sent: &Range<u64>, is_wrong: bool) -> Vec<(HeaderName, HeaderValue)> {
+    let intended = &resource.body[index(sent.start)..index(sent.end)];
+    let content = if is_wrong { WRONG_CONTENT } else { intended };
+    let fields = resource.digests.iter();
+    fields
+        .map(|field| field.header(&resource.body, content))
+        .collect()
 }
 
 fn set_headers(

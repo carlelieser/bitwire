@@ -19,6 +19,7 @@ tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "
 [dev-dependencies]
 async-trait = "0.1"
 bw-testkit.workspace = true
+bytes = "1"
 tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "test-util"] }
 
 [lints]

@@ -4,7 +4,7 @@ use bw_core::api::ErrorKind;
 use bw_core::ports::VerifyPort;
 use bw_testkit::fakes::{FNV1A_64, FnvVerifier};
 use serde_json::{Value, json};
-use support::{HANGING, Peer, URL};
+use support::{BAD, HANGING, Peer, SLOW, URL};
 
 const BODY: &[u8] = b"twelve bytes";
 const OTHER: &str = "https://example.com/other.bin";
@@ -53,6 +53,35 @@ async fn an_entry_names_its_file_and_is_verified_against_its_checksum() {
     assert_eq!(verified["status"], "verified");
     assert_eq!(verified["actual"], verified["expected"]);
     assert!(verified["verifiedAt"].is_i64(), "no time: {verified}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_published_checksum_is_kept_as_the_sidecar_files() {
+    let mut peer = Peer::ready().await;
+    peer.serve(URL, BODY);
+    let digest = fnv(BODY).await;
+
+    let entry = json!({ "input": URL, "checksum": format!("fnv1a64:{digest}"), "publishedChecksum": format!("fnv1a64:{digest}") });
+    let job = settled(&mut peer, entry, "complete").await;
+
+    let origins: Vec<&Value> = job["checksums"]
+        .as_array()
+        .expect("checksums")
+        .iter()
+        .map(|checksum| &checksum["origin"])
+        .collect();
+    assert_eq!(origins, [&json!("user"), &json!("sidecar")]);
+    assert_eq!(job["checksums"][1]["status"], "verified");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_published_checksum_that_is_not_one_is_refused() {
+    let mut peer = Peer::ready().await;
+
+    let entry = json!({ "input": URL, "publishedChecksum": "abc" });
+    let response = peer.call("job.add", json!({ "inputs": [entry] })).await;
+
+    assert_eq!(kind(&response), Some(ErrorKind::InvalidInput), "{response:?}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -146,4 +175,59 @@ async fn md5_and_sha1_are_marked_weak() {
         .map(|job| &job["checksums"][0]["isWeak"])
         .collect();
     assert_eq!(weak, [&json!(true), &json!(true)]);
+}
+
+async fn discovering() -> Peer {
+    let mut peer = Peer::ready().await;
+    peer.ok("settings.patch", json!({ "checksum.sidecar_discovery": true }))
+        .await;
+    peer
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_probe_offers_the_checksum_published_next_to_the_file() {
+    let mut peer = discovering().await;
+    peer.serve(URL, BODY);
+    let hex = "ab".repeat(32);
+    peer.serve(&format!("{URL}.sha256"), format!("{hex}  file.bin\n").as_bytes());
+
+    let probe = peer.ok("job.probe", json!({ "input": URL })).await;
+
+    let published = &probe["publishedChecksum"];
+    assert_eq!(published["checksum"], format!("sha256:{hex}"));
+    assert_eq!(published["url"], format!("{URL}.sha256"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_probe_replies_by_the_deadline_while_a_sidecar_never_answers() {
+    let mut peer = discovering().await;
+    peer.serve(SLOW, BODY);
+    let started = tokio::time::Instant::now();
+
+    let probe = peer.ok("job.probe", json!({ "input": SLOW })).await;
+
+    assert_eq!(probe["size"], BODY.len());
+    assert!(probe.get("publishedChecksum").is_none(), "{probe}");
+    assert_eq!(started.elapsed(), bw_app::SIDECAR_DEADLINE);
+}
+
+/// Every fetch of the file sends other bytes, none matching the server's
+/// digest: the job fails, and shows the failed range and its digest.
+#[tokio::test(start_paused = true)]
+async fn a_range_that_fails_its_content_digest_twice_shows_its_blocks_and_digest() {
+    let mut peer = Peer::ready().await;
+    peer.serve(BAD, BODY);
+
+    let failed = settled(&mut peer, json!({ "input": BAD }), "failed").await;
+    let id = failed["id"].clone();
+    let job = peer
+        .ok("job.get", json!({ "id": id, "include": ["segments"] }))
+        .await;
+
+    assert_eq!(job["error"]["kind"], "checksum_mismatch");
+    let end = BODY.len();
+    assert_eq!(job["segments"]["failed"], json!([[0, end]]));
+    let piece = &job["checksums"][0];
+    assert_eq!(piece["range"], json!([0, end]));
+    assert_eq!(piece["status"], "mismatch");
 }

@@ -256,3 +256,62 @@
   gap: var(--space-2);
   margin-top: var(--space-2);
 }
+
+.bw-tags {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.bw-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bw-tag {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: 0 var(--space-1) 0 var(--space-2);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.bw-tag-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.bw-tag-remove:hover:not(:disabled) {
+  background: var(--surface-selected);
+  color: var(--ink);
+}
+
+.bw-tag-remove:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.bw-tag-remove:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.bw-tag-input {
+  width: 180px;
+}

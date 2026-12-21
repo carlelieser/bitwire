@@ -12,7 +12,7 @@ import type { SectionId } from "./catalog";
 
 /** The engine settings each section's **Restore defaults** resets. */
 const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
-  general: ["storage.default_dir", "update.check", "update.channel"],
+  general: ["storage.default_dir", "clipboard.enabled", "clipboard.extensions", "update.check", "update.channel"],
   downloads: ["checksum.sidecar_discovery"],
   connections: [
     "connections.per_job",
@@ -31,6 +31,7 @@ const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
 const CLIENT_KEYS: Partial<Record<SectionId, (keyof ClientSettings)[]>> = {
   general: ["showSpeed", "alwaysInDock", "skipAddDialog"],
   appearance: ["theme", "density"],
+  notifications: ["notifyFinished", "notifyFailed", "notifyAdded", "notifyClipboard"],
 };
 
 export interface Stores {

@@ -30,6 +30,19 @@ function canonicalHosts(entries: readonly string[]): string[] {
 /** Layers a change cannot override. */
 const FIXED: ReadonlySet<string> = new Set(["environment", "flag"]);
 
+/** What the engine makes of a list of extensions: lower case, no dot, one letter or digit at least, none twice. */
+function normalizeExtensions(values: readonly string[]): string[] {
+  const kept = new Set<string>();
+  for (const value of values) {
+    const extension = value.trim().replace(/^\./, "").toLowerCase();
+    if (!/^[a-z0-9]{1,16}$/.test(extension)) {
+      throw new Error(`clipboard.extensions has ${JSON.stringify(value)}, which is not a file extension`);
+    }
+    kept.add(extension);
+  }
+  return [...kept];
+}
+
 /** Why the engine would refuse a download folder, chosen by words in its path. */
 const FOLDER_REFUSALS: readonly (readonly [string, string])[] = [
   ["missing", "is not an existing folder"],
@@ -59,9 +72,14 @@ export class FakeSettings {
     for (const key of keys) {
       sources[key] = { layer: "stored" };
     }
+    const extensions = params["clipboard.extensions"];
     const hosts = params["tls.insecure_hosts"];
-    const checked = hosts === undefined ? params : { ...params, "tls.insecure_hosts": canonicalHosts(hosts) };
-    return this.publish({ ...this.view, ...checked, sources });
+    const normalized = {
+      ...params,
+      ...(extensions === undefined ? {} : { "clipboard.extensions": normalizeExtensions(extensions) }),
+      ...(hosts === undefined ? {} : { "tls.insecure_hosts": canonicalHosts(hosts) }),
+    };
+    return this.publish({ ...this.view, ...normalized, sources });
   }
 
   /** Every setting when no keys are given; a fixed one is left as it is. */

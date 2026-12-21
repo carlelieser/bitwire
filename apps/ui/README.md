@@ -66,6 +66,9 @@ Scenarios (`src/preview/scenario.ts`):
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
 | `start-failed`, `start-failed-config`, `start-failed-newer` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update |
+| `clipboard-on` | The clipboard monitor on, with its extension list |
+| `clipboard-blocked`, `clipboard-focused-only`, `clipboard-unreadable` | The monitor on where the system refuses every look, shows the clipboard to a focused window only, or can't be asked |
+| `notifications-denied`, `notifications-unknown`, `notifications-unreported`, `notifications-screen-only`, `notifications-unreadable` | The Notifications section where the system has turned notifications off, has not been asked, does not say (Linux), answers them only on the screen (Windows, run as administrator), or can't be asked |
 | `connection-refused` | The engine refuses the shell's token: the start-failed screen with the engine's reason |
 
 Checksums: the add dialog's Name and Checksum fields and the editor's Checksum
@@ -89,6 +92,12 @@ window) are recorded in `bitwirePreview.shellCalls` in the console.
 `bitwirePreview.sendToAdd(text)` sends text to the add dialog the way a drop on
 the Dock icon does. A drop on the page itself is a real browser drop, or a
 `drop` event dispatched with a `DataTransfer`.
+`bitwirePreview.desktop` stands for what the real shell runs itself, the
+clipboard monitor and the notification center: `copy(text)` copies as another
+app does, `setAttended(false)` makes the window count as hidden, so a copy or
+a job that finishes or fails posts a notification instead, `shown` lists the
+notifications posted, `activate(id, action)` activates one (`default` is the
+notification itself), and `failClipboard(cause)` makes the monitor fail.
 
 ### How it stays in step and out of the build
 

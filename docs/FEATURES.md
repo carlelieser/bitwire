@@ -101,20 +101,73 @@ Optional. Detects copied URLs matching configured extensions
 
   **Download** opens the add dialog prefilled, or with *Skip the add
   dialog* on, adds it and shows the quick add toast. Several URLs copied at
-  once give one offer, "Copied {n} links", opening the add dialog with a row
-  each. A URL is not offered again within 10 minutes, nor when it matches
-  an existing job.
-- **macOS:** before reading, check the pasteboard with the `NSPasteboard`
-  detect methods, which do not trigger the paste-privacy alert, and read
-  only when a URL is detected. When `accessBehavior` is *always deny*, the
-  Settings switch shows a field message, warning: "macOS is blocking
-  Bitwire from reading the clipboard. Allow it in System Settings → Privacy
-  & Security."
+  once give one offer: the toast "Copied {n} links", or the notification
+  "Download {n} links?" over their hosts, each once, joined by ", ";
+  **Download** opens the add dialog with a row each. A URL is not offered
+  again within 10 minutes, nor when it matches an existing job.
+- **What counts as a link.** The copied text, at most 64 KiB and 100 lines,
+  where every non-empty line is an `http` or `https` link (the protocols
+  the engine downloads) whose path ends in one of the extensions (the query
+  and fragment are ignored). Anything else is ignored, so copying a
+  sentence with a link in it offers nothing. Repeated lines count once.
+- **What is never read.** Content the copying app marks as private is
+  skipped before any read: the `org.nspasteboard.ConcealedType` and
+  `org.nspasteboard.TransientType` types on macOS, KDE's
+  `x-kde-passwordManagerHint` on Linux, and on Windows the
+  `ExcludeClipboardContentFromMonitorProcessing` format or a
+  `CanIncludeInClipboardHistory` of 0. Text longer than 64 KiB is not
+  copied out of the system's clipboard; text that is not links goes no
+  further than the desktop shell, which runs the monitor.
+- **When it looks.** The monitor runs in the desktop shell, so it works
+  however long the window has been hidden. It checks the change count every
+  250 ms while the setting is on. What was on the clipboard when the setting
+  turned on, or at launch, is not offered. A copy whose read fails, or that
+  the person refuses, is not read again; the next copy is. On Windows a
+  clipboard another program holds is tried again up to 5 times, 20 ms
+  apart, before the read fails. On X11 and on Wayland's data-control, the
+  copying app has 1 s to hand its text over before the read fails. A
+  failure shows the toast "Bitwire can't read the clipboard: {reason}",
+  once until a look works again. On Linux a clipboard connection that
+  failed is opened again after 1 s, then after twice as long each time it
+  fails again, up to 60 s; a look that works, or turning the setting off,
+  starts that over. Turning the setting off forgets which links were
+  offered.
+- **Which switch.** The in-app toast shows whenever the monitor is on.
+  *Clipboard link detected* in Settings → Notifications governs the OS
+  notification only.
+- **Which run.** The OS notification holds the copied links in the run
+  that showed it, so it leaves the system's list when Bitwire quits
+  (§5 "Settings", Notifications).
+- **Activating the notification** brings the main window forward and then
+  does what **Download** does.
+- **macOS:** before reading, check the pasteboard with
+  `detectPatterns(for:)`, which Apple documents as answering without
+  notifying the person, and read only when a URL is detected. The extension
+  filter needs the text, and Apple documents that `detectValues(for:)`
+  notifies the person as a read does, so only a read gives it. Apple
+  documents `accessBehavior` (macOS 15.4) as asking the person on
+  programmatic access to the general pasteboard unless they chose
+  otherwise, so copying any web URL in another app can show macOS's paste
+  alert; when the person denies, nothing is offered and that copy is not
+  read again. When `accessBehavior` is
+  *always deny*, the Settings switch shows a field message, warning: "macOS
+  is blocking Bitwire from reading the clipboard. Allow it in System
+  Settings → Privacy & Security."
+- **Linux on X11:** the XFixes selection events stand for the change count.
 - **Linux on Wayland:** use `ext-data-control-v1`, falling back to
-  `wlr-data-control`. Where the compositor offers neither (GNOME), the
-  monitor runs only while Bitwire is focused, and the Settings switch shows
+  `wlr-data-control`; their `selection` events stand for the change count.
+  Each copy's text is received with its event while the setting is on,
+  since the protocol library hands an offer over only with the event, and
+  waits in a pipe until the monitor reads it or the next copy replaces it.
+  Where the compositor offers neither (GNOME), the monitor runs only while
+  Bitwire is focused, never through XWayland, and the Settings switch shows
   a field message, info: "Your desktop only lets Bitwire see the clipboard
-  while its window is focused."
+  while its window is focused." A copy made while Bitwire was not focused
+  is offered once it is.
+- When the shell can't ask the system what it allows, the Settings switch
+  shows a field message, warning: "Bitwire can't tell whether it may read
+  the clipboard: {reason}". The switch asks again each time the Settings
+  window comes forward.
 - **Accept:** copying `https://x/file.iso` with `.iso` in the watch list shows the toast within 500 ms; with the monitor off, no clipboard read occurs.
 
 ### F-1.3 Drag and drop — `MVP` · FR-A1
@@ -506,7 +559,53 @@ Free-form tags on jobs; filter and rules can match on tags.
   obsolete but still common `Digest` and `Content-MD5` headers, Metalink
   (v0.2), sidecar files (`.sha256`, `SHA256SUMS`) discovered next to the URL
   (opt-in).
-- Status shown in list: unverified / verified / mismatch.
+- Status shown in list: unverified / verified / mismatch, in the job list's
+  Checksum column ([Job list](#job-list)). A job with no checksum the
+  engine can compute shows none.
+- **Server digests.** `Repr-Digest` and `Digest` describe the whole file;
+  `Content-Digest` and `Content-MD5` describe one response, so on a range
+  they check only that range. The obsolete field counts only without its
+  replacement ([ARCHITECTURE §7.6](ARCHITECTURE.md#76-verification)).
+- **Per-chunk check.** A range whose response fails its `Content-Digest`
+  is checked when the response ends and fetched again alone, once; its
+  blocks show as failed in the segment map until written again. If it
+  fails again with other bytes, the job fails with `checksum_mismatch`
+  at once, without retrying. If the same bytes fail the same way, the
+  server's digest is wrong: the job keeps them, stops checking the
+  server's per-response digests, and still verifies the whole file
+  against any whole-file checksum. The Checksum column and the Integrity
+  tab show the failed digest with its byte range: as "Mismatch" when the
+  job failed, and as "Ignored: the server's digest of bytes
+  {start}–{end} failed the same bytes twice, so it is no longer checked"
+  when it went on. Re-download checks them again. No byte of a checked
+  response counts as downloaded until its check passes: one cut short by
+  a pause, a stop, a crash, a dropped connection, or a racer leaves its
+  bytes to be fetched again.
+- **Sidecar files.** While `checksum.sidecar_discovery` is on, probing a
+  link looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder,
+  without the URL's query, through the same adapter and settings as the
+  download. The lookup runs alongside the probe and ends within 2
+  seconds on the engine's clock; past that nothing is published, so
+  `job.probe` replies at most 2 seconds after its probe would have. Each
+  sidecar request counts against the host's and the global connection
+  limits, waiting in line for a free connection within those 2 seconds,
+  and none is sent while the host is quiet after a `Retry-After`; a
+  `Retry-After` reply quiets the host for every job. A `.sha256` file is
+  read up to 64 KiB and a `SHA256SUMS` up to 1 MiB; a longer one, a
+  failed request, or no entry for the file means nothing is published. Lines are read as `sha256sum` writes them
+  (`<hex>  <name>`, `<hex> *<name>`) or BSD-style (`SHA256 (<name>) =
+  <hex>`, and only with the `SHA256` tag), with `\n` or `\r\n` line
+  ends, skipping `#` comments and a leading `./`. A `.sha256` file may
+  also hold the bare digest. Otherwise only entries for the URL's last
+  path segment, percent-decoded, count, in either file: a `.sha256` whose
+  one entry names another file publishes nothing, and entries for the
+  file that give different digests are ambiguous and publish nothing. The sidecar is labelled with the URL that answered,
+  after redirects. A published checksum that verifies shows the file
+  matches the checksum the same server publishes: transfer integrity,
+  not authenticity. The add dialog offers what it finds with **Use
+  published checksum**; the filled field reads "SHA-256 from
+  {sidecar file}", and the job keeps the sidecar file as the checksum's
+  origin. Edited, it is the user's own checksum.
 - **Accept:** a server sending a wrong `Repr-Digest` yields a job `Failed`
   with `checksum_mismatch` after one automatic restart, the part file is kept
   for inspection, and nothing appears at the final path.
@@ -805,6 +904,7 @@ the code and data.
 | State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting" | — |
 | Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
 | Connections | Hidden | Active connection count | Blank when not downloading |
+| Checksum | Hidden | "Mismatch" in the error color, "Unverified" muted, or "Verified" (F-4.1); sorts mismatches first | Blank without a checksum the engine computes |
 | Plugin columns | Hidden | Per the plugin's ui-schema document | — |
 
 - Header context menu (right-click, `Shift+F10`, or the Menu key on a
@@ -816,7 +916,8 @@ the code and data.
   to its place and width. The switches keep the menu open so several columns
   can change at once; `Esc` or **Reset columns** closes it.
 - When the list is too narrow for every shown column, Added goes first, then
-  ETA, Size, Speed, and Connections; Name, Progress, and State always stay.
+  ETA, Size, Speed, Checksum, and Connections; Name, Progress, and State
+  always stay.
 - Connections counts the connections open now, from `job.progress`, so it
   follows the 4 Hz refresh; those waiting out a retry backoff are not open.
 - Row height: 36 pt comfortable, 28 pt compact.
@@ -904,6 +1005,7 @@ on those jobs only. Inapplicable actions are hidden, not disabled.
 | Remove with files moved to the Trash | Toast | "Moved {n} files to the Trash." | **Undo** |
 | Engine disconnected | Engine connection banner | — | — |
 | Job completes while the window is hidden or unfocused | OS notification | "{name} finished" | **Open**, **Reveal** |
+| Job fails while the window is hidden or unfocused | OS notification | "{name} failed", body the State column text | **Show** |
 
 **Live updates:** visible rows refresh at 4 Hz; rows outside the viewport
 are not updated until scrolled into view.
@@ -946,9 +1048,10 @@ are not updated until scrolled into view.
 3. **Segment map**: 6 × 6 pt cells with 1 pt gaps, filling the pane width,
    at most 8 rows; each cell is an equal byte slice. Colors: complete =
    accent, in flight = accent at 40%, missing = neutral, failed chunk
-   verification = error. Hover shows the cell's byte range and status.
-   Exposed as `role="img"` labeled with a summary ("1,204 of 1,800 blocks
-   complete, 6 in progress"). With size unknown, replaced by "Shown once the
+   verification = error. A cell with any failed byte shows as failed, ahead
+   of complete and in flight. Hover shows the cell's byte range and status
+   ("Failed verification"). Exposed as `role="img"` labeled with a summary
+   ("1,204 of 1,800 blocks complete, 6 in progress, 2 failed"). With size unknown, replaced by "Shown once the
    file size is known."
 4. **Post-processing** (when steps are configured): one row per step with
    status Pending, Running {n}% (with the step's progress message), Waiting
@@ -981,7 +1084,7 @@ Connections open while the download is active."
 **Integrity:** table with Algorithm, Expected (monospace, truncated in the
 middle, **Copy**), Origin (You, Server header, Metalink, Sidecar file,
 Plugin), and Status (Not yet verified, Verifying {n}%, Verified {time},
-Mismatch). {time} follows the Added column: "just now", "12 min ago", or
+Mismatch, Ignored). {time} follows the Added column: "just now", "12 min ago", or
 "3 h ago" within 24 h, otherwise the localized date, with the absolute time
 in a tooltip. A mismatch row uses the error color with the computed value on a
 second line. **Add checksum…** opens Edit with the Checksum field focused (Edit otherwise
@@ -994,6 +1097,16 @@ A weak algorithm (MD5, SHA-1) carries the word "Weak" under its name in the
 **Copy** confirms with the toast "Copied checksum". An expected or computed
 digest longer than 13 digits shows its first 6 and last 6, the whole value in
 its tooltip and in the text screen readers read.
+
+A piece checksum (a server's `Content-Digest` that failed, F-4.1) names
+its bytes under the algorithm, "Bytes {start}–{end}", and an Ignored row
+says why on a second line: "The server's digest of these bytes failed
+the same bytes twice, so it is no longer checked." A checksum that came
+from the server or a sidecar file says what Verified proves, under the
+table: "A checksum from the server, or a sidecar file it publishes
+({url}), shows the file arrived as that server sent it. It does not
+show who made the file; only a checksum from the publisher, entered as
+yours, does." {url} is the sidecar file that answered, after redirects.
 
 **Log:** the job's events from the `events` table: time (`HH:MM:SS`, date
 headers between days), level icon (info, warning, error), message.
@@ -1160,7 +1273,44 @@ switch is on. A newer release downloads by itself; then the status bar says
 **Notifications** (client): a switch per event, all on by default —
 Download finished, Download failed, Added while the window is hidden,
 Clipboard link detected — and an **Open system notification settings**
-link.
+link. The desktop shell decides and posts every notification, so they
+appear however long the window has been hidden. An inline alert above the
+switches says what the system allows, asked again each time the Settings
+window comes forward:
+
+| System says | Severity | Text |
+| --- | --- | --- |
+| Off for Bitwire | Warning | "Notifications are turned off for Bitwire in the system settings, so none will appear while the window is hidden." |
+| Not asked yet | Info | "The system will ask whether Bitwire may show notifications the first time one is due." |
+| Answered only on the screen (Windows, run as administrator) | Info | "Bitwire is running as administrator, so a notification can be answered only while it is on the screen, not from the Action Center." |
+| Can't be asked | Warning | "Bitwire can't tell whether it may show notifications: {reason}" |
+
+Linux has no way to tell, so nothing shows there. Activating a
+notification itself shows the jobs it names. The first notification asks
+for permission on macOS, which needs the packaged app. A notification the
+system refuses shows the toast "Bitwire couldn't show a notification:
+{reason}", once per run. A notification can be answered for 24 hours, on
+the screen or from the system's list (Notification Center, the Action
+Center); then the system is asked to remove it, and the shell forgets it.
+A notification stays in the system's list after Bitwire quits only where
+a later run can act on it: on Windows, a finished or failed job's
+notification carries its job, so **Open**, **Reveal**, and **Show** work
+from the Action Center after Bitwire quit, through the run Windows starts
+for them, once it is connected to the engine; for a job removed since,
+the window opens and nothing more. Every other notification belongs to
+the run that showed it: a clipboard offer, which holds the copied links,
+and "Added", on Windows; every notification on macOS and Linux, where a
+later run cannot hear the answer. Bitwire removes those when it quits,
+and, on Windows and macOS, what an earlier run left of them at the next
+start. Either way an answer is acted on once.
+The shell remembers the 100 latest unanswered notifications. Until a
+window has given the shell the switches, after launch, the notifications
+that come due wait, the 100 latest, and show then if their switch is on.
+On Windows the shell registers its own notification id and COM activator
+for the current user at each start, so a build that was never installed
+notifies too; when that fails, the "Can't be asked" alert gives why. Run
+as administrator, it registers no activator, so no notification outlives
+the run and all of them leave the Action Center when it quits.
 
 **Downloads**
 
@@ -1603,9 +1753,10 @@ resolver as answers.
 **Checksum:** one field; the algorithm is detected from length or an
 `algo:` prefix (MD5, SHA-1, SHA-256, SHA-512, BLAKE3; bare BLAKE3 digests are
 as long as SHA-256's, so it needs its prefix). A prefix the engine does not
-know is taken as a verifier plugin's name and shown as typed. When a
-`{url}.sha256` sibling exists and `checksum.sidecar_discovery` is on, the field
-shows a **Use published checksum** button.
+know is taken as a verifier plugin's name and shown as typed. When
+`checksum.sidecar_discovery` is on and the probe finds a published checksum
+(a `{url}.sha256` sibling, or the file's entry in `SHA256SUMS` in its
+folder; F-4.1), the field shows a **Use published checksum** button.
 
 **Name clashes** with an existing file in the target folder follow
 `storage.conflict` (default `rename`: `name (1).ext`); overwriting is

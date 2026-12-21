@@ -1,0 +1,34 @@
+// What the main window shows for the shell's clipboard monitor and OS
+// notifications, which the shell runs itself so they work while the window
+// is hidden (FEATURES F-1.2): the toast for a copied link while the person
+// looks at the window, and the toasts for what failed.
+
+import { onCleanup } from "solid-js";
+
+import { toasts as windowToasts, type ToastQueue } from "../components/toasts";
+import type { CopiedLink } from "../notify/types";
+import type { Shell } from "../shell";
+
+export interface AlertsDeps {
+  shell: Pick<Shell, "onClipboardOffer" | "onClipboardFailed" | "onNotificationRefused">;
+  /** What a paste does with this text: the add dialog, or quick add. */
+  add: (text: string) => void;
+  toasts?: ToastQueue;
+}
+
+/** "Copied link: {filename} · {host}", or "Copied {n} links". */
+export function copiedLinksToast(links: readonly CopiedLink[]): string {
+  const [first] = links;
+  return links.length === 1 && first !== undefined ? `Copied link: ${first.filename} · ${first.host}` : `Copied ${links.length} links`;
+}
+
+export function createDesktopAlerts(deps: AlertsDeps): void {
+  const queue = deps.toasts ?? windowToasts;
+  const offer = (links: CopiedLink[]) => {
+    const text = links.map((link) => link.url).join("\n");
+    queue.show({ message: copiedLinksToast(links), action: { label: "Download", onClick: () => deps.add(text) } });
+  };
+  onCleanup(deps.shell.onClipboardOffer(offer));
+  onCleanup(deps.shell.onClipboardFailed((cause) => queue.show({ message: `Bitwire can't read the clipboard: ${cause}` })));
+  onCleanup(deps.shell.onNotificationRefused((cause) => queue.show({ message: `Bitwire couldn't show a notification: ${cause}` })));
+}

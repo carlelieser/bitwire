@@ -6,9 +6,11 @@
 //! fails while others run is retried on its own.
 
 mod adapt;
+mod content_check;
 mod link;
 mod measure;
 mod open;
+mod range_checks;
 mod received;
 mod replace;
 mod retrying;
@@ -19,13 +21,14 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort};
+use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort, VerifyPort};
 use bw_core::request::{RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use tokio::task::{Id, JoinSet};
 
 use self::adapt::Adapt;
 use self::link::Link;
+pub(crate) use self::range_checks::RangeChecks;
 use self::replace::Handover;
 use self::retrying::Retrying;
 use crate::Tuning;
@@ -47,6 +50,10 @@ pub(crate) struct Fetch {
     pub options: RequestOptions,
     /// Times each chunk as it arrives.
     pub clock: Arc<dyn ClockPort>,
+    /// Hash each response that gives digests of its content.
+    pub verifiers: Vec<Arc<dyn VerifyPort>>,
+    /// Which content digests are checked, and what failing one does.
+    pub range_checks: Arc<RangeChecks>,
 }
 
 /// How many connections, how small a range may get, and how a failed
@@ -79,18 +86,11 @@ pub(crate) enum Turn {
 struct Pending {
     range: Range<u64>,
     retries: u32,
-    /// Where the bytes written in order up to `range` begin.
-    first: u64,
 }
 
 impl Pending {
     fn fresh(range: Range<u64>) -> Self {
-        let first = range.start;
-        Self {
-            range,
-            retries: 0,
-            first,
-        }
+        Self { range, retries: 0 }
     }
 }
 
@@ -209,24 +209,38 @@ impl Connections {
     }
 
     /// Hands the ended connection's slot on. A connection that failed
-    /// while it still held a range is retried or fails the attempt. Any
+    /// while it still held a range is retried or fails the attempt, and the
+    /// claims of a response it ended before checking are fetched again. Any
     /// `Retry-After` quiets the host for every job.
     fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
         let link = self.links.remove(&id).expect("every task has a link");
         if let (Err(Halt::Failure { failure, .. }), Some(quiet)) = (&outcome, self.caps.quiet()) {
             quiet.hold_back(failure, now, &self.backoff);
         }
+        let unchecked = link.read.take_unchecked();
         match outcome {
-            // The connection still writing the last claim ends on its own;
-            // retiring it would let `close` cancel the write.
-            Ok(()) if link.segment.is_writing() => {}
-            Ok(()) => self.retire_segment(&link.segment),
-            Err(_) if link.is_retired || link.is_racer => {}
-            Err(halt) => self.on_failed(&link, halt, now)?,
+            Err(halt) if link.read.rejected().is_some() => self.on_rejected(&link, halt)?,
+            Err(halt) if !link.is_retired && !link.is_racer => self.on_failed(&link, unchecked, halt, now)?,
+            outcome => {
+                self.requeue(&link, unchecked);
+                // The connection still writing the last claim ends on its
+                // own; retiring it would let `close` cancel the write.
+                if outcome.is_ok() && !link.segment.is_writing() {
+                    self.retire_segment(&link.segment);
+                }
+            }
         }
         self.fill(now);
         self.publish();
         Ok(())
+    }
+
+    /// Queues again, for the next connection, claims of a response the
+    /// ended connection did not finish checking.
+    fn requeue(&mut self, link: &Link, unchecked: Vec<Range<u64>>) {
+        let retries = link.retries;
+        let pending = unchecked.into_iter().map(|range| Pending { range, retries });
+        self.unassigned.extend(pending);
     }
 
     /// Stops every connection and waits until none can still write.

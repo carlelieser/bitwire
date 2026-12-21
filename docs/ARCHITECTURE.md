@@ -145,7 +145,7 @@ Job *───1 Profile
 | `Job`         | `id: JobId (ULID)`, `gid: u64` (random; aria2 shim handle), `queue_id`, `input: Locator`, `options`, `state`, `priority`, `is_private`, `tags`, `meta` (namespaced key/value set by adapters), `created_at`, `error` |
 | `Resource`    | `id`, `job_id`, `name`, `relative_path`, `size: Option<u64>`, `mime`, `validator`, `state`, `is_selected` |
 | `Source`      | `id`, `resource_id`, `locator`, `protocol` (adapter id), `health` (EWMA speed, error count), `request_context` ref |
-| `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges               |
+| `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges, and a bitmap of blocks whose bytes failed a per-chunk checksum and are not written again yet (never complete) |
 | `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `resource` (none for the job's only resource; jobs with several, such as torrents in v0.3, name theirs), `origin` (user, header, metalink, sidecar, plugin), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists |
 | `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
@@ -295,13 +295,19 @@ pub struct Probe {
     pub validator: Option<Validator>,
     pub suggested_name: Option<String>,
     pub mime: Option<Mime>,
-    pub digests: Vec<Checksum>,                  // Repr-Digest, Content-MD5, ...
+    pub digests: Vec<Checksum>,                  // whole file: Repr-Digest, else Digest
     pub max_connections_hint: Option<u16>,
 }
 
 #[async_trait]
 pub trait ByteStream: Send {
     async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError>;
+    /// This response's own digests and the bytes of the resource they
+    /// cover: Content-Digest, else Content-MD5.
+    fn content_digests(&self) -> Option<&ContentDigests> { None }
+    /// The URL that answered, after redirects; `None` when the adapter
+    /// cannot tell. A sidecar file is labelled with it.
+    fn answered_by(&self) -> Option<&Url> { None }
 }
 ```
 
@@ -492,8 +498,10 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    restarts from zero after an interruption.
 3. **Work stealing**: when a connection finishes, it takes the second half of
    the largest unfinished segment (largest *remaining time* when per-segment
-   speed is known). The donor stops at the split point: an HTTP/2 or HTTP/3
-   stream is reset there; an HTTP/1.1 connection is closed there.
+   speed is known) whose response is not under a content check
+   ([§7.6](#76-verification)). The donor stops at the split point: an
+   HTTP/2 or HTTP/3 stream is reset there; an HTTP/1.1 connection is
+   closed there.
 4. **Slow-connection replacement**: a connection below 25% of the job median
    speed for 10 s is closed and its range is re-split.
 5. **Silent connections**: a connection that has received nothing for
@@ -610,13 +618,82 @@ a download resumed after the engine restarts is still verified whole. While
 hashing, the job is `verifying` and `job.progress` reports `verifiedBytes`. BLAKE3 uses its SIMD path; SHA-2 uses platform-accelerated
 implementations where available.
 
-- `Repr-Digest` covers the whole file; `Content-Digest` covers one response
-  and so verifies a single segment on a `206`. Probes send
-  `Want-Repr-Digest: sha-256=10, sha-512=5`. Each member's parameters are
-  ignored, and its byte sequence is read with or without `=` padding, as
-  RFC 8941 §4.2.7 asks.
-- A mismatch with per-chunk hashes (Metalink pieces, torrent pieces,
-  `Content-Digest`) re-fetches only the bad chunk and demotes its source.
+- Digest fields, one parser for all:
+  - `Repr-Digest` (RFC 9530) and the obsolete `Digest` (RFC 3230, an
+    instance digest) describe the whole file and join the probe's
+    checksums. `Content-Digest` (RFC 9530) and the obsolete `Content-MD5`
+    (RFC 1864) describe the content of one response, so on a `206` they
+    cover only its `Content-Range`, and on a `200` its whole body, to the
+    end of the stream when it gives no `Content-Length` (checked when the
+    stream ends). They cover the content as sent, any `Content-Encoding`
+    included; the adapter asks for `identity` and decodes nothing, so
+    that is what is written and checked.
+  - An obsolete field is read only when its replacement is absent:
+    `Digest` without `Repr-Digest`, `Content-MD5` without
+    `Content-Digest`.
+  - Several field lines are joined with `,` (RFC 9110 §5.3). `Repr-Digest`
+    and `Content-Digest` are parsed as RFC 8941 dictionaries: one that
+    does not parse (an upper-case key, a stray character, a trailing
+    comma) is ignored whole; of duplicate keys the last counts; members
+    that are not byte sequences, and every parameter, are skipped. Byte
+    sequences are read with or without `=` padding, as RFC 8941 §4.2.7
+    asks. `Digest` is read only
+    for `md5`, `sha`, `sha-256`, `sha-512`, and their `id-` forms, whose
+    values are digests too; `sha` is SHA-1.
+  - Probes send `Want-Repr-Digest` and ranges send `Want-Content-Digest`,
+    both `sha-256=10, sha-512=5`.
+- A response with a content digest is hashed as it is read, every byte,
+  on the verifier's hashers in `spawn_blocking` batches of up to 1 MiB, and
+  checked when its last covered byte is read. Its bytes are written as
+  they arrive, but none of them counts as complete, in memory or in any
+  checkpoint, until the check passes. A response that ends sooner, for
+  any reason (pause, stop, crash, a failed connection, a racer that took
+  its segment's last bytes, a slow connection replaced), leaves its bytes
+  to be fetched again: within the attempt they go back in line, once any
+  write to them has landed; a later attempt finds them missing. Each
+  connection counts only the bytes it wrote itself, after its own
+  response passed, so what is on disk is what was hashed. An idle
+  connection does not split a segment whose response is under check: cut
+  short, none of what that response fetched would count. A response
+  whose digests cover bytes outside the range asked for (a `200` to a
+  closed range, a larger `206`) cannot be checked from what is read; it
+  fails like a dropped connection, and nothing of it counts.
+- When the check fails, only the bytes the failing connection claimed
+  from that response are queued again, to the byte, at once; the blocks
+  they touch that are not complete are marked failed in the segment map.
+  A complete block holds bytes that passed their own check and is never
+  dropped, so a refetch never reaches into a neighbouring range another
+  connection holds. A content check has its own budget, apart from the
+  retry policy and the attempt's: each covered range (the same bytes and
+  algorithm) is fetched again once within an attempt. Its second failure
+  decides, on any number of connections:
+  - other bytes than the first time: the server is sending bad bytes; the
+    job fails with `checksum_mismatch` (fatal), without the job-level
+    retry loop;
+  - the same bytes, hashing as before: the digest is what is wrong. Those
+    bytes count, and the job stops checking `Content-Digest` and
+    `Content-MD5` (`ignores_content_digest`); whole-file checksums still
+    apply, so a wrong file still fails verification.
+  Either way the job keeps the failed digest as a `Range`-scoped
+  checksum with what the bytes hashed to, for the Integrity tab; a
+  verdict on the whole file looks only at whole-file checksums. On part
+  of the file, a content digest equal to a whole-file checksum of the
+  same algorithm is a mislabeled `Repr-Digest` and is not checked.
+  Re-download checks content digests again and drops the piece
+  checksums; a plain retry keeps both. The file never takes its final
+  name with failed blocks: they are missing, so the transfer is not
+  complete. Failed blocks are cleared as they are written again, and by
+  Re-download, which starts from an empty map. Hashing during the
+  transfer reads only bytes that count as complete, so it never hashes
+  bytes a check rejects.
+- Sidecar discovery (F-4.1) answers within the `job.probe` reply rather
+  than in a later notification: the reply already carries the probe, and
+  the add dialog fills its field from it. So the lookup has an overall
+  deadline of 2 seconds on the injected clock, and `job.probe` waits for
+  it no longer. Its requests take connection permits and honor the
+  host's quiet period as a job's requests do.
+- Metalink and torrent piece hashes, and demoting the source of a failed
+  chunk among several sources, come with multi-source jobs (F-2.2).
 - A whole-file mismatch restarts the resource once. A second mismatch fails
   the job with `checksum_mismatch`; the part file is kept for inspection and
   never renamed to the final path. The computed digest is stored as
@@ -655,17 +732,19 @@ implementations where available.
   engine that finds a matching backup offers to restore it
   (`bitwired --restore-backup`); part files then resume from the older map.
 - Segment maps are stored as Roaring bitmaps of block indices in a `BLOB`
-  column, updated by the Checkpointer.
+  column, updated by the Checkpointer: the completed blocks and, only when
+  there are any, the failed blocks after them, so a map without failures is
+  stored as before.
 
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, and whether the job ignores `Content-Digest` (§7.6) |
 | `jobs_fts`      | FTS5 index over name, URL, host (history search)      |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
-| `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one); written only when they change, never by a checkpoint |
+| `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins, granted capabilities, settings     |
@@ -1028,12 +1107,12 @@ is the empty list.
 | `storage.conflict`             | `"rename"`    | `rename`, `overwrite`, `skip`, `fail`                |
 | `storage.default_dir`          | OS Downloads folder | Download folder when no queue or category folder applies |
 | `storage.sort_by_category`     | `false`       | Use category folders (F-3.3)                         |
-| `checksum.sidecar_discovery`   | `false`       | Probe for `.sha256` / `SHA256SUMS` next to the URL   |
+| `checksum.sidecar_discovery`   | `false`       | `job.probe` looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder (FEATURES F-4.1) |
 | `history.retention`            | `"forever"`   | `forever`, `"<N>d"`, `"<N> items"`                   |
 | `capture.min_size`             | `"1MiB"`      | Browser downloads below this stay in the browser     |
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |
-| `clipboard.extensions`         | `["iso", "zip", "dmg", "exe", "msi", "7z", "rar"]` | Extensions the clipboard monitor offers |
+| `clipboard.extensions`         | `["iso", "zip", "dmg", "exe", "msi", "7z", "rar"]` | Extensions the clipboard monitor offers: at most 64, each 1 to 16 letters or digits, read without a dot and in lowercase, repeats dropped; an empty list offers nothing. Variables and `--set` list them between commas |
 | `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`                           |
 | `proxy.manual.type`, `.host`, `.port` | unset  | Manual proxy: `http`, `https`, `socks5`; credentials via `CredentialPort` |
 | `proxy.remote_dns`             | `true`        | Resolve target names through a SOCKS5 proxy          |
@@ -1071,6 +1150,56 @@ is the empty list.
 | Desktop        | Tauri 2, SolidJS, Vite               | Small binaries, native webview, fast UI      |
 | UI components  | Kobalte, TanStack Virtual            | Accessible, actively maintained Solid primitives; virtualized lists (ADR-0012) |
 | Serialization  | `serde`, `schemars`                  | API schema generation                        |
+| OS notifications | `mac-usernotifications` 0.3 (macOS), `windows` 0.62 with `windows-registry` 0.6 (Windows), `zbus` 5 on `org.freedesktop.Notifications` (Linux) | Posted by the shell, which outlives a hidden window. Buttons and click activation: on macOS from the banner and Notification Center; on Linux wherever the notification server shows actions; on Windows from the toast and the Action Center. Windows hands an activation from the Action Center only to a registered COM activator ("Activating toast notifications from desktop apps", Microsoft Learn), so at each start the shell registers for the current user, as the Windows App SDK does for unpackaged apps: an AppUserModelID of its own (the bundle identifier with `.notifications`, `.notifications.debug` for debug builds) whose `CustomActivator` names a class whose `LocalServer32` is the running executable, and it registers that class with `CoRegisterClassObject`. Nothing depends on the installers' Start menu shortcut, so a build that was never installed notifies the same. macOS and Windows (`ToastNotifier.Setting`) report whether notifications are on; Linux cannot. `tauri-plugin-notification` has actions on mobile only |
+| Clipboard      | `objc2-app-kit` (macOS), `windows-sys` (Windows), `x11rb` with XFixes, `wl-clipboard-rs` on data-control, and GTK (Linux) | A change signal from the system on each: the change counts of macOS and Windows, XFixes selection events, data-control `selection` events, and GTK's owner-change while focused where the compositor has no data-control; the `NSPasteboard` detect methods before a macOS read |
+
+**OS notifications after Bitwire quits.** A notification stays in the
+system's list only where a later run can act on it. On Windows, activating
+a toast in the Action Center after Bitwire quit makes Windows start the
+activator's `LocalServer32`, a new run that never showed it. So a finished
+or failed job's toast carries what each part does in its arguments,
+`{id} {part} {verb} {job}` (`open`, `reveal`, or `show`, and the job's
+ULID); every other toast carries `{id} {part}`, and its links or jobs stay
+in the run's memory. The arguments come from outside the process, so the
+shell takes them only in exactly that form: the id `bitwire-` and 32
+lowercase hexadecimal digits from the OS random source, the part
+`default` or a button id of at most 16 lowercase letters, one of the three
+verbs, and a job id as the engine writes it; anything else does nothing.
+They grant a process of the same user nothing it could not do itself. A
+run acts on a carried effect only for an id it did not show, and on any id
+once, since Windows tells an activation on the screen both to the toast
+and to the activator. Open and Reveal wait until the run first connects to
+the engine; Show waits for the main window to take the jobs. Job toasts
+are shown in the group `jobs`, the others in `run`, which the shell
+removes at exit (`RunEvent::Exit`) and at start. macOS starts Bitwire for
+a notification too, but `mac-usernotifications` drops a response it has no
+waiter for, and on Linux the notification server cannot start Bitwire; so
+there the shell removes its unanswered notifications at exit (on Linux
+with `CloseNotification` to the server that showed each), and on macOS an
+earlier run's at start.
+
+**An elevated Bitwire on Windows** registers no activator: it writes the
+AppUserModelID without `CustomActivator`, removing one an unelevated run
+wrote, and does not call `CoRegisterClassObject`. Otherwise an activation
+from the Action Center would make Windows start the `LocalServer32`
+unelevated, where the single-instance check probably cannot open the
+elevated run's mutex and so lets a second shell and tray run against the
+same engine. Its toasts are answered only while on the screen, which
+Settings says, and it removes all of its toasts at exit and at start.
+
+**Uninstalling on Windows** removes what the shell registered: both
+installers delete the AppUserModelID key and the release activator's class
+key under `HKCU\Software\Classes`, and `notification.png` in the local data
+folder (NSIS through `NSIS_HOOK_POSTUNINSTALL` in `windows/hooks.nsh`, the
+MSI through the `windows/notifications.wxs` fragment). The Action Center's
+history for the id stays until its toasts expire: removing it takes the
+notification API, which neither installer can call.
+
+**Portable mode** (FEATURES F-7.2, not built) leaves no registry key or
+file outside its folder, and this registration writes both at every start.
+A portable run must therefore skip it, which leaves its toasts answerable
+only on the screen as an elevated run's are, or undo it when it quits; the
+icon would then live in the portable folder.
 
 The `torrent` cargo feature pulls in Boost and OpenSSL (for HTTPS trackers)
 through libtorrent; builds without it stay pure Rust.

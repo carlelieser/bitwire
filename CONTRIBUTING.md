@@ -9,6 +9,36 @@ this. If no scenario can show the change, extend the fake engine under
 `apps/ui/src/preview/`. [apps/ui/README.md](apps/ui/README.md) explains the
 scenarios.
 
+## Running the desktop app
+
+Build the engine once, then start the app with the engine and data folder
+kept apart from your own:
+
+```sh
+cargo build -p bitwired
+BITWIRE_DATA_DIR=/tmp/bitwire-dev pnpm tauri dev
+```
+
+Run both from the repository root. `tauri dev` starts the UI dev server on
+port 1420 and the app finds `bitwired` beside its own binary. A debug build
+that finds none there starts the one built into its own `target` folder.
+
+The running app is unpackaged, so macOS has no bundle for it, and OS
+notifications there need the packaged debug app, signed again after
+bundling since the bundler signs only its binary:
+
+```sh
+cargo build -p bitwired
+pnpm tauri build --debug --bundles app
+codesign --force --deep -s - target/debug/bundle/macos/Bitwire.app
+open --env BITWIRE_DATA_DIR=/tmp/bitwire-dev target/debug/bundle/macos/Bitwire.app
+```
+
+The bundle holds no `bitwired`; the debug app starts the one in
+`target/debug`. When the checkout is in a folder macOS protects, such as
+Documents or Desktop, macOS asks once whether Bitwire may open files there
+before the engine can start.
+
 ## Tests
 
 A test must pass or fail the same way on any machine, however slow. So an

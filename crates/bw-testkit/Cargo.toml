@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 async-trait = "0.1"
+base64 = "0.22"
 bw-core.workspace = true
 bw-runtime.workspace = true
 bytes = "1"
@@ -17,9 +18,11 @@ http = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["http1", "http2", "server-auto", "tokio"] }
+md-5 = "0.11"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 serde_json = "1"
+sha2 = "0.11"
 tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
 tokio-stream = "0.1"

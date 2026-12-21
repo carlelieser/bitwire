@@ -8,6 +8,8 @@ use bw_core::api::events::{JobEvent, JobRemovedEvent, JobStateEvent, ProgressEve
 use bw_core::api::job::{JobState, JobView, PausedReason};
 use serde::de::DeserializeOwned;
 
+use super::inputs::Inputs;
+
 /// Finished jobs kept, so the menu stays full when some are removed.
 const KEPT_FINISHED: usize = 50;
 
@@ -28,6 +30,8 @@ pub struct Jobs {
     /// Failed jobs the main window has not shown yet.
     unseen: HashSet<String>,
     starts: u64,
+    /// Of every job, failed ones too.
+    inputs: Inputs,
 }
 
 /// What an event asks of the one who passed it on.
@@ -136,6 +140,11 @@ impl Jobs {
         &self.unseen
     }
 
+    /// Whether a job has `input`.
+    pub fn has_input(&self, input: &str) -> bool {
+        self.inputs.contains(input)
+    }
+
     /// Seeds the failures remembered from before the app quit. The first
     /// [`Jobs::load`] drops those whose job is gone or no longer failed.
     pub fn restore_unseen(&mut self, ids: HashSet<String>) {
@@ -148,6 +157,7 @@ impl Jobs {
     }
 
     fn put(&mut self, job: JobView) {
+        self.inputs.put(&job.id, &job.input);
         let previous = self.unfinished.remove(&job.id);
         self.finished.retain(|finished| finished.id != job.id);
         match job.state {
@@ -192,6 +202,7 @@ impl Jobs {
     }
 
     fn remove(&mut self, id: &str) {
+        self.inputs.remove(id);
         self.unfinished.remove(id);
         self.unseen.remove(id);
         self.finished.retain(|job| job.id != id);

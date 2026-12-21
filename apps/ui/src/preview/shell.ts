@@ -2,6 +2,7 @@
 // would open something outside the page are recorded instead.
 
 import type { Shell } from "../shell";
+import { createFakeDesktop, type DesktopPlan, type FakeDesktop } from "./fakeDesktop";
 import type { LeftOver } from "../settings/leftOver";
 import type { UpdateStatus } from "../update/status";
 
@@ -15,6 +16,8 @@ export interface ShellDeps {
   openSettings: (section?: string) => void;
   /** What a check for updates finds. */
   updateResult: UpdateStatus;
+  /** What the system allows the clipboard monitor and the notifications, which the real shell runs itself. */
+  desktop: DesktopPlan;
   /** Waiting for the add dialog when the window starts, as when the Dock icon received a drop. */
   addText: string;
 }
@@ -30,6 +33,8 @@ export interface FakeShell {
   showAdd: () => void;
   /** Something outside the window sent text to the add dialog, as a drop on the Dock icon does. */
   sendToAdd: (text: string) => void;
+  /** The clipboard monitor and the notification center. */
+  desktop: FakeDesktop;
 }
 
 export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
@@ -38,7 +43,13 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   const updateListeners = new Set<(status: UpdateStatus) => void>();
   const announce = (status: UpdateStatus) => updateListeners.forEach((listener) => listener(status));
   const record = (call: string) => void calls.push(call);
+  const sendToAdd = (text: string) => {
+    waiting = text;
+    addListeners.forEach((listener) => listener());
+  };
+  const desktop = createFakeDesktop({ plan: deps.desktop, record, addInWindow: sendToAdd });
   const shell: Shell = {
+    ...desktop.shell,
     openSettings: async (section) => deps.openSettings(section),
     onShowSection: () => () => undefined,
     chooseFolder: async (current) => (record(`chooseFolder ${current}`), FOLDER),
@@ -75,9 +86,5 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
     leftOverSettings: async () => deps.leftOver,
   };
   const showAdd = () => addListeners.forEach((listener) => listener());
-  const sendToAdd = (text: string) => {
-    waiting = text;
-    showAdd();
-  };
-  return { shell, showAdd, sendToAdd };
+  return { shell, showAdd, sendToAdd, desktop };
 }

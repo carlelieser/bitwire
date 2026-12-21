@@ -154,6 +154,9 @@ pub struct JobRecord {
     /// Downloads started over after a checksum mismatch since the job was
     /// added or last re-downloaded; one is allowed (ARCHITECTURE §7.6).
     pub mismatch_restarts: u32,
+    /// The server's `Content-Digest` was found wrong, so the job no longer
+    /// checks responses against it, until it is re-downloaded.
+    pub ignores_content_digest: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

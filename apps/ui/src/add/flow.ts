@@ -23,5 +23,5 @@ export function createAddFlow(deps: AddFlowDeps) {
   const route = routeToAdd({ api: deps.api, session, findJob: deps.findJob, isSkipping: deps.isSkipping, storage: localStorage });
   createAddTriggers(session, deps.isMac, route);
   receiveAddRequests(deps.shell, (text) => (text === "" ? session.offer(text) : route(text)));
-  return { session, isDropOver: createDropTarget(route) };
+  return { session, route, isDropOver: createDropTarget(route) };
 }

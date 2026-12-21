@@ -3,17 +3,17 @@
 
 use std::sync::Arc;
 
-use bw_app::{AddJob, Engine, Layers, NewJob, Ports, Settings};
+use bw_app::{AddJob, Engine, Layers, NewJob, Ports, Settings, Tuning};
 use bw_core::checksum::Checksum;
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
-use bw_core::ports::{DomainEvent, EventSink, JobRecord};
+use bw_core::ports::{DomainEvent, EventSink, JobRecord, VerifyPort};
 use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, PausedClock};
 use tokio::sync::watch;
 
 use super::counting::Counting;
 use super::held_reads::HeldReads;
-use super::served::Served;
+use super::served::{HASH_CHUNK, Served, UNIT};
 use super::{URL, folder, within};
 
 /// Keeps every event and wakes waiters on each.
@@ -76,7 +76,7 @@ impl Fixture {
         Self::start_verifying(setup, Arc::new(Counting::default())).await
     }
 
-    pub async fn start_verifying(setup: Setup, verifier: Arc<Counting>) -> Self {
+    pub async fn start_verifying(setup: Setup, verifier: Arc<dyn VerifyPort>) -> Self {
         let Setup {
             state,
             storage,
@@ -96,9 +96,15 @@ impl Fixture {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![verifier],
         };
+        let defaults = super::settings();
         let settings = Settings {
             connections_per_job: connections,
-            ..super::settings()
+            min_segment: UNIT,
+            tuning: Tuning {
+                hash_chunk: HASH_CHUNK,
+                ..defaults.tuning
+            },
+            ..defaults
         };
         let engine = Engine::start(ports, settings, Layers::default())
             .await
@@ -125,7 +131,7 @@ impl Fixture {
         let new = NewJob {
             job,
             name: None,
-            checksum,
+            checksums: checksum.into_iter().collect(),
         };
         self.engine.add(new).await.expect("add").id
     }

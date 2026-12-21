@@ -3,6 +3,7 @@
 
 import { onCleanup, Show } from "solid-js";
 
+import { createDesktopAlerts } from "../alerts/desktopAlerts";
 import { DropHint } from "../add/DropHint";
 import { createAddFlow } from "../add/flow";
 import { Banner } from "../components";
@@ -47,7 +48,7 @@ export function JobsView(props: JobsViewProps) {
   const isMac = /mac/i.test(navigator.platform);
   const base = sizeBase(navigator.platform);
   const findJob = (input: string) => table.withInput(input)?.job;
-  const { session: adder, isDropOver } = createAddFlow({ api, shell: props.shell, findJob, isMac, isSkipping: props.skipAddDialog });
+  const { session: adder, route, isDropOver } = createAddFlow({ api, shell: props.shell, findJob, isMac, isSkipping: props.skipAddDialog });
   const reveal = createReveal(props.sidebar, table);
   const added = (jobs: JobView[]) => {
     adder.close();
@@ -55,6 +56,8 @@ export function JobsView(props: JobsViewProps) {
   };
   const onAdd = (queue?: string) => adder.open("", queue);
   onCleanup(props.shell.onShowJob(reveal.showId));
+  onCleanup(props.shell.onShowJobs(reveal.showIds));
+  createDesktopAlerts({ shell: props.shell, add: (text) => void route(text) });
   const dialogs = createDialogs(api, table);
   const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers));
   const reorder: RowMoves = {

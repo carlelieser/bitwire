@@ -1,0 +1,105 @@
+// The settings that are buttons: restart, clear, reveal, and reset.
+
+import { createSignal, Show } from "solid-js";
+
+import { reasonOf } from "../engine/errors";
+import { Button, ConfirmDialog } from "../components";
+import type { EngineConnection } from "../engine/session";
+import type { Shell } from "../shell";
+import { clearCompleted, countCompleted, downloads, resetAll, revealDataFolder } from "./actions";
+import type { SectionsProps } from "./SectionContent";
+import { Row } from "./Row";
+
+export function RestartEngine(props: { connection: EngineConnection; label: string }) {
+  const isRestarting = () => props.connection.connection().kind === "restarting";
+  return (
+    <Row label={props.label} messageId="restart-message">
+      <Button disabled={isRestarting()} onClick={props.connection.restart}>
+        {isRestarting() ? "Restarting…" : "Restart engine"}
+      </Button>
+    </Row>
+  );
+}
+
+/** What an action said, under its button. */
+function createResult() {
+  const [problem, setProblem] = createSignal<string>();
+  const [note, setNote] = createSignal<string>();
+  const run = async (action: () => Promise<string | undefined>) => {
+    setProblem(undefined);
+    setNote(undefined);
+    try {
+      setNote(await action());
+    } catch (error) {
+      setProblem(reasonOf(error));
+    }
+  };
+  return { problem, note, run };
+}
+
+export function ClearCompleted(props: SectionsProps & { label: string }) {
+  const result = createResult();
+  const [count, setCount] = createSignal(0);
+  const ask = () =>
+    result.run(async () => {
+      setCount(await countCompleted(props.api));
+      return count() === 0 ? "There are no completed downloads." : undefined;
+    });
+  const clear = () =>
+    result.run(async () => {
+      await clearCompleted(props.api);
+      return undefined;
+    });
+  return (
+    <Row label={props.label} messageId="clear-message" problem={result.problem()} note={result.note()}>
+      <Button disabled={!props.connection.isConnected()} onClick={() => void ask()}>
+        Clear completed
+      </Button>
+      <Show when={count() > 0}>
+        <ConfirmDialog
+          title={`Clear ${downloads(count(), "completed ")}?`}
+          body="The files stay on disk."
+          keep="Keep"
+          confirm="Clear"
+          onClose={() => setCount(0)}
+          onConfirm={() => void clear()}
+        />
+      </Show>
+    </Row>
+  );
+}
+
+export function DataFolder(props: { shell: Shell; dataDir: string | undefined; label: string }) {
+  const [problem, setProblem] = createSignal<string>();
+  return (
+    <Row label={props.label} messageId="data-folder-message" problem={problem()}>
+      <div class="setting-folder">
+        <span class="setting-path">{props.dataDir ?? "—"}</span>
+        <Button onClick={() => void revealDataFolder(props.shell).then(setProblem)}>Reveal</Button>
+      </div>
+    </Row>
+  );
+}
+
+export function ResetAll(props: SectionsProps & { label: string }) {
+  const [isAsking, setAsking] = createSignal(false);
+  const [problem, setProblem] = createSignal<string>();
+  return (
+    <Row label={props.label} messageId="reset-message" problem={problem()}>
+      <Button disabled={!props.engine.isReady()} onClick={() => setAsking(true)}>
+        Reset all settings
+      </Button>
+      <Show when={isAsking()}>
+        <ConfirmDialog
+          title="Reset all settings?"
+          body="Queues, categories, and downloads are not affected."
+          keep="Keep"
+          confirm="Reset"
+          onClose={() => setAsking(false)}
+          onConfirm={() => void resetAll(props).then(setProblem)}
+        />
+      </Show>
+    </Row>
+  );
+}
+

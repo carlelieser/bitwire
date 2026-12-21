@@ -1,15 +1,18 @@
 //! A server that serves one body with chosen digests, and the helpers
 //! verification tests build their bodies and checksums with.
 
-use std::sync::Arc;
+use std::ops::Range;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::ids::AdapterId;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort, Retry, VerifyPort};
+use bw_core::ports::{
+    AdapterFailure, ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort, Retry, VerifyPort,
+};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use bw_testkit::fakes::{FNV1A_64, FnvVerifier};
@@ -17,10 +20,16 @@ use bytes::Bytes;
 use tokio::sync::watch;
 
 pub use super::counting::Counting;
+use super::served_stream::Stream;
 pub use super::verifying::{Events, Fixture, Setup, stopped_at, storage};
 
-pub const MIB: u64 = 1024 * 1024;
-/// Served after the first byte of a corrupted download.
+/// What these tests measure sizes in: one segment-map block, the smallest
+/// segment, and a quarter of what verification hashes at a time.
+pub const UNIT: u64 = 64 * 1024;
+/// What verification reads and hashes at a time in these tests.
+pub const HASH_CHUNK: u64 = 4 * UNIT;
+/// Served as the first byte of the first corrupted download; each later
+/// one is one less, so no two corrupted downloads hash alike.
 pub const FLIPPED: u8 = 0xff;
 
 pub fn body(len: u64) -> Bytes {
@@ -67,9 +76,33 @@ pub struct Served {
     pub gate_at: u64,
     /// Downloads before this one, counted from 0, are not held.
     pub gate_downloads_from: usize,
+    /// Streams that start at or past `gate_at` are not held.
+    pub is_gating_earlier_starts: bool,
     pub gate: watch::Sender<bool>,
+    /// Streams that start before this fail with a transient network error
+    /// once they reach it.
+    pub fail_at: u64,
     /// Set once a stream waits at `gate_at`.
     pub reached: Arc<watch::Sender<bool>>,
+    /// Each stream gives the digest of its correct bytes in this algorithm,
+    /// as `Content-Digest` does.
+    pub content_digest: Option<Algorithm>,
+    /// Streams give the whole-file digest the probe reports as their
+    /// content digest, as a server that mislabels it does.
+    pub is_digesting_as_whole_file: bool,
+    /// Streams that start before this give no content digest.
+    pub undigested_before: u64,
+    /// Content digests cover the whole body, whatever range is asked for,
+    /// as a `200` to a range request gives them.
+    pub is_digesting_whole_body: bool,
+    /// Streams starting at one of these offsets give a wrong content
+    /// digest, once per entry.
+    pub wrong_content_at: Mutex<Vec<u64>>,
+    /// Streams starting at one of these offsets send a bad first byte,
+    /// once per entry, and another each time, under a right digest.
+    pub bad_bytes_at: Mutex<Vec<u64>>,
+    /// Where each stream started, in order.
+    pub opened_at: Mutex<Vec<u64>>,
 }
 
 impl Served {
@@ -77,6 +110,11 @@ impl Served {
         Self {
             gate_at: u64::MAX,
             gate_downloads_from: 0,
+            is_gating_earlier_starts: false,
+            fail_at: u64::MAX,
+            undigested_before: 0,
+            is_digesting_as_whole_file: false,
+            is_digesting_whole_body: false,
             body,
             digests,
             later_digests: None,
@@ -88,6 +126,67 @@ impl Served {
             downloads: AtomicUsize::new(0),
             gate: watch::Sender::new(false),
             reached: Arc::new(watch::Sender::new(false)),
+            content_digest: None,
+            wrong_content_at: Mutex::new(Vec::new()),
+            bad_bytes_at: Mutex::new(Vec::new()),
+            opened_at: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Where each stream started, in order.
+    pub fn opens(&self) -> Vec<u64> {
+        self.opened_at.lock().expect("opens").clone()
+    }
+
+    /// The content digests a stream of `range` gives.
+    async fn content_digests(&self, range: Range<u64>) -> Option<ContentDigests> {
+        let algorithm = self.content_digest.clone()?;
+        if range.start < self.undigested_before {
+            return None;
+        }
+        if self.is_digesting_as_whole_file {
+            let whole = self.digests.first()?;
+            return Some(ContentDigests {
+                covers: range,
+                digests: vec![(whole.algorithm.clone(), whole.expected.clone())],
+            });
+        }
+        let range = if self.is_digesting_whole_body {
+            0..self.body.len() as u64
+        } else {
+            range
+        };
+        let is_wrong = {
+            let mut wrong = self.wrong_content_at.lock().expect("wrong digests");
+            let at = wrong.iter().position(|at| *at == range.start);
+            at.map(|at| wrong.remove(at))
+        };
+        let mut hasher = FnvVerifier::default().hasher(&algorithm).await.expect("fnv");
+        hasher.update(&self.body[range.start as usize..range.end as usize]);
+        hasher.update(if is_wrong.is_some() { b"wrong" } else { b"" });
+        // A body of unknown length is digested to its end, as a `200`
+        // without `Content-Length` covers it.
+        let end = if self.is_size_known {
+            range.end
+        } else {
+            RangeRequest::OPEN_END
+        };
+        Some(ContentDigests {
+            covers: range.start..end,
+            digests: vec![(algorithm, hasher.finish())],
+        })
+    }
+
+    /// Spoils the first of `bytes`, a stream from `at`, if one is due.
+    fn spoil(&self, at: u64, bytes: &mut [u8]) {
+        let mut bad = self.bad_bytes_at.lock().expect("bad bytes");
+        let Some(index) = bad.iter().position(|start| *start == at) else {
+            return;
+        };
+        bad.remove(index);
+        let left = bad.iter().filter(|start| **start == at).count();
+        if let Some(first) = bytes.first_mut() {
+            *first = FLIPPED - left as u8;
         }
     }
 
@@ -145,6 +244,8 @@ impl ProtocolPort for Served {
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
         let range = request.range.start..request.range.end.min(self.body.len() as u64);
+        self.opened_at.lock().expect("opens").push(range.start);
+        let digests = self.content_digests(range.clone()).await;
         let mut bytes = self.body.slice(range.start as usize..range.end as usize).to_vec();
         let download = if range.start == 0 {
             self.downloads.fetch_add(1, Ordering::SeqCst)
@@ -153,9 +254,12 @@ impl ProtocolPort for Served {
         };
         let first = bytes.first_mut().filter(|_| download < self.corrupt_downloads);
         if let Some(first) = first.filter(|_| range.start == 0) {
-            *first = FLIPPED;
+            *first = FLIPPED - download as u8;
         }
-        let gate_at = if download >= self.gate_downloads_from {
+        self.spoil(range.start, &mut bytes);
+        let is_gated = download >= self.gate_downloads_from;
+        let is_later_start = self.is_gating_earlier_starts && range.start >= self.gate_at;
+        let gate_at = if is_gated && !is_later_start {
             self.gate_at
         } else {
             u64::MAX
@@ -166,35 +270,13 @@ impl ProtocolPort for Served {
             gate_at,
             gate: self.gate.subscribe(),
             reached: Arc::clone(&self.reached),
+            fail_at: if range.start < self.fail_at {
+                self.fail_at
+            } else {
+                u64::MAX
+            },
+            digests,
         };
         Ok(Box::new(stream))
-    }
-}
-
-struct Stream {
-    at: u64,
-    bytes: Bytes,
-    gate_at: u64,
-    gate: watch::Receiver<bool>,
-    reached: Arc<watch::Sender<bool>>,
-}
-
-#[async_trait]
-impl ByteStream for Stream {
-    async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError> {
-        if self.bytes.is_empty() {
-            return Ok(None);
-        }
-        if self.at >= self.gate_at {
-            self.reached.send_replace(true);
-            // A closed sender leaves the stream held, as an engine stop expects.
-            if self.gate.wait_for(|is_open| *is_open).await.is_err() {
-                std::future::pending::<()>().await;
-            }
-        }
-        let until_gate = self.gate_at.saturating_sub(self.at).max(1);
-        let length = (64 * 1024).min(self.bytes.len()).min(until_gate as usize);
-        self.at += length as u64;
-        Ok(Some(self.bytes.split_to(length)))
     }
 }

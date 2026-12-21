@@ -272,12 +272,13 @@ fn is_same(old: &Checksum, new: &Checksum) -> bool {
     (&old.algorithm, &old.expected) == (&new.algorithm, &new.expected) && covered(old) == covered(new)
 }
 
-/// `existing` with the checksums of `origin` replaced by those just
-/// `found` there. One found again unchanged keeps what verifying it found.
+/// `existing` with the whole-file checksums of `origin` replaced by those
+/// just `found` there. One found again unchanged keeps what verifying it
+/// found; piece checksums, which no probe finds, stay.
 pub fn with_found(existing: &[Checksum], found: &[Checksum], origin: ChecksumOrigin) -> Vec<Checksum> {
     let kept = existing
         .iter()
-        .filter(|checksum| checksum.origin != origin)
+        .filter(|checksum| checksum.origin != origin || checksum.scope != ChecksumScope::WholeFile)
         .cloned();
     let fresh = found.iter().map(|new| {
         let earlier = existing
