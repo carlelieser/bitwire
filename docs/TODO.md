@@ -106,7 +106,7 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
 | Name-clash messages | Conflict handling | Phase 4 |
-| Free-space warning | — | Unscheduled |
+| Free-space warning when the folder's free space can't be read, such as a folder that doesn't exist yet; the dialog shows nothing, since FEATURES words no message and doesn't say whether to measure the nearest folder that exists | A decision on the wording | Unscheduled |
 | Sign-in for protected links | Credentials | Phase 3 |
 | Open from drag and drop or the clipboard toast | F-1.2, F-1.3 | Phase 3 |
 | Quick add, and the standalone window when the main window is hidden | — | Unscheduled |
@@ -124,6 +124,7 @@ Running downloads keep the settings they started with. This is by design for now
 
 ## Not verified yet
 
+- [ ] The add dialog's free-space warning in the running desktop app and in a browser: it was tested through its model only
 - [ ] Free space and the volume name on Windows and Linux: the Windows drive letter and the Linux mount point were not run on those systems, and the volume's label is not read on either; only macOS was run
 - [ ] Windows sparse files: CI runs the call, but a failure falls back to a plain resize, so no test shows a part file ends up sparse
 - [ ] Moving files to the Trash on Windows and Linux; the only test of the system Trash is ignored in CI, and it was run on macOS
