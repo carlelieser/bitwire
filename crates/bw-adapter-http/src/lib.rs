@@ -9,6 +9,7 @@ mod headers;
 mod patience;
 mod probe;
 mod request;
+mod resolver;
 mod stream;
 
 use std::fmt;

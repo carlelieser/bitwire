@@ -20,10 +20,11 @@ use bw_core::ports::AdapterFailure;
 use crate::failure;
 use crate::patience::Patience;
 use crate::request::{RequestPlan, build};
+use crate::resolver::Resolver;
 
 const MAX_REDIRECTS: usize = 10;
 
-pub(crate) type HttpClient = Client<HttpsConnector<HttpConnector>, Empty<Bytes>>;
+pub(crate) type HttpClient = Client<HttpsConnector<HttpConnector<Resolver>>, Empty<Bytes>>;
 
 /// The client could not be built, such as when the OS trust store is unreadable.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,12 +50,14 @@ pub(crate) fn build_client(extra_roots: Vec<CertificateDer<'static>>) -> Result<
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(verifier))
         .with_no_client_auth();
+    let mut http = HttpConnector::new_with_resolver(Resolver::new());
+    http.enforce_http(false);
     let connector = hyper_rustls::HttpsConnectorBuilder::new()
         .with_tls_config(tls)
         .https_or_http()
         .enable_http1()
         .enable_http2()
-        .build();
+        .wrap_connector(http);
     Ok(Client::builder(TokioExecutor::new()).build(connector))
 }
 

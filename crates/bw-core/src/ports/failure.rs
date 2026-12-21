@@ -1,6 +1,9 @@
 use std::fmt;
 use std::time::Duration;
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use crate::job::JobErrorKind;
 
 /// How the core retries after an adapter error. Retry policy lives in the
@@ -17,12 +20,26 @@ pub enum Retry {
     Fatal,
 }
 
+/// What went wrong, beyond the kind, for a client to word the failure
+/// itself (FEATURES §5 "Engine errors").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FailureDetail {
+    /// The host's name did not resolve to an address.
+    UnresolvedHost,
+    /// The server's certificate does not chain to a trusted root.
+    UntrustedCertificate,
+}
+
 /// An adapter error: what the job fails with if retries run out, and how to retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdapterFailure {
     pub kind: JobErrorKind,
     pub retry: Retry,
     pub message: String,
+    /// The HTTP status the server answered with, when it answered.
+    pub status: Option<u16>,
+    pub detail: Option<FailureDetail>,
 }
 
 impl AdapterFailure {
@@ -31,6 +48,24 @@ impl AdapterFailure {
             kind,
             retry,
             message: message.into(),
+            status: None,
+            detail: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_status(self, status: u16) -> Self {
+        Self {
+            status: Some(status),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_detail(self, detail: FailureDetail) -> Self {
+        Self {
+            detail: Some(detail),
+            ..self
         }
     }
 

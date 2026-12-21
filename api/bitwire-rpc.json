@@ -187,9 +187,30 @@
       "ErrorCause": {
         "description": "Why a probe failed, as a failed job would say it.",
         "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FailureDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What went wrong beyond the kind, when the adapter could tell."
+          },
           "kind": {
             "$ref": "#/components/schemas/JobErrorKind",
             "description": "The kind a failed job would report (ARCHITECTURE §9.3)."
+          },
+          "status": {
+            "description": "The HTTP status the server answered with.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -268,6 +289,21 @@
           "busy"
         ],
         "type": "string"
+      },
+      "FailureDetail": {
+        "description": "What went wrong, beyond the kind, for a client to word the failure\nitself (FEATURES §5 \"Engine errors\").",
+        "oneOf": [
+          {
+            "const": "unresolved_host",
+            "description": "The host's name did not resolve to an address.",
+            "type": "string"
+          },
+          {
+            "const": "untrusted_certificate",
+            "description": "The server's certificate does not chain to a trusted root.",
+            "type": "string"
+          }
+        ]
       },
       "FreeSpaceResult": {
         "properties": {

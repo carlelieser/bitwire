@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::job::JobErrorKind;
-use crate::ports::StorageErrorKind;
+use crate::ports::{FailureDetail, StorageErrorKind};
 
 /// Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
 /// Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
@@ -122,4 +122,10 @@ impl ErrorData {
 pub struct ErrorCause {
     /// The kind a failed job would report (ARCHITECTURE §9.3).
     pub kind: JobErrorKind,
+    /// The HTTP status the server answered with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<u16>,
+    /// What went wrong beyond the kind, when the adapter could tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<FailureDetail>,
 }

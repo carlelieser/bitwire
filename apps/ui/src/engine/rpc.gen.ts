@@ -102,9 +102,17 @@ export interface EngineStatus {
  */
 export interface ErrorCause {
   /**
+   * What went wrong beyond the kind, when the adapter could tell.
+   */
+  detail?: FailureDetail;
+  /**
    * The kind a failed job would report (ARCHITECTURE §9.3).
    */
   kind: JobErrorKind;
+  /**
+   * The HTTP status the server answered with.
+   */
+  status?: number;
 }
 
 /**
@@ -139,6 +147,12 @@ export interface ErrorData {
  * Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
  */
 export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" | "invalid_params" | "internal" | "unauthorized" | "forbidden" | "version_unsupported" | "not_found" | "invalid_state" | "duplicate" | "invalid_input" | "unsupported_locator" | "storage" | "plugin" | "capability_denied" | "busy";
+
+/**
+ * What went wrong, beyond the kind, for a client to word the failure
+ * itself (FEATURES §5 "Engine errors").
+ */
+export type FailureDetail = "unresolved_host" | "untrusted_certificate";
 
 export interface FreeSpaceResult {
   freeBytes: number;
