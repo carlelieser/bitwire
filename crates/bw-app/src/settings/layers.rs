@@ -1,0 +1,177 @@
+//! The settings layers, later wins (ARCHITECTURE §12.4): built-in defaults,
+//! `config.toml`, stored settings, `BITWIRE_*` variables, then flags.
+
+use std::ffi::OsString;
+use std::fmt;
+use std::path::PathBuf;
+
+use serde_json::{Map, Value};
+
+use super::values::{KEYS, Key, Kind, Reason, check_retry, invalid, key};
+use crate::{AppError, Settings};
+
+/// `config.toml` as read: its values by dotted key, such as
+/// `connections.per_job`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ConfigFile {
+    pub path: PathBuf,
+    pub values: Map<String, Value>,
+}
+
+/// What the composition root read for the layers over the defaults.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Layers {
+    pub file: Option<ConfigFile>,
+    /// Variables by name; those that name no setting are left alone.
+    pub environment: Vec<(String, OsString)>,
+    /// `--set <key>=<value>` flags, as key and value.
+    pub flags: Vec<(String, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Origin {
+    File(PathBuf),
+    Environment(String),
+    Flag,
+}
+
+impl fmt::Display for Origin {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::File(path) => write!(formatter, "{}", path.display()),
+            Self::Environment(name) => write!(formatter, "{name}"),
+            Self::Flag => write!(formatter, "--set"),
+        }
+    }
+}
+
+struct Entry {
+    key: &'static Key,
+    value: Value,
+    origin: Origin,
+}
+
+/// Every layer but the stored one, resolved to keys.
+pub(crate) struct Resolved {
+    defaults: Settings,
+    /// `config.toml`, under the stored settings.
+    below: Vec<Entry>,
+    /// Variables, then flags, over the stored settings.
+    above: Vec<Entry>,
+}
+
+impl Resolved {
+    /// Refuses a key the file or a flag names that is not a setting, and a
+    /// variable or flag whose text is not of its key's kind.
+    pub fn new(defaults: Settings, layers: Layers) -> Result<Self, AppError> {
+        let below = match layers.file {
+            Some(file) => from_file(file)?,
+            None => Vec::new(),
+        };
+        let mut above = from_environment(layers.environment)?;
+        above.extend(from_flags(layers.flags)?);
+        Ok(Self {
+            defaults,
+            below,
+            above,
+        })
+    }
+
+    /// The settings in effect with `stored` between the file and the
+    /// variables.
+    pub fn effective(&self, stored: &Map<String, Value>) -> Result<Settings, AppError> {
+        let mut settings = self.defaults.clone();
+        for entry in &self.below {
+            apply(&mut settings, entry)?;
+        }
+        for (name, value) in stored {
+            let key = key(name).ok_or_else(|| invalid(name, "is not a setting"))?;
+            (key.set)(&mut settings, value).map_err(|reason| invalid(name, &reason))?;
+        }
+        for entry in &self.above {
+            apply(&mut settings, entry)?;
+        }
+        check_retry(&settings)?;
+        Ok(settings)
+    }
+
+    /// Refuses a stored change to a key a later layer sets, which would
+    /// not take effect.
+    pub fn check_changeable(&self, name: &str) -> Result<(), AppError> {
+        let Some(entry) = self.above.iter().rev().find(|entry| entry.key.name == name) else {
+            return Ok(());
+        };
+        let reason = format!("is set by {}, which takes precedence", entry.origin);
+        Err(invalid(name, &reason))
+    }
+}
+
+fn apply(settings: &mut Settings, entry: &Entry) -> Result<(), AppError> {
+    (entry.key.set)(settings, &entry.value).map_err(|reason| refused(&entry.origin, entry.key.name, &reason))
+}
+
+fn refused(origin: &Origin, name: &str, reason: &str) -> AppError {
+    AppError::InvalidInput(format!("{origin}: {name} {reason}"))
+}
+
+fn from_file(file: ConfigFile) -> Result<Vec<Entry>, AppError> {
+    let origin = Origin::File(file.path);
+    file.values
+        .into_iter()
+        .map(|(name, value)| {
+            let key = key(&name).ok_or_else(|| refused(&origin, &name, "is not a setting"))?;
+            let origin = origin.clone();
+            Ok(Entry { key, value, origin })
+        })
+        .collect()
+}
+
+/// `BITWIRE_` and the key in capitals with `_` for `.`:
+/// `BITWIRE_CONNECTIONS_PER_JOB`.
+fn variable(key: &Key) -> String {
+    format!("BITWIRE_{}", key.name.to_uppercase().replace('.', "_"))
+}
+
+fn from_environment(variables: Vec<(String, OsString)>) -> Result<Vec<Entry>, AppError> {
+    let named = variables.into_iter().filter_map(|(name, text)| {
+        let key = KEYS.iter().find(|key| variable(key) == name)?;
+        Some((key, text, Origin::Environment(name)))
+    });
+    named
+        .map(|(key, text, origin)| {
+            let text = text
+                .to_str()
+                .ok_or_else(|| refused(&origin, key.name, "is not valid UTF-8"))?;
+            from_text(key, text, origin)
+        })
+        .collect()
+}
+
+fn from_flags(flags: Vec<(String, String)>) -> Result<Vec<Entry>, AppError> {
+    flags
+        .into_iter()
+        .map(|(name, text)| {
+            let key = key(&name).ok_or_else(|| refused(&Origin::Flag, &name, "is not a setting"))?;
+            from_text(key, &text, Origin::Flag)
+        })
+        .collect()
+}
+
+fn from_text(key: &'static Key, text: &str, origin: Origin) -> Result<Entry, AppError> {
+    let value = typed(key.kind, text).map_err(|reason| refused(&origin, key.name, &reason))?;
+    Ok(Entry { key, value, origin })
+}
+
+fn typed(kind: Kind, text: &str) -> Result<Value, Reason> {
+    match kind {
+        Kind::Number => text
+            .parse::<u64>()
+            .map(Value::from)
+            .map_err(|_| "must be a whole number".to_owned()),
+        Kind::Switch => text
+            .parse::<bool>()
+            .map(Value::Bool)
+            .map_err(|_| "must be true or false".to_owned()),
+        Kind::Text => Ok(Value::String(text.to_owned())),
+    }
+}

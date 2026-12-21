@@ -6,12 +6,26 @@ use std::path::{Path, PathBuf};
 /// The engine's folder under the platform's per-user data folder
 /// (`dirs::data_local_dir`): `Bitwire` on macOS and Windows, `bitwire` elsewhere.
 pub fn data_dir(base: &Path) -> PathBuf {
-    let name = if cfg!(any(target_os = "macos", windows)) {
+    base.join(folder_name())
+}
+
+/// The engine's folder under the platform's per-user config folder
+/// (`dirs::config_dir`), named as [`data_dir`] is.
+pub fn config_dir(base: &Path) -> PathBuf {
+    base.join(folder_name())
+}
+
+/// The settings file, read once as the engine starts (ARCHITECTURE §12.4).
+pub fn config_file(config_dir: &Path) -> PathBuf {
+    config_dir.join("config.toml")
+}
+
+fn folder_name() -> &'static str {
+    if cfg!(any(target_os = "macos", windows)) {
         "Bitwire"
     } else {
         "bitwire"
-    };
-    base.join(name)
+    }
 }
 
 pub fn database(data_dir: &Path) -> PathBuf {

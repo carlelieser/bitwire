@@ -16,7 +16,7 @@ import {
   stateText,
   viewState,
 } from "./format";
-import type { JobAction } from "./actions";
+import { isAvailable, type JobAction } from "./actions";
 import { FileIcon, StateIcon } from "./icons";
 import type { Row } from "./table";
 
@@ -49,6 +49,8 @@ export interface JobRowProps {
   /** Pixels, from the density setting. */
   height: number;
   isSelected: boolean;
+  /** The engine is away: the row action is off. */
+  isDimmed: boolean;
   /** Unix seconds, for the Added column. */
   now: number;
   sizeBase: SizeBase;
@@ -88,7 +90,7 @@ export function JobRow(props: JobRowProps) {
       <div class={`cell state tone-${state().tone}`} role="gridcell">
         <StateIcon state={viewState(job().state)} />
         <span class="label">{state().label}</span>
-        <ActionButton row={props.row} onAction={props.onAction} />
+        <ActionButton row={props.row} isDisabled={props.isDimmed} onAction={props.onAction} />
       </div>
       <div class="cell added" role="gridcell" title={formatAbsolute(job().createdAt)}>
         {formatAdded(job().createdAt, props.now)}
@@ -123,7 +125,7 @@ function ProgressCell(props: { job: Row["job"]; sizeBase: SizeBase }) {
 }
 
 /** In the grid, Space does its work, so it is a tab stop only elsewhere. */
-export function ActionButton(props: { row: Row; isTabStop?: boolean; onAction: (action: JobAction) => void }) {
+export function ActionButton(props: { row: Row; isTabStop?: boolean; isDisabled?: boolean; onAction: (action: JobAction) => void }) {
   return (
     <Show when={rowAction(props.row)}>
       {(action) => {
@@ -134,6 +136,7 @@ export function ActionButton(props: { row: Row; isTabStop?: boolean; onAction: (
             class="row-action"
             aria-label={action().label}
             title={action().label}
+            disabled={!isAvailable(action().action, props.isDisabled === true)}
             tabIndex={props.isTabStop ? 0 : -1}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={() => props.onAction(action().action)}

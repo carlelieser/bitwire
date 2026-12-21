@@ -19,7 +19,9 @@ bw-adapter-fs.workspace = true
 bw-adapter-os.workspace = true
 dirs = "7"
 getrandom = "0.4"
+serde_json = "1"
 tokio = { version = "1", features = ["fs", "macros", "rt", "sync"] }
+toml = "1"
 
 [dev-dependencies]
 bw-testkit.workspace = true

@@ -47,6 +47,7 @@ pub use jobs::Placement;
 pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
 pub use queues::{NewQueue, QueueChange};
 pub use remove::Data;
+pub use settings::{ConfigFile, Layers};
 
 /// The adapters the engine runs on, chosen by the composition root.
 #[derive(Clone)]

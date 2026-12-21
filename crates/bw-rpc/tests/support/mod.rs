@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use bw_app::{Engine, Ports, Settings};
+use bw_app::{Engine, Layers, Ports, Settings};
 use bw_core::api::{Id, Request, Response, frame_header, frame_len};
 use bw_core::ids::AdapterId;
 use bw_core::locator::{Handles, Locator};
@@ -95,7 +95,7 @@ pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<
         clock: Arc::new(FakeClock::new(Timestamp(1_700_000_000))),
         events: Arc::new(Broadcast(sender.clone())),
     };
-    let engine = Engine::start(ports, Settings::new(folder()))
+    let engine = Engine::start(ports, Settings::new(folder()), Layers::default())
         .await
         .expect("engine starts");
     Arc::new(ServerConfig {
