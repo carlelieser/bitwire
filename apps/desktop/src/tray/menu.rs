@@ -3,7 +3,7 @@
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Wry};
 
-use super::face::{Action, Entry};
+use super::face::{Action, COMPLETED_VIEW, DOWNLOADING_VIEW, Entry, FAILED_VIEW};
 
 /// A drawn menu, whose texts can change while it is open.
 pub struct Drawn {
@@ -133,6 +133,7 @@ fn name(action: &Action) -> String {
     match action {
         Action::Show => "show".into(),
         Action::ShowJob(id) => format!("job:{id}"),
+        Action::ShowView(key) => format!("view:{key}"),
         Action::Add => "add".into(),
         Action::PauseAll => "pause-all".into(),
         Action::ResumeAll => "resume-all".into(),
@@ -145,12 +146,15 @@ fn name(action: &Action) -> String {
     }
 }
 
+const VIEWS: [&str; 3] = [DOWNLOADING_VIEW, COMPLETED_VIEW, FAILED_VIEW];
+
 /// `None` for items that are not this app's, such as the Edit menu's.
 pub fn parse(name: &str) -> Option<Action> {
     if let Some((kind, id)) = name.split_once(':') {
         let id = id.to_owned();
         return match kind {
             "job" => Some(Action::ShowJob(id)),
+            "view" => VIEWS.into_iter().find(|key| *key == id).map(Action::ShowView),
             "open" => Some(Action::OpenFile(id)),
             "reveal" => Some(Action::RevealFile(id)),
             _ => None,
@@ -171,7 +175,7 @@ pub fn parse(name: &str) -> Option<Action> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, name, parse};
+    use super::{Action, COMPLETED_VIEW, DOWNLOADING_VIEW, FAILED_VIEW, name, parse};
 
     #[test]
     fn reads_back_every_action() {
@@ -179,6 +183,9 @@ mod tests {
         for action in [
             Action::Show,
             Action::ShowJob(id()),
+            Action::ShowView(DOWNLOADING_VIEW),
+            Action::ShowView(COMPLETED_VIEW),
+            Action::ShowView(FAILED_VIEW),
             Action::Add,
             Action::PauseAll,
             Action::ResumeAll,

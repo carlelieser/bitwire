@@ -25,10 +25,16 @@ pub enum Glyph {
     Disconnected,
 }
 
+/// The sidebar view an item opens, by the key the window stores it under.
+pub const DOWNLOADING_VIEW: &str = "state:downloading";
+pub const COMPLETED_VIEW: &str = "state:completed";
+pub const FAILED_VIEW: &str = "state:failed";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     Show,
     ShowJob(String),
+    ShowView(&'static str),
     Add,
     PauseAll,
     ResumeAll,
@@ -134,7 +140,7 @@ fn menu(jobs: &Jobs, link: Link, downloading: &[&Tracked], now: i64, status: &st
     if downloading.len() > LISTED {
         menu.push(item(
             &format!("{} more…", downloading.len() - LISTED),
-            Action::Show,
+            Action::ShowView(DOWNLOADING_VIEW),
         ));
     }
     menu.push(Entry::Separator);
@@ -186,7 +192,10 @@ fn recent(jobs: &Jobs, now: i64) -> Entry {
     if entries.is_empty() {
         entries.push(label("No recent downloads"));
     } else {
-        entries.extend([Entry::Separator, item("Show all", Action::Show)]);
+        entries.extend([
+            Entry::Separator,
+            item("Show all", Action::ShowView(COMPLETED_VIEW)),
+        ]);
     }
     Entry::Submenu {
         text: "Recent downloads".into(),
@@ -196,7 +205,7 @@ fn recent(jobs: &Jobs, now: i64) -> Entry {
 
 fn failures(count: usize) -> Option<Entry> {
     let noun = if count == 1 { "download" } else { "downloads" };
-    (count > 0).then(|| item(&format!("{count} failed {noun}"), Action::Show))
+    (count > 0).then(|| item(&format!("{count} failed {noun}"), Action::ShowView(FAILED_VIEW)))
 }
 
 /// The combined progress of the jobs with a known size: those downloading,

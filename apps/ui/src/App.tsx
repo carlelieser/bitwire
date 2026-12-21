@@ -49,6 +49,7 @@ function Window(props: AppProps & { engine: EngineConnection }) {
   const ticker = setInterval(() => setNow(Date.now()), 100);
   onCleanup(() => clearInterval(ticker));
   const sidebar = createSidebarState(localStorage);
+  onCleanup(props.shell.onShowView(sidebar.selectKey));
   const connection = () => props.engine.connection();
   /** The last session, so the list keeps its data while the engine is away and loads again after. */
   const session = createMemo<EngineInfo | undefined>((previous) => {

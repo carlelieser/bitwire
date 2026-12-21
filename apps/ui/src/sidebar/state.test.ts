@@ -55,4 +55,17 @@ describe("selected view", () => {
       dispose();
     });
   });
+
+  it("opens the view a key names, and ignores one that names none", () => {
+    createRoot((dispose) => {
+      const state = createSidebarState(storage());
+
+      state.selectKey("state:failed");
+      expect(state.view()).toEqual(failed);
+
+      state.selectKey("state:bogus");
+      expect(state.view()).toEqual(failed);
+      dispose();
+    });
+  });
 });

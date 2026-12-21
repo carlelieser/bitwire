@@ -25,15 +25,23 @@ export function createSidebarState(storage: ViewStorage) {
     ALL,
     { equals: (left, right) => viewKey(left) === viewKey(right) },
   );
+  const select = (next: View) => {
+    setChosen(next);
+    storage.setItem(STORAGE_KEY, viewKey(next));
+  };
   return {
     view,
     queues,
     counts,
     setQueues,
     setCounts,
-    select: (next: View) => {
-      setChosen(next);
-      storage.setItem(STORAGE_KEY, viewKey(next));
+    select,
+    /** Opens the view a stored key names; a key that names none changes nothing. */
+    selectKey: (key: string) => {
+      const named = parseViewKey(key);
+      if (named !== undefined) {
+        select(named);
+      }
     },
   };
 }
