@@ -224,3 +224,8 @@ The detail pane's picture of a download's blocks (F-5.1 *Detail pane*, Overview)
 - One element with `role="img"` and an `aria-label` summary ("211 of 376 blocks complete, 9 in progress, 2 failed"); cells are not focusable. Hover shows the cell's byte range in a tooltip.
 
 The consumer provides the cell states (from `SegmentMap`) and the summary counts. With size unknown, render the text "Shown once the file size is known." instead.
+
+### 4.5 Menu
+
+- Opened from the keyboard (`Shift+F10`, the Menu key, or `Enter` or `Space` on a **⋯** button), a menu focuses its first enabled item. Opened with a pointer (right-click or a click on **⋯**), focus is on the menu and no item is highlighted until the pointer or an arrow key reaches one.
+- Closing a menu returns focus to what had it.

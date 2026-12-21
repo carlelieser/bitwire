@@ -107,7 +107,7 @@ function Header(props: { row: Row; isDimmed: boolean; hasMenu: boolean; onAction
         </p>
       </div>
       <ActionButton row={props.row} isTabStop isDisabled={props.isDimmed} onAction={props.onAction} />
-      <button type="button" class="row-action" aria-label="More actions" title="More actions" aria-haspopup="menu" disabled={!props.hasMenu} onClick={(event) => props.onMenu(boxAnchor(event.currentTarget))}>
+      <button type="button" class="row-action" aria-label="More actions" title="More actions" aria-haspopup="menu" disabled={!props.hasMenu} onClick={(event) => props.onMenu(boxAnchor(event.currentTarget, event.detail === 0))}>
         <Ellipsis size={16} stroke-width={1.75} aria-hidden={true} />
       </button>
     </header>
