@@ -42,7 +42,7 @@ Job data the API doesn't report, which the detail pane needs:
 
 - [ ] Space needed and volume name when the disk is full
 - [ ] Category; categories are not built yet
-- [ ] Each connection's host and retry count, and the host's learned limit
+- [ ] Each connection's retry count, waiting on retrying one connection; and the host's learned limit, which `HostProfile` holds but the spec gives no field for
 - [ ] Sources, and checksum results
 
 ## Settings

@@ -51,6 +51,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "host": {
+            "description": "The host it fetches from, with the port when not the scheme's default.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "isRacer": {
             "description": "It races another connection over the same range.",
             "type": "boolean"

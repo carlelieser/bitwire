@@ -1,3 +1,4 @@
+use bw_core::api::commands::ConnectionView;
 use bw_core::api::job::{JobView, ListParams};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
@@ -105,6 +106,21 @@ fn a_running_job_says_when_its_run_began_and_how_long_it_ran_before() {
 
     assert_eq!(wire["startedAt"], 1_700_000_100);
     assert_eq!(wire["elapsedSeconds"], 42);
+}
+
+#[test]
+fn a_connection_names_its_host() {
+    let connection = ConnectionView {
+        host: Some("example.com:8443".to_owned()),
+        remaining: [10, 20],
+        bytes_per_second: 5,
+        is_racer: false,
+    };
+
+    let wire = serde_json::to_value(connection).expect("serializes");
+
+    assert_eq!(wire["host"], "example.com:8443");
+    assert_eq!(wire["remaining"], json!([10, 20]));
 }
 
 #[test]

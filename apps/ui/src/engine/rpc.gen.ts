@@ -35,6 +35,10 @@ export interface AddResult {
 export interface ConnectionView {
   bytesPerSecond: number;
   /**
+   * The host it fetches from, with the port when not the scheme's default.
+   */
+  host?: string;
+  /**
    * It races another connection over the same range.
    */
   isRacer: boolean;
