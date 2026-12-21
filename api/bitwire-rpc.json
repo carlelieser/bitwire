@@ -44,7 +44,7 @@
         "type": "object"
       },
       "ConnectionView": {
-        "description": "One running connection.",
+        "description": "One connection, open or waiting to retry.",
         "properties": {
           "bytesPerSecond": {
             "format": "uint64",
@@ -72,12 +72,19 @@
             "maxItems": 2,
             "minItems": 2,
             "type": "array"
+          },
+          "retries": {
+            "description": "How often its range was retried after a failure, since it last made\nprogress.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "remaining",
           "bytesPerSecond",
-          "isRacer"
+          "isRacer",
+          "retries"
         ],
         "type": "object"
       },

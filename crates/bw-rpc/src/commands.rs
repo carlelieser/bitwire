@@ -38,6 +38,7 @@ pub async fn get(engine: &Engine, params: Value) -> Outcome {
             remaining: [connection.remaining.start, connection.remaining.end],
             bytes_per_second: connection.bytes_per_second,
             is_racer: connection.is_racer,
+            retries: connection.retries,
         });
         view.connections = Some(views.collect());
     }
