@@ -8,8 +8,8 @@ use crate::checksum::{Algorithm, Checksum, ChecksumOrigin};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ChecksumView {
-    /// Lowercase, without dashes: `md5`, `sha1`, `sha256`, `sha512`,
-    /// `blake3`, or a verifier plugin's name.
+    /// Lowercase: `md5`, `sha1`, `sha256`, `sha512`, `blake3`, or a
+    /// verifier plugin's name, which keeps its dashes (`xxh-128`).
     pub algorithm: String,
     /// Hexadecimal.
     pub expected: String,

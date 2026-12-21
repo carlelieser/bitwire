@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readChecksum } from "./text";
+import { parseChecksum, readChecksum } from "./text";
 
 const label = (text: string) => {
   const read = readChecksum(text);
@@ -24,6 +24,11 @@ describe("readChecksum", () => {
   it("shows a plugin's algorithm as typed, with any even-length digest", () => {
     expect(label(" xxh3:00ff ")).toBe("xxh3");
     expect(label("XXH-3: 00ff")).toBe("XXH-3");
+  });
+
+  it("names the algorithm as the engine does: built-in without dashes, a plugin's with them", () => {
+    expect(parseChecksum(`SHA-256:${"a".repeat(64)}`)?.algorithm).toBe("sha256");
+    expect(parseChecksum("XXH-128:00ff")?.algorithm).toBe("xxh-128");
   });
 
   it("is no checksum when blank", () => {

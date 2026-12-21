@@ -28,14 +28,16 @@ const BUILT_IN: [(Algorithm, &str, usize); 5] = [
 ];
 
 impl Algorithm {
-    /// Parses a name case-insensitively, ignoring dashes, so `SHA-256` is `sha256`.
+    /// Parses a name case-insensitively. Dashes are ignored in telling a
+    /// built-in algorithm, so `SHA-256` is `sha256`; a verifier plugin's
+    /// name keeps them, so `XXH-128` is `xxh-128` wherever it is shown.
     pub fn from_name(name: &str) -> Self {
-        let normalized: String = name.chars().filter(|&character| character != '-').collect();
-        let normalized = normalized.to_ascii_lowercase();
+        let lowercase = name.to_ascii_lowercase();
+        let undashed: String = lowercase.chars().filter(|&character| character != '-').collect();
         BUILT_IN
             .iter()
-            .find(|(_, known, _)| *known == normalized)
-            .map_or(Self::Other(normalized), |(algorithm, _, _)| algorithm.clone())
+            .find(|(_, known, _)| *known == undashed)
+            .map_or(Self::Other(lowercase), |(algorithm, _, _)| algorithm.clone())
     }
 
     pub fn name(&self) -> &str {

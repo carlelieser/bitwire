@@ -43,7 +43,7 @@ function split(text: string): { name: string; algorithm: string; hex: string } |
 
 /** A checksum text the engine accepts. */
 export interface ParsedChecksum {
-  /** Lowercase without dashes, as the engine names it. */
+  /** Lowercase, as the engine names it; see `normalizeAlgorithm`. */
   algorithm: string;
   /** The algorithm as typed, which a plugin's name is shown as. */
   name: string;

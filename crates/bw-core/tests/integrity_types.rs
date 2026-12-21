@@ -25,10 +25,11 @@ fn no_validator_without_strong_etag_or_date() {
 }
 
 #[test]
-fn algorithm_names_ignore_case_and_dashes() {
+fn algorithm_names_ignore_case_and_built_in_names_ignore_dashes() {
     assert_eq!(Algorithm::from_name("SHA-256"), Algorithm::Sha256);
     assert_eq!(Algorithm::from_name("blake3"), Algorithm::Blake3);
-    assert_eq!(Algorithm::from_name("XXH-3"), Algorithm::Other("xxh3".into()));
+    assert_eq!(Algorithm::from_name("XXH-128"), Algorithm::Other("xxh-128".into()));
+    assert_eq!(Algorithm::from_name("xxh-128").name(), "xxh-128");
     assert_eq!(Algorithm::Sha512.name(), "sha512");
 }
 
