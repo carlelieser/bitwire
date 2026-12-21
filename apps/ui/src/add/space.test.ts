@@ -6,7 +6,7 @@ import { EngineApi, type FsFreeSpaceParams } from "../engine/rpc.gen";
 import { checking, type Entry, probed } from "./model";
 import { createFreeSpace, shortage, shortageText, type SpaceState } from "./space";
 
-const MISSING = "free_space failed (NotFound) for /nowhere: no such folder";
+const MISSING = "free_space failed for /nowhere: no such folder";
 
 const GB = 1_000_000_000;
 const settle = () => new Promise((done) => setTimeout(done));

@@ -39,9 +39,10 @@ impl AdapterFailure {
     }
 }
 
+/// The message alone: `kind` and `retry` are fields of their own.
 impl fmt::Display for AdapterFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{} ({:?}): {}", self.kind, self.retry, self.message)
+        formatter.write_str(&self.message)
     }
 }
 

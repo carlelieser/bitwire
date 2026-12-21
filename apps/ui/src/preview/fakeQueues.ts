@@ -51,7 +51,7 @@ export class FakeQueues {
   remove(id: string): null {
     const removed = this.require(id);
     if (removed.isDefault) {
-      throw refused({ kind: "invalid_input" }, "invalid input: the default queue cannot be removed");
+      throw refused({ kind: "invalid_input" }, "the default queue cannot be removed");
     }
     const target = this.defaultId();
     for (const entry of this.jobs.select({ filter: { queue: id } })) {

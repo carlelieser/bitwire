@@ -9,7 +9,7 @@ use serde_json::json;
 fn an_engine_refusal_reaches_the_window_as_sent() {
     let sent = json!({
         "code": 1104,
-        "message": "invalid input: retry.base is longer than retry.cap",
+        "message": "retry.base is longer than retry.cap",
         "data": { "kind": "invalid_input", "future": { "added": true } },
     });
     let error: RpcError = serde_json::from_value(sent.clone()).expect("an RPC error");

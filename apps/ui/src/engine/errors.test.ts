@@ -37,7 +37,7 @@ describe("reasonOf", () => {
       "tls.insecure_hosts lists *.example.com, which is a pattern",
       "https://a.example/file.zip answered 404 Not Found",
       "/etc/bitwire/config.toml: connections.per_job must be from 1 to 32",
-      "invalid input: a file named b.zip already exists in this folder",
+      "a file named b.zip already exists in this folder",
       "link expired",
     ];
 

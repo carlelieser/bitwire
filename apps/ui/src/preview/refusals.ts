@@ -28,7 +28,7 @@ export function refused(data: ErrorData, message: string): EngineError {
   return new EngineError({ code: CODES[data.kind], message, data });
 }
 
-/** A setting the engine will not take, as `invalid(key, reason)` words it. */
+/** A setting the engine will not take, as `invalid(key, reason)` words it: the key, then why. */
 export function settingRefused(key: string, reason: string): EngineError {
-  return refused({ kind: "invalid_input" }, `invalid input: ${key} ${reason}`);
+  return refused({ kind: "invalid_input" }, `${key} ${reason}`);
 }

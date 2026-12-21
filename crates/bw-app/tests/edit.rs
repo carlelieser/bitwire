@@ -288,6 +288,8 @@ async fn bad_changes_are_refused() {
         name: Some("late.bin".to_owned()),
         ..JobChange::default()
     };
-    let refused = fixture.engine.update_job(id, rename).await;
-    assert!(matches!(refused, Err(AppError::NotAllowed { .. })), "{refused:?}");
+    let refused = fixture.engine.update_job(id, rename).await.expect_err("refused");
+    assert!(matches!(refused, AppError::NotAllowed { .. }), "{refused:?}");
+    let reason = format!("job.update does not apply to job {id} while it is complete");
+    assert_eq!(refused.to_string(), reason);
 }

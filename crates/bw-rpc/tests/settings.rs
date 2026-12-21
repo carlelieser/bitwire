@@ -70,7 +70,7 @@ async fn a_missing_download_folder_is_invalid_input_and_changes_nothing() {
 
     assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidInput));
     let message = &refused.error.as_ref().expect("an error").message;
-    assert!(message.contains("storage.default_dir"), "{message}");
+    assert_eq!(message, "storage.default_dir is not an existing folder");
     assert_eq!(peer.ok("settings.get", json!(null)).await, before);
 }
 

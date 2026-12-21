@@ -147,10 +147,10 @@ export class FakeJobs {
     const isMoving = changes.name !== undefined || changes.directory !== undefined;
     const holder = this.all().find((entry) => entry.id !== id && entry.name === name && entry.directory === directory);
     if (isMoving && holder !== undefined) {
-      throw refused({ kind: "invalid_input", takenName: name }, `invalid input: a file named ${name} already exists in this folder`);
+      throw refused({ kind: "invalid_input", takenName: name }, `a file named ${name} already exists in this folder`);
     }
     if (isMoving && directory?.includes("read-only") === true) {
-      throw refused({ kind: "storage", storage: "permission_denied" }, `relocate failed (PermissionDenied) for ${directory}/${name}: Permission denied (os error 13)`);
+      throw refused({ kind: "storage", storage: "permission_denied" }, `relocate failed for ${directory}/${name}: Permission denied (os error 13)`);
     }
     return this.change(id, changes);
   }

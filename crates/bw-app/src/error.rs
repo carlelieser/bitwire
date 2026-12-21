@@ -1,10 +1,13 @@
 use std::fmt;
 
+use bw_core::api::job::JobState;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::ports::{AdapterFailure, StateError, StorageError};
 
-/// Why a use case was refused or could not run.
+/// Why a use case was refused or could not run. `Display` is the reason
+/// alone, for people: the kind travels as the variant, and on the wire as
+/// the error's code and data (ARCHITECTURE §9.3).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AppError {
     UnknownJob(JobId),
@@ -40,17 +43,15 @@ impl fmt::Display for AppError {
         match self {
             Self::UnknownJob(job) => write!(formatter, "no job {job}"),
             Self::UnknownQueue(queue) => write!(formatter, "no queue {queue}"),
-            Self::NotAllowed { job, state, command } => {
-                write!(
-                    formatter,
-                    "{command} does not apply to job {job} in state {state:?}"
-                )
-            }
-            Self::InvalidInput(reason) => write!(formatter, "invalid input: {reason}"),
-            Self::NameTaken(name) => write!(
+            Self::NotAllowed { job, state, command } => write!(
                 formatter,
-                "invalid input: a file named {name} already exists in this folder"
+                "{command} does not apply to job {job} while it is {}",
+                JobState::from(*state).name()
             ),
+            Self::InvalidInput(reason) => formatter.write_str(reason),
+            Self::NameTaken(name) => {
+                write!(formatter, "a file named {name} already exists in this folder")
+            }
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
             Self::Unsupported(input) => write!(formatter, "no adapter downloads {input}"),
             Self::Adapter(failure) => write!(formatter, "{failure}"),

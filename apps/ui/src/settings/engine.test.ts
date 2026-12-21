@@ -30,7 +30,7 @@ describe("engine settings", () => {
   });
 
   it("keeps the value in effect and says why when refused", async () => {
-    const refusal = "invalid input: connections.per_job must be from 1 to 32";
+    const refusal = "connections.per_job must be from 1 to 32";
     const { settings, send } = subject(() => Promise.reject(new EngineError({ code: 1104, message: refusal, data: { kind: "invalid_input" } })));
     send({ method: "settings.changed", params: { seq: 1, settings: { "connections.per_job": 8 } } });
 

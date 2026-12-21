@@ -19,7 +19,7 @@ const DEFAULT_SIZE = 700 * MB;
 export function probeOf(input: string): ProbeResult {
   if (input.includes("broken")) {
     const host = URL.parse(input)?.host ?? input;
-    throw refused({ kind: "invalid_input", error: { kind: "no_source" } }, `no_source (ChangeSource): ${host} answered 404 Not Found`);
+    throw refused({ kind: "invalid_input", error: { kind: "no_source" } }, `${host} answered 404 Not Found`);
   }
   const found = BY_WORD.find(([word]) => input.includes(word));
   const size = found === undefined ? DEFAULT_SIZE : found[1];

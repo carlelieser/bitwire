@@ -76,7 +76,7 @@ function refused(message: string, data: ErrorData): EngineError {
   return new EngineError({ code: codes[data.kind] ?? -32603, message, data });
 }
 
-const TAKEN = refused("invalid input: a file named b.zip already exists in this folder", { kind: "invalid_input", takenName: "b.zip" });
+const TAKEN = refused("a file named b.zip already exists in this folder", { kind: "invalid_input", takenName: "b.zip" });
 
 describe("refusal", () => {
   it("words a taken name from the name the engine sends, under the name when only the name changed", () => {
@@ -86,15 +86,15 @@ describe("refusal", () => {
   });
 
   it("says Bitwire can't write to the folder, under the folder, when the engine is denied it", () => {
-    const denied = refused("relocate failed (PermissionDenied) for /x/a.zip: permission denied", { kind: "storage", storage: "permission_denied" });
+    const denied = refused("relocate failed for /x/a.zip: permission denied", { kind: "storage", storage: "permission_denied" });
 
     expect(refusal({ folder: "/x" }, denied)).toEqual({ field: "folder", text: "Bitwire can't write to this folder." });
   });
 
   it("shows any other refused check under the field as the engine wrote it", () => {
-    const bad = refused('invalid input: "a/b" is not a file name', { kind: "invalid_input" });
+    const bad = refused('"a/b" is not a file name', { kind: "invalid_input" });
 
-    expect(refusal({ name: "a/b" }, bad)).toEqual({ field: "name", text: 'invalid input: "a/b" is not a file name' });
+    expect(refusal({ name: "a/b" }, bad)).toEqual({ field: "name", text: '"a/b" is not a file name' });
   });
 
   it("shows a refusal at the top as a failed move when several fields changed", () => {
@@ -102,9 +102,9 @@ describe("refusal", () => {
   });
 
   it("shows a move that failed at the top, with the engine's reason as written", () => {
-    const gone = refused("relocate failed (NotFound) for /old/a.zip: no such file", { kind: "storage", storage: "not_found" });
+    const gone = refused("relocate failed for /old/a.zip: no such file", { kind: "storage", storage: "not_found" });
 
-    expect(refusal({ folder: "/x" }, gone)).toEqual({ field: "sheet", text: "Couldn't move the file: relocate failed (NotFound) for /old/a.zip: no such file." });
+    expect(refusal({ folder: "/x" }, gone)).toEqual({ field: "sheet", text: "Couldn't move the file: relocate failed for /old/a.zip: no such file." });
   });
 });
 

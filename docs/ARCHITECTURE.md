@@ -737,9 +737,10 @@ file; CI fails if either is stale.
 
 RPC errors use the JSON-RPC reserved codes (`-32700`, `-32600`, `-32601`,
 `-32602`, `-32603`) plus the stable codes below; `data.kind` repeats the name.
-`message` is the engine's account for people. Clients tell refusals apart by
-`code` and `data`, never by the message; `api/bitwire-rpc.json` describes the
-error under `x-error`.
+`message` is the reason alone, for people: the kind is in `code` and `data`
+and is never repeated in it as a prefix or an internal name. Clients tell
+refusals apart by `code` and `data`, never by the message;
+`api/bitwire-rpc.json` describes the error under `x-error`.
 
 | Code | Kind                  | Meaning                                              |
 | ---- | --------------------- | ---------------------------------------------------- |

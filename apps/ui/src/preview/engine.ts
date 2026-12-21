@@ -83,7 +83,7 @@ export class FakeEngine implements EngineMethods {
 
   private freeSpace(): FreeSpaceResult {
     if (this.space.kind === "unreadable") {
-      throw refused({ kind: "storage", storage: "other" }, "free_space failed (Other): the volume could not be read");
+      throw refused({ kind: "storage", storage: "other" }, "free_space failed: the volume could not be read");
     }
     return { freeBytes: this.space.freeBytes, volume: VOLUME };
   }

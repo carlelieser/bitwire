@@ -93,7 +93,7 @@ async fn engine_errors_keep_their_code_message_and_data() {
     let (mut client, mut engine) = pair();
     let sent = json!({
         "code": 1104,
-        "message": "invalid input: a file named file.bin already exists in this folder",
+        "message": "a file named file.bin already exists in this folder",
         "data": { "kind": "invalid_input", "takenName": "file.bin", "added": [1, 2] },
     });
     let reply = sent.clone();

@@ -148,7 +148,9 @@ async fn probe_reports_the_source_and_its_failures() {
 
     assert_eq!(probe["size"], 10);
     assert_eq!(error_kind(&missing), Some(ErrorKind::InvalidInput));
-    assert_eq!(missing.error.expect("error").data["error"]["kind"], "http_status");
+    let error = missing.error.expect("error");
+    assert_eq!(error.data["error"]["kind"], "http_status");
+    assert_eq!(error.message, "404 not found", "the kind is in the data, not the message");
 }
 
 #[tokio::test(start_paused = true)]
@@ -237,7 +239,10 @@ async fn a_name_another_job_holds_is_refused_with_that_name() {
         .await;
 
     assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidInput));
-    assert_eq!(refused.error.expect("error").data["takenName"], holder["name"]);
+    let error = refused.error.expect("error");
+    assert_eq!(error.data["takenName"], holder["name"]);
+    let name = holder["name"].as_str().expect("a name");
+    assert_eq!(error.message, format!("a file named {name} already exists in this folder"));
 }
 
 #[tokio::test(start_paused = true)]
