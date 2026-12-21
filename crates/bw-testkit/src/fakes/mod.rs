@@ -1,19 +1,23 @@
 //! In-memory adapters for the v0.1 ports. Deterministic, no I/O.
 
+mod changes;
 mod clock;
 mod events;
 mod manual_clock;
 mod net_env;
+mod paused_clock;
 mod protocol;
 mod resolver;
 mod state;
 mod storage;
 mod verify;
 
+pub use changes::Changes;
 pub use clock::FakeClock;
 pub use events::RecordingSink;
 pub use manual_clock::{ManualClock, Sleeper};
 pub use net_env::FakeNetEnv;
+pub use paused_clock::PausedClock;
 pub use protocol::MemoryProtocol;
 pub use resolver::StaticResolver;
 pub use state::MemoryState;

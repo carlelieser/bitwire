@@ -39,7 +39,7 @@ async fn rename(fixture: &Fixture, id: JobId, name: &str) -> Result<(), AppError
     fixture.engine.update_job(id, change).await.map(|_| ())
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_completed_jobs_name_is_free_once_its_file_is_gone() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let done = add(&fixture, None).await;
@@ -54,7 +54,7 @@ async fn a_completed_jobs_name_is_free_once_its_file_is_gone() {
     assert!(renamed.is_ok(), "{renamed:?}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_failed_jobs_name_is_refused_to_another_job() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let failed = add(&fixture, None).await;

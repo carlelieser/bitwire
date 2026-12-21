@@ -1,7 +1,5 @@
 mod support;
 
-use std::time::Duration;
-
 use bw_app::{AddJob, Data};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
@@ -13,7 +11,7 @@ use bw_core::ports::{
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
 use std::sync::Arc;
-use support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
+use support::{BLOCK, Fixture, GatedProtocol, URL, body, folder, idle};
 
 fn add() -> AddJob {
     AddJob {
@@ -27,7 +25,7 @@ fn downloaded(fixture: &Fixture) -> Option<Vec<u8>> {
     fixture.storage.file(&folder().join("file.bin"))
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_added_job_downloads_to_completion() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
 
@@ -58,7 +56,7 @@ async fn an_added_job_downloads_to_completion() {
     assert_eq!(states, expected);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_paused_job_resumes_from_its_checkpoint() {
     let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
     let job = fixture.engine.add(add()).await.expect("add");
@@ -86,7 +84,7 @@ async fn a_paused_job_resumes_from_its_checkpoint() {
     assert_eq!(downloaded(&fixture).as_deref(), Some(&body()[..]));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn removing_a_running_job_deletes_it_and_its_part() {
     let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
     let job = fixture.engine.add(add()).await.expect("add");
@@ -109,7 +107,7 @@ async fn removing_a_running_job_deletes_it_and_its_part() {
     assert!(leftover.is_err(), "the removed job's part kept its bytes");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_keeps_what_the_probe_said_about_its_source() {
     let fixture = Fixture::start(GatedProtocol::open().without_ranges()).await;
 
@@ -120,7 +118,7 @@ async fn a_job_keeps_what_the_probe_said_about_its_source() {
     assert_eq!(done.has_ranges, Some(false));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_transient_failure_waits_and_retries() {
     let protocol = GatedProtocol::open();
     protocol.fail_next_open(AdapterFailure::new(
@@ -145,7 +143,7 @@ async fn a_transient_failure_waits_and_retries() {
     assert!(waited, "the job retried without waiting");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_fatal_failure_fails_the_job_with_its_kind() {
     let protocol = GatedProtocol::open();
     protocol.fail_next_open(AdapterFailure::new(
@@ -166,7 +164,7 @@ async fn a_fatal_failure_fails_the_job_with_its_kind() {
     assert_eq!(failed.error_message.as_deref(), Some("403"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn retrying_a_failed_job_drops_its_message() {
     let protocol = GatedProtocol::gated_at(BLOCK);
     protocol.fail_next_open(AdapterFailure::new(
@@ -207,7 +205,7 @@ fn active_job(queue: bw_core::ids::QueueId) -> JobRecord {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_left_active_by_a_crash_runs_again() {
     let state = Arc::new(MemoryState::default());
     let queue = QueueRecord {
@@ -236,14 +234,14 @@ async fn a_job_left_active_by_a_crash_runs_again() {
     assert_eq!(downloaded(&fixture).as_deref(), Some(&body()[..]));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_queue_runs_at_most_its_slots_at_once() {
     let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
     let mut ids = Vec::new();
     for _ in 0..5 {
         ids.push(fixture.engine.add(add()).await.expect("add").id);
     }
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    idle().await;
 
     let jobs = fixture.engine.jobs().await.expect("jobs");
     let started: Vec<_> = jobs
@@ -259,7 +257,7 @@ async fn a_queue_runs_at_most_its_slots_at_once() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn probe_reports_the_source_without_adding_a_job() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
 
@@ -273,7 +271,7 @@ async fn probe_reports_the_source_without_adding_a_job() {
     assert!(fixture.engine.jobs().await.expect("jobs").is_empty());
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_input_no_adapter_handles_is_unsupported() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
     let file = Locator::from_path(&folder().join("local.iso")).expect("absolute");

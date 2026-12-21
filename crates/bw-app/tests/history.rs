@@ -18,14 +18,14 @@ async fn added(fixture: &Fixture) -> JobId {
     fixture.engine.add(add).await.expect("add").id
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_new_engine_has_had_no_jobs() {
     let fixture = Fixture::start(GatedProtocol::held()).await;
 
     assert!(!fixture.engine.has_had_jobs().await.expect("history"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn removing_every_job_still_counts_as_having_had_jobs() {
     let fixture = Fixture::start(GatedProtocol::held()).await;
     let id = added(&fixture).await;
@@ -37,7 +37,7 @@ async fn removing_every_job_still_counts_as_having_had_jobs() {
     assert!(fixture.engine.has_had_jobs().await.expect("history"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_cleared_history_survives_a_restart() {
     let state = Arc::new(MemoryState::default());
     let first = Fixture::start_on(Arc::clone(&state), GatedProtocol::held()).await;
@@ -50,7 +50,7 @@ async fn a_cleared_history_survives_a_restart() {
     assert!(restarted.engine.has_had_jobs().await.expect("history"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_store_with_jobs_from_before_the_mark_counts_as_started() {
     let state = Arc::new(MemoryState::default());
     let first = Fixture::start_on(Arc::clone(&state), GatedProtocol::held()).await;

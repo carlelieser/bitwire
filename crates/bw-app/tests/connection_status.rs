@@ -47,18 +47,18 @@ async fn statuses(fixture: &Fixture, id: JobId) -> Vec<ConnectionStatus> {
 
 /// Waits until some connection of the job has `status`.
 async fn until_status(fixture: &Fixture, id: JobId, status: ConnectionStatus) {
-    let mut seen = Vec::new();
-    for _ in 0..2_500 {
-        seen = statuses(fixture, id).await;
+    let look = async || {
+        let seen = statuses(fixture, id).await;
         if seen.contains(&status) {
-            return;
+            Ok(())
+        } else {
+            Err(format!("{seen:?}"))
         }
-        tokio::time::sleep(Duration::from_millis(2)).await;
-    }
-    panic!("no connection became {status:?}: {seen:?}");
+    };
+    fixture.watch().until("the connection status", look).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_connection_is_connecting_until_its_first_byte() {
     let fixture = Fixture::start_with(sampled_often(1), GatedProtocol::held()).await;
     let id = add(&fixture).await;
@@ -69,7 +69,7 @@ async fn a_connection_is_connecting_until_its_first_byte() {
     fixture.protocol.release();
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_connection_that_received_bytes_is_downloading() {
     let fixture = Fixture::start_with(sampled_often(1), GatedProtocol::gated_at(BLOCK)).await;
     let id = add(&fixture).await;
@@ -79,7 +79,7 @@ async fn a_connection_that_received_bytes_is_downloading() {
     assert_eq!(statuses(&fixture, id).await, [ConnectionStatus::Downloading]);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_connection_waiting_out_a_backoff_is_retrying_at_speed_zero() {
     let hour = bw_core::ports::Retry::TransientAfter(Duration::from_secs(3600));
     let failure =

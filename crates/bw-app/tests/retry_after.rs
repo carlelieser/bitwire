@@ -41,7 +41,7 @@ async fn a_retry_after_past_the_limit_holds_the_host_only_for_the_limit() {
     .await;
     breaking.break_streams_of(URL, at(BLOCK, busy_for(3600)));
     add(&fixture, URL).await;
-    let replied = failure(&breaking, 1).await;
+    let replied = failure(&fixture, &breaking, 1).await;
 
     let added = add(&fixture, SAME_HOST).await;
     fixture.protocol.release();
@@ -75,7 +75,7 @@ async fn failed_beside_a_quiet_host(
     fixture.wait_for(failed, |job| job.state.is_terminal()).await;
     breaking.break_streams_of(URL, at(BLOCK, busy_for(seconds)));
     add(&fixture, URL).await;
-    failure(&breaking, 2).await;
+    failure(&fixture, &breaking, 2).await;
     (fixture, breaking, failed)
 }
 
@@ -83,16 +83,14 @@ async fn failed_beside_a_quiet_host(
 async fn retry_starts_a_job_at_once_whatever_its_hosts_quiet_period() {
     let (fixture, breaking, failed) = failed_beside_a_quiet_host(3600).await;
     let replied = breaking.failed_at()[1];
+    let earlier = probes_of_second_file(&breaking).len();
 
     fixture.engine.retry(failed, false).await.expect("retry");
     fixture.protocol.release();
     fixture.wait_for_state(failed, State::Complete).await;
 
     let probes = probes_of_second_file(&breaking);
-    assert!(
-        probes.iter().any(|probe| *probe > replied),
-        "the retry probed: {probes:?}"
-    );
+    assert!(probes.len() > earlier, "the retry probed: {probes:?}");
     assert!(
         probes
             .iter()
@@ -107,7 +105,7 @@ async fn a_new_retry_after_to_the_retried_job_quiets_the_host_again() {
     breaking.fail_next_probe_of(SAME_HOST, busy_for(30));
 
     fixture.engine.retry(failed, false).await.expect("retry");
-    let replied = failure(&breaking, 3).await;
+    let replied = failure(&fixture, &breaking, 3).await;
     let other = add(&fixture, SAME_HOST).await;
     fixture.protocol.release();
     tokio::time::sleep_until(replied + Duration::from_secs(31)).await;

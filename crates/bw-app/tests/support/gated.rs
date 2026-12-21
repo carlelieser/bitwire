@@ -17,9 +17,7 @@ use bytes::Bytes;
 use tokio::sync::watch;
 
 use super::body;
-use super::streams::{Streams, Tracked};
-
-const CHUNK: usize = 4 * 1024;
+use super::streams::{GatedStream, Streams, Tracked};
 
 /// Serves [`body`] in 4 KiB chunks. A stream that starts at or before
 /// `gate_at` waits there until
@@ -193,60 +191,33 @@ impl GatedProtocol {
         streams.live.get(url).copied().unwrap_or(0)
     }
 
+    /// Sees every open, close, and arrival at or departure from the gate
+    /// after this call, and what [`GatedProtocol::report`] reports.
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.streams.lock().expect("lock").changes.subscribe()
+    }
+
+    /// Reports a change that a protocol wrapping this one made.
+    pub fn report(&self) {
+        self.streams.lock().expect("lock").changes.report();
+    }
+
+    /// Records an open and reports it: whether it is the first at its
+    /// offset, and how many opens came before it.
+    fn record_open(&self, request: &RangeRequest) -> (bool, usize) {
+        let recorded = {
+            let mut opens = self.opens.lock().expect("lock");
+            let is_first = opens.iter().all(|open| open.start != request.range.start);
+            opens.push(request.range.clone());
+            (is_first, opens.len() - 1)
+        };
+        self.report();
+        recorded
+    }
+
     /// The most streams that were ever open at once, over every URL.
     pub fn peak(&self) -> usize {
         self.streams.lock().expect("lock").peak
-    }
-}
-
-struct GatedStream {
-    body: Bytes,
-    position: u64,
-    end: u64,
-    gate_at: u64,
-    started_at: u64,
-    delay: Duration,
-    is_stalled: bool,
-    is_holding_start: bool,
-    is_failing: bool,
-    gate: watch::Receiver<bool>,
-    tracked: Tracked,
-}
-
-impl GatedStream {
-    fn is_at_gate(&self) -> bool {
-        let is_at_start = self.is_holding_start && self.position == self.started_at;
-        let is_at_offset = self.started_at <= self.gate_at && self.position >= self.gate_at;
-        is_at_start || is_at_offset
-    }
-}
-
-#[async_trait]
-impl ByteStream for GatedStream {
-    async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError> {
-        if self.position >= self.end {
-            return Ok(None);
-        }
-        if self.is_stalled {
-            std::future::pending::<()>().await;
-        }
-        tokio::time::sleep(self.delay).await;
-        if self.is_at_gate() {
-            self.tracked.reach_gate();
-            self.gate
-                .wait_for(|is_open| *is_open)
-                .await
-                .expect("gate sender lives");
-            self.tracked.pass_gate();
-        }
-        if self.is_failing {
-            let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "reset");
-            return Err(failure.into());
-        }
-        let start = usize::try_from(self.position).expect("small");
-        let end = (start + CHUNK).min(usize::try_from(self.end).expect("small"));
-        self.position = end as u64;
-        Ok(Some(self.body.slice(start..end)))
     }
 }
 
@@ -287,12 +258,7 @@ impl ProtocolPort for GatedProtocol {
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
         self.requests
             .send_modify(|requests| requests.push(request.options));
-        let (is_first, earlier) = {
-            let mut opens = self.opens.lock().expect("lock");
-            let is_first = opens.iter().all(|open| open.start != request.range.start);
-            opens.push(request.range.clone());
-            (is_first, opens.len() - 1)
-        };
+        let (is_first, earlier) = self.record_open(&request);
         let start = request.range.start;
         let is_stalled = is_first && self.stall_first_at == Some(start);
         let delay = match self.slow_first_at {

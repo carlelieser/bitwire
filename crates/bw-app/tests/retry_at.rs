@@ -10,7 +10,7 @@ use bw_core::locator::Locator;
 use bw_core::ports::{AdapterFailure, JobRecord, QueueRecord, Retry, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
-use support::{Fixture, GatedProtocol, SetWallClock, Setup, URL, settings};
+use support::{Fixture, GatedProtocol, PausedClock, Setup, URL, settings};
 
 const NOW: i64 = 5_000;
 
@@ -36,8 +36,7 @@ async fn waiting_for(delay: Duration) -> (Fixture, JobRecord) {
             retry_cap: Duration::from_secs(60),
             ..settings()
         },
-        clock: Arc::new(SetWallClock::at(NOW)),
-        ..Setup::default()
+        ..Setup::on_clock(Arc::new(PausedClock::with_wall_at(NOW)))
     };
     let fixture = Fixture::start_with(setup, protocol).await;
     let id = fixture.engine.add(add()).await.expect("add").id;
@@ -45,21 +44,21 @@ async fn waiting_for(delay: Duration) -> (Fixture, JobRecord) {
     (fixture, job)
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_waiting_job_says_when_its_next_attempt_starts() {
     let (_fixture, job) = waiting_for(Duration::from_secs(30)).await;
 
     assert_eq!(job.retry_at, Some(Timestamp(NOW + 30)));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_fraction_of_a_second_rounds_the_retry_time_up() {
     let (_fixture, job) = waiting_for(Duration::from_millis(30_200)).await;
 
     assert_eq!(job.retry_at, Some(Timestamp(NOW + 31)));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_that_leaves_waiting_has_no_retry_time() {
     let (fixture, job) = waiting_for(Duration::from_secs(30)).await;
 
@@ -94,7 +93,7 @@ fn stale_waiting_job(queue: QueueId) -> JobRecord {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_job_waiting_when_the_engine_stopped_queues_again_with_no_retry_time() {
     let state = Arc::new(MemoryState::default());
     let queue = QueueRecord {

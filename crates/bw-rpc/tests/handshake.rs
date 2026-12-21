@@ -8,7 +8,7 @@ fn error_kind(response: &Response) -> Option<ErrorKind> {
     response.error.as_ref().and_then(|error| error.kind())
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn hello_with_the_token_grants_admin() {
     let mut peer = Peer::start().await;
 
@@ -21,7 +21,7 @@ async fn hello_with_the_token_grants_admin() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn calls_before_hello_are_unauthorized() {
     let mut peer = Peer::start().await;
 
@@ -30,7 +30,7 @@ async fn calls_before_hello_are_unauthorized() {
     assert_eq!(error_kind(&response), Some(ErrorKind::Unauthorized));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn wrong_tokens_are_unauthorized_and_leave_the_session_closed() {
     let mut peer = Peer::start().await;
 
@@ -41,7 +41,7 @@ async fn wrong_tokens_are_unauthorized_and_leave_the_session_closed() {
     assert_eq!(error_kind(&after), Some(ErrorKind::Unauthorized));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn no_common_version_is_version_unsupported() {
     let mut peer = Peer::start().await;
 
@@ -50,7 +50,7 @@ async fn no_common_version_is_version_unsupported() {
     assert_eq!(error_kind(&response), Some(ErrorKind::VersionUnsupported));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn after_hello_unknown_methods_are_not_found() {
     let mut peer = Peer::start().await;
     peer.call("api.hello", hello(TOKEN, &[1])).await;
@@ -62,7 +62,7 @@ async fn after_hello_unknown_methods_are_not_found() {
     assert_eq!(error_kind(&again), Some(ErrorKind::InvalidRequest));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn malformed_json_is_a_parse_error_with_null_id() {
     let mut peer = Peer::start().await;
 
@@ -73,7 +73,7 @@ async fn malformed_json_is_a_parse_error_with_null_id() {
     assert_eq!(error_kind(&response), Some(ErrorKind::ParseError));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn bad_params_are_invalid_params() {
     let mut peer = Peer::start().await;
 
