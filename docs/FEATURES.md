@@ -1080,6 +1080,22 @@ bounds are in ARCHITECTURE §8.1; each reads:
 
 {time} is `HH:MM:SS`, as the time column.
 
+The tab reads the log with `job.get` (`include: ["log"]`) as the pane
+refreshes (4 Hz) while the job downloads and the window shows, and once on
+each state change, asking with `logAfter` only for entries after the last
+it holds; it keeps at most the newest 500 and reads nothing while it is not
+the selected tab. Each entry opens with a date header when it is the first
+shown of its day; the header is the localized date. A time inside a message
+that is not today names its date. Level toggles are buttons that are
+pressed while their level shows, all three at first; with none shown or no
+entry yet, the list says "No entries at the levels shown." or "No events
+yet." **Copy log** copies what is shown, a line each: date, time, level,
+message, with "Earlier entries were removed." first when it is shown, and
+confirms "Copied log". The list is a scrollable region reachable by `Tab`;
+a status region announces new entries (the level and message, or their count
+and the latest). An entry whose kind this version does not know reads "An
+event this version doesn't know".
+
 **Request:** read-only method, URL, user agent, referrer, custom headers,
 and cookies (count and names). Cookie values show as `••••` with a **Show**
 button each; `Authorization` and credential values are never shown; **Copy**
