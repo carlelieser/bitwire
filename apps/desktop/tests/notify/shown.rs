@@ -1,21 +1,35 @@
 use bitwire_desktop::notify::content::Response;
 use bitwire_desktop::notify::notifier::MAX_WAITING;
-use bitwire_desktop::notify::shown::{DEFAULT_ACTION, Shown, response_of};
+use bitwire_desktop::notify::shown::{DEFAULT_ACTION, Heard, Shown, response_of};
+
+const SERVER: &str = ":1.42";
+
+fn heard(server_id: u32, sender: &str, response: Response) -> Heard {
+    Heard {
+        server_id,
+        sender: sender.to_owned(),
+        response,
+    }
+}
+
+fn open() -> Response {
+    Response::Action("open".to_owned())
+}
 
 #[test]
 fn the_notification_itself_and_each_button_answer_as_themselves() {
     assert_eq!(response_of(DEFAULT_ACTION), Response::Default);
-    assert_eq!(response_of("open"), Response::Action("open".to_owned()));
+    assert_eq!(response_of("open"), open());
 }
 
 #[test]
 fn an_answer_finds_bitwires_id_and_the_close_after_it_forgets_it() {
     let mut shown = Shown::default();
-    shown.put(7, "bitwire-1".to_owned());
+    shown.put(7, SERVER.to_owned(), "bitwire-1".to_owned());
 
-    let action = shown.bitwire_id(7, &Response::Action("open".to_owned()));
-    let closed = shown.bitwire_id(7, &Response::Closed);
-    let after = shown.bitwire_id(7, &Response::Default);
+    let action = shown.bitwire_id(&heard(7, SERVER, open()));
+    let closed = shown.bitwire_id(&heard(7, SERVER, Response::Closed));
+    let after = shown.bitwire_id(&heard(7, SERVER, Response::Default));
 
     assert_eq!(
         (action.as_deref(), closed.as_deref(), after),
@@ -24,15 +38,28 @@ fn an_answer_finds_bitwires_id_and_the_close_after_it_forgets_it() {
 }
 
 #[test]
+fn an_answer_from_another_program_on_the_bus_counts_for_nothing() {
+    let mut shown = Shown::default();
+    shown.put(7, SERVER.to_owned(), "bitwire-1".to_owned());
+
+    assert_eq!(shown.bitwire_id(&heard(7, ":1.99", open())), None);
+    assert_eq!(shown.bitwire_id(&heard(7, ":1.99", Response::Closed)), None);
+    assert_eq!(
+        shown.bitwire_id(&heard(7, SERVER, open())).as_deref(),
+        Some("bitwire-1")
+    );
+}
+
+#[test]
 fn only_as_many_as_the_notifier_remembers_are_kept() {
     let mut shown = Shown::default();
     for server_id in 0..=u32::try_from(MAX_WAITING).expect("fits") {
-        shown.put(server_id, format!("bitwire-{server_id}"));
+        shown.put(server_id, SERVER.to_owned(), format!("bitwire-{server_id}"));
     }
 
-    assert_eq!(shown.bitwire_id(0, &Response::Default), None);
+    assert_eq!(shown.bitwire_id(&heard(0, SERVER, Response::Default)), None);
     assert_eq!(
-        shown.bitwire_id(1, &Response::Default).as_deref(),
+        shown.bitwire_id(&heard(1, SERVER, Response::Default)).as_deref(),
         Some("bitwire-1")
     );
 }

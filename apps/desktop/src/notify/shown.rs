@@ -1,5 +1,7 @@
 //! The notifications a notification server shows for Bitwire (Linux, on
-//! the session bus): the server's id for each, and Bitwire's.
+//! the session bus): the server's id for each, Bitwire's, and the
+//! connection that showed it. Only that connection's answers count, since
+//! any program on the bus can send a signal that looks like one.
 
 use std::collections::VecDeque;
 
@@ -9,8 +11,18 @@ use super::notifier::MAX_WAITING;
 /// What the specification calls activating the notification itself.
 pub const DEFAULT_ACTION: &str = "default";
 
+/// A signal heard about a notification.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Heard {
+    pub server_id: u32,
+    /// The unique bus name of the connection that sent it.
+    pub sender: String,
+    pub response: Response,
+}
+
 struct Entry {
     server_id: u32,
+    server: String,
     id: String,
 }
 
@@ -19,19 +31,26 @@ struct Entry {
 pub struct Shown(VecDeque<Entry>);
 
 impl Shown {
-    /// The server showed Bitwire's notification `id` as `server_id`.
-    pub fn put(&mut self, server_id: u32, id: String) {
-        self.0.push_back(Entry { server_id, id });
+    /// `server`, by its unique bus name, showed Bitwire's notification `id` as `server_id`.
+    pub fn put(&mut self, server_id: u32, server: String, id: String) {
+        self.0.push_back(Entry {
+            server_id,
+            server,
+            id,
+        });
         if self.0.len() > MAX_WAITING {
             self.0.pop_front();
         }
     }
 
-    /// Bitwire's id for an answer. An action comes before the close that
-    /// follows it; the close forgets the id.
-    pub fn bitwire_id(&mut self, server_id: u32, response: &Response) -> Option<String> {
-        let at = self.0.iter().position(|entry| entry.server_id == server_id)?;
-        if *response == Response::Closed {
+    /// Bitwire's id for an answer from the server that showed it. An action
+    /// comes before the close that follows it; the close forgets the id.
+    pub fn bitwire_id(&mut self, heard: &Heard) -> Option<String> {
+        let at = self
+            .0
+            .iter()
+            .position(|entry| entry.server_id == heard.server_id && entry.server == heard.sender)?;
+        if heard.response == Response::Closed {
             return self.0.remove(at).map(|entry| entry.id);
         }
         self.0.get(at).map(|entry| entry.id.clone())

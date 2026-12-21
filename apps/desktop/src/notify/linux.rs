@@ -14,7 +14,7 @@ use zbus::{Connection, MatchRule, MessageStream};
 
 use super::content::{Notification, Response};
 use super::notifier::ANSWERABLE;
-use super::shown::{DEFAULT_ACTION, Shown, response_of};
+use super::shown::{DEFAULT_ACTION, Heard, Shown, response_of};
 use super::{Permission, answer};
 
 const SERVER: &str = "org.freedesktop.Notifications";
@@ -63,22 +63,31 @@ pub async fn show(app: &AppHandle, notification: &Notification) -> Result<(), St
         .await
         .map_err(|error| failed(&error))?;
     let server_id: u32 = reply.body().deserialize().map_err(|error| failed(&error))?;
-    shown().put(server_id, notification.id.clone());
+    let server = reply
+        .header()
+        .sender()
+        .map(ToString::to_string)
+        .unwrap_or_default();
+    shown().put(server_id, server, notification.id.clone());
     Ok(())
 }
 
-/// Opens the connection, and starts the one task that hears every answer on it.
+/// Opens the connection, and starts the one task that hears every answer
+/// on it for as long as the app runs; a message it can't take is skipped.
 async fn connect(app: AppHandle) -> zbus::Result<Connection> {
     let bus = Connection::session().await?;
     let rule = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
+        .sender(SERVER)?
         .interface(SERVER)?
         .path(PATH)?
         .build();
     let mut answers = MessageStream::for_match_rule(rule, &bus, None).await?;
     tauri::async_runtime::spawn(async move {
-        while let Some(Ok(message)) = answers.next().await {
-            hear(&app, &message);
+        while let Some(message) = answers.next().await {
+            if let Ok(message) = message {
+                hear(&app, &message);
+            }
         }
     });
     Ok(bus)
@@ -98,11 +107,16 @@ fn hear(app: &AppHandle, message: &zbus::Message) {
             .map(|(id, _)| (id, Response::Closed)),
         _ => None,
     };
-    let Some((server_id, response)) = answered else {
+    let (Some((server_id, response)), Some(sender)) = (answered, header.sender()) else {
         return;
     };
-    let id = shown().bitwire_id(server_id, &response);
+    let heard = Heard {
+        server_id,
+        sender: sender.to_string(),
+        response,
+    };
+    let id = shown().bitwire_id(&heard);
     if let Some(id) = id {
-        answer(app, &id, response);
+        answer(app, &id, heard.response);
     }
 }
