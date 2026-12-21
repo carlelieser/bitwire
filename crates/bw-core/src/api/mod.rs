@@ -15,6 +15,7 @@ pub mod job;
 pub mod queue;
 pub mod select;
 pub mod settings;
+mod state;
 
 pub use envelope::{Id, Request, Response, RpcError};
 pub use error::{ErrorCause, ErrorData, ErrorKind};

@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use super::commands::{ConnectionView, Edge, SegmentsView};
 use super::select::Selection;
-use crate::job::{Failure, PauseReason, State};
+pub use super::state::{JobState, PausedReason};
+use crate::job::{Failure, State};
 use crate::ports::{JobRecord, Probe};
 
 /// The most jobs one `job.list` page holds.
@@ -98,68 +99,6 @@ pub struct DiskFullView {
     /// when the size is unknown or the volume had room again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needed_bytes: Option<u64>,
-}
-
-/// A job's state on the wire.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum JobState {
-    Queued,
-    Starting,
-    Resolving,
-    Active,
-    Waiting,
-    Verifying,
-    PostProcessing,
-    Complete,
-    Failed,
-    Paused,
-}
-
-impl From<State> for JobState {
-    fn from(state: State) -> Self {
-        match state {
-            State::Queued => Self::Queued,
-            State::Starting => Self::Starting,
-            State::Resolving => Self::Resolving,
-            State::Active => Self::Active,
-            State::Waiting => Self::Waiting,
-            State::Verifying => Self::Verifying,
-            State::PostProcessing { .. } => Self::PostProcessing,
-            State::Complete => Self::Complete,
-            State::Failed(_) => Self::Failed,
-            State::Paused { .. } => Self::Paused,
-        }
-    }
-}
-
-/// Why a job is paused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum PausedReason {
-    /// `job.pause`.
-    User,
-    /// `engine.pauseAll`.
-    All,
-    /// `queue.pause`.
-    Queue,
-    DiskFull,
-    AdapterDisabled,
-    /// A plugin needs answers; `job.answer` resumes the job.
-    InputRequired,
-}
-
-impl From<PauseReason> for PausedReason {
-    fn from(reason: PauseReason) -> Self {
-        match reason {
-            PauseReason::User => Self::User,
-            PauseReason::All => Self::All,
-            PauseReason::Queue => Self::Queue,
-            PauseReason::DiskFull => Self::DiskFull,
-            PauseReason::AdapterDisabled => Self::AdapterDisabled,
-            PauseReason::InputRequired => Self::InputRequired,
-        }
-    }
 }
 
 /// Why a paused job waits, or what a failed one failed with.
