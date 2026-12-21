@@ -2,15 +2,15 @@
 //! layer is read and checked through.
 
 use std::ops::RangeInclusive;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use bw_core::api::settings::{SettingSources, SettingsView};
 use bw_core::ports::{StorageErrorKind, StoragePort};
-use bw_core::units::{format_duration, format_size, parse_duration, parse_size};
-use serde::de::DeserializeOwned;
+use bw_core::units::{format_duration, format_size};
 use serde_json::Value;
 
+use super::parse::{choice, count, duration, folder, hosts, size};
 use crate::{AppError, Settings};
 
 const PER_JOB: RangeInclusive<u16> = 1..=32;
@@ -30,6 +30,8 @@ pub(crate) enum Kind {
     Number,
     Switch,
     Text,
+    /// Comma-separated; empty text is the empty list.
+    List,
 }
 
 /// The reason a value is refused, without the key.
@@ -163,6 +165,14 @@ pub(crate) const KEYS: &[Key] = &[
             Ok(())
         },
     },
+    Key {
+        name: "tls.insecure_hosts",
+        kind: Kind::List,
+        set: |settings, value| {
+            settings.insecure_hosts = hosts(value)?;
+            Ok(())
+        },
+    },
 ];
 
 pub(crate) fn key(name: &str) -> Option<&'static Key> {
@@ -186,6 +196,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         default_dir: settings.default_dir.display().to_string(),
         update_check: settings.update_check,
         update_channel: settings.update_channel,
+        insecure_hosts: settings.insecure_hosts.names().map(str::to_owned).collect(),
         sources,
     }
 }
@@ -219,47 +230,4 @@ pub(crate) async fn usable_folder(storage: &dyn StoragePort, folder: &Path) -> R
 
 pub(crate) fn invalid(key: &str, reason: &str) -> AppError {
     AppError::InvalidInput(format!("{key} {reason}"))
-}
-
-fn count<T>(value: &Value, range: &RangeInclusive<T>) -> Result<T, Reason>
-where
-    T: TryFrom<u64> + PartialOrd + std::fmt::Debug,
-{
-    let out_of_range = || format!("must be from {:?} to {:?}", range.start(), range.end());
-    let number = value.as_u64().ok_or_else(|| match value {
-        Value::Number(_) => out_of_range(),
-        _ => "must be a whole number".to_owned(),
-    })?;
-    let number = T::try_from(number).map_err(|_| out_of_range())?;
-    within(number, range)
-}
-
-fn size(value: &Value, range: &RangeInclusive<u64>) -> Result<u64, Reason> {
-    let text = value.as_str().ok_or("must be text such as \"1MiB\"")?;
-    within(parse_size(text).ok_or("is not a size")?, range)
-}
-
-fn duration(value: &Value, range: &RangeInclusive<Duration>) -> Result<Duration, Reason> {
-    let not_a_duration = "is not a duration such as 500ms, 1s, or 5m";
-    let text = value.as_str().ok_or(not_a_duration)?;
-    within(parse_duration(text).ok_or(not_a_duration)?, range)
-}
-
-fn choice<T: DeserializeOwned>(value: &Value) -> Result<T, Reason> {
-    serde_json::from_value(value.clone()).map_err(|error| error.to_string())
-}
-
-fn folder(value: &Value) -> Result<PathBuf, Reason> {
-    let folder = PathBuf::from(value.as_str().ok_or("must be text")?);
-    if folder.is_absolute() {
-        return Ok(folder);
-    }
-    Err("is not an absolute path".to_owned())
-}
-
-fn within<T: PartialOrd + std::fmt::Debug>(value: T, range: &RangeInclusive<T>) -> Result<T, Reason> {
-    if range.contains(&value) {
-        return Ok(value);
-    }
-    Err(format!("must be from {:?} to {:?}", range.start(), range.end()))
 }

@@ -113,6 +113,41 @@
   user-select: text;
 }
 
+.setting-hosts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.setting-host-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setting-host-list li,
+.setting-host-add {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.setting-host {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.setting-host-add .bw-input {
+  flex: 1;
+  min-width: 0;
+}
+
 .settings-restore {
   padding-top: var(--space-4);
   border-top: 1px solid var(--border);
