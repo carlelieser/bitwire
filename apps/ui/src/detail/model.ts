@@ -101,8 +101,9 @@ export function combine(rows: readonly Row[]): Combined {
   };
 }
 
-/** "6 of 8 connections · this host allows 8"; a count the engine did not report is left out. */
-export function connectionSummary(open: number, job: Pick<JobView, "targetConnections" | "hostConnectionLimit">): string {
+/** "6 of 8 connections · this host allows 8"; a count the engine did not report is left out. Ranges waiting out a retry backoff are not open. */
+export function connectionSummary(connections: readonly ConnectionView[], job: Pick<JobView, "targetConnections" | "hostConnectionLimit">): string {
+  const open = connections.filter((connection) => connection.status !== "retrying").length;
   const of = job.targetConnections;
   const noun = (of ?? open) === 1 ? "connection" : "connections";
   const counted = of === undefined ? `${open} ${noun}` : `${open} of ${of} ${noun}`;

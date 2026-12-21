@@ -11,7 +11,7 @@ export function Connections(props: { detail: JobView | undefined; sizeBase: Size
   const inFileOrder = () => [...connections()].sort((left, right) => (left.remaining[0] ?? 0) - (right.remaining[0] ?? 0));
   return (
     <Show when={count() > 0} fallback={<p class="detail-muted">No open connections. Connections open while the download is active.</p>}>
-      <p class="detail-muted numeric">{connectionSummary(count(), props.detail ?? {})}</p>
+      <p class="detail-muted numeric">{connectionSummary(connections(), props.detail ?? {})}</p>
       <table class="detail-table">
         <thead>
           <tr>

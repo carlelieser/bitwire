@@ -96,29 +96,37 @@ describe("combine", () => {
 });
 
 describe("connections", () => {
+  const connection = (overrides: Partial<ConnectionView>): ConnectionView => ({
+    remaining: [0, 1],
+    bytesPerSecond: 9,
+    isRacer: false,
+    retries: 0,
+    status: "downloading",
+    ...overrides,
+  });
+
   it("writes a shared unit once", () => {
     expect(formatRange(120_000_000, 184_000_000, 1000)).toBe("120.0–184.0 MB");
     expect(formatRange(900_000, 2_000_000, 1000)).toBe("900.0 KB–2.0 MB");
   });
 
   it("sums up the open connections, the target, and what the host allows", () => {
-    expect(connectionSummary(6, { targetConnections: 8, hostConnectionLimit: 8 })).toBe("6 of 8 connections · this host allows 8");
-    expect(connectionSummary(1, { targetConnections: 1 })).toBe("1 of 1 connection");
-    expect(connectionSummary(3, { hostConnectionLimit: 4 })).toBe("3 connections · this host allows 4");
-    expect(connectionSummary(1, {})).toBe("1 connection");
-    expect(connectionSummary(2, {})).toBe("2 connections");
+    const open = (count: number) => Array.from({ length: count }, () => connection({}));
+
+    expect(connectionSummary(open(6), { targetConnections: 8, hostConnectionLimit: 8 })).toBe("6 of 8 connections · this host allows 8");
+    expect(connectionSummary(open(1), { targetConnections: 1 })).toBe("1 of 1 connection");
+    expect(connectionSummary(open(3), { hostConnectionLimit: 4 })).toBe("3 connections · this host allows 4");
+    expect(connectionSummary(open(1), {})).toBe("1 connection");
+    expect(connectionSummary(open(2), {})).toBe("2 connections");
+  });
+
+  it("does not count a range waiting out a retry as open", () => {
+    const waiting = connection({ status: "retrying", bytesPerSecond: 0 });
+
+    expect(connectionSummary([connection({}), waiting, connection({ status: "connecting" })], { targetConnections: 3 })).toBe("2 of 3 connections");
   });
 
   it("labels each connection by its status", () => {
-    const connection = (overrides: Partial<ConnectionView>): ConnectionView => ({
-      remaining: [0, 1],
-      bytesPerSecond: 9,
-      isRacer: false,
-      retries: 0,
-      status: "downloading",
-      ...overrides,
-    });
-
     expect(connectionStatus(connection({ status: "connecting", bytesPerSecond: 0 }))).toBe("Connecting");
     expect(connectionStatus(connection({ status: "retrying", bytesPerSecond: 0 }))).toBe("Retrying");
     expect(connectionStatus(connection({}))).toBe("Downloading");
