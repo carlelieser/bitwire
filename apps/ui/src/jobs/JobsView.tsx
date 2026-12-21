@@ -11,6 +11,9 @@ import type { EngineTransport } from "../engine/transport";
 import type { SidebarState } from "../sidebar/state";
 import { viewName } from "../sidebar/views";
 import type { Shell } from "../shell";
+import { createPaletteContext } from "../palette/context";
+import { PaletteHost } from "../palette/PaletteHost";
+import type { ClientSettingsStore } from "../settings/client";
 import { createJobsData } from "./data";
 import { isEmptyKnown } from "./empty";
 import { EmptyState } from "./EmptyState";
@@ -33,6 +36,8 @@ export interface JobsViewProps {
   rowHeight: number;
   /** *Skip the add dialog* is on. */
   skipAddDialog: () => boolean;
+  client: ClientSettingsStore;
+  onRestartEngine: () => void;
   isDimmed: () => boolean;
 }
 
@@ -57,6 +62,8 @@ export function JobsView(props: JobsViewProps) {
     move: (params) => void sendMove(api, params),
   };
   const chosen = createSelected(table, data.refresh);
+  const window = { jobAction: onAction, showJob: reveal.showId, showView: props.sidebar.select, add: (text: string) => adder.open(text), restartEngine: props.onRestartEngine };
+  const palette = createPaletteContext({ api, shell: props.shell, client: props.client, window, data, chosen, isDimmed: props.isDimmed, isMac });
   const list = { chosen, reorder, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
   return (
     <>
@@ -68,6 +75,7 @@ export function JobsView(props: JobsViewProps) {
         </Show>
       </ListAndDetails>
       <DropHint isOver={isDropOver} />
+      <PaletteHost context={palette} />
       <JobSheets api={api} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} findJob={findJob} onAdded={added} sizeBase={base} isMac={isMac} />
     </>
   );

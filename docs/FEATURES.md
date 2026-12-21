@@ -1453,6 +1453,16 @@ An empty query lists the 5 most recent commands, then **Commands**. No
 match shows one row, "Search downloads for '{query}'", which closes the
 palette and fills the job list's search field.
 
+Details the table leaves open. Rows are titled **Recent** for the recent
+commands, and the typed link's row sits first without a heading. A **Go to**
+row reads "Go to {view}", and "Go to Settings: {section}" opens the settings
+window on that section. **Pause all** is listed while any job is running or
+waiting, **Resume all** while any is paused, and neither while the engine is
+away. The current theme and density are not offered again. `⌘/Ctrl+K` while the
+palette is open closes it, and while a sheet or dialog is open it does nothing.
+Choosing a row closes the palette, then runs it. A failed command shows a
+toast. While the search fallback is unbuilt, no match shows "No matches".
+
 #### Add dialog
 
 **Opened by** `⌘/Ctrl+N`, pasting a URL anywhere in the main window
