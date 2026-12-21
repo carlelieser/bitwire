@@ -2,7 +2,7 @@
 
 import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobView, ListResult, ProbeResult } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
-import { cleared, givenChecksums, withUser } from "./fakeChecksums";
+import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
@@ -137,7 +137,7 @@ export class FakeJobs {
   retry(selection: Selection, isRestart: boolean): JobView[] {
     return this.select(selection)
       .filter((entry) => entry.state === "failed")
-      .map((entry) => this.start(entry.id, isRestart ? { completedBytes: 0, checksums: cleared(entry.checksums), segments: undefined } : {}));
+      .map((entry) => this.start(entry.id, isRestart ? { completedBytes: 0, checksums: cleared(entry.checksums), segments: undefined } : { checksums: withoutFailedPieces(entry.checksums) }));
   }
 
   remove(ids: readonly string[]): string[] {

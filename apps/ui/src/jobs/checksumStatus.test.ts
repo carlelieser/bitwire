@@ -15,6 +15,14 @@ describe("the list's checksum status", () => {
     expect(listChecksumStatus([checksum("verified"), checksum("unsupported")])).toBe("verified");
   });
 
+  it("counts a failed piece as a mismatch, and leaves out a server digest the engine ignores", () => {
+    const piece = (status: ChecksumStatus): ChecksumView => ({ ...checksum(status), origin: "header", range: [0, 4096] });
+
+    expect(listChecksumStatus([checksum("unverified"), piece("mismatch")])).toBe("mismatch");
+    expect(listChecksumStatus([checksum("verified"), piece("ignored")])).toBe("verified");
+    expect(listChecksumStatus([piece("ignored")])).toBeUndefined();
+  });
+
   it("is absent without a checksum the engine computes", () => {
     expect(listChecksumStatus(undefined)).toBeUndefined();
     expect(listChecksumStatus([checksum("unsupported")])).toBeUndefined();

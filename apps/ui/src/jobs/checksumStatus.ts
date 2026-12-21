@@ -10,13 +10,16 @@ const LABELS: Record<ListChecksumStatus, string> = { mismatch: "Mismatch", unver
 /** Sorted first to last ascending: what needs a look comes first. */
 const RANKS: Record<ListChecksumStatus, number> = { mismatch: 0, unverified: 1, verified: 2 };
 
+/** Statuses of checksums the engine does not enforce. */
+const UNENFORCED: readonly ChecksumView["status"][] = ["unsupported", "ignored"];
+
 /**
- * `mismatch` when any checksum failed; `verified` once every checksum the
- * engine enforces matched; `unverified` before. A job with no checksum the
- * engine can compute has no status.
+ * `mismatch` when any checksum failed, a piece of the file included;
+ * `verified` once every checksum the engine enforces matched; `unverified`
+ * before. A job with no checksum the engine enforces has no status.
  */
 export function listChecksumStatus(checksums: readonly ChecksumView[] | undefined): ListChecksumStatus | undefined {
-  const enforced = (checksums ?? []).filter((checksum) => checksum.status !== "unsupported");
+  const enforced = (checksums ?? []).filter((checksum) => !UNENFORCED.includes(checksum.status));
   if (enforced.length === 0) {
     return undefined;
   }

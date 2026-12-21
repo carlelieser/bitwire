@@ -125,4 +125,17 @@ describe("checksums", () => {
 
     expect((await engine.jobGet({ id: added?.id ?? "" })).checksums).toEqual([expect.objectContaining({ status: "unverified" })]);
   });
+
+  it("drops a failed piece on a retry and keeps an ignored one", async () => {
+    const { engine } = startWith();
+    const jobs = (await engine.jobList()).jobs;
+    const failed = jobs.find((entry) => entry.name === "failed-blocks-in-segment-map.iso")?.id ?? "";
+    const pieces = async (id: string) => ((await engine.jobGet({ id })).checksums ?? []).filter((checksum) => checksum.range !== undefined);
+
+    await engine.jobRetry({ ids: [failed] });
+
+    expect(await pieces(failed)).toEqual([]);
+    const ignored = jobs.find((entry) => entry.name === "ignored-server-digest.iso");
+    expect(ignored?.checksums?.find((checksum) => checksum.range !== undefined)?.status).toBe("ignored");
+  });
 });

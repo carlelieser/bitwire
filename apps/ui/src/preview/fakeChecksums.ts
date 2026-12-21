@@ -38,13 +38,18 @@ export function isHashed(checksums: readonly ChecksumView[] | undefined): boolea
   return (checksums ?? []).some((checksum) => checksum.status !== "unsupported");
 }
 
-/** Back to unverified, as when a file is fetched again. */
+/** Back to unverified, as when a file is fetched again, without the server's piece checksums. */
 export function cleared(checksums: readonly ChecksumView[] | undefined): ChecksumView[] {
-  return (checksums ?? []).map(({ actual: _actual, verifiedAt: _verifiedAt, ...rest }) => ({ ...rest, status: rest.status === "unsupported" ? "unsupported" : "unverified" }));
+  return (checksums ?? []).filter((checksum) => checksum.range === undefined).map(({ actual: _actual, verifiedAt: _verifiedAt, ...rest }) => ({ ...rest, status: rest.status === "unsupported" ? "unsupported" : "unverified" }));
+}
+
+/** As a plain retry leaves them: a piece that failed is fetched and checked again, an ignored one stays. */
+export function withoutFailedPieces(checksums: readonly ChecksumView[] | undefined): ChecksumView[] | undefined {
+  return checksums?.filter((checksum) => checksum.range === undefined || checksum.status === "ignored");
 }
 
 function judged(checksum: ChecksumView, now: number): ChecksumView {
-  if (checksum.status === "unsupported") {
+  if (checksum.status === "unsupported" || checksum.range !== undefined) {
     return checksum;
   }
   if (checksum.expected.endsWith(MISMATCH_ENDING)) {

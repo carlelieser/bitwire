@@ -206,8 +206,20 @@
   color: var(--warning);
 }
 
-.integrity-computed {
+.integrity-computed,
+.integrity-bytes,
+.integrity-reason {
   display: block;
+}
+
+.integrity-bytes,
+.integrity-reason {
+  color: var(--ink-muted);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+}
+
+.integrity-note {
+  max-width: 60ch;
 }
 
 .integrity-mismatch td {
