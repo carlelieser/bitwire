@@ -3,6 +3,7 @@
 // bandwidth limiter.
 
 import { isAbsoluteFolder } from "../add/model";
+import { endSentence } from "../engine/errors";
 import type { QueueCreateParams, QueueUpdateParams, QueueView } from "../engine/rpc.gen";
 import { wholeNumber } from "../settings/values";
 
@@ -83,4 +84,9 @@ export function updateParams(queue: QueueView, draft: QueueDraft): QueueUpdatePa
     ...(maxActive === queue.maxActive ? {} : { maxActive }),
     ...(isFolderChanged ? { directory: folder === "" ? null : folder } : {}),
   };
+}
+
+/** The sheet's alert when the engine refuses the save: "Bitwire couldn't save the queue: {reason}." */
+export function saveFailure(reason: string): string {
+  return `Bitwire couldn't save the queue: ${endSentence(reason)}`;
 }

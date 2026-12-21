@@ -2,10 +2,10 @@
 
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { endSentence, reasonOf } from "../engine/errors";
+import { reasonOf } from "../engine/errors";
 import { Button, FieldMessage, InlineAlert, Sheet, Stepper } from "../components";
 import type { QueueView } from "../engine/rpc.gen";
-import { canSave, CONCURRENCY, concurrencyValue, type DraftProblems, draftOf, draftProblems, type QueueDraft } from "./queueForm";
+import { canSave, CONCURRENCY, concurrencyValue, type DraftProblems, draftOf, draftProblems, type QueueDraft, saveFailure } from "./queueForm";
 
 export interface QueueSheetProps {
   /** Absent for a new queue. */
@@ -71,7 +71,7 @@ export function QueueSheet(props: QueueSheetProps) {
   return (
     <Sheet title={props.queue === undefined ? "New queue" : "Edit queue"} isOpen={true} onClose={() => props.onClose()} footer={footer}>
       <div class="queue-form" onKeyDown={onKeyDown}>
-        <Show when={state.failure()}>{(message) => <InlineAlert severity="danger">{`Bitwire couldn't save the queue: ${endSentence(message())}`}</InlineAlert>}</Show>
+        <Show when={state.failure()}>{(message) => <InlineAlert severity="danger">{saveFailure(message())}</InlineAlert>}</Show>
         <NameField state={state} />
         <ConcurrencyField state={state} fallback={props.queue?.maxActive} />
         <FolderField state={state} onChoose={() => void choose()} />

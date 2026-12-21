@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { QueueView } from "../engine/rpc.gen";
-import { canSave, createParams, draftOf, draftProblems, updateParams } from "./queueForm";
+import { canSave, createParams, draftOf, draftProblems, saveFailure, updateParams } from "./queueForm";
 
 const folder = "/Users/me/Nightly";
 
@@ -64,5 +64,12 @@ describe("params", () => {
   it("clears the folder with null and sets a new one as given", () => {
     expect(updateParams(queue({ directory: folder }), { name: "Nightly", concurrency: "2", folder: "" })).toEqual({ id: "q1", directory: null });
     expect(updateParams(queue(), { name: "Nightly", concurrency: "2", folder })).toEqual({ id: "q1", directory: folder });
+  });
+});
+
+describe("saveFailure", () => {
+  it("ends the engine's reason with the template's period, and adds no second one", () => {
+    expect(saveFailure("a queue named Nightly already exists")).toBe("Bitwire couldn't save the queue: a queue named Nightly already exists.");
+    expect(saveFailure("The engine connection closed: broken pipe.")).toBe("Bitwire couldn't save the queue: The engine connection closed: broken pipe.");
   });
 });
