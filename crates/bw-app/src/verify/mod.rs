@@ -3,6 +3,7 @@
 //! the file is placed only when every checksum a verifier computes matches.
 
 mod digests;
+mod hashers;
 mod prefix;
 
 use std::sync::Arc;
@@ -13,7 +14,8 @@ use bw_core::time::Timestamp;
 use tokio::sync::MutexGuard;
 
 pub(crate) use self::digests::Digests;
-use self::digests::{HasherFailure, PartFile, is_covered};
+use self::digests::{PartFile, is_covered};
+use self::hashers::HasherFailure;
 pub(crate) use self::prefix::Prefix;
 use crate::actor::Halt;
 use crate::engine::Shared;

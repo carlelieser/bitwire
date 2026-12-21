@@ -4,11 +4,10 @@
 use std::sync::Arc;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumScope, Digest};
-use bw_core::job::JobErrorKind;
 use bw_core::path::PartHandle;
-use bw_core::ports::{AdapterFailure, Hasher, Retry, StorageError, StoragePort, VerifyError, VerifyPort};
+use bw_core::ports::{StorageError, StoragePort, VerifyPort};
 
-use crate::actor::Halt;
+use super::hashers::{HasherFailure, Hashers, computing};
 
 /// How much of the part is read and hashed at a time.
 pub(super) const CHUNK: u64 = 4 * 1024 * 1024;
@@ -19,28 +18,9 @@ pub(crate) struct PartFile<'a> {
     pub part: &'a PartHandle,
 }
 
-/// A verifier that computes `algorithm` made no hasher for it.
-#[derive(Debug)]
-pub(crate) struct HasherFailure {
-    pub algorithm: Algorithm,
-    pub error: VerifyError,
-}
-
-impl HasherFailure {
-    /// Fails the job: a checksum that cannot be computed is not skipped.
-    pub fn halt(self) -> Halt {
-        let message = format!("could not hash the file with {}: {}", self.algorithm, self.error);
-        Halt::from(AdapterFailure::new(
-            JobErrorKind::PluginFault,
-            Retry::Fatal,
-            message,
-        ))
-    }
-}
-
 /// One hasher per algorithm the checksums need, and how far they got.
 pub(crate) struct Digests {
-    hashers: Vec<(Algorithm, Box<dyn Hasher>)>,
+    hashers: Hashers,
     hashed: u64,
 }
 
@@ -52,17 +32,7 @@ impl Digests {
         verifiers: &[Arc<dyn VerifyPort>],
         checksums: &[Checksum],
     ) -> Result<Self, HasherFailure> {
-        let mut hashers: Vec<(Algorithm, Box<dyn Hasher>)> = Vec::new();
-        for algorithm in enforced(verifiers, checksums) {
-            let verifier = verifiers
-                .iter()
-                .find(|verifier| verifier.algorithms().contains(&algorithm));
-            let Some(verifier) = verifier else { continue };
-            match verifier.hasher(&algorithm).await {
-                Ok(hasher) => hashers.push((algorithm, hasher)),
-                Err(error) => return Err(HasherFailure { algorithm, error }),
-            }
-        }
+        let hashers = Hashers::new(verifiers, enforced(verifiers, checksums)).await?;
         Ok(Self { hashers, hashed: 0 })
     }
 
@@ -79,7 +49,7 @@ impl Digests {
     pub fn covers(&self, verifiers: &[Arc<dyn VerifyPort>], checksums: &[Checksum]) -> bool {
         enforced(verifiers, checksums)
             .iter()
-            .all(|algorithm| self.hashers.iter().any(|(hashed, _)| hashed == algorithm))
+            .all(|algorithm| self.hashers.computes(algorithm))
     }
 
     /// Hashes the next chunk of the part before `end` on the blocking pool;
@@ -91,25 +61,13 @@ impl Digests {
         }
         let range = self.hashed..end.min(self.hashed.saturating_add(CHUNK));
         let bytes = file.storage.read_at(file.part, range.clone()).await?;
-        let mut hashers = std::mem::take(&mut self.hashers);
-        let hashing = tokio::task::spawn_blocking(move || {
-            for (_, hasher) in &mut hashers {
-                hasher.update(&bytes);
-            }
-            hashers
-        });
-        self.hashers = hashing
-            .await
-            .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()));
+        self.hashers.update(vec![bytes]).await;
         self.hashed = range.end;
         Ok(true)
     }
 
     pub fn finish(self) -> Vec<(Algorithm, Digest)> {
-        self.hashers
-            .into_iter()
-            .map(|(algorithm, hasher)| (algorithm, hasher.finish()))
-            .collect()
+        self.hashers.finish()
     }
 }
 
@@ -131,9 +89,7 @@ fn enforced(verifiers: &[Arc<dyn VerifyPort>], checksums: &[Checksum]) -> Vec<Al
         .iter()
         .filter(|checksum| checksum.scope == ChecksumScope::WholeFile);
     for checksum in whole_file {
-        let is_computed = verifiers
-            .iter()
-            .any(|verifier| verifier.algorithms().contains(&checksum.algorithm));
+        let is_computed = computing(verifiers, &checksum.algorithm).is_some();
         if is_computed && !algorithms.contains(&checksum.algorithm) {
             algorithms.push(checksum.algorithm.clone());
         }

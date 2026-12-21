@@ -6,7 +6,8 @@ use url::Url;
 use bw_core::ports::Probe;
 use bw_core::validator::Validator;
 
-use crate::headers::{content_range, disposition_name, http_date, repr_digests, text};
+use crate::digest_headers::repr_digests;
+use crate::headers::{content_range, disposition_name, http_date, text};
 
 /// The probe for a response from `url`. A `206` proves range support and
 /// carries the total size; a `200` means the server ignores ranges.
