@@ -67,6 +67,40 @@ async fn finalize_removes_the_part_file() {
 }
 
 #[tokio::test]
+async fn finalize_never_replaces_a_file_it_did_not_make() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let target = TargetPath::new(dir.path().join("theirs.bin")).expect("absolute");
+    std::fs::write(target.as_path(), b"theirs").expect("someone else's file");
+    let storage = FsStorage::new();
+
+    for policy in [ConflictPolicy::Fail, ConflictPolicy::Skip, ConflictPolicy::Rename] {
+        let part = storage
+            .prepare(&target, Some(4), Preallocate::Auto)
+            .await
+            .expect("prepare");
+        storage
+            .write_at(&part, 0, Bytes::from_static(b"ours"))
+            .await
+            .expect("write");
+        let placed = storage
+            .finalize(part, policy)
+            .await
+            .map(|path| path.as_path().to_owned());
+
+        assert_ne!(
+            placed.ok().as_deref(),
+            Some(target.as_path()),
+            "{policy:?} took the name"
+        );
+        let kept = std::fs::read(target.as_path()).expect("read");
+        assert_eq!(
+            kept, b"theirs",
+            "{policy:?} replaced a file finalize did not make"
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_target_open_twice_is_refused() {
     let dir = tempfile::tempdir().expect("temp dir");
     let target = TargetPath::new(dir.path().join("twice.bin")).expect("absolute");

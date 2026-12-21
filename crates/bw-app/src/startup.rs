@@ -48,6 +48,7 @@ pub(crate) async fn requeue_interrupted(jobs: &Jobs) -> Result<(), AppError> {
                 state: State::Queued,
                 // When the crash ended the run is unknown, so it adds no time.
                 started_at: None,
+                retry_at: None,
                 ..job
             })
         })

@@ -17,12 +17,12 @@ State as of item 2.14 (auto-update).
 | Per-queue speed limits | Bandwidth limiter | Phase 3 |
 | Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
 | Verify checksums | — | Phase 4 |
-| Faster no-overwrite rename (`renameat2`, `MoveFileExW`) | Finalize hardening | Phase 4 |
+| Finalize under `rename`, `skip`, and `fail` on exFAT and FAT volumes on macOS: they have neither `RENAME_EXCL` (`ENOTSUP`) nor hard links, so finalize fails and the part stays | — | Unscheduled |
 | Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
 | **Undo** on the toasts after **Remove** and **Clear completed**, which should bring back the rows (and, for "Moved {n} files to the Trash.", the files); `job.remove` has no inverse | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
-| A job that waits out another job's `Retry-After` before its probe shows as `Starting`; the state machine has no event for waiting on the host, and the desktop shows no "Retry in" for it | — | Unscheduled |
+| A job that waits out another job's `Retry-After` before its probe shows as `Starting` with no "Retry in"; ARCHITECTURE §5.1 moves a job to `Waiting` only on a transient error or network loss, so reporting a host's quiet period needs a new event, or `retryAt` allowed while `Starting`, in the spec | — | Unscheduled |
 | A `Retry-After` has no upper limit below the one-year technical cap, and **Retry** does not override a host's quiet period; F-2.3 gives neither a limit nor an override | — | Unscheduled |
 | Stop counting retries while the network is down (F-2.3); per-connection and per-attempt retries both count every failure today | Network-down detection | Unscheduled |
 
@@ -73,7 +73,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Re-download title for several jobs: FEATURES §5.1 gives only "Download {name} again?"; "Download {n} downloads again?" is assumed from the other rows | Spec wording | Unscheduled |
 | Header context menu that shows and hides columns, with the hidden **Connections** column and plugin columns (FEATURES §5 "Job list"); the list shows the seven default columns | Connection counts in the job list, plugins | Unscheduled |
 | Reset the column layout to the defaults; the spec names no control for it, and `defaultLayout()` in `columns.ts` is what it would restore | Spec wording | Unscheduled |
-| "Waiting · retry in 30 s" on waiting jobs; `JobView` has no field for when the next attempt starts (needs a unix-seconds `retryAt`, absent unless `state` is `waiting`), and FEATURES §5 does not give the countdown format past "30 s" or how often it updates | `JobView.retryAt`, countdown format and tick rate in the spec | Unscheduled |
 | Search and filter | History search | Phase 4 |
 
 ### Settings window
@@ -142,6 +141,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] The signed packages and feed steps of the release workflow
 - [ ] Job list scrolling with real frame timing; it was measured from a script
 - [ ] Cookies stay off cross-host redirects; the test server can't redirect
+- [ ] No-replace finalize on Linux and Windows: only CI ran it, on the runners' temp folders; NFS, CIFS, FUSE, and vfat on Linux, and FAT and SMB on Windows, were not tried
 
 ## Needs the maintainer
 

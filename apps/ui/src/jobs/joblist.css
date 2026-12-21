@@ -170,6 +170,7 @@
 .cell.state .label {
   min-width: 0;
   overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
 }
 

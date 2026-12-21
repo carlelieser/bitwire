@@ -9,6 +9,7 @@ mod allocate;
 mod finalize;
 mod folder;
 mod io;
+mod noreplace;
 mod relocate;
 mod space;
 mod trash;

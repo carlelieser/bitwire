@@ -67,7 +67,8 @@ impl Jobs {
 
     /// Like [`Jobs::apply`], also editing the record and storing `extra`
     /// writes in the same batch; nothing changes when the event does not apply.
-    /// A change of state drops the previous failure's message and shortfall.
+    /// A change of state drops the previous failure's message and shortfall,
+    /// and the time of the retry it waited for.
     pub async fn apply_change(
         &self,
         id: JobId,
@@ -84,6 +85,7 @@ impl Jobs {
         if previous != current {
             job.error_message = None;
             job.disk_full = None;
+            job.retry_at = None;
         }
         (change.edit)(&mut job);
         job.state = current;

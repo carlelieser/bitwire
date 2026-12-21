@@ -14,6 +14,7 @@ pub async fn run(state: &dyn StatePort) {
     every_state_round_trips(state).await;
     detail_fields_read_back(state).await;
     a_shortfall_reads_back(state).await;
+    a_retry_time_reads_back(state).await;
 }
 
 async fn records_read_back_exactly(state: &dyn StatePort) {
@@ -130,4 +131,16 @@ async fn a_shortfall_reads_back(state: &dyn StatePort) {
 
     assert_eq!(stored, Some(paused.clone()), "the shortfall did not read back");
     commit(state, vec![StateWrite::DeleteJob(paused.id)]).await;
+}
+
+async fn a_retry_time_reads_back(state: &dyn StatePort) {
+    let mut waiting = job(32, MAIN, "waiting.iso", "https://example.com/waiting.iso");
+    waiting.state = State::Waiting;
+    waiting.retry_at = Some(Timestamp(1_700_000_030));
+    commit(state, vec![StateWrite::put_job(waiting.clone())]).await;
+
+    let stored = state.job(waiting.id).await.expect("job");
+
+    assert_eq!(stored, Some(waiting.clone()), "the retry time did not read back");
+    commit(state, vec![StateWrite::DeleteJob(waiting.id)]).await;
 }

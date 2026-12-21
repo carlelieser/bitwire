@@ -24,6 +24,7 @@ fn record(state: State) -> JobRecord {
         mime: None,
         has_ranges: None,
         started_at: None,
+        retry_at: None,
         elapsed_seconds: 0,
         position: 0,
     }
@@ -138,6 +139,30 @@ fn a_running_job_says_when_its_run_began_and_how_long_it_ran_before() {
 
     assert_eq!(wire["startedAt"], 1_700_000_100);
     assert_eq!(wire["elapsedSeconds"], 42);
+}
+
+#[test]
+fn a_waiting_job_says_when_its_next_attempt_starts() {
+    let job = JobRecord {
+        retry_at: Some(Timestamp(1_700_000_030)),
+        ..record(State::Waiting)
+    };
+
+    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+
+    assert_eq!(wire["retryAt"], 1_700_000_030);
+}
+
+#[test]
+fn a_job_that_is_not_waiting_has_no_retry_time() {
+    let stale = JobRecord {
+        retry_at: Some(Timestamp(1_700_000_030)),
+        ..record(State::Active)
+    };
+
+    let wire = serde_json::to_value(JobView::from(&stale)).expect("serializes");
+
+    assert!(wire.get("retryAt").is_none(), "{wire}");
 }
 
 #[test]
