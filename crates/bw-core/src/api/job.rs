@@ -152,19 +152,24 @@ impl From<PauseReason> for PausedReason {
     }
 }
 
+/// Why a paused job waits, or what a failed one failed with.
+fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
+    match job.state {
+        State::Paused { reason, .. } => (Some(reason.into()), None),
+        State::Failed(Failure { kind, .. }) => (
+            None,
+            Some(JobErrorView {
+                kind: kind.name().to_owned(),
+                message: job.error_message.clone(),
+            }),
+        ),
+        _ => (None, None),
+    }
+}
+
 impl From<&JobRecord> for JobView {
     fn from(job: &JobRecord) -> Self {
-        let (paused_reason, error) = match job.state {
-            State::Paused { reason, .. } => (Some(reason.into()), None),
-            State::Failed(Failure { kind, .. }) => (
-                None,
-                Some(JobErrorView {
-                    kind: kind.name().to_owned(),
-                    message: job.error_message.clone(),
-                }),
-            ),
-            _ => (None, None),
-        };
+        let (paused_reason, error) = reason(job);
         Self {
             id: job.id.to_string(),
             queue: job.queue.to_string(),
