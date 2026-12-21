@@ -3,11 +3,16 @@
 //! jobs that finish or fail, links the clipboard monitor offers, and jobs
 //! the add window added.
 
+pub mod activation;
 #[cfg(windows)]
 mod activator;
 pub mod alerts;
 pub mod carried;
+pub mod center;
 pub mod content;
+#[cfg(target_os = "macos")]
+mod delegate;
+pub mod desk;
 mod effect;
 #[cfg(windows)]
 mod elevation;
@@ -19,9 +24,12 @@ mod linux;
 pub mod macos;
 pub mod notifier;
 pub mod registration;
+#[cfg(target_os = "macos")]
+pub mod requests;
 mod settings;
 pub mod shown;
 pub mod toast;
+pub mod unwind;
 #[cfg(windows)]
 mod windows;
 pub mod wording;
@@ -31,7 +39,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use bw_core::api::Request;
 use bw_core::ports::ClockPort;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime, Wry};
 
 #[cfg(target_os = "linux")]
 use linux as platform;
@@ -41,7 +49,8 @@ use macos as platform;
 use windows as platform;
 
 use crate::window;
-use content::{Answer, Content, Effect, Kind, Notification, Switches};
+use content::{Answer, Content, Kind, Notification, Switches};
+use desk::Desk;
 use held::BeforeEngine;
 use notifier::Notifier;
 use wording::AddedJob;
@@ -64,16 +73,18 @@ pub enum Permission {
     ScreenOnly,
 }
 
-pub struct Alerts {
+pub struct Alerts<R: Runtime = Wry> {
+    desk: Arc<dyn Desk<R>>,
     notifier: Mutex<Notifier>,
     /// The jobs a notification asked the main window to show, until it takes them.
     shown_jobs: Mutex<Vec<String>>,
     before_engine: Mutex<BeforeEngine>,
 }
 
-impl Alerts {
-    pub fn new(clock: Arc<dyn ClockPort>) -> Self {
+impl<R: Runtime> Alerts<R> {
+    pub fn new(clock: Arc<dyn ClockPort>, desk: Arc<dyn Desk<R>>) -> Self {
         Self {
+            desk,
             notifier: Mutex::new(Notifier::new(clock)),
             shown_jobs: Mutex::default(),
             before_engine: Mutex::default(),
@@ -94,80 +105,71 @@ impl Alerts {
     }
 }
 
-/// Readies the system's notifications; on Windows, registers the app for
-/// them. What an earlier run left that no run can answer is removed.
+/// Readies the system's notifications: on Windows, registers the app for
+/// them; on macOS, sets the delegate that hears every response. What an
+/// earlier run left that no run can answer is removed.
 pub fn start(app: &AppHandle) {
     platform::start(app);
 }
 
 /// Bitwire quits: what no later run can answer is removed (ARCHITECTURE §13).
-pub fn stop(app: &AppHandle) {
-    platform::stop(app);
+pub fn stop<R: Runtime>(app: &AppHandle<R>) {
+    app.state::<Alerts<R>>().desk.stop(app);
 }
 
 /// Follows the person's switches, and shows what waited for them.
-pub fn apply_switches(app: &AppHandle, switches: Switches) {
-    let due = app.state::<Alerts>().notifier().set_switches(switches);
+pub fn apply_switches<R: Runtime>(app: &AppHandle<R>, switches: Switches) {
+    let due = app.state::<Alerts<R>>().notifier().set_switches(switches);
     for prepared in due {
         show(app, prepared);
     }
 }
 
 /// Shows a notification for `kind`, unless the person switched it off.
-pub fn post(app: &AppHandle, kind: Kind, content: Content) {
-    let prepared = app.state::<Alerts>().notifier().prepare(kind, content);
+pub fn post<R: Runtime>(app: &AppHandle<R>, kind: Kind, content: Content) {
+    let prepared = app.state::<Alerts<R>>().notifier().prepare(kind, content);
     if let Some(prepared) = prepared.transpose() {
         show(app, prepared);
     }
 }
 
-fn show(app: &AppHandle, prepared: Result<Notification, String>) {
-    let notification = match prepared {
-        Ok(notification) => notification,
-        Err(cause) => return refused(app, None, &cause),
-    };
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        if let Err(cause) = platform::show(&app, &notification).await {
-            refused(&app, Some(&notification.id), &cause);
-        }
-    });
+fn show<R: Runtime>(app: &AppHandle<R>, prepared: Result<Notification, String>) {
+    match prepared {
+        Ok(notification) => app.state::<Alerts<R>>().desk.show(app, notification),
+        Err(cause) => refused(app, None, &cause),
+    }
 }
 
-fn refused(app: &AppHandle, id: Option<&str>, cause: &str) {
+fn refused<R: Runtime>(app: &AppHandle<R>, id: Option<&str>, cause: &str) {
     eprintln!("bitwire: a notification was refused: {cause}");
-    if app.state::<Alerts>().notifier().refused(id) {
+    if app.state::<Alerts<R>>().notifier().refused(id) {
         // An emit fails only when the main window is gone.
         drop(app.emit_to(window::MAIN, NOTIFICATION_REFUSED, cause));
     }
 }
 
-/// The person answered a notification; from any thread.
-fn answer(app: &AppHandle, heard: &Answer) {
-    let alerts = app.state::<Alerts>();
+/// The person answered a notification, as the system tells it; from any thread.
+pub fn answer<R: Runtime>(app: &AppHandle<R>, heard: &Answer) {
+    let alerts = app.state::<Alerts<R>>();
     let Some(effect) = alerts.notifier().respond(heard) else {
         return;
     };
     if let Some(effect) = alerts.before_engine().pass(effect) {
-        run(app, effect);
+        alerts.desk.run(app, effect);
     }
 }
 
 /// The run connected to the engine: what notifications asked of it meanwhile is done now.
-pub fn on_engine_connected(app: &AppHandle) {
-    let due = app.state::<Alerts>().before_engine().connected();
+pub fn on_engine_connected<R: Runtime>(app: &AppHandle<R>) {
+    let alerts = app.state::<Alerts<R>>();
+    let due = alerts.before_engine().connected();
     for effect in due {
-        run(app, effect);
+        alerts.desk.run(app, effect);
     }
 }
 
-fn run(app: &AppHandle, effect: Effect) {
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move { effect::run(&app, &effect).await });
-}
-
 /// Notifies of a job that finished or failed while nobody looks.
-pub fn on_engine_event(app: &AppHandle, event: &Request) {
+pub fn on_engine_event<R: Runtime>(app: &AppHandle<R>, event: &Request) {
     if let Some((kind, content)) = alerts::job_alert(event, || window::is_main_attended(app)) {
         post(app, kind, content);
     }

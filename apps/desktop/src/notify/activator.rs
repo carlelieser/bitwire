@@ -21,7 +21,7 @@ use windows::Win32::UI::Notifications::{
 };
 use windows::core::{BOOL, GUID, IUnknown, Interface, PCWSTR, Ref, implement};
 
-use super::toast::activation_of;
+use super::activation::activation_of;
 
 /// Registers the activator `class`, a braced class id, for as long as the app runs.
 pub fn register(app: AppHandle, class: &str) -> Result<(), String> {

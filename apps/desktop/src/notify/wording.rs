@@ -26,6 +26,20 @@ pub struct AddedJob {
     pub name: String,
 }
 
+type Button = (&'static str, &'static str);
+
+const OPEN: Button = ("open", "Open");
+const REVEAL: Button = ("reveal", "Reveal");
+const SHOW: Button = ("show", "Show");
+const DOWNLOAD: Button = ("download", "Download");
+
+/// The buttons of each notification, by id and label, in order.
+pub const BUTTON_SETS: [&[Button]; 3] = [&[OPEN, REVEAL], &[SHOW], &[DOWNLOAD]];
+
+fn button((id, label): Button, effect: Effect) -> Action {
+    Action { id, label, effect }
+}
+
 fn show(ids: Vec<String>) -> Effect {
     Effect::ShowJobs { ids }
 }
@@ -36,16 +50,8 @@ pub fn finished(job: &JobView) -> Content {
         title: format!("{} finished", job.name),
         body: String::new(),
         actions: vec![
-            Action {
-                id: "open",
-                label: "Open",
-                effect: Effect::OpenJob { id: job.id.clone() },
-            },
-            Action {
-                id: "reveal",
-                label: "Reveal",
-                effect: Effect::RevealJob { id: job.id.clone() },
-            },
+            button(OPEN, Effect::OpenJob { id: job.id.clone() }),
+            button(REVEAL, Effect::RevealJob { id: job.id.clone() }),
         ],
         effect: show(vec![job.id.clone()]),
     }
@@ -56,11 +62,7 @@ pub fn failed(job: &JobView) -> Content {
     Content {
         title: format!("{} failed", job.name),
         body: failure_text(job.error.as_ref().map(|error| error.kind.as_str())),
-        actions: vec![Action {
-            id: "show",
-            label: "Show",
-            effect: show(vec![job.id.clone()]),
-        }],
+        actions: vec![button(SHOW, show(vec![job.id.clone()]))],
         effect: show(vec![job.id.clone()]),
     }
 }
@@ -75,11 +77,7 @@ pub fn added(jobs: &[AddedJob]) -> Content {
     Content {
         title,
         body: String::new(),
-        actions: vec![Action {
-            id: "show",
-            label: "Show",
-            effect: show(ids.clone()),
-        }],
+        actions: vec![button(SHOW, show(ids.clone()))],
         effect: show(ids),
     }
 }
@@ -106,11 +104,7 @@ pub fn copied_links(links: &[CopiedLink]) -> Content {
     Content {
         title,
         body: hosts.join(", "),
-        actions: vec![Action {
-            id: "download",
-            label: "Download",
-            effect: add.clone(),
-        }],
+        actions: vec![button(DOWNLOAD, add.clone())],
         effect: add,
     }
 }

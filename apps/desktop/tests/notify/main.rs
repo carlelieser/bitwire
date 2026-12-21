@@ -5,16 +5,20 @@
 #[path = "../stop/clock.rs"]
 mod clock;
 
+mod activation;
 mod alerts;
 mod carried;
 mod carried_answers;
+mod center;
 mod held;
 #[cfg(target_os = "macos")]
 mod macos;
 mod notifier;
 mod registration;
 mod shown;
+mod sweeps;
 mod toast;
+mod unwind;
 mod wording;
 
 use bw_core::api::job::JobView;

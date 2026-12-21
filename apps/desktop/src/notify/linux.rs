@@ -15,7 +15,7 @@ use zbus::zvariant::Value;
 use zbus::{Connection, MatchRule, MessageStream};
 
 use super::content::{Answer, Notification, Response};
-use super::notifier::ANSWERABLE;
+use super::notifier::{ANSWERABLE, AT_QUIT};
 use super::shown::{DEFAULT_ACTION, Heard, Shown, response_of};
 use super::{Permission, answer};
 
@@ -36,28 +36,37 @@ fn failed(error: &zbus::Error) -> String {
 /// Nothing to ready: the system knows the app from its bundle or its bus name.
 pub fn start(_app: &AppHandle) {}
 
-/// Closes each notification still shown, on the server that showed it.
+/// Closes each notification still shown, on the server that showed it,
+/// waiting no longer than [`AT_QUIT`] for servers that do not answer.
 pub fn stop(_app: &AppHandle) {
     let Some(bus) = BUS.get() else {
         return;
     };
     let shown = shown().take_all();
-    tauri::async_runtime::block_on(async {
-        for (server_id, server) in shown {
-            let closed = bus
-                .call_method(
-                    Some(server.as_str()),
-                    PATH,
-                    Some(SERVER),
-                    "CloseNotification",
-                    &(server_id,),
-                )
-                .await;
-            if let Err(error) = closed {
-                eprintln!("bitwire: can't close a notification as Bitwire quits: {error}");
-            }
-        }
+    // The timer needs the runtime, so it starts inside it.
+    let is_closed = tauri::async_runtime::block_on(async {
+        tokio::time::timeout(AT_QUIT, close_all(bus, shown)).await.is_ok()
     });
+    if !is_closed {
+        eprintln!("bitwire: the notification server did not answer as Bitwire quit");
+    }
+}
+
+async fn close_all(bus: &Connection, shown: Vec<(u32, String)>) {
+    for (server_id, server) in shown {
+        let closed = bus
+            .call_method(
+                Some(server.as_str()),
+                PATH,
+                Some(SERVER),
+                "CloseNotification",
+                &(server_id,),
+            )
+            .await;
+        if let Err(error) = closed {
+            eprintln!("bitwire: can't close a notification as Bitwire quits: {error}");
+        }
+    }
 }
 
 /// The specification gives no way to ask whether notifications are on.

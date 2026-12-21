@@ -5,7 +5,7 @@
 pub mod progress;
 pub mod release;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -13,7 +13,7 @@ use bw_core::api::settings::UpdateChannel;
 use progress::Progress;
 use release::Package;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::{link, session};
 
@@ -120,17 +120,18 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
     Err("The downloaded update was damaged. Check again.".into())
 }
 
-/// Installs the update kept from an earlier check, then starts the app
-/// again. Returns when there was none, or it failed. The engine must have
-/// no session with this app; it is stopped first, so its files can change
-/// and its jobs resume from their checkpoints.
-pub async fn install_kept(app: &AppHandle) -> Result<(), String> {
-    let Some(folder) = folder() else { return Ok(()) };
+/// Installs the update kept from an earlier check beside the engine's data
+/// in `data_dir`, then starts the app again. Returns when there was none,
+/// or it failed. The engine must have no session with this app; it is
+/// stopped first, so its files can change and its jobs resume from their
+/// checkpoints.
+pub async fn install_kept<R: Runtime>(app: &AppHandle<R>, data_dir: &Path) -> Result<(), String> {
+    let folder = folder_in(data_dir);
     let package = Package::restore(app, &folder);
     // One try only: a package that fails must not do so on every start.
     release::discard(&folder).map_err(|error| cannot_keep(&error))?;
     let Some(package) = package else { return Ok(()) };
-    let installed = install(package).await;
+    let installed = install(package, data_dir).await;
     if let Err(cause) = installed {
         set(app, Status::Failed { cause: cause.clone() });
         return Err(cause);
@@ -138,8 +139,8 @@ pub async fn install_kept(app: &AppHandle) -> Result<(), String> {
     app.restart()
 }
 
-async fn install(package: Package) -> Result<(), String> {
-    link::stop(&session::data_dir()?).await?;
+async fn install(package: Package, data_dir: &Path) -> Result<(), String> {
+    link::stop(data_dir).await?;
     // It unpacks, and may wait for the user to allow it.
     tauri::async_runtime::spawn_blocking(move || package.install())
         .await
@@ -209,14 +210,18 @@ fn downloading(app: &AppHandle, version: &str, progress: Progress) {
 }
 
 fn folder() -> Option<PathBuf> {
-    link::data_dir().map(|data| data.join("updates"))
+    link::data_dir().map(|data| folder_in(&data))
+}
+
+fn folder_in(data_dir: &Path) -> PathBuf {
+    data_dir.join("updates")
 }
 
 fn cannot_keep(error: &std::io::Error) -> String {
     format!("Bitwire can't store the update: {error}.")
 }
 
-fn set(app: &AppHandle, status: Status) {
+fn set<R: Runtime>(app: &AppHandle<R>, status: Status) {
     lock(&app.state::<Updates>().status).clone_from(&status);
     // An emit fails only when no window is left to hear it.
     drop(app.emit(UPDATE_STATUS, status));

@@ -1193,7 +1193,7 @@ is the empty list.
 | Desktop        | Tauri 2, SolidJS, Vite               | Small binaries, native webview, fast UI      |
 | UI components  | Kobalte, TanStack Virtual            | Accessible, actively maintained Solid primitives; virtualized lists (ADR-0012) |
 | Serialization  | `serde`, `schemars`                  | API schema generation                        |
-| OS notifications | `mac-usernotifications` 0.3 (macOS), `windows` 0.62 with `windows-registry` 0.6 (Windows), `zbus` 5 on `org.freedesktop.Notifications` (Linux) | Posted by the shell, which outlives a hidden window. Buttons and click activation: on macOS from the banner and Notification Center; on Linux wherever the notification server shows actions; on Windows from the toast and the Action Center. Windows hands an activation from the Action Center only to a registered COM activator ("Activating toast notifications from desktop apps", Microsoft Learn), so at each start the shell registers for the current user, as the Windows App SDK does for unpackaged apps: an AppUserModelID of its own (the bundle identifier with `.notifications`, `.notifications.debug` for debug builds) whose `CustomActivator` names a class whose `LocalServer32` is the running executable, and it registers that class with `CoRegisterClassObject`. Nothing depends on the installers' Start menu shortcut, so a build that was never installed notifies the same. macOS and Windows (`ToastNotifier.Setting`) report whether notifications are on; Linux cannot. `tauri-plugin-notification` has actions on mobile only |
+| OS notifications | `objc2-user-notifications` 0.3 (macOS), `windows` 0.62 with `windows-registry` 0.6 (Windows), `zbus` 5 on `org.freedesktop.Notifications` (Linux) | Posted by the shell, which outlives a hidden window. Buttons and click activation: on macOS from the banner and Notification Center; on Linux wherever the notification server shows actions; on Windows from the toast and the Action Center. Windows hands an activation from the Action Center only to a registered COM activator ("Activating toast notifications from desktop apps", Microsoft Learn), so at each start the shell registers for the current user, as the Windows App SDK does for unpackaged apps: an AppUserModelID of its own (the bundle identifier with `.notifications`, `.notifications.debug` for debug builds) whose `CustomActivator` names a class whose `LocalServer32` is the running executable, and it registers that class with `CoRegisterClassObject`. Nothing depends on the installers' Start menu shortcut, so a build that was never installed notifies the same. macOS and Windows (`ToastNotifier.Setting`) report whether notifications are on; Linux cannot. `tauri-plugin-notification` has actions on mobile only |
 | Clipboard      | `objc2-app-kit` (macOS), `windows-sys` (Windows), `x11rb` with XFixes, `wl-clipboard-rs` on data-control, and GTK (Linux) | A change signal from the system on each: the change counts of macOS and Windows, XFixes selection events, data-control `selection` events, and GTK's owner-change while focused where the compositor has no data-control; the `NSPasteboard` detect methods before a macOS read |
 
 **OS notifications after Bitwire quits.** A notification stays in the
@@ -1214,12 +1214,39 @@ once, since Windows tells an activation on the screen both to the toast
 and to the activator. Open and Reveal wait until the run first connects to
 the engine; Show waits for the main window to take the jobs. Job toasts
 are shown in the group `jobs`, the others in `run`, which the shell
-removes at exit (`RunEvent::Exit`) and at start. macOS starts Bitwire for
-a notification too, but `mac-usernotifications` drops a response it has no
-waiter for, and on Linux the notification server cannot start Bitwire; so
-there the shell removes its unanswered notifications at exit (on Linux
-with `CloseNotification` to the server that showed each), and on macOS an
-earlier run's at start.
+removes at exit (`RunEvent::Exit`) and at start.
+
+macOS starts Bitwire too, to deliver a response that comes after it quit,
+but only to a `UNUserNotificationCenter` delegate set before the app
+finishes launching. `mac-usernotifications` sets its own on a worker
+thread at first use and drops a response that no waiter of its run
+expects, so the shell calls UserNotifications itself through
+`objc2-user-notifications` and sets its delegate in the setup, which Tauri
+runs inside `applicationDidFinishLaunching:`. Each notification's
+`userInfo` holds, under each part's id (`default` or the button's), the
+arguments a toast carries for that part, in the same form; a response is
+taken only when the string under the part it names is exactly that form
+and names the response's own request identifier, and only within 24
+hours of the notification's delivery date. The center keeps no expiry, so
+each notification shown and each response heard removes every delivered
+one whose delivery date is 24 hours ago or more. At exit the
+shell removes every delivered notification that carries no job, whatever
+its age, then waits up to two seconds for each of two listings of the
+delivered ones, the second confirming that those are gone, since the
+process ends right after; at start, every delivered one that carries no job, or was delivered 24 hours
+ago or more, other than this run's. One category per set of buttons
+(`wording::BUTTON_SETS`) is registered at start, all at once since a
+registration replaces the earlier set; their buttons are foreground
+actions, and no category asks for the dismiss action, with which a
+dismissal after Bitwire quit would start it for nothing. Two copies of the
+app with the same bundle identifier, such as a debug build beside the
+installed one, share one Notification Center: macOS can start one copy to
+deliver a response while the other runs, and the single-instance plugin
+ends that start before its delegate is set, so the response is lost. On Linux the
+notification server cannot start Bitwire, so the shell removes its
+unanswered notifications at exit, with `CloseNotification` to the server
+that showed each, waiting at most two seconds for the servers to answer
+so that a stalled one does not hold up quitting.
 
 **An elevated Bitwire on Windows** registers no activator: it writes the
 AppUserModelID without `CustomActivator`, removing one an unelevated run
