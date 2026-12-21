@@ -7,7 +7,9 @@ use bw_core::api::job::{
     JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult, RemoveParams,
     RemoveResult,
 };
-use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
+use bw_core::api::queue::{
+    QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
+};
 use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 use serde_json::Value;
@@ -121,6 +123,11 @@ impl Client {
 
     pub async fn queue_resume(&mut self, id: &str) -> Result<QueueView, ClientError> {
         self.request("queue.resume", &queue_id(id)).await
+    }
+
+    /// Moves a queue among the user queues; returns every queue in order.
+    pub async fn queue_move(&mut self, params: &QueueMoveParams) -> Result<QueueListResult, ClientError> {
+        self.request("queue.move", params).await
     }
 
     pub async fn settings_get(&mut self) -> Result<SettingsView, ClientError> {

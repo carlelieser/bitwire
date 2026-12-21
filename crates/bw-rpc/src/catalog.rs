@@ -11,7 +11,9 @@ use bw_core::api::job::{
     JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult, RemoveParams,
     RemoveResult,
 };
-use bw_core::api::queue::{QueueCreateParams, QueueIdParams, QueueListResult, QueueUpdateParams, QueueView};
+use bw_core::api::queue::{
+    QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
+};
 use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
@@ -48,7 +50,7 @@ const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Meth
     }
 }
 
-pub const METHODS: [Method; 28] = [
+pub const METHODS: [Method; 29] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
@@ -183,7 +185,11 @@ pub const METHODS: [Method; 28] = [
     },
     Method {
         result: reference::<QueueListResult>,
-        ..method("queue.list", "Every queue, the default first.", Scope::Read)
+        ..method(
+            "queue.list",
+            "Every queue, the default first, then in the user's order.",
+            Scope::Read,
+        )
     },
     Method {
         params: Some(inline::<QueueCreateParams>),
@@ -222,6 +228,15 @@ pub const METHODS: [Method; 28] = [
         ..method(
             "queue.resume",
             "Releases a queue and queues again the jobs queue.pause paused.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<QueueMoveParams>),
+        result: reference::<QueueListResult>,
+        ..method(
+            "queue.move",
+            "Moves a queue among the user queues; the default queue stays first.",
             Scope::Control,
         )
     },

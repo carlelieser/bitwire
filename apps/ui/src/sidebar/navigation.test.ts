@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isNavKey, moveFocus } from "./navigation";
+import { isNavKey, moveFocus, queueKey } from "./navigation";
 
 const keys = ["all", "state:downloading", "state:queued", "queue:q1"];
 
@@ -27,5 +27,25 @@ describe("sidebar keyboard movement", () => {
   it("answers nothing when there are no items, and knows its keys", () => {
     expect(moveFocus([], "all", "End")).toBeUndefined();
     expect(["ArrowDown", "Home", "a"].map(isNavKey)).toEqual([true, true, false]);
+  });
+});
+
+describe("queue item keys", () => {
+  const press = (key: string, modifiers: { altKey?: boolean; shiftKey?: boolean } = {}) => queueKey({ key, altKey: false, shiftKey: false, ...modifiers });
+
+  it("moves the queue with Alt+↑ and Alt+↓", () => {
+    expect(press("ArrowUp", { altKey: true })).toEqual({ type: "move", step: -1 });
+    expect(press("ArrowDown", { altKey: true })).toEqual({ type: "move", step: 1 });
+  });
+
+  it("opens the menu with Shift+F10 or the Menu key", () => {
+    expect(press("F10", { shiftKey: true })).toEqual({ type: "menu" });
+    expect(press("ContextMenu")).toEqual({ type: "menu" });
+  });
+
+  it("leaves plain arrows, F10, and other Alt keys to focus movement", () => {
+    expect(press("ArrowUp")).toBeUndefined();
+    expect(press("F10")).toBeUndefined();
+    expect(press("Home", { altKey: true })).toBeUndefined();
   });
 });
