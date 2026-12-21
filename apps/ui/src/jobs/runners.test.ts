@@ -5,7 +5,7 @@ import type { Shell } from "../shell";
 import { EngineApi, type JobRemoveParams, type JobState, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import { planRemoval } from "./removal";
-import { fileRunner, moveRunner, removalRunner } from "./runners";
+import { fileRunner, removalRunner, sendMove } from "./runners";
 import type { Row } from "./table";
 
 function shellThat(answer: (id: string) => Promise<void>): { shell: Shell; calls: string[] } {
@@ -51,7 +51,7 @@ function engineThat(answer: (params: JobRemoveParams) => Promise<unknown>): Engi
   return new EngineApi(transport);
 }
 
-const rows = (...states: JobState[]): Row[] => states.map((state, index) => ({ job: { id: `j${index}`, state } as JobView, speed: 0 }));
+const rows = (...states: JobState[]): Row[] => states.map((state, index) => ({ job: { id: `j${index}`, state } as JobView, speed: 0, connections: 0 }));
 
 describe("removalRunner", () => {
   it("removes finished jobs, then says so", async () => {
@@ -82,7 +82,7 @@ describe("removalRunner", () => {
   });
 });
 
-describe("moveRunner", () => {
+describe("sendMove", () => {
   function api(answer: () => Promise<unknown>) {
     const calls: unknown[][] = [];
     const transport = { call: (...args: unknown[]) => (calls.push(args), answer()) } as unknown as EngineTransport;
@@ -92,7 +92,7 @@ describe("moveRunner", () => {
   it("sends job.move as given", async () => {
     const { api: engine, calls } = api(() => Promise.resolve({ jobs: [] }));
     const queue = new ToastQueue();
-    await moveRunner(engine, queue)({ ids: ["a", "b"], before: "c" });
+    await sendMove(engine, { ids: ["a", "b"], before: "c" }, queue);
 
     expect(calls).toEqual([["job.move", { ids: ["a", "b"], before: "c" }]]);
     expect(queue.items).toEqual([]);
@@ -101,8 +101,8 @@ describe("moveRunner", () => {
   it("says what could not be moved and why", async () => {
     const { api: engine } = api(() => Promise.reject(new Error("no job a")));
     const queue = new ToastQueue();
-    await moveRunner(engine, queue)({ ids: ["a"], to: "bottom" });
-    await moveRunner(engine, queue)({ ids: ["a", "b"], to: "bottom" });
+    await sendMove(engine, { ids: ["a"], to: "bottom" }, queue);
+    await sendMove(engine, { ids: ["a", "b"], to: "bottom" }, queue);
 
     expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't move the download: no job a", "Bitwire couldn't move 2 downloads: no job a"]);
   });

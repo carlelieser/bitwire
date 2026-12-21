@@ -27,3 +27,26 @@
     animation: none;
   }
 }
+
+.bw-menu-sub-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.bw-menu-check {
+  position: relative;
+  padding-inline-start: calc(var(--space-2) * 2 + var(--space-3));
+}
+
+.bw-menu-check-mark {
+  position: absolute;
+  inset-inline-start: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+}
+
+.bw-menu-item[data-disabled] {
+  color: var(--ink-disabled);
+}

@@ -129,7 +129,7 @@
 .bw-sheet {
   display: flex;
   flex-direction: column;
-  width: min(640px, calc(100vw - 2 * var(--space-4)));
+  width: min(var(--sheet-width, 640px), calc(100vw - 2 * var(--space-4)));
   max-height: calc(100vh - 2 * var(--space-6));
   border-radius: var(--radius-lg);
   background: var(--surface-1);

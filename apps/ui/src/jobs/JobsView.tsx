@@ -13,14 +13,15 @@ import type { Shell } from "../shell";
 import { createJobsData } from "./data";
 import { EmptyState } from "./EmptyState";
 import { sizeBase } from "./format";
-import { actionRunner, whileConnected, createAddOpener, createRedownload, createRemoval } from "./hooks";
+import { EditSheet } from "../edit/EditSheet";
+import { actionRunner, createAddOpener, createDialogs, whileConnected } from "./hooks";
 import { ListAndDetails } from "./ListAndDetails";
 import { RedownloadDialog } from "./RedownloadDialog";
 import { RemoveDialog } from "./RemoveDialog";
 import { createReveal } from "./reveal";
 import type { RowMoves } from "./rowDrag";
 import { canReorder } from "./rowOrder";
-import { moveRunner } from "./runners";
+import { sendMove } from "./runners";
 import { ViewTitle } from "./ViewTitle";
 import "./joblist.css";
 
@@ -46,13 +47,11 @@ export function JobsView(props: JobsViewProps) {
   const onAdd = () => adder.open("");
   onCleanup(props.shell.onAddDownload(() => adder.initial() === null && onAdd()));
   onCleanup(props.shell.onShowJob(reveal.showId));
-  const removal = createRemoval(api, table);
-  const redownload = createRedownload(api, table);
-  const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, { remove: removal.ask, redownload: redownload.ask }));
-  const move = moveRunner(api);
+  const { removal, redownload, edit, handlers } = createDialogs(api, table);
+  const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, handlers));
   const reorder: RowMoves = {
     isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: table.sort, isDimmed: props.isDimmed() })),
-    move: (params) => void move(params),
+    move: (params) => void sendMove(api, params),
   };
   const list = { reorder, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
   return (
@@ -66,6 +65,9 @@ export function JobsView(props: JobsViewProps) {
       </ListAndDetails>
       <RemoveDialog removal={removal} sizeBase={base} />
       <RedownloadDialog redownload={redownload} sizeBase={base} />
+      <Show when={edit.jobs()}>
+        {(jobs) => <EditSheet api={api} jobs={jobs()} queues={data.queueNames()} sizeBase={base} chooseFolder={props.shell.chooseFolder} onClose={edit.close} />}
+      </Show>
       <Show when={adder.initial() !== null}>
         <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />
       </Show>

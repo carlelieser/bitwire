@@ -1,6 +1,9 @@
 import { type Accessor, createSignal, For } from "solid-js";
 
+import { boxAnchor, pointAnchor } from "./anchors";
+import type { MenuAnchor } from "../components";
 import type { ColumnState } from "./columnState";
+import { ColumnMenu } from "./ColumnMenu";
 import { columnLabel, isEndColumn, type ColumnKey, neighbour } from "./columns";
 import { trackPointer } from "./columnPointer";
 import { createReorder, type Reorder } from "./columnReorder";
@@ -23,6 +26,7 @@ function focusTitle(header: HTMLElement, key: ColumnKey | undefined) {
 
 export function JobHeader(props: HeaderProps) {
   const reorder = createReorder(props.columns);
+  const [menu, setMenu] = createSignal<MenuAnchor | null>(null);
   const [tabKey, setTabKey] = createSignal<ColumnKey>("name");
   const direction = (key: ColumnKey) => {
     props.revision();
@@ -31,7 +35,7 @@ export function JobHeader(props: HeaderProps) {
   };
   const tabStop = () => (props.columns.keys().includes(tabKey()) ? tabKey() : props.columns.keys()[0]);
   return (
-    <div class="job-header" role="row" aria-rowindex={1}>
+    <div class="job-header" role="row" aria-rowindex={1} onContextMenu={(event) => (event.preventDefault(), setMenu(pointAnchor(event)))}>
       <For each={props.columns.keys()}>
         {(key) => (
           <div
@@ -49,11 +53,13 @@ export function JobHeader(props: HeaderProps) {
               isTabStop={tabStop() === key}
               onFocus={() => setTabKey(key)}
               onSort={() => props.onSort(nextSort(props.table.sort, key))}
+              onMenu={setMenu}
             />
             <ColumnEdge column={key} columns={props.columns} />
           </div>
         )}
       </For>
+      <ColumnMenu columns={props.columns} anchor={menu()} onClose={() => setMenu(null)} />
     </div>
   );
 }
@@ -65,6 +71,7 @@ interface TitleProps {
   isTabStop: boolean;
   onFocus: () => void;
   onSort: () => void;
+  onMenu: (anchor: MenuAnchor) => void;
 }
 
 /** Click sorts and drag moves; Left and Right go between titles, Alt+arrows move the column, Alt+Shift+arrows resize it. */
@@ -85,6 +92,12 @@ function ColumnTitle(props: TitleProps) {
 }
 
 function titleKey(event: KeyboardEvent, props: TitleProps) {
+  if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+    event.preventDefault();
+    event.stopPropagation();
+    props.onMenu(boxAnchor(event.currentTarget as HTMLElement));
+    return;
+  }
   const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : undefined;
   if (step === undefined) {
     return;

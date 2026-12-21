@@ -9,7 +9,7 @@ use bw_core::path::PartHandle;
 use bw_core::ports::StorageError;
 use bw_core::segment::SegmentMap;
 
-use crate::live::ConnectionInfo;
+use crate::live::{ConnectionInfo, ConnectionStatus};
 
 /// Which bytes are written: blocks of a resource of known size, or a
 /// prefix when the size is unknown.
@@ -82,6 +82,8 @@ struct Tracked {
 pub(crate) struct Snapshot {
     pub coverage: Coverage,
     pub bytes_per_second: u64,
+    /// Open connections, not counting those waiting out a backoff.
+    pub connections: u32,
 }
 
 impl Progress {
@@ -119,8 +121,14 @@ impl Progress {
         self.lock().coverage.clone()
     }
 
+    /// A changed count of open connections is news for the next checkpoint,
+    /// though no byte moved.
     pub fn set_links(&self, links: Vec<ConnectionInfo>) {
-        self.lock().links = links;
+        let mut tracked = self.lock();
+        if open_count(&links) != open_count(&tracked.links) {
+            tracked.is_dirty = true;
+        }
+        tracked.links = links;
     }
 
     pub fn links(&self) -> Vec<ConnectionInfo> {
@@ -147,6 +155,7 @@ impl Progress {
         Some(Snapshot {
             coverage: tracked.coverage.clone(),
             bytes_per_second,
+            connections: open_count(&tracked.links),
         })
     }
 
@@ -172,4 +181,12 @@ pub(crate) fn between(missing: &[Range<u64>], size: u64) -> Vec<Range<u64>> {
         complete.push(start..size);
     }
     complete
+}
+
+/// Connections that are open, not waiting out a backoff.
+fn open_count(links: &[ConnectionInfo]) -> u32 {
+    let open = links
+        .iter()
+        .filter(|link| link.status != ConnectionStatus::Retrying);
+    u32::try_from(open.count()).unwrap_or(u32::MAX)
 }

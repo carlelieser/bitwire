@@ -43,14 +43,32 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
   };
 }
 
-/** Moves jobs within their queue (`job.move`); a refusal shows as a toast. */
-export function moveRunner(api: EngineApi, queue: ToastQueue = toasts) {
-  return (params: JobMoveParams): Promise<void> => {
+export type MoveAction = "moveTop" | "moveBottom" | "moveToQueue";
+
+/** What `job.move` is asked for each way of moving; a queue move needs the queue. */
+export function moveParams(action: MoveAction, ids: string[], queue?: string): JobMoveParams {
+  switch (action) {
+    case "moveTop":
+      return { ids, to: "top" };
+    case "moveBottom":
+      return { ids, to: "bottom" };
+    case "moveToQueue":
+      return { ids, ...(queue === undefined ? {} : { queue }) };
+  }
+}
+
+/** Sends `job.move`; a refusal shows as a toast. */
+export async function sendMove(api: EngineApi, params: JobMoveParams, queue: ToastQueue = toasts): Promise<void> {
+  try {
+    await api.jobMove(params);
+  } catch (error) {
     const count = params.ids?.length ?? 0;
     const what = count === 1 ? "the download" : `${count} downloads`;
-    return api.jobMove(params).then(
-      () => undefined,
-      (error: unknown) => void queue.show({ message: `Bitwire couldn't move ${what}: ${describe(error)}` }),
-    );
-  };
+    queue.show({ message: `Bitwire couldn't move ${what}: ${describe(error)}` });
+  }
+}
+
+/** Moves the jobs; a failure shows as a toast. */
+export function moveRunner(api: EngineApi, queue: ToastQueue = toasts) {
+  return (action: MoveAction, ids: string[], target?: string) => sendMove(api, moveParams(action, ids, target), queue);
 }

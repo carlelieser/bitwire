@@ -1,0 +1,19 @@
+.edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.edit-folder {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.edit-folder .bw-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.edit-folder .bw-button {
+  flex: none;
+}

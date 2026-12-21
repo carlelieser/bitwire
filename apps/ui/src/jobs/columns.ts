@@ -9,6 +9,8 @@ export interface ColumnWidth {
   key: ColumnKey;
   /** Pixels. */
   width: number;
+  /** Kept in the layout but not drawn; a column absent here is shown. */
+  isHidden?: boolean;
 }
 
 /** Every column, once, in display order. */
@@ -19,6 +21,8 @@ interface ColumnSpec {
   width: number;
   min: number;
   isEnd: boolean;
+  /** Not drawn until the person turns it on. */
+  isHiddenByDefault?: boolean;
 }
 
 /** In default order. */
@@ -30,12 +34,13 @@ const SPECS: Record<ColumnKey, ColumnSpec> = {
   eta: { label: "ETA", width: 64, min: 56, isEnd: true },
   state: { label: "State", width: 150, min: 124, isEnd: false },
   added: { label: "Added", width: 88, min: 80, isEnd: false },
+  connections: { label: "Connections", width: 104, min: 96, isEnd: true, isHiddenByDefault: true },
 };
 
 export const MAX_WIDTH = 640;
 
-/** Shown only while the list is wide enough; the first goes first. */
-const DROP_ORDER: readonly ColumnKey[] = ["added", "eta", "size", "speed"];
+/** Shown only while the list is wide enough; the first goes first. Connections is last: it is shown only because the person asked for it. */
+const DROP_ORDER: readonly ColumnKey[] = ["added", "eta", "size", "speed", "connections"];
 
 const KEYS = Object.keys(SPECS) as ColumnKey[];
 
@@ -52,7 +57,34 @@ export function minWidth(key: ColumnKey): number {
 }
 
 export function defaultLayout(): ColumnLayout {
-  return KEYS.map((key) => ({ key, width: SPECS[key].width }));
+  return KEYS.map((key) => ({ key, width: SPECS[key].width, ...(SPECS[key].isHiddenByDefault ? { isHidden: true } : {}) }));
+}
+
+/** Every column but Name can be hidden (FEATURES §5 "Job list"). */
+export function isHideable(key: ColumnKey): boolean {
+  return key !== "name";
+}
+
+/** In every column's default order, which the header menu lists. */
+export function columnKeys(): readonly ColumnKey[] {
+  return KEYS;
+}
+
+export function isShown(layout: ColumnLayout, key: ColumnKey): boolean {
+  return layout.find((column) => column.key === key)?.isHidden !== true;
+}
+
+/** The columns drawn, in layout order. */
+export function shownColumns(layout: ColumnLayout): ColumnLayout {
+  return layout.filter((column) => column.isHidden !== true);
+}
+
+/** Shows a hidden column where it was, or hides a shown one; Name stays. */
+export function toggleColumn(layout: ColumnLayout, key: ColumnKey): ColumnLayout {
+  if (!isHideable(key)) {
+    return layout;
+  }
+  return layout.map((column) => (column.key === key ? { key, width: column.width, ...(column.isHidden === true ? {} : { isHidden: true }) } : column));
 }
 
 /** Within the column's limits; the default when `wanted` is not a number. */
@@ -64,7 +96,7 @@ export function clampWidth(key: ColumnKey, wanted: number): number {
 }
 
 export function resizeColumn(layout: ColumnLayout, key: ColumnKey, wanted: number): ColumnLayout {
-  return layout.map((column) => (column.key === key ? { key, width: clampWidth(key, wanted) } : column));
+  return layout.map((column) => (column.key === key ? { ...column, width: clampWidth(key, wanted) } : column));
 }
 
 /** `key` takes the place of `target`; the columns between shift over. */
@@ -83,9 +115,9 @@ export function neighbour(keys: readonly ColumnKey[], key: ColumnKey, step: -1 |
   return keys[keys.indexOf(key) + step];
 }
 
-/** The columns that fit in `available` pixels, in layout order, narrowed toward their minimums if they still do not. */
+/** The shown columns that fit in `available` pixels, in layout order, narrowed toward their minimums if they still do not. */
 export function fitColumns(layout: ColumnLayout, available: number): ColumnLayout {
-  let shown = layout;
+  let shown = shownColumns(layout);
   for (const dropped of DROP_ORDER) {
     if (totalWidth(shown) <= available) {
       break;
@@ -118,7 +150,7 @@ export function serializeLayout(layout: ColumnLayout): string {
   return JSON.stringify({ version: 1, columns: layout });
 }
 
-/** `null` for text this version did not write: not JSON, another version, or not every column once. */
+/** `null` for text this version did not write: not JSON, another version, or a column twice or unknown. A column added since it was stored takes its default place at the end. */
 export function parseLayout(text: string | null): ColumnLayout | null {
   if (text === null) {
     return null;
@@ -137,14 +169,18 @@ export function parseLayout(text: string | null): ColumnLayout | null {
 
 function validLayout(stored: unknown): ColumnLayout | null {
   const { version, columns } = (stored ?? {}) as { version?: unknown; columns?: unknown };
-  if (version !== 1 || !Array.isArray(columns) || columns.length !== KEYS.length) {
+  if (version !== 1 || !Array.isArray(columns)) {
     return null;
   }
-  const layout = columns.map((column: ColumnWidth) => ({ key: column?.key, width: Number(column?.width) }));
-  const isEveryColumnOnce = KEYS.every((key) => layout.filter((column) => column.key === key).length === 1);
-  return isEveryColumnOnce ? resizeAll(layout as ColumnWidth[]) : null;
+  const layout = columns.map((column: ColumnWidth) => ({ key: column?.key, width: Number(column?.width), isHidden: column?.isHidden === true }));
+  const isEachKnownOnce = layout.every((column) => KEYS.includes(column.key) && layout.filter((other) => other.key === column.key).length === 1);
+  if (!isEachKnownOnce) {
+    return null;
+  }
+  const added = defaultLayout().filter((column) => !layout.some((other) => other.key === column.key));
+  return normalize([...(layout as ColumnWidth[]), ...added]);
 }
 
-function resizeAll(layout: ColumnLayout): ColumnLayout {
-  return layout.map((column) => ({ key: column.key, width: clampWidth(column.key, column.width) }));
+function normalize(layout: ColumnLayout): ColumnLayout {
+  return layout.map((column) => ({ key: column.key, width: clampWidth(column.key, column.width), ...(column.isHidden === true && isHideable(column.key) ? { isHidden: true } : {}) }));
 }
