@@ -1,6 +1,6 @@
 use bw_adapter_fs::FsStorage;
 use bw_core::path::{ConflictPolicy, TargetPath};
-use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort};
+use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort, Trashed};
 use bytes::Bytes;
 
 #[tokio::test]
@@ -11,6 +11,11 @@ async fn fs_storage_meets_the_contract() {
     bw_testkit::contract::storage::run(&storage, dir.path()).await;
     let trashed = std::fs::read(trash.path().join("unwanted.iso")).expect("trashed file");
     assert_eq!(trashed, b"first");
+    let restored = std::fs::read(dir.path().join("renewed.iso")).expect("restored file");
+    assert_eq!(
+        restored, b"old",
+        "the file that came back is not the one trashed first"
+    );
 }
 
 #[tokio::test]
@@ -136,16 +141,26 @@ async fn prepare_creates_a_missing_folder() {
 }
 
 #[tokio::test]
-#[ignore = "leaves a file in the real Trash"]
-async fn the_system_trash_takes_a_file() {
+#[ignore = "leaves a file in the real Trash on macOS"]
+async fn the_system_trash_takes_a_file_and_gives_it_back() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bitwire-trash-test.txt");
     std::fs::write(&path, b"safe to delete").expect("write");
     let target = TargetPath::new(path.clone()).expect("absolute");
+    let storage = FsStorage::new();
 
-    FsStorage::new().trash(&target).await.expect("trash");
+    let trashed = storage.trash(&target).await.expect("trash");
 
     assert!(!path.exists());
+    if cfg!(target_os = "macos") {
+        assert_eq!(trashed, Trashed::Final);
+        return;
+    }
+    let Trashed::Restorable(trashed) = trashed else {
+        panic!("the Trash did not say how to give the file back");
+    };
+    storage.restore(&trashed, &target).await.expect("restore");
+    assert_eq!(std::fs::read(&path).expect("restored"), b"safe to delete");
 }
 
 #[tokio::test]

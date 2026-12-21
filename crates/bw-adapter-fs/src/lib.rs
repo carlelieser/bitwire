@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
-use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort};
+use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
 use bytes::Bytes;
 
 use crate::io::{storage_error, unknown_part};
@@ -226,9 +226,15 @@ impl StoragePort for FsStorage {
         blocking("relocate", move || relocate::move_part(&from, &to)).await
     }
 
-    async fn trash(&self, file: &TargetPath) -> Result<(), StorageError> {
-        let (trash, file) = (self.trash.clone(), file.as_path().to_owned());
-        blocking("trash", move || trash.take(&file)).await
+    async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError> {
+        let (trash, file, mover) = (self.trash.clone(), file.as_path().to_owned(), self.mover);
+        blocking("trash", move || trash.take(&file, mover)).await
+    }
+
+    async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError> {
+        let (trash, trashed, mover) = (self.trash.clone(), trashed.to_owned(), self.mover);
+        let file = file.as_path().to_owned();
+        blocking("restore", move || trash.give_back(&trashed, &file, mover)).await
     }
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {

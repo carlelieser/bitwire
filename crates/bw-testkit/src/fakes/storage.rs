@@ -6,12 +6,14 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath, numbered};
-use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort};
+use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
 use bytes::Bytes;
 
 mod meeting;
+mod trash_bin;
 
 use meeting::Meeting;
+use trash_bin::TrashBin;
 
 /// Part files and finalized files held in memory.
 #[derive(Debug, Default)]
@@ -27,8 +29,7 @@ struct State {
     files: HashMap<PathBuf, Vec<u8>>,
     /// Bytes of closed parts by target, picked up by the next `prepare`.
     closed: HashMap<PathBuf, Vec<u8>>,
-    /// Trashed files by the path they had.
-    trashed: HashMap<PathBuf, Vec<u8>>,
+    trash: TrashBin,
     /// Folders that exist, and whether files can be created in each.
     folders: HashMap<PathBuf, bool>,
     /// What each folder's volume has left; a folder without an entry has plenty.
@@ -96,14 +97,22 @@ impl MemoryStorage {
         self.meeting.arrivals()
     }
 
+    /// Makes the Trash one that gives nothing back, as on macOS.
+    #[must_use]
+    pub fn with_final_trash(self) -> Self {
+        self.lock().trash.is_final = true;
+        self
+    }
+
     /// The contents of a finalized file.
     pub fn file(&self, path: &Path) -> Option<Vec<u8>> {
         self.lock().files.get(path).cloned()
     }
 
-    /// The contents of a file moved to the Trash from `path`.
+    /// The contents of the file last moved to the Trash from `path`, while
+    /// the Trash holds it.
     pub fn trashed(&self, path: &Path) -> Option<Vec<u8>> {
-        self.lock().trashed.get(path).cloned()
+        self.lock().trash.newest(path)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -236,12 +245,23 @@ impl StoragePort for MemoryStorage {
             .ok_or_else(|| unknown("discard"))
     }
 
-    async fn trash(&self, file: &TargetPath) -> Result<(), StorageError> {
+    async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError> {
         let mut state = self.lock();
         let path = file.as_path();
         let data = state.files.remove(path);
         let data = data.ok_or_else(|| error(StorageErrorKind::NotFound, "trash", Some(path)))?;
-        state.trashed.insert(path.to_owned(), data);
+        Ok(state.trash.take(path, data))
+    }
+
+    async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError> {
+        let mut state = self.lock();
+        let path = file.as_path();
+        if state.files.contains_key(path) {
+            return Err(error(StorageErrorKind::AlreadyExists, "restore", Some(path)));
+        }
+        let held = state.trash.give_back(trashed);
+        let data = held.ok_or_else(|| error(StorageErrorKind::NotFound, "restore", Some(path)))?;
+        state.files.insert(path.to_owned(), data);
         Ok(())
     }
 
