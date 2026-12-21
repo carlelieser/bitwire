@@ -58,6 +58,7 @@ pub struct QueueUpdateParams {
         deserialize_with = "present",
         skip_serializing_if = "Option::is_none"
     )]
+    #[schemars(extend("x-clearable" = true))]
     pub directory: Option<Option<String>>,
 }
 

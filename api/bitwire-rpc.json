@@ -1668,7 +1668,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-clearable": true
           }
         },
         {

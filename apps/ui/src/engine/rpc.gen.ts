@@ -629,7 +629,7 @@ export interface QueueUpdateParams {
   /**
    * An absolute folder, or `null` to use `storage.default_dir`.
    */
-  directory?: string;
+  directory?: string | null;
   id: string;
   maxActive?: number;
   name?: string;

@@ -43,6 +43,17 @@ describe("EngineApi", () => {
   });
 });
 
+describe("generate", () => {
+  it("drops null from optional fields unless null clears them", () => {
+    const params = (clearable: boolean) => ({ name: "folder", required: false, schema: { type: ["string", "null"], ...(clearable ? { "x-clearable": true } : {}) } });
+    const source = (clearable: boolean) =>
+      generate({ methods: [{ name: "a.b", summary: "", params: [params(clearable)], result: { schema: {} } }], "x-notifications": [], components: { schemas: {} } });
+
+    expect(source(false)).toContain("folder?: string;");
+    expect(source(true)).toContain("folder?: string | null;");
+  });
+});
+
 describe("typeOf", () => {
   it("names references and joins enums and nullable types", () => {
     expect(typeOf({ $ref: "#/components/schemas/JobView" })).toBe("JobView");
