@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { cellCapacity, cellRange, cells, summary } from "./segments";
 
-const connection = (start: number, end: number) => ({ remaining: [start, end], bytesPerSecond: 1, isRacer: false });
+const connection = (start: number, end: number) => ({ remaining: [start, end], bytesPerSecond: 1, isRacer: false, retries: 0 });
 
 describe("segment map", () => {
   it("fills the default pane with eight rows of whole cells", () => {

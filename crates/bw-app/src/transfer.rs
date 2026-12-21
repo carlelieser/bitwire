@@ -18,6 +18,7 @@ use crate::hosts;
 use crate::jobs::Change;
 use crate::plan::Plan;
 use crate::progress::{Coverage, Progress};
+use crate::retry::Backoff;
 use crate::segmented::{Connections, Fetch, Limits};
 
 /// A plan with its part file open and its progress tracked.
@@ -46,8 +47,12 @@ impl Attempt<'_> {
             .until_stopped(protocol.probe(&source, &RequestContext::default()))
             .await?;
         let probe = probe.map_err(protocol_failure)?;
-        let plan = self.plan(&job, previous, &probe).await?;
-        self.record(&plan).await?;
+        let plan = {
+            let _naming = self.shared.naming.lock().await;
+            let plan = self.plan(&job, previous, &probe).await?;
+            self.record(&plan).await?;
+            plan
+        };
         let change = Change {
             event: Event::ProbeSucceeded,
             command: "probe",
@@ -149,6 +154,8 @@ impl Attempt<'_> {
             min_segment: settings.min_segment,
             tuning: settings.tuning,
             caps: self.shared.caps.for_host(server.as_deref()),
+            backoff: Backoff::from(&*settings),
+            clock: Arc::clone(&self.shared.jobs.clock),
         }
     }
 

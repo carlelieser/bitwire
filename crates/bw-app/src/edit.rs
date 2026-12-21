@@ -92,7 +92,7 @@ impl Engine {
                 .await?;
             self.core.halt(job.id, Stop::Pause).await;
         }
-        self.move_file(job.id, resource, planned).await?;
+        self.move_checked(job.id, resource, planned).await?;
         if is_active {
             shared
                 .jobs
@@ -114,6 +114,21 @@ impl Engine {
             return Err(claims::taken(&planned.to));
         }
         self.refuse_claimed(id, &planned.to).await
+    }
+
+    /// Checks the target again and moves the file under the naming lock, so
+    /// no job picks that name between the check and the stored name. Taken
+    /// only once the job is stopped: a transfer waiting for it is never
+    /// awaited here.
+    async fn move_checked(
+        &self,
+        id: JobId,
+        resource: Option<ResourceRecord>,
+        planned: Move,
+    ) -> Result<(), AppError> {
+        let _naming = self.core.shared.naming.lock().await;
+        self.refuse_taken(id, &planned).await?;
+        self.move_file(id, resource, planned).await
     }
 
     /// Moves the part, then stores the job's new name and folder.

@@ -1,9 +1,8 @@
 //! An in-memory protocol whose streams can be held at a gate, slowed,
 //! stalled, or failed.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -41,9 +40,9 @@ pub struct GatedProtocol {
     /// Opens after the first `.0` take `.1` to answer.
     late_opens: Option<(usize, Duration)>,
     validator: Mutex<Validator>,
+    /// The name the probe suggests per URL; `file.bin` for the rest.
+    suggestions: Mutex<HashMap<String, String>>,
     gate: watch::Sender<bool>,
-    /// Streams waiting at the gate now.
-    at_gate: Arc<AtomicUsize>,
     opens: Mutex<Vec<Range<u64>>>,
     failures: Mutex<VecDeque<AdapterFailure>>,
 }
@@ -61,8 +60,8 @@ impl GatedProtocol {
             slow_first_at: None,
             late_opens: None,
             validator: Mutex::new(Validator::StrongEtag("\"v1\"".to_owned())),
+            suggestions: Mutex::default(),
             gate: watch::Sender::new(false),
-            at_gate: Arc::default(),
             opens: Mutex::new(Vec::new()),
             failures: Mutex::new(VecDeque::new()),
         }
@@ -130,6 +129,17 @@ impl GatedProtocol {
         }
     }
 
+    /// Probes of `url` suggest `name`.
+    pub fn suggest(&self, url: &str, name: &str) {
+        let mut suggestions = self.suggestions.lock().expect("lock");
+        suggestions.insert(url.to_owned(), name.to_owned());
+    }
+
+    /// Closes the gate again for streams that start later.
+    pub fn hold(&self) {
+        self.gate.send_replace(false);
+    }
+
     pub fn release(&self) {
         self.gate.send_replace(true);
     }
@@ -145,7 +155,7 @@ impl GatedProtocol {
 
     /// Streams waiting at the gate now.
     pub fn at_gate(&self) -> usize {
-        self.at_gate.load(Ordering::SeqCst)
+        self.streams.lock().expect("lock").waiting
     }
 
     pub fn opens(&self) -> Vec<Range<u64>> {
@@ -175,8 +185,7 @@ struct GatedStream {
     is_holding_start: bool,
     is_failing: bool,
     gate: watch::Receiver<bool>,
-    at_gate: Arc<AtomicUsize>,
-    _tracked: Tracked,
+    tracked: Tracked,
 }
 
 impl GatedStream {
@@ -198,12 +207,12 @@ impl ByteStream for GatedStream {
         }
         tokio::time::sleep(self.delay).await;
         if self.is_at_gate() {
-            self.at_gate.fetch_add(1, Ordering::SeqCst);
+            self.tracked.reach_gate();
             self.gate
                 .wait_for(|is_open| *is_open)
                 .await
                 .expect("gate sender lives");
-            self.at_gate.fetch_sub(1, Ordering::SeqCst);
+            self.tracked.pass_gate();
         }
         if self.is_failing {
             let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "reset");
@@ -229,12 +238,16 @@ impl ProtocolPort for GatedProtocol {
         }
     }
 
-    async fn probe(&self, _source: &SourceRef, _context: &RequestContext) -> Result<Probe, ProtocolError> {
+    async fn probe(&self, source: &SourceRef, _context: &RequestContext) -> Result<Probe, ProtocolError> {
+        let suggested = {
+            let suggestions = self.suggestions.lock().expect("lock");
+            suggestions.get(&source.locator.to_string()).cloned()
+        };
         Ok(Probe {
             size: Some(body().len() as u64),
             has_ranges: self.has_ranges,
             validator: Some(self.validator.lock().expect("lock").clone()),
-            suggested_name: Some("file.bin".to_owned()),
+            suggested_name: Some(suggested.unwrap_or_else(|| "file.bin".to_owned())),
             mime: "application/octet-stream".parse().ok(),
             ..Probe::default()
         })
@@ -277,8 +290,7 @@ impl ProtocolPort for GatedProtocol {
             is_holding_start: self.is_holding_starts,
             is_failing: self.failing_url.as_ref() == Some(&url),
             gate: self.gate.subscribe(),
-            at_gate: Arc::clone(&self.at_gate),
-            _tracked: tracked,
+            tracked,
         }))
     }
 }

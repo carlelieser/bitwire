@@ -37,6 +37,15 @@ impl Segment {
         }
     }
 
+    /// The rest of a segment whose bytes from `first` up to `range` are
+    /// written, so progress spans the whole segment.
+    pub fn resumed(first: u64, range: Range<u64>) -> Self {
+        Self {
+            first,
+            ..Self::new(range)
+        }
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Claims> {
         self.claims.lock().expect("segment lock")
     }

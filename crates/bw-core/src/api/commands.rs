@@ -34,7 +34,7 @@ pub struct SegmentsView {
     pub complete: Vec<[u64; 2]>,
 }
 
-/// One running connection.
+/// One connection, open or waiting to retry.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionView {
@@ -46,6 +46,9 @@ pub struct ConnectionView {
     pub bytes_per_second: u64,
     /// It races another connection over the same range.
     pub is_racer: bool,
+    /// How often its range was retried after a failure, since it last made
+    /// progress.
+    pub retries: u32,
 }
 
 /// `job.update`: absent fields stay as they are.
