@@ -79,13 +79,17 @@ Running downloads keep the settings they started with. This is by design for now
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
+| Sidebar **Categories** group (FEATURES §5 "Sidebar"); the sidebar lists All, the states, and the queues | Categories in the engine (F-3.3) | Unscheduled |
+| Sidebar **Tags** group | Tags in the engine (v1) | v1 |
+| Queue management in the sidebar: **+** beside **Queues**, and a queue's context menu with **Edit…** (name, concurrency, speed limit, folder), **Pause**, **Resume**, **Delete…**; queues are listed and shown as views only | Queue edit sheet, queue speed limit | Unscheduled |
+| Drag to reorder rows in a queue view; the view lists jobs by queue position but the list has no drag handle | Queue moves (`job.move`) in the list | Unscheduled |
+| Empty-state extras: **Add download** to this queue in a queue view, **Set up browser integration** and the paste hint on All, "No downloads" after the history is cleared, and the retention note on Completed | Add dialog queue choice, browser integration, history retention | Unscheduled |
+| Sidebar width and collapse: the sidebar is fixed at `sidebar-width`; DESIGN §2 gives no way to resize or hide it | Spec wording | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Context menu entries **Copy URL**, **Edit…**, **Move to queue ▸**, **Move to top**, **Move to bottom**, and plugin actions; the menu lists the rest | Copy URL shortcut, edit sheet, queue moves, plugins | Unscheduled |
 | Re-download title for several jobs: FEATURES §5.1 gives only "Download {name} again?"; "Download {n} downloads again?" is assumed from the other rows | Spec wording | Unscheduled |
 | Header context menu that shows and hides columns, with the hidden **Connections** column and plugin columns (FEATURES §5 "Job list"); the list shows the seven default columns | Connection counts in the job list, plugins | Unscheduled |
 | Reset the column layout to the defaults; the spec names no control for it, and `defaultLayout()` in `columns.ts` is what it would restore | Spec wording | Unscheduled |
-| Column layout per sidebar view: the layout is stored as `job-columns:<view>` and only `all` exists | Sidebar views | With the sidebar |
 | Search and filter | History search | Phase 4 |
 
 ### Settings window
@@ -103,7 +107,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | **Speed limit** submenu and its **Custom…** window | Bandwidth limiter | Phase 3 |
-| "{n} more…", "Show all", and "{n} failed downloads" open the views they name; today they open the main window | Sidebar | Unscheduled |
 | Failures count as seen once the main window has focus, not once the Failed view is open | Sidebar | Unscheduled |
 | Upload speed while seeding | Torrents | Unscheduled |
 | Drop links on the Dock or menu bar icon | F-1.3 | Phase 3 |

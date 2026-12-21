@@ -1,57 +1,59 @@
-// The All view: title, the job list or its empty state, and job commands.
+// The job list for the selected sidebar view: title, the list or its empty
+// state, and job commands.
 
-import { Download, Plus } from "lucide-solid";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { onCleanup, Show } from "solid-js";
 
 import { AddDialog } from "../add/AddDialog";
-import { Banner, Button } from "../components";
-import { createQueueNames } from "../detail/live";
-import { EngineApi, type JobView } from "../engine/rpc.gen";
+import { Banner } from "../components";
+import type { JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
+import type { SidebarState } from "../sidebar/state";
+import { viewName } from "../sidebar/views";
 import type { Shell } from "../shell";
+import { createJobsData } from "./data";
+import { EmptyState } from "./EmptyState";
 import { sizeBase } from "./format";
-import { actionRunner, whileConnected, createAddOpener, createRedownload, createRefresh, createRemoval } from "./hooks";
+import { actionRunner, whileConnected, createAddOpener, createRedownload, createRemoval } from "./hooks";
 import { ListAndDetails } from "./ListAndDetails";
 import { RedownloadDialog } from "./RedownloadDialog";
 import { RemoveDialog } from "./RemoveDialog";
-import { describe } from "./failure";
-import { JobSync } from "./sync";
-import { JobTable } from "./table";
+import { createReveal } from "./reveal";
+import { ViewTitle } from "./ViewTitle";
 import "./joblist.css";
 
-const countFormat = new Intl.NumberFormat();
+export interface JobsViewProps {
+  transport: EngineTransport;
+  shell: Shell;
+  sidebar: SidebarState;
+  rowHeight: number;
+  isDimmed: () => boolean;
+}
 
-export function JobsView(props: { transport: EngineTransport; shell: Shell; rowHeight: number; isDimmed: () => boolean }) {
-  const api = new EngineApi(props.transport);
-  const table = new JobTable();
-  const refresh = createRefresh();
-  const [failure, setFailure] = createSignal<string | null>(null);
-  const sync = new JobSync(api, table, refresh.markDirty);
-  onCleanup(() => sync.stop());
-  sync.start(props.transport).catch((error: unknown) => setFailure(`Bitwire couldn't load your downloads: ${describe(error)}`));
-  const queueNames = createQueueNames(api, props.transport, (error) => setFailure(`Bitwire couldn't load your queues: ${describe(error)}`));
-  const count = () => (refresh.revision(), table.size);
+export function JobsView(props: JobsViewProps) {
+  const data = createJobsData(props.transport, props.sidebar);
+  const { api, table } = data;
   const isMac = /mac/i.test(navigator.platform);
   const base = sizeBase(navigator.platform);
   const adder = createAddOpener(isMac);
-  const [reveal, setReveal] = createSignal<string[]>([]);
+  const reveal = createReveal(props.sidebar, table);
   const added = (jobs: JobView[]) => {
     adder.close();
-    setReveal(jobs.map((job) => job.id));
+    reveal.showJobs(jobs);
   };
   const onAdd = () => adder.open("");
   onCleanup(props.shell.onAddDownload(() => adder.initial() === null && onAdd()));
-  onCleanup(props.shell.onShowJob((id) => setReveal([id])));
+  onCleanup(props.shell.onShowJob(reveal.showId));
   const removal = createRemoval(api, table);
   const redownload = createRedownload(api, table);
-  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onAction: whileConnected(props.isDimmed, actionRunner(api, props.shell, { remove: removal.ask, redownload: redownload.ask })), isDimmed: props.isDimmed };
+  const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, { remove: removal.ask, redownload: redownload.ask }));
+  const list = { api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
   return (
     <>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>
-        <Title count={count()} onAdd={onAdd} />
-        <Show when={failure()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
-        <Show when={count() === 0}>
-          <EmptyState onAdd={onAdd} />
+        <ViewTitle name={viewName(props.sidebar.view(), data.queueNames())} count={data.viewCount()} onAdd={onAdd} />
+        <Show when={data.failure()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
+        <Show when={data.counts() !== null && (data.refresh.revision(), table.size) === 0}>
+          <EmptyState view={props.sidebar.view()} hasPaused={(data.counts()?.states.paused ?? 0) > 0} onAdd={onAdd} onResumeAll={() => onAction("resume", data.pausedIds())} />
         </Show>
       </ListAndDetails>
       <RemoveDialog removal={removal} sizeBase={base} />
@@ -60,30 +62,5 @@ export function JobsView(props: { transport: EngineTransport; shell: Shell; rowH
         <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />
       </Show>
     </>
-  );
-}
-
-function Title(props: { count: number; onAdd: () => void }) {
-  return (
-    <header class="job-list-title">
-      <h1>All</h1>
-      <span class="count numeric">· {countFormat.format(props.count)}</span>
-      <Button onClick={() => props.onAdd()}>
-        <Plus size={16} stroke-width={1.75} aria-hidden={true} />
-        Add
-      </Button>
-    </header>
-  );
-}
-
-function EmptyState(props: { onAdd: () => void }) {
-  return (
-    <div class="empty-state">
-      <Download size={20} stroke-width={1.75} aria-hidden={true} />
-      <p>No downloads yet</p>
-      <Button variant="primary" onClick={() => props.onAdd()}>
-        Add a download
-      </Button>
-    </div>
   );
 }

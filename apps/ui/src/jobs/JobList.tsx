@@ -1,7 +1,7 @@
 // The virtualized job list (FEATURES §5 "Job list", DESIGN §4.2): only rows
 // in view exist in the DOM, so 10,000 jobs scroll like 10.
 
-import { type Accessor, createEffect, createMemo, createSignal, Index, onCleanup, onMount } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, Index, on, onCleanup, onMount } from "solid-js";
 
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
@@ -41,6 +41,8 @@ export interface JobListProps {
   onEnter: () => void;
   /** The context menu: right-click, Shift+F10, or the Menu key. */
   onMenu: (anchor: MenuAnchor) => void;
+  /** Changes with the view; the list scrolls back to the top. */
+  viewKey: Accessor<string>;
   /** The grid, so focus can come back to it. */
   attach: (grid: HTMLDivElement) => void;
 }
@@ -75,9 +77,15 @@ function createWindow(ids: Accessor<readonly string[]>, rowHeight: Accessor<numb
     const bottom = top + rowHeight() - viewport.clientHeight;
     viewport.scrollTop = Math.min(Math.max(viewport.scrollTop, bottom), top);
   };
+  const toTop = () => {
+    if (viewport !== undefined) {
+      viewport.scrollTop = 0;
+    }
+    setScrollTop(0);
+  };
   const attach = (element: HTMLDivElement) => (viewport = element);
   const onScroll = () => setScrollTop(viewport?.scrollTop ?? 0);
-  return { visible, reveal, attach, onScroll };
+  return { visible, reveal, toTop, attach, onScroll };
 }
 
 interface Keys {
@@ -153,6 +161,7 @@ export function JobList(props: JobListProps) {
   const selection = () => props.selection();
   const ids = createMemo(() => (props.revision(), props.table.ids()), undefined, { equals: false });
   const view = createWindow(ids, () => props.rowHeight, props.columns.setAvailable);
+  createEffect(on(props.viewKey, view.toTop, { defer: true }));
   const select = (next: Selection) => {
     props.onSelect(prune(next, (id) => props.table.row(id) !== undefined));
     view.reveal(next.focus === null ? -1 : ids().indexOf(next.focus));
@@ -189,6 +198,7 @@ export function JobList(props: JobListProps) {
 /** One visible position; shows whichever job scrolled into it. */
 function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: number; isSelected: boolean }) {
   const row = () => (props.list.revision(), props.list.table.row(props.id));
+  const isOutside = () => (props.list.revision(), !props.list.table.isMember(props.id));
   return (
     <>
       {row() === undefined ? null : (
@@ -198,6 +208,7 @@ function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: 
           index={props.index}
           height={props.list.rowHeight}
           isSelected={props.isSelected}
+          isOutside={isOutside()}
           isDimmed={props.list.isDimmed()}
           now={props.list.now()}
           sizeBase={props.list.sizeBase}

@@ -13,6 +13,8 @@ use crate::{job_file, session, settings_window, window};
 const ADD_DOWNLOAD: &str = "add-download";
 /// Asks the main window to select the job with this id.
 const SHOW_JOB: &str = "show-job";
+/// Asks the main window to open the sidebar view with this key.
+const SHOW_VIEW: &str = "show-view";
 
 /// Handles the tray menu and the macOS app menu.
 pub fn on_menu(app: &AppHandle, id: &str) {
@@ -47,6 +49,10 @@ async fn act(app: &AppHandle, action: Action) -> Result<(), String> {
         Action::ShowJob(id) => {
             window::show(app);
             tell(app, SHOW_JOB, &id)?;
+        }
+        Action::ShowView(key) => {
+            window::show(app);
+            tell(app, SHOW_VIEW, key)?;
         }
         Action::Add => {
             window::show(app);
