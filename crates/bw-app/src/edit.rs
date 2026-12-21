@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use bw_core::filename::sanitize;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope, State};
 use bw_core::path::TargetPath;
@@ -13,7 +14,7 @@ use bw_core::scheduler::holds_slot;
 use crate::actor::Stop;
 use crate::engine::absolute;
 use crate::jobs::Placement;
-use crate::{AppError, Engine, fresh, name};
+use crate::{AppError, Engine, fresh};
 
 const COMMAND: &str = "job.update";
 
@@ -145,7 +146,7 @@ impl Engine {
 /// A name that is a file name as given, apart from surrounding spaces.
 fn valid_name(text: &str) -> Result<String, AppError> {
     let trimmed = text.trim();
-    let cleaned = name::file_name(trimmed);
+    let cleaned = sanitize(trimmed);
     if trimmed.is_empty() || cleaned != trimmed {
         return Err(AppError::InvalidInput(format!("{text:?} is not a file name")));
     }

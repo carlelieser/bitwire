@@ -2,6 +2,7 @@
 //! bytes a previous attempt already left on disk.
 
 use bw_core::api::settings::RemoteChange;
+use bw_core::filename::sanitize;
 use bw_core::ids::{ResourceId, SourceId};
 use bw_core::job::JobErrorKind;
 use bw_core::path::TargetPath;
@@ -10,10 +11,10 @@ use bw_core::request::SourceRef;
 use bw_core::segment::SegmentMap;
 
 use crate::actor::Halt;
+use crate::fresh;
 use crate::halt::{app_failure, invalid_target, state_failure};
 use crate::progress::Coverage;
 use crate::transfer::Attempt;
-use crate::{fresh, name};
 
 /// What this attempt downloads and where.
 pub(crate) struct Plan {
@@ -65,7 +66,7 @@ impl Attempt<'_> {
         let coverage = self.coverage(job, probe.size, resume).await?;
         let file_name = stored
             .map(|stored| stored.name)
-            .unwrap_or_else(|| name::file_name(probe.suggested_name.as_deref().unwrap_or(&job.name)));
+            .unwrap_or_else(|| sanitize(probe.suggested_name.as_deref().unwrap_or(&job.name)));
         let target = self.shared.target(job, &file_name).map_err(invalid_target)?;
         let resource = ResourceRecord {
             id,
