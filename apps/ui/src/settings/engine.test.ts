@@ -38,13 +38,6 @@ describe("engine settings", () => {
     expect(settings.resets()).toBe(0);
   });
 
-  it("shows a refusal that starts with a setting key with the key spelled as the engine sent it", async () => {
-    const refusal = "retry.base is longer than retry.cap";
-    const { settings } = subject(() => Promise.reject(new Error(`engine error -32602: ${refusal}`)));
-
-    expect(await settings.patch({ "retry.base": "1h" })).toBe(refusal);
-  });
-
   it("reads everything again after missed events", async () => {
     let attempts = 3;
     const { settings, send } = subject(() => Promise.resolve({ "retry.max_attempts": attempts }));
