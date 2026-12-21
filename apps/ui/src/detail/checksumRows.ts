@@ -53,6 +53,8 @@ function statusText(checksum: ChecksumView, moment: Moment): string {
       return "Unsupported algorithm";
     case "mismatch":
       return "Mismatch";
+    case "ignored":
+      return "Ignored";
     case "verified":
       return checksum.verifiedAt === undefined ? "Verified" : verifiedText(checksum.verifiedAt, moment.now);
     case "unverified":
