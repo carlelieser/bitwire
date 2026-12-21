@@ -1539,7 +1539,7 @@ by the name `/Volumes` lists.
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From queue {queue}", or "Default folder" | — | — |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
-| Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256" | — | — |
+| Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256"; a bare 64-digit digest says "SHA-256 (for BLAKE3, write blake3: before it)" | — | — |
 | Checksum malformed | Field message, error | Under the checksum field | "Not a recognized checksum (MD5, SHA-1, SHA-256, SHA-512, BLAKE3)." | — | Disabled |
 | Engine rejects the add | Inline alert, error | Top of the dialog | The engine's error message, e.g. "Engine unavailable." | **Retry** | Dialog stays open; input kept |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |

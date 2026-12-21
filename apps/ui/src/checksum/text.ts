@@ -60,16 +60,27 @@ export function parseChecksum(typed: string): ParsedChecksum | undefined {
   return { algorithm: found.algorithm, name: found.name, expected: found.hex.toLowerCase() };
 }
 
+/** A bare digest as long as SHA-256's may be BLAKE3, which only its prefix tells apart. */
+export const BARE_SHA256_LABEL = "SHA-256 (for BLAKE3, write blake3: before it)";
+
+function label(parsed: ParsedChecksum, isBare: boolean): string {
+  if (digestBytes(parsed.algorithm) === undefined) {
+    return parsed.name;
+  }
+  return isBare && parsed.algorithm === "sha256" ? BARE_SHA256_LABEL : algorithmLabel(parsed.algorithm);
+}
+
 /** Blank is no checksum; anything else is recognized, with the algorithm's name, or malformed. */
 export function readChecksum(typed: string): ChecksumText {
-  if (trimEdge(typed) === "") {
+  const text = trimEdge(typed);
+  if (text === "") {
     return { kind: "none" };
   }
-  const parsed = parseChecksum(typed);
+  const parsed = parseChecksum(text);
   if (parsed === undefined) {
     return { kind: "malformed" };
   }
-  return { kind: "recognized", label: digestBytes(parsed.algorithm) === undefined ? parsed.name : algorithmLabel(parsed.algorithm) };
+  return { kind: "recognized", label: label(parsed, !text.includes(":")) };
 }
 
 export const MALFORMED_TEXT = "Not a recognized checksum (MD5, SHA-1, SHA-256, SHA-512, BLAKE3).";

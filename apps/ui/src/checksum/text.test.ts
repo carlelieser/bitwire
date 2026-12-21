@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseChecksum, readChecksum } from "./text";
+import { BARE_SHA256_LABEL, parseChecksum, readChecksum } from "./text";
 
 const label = (text: string) => {
   const read = readChecksum(text);
@@ -9,7 +9,12 @@ const label = (text: string) => {
 
 describe("readChecksum", () => {
   it("names a bare digest by its length", () => {
-    expect([32, 40, 64, 128].map((digits) => label("a".repeat(digits)))).toEqual(["MD5", "SHA-1", "SHA-256", "SHA-512"]);
+    expect([32, 40, 128].map((digits) => label("a".repeat(digits)))).toEqual(["MD5", "SHA-1", "SHA-512"]);
+  });
+
+  it("says how to mark a bare digest as long as SHA-256's as BLAKE3", () => {
+    expect(BARE_SHA256_LABEL).toMatch(/^SHA-256 .*blake3:/);
+    expect(label(" " + "a".repeat(64))).toBe(BARE_SHA256_LABEL);
   });
 
   it("reads the algorithm from a prefix, in any case and with or without a dash", () => {
@@ -18,7 +23,7 @@ describe("readChecksum", () => {
 
   it("needs the prefix for BLAKE3, whose digests are as long as SHA-256's", () => {
     expect(label(`BLAKE3:${"0".repeat(64)}`)).toBe("BLAKE3");
-    expect(label("0".repeat(64))).toBe("SHA-256");
+    expect(label(`sha256:${"0".repeat(64)}`)).toBe("SHA-256");
   });
 
   it("shows a plugin's algorithm as typed, with any even-length digest", () => {
