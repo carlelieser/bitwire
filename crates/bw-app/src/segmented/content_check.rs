@@ -6,12 +6,12 @@
 use std::ops::Range;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
-use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, ContentDigests, Retry};
+use bw_core::ports::{ContentDigests, JobRecord};
 use bw_core::request::RangeRequest;
 use bytes::Bytes;
 
 use super::Fetch;
+use super::range_checks::with_pieces;
 use crate::actor::Halt;
 use crate::verify::{HasherFailure, Hashers};
 
@@ -35,24 +35,35 @@ pub(crate) struct Mismatch {
     pub actual: Digest,
 }
 
+/// What a connection does with a response, once its headers arrive.
+pub(super) enum Opened {
+    /// Reads it, under this check or none.
+    Read(Option<ContentCheck>),
+    /// Closes it unread and asks again.
+    AskAgain,
+}
+
 impl ContentCheck {
-    /// A check of the response to a request for `requested`; `None` when it
+    /// A check of the response to a request for `requested`; none when it
     /// gives no digest worth checking that a verifier computes. Digests of
-    /// bytes the request does not read whole cannot be checked, so the
-    /// response is refused.
+    /// bytes the request does not read whole cannot be checked: see
+    /// [`overreached`].
     pub async fn start(
         fetch: &Fetch,
         digests: Option<&ContentDigests>,
         requested: &Range<u64>,
-    ) -> Result<Option<Self>, Halt> {
+    ) -> Result<Opened, Halt> {
         let Some(digests) = digests else {
-            return Ok(None);
+            return Ok(Opened::Read(None));
         };
         let expected = fetch.range_checks.usable(digests);
         if expected.is_empty() {
-            return Ok(None);
+            return Ok(Opened::Read(None));
         }
-        uncheckable(&digests.covers, requested).map_or(Ok(()), Err)?;
+        let is_within = digests.covers.start == requested.start && digests.covers.end <= requested.end;
+        if !is_within {
+            return overreached(fetch, requested, digests).await;
+        }
         let mut algorithms: Vec<Algorithm> = Vec::new();
         for (algorithm, _) in &expected {
             if !algorithms.contains(algorithm) {
@@ -69,7 +80,7 @@ impl ContentCheck {
             batch: Vec::new(),
             batched: 0,
         };
-        Ok((!check.hashers.is_empty()).then_some(check))
+        Ok(Opened::Read((!check.hashers.is_empty()).then_some(check)))
     }
 
     /// Hashes `bytes`, the next the response holds.
@@ -137,28 +148,41 @@ impl ContentCheck {
     }
 }
 
-/// Why digests that cover `covers` cannot be checked on a response to a
-/// request for `requested`, if they cannot: they cover bytes before it, or
-/// past its end, such as a `200` to a closed range or a larger `206`.
-fn uncheckable(covers: &Range<u64>, requested: &Range<u64>) -> Option<Halt> {
-    let is_within = covers.start == requested.start && covers.end <= requested.end;
-    if is_within {
-        return None;
+/// A response whose digests cover bytes outside its request, such as a
+/// `200` to a closed range or a larger `206`, cannot be checked from what
+/// it reads, so it is closed and asked for again at once. A second such
+/// reply to a request from the same byte shows the server answers so: the
+/// job stops checking its content digests, stored with the digests that
+/// show why before any byte counts, and reads its responses unchecked.
+async fn overreached(
+    fetch: &Fetch,
+    requested: &Range<u64>,
+    digests: &ContentDigests,
+) -> Result<Opened, Halt> {
+    if !fetch.range_checks.overreached(requested.start) {
+        return Ok(Opened::AskAgain);
     }
-    let end = |end: u64| match end {
-        RangeRequest::OPEN_END => "the end".to_owned(),
-        end => format!("byte {end}"),
+    let covers = &digests.covers;
+    let end = fetch.size.map_or(covers.end, |size| covers.end.min(size));
+    let piece = |(algorithm, expected): &(Algorithm, Digest)| Checksum {
+        algorithm: algorithm.clone(),
+        expected: expected.clone(),
+        scope: ChecksumScope::Range(covers.start..end),
+        resource: None,
+        origin: ChecksumOrigin::Header,
+        actual: None,
+        verified_at: None,
     };
-    let message = format!(
-        "the server's Content-Digest covers bytes {} to {}, not the {} to {} asked for",
-        covers.start,
-        end(covers.end),
-        requested.start,
-        end(requested.end),
-    );
-    Some(Halt::from(AdapterFailure::new(
-        JobErrorKind::Network,
-        Retry::Transient,
-        message,
-    )))
+    let pieces: Vec<Checksum> = fetch.range_checks.usable(digests).iter().map(piece).collect();
+    let keep = |job: &mut JobRecord| {
+        job.ignores_content_digest = true;
+        job.checksums = with_pieces(&job.checksums, pieces);
+    };
+    fetch
+        .jobs
+        .update(fetch.job, keep, Vec::new())
+        .await
+        .map_err(|_| Halt::Gone)?;
+    fetch.range_checks.ignore();
+    Ok(Opened::Read(None))
 }

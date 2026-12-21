@@ -8,7 +8,8 @@ mod support;
 
 use std::sync::Arc;
 
-use bw_core::job::{Failure, JobErrorKind, State};
+use bw_core::checksum::ChecksumScope;
+use bw_core::job::State;
 use bw_testkit::fakes::FNV1A_32;
 use support::served::{Fixture, Served, Setup, UNIT, body, stopped_at};
 use support::{idle, within};
@@ -128,13 +129,16 @@ async fn the_bytes_of_a_raced_response_that_never_finishes_are_fetched_again() {
 }
 
 /// A `200` to a range request gives the digest of the whole body, which a
-/// read of the range cannot check: the response is refused, and nothing
-/// of it counts.
+/// read of the range cannot check: the response is closed and asked for
+/// again. The second such reply for those bytes stops the job checking
+/// the server's content digests, stored with the digest that shows why,
+/// and the download completes as it would without them.
 #[tokio::test(start_paused = true)]
-async fn digests_of_more_than_the_range_asked_for_refuse_the_response() {
+async fn digests_of_more_than_the_range_asked_for_twice_are_ignored() {
     let protocol = Arc::new(Served {
         is_digesting_whole_body: true,
-        ..corrupting(8 * UNIT)
+        content_digest: Some(FNV1A_32.clone()),
+        ..Served::new(body(8 * UNIT), Vec::new())
     });
     let setup = Setup {
         connections: 2,
@@ -143,16 +147,50 @@ async fn digests_of_more_than_the_range_asked_for_refuse_the_response() {
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
 
-    let failed = fixture.settled(id).await;
-    assert_eq!(
-        failed.state,
-        State::Failed(Failure {
-            kind: JobErrorKind::Network,
-            failed_step: None,
-        })
-    );
-    assert_eq!(failed.completed_bytes, 0);
-    assert_eq!(placed(&fixture), None);
+    let done = fixture.settled(id).await;
+    assert_eq!(done.state, State::Complete, "{done:?}");
+    assert!(done.ignores_content_digest);
+    let ignored = done
+        .checksums
+        .iter()
+        .find(|checksum| checksum.scope != ChecksumScope::WholeFile);
+    let is_recorded = ignored.is_some_and(|ignored| ignored.scope == ChecksumScope::Range(0..8 * UNIT));
+    assert!(is_recorded, "{:?}", done.checksums);
+    assert_eq!(protocol.probes(), 1, "the attempt ended");
+    let mut opens = protocol.opens();
+    opens.sort_unstable();
+    assert_eq!(opens, [0, 0, 4 * UNIT], "the range was asked for more than twice");
+    assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
+}
+
+/// A job that asks in pieces, as its server sent digests before, stops
+/// once it ignores them: after the second reply that covers more than its
+/// piece, each connection asks for the rest of its range whole.
+#[tokio::test(start_paused = true)]
+async fn ignoring_digests_that_cover_more_than_asked_ends_piece_requests() {
+    let (id, state, storage) = stopped_at(Served {
+        gate_at: UNIT,
+        content_digest: Some(FNV1A_32.clone()),
+        ..Served::new(body(8 * UNIT), Vec::new())
+    })
+    .await;
+    let protocol = Arc::new(Served {
+        is_digesting_whole_body: true,
+        content_digest: Some(FNV1A_32.clone()),
+        ..Served::new(body(8 * UNIT), Vec::new())
+    });
+    let setup = Setup {
+        state,
+        storage,
+        piece: UNIT,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+
+    let done = fixture.settled(id).await;
+    assert_eq!(done.state, State::Complete, "{done:?}");
+    assert_eq!(protocol.opens(), [0, 0, UNIT], "pieces went on after the ignore");
+    assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
 /// A response that ends before the last byte its digest covers was cut

@@ -733,7 +733,15 @@ implementations where available.
 - A response
   whose digests cover bytes outside the range asked for (a `200` to a
   closed range, a larger `206`) cannot be checked from what is read; it
-  fails like a dropped connection, and nothing of it counts.
+  is closed at its headers, nothing of it counts, and the same request is
+  sent again at once, using no retry. A second such reply to a request
+  from the same byte shows the server answers so: as for a digest found
+  wrong, the job stops checking `Content-Digest` and `Content-MD5`
+  (`ignores_content_digest`), stored with the digest, scoped to the bytes
+  it covers and with no computed digest, before any byte counts, and
+  reads its responses unchecked, as it would without them, with or
+  without a whole-file checksum, which still applies. Requests stop
+  going by piece once the job ignores content digests.
 - When the check fails, only the bytes the failing connection claimed
   from that response are queued again, to the byte, at once; the blocks
   they touch that are not complete are marked failed in the segment map.

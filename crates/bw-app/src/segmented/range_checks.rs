@@ -44,6 +44,9 @@ struct Found {
     is_ignored: bool,
     /// What each range that failed hashed to.
     failed: Vec<(Range<u64>, Algorithm, Digest)>,
+    /// Where each request started whose response's digests covered more
+    /// than it.
+    overreached: Vec<u64>,
     /// The piece checksums to store on the job, once the attempt ends.
     pieces: Vec<Checksum>,
 }
@@ -79,6 +82,12 @@ impl RangeChecks {
 
     pub fn has_seen_digests(&self) -> bool {
         self.has_seen_digests.load(Ordering::Relaxed)
+    }
+
+    /// Whether requests go a piece at a time: the job has seen content
+    /// digests and still checks them.
+    pub fn is_by_piece(&self) -> bool {
+        self.has_seen_digests() && !self.lock().is_ignored
     }
 
     pub fn saw_digests(&self) {
@@ -140,6 +149,23 @@ impl RangeChecks {
         let mut found = self.lock();
         found.is_ignored = true;
         found.pieces.push(piece(mismatch));
+    }
+
+    /// Records that the digests of the response to a request from `start`
+    /// covered more than it; whether one from there did before.
+    pub fn overreached(&self, start: u64) -> bool {
+        let mut found = self.lock();
+        let is_again = found.overreached.contains(&start);
+        if !is_again {
+            found.overreached.push(start);
+        }
+        is_again
+    }
+
+    /// Records that the job, with why stored on it, ignores
+    /// `Content-Digest` from now on.
+    pub fn ignore(&self) {
+        self.lock().is_ignored = true;
     }
 
     /// Records that the job fails on `mismatch`.

@@ -10,7 +10,7 @@ use bw_core::ports::{AdapterFailure, ContentDigests, JobRecord, Retry};
 use bw_core::request::{RangeRequest, RequestContext};
 
 use super::Fetch;
-use super::content_check::ContentCheck;
+use super::content_check::{ContentCheck, Opened};
 use super::received::Received;
 use super::response::Connection;
 use super::segment::{Hold, Segment};
@@ -127,14 +127,6 @@ async fn fetch_segment(fetch: &Fetch, segment: &Arc<Segment>, read: &Received) -
     Ok(())
 }
 
-/// What a connection does with a response, once its headers arrive.
-enum Opened {
-    /// Reads it, under this check or none.
-    Read(Option<ContentCheck>),
-    /// Closes it unread and asks again, a piece at a time.
-    AskAgain,
-}
-
 impl Connection<'_> {
     /// What to do with a response to a request for `asked`, from its headers.
     async fn opened(
@@ -144,7 +136,9 @@ impl Connection<'_> {
         asked: &Range<u64>,
     ) -> Result<Opened, Halt> {
         let fetch = self.fetch;
-        let mut check = ContentCheck::start(fetch, digests, asked).await?;
+        let Opened::Read(mut check) = ContentCheck::start(fetch, digests, asked).await? else {
+            return Ok(Opened::AskAgain);
+        };
         if check.is_some() {
             fetch.range_checks.saw_digests();
         }
@@ -189,10 +183,11 @@ fn asked(fetch: &Fetch, rest: &Range<u64>, is_piece: bool) -> Range<u64> {
 }
 
 /// Whether requests ask for one piece each: the job has seen a content
-/// digest and can ask for ranges. Until then a request is split like one
-/// with no check, as every request of a server that sends no digest is.
+/// digest, still checks them, and can ask for ranges. Otherwise a request
+/// is split like one with no check, as every request of a server that
+/// sends no digest is.
 fn is_by_piece(fetch: &Fetch) -> bool {
-    fetch.can_split && fetch.range_checks.has_seen_digests()
+    fetch.can_split && fetch.range_checks.is_by_piece()
 }
 
 /// A checked response that covers more than a piece is closed before its

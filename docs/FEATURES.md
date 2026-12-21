@@ -584,7 +584,12 @@ Free-form tags on jobs; filter and rules can match on tags.
   failed digest with its byte range, as "Mismatch", or as "Ignored: the
   server's digest of bytes {start}–{end} failed the same bytes twice, so
   it is no longer checked" for a job that went on. Re-download checks
-  them again. No byte of a checked
+  them again. A server whose digest covers more bytes than were asked
+  for (it ignores the range's end, or answers `200` from byte 0) cannot
+  be checked: after the second such reply to the same request the job
+  stops checking its per-response digests and goes on as without them,
+  whole-file checks still applying, and the Integrity tab shows the
+  digest with the bytes it covers as "Ignored". No byte of a checked
   response counts as downloaded until its check passes: one cut short by
   a pause, a stop, a crash, a dropped connection, or a racer leaves its
   bytes to be fetched again. So once a server sends these digests, the
@@ -1126,7 +1131,10 @@ its bytes under the algorithm, "Bytes {first}–{last}", the first and
 last byte in the locale's digit grouping. A Mismatch row shows what the
 bytes hashed to, as any mismatch does; an Ignored row is not in the
 error color and says why on a second line: "The server's digest of
-these bytes failed the same bytes twice, so it is no longer checked."
+these bytes failed the same bytes twice, so it is no longer checked.",
+or, for a digest that covered more than was asked for (a row with no
+computed digest): "The server sent this digest for more bytes than were
+asked for, so it is no longer checked."
 While any checksum came from the server or a sidecar file, a note under
 the table says what Verified proves: "A checksum from the server, or
 from a file it publishes next to the download, shows the file arrived
