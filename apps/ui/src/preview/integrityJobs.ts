@@ -46,6 +46,7 @@ function seeds(now: number): Seed[] {
     { ...paused, name: "no-checksum.iso" },
     { ...part, name: "failed-blocks-in-segment-map.iso", state: "failed", completedBytes: 600 * MB, error: { kind: "checksum_mismatch" }, checksums: [checksum("sha256", SHA256), piece(300 * MB, 340 * MB, { status: "mismatch", actual: PIECE_ACTUAL })], segments: { size: GB, complete: [], failed: [[300 * MB, 340 * MB], [720 * MB, 728 * MB]] } },
     { ...done, name: "ignored-server-digest.iso", checksums: [checksum("sha256", SHA256, { status: "verified", verifiedAt: now - 590 }), piece(0, 4 * MB, { status: "ignored", actual: PIECE_ACTUAL })] },
+    { ...done, name: "ignored-overreaching-digest.iso", checksums: [piece(0, 40 * MB, { status: "ignored" })] },
     { ...paused, name: "ignored-digest-not-yet-verified.iso", checksums: [checksum("sha256", SHA256), piece(0, 4 * MB, { status: "ignored", actual: PIECE_ACTUAL })] },
     { ...paused, name: "failed-blocks-paused.iso", completedBytes: 500 * MB, checksums: [checksum("sha256", SHA256, { origin: "header" })], segments: { size: GB, complete: [], failed: [[96 * MB, 112 * MB]] } },
     { ...live, name: "downloads-then-verifies.iso", checksums: [checksum("sha256", SHA256)] },

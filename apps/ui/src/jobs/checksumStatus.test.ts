@@ -27,6 +27,7 @@ describe("the list's checksum status", () => {
   it("is absent without a checksum the engine computes", () => {
     expect(listChecksumStatus(undefined)).toBeUndefined();
     expect(listChecksumStatus([checksum("unsupported")])).toBeUndefined();
+    expect(listChecksumStatus([{ ...checksum("ignored"), origin: "header", range: [0, 4096] }])).toBeUndefined();
     expect(checksumStatusLabel(undefined)).toBe("");
   });
 

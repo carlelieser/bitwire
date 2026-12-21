@@ -61,6 +61,13 @@ describe("integrityRows", () => {
     expect(row?.computed).toBeUndefined();
   });
 
+  it("says a digest that covered more than was asked for is ignored, and why", () => {
+    const row = only(checksum({ origin: "header", status: "ignored", range: [0, 8192] }));
+
+    expect(row).toMatchObject({ status: "Ignored", isMismatch: false, bytes: "Bytes 0–8,191" });
+    expect(row?.reason).toBe("The server sent this digest for more bytes than were asked for, so it is no longer checked.");
+  });
+
   it("notes what a server's own checksum proves only when there is one", () => {
     expect(hasServerChecksum({ checksums: [checksum()] })).toBe(false);
     expect(hasServerChecksum({ checksums: [checksum(), checksum({ origin: "sidecar" })] })).toBe(true);

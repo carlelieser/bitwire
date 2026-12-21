@@ -16,9 +16,9 @@ const UNENFORCED: readonly ChecksumView["status"][] = ["unsupported", "ignored"]
 /**
  * `mismatch` when any checksum failed, a piece of the file included;
  * `verified` once every checksum the engine enforces matched; `unverified`
- * before. An ignored piece is left out: the engine ignores one only under a
- * whole-file checksum, which the status then follows. A job with no
- * checksum the engine enforces has no status.
+ * before. An ignored piece is left out, so the status follows the job's
+ * whole-file checksums. A job with no checksum the engine enforces, such
+ * as one whose only checksum is an ignored piece, has no status.
  */
 export function listChecksumStatus(checksums: readonly ChecksumView[] | undefined): ListChecksumStatus | undefined {
   const enforced = (checksums ?? []).filter((checksum) => !UNENFORCED.includes(checksum.status));

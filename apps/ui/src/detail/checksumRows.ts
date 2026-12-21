@@ -42,6 +42,12 @@ export interface IntegrityRow {
 }
 
 const IGNORED_REASON = "The server's digest of these bytes failed the same bytes twice, so it is no longer checked.";
+/** Why a digest with no computed one is ignored: no read of the range asked for could check it. */
+const OVERREACHING_REASON = "The server sent this digest for more bytes than were asked for, so it is no longer checked.";
+
+function ignoredReason(checksum: ChecksumView): string {
+  return checksum.actual === undefined ? OVERREACHING_REASON : IGNORED_REASON;
+}
 
 /** "Bytes {first}–{last}" of the end-exclusive `range`. */
 function bytesText([start, end]: number[]): string {
@@ -96,7 +102,7 @@ export function integrityRows(job: Pick<JobView, "checksums">, moment: Moment): 
     isMismatch: checksum.status === "mismatch",
     ...(checksum.status === "mismatch" && checksum.actual !== undefined ? { computed: checksum.actual } : {}),
     ...(checksum.range === undefined ? {} : { bytes: bytesText(checksum.range) }),
-    ...(checksum.status === "ignored" ? { reason: IGNORED_REASON } : {}),
+    ...(checksum.status === "ignored" ? { reason: ignoredReason(checksum) } : {}),
   }));
 }
 
