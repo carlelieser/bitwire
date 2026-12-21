@@ -30,6 +30,11 @@ export interface AddResult {
 }
 
 /**
+ * Where a connection is in its life.
+ */
+export type ConnectionStatus = "downloading" | "connecting" | "retrying";
+
+/**
  * One connection, open or waiting to retry.
  */
 export interface ConnectionView {
@@ -51,6 +56,7 @@ export interface ConnectionView {
    * progress.
    */
   retries: number;
+  status: ConnectionStatus;
 }
 
 /**

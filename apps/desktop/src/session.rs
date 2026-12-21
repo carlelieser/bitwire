@@ -143,7 +143,7 @@ pub async fn settings(app: &AppHandle) -> Result<SettingsView, String> {
     serde_json::from_value(settings).map_err(|error| format!("The engine's settings make no sense: {error}."))
 }
 
-async fn request(app: &AppHandle, method: &str, params: Value) -> Result<Value, String> {
+pub async fn request(app: &AppHandle, method: &str, params: Value) -> Result<Value, String> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
     let open = session.as_mut().ok_or("Bitwire isn't connected to the engine.")?;
