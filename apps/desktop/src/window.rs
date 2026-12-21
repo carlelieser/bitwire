@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, WebviewWindow, Window, WindowEvent};
 
-use crate::notify::Alerts;
+use crate::notify;
 use crate::notify::content::Switches;
 use crate::tray::Tray;
 
@@ -100,7 +100,7 @@ pub fn apply_shell_settings(app: AppHandle, settings: ShellSettings) {
     app.state::<Dock>()
         .is_always_shown
         .store(settings.always_in_dock, Ordering::Relaxed);
-    app.state::<Alerts>().set_switches(settings.notifications);
+    notify::apply_switches(&app, settings.notifications);
     with_main(&app, |window| set_dock(&app, window.is_visible()?));
 }
 

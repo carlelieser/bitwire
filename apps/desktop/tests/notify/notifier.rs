@@ -18,9 +18,16 @@ fn button(id: &str) -> Response {
     Response::Action(id.to_owned())
 }
 
+/// A notifier that heard the default switches, all on.
+fn notifier() -> Notifier {
+    let mut notifier = Notifier::default();
+    assert_eq!(notifier.set_switches(Switches::default()), []);
+    notifier
+}
+
 #[test]
 fn each_notification_is_shown_under_a_new_id_while_its_switch_is_on() {
-    let mut notifier = Notifier::default();
+    let mut notifier = notifier();
 
     let first = notifier.prepare(Kind::Finished, done("a.iso")).expect("shown");
     let second = notifier.prepare(Kind::Added, added(&[])).expect("shown");
@@ -84,7 +91,7 @@ fn each_switch_turns_off_its_own_event_only() {
 
 #[test]
 fn an_answer_does_what_it_names_once_and_another_notifications_answer_does_nothing() {
-    let mut notifier = Notifier::default();
+    let mut notifier = notifier();
     let shown = notifier.prepare(Kind::Finished, done("a.iso")).expect("shown");
 
     assert_eq!(notifier.respond("bitwire-unknown", &button("open")), None);
@@ -94,7 +101,7 @@ fn an_answer_does_what_it_names_once_and_another_notifications_answer_does_nothi
 
 #[test]
 fn a_closed_notification_does_nothing_and_is_forgotten() {
-    let mut notifier = Notifier::default();
+    let mut notifier = notifier();
     let shown = notifier.prepare(Kind::Finished, done("a.iso")).expect("shown");
 
     assert_eq!(notifier.respond(&shown.id, &Response::Closed), None);
@@ -103,7 +110,7 @@ fn a_closed_notification_does_nothing_and_is_forgotten() {
 
 #[test]
 fn only_the_latest_notifications_are_remembered() {
-    let mut notifier = Notifier::default();
+    let mut notifier = notifier();
     let oldest = notifier.prepare(Kind::Finished, done("old.iso")).expect("shown");
     let mut newest = oldest.clone();
     for index in 0..MAX_WAITING {
@@ -119,7 +126,7 @@ fn only_the_latest_notifications_are_remembered() {
 
 #[test]
 fn a_refusal_is_told_only_the_first_time_and_the_refused_one_is_forgotten() {
-    let mut notifier = Notifier::default();
+    let mut notifier = notifier();
     let first = notifier.prepare(Kind::Finished, done("a.iso")).expect("shown");
     let second = notifier.prepare(Kind::Finished, done("b.iso")).expect("shown");
 
@@ -128,4 +135,28 @@ fn a_refusal_is_told_only_the_first_time_and_the_refused_one_is_forgotten() {
         [true, false]
     );
     assert_eq!(notifier.respond(&first.id, &Response::Default), None);
+}
+
+#[test]
+fn what_is_due_before_the_switches_are_known_waits_and_shows_only_if_switched_on() {
+    let mut notifier = Notifier::default();
+
+    assert_eq!(notifier.prepare(Kind::Finished, done("a.iso")), None);
+    assert_eq!(notifier.prepare(Kind::Added, added(&[])), None);
+    let due = notifier.set_switches(Switches {
+        notify_finished: false,
+        ..Switches::default()
+    });
+
+    let shown: Vec<Content> = due.into_iter().map(|notification| notification.content).collect();
+    assert_eq!(shown, [added(&[])]);
+}
+
+#[test]
+fn what_waited_is_shown_once() {
+    let mut notifier = Notifier::default();
+    notifier.prepare(Kind::Finished, done("a.iso"));
+
+    assert_eq!(notifier.set_switches(Switches::default()).len(), 1);
+    assert_eq!(notifier.set_switches(Switches::default()), []);
 }

@@ -30,7 +30,7 @@ use macos as platform;
 use windows as platform;
 
 use crate::window;
-use content::{Content, Kind, Response, Switches};
+use content::{Content, Kind, Notification, Response, Switches};
 use notifier::Notifier;
 use wording::AddedJob;
 
@@ -59,17 +59,25 @@ impl Alerts {
     fn notifier(&self) -> MutexGuard<'_, Notifier> {
         self.notifier.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
 
-    pub fn set_switches(&self, switches: Switches) {
-        self.notifier().set_switches(switches);
+/// Follows the person's switches, and shows what waited for them.
+pub fn apply_switches(app: &AppHandle, switches: Switches) {
+    let due = app.state::<Alerts>().notifier().set_switches(switches);
+    for notification in due {
+        show(app, notification);
     }
 }
 
 /// Shows a notification for `kind`, unless the person switched it off.
 pub fn post(app: &AppHandle, kind: Kind, content: Content) {
-    let Some(notification) = app.state::<Alerts>().notifier().prepare(kind, content) else {
-        return;
-    };
+    let prepared = app.state::<Alerts>().notifier().prepare(kind, content);
+    if let Some(notification) = prepared {
+        show(app, notification);
+    }
+}
+
+fn show(app: &AppHandle, notification: Notification) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(cause) = platform::show(&app, &notification).await {

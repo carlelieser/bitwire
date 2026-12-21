@@ -1,5 +1,6 @@
 //! The notifications shown and not answered yet: each under an id of its
 //! own, until the person activates or closes it, or it is among the oldest.
+//! Until a window tells the person's switches, those due wait for them.
 
 use std::collections::VecDeque;
 
@@ -10,7 +11,10 @@ pub const MAX_WAITING: usize = 100;
 
 #[derive(Default)]
 pub struct Notifier {
-    switches: Switches,
+    /// `None` until a window applied the client settings.
+    switches: Option<Switches>,
+    /// What came before the switches did, oldest first.
+    held: VecDeque<(Kind, Content)>,
     /// Oldest first.
     waiting: VecDeque<Notification>,
     shown: u64,
@@ -18,14 +22,26 @@ pub struct Notifier {
 }
 
 impl Notifier {
-    pub fn set_switches(&mut self, switches: Switches) {
-        self.switches = switches;
+    /// The person's switches; what waited for them and is switched on is to be shown now.
+    pub fn set_switches(&mut self, switches: Switches) -> Vec<Notification> {
+        self.switches = Some(switches);
+        let held = std::mem::take(&mut self.held);
+        held.into_iter()
+            .filter_map(|(kind, content)| self.prepare(kind, content))
+            .collect()
     }
 
     /// The notification to show for `kind`, remembered until it is answered;
-    /// none when the person switched that event off.
+    /// none when the person switched that event off, or while their switches are not known.
     pub fn prepare(&mut self, kind: Kind, content: Content) -> Option<Notification> {
-        if !self.switches.is_on(kind) {
+        let Some(switches) = self.switches else {
+            self.held.push_back((kind, content));
+            if self.held.len() > MAX_WAITING {
+                self.held.pop_front();
+            }
+            return None;
+        };
+        if !switches.is_on(kind) {
             return None;
         }
         self.shown += 1;
