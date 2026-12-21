@@ -139,6 +139,22 @@ export class FakeJobs {
     return this.change(id, changes);
   }
 
+  /** `job.update`: a name another download has in the folder, or a folder with `read-only` in its path, is refused. */
+  edit(id: string, changes: Partial<Pick<JobView, "name" | "directory" | "queue">>): JobView {
+    const current = this.require(id);
+    const name = changes.name ?? current.name;
+    const directory = changes.directory ?? current.directory;
+    const isMoving = changes.name !== undefined || changes.directory !== undefined;
+    const holder = this.all().find((entry) => entry.id !== id && entry.name === name && entry.directory === directory);
+    if (isMoving && holder !== undefined) {
+      throw refused({ kind: "invalid_input", takenName: name }, `invalid input: a file named ${name} already exists in this folder`);
+    }
+    if (isMoving && directory?.includes("read-only") === true) {
+      throw refused({ kind: "storage", storage: "permission_denied" }, `relocate failed (PermissionDenied) for ${directory}/${name}: Permission denied (os error 13)`);
+    }
+    return this.change(id, changes);
+  }
+
   move(params: JobMoveParams): JobView[] {
     const targets = this.select(params);
     const queues = new Set(targets.map((entry) => params.queue ?? entry.queue));

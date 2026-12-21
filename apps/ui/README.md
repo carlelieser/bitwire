@@ -42,8 +42,9 @@ Every load starts from empty browser storage, so an address always shows the sam
 thing. The add dialog is probed with fake links: a link containing `big` is
 4.7 GB, `huge` 40 GB, `small` 3 MB, `unknown-size` has no size, `broken` fails,
 and `unsupported` is refused when added. The fake engine refuses as the real one
-does, with the same codes, data, and wording: setting the download folder to a
-path with `missing` or `read-only` in it.
+does, with the same codes, data, and wording: renaming a download to another's
+name, moving one to a folder with `read-only` in its path, and setting the
+download folder to a path with `missing` or `read-only` in it.
 
 Scenarios (`src/preview/scenario.ts`):
 

@@ -1,7 +1,7 @@
 // What the edit sheet changes and how a save is sent (FEATURES §5 "Job editor").
 
 import { isAbsoluteFolder } from "../add/model";
-import { reasonOf } from "../engine/errors";
+import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { EngineApi, JobUpdateParams, JobView } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "../jobs/format";
 
@@ -72,17 +72,29 @@ export function touched(draft: Draft): Field[] {
   return (Object.keys(draft) as Field[]).filter((field) => draft[field] !== undefined);
 }
 
-/** A refusal shows under the one field that changed, else at the top of the sheet. */
+/** A refused check shows under the one field that changed; a failed move, or a refusal when several changed, at the top of the sheet. */
 export type Refusal = { field: Field | "sheet"; text: string };
+
+/** What the checks on **Save** refused, in the sheet's words; `undefined` when the move itself failed. */
+function checkRefusal(error: unknown): string | undefined {
+  const data = engineData(error);
+  if (data?.takenName !== undefined) {
+    return `A file named ${data.takenName} already exists in this folder.`;
+  }
+  if (data?.storage === "permission_denied") {
+    return "Bitwire can't write to this folder.";
+  }
+  return data?.kind === "invalid_input" ? reasonOf(error) : undefined;
+}
 
 export function refusal(draft: Draft, error: unknown): Refusal {
   const fields = touched(draft).filter((field) => field !== "queue");
-  const found = reasonOf(error);
-  const text = found.endsWith(".") ? found : `${found}.`;
-  if (fields.length === 1 && fields[0] !== undefined) {
-    return { field: fields[0], text };
+  const checked = checkRefusal(error);
+  const only = fields.length === 1 ? fields[0] : undefined;
+  if (checked !== undefined && only !== undefined) {
+    return { field: only, text: checked };
   }
-  return { field: "sheet", text: `Couldn't move the file: ${text}` };
+  return { field: "sheet", text: `Couldn't move the file: ${endSentence(checked ?? reasonOf(error))}` };
 }
 
 /** Saves each job in turn and stops at the first the engine refuses. */

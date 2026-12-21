@@ -1388,9 +1388,11 @@ jobs selected only Folder and Queue appear; a field whose values differ shows
 "Mixed" as placeholder; fields left untouched are not applied.
 
 The engine checks the name and the folder when **Save** is pressed. Its
-refusal shows under the one field that changed (Name or Folder), with **Save**
-disabled until that field is edited; when several fields changed it shows as
-the "Couldn't move the file" alert instead. With several jobs, they are saved
+refusal (`invalid_input`, or `storage` with `permission_denied`) shows under
+the one field that changed (Name or Folder), with **Save** disabled until that
+field is edited; when several fields changed it shows as the "Couldn't move
+the file" alert instead. A name taken in the folder is worded from
+`data.takenName`. Any other failure is the "Move failed" alert. With several jobs, they are saved
 in list order and the first refusal stops the rest.
 
 Saving a new folder or name for an active job pauses it, moves the partial

@@ -133,6 +133,24 @@ describe("queues", () => {
 });
 
 describe("refusals", () => {
+  it("refuses a name another download has, naming it in the data", async () => {
+    const { engine, find } = start();
+    const running = await find("ubuntu-26.04-desktop-amd64.iso");
+
+    const renamed = engine.jobUpdate({ id: running?.id ?? "", name: "finishing-in-a-few-seconds.zip" });
+
+    await expect(renamed).rejects.toMatchObject({ code: 1104, data: { kind: "invalid_input", takenName: "finishing-in-a-few-seconds.zip" } });
+  });
+
+  it("refuses a read-only folder as the disk would", async () => {
+    const { engine, find } = start();
+    const running = await find("ubuntu-26.04-desktop-amd64.iso");
+
+    const moved = engine.jobUpdate({ id: running?.id ?? "", directory: "/Volumes/read-only" });
+
+    await expect(moved).rejects.toMatchObject({ code: 1301, data: { kind: "storage", storage: "permission_denied" } });
+  });
+
   it("refuses a link no adapter downloads, and a missing download folder", async () => {
     const { engine } = start();
 
