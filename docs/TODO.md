@@ -19,7 +19,6 @@ State as of item 2.14 (auto-update).
 | Per-queue speed limits | Bandwidth limiter | Phase 3 |
 | Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
 | Verify checksums | — | Phase 4 |
-| Full filename sanitizer; today only the last path part is kept and control characters and trailing dots are dropped | — | Phase 4 |
 | Faster no-overwrite rename (`renameat2`, `MoveFileExW`) | Finalize hardening | Phase 4 |
 | Undo for files moved to the Trash; the API can't restore them | Toasts | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
