@@ -12,7 +12,7 @@ export interface ShellDeps {
   leftOver: LeftOver | null;
   /** Reaches the preview's other windows. */
   channel: Pick<BroadcastChannel, "postMessage" | "addEventListener" | "removeEventListener">;
-  openSettings: () => void;
+  openSettings: (section?: string) => void;
   /** What a check for updates finds. */
   updateResult: UpdateStatus;
   /** Waiting for the add dialog when the window starts, as when the Dock icon received a drop. */
@@ -39,7 +39,8 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   const announce = (status: UpdateStatus) => updateListeners.forEach((listener) => listener(status));
   const record = (call: string) => void calls.push(call);
   const shell: Shell = {
-    openSettings: async () => deps.openSettings(),
+    openSettings: async (section) => deps.openSettings(section),
+    onShowSection: () => () => undefined,
     chooseFolder: async (current) => (record(`chooseFolder ${current}`), FOLDER),
     announceClientSettings: () => deps.channel.postMessage(CLIENT_SETTINGS),
     onClientSettings: (listener) => {
