@@ -137,7 +137,8 @@ export function sampleJobs(now: number): SampleJobs {
 const CONNECTION_SAMPLES: Record<ConnectionStatus, Omit<ConnectionView, "remaining">> = {
   downloading: { bytesPerSecond: 4 * MB, host: "cdn1.example.com", isRacer: false, retries: 0, status: "downloading" },
   connecting: { bytesPerSecond: 0, host: "cdn2.example.com", isRacer: false, retries: 0, status: "connecting" },
-  retrying: { bytesPerSecond: 0, host: "cdn3.example.com", isRacer: true, retries: 2, status: "retrying" },
+  stalled: { bytesPerSecond: 0, host: "cdn3.example.com", isRacer: false, retries: 0, status: "stalled" },
+  retrying: { bytesPerSecond: 0, host: "cdn4.example.com", isRacer: true, retries: 2, status: "retrying" },
 };
 
 /** What `job.get` adds with `include`: the segments written and the connections open. */
@@ -147,7 +148,8 @@ export function detailOf(entry: JobView): Pick<JobView, "connections" | "segment
   if (entry.state !== "active" || size === undefined) {
     return { segments };
   }
-  const slice = Math.floor((size - entry.completedBytes) / 3);
-  const connections = Object.values(CONNECTION_SAMPLES).map((sample, index) => ({ ...sample, remaining: [entry.completedBytes + index * slice, entry.completedBytes + (index + 1) * slice] }));
+  const samples = Object.values(CONNECTION_SAMPLES);
+  const slice = Math.floor((size - entry.completedBytes) / samples.length);
+  const connections = samples.map((sample, index) => ({ ...sample, remaining: [entry.completedBytes + index * slice, entry.completedBytes + (index + 1) * slice] }));
   return { segments, connections };
 }
