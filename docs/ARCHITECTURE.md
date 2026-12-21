@@ -680,7 +680,9 @@ implementations where available.
   of the file, a content digest equal to a whole-file checksum of the
   same algorithm is a mislabeled `Repr-Digest` and is not checked.
   Re-download checks content digests again and drops the piece
-  checksums; a plain retry keeps both. The file never takes its final
+  checksums. A plain retry drops the pieces that failed, since their
+  bytes are fetched and checked again, and keeps an ignored digest and
+  its pieces. The file never takes its final
   name with failed blocks: they are missing, so the transfer is not
   complete. Failed blocks are cleared as they are written again, and by
   Re-download, which starts from an empty map. Hashing during the

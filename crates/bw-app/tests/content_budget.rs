@@ -148,3 +148,28 @@ async fn a_content_digest_of_part_that_equals_the_whole_file_digest_is_not_check
     assert_eq!(opens, [0, 4 * UNIT]);
     assert!(!done.ignores_content_digest);
 }
+
+/// A plain retry fetches the failed range again, so the piece that recorded
+/// its failure goes; the server sends the right bytes now.
+#[tokio::test(start_paused = true)]
+async fn a_retry_drops_the_failed_piece_and_checks_its_bytes_again() {
+    let len = 4 * UNIT;
+    let protocol = Arc::new(Served {
+        corrupt_downloads: 2,
+        ..digested(len, fnv(&body(len)).await)
+    });
+    let fixture = Fixture::start(Setup::new(protocol.clone())).await;
+    let id = fixture.add().await;
+    assert_eq!(fixture.settled(id).await.state, mismatch());
+
+    let again = fixture.engine.retry(id, false).await.expect("retry");
+    assert_eq!(again.checksums.len(), 1, "the failed piece outlived the retry");
+    let done = fixture.settled(id).await;
+
+    assert_eq!(done.state, State::Complete);
+    assert!(
+        done.checksums
+            .iter()
+            .all(|checksum| checksum.scope == ChecksumScope::WholeFile)
+    );
+}

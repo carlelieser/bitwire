@@ -575,7 +575,7 @@ Free-form tags on jobs; filter and rules can match on tags.
   server's per-response digests, and still verifies the whole file
   against any whole-file checksum. The Checksum column and the Integrity
   tab show the failed digest with its byte range: as "Mismatch" when the
-  job failed, and as "Ignored: the server's digest of bytes
+  job failed (a plain retry fetches and checks those bytes again), and as "Ignored: the server's digest of bytes
   {start}–{end} failed the same bytes twice, so it is no longer checked"
   when it went on. Re-download checks them again. No byte of a checked
   response counts as downloaded until its check passes: one cut short by
@@ -1099,14 +1099,16 @@ digest longer than 13 digits shows its first 6 and last 6, the whole value in
 its tooltip and in the text screen readers read.
 
 A piece checksum (a server's `Content-Digest` that failed, F-4.1) names
-its bytes under the algorithm, "Bytes {start}–{end}", and an Ignored row
-says why on a second line: "The server's digest of these bytes failed
-the same bytes twice, so it is no longer checked." A checksum that came
-from the server or a sidecar file says what Verified proves, under the
-table: "A checksum from the server, or a sidecar file it publishes
-({url}), shows the file arrived as that server sent it. It does not
-show who made the file; only a checksum from the publisher, entered as
-yours, does." {url} is the sidecar file that answered, after redirects.
+its bytes under the algorithm, "Bytes {first}–{last}", the first and
+last byte in the locale's digit grouping. A Mismatch row shows what the
+bytes hashed to, as any mismatch does; an Ignored row is not in the
+error color and says why on a second line: "The server's digest of
+these bytes failed the same bytes twice, so it is no longer checked."
+While any checksum came from the server or a sidecar file, a note under
+the table says what Verified proves: "A checksum from the server, or
+from a file it publishes next to the download, shows the file arrived
+as that server sent it. It does not show who made the file; only a
+checksum from the publisher, entered as yours, does."
 
 **Log:** the job's events from the `events` table: time (`HH:MM:SS`, date
 headers between days), level icon (info, warning, error), message.
