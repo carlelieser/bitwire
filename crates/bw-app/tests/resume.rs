@@ -1,5 +1,7 @@
 mod support;
 
+use std::ops::Range;
+
 use bw_app::AddJob;
 use bw_core::api::settings::{RemoteChange, SettingsPatch};
 use bw_core::ids::JobId;
@@ -39,6 +41,12 @@ async fn halfway() -> (Fixture, JobId) {
     (fixture, job.id)
 }
 
+/// The first range each attempt opened. An attempt may open more to race
+/// its last bytes (ARCHITECTURE §7.2), so only the first two are compared.
+fn first_two_opens(fixture: &Fixture) -> Vec<Range<u64>> {
+    fixture.protocol.opens().into_iter().take(2).collect()
+}
+
 /// Pauses a job, changes the source's file, and lets it run again.
 async fn resume_after_change(fixture: &Fixture, id: JobId) {
     fixture.engine.pause(id).await.expect("pause");
@@ -55,7 +63,7 @@ async fn a_changed_remote_restarts_the_job_by_default() {
     fixture.wait_for_state(id, State::Complete).await;
 
     assert_eq!(
-        fixture.protocol.opens(),
+        first_two_opens(&fixture),
         vec![0..4 * BLOCK, 0..4 * BLOCK],
         "the second attempt should fetch from zero"
     );
@@ -104,7 +112,7 @@ async fn a_changed_remote_keeps_progress_when_the_setting_says_trust() {
     fixture.wait_for_state(id, State::Complete).await;
 
     assert_eq!(
-        fixture.protocol.opens(),
+        first_two_opens(&fixture),
         vec![0..4 * BLOCK, 2 * BLOCK..4 * BLOCK],
         "the second attempt should fetch only the missing blocks"
     );
@@ -129,7 +137,7 @@ async fn a_redownload_fetches_the_whole_file_after_a_change_failure() {
     fixture.wait_for_state(id, State::Complete).await;
 
     assert_eq!(
-        fixture.protocol.opens(),
+        first_two_opens(&fixture),
         vec![0..4 * BLOCK, 0..4 * BLOCK],
         "the retry should fetch from zero, not fail again"
     );
