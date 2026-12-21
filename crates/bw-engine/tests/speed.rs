@@ -37,7 +37,9 @@ async fn engine(storage: Arc<MemoryStorage>, events: Arc<RecordingSink>) -> Engi
     let ports = Ports {
         state: Arc::new(MemoryState::default()),
         storage,
-        protocols: vec![Arc::new(HttpProtocol::new().expect("client builds"))],
+        protocols: vec![Arc::new(
+            HttpProtocol::new(Arc::new(TokioClock)).expect("client builds"),
+        )],
         clock: Arc::new(TokioClock),
         events,
         net_env: Arc::new(FakeNetEnv::default()),

@@ -9,6 +9,7 @@ import type { EngineConnection } from "../engine/session";
 import type { Shell } from "../shell";
 import { canRestore, clearCompleted, countCompleted, downloads, resetAll, restore, revealDataFolder, type Stores } from "./actions";
 import type { ClientSettingsStore } from "./client";
+import { DurationSetting } from "./DurationSetting";
 import { ChoiceSetting, FolderSetting, NumberSetting } from "./EngineFields";
 import { createLeftOver, leftOverText } from "./leftOver";
 import { Row } from "./Row";
@@ -63,7 +64,10 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("perHost", (label) => <NumberSetting engine={props.engine} setting="connections.per_host" label={label} min={1} max={64} />)}
           {row("total", (label) => <NumberSetting engine={props.engine} setting="connections.global" label={label} min={1} max={256} />)}
           {row("minSegment", (label) => <ChoiceSetting engine={props.engine} setting="connections.min_segment" label={label} options={segmentSizes} />)}
+          {row("readTimeout", (label) => <DurationSetting engine={props.engine} setting="connections.read_timeout" label={label} />)}
+          {row("stallAfter", (label) => <DurationSetting engine={props.engine} setting="connections.stall_after" label={label} />)}
           {row("maxAttempts", (label) => <NumberSetting engine={props.engine} setting="retry.max_attempts" label={label} min={0} max={50} />)}
+          {row("maxAfter", (label) => <DurationSetting engine={props.engine} setting="retry.max_after" label={label} />)}
         </Match>
         <Match when={props.section.id === "advanced"}>
           {row("preallocate", (label) => <ChoiceSetting engine={props.engine} setting="storage.preallocate" label={label} options={() => PREALLOCATE} />)}

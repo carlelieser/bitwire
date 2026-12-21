@@ -56,8 +56,7 @@ pub async fn start_with(
 ) -> (Fixture, Arc<Breaking>) {
     let setup = Setup {
         settings,
-        clock,
-        ..Setup::default()
+        ..Setup::on_clock(clock)
     };
     let never = Break {
         offset: 0,

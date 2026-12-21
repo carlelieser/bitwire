@@ -11,7 +11,7 @@ use bw_core::ids::AdapterId;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort, Retry};
-use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use bytes::Bytes;
 use tokio::sync::watch;
@@ -42,6 +42,8 @@ pub struct GatedProtocol {
     suggestions: Mutex<HashMap<String, String>>,
     gate: watch::Sender<bool>,
     opens: Mutex<Vec<Range<u64>>>,
+    /// The options of every probe and open, in order.
+    requests: watch::Sender<Vec<RequestOptions>>,
     failures: Mutex<VecDeque<AdapterFailure>>,
 }
 
@@ -61,6 +63,7 @@ impl GatedProtocol {
             suggestions: Mutex::default(),
             gate: watch::Sender::new(false),
             opens: Mutex::new(Vec::new()),
+            requests: watch::Sender::new(Vec::new()),
             failures: Mutex::new(VecDeque::new()),
         }
     }
@@ -160,6 +163,17 @@ impl GatedProtocol {
         self.opens.lock().expect("lock").clone()
     }
 
+    /// Waits until `count` probes and opens were made, and returns the
+    /// options of each, in order.
+    pub async fn requested(&self, count: usize) -> Vec<RequestOptions> {
+        let mut requests = self.requests.subscribe();
+        let seen = requests
+            .wait_for(|requests| requests.len() >= count)
+            .await
+            .expect("protocol lives");
+        seen.clone()
+    }
+
     /// Streams of `url` open now.
     pub fn live(&self, url: &str) -> usize {
         let streams = self.streams.lock().expect("lock");
@@ -175,6 +189,19 @@ impl GatedProtocol {
     /// Reports a change that a protocol wrapping this one made.
     pub fn report(&self) {
         self.streams.lock().expect("lock").changes.report();
+    }
+
+    /// Records an open and reports it: whether it is the first at its
+    /// offset, and how many opens came before it.
+    fn record_open(&self, request: &RangeRequest) -> (bool, usize) {
+        let recorded = {
+            let mut opens = self.opens.lock().expect("lock");
+            let is_first = opens.iter().all(|open| open.start != request.range.start);
+            opens.push(request.range.clone());
+            (is_first, opens.len() - 1)
+        };
+        self.report();
+        recorded
     }
 
     /// The most streams that were ever open at once, over every URL.
@@ -196,7 +223,13 @@ impl ProtocolPort for GatedProtocol {
         }
     }
 
-    async fn probe(&self, source: &SourceRef, _context: &RequestContext) -> Result<Probe, ProtocolError> {
+    async fn probe(
+        &self,
+        source: &SourceRef,
+        _context: &RequestContext,
+        options: RequestOptions,
+    ) -> Result<Probe, ProtocolError> {
+        self.requests.send_modify(|requests| requests.push(options));
         let suggested = {
             let suggestions = self.suggestions.lock().expect("lock");
             suggestions.get(&source.locator.to_string()).cloned()
@@ -212,13 +245,9 @@ impl ProtocolPort for GatedProtocol {
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
-        let (is_first, earlier) = {
-            let mut opens = self.opens.lock().expect("lock");
-            let is_first = opens.iter().all(|open| open.start != request.range.start);
-            opens.push(request.range.clone());
-            (is_first, opens.len() - 1)
-        };
-        self.report();
+        self.requests
+            .send_modify(|requests| requests.push(request.options));
+        let (is_first, earlier) = self.record_open(&request);
         let start = request.range.start;
         let is_stalled = is_first && self.stall_first_at == Some(start);
         let delay = match self.slow_first_at {

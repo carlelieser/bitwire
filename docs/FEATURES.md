@@ -296,6 +296,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 - Honors `Retry-After`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
 - A `Retry-After` is honored up to `retry.max_after` (default 1 h, a range of 1 s to 24 h). A longer one is cut to that limit: the job and the host wait the limit, then the job tries again, and a new `Retry-After` starts a new wait that counts as an attempt.
 - **Retry** on a failed job starts it at once, ignoring its host's quiet period for that attempt only; the period still holds back other jobs. A new `Retry-After` in reply to the retried attempt quiets the host as usual.
+- A server that sends nothing for `connections.read_timeout` (default 30 s, a range of 5 s to 10 min), for a response or mid-body, fails that connection with a transient error, and its range is retried from the last byte received. A body that keeps sending, however slowly, never times out. A changed value applies from the next attempt.
 - Network-down detection pauses retry counting until connectivity returns. The engine asks `NetEnvPort` whether the machine is online after a network failure; the OS adapter says offline when the system has no route to the internet, checked without sending a packet. Offline, the failure uses no attempt of the job or of a connection, and the job shows as `Waiting` with no retry time until the network is back. A failure while online counts as before, so a reachable network with an unreachable host still fails the job.
 - **Accept:** NFR-R3 verification; a `Retry-After: 30` reply produces no request to that host for 30 s; a 60 s network outage consumes zero attempts.
 
@@ -926,8 +927,14 @@ v0.2 **Disable** and an **Add mirror…** button under the table.
 
 **Connections:** summary line "6 of 8 connections · this host allows 8"
 (the learned `HostProfile` value). Table: source host, byte range
-("120.0–184.0 MB"), speed, status (Connecting, Downloading, Stalled,
-Retrying), retries. Not active: empty state "No open connections.
+("120.0–184.0 MB"), speed, status, retries. Status is Connecting until the
+first byte arrives, then Downloading; Stalled once nothing has arrived for
+`connections.stall_after` (default 10 s, a range of 1 s to 10 min, and
+shorter than `connections.read_timeout`), counted from the request until
+the first byte, and Downloading again when bytes come; Retrying while its
+range waits out a backoff. Statuses and speeds are measured once a second.
+A stalled connection stays open until the read timeout fails it
+(ARCHITECTURE §7.2). Not active: empty state "No open connections.
 Connections open while the download is active."
 
 **Integrity:** table with Algorithm, Expected (monospace, truncated in the
@@ -1121,7 +1128,17 @@ link.
 | Per server | Stepper | 1–64 | 16 | `connections.per_host` |
 | Total | Stepper | 1–256 | 64 | `connections.global` |
 | Smallest segment | Select: 256 KiB, 512 KiB, 1 MiB, 4 MiB, 16 MiB | — | 1 MiB | `connections.min_segment` |
+| Silent server timeout | Duration | 5 s – 10 min, longer than Show stalled after | 30 s | `connections.read_timeout` |
+| Show stalled after | Duration | 1 s – 10 min, shorter than Silent server timeout | 10 s | `connections.stall_after` |
 | Retries per source | Stepper | 0–50 | 10 | `retry.max_attempts` |
+| Longest requested wait | Duration | 1 s – 24 h | 1 h | `retry.max_after` |
+
+A Duration control is a stepper and a unit select (sec, min, hr; the units
+the range reaches a whole one of, plus ms when a value set elsewhere uses
+it). The value applies as typed, in the largest unit that holds it exactly,
+so 60 sec reads back as 1 min. A value outside the range, or one that would
+put Show stalled after at or past Silent server timeout, stays in the field
+with the reason and is not sent.
 
 **Limits**
 

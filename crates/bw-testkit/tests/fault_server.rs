@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use bw_testkit::server::{Fault, FaultServer, Resource};
+use bw_testkit::server::{Fault, FaultServer, Gate, Resource};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -124,6 +124,43 @@ async fn stall_pauses_mid_body() {
     let reply = get(&server, "/file", &[]).await;
 
     assert_eq!(started.elapsed(), pause);
+    assert_eq!(reply.body, BODY);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_held_body_waits_at_the_gate_for_each_frame() {
+    let server = server().await;
+    let gate = Gate::new();
+    server.inject(
+        "/file",
+        Fault::Held {
+            after: 3,
+            gate: gate.clone(),
+        },
+    );
+
+    let release = async {
+        gate.held().await;
+        gate.release(1);
+    };
+    let (reply, ()) = tokio::join!(get(&server, "/file", &[]), release);
+
+    assert_eq!(reply.body, BODY);
+}
+
+#[tokio::test(start_paused = true)]
+async fn held_headers_wait_until_the_gate_opens() {
+    let server = server().await;
+    let gate = Gate::new();
+    server.inject("/file", Fault::HeldHeaders(gate.clone()));
+
+    let open = async {
+        gate.held().await;
+        gate.open();
+    };
+    let (reply, ()) = tokio::join!(get(&server, "/file", &[]), open);
+
+    assert_eq!(reply.status, 200);
     assert_eq!(reply.body, BODY);
 }
 

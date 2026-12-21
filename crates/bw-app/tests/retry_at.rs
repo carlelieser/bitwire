@@ -36,8 +36,7 @@ async fn waiting_for(delay: Duration) -> (Fixture, JobRecord) {
             retry_cap: Duration::from_secs(60),
             ..settings()
         },
-        clock: Arc::new(PausedClock::with_wall_at(NOW)),
-        ..Setup::default()
+        ..Setup::on_clock(Arc::new(PausedClock::with_wall_at(NOW)))
     };
     let fixture = Fixture::start_with(setup, protocol).await;
     let id = fixture.engine.add(add()).await.expect("add").id;

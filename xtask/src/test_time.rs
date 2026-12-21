@@ -23,12 +23,16 @@ pub const ALLOWED: &[(&str, &str)] = &[
         "an origin for arithmetic on instants",
     ),
     (
+        "crates/bw-testkit/src/fakes/manual_clock.rs",
+        "an origin the manual clock never waits on",
+    ),
+    (
         "apps/desktop/tests/stop/clock.rs",
         "an origin the manual clock never waits on",
     ),
     (
         "crates/bw-adapter-http/tests/transport.rs",
-        "moves to an injected clock with the HTTP adapter's read timeout",
+        "a real socket rate cap; left to the HTTP adapter's owners",
     ),
 ];
 

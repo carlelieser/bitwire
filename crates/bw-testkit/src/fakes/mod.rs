@@ -3,6 +3,7 @@
 mod changes;
 mod clock;
 mod events;
+mod manual_clock;
 mod net_env;
 mod paused_clock;
 mod protocol;
@@ -14,6 +15,7 @@ mod verify;
 pub use changes::Changes;
 pub use clock::FakeClock;
 pub use events::RecordingSink;
+pub use manual_clock::{ManualClock, Sleeper};
 pub use net_env::FakeNetEnv;
 pub use paused_clock::PausedClock;
 pub use protocol::MemoryProtocol;

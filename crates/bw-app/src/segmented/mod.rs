@@ -9,6 +9,7 @@ mod adapt;
 mod link;
 mod measure;
 mod open;
+mod received;
 mod replace;
 mod retrying;
 mod segment;
@@ -16,10 +17,10 @@ mod segment;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort};
-use bw_core::request::SourceRef;
+use bw_core::request::{RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use tokio::task::{Id, JoinSet};
 
@@ -42,6 +43,10 @@ pub(crate) struct Fetch {
     pub validator: Option<Validator>,
     /// `None` when the size is unknown; a range may then end early.
     pub size: Option<u64>,
+    /// How every request of the attempt is made.
+    pub options: RequestOptions,
+    /// Times each chunk as it arrives.
+    pub clock: Arc<dyn ClockPort>,
 }
 
 /// How many connections, how small a range may get, and how a failed
@@ -51,6 +56,8 @@ pub(crate) struct Limits {
     pub max: usize,
     pub min_segment: u64,
     pub tuning: Tuning,
+    /// `connections.stall_after`: silence that shows a connection as stalled.
+    pub stall_after: Duration,
     pub caps: HostCaps,
     pub backoff: Backoff,
     pub clock: Arc<dyn ClockPort>,
@@ -92,6 +99,7 @@ pub(crate) struct Connections {
     fetch: Arc<Fetch>,
     min_segment: u64,
     tuning: Tuning,
+    stall_after: Duration,
     adapt: Adapt,
     links: HashMap<Id, Link>,
     tasks: JoinSet<Result<(), Halt>>,
@@ -118,6 +126,7 @@ impl Connections {
             fetch: Arc::new(fetch),
             min_segment: limits.min_segment,
             tuning: limits.tuning,
+            stall_after: limits.stall_after,
             adapt: Adapt::new(limits.start, limits.max, now),
             links: HashMap::new(),
             tasks: JoinSet::new(),

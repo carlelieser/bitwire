@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use bw_core::ids::AdapterId;
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort};
-use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bytes::Bytes;
 use tokio::time::Instant;
 
@@ -151,14 +151,19 @@ impl ProtocolPort for Breaking {
         self.inner.handles(locator)
     }
 
-    async fn probe(&self, source: &SourceRef, context: &RequestContext) -> Result<Probe, ProtocolError> {
+    async fn probe(
+        &self,
+        source: &SourceRef,
+        context: &RequestContext,
+        options: RequestOptions,
+    ) -> Result<Probe, ProtocolError> {
         self.probes.fetch_add(1, Ordering::SeqCst);
         let url = source.locator.to_string();
         self.record(url.clone(), true);
         if let Some(failure) = self.probe_failure(&url) {
             return Err(failure.into());
         }
-        self.inner.probe(source, context).await
+        self.inner.probe(source, context, options).await
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {

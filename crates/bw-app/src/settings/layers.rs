@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use bw_core::api::settings::{SettingLayer, SettingSource, SettingSources};
 use serde_json::{Map, Value};
 
-use super::values::{KEYS, Key, Kind, Reason, check_retry, invalid, key};
+use super::values::{KEYS, Key, Kind, Reason, check_across, invalid, key};
 use crate::{AppError, Settings};
 
 /// `config.toml` as read: its values by dotted key, such as
@@ -106,7 +106,7 @@ impl Resolved {
         for entry in &self.above {
             apply(&mut settings, entry)?;
         }
-        check_retry(&settings)?;
+        check_across(&settings)?;
         Ok(settings)
     }
 

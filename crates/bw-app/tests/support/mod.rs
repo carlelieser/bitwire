@@ -19,9 +19,10 @@ use std::time::Duration;
 use bw_app::{AppError, Engine, Layers, Ports, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::ports::JobRecord;
+use bw_core::ports::{ClockPort, JobRecord};
 use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, RecordingSink};
 use bytes::Bytes;
+use tokio::sync::watch;
 
 pub use breaking::{Break, Breaking, Request};
 pub use bw_testkit::fakes::PausedClock;
@@ -43,7 +44,8 @@ pub fn body() -> Bytes {
 pub struct Fixture {
     pub engine: Engine,
     pub state: Arc<MemoryState>,
-    pub clock: Arc<PausedClock>,
+    /// Sees the wakes of the engine's clock.
+    pub woke: watch::Receiver<u64>,
     pub storage: Arc<MemoryStorage>,
     pub events: Arc<RecordingSink>,
     pub protocol: Arc<GatedProtocol>,
@@ -68,12 +70,15 @@ pub struct Setup {
     pub storage: Arc<MemoryStorage>,
     pub settings: Settings,
     pub layers: Layers,
-    pub clock: Arc<PausedClock>,
+    pub clock: Arc<dyn ClockPort>,
+    /// The clock's wakes; a clock the test moves itself reports none.
+    pub woke: watch::Receiver<u64>,
     pub net_env: Arc<FakeNetEnv>,
 }
 
 impl Default for Setup {
     fn default() -> Self {
+        let clock = Arc::new(PausedClock::default());
         Self {
             state: Arc::default(),
             storage: Arc::new(
@@ -83,8 +88,20 @@ impl Default for Setup {
             ),
             settings: settings(),
             layers: Layers::default(),
-            clock: Arc::default(),
+            woke: clock.woke(),
+            clock,
             net_env: Arc::default(),
+        }
+    }
+}
+
+impl Setup {
+    /// The default setup on `clock`.
+    pub fn on_clock(clock: Arc<PausedClock>) -> Self {
+        Self {
+            woke: clock.woke(),
+            clock,
+            ..Self::default()
         }
     }
 }
@@ -118,6 +135,7 @@ impl Fixture {
             settings,
             layers,
             clock,
+            woke,
             net_env,
         } = setup;
         let events = Arc::new(RecordingSink::default());
@@ -126,7 +144,7 @@ impl Fixture {
             state: state.clone(),
             storage: storage.clone(),
             protocols: vec![protocol.clone()],
-            clock: clock.clone(),
+            clock,
             events: events.clone(),
             net_env: net_env.clone(),
         };
@@ -134,7 +152,7 @@ impl Fixture {
         Ok(Self {
             engine,
             state,
-            clock,
+            woke,
             storage,
             events,
             protocol,
@@ -151,7 +169,7 @@ impl Fixture {
             state: setup.state.clone(),
             storage: setup.storage.clone(),
             protocols: vec![breaking.clone()],
-            clock: setup.clock.clone(),
+            clock: setup.clock,
             events: events.clone(),
             net_env: setup.net_env.clone(),
         };
@@ -161,7 +179,7 @@ impl Fixture {
         let fixture = Self {
             engine,
             state: setup.state,
-            clock: setup.clock,
+            woke: setup.woke,
             storage: setup.storage,
             events,
             protocol,
@@ -177,7 +195,7 @@ impl Fixture {
             self.state.commits(),
             self.events.published(),
             self.protocol.changes(),
-            self.clock.woke(),
+            self.woke.clone(),
         ])
     }
 

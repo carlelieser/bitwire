@@ -21,10 +21,7 @@ fn add() -> AddJob {
 #[tokio::test(start_paused = true)]
 async fn a_job_counts_the_time_it_runs_and_not_the_time_it_is_paused() {
     let clock = Arc::new(PausedClock::with_wall_at(1_000));
-    let setup = Setup {
-        clock: clock.clone(),
-        ..Setup::default()
-    };
+    let setup = Setup::on_clock(clock.clone());
     let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK)).await;
     let job = fixture.engine.add(add()).await.expect("add");
     let running = fixture.wait_for(job.id, |job| job.completed_bytes == BLOCK).await;

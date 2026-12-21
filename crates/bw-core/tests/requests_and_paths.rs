@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use bw_core::ids::{ResourceId, SourceId};
 use bw_core::locator::Locator;
 use bw_core::path::{ConflictPolicy, PathErrorKind, TargetPath};
-use bw_core::request::{RangeRequest, RequestContext, Secret, SourceRef};
+use bw_core::request::{RangeRequest, RequestContext, RequestOptions, Secret, SourceRef};
 
 #[test]
 fn secrets_never_appear_in_debug_output() {
@@ -30,6 +30,7 @@ fn range_with_open_end_is_open_ended() {
     let request = RangeRequest {
         source,
         context: RequestContext::default(),
+        options: RequestOptions::default(),
         range: 0..RangeRequest::OPEN_END,
         validator: None,
     };

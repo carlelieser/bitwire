@@ -29,6 +29,8 @@ async fn the_settings_in_effect_read_back_by_their_keys() {
     assert_eq!(json["connections.per_host"], 16);
     assert_eq!(json["connections.global"], 64);
     assert_eq!(json["connections.min_segment"], "1MiB");
+    assert_eq!(json["connections.read_timeout"], "30s");
+    assert_eq!(json["connections.stall_after"], "10s");
     assert_eq!(json["retry.max_attempts"], 10);
     assert_eq!(json["retry.base"], "1s");
     assert_eq!(json["retry.cap"], "5m");
@@ -49,6 +51,8 @@ async fn a_patch_changes_only_its_keys_and_outlives_a_restart() {
         connections_per_host: Some(6),
         connections_global: Some(100),
         min_segment: Some("4MiB".to_owned()),
+        read_timeout: Some("2m".to_owned()),
+        stall_after: Some("1m".to_owned()),
         preallocate: Some(Preallocate::None),
         on_remote_change: Some(RemoteChange::Trust),
         update_check: Some(false),
@@ -62,6 +66,8 @@ async fn a_patch_changes_only_its_keys_and_outlives_a_restart() {
     assert_eq!(view.connections_per_host, 6);
     assert_eq!(view.connections_global, 100);
     assert_eq!(view.min_segment, "4MiB");
+    assert_eq!(view.read_timeout, "2m");
+    assert_eq!(view.stall_after, "1m");
     assert_eq!(view.preallocate, Preallocate::None);
     assert_eq!(view.on_remote_change, RemoteChange::Trust);
     assert!(!view.update_check);
@@ -77,7 +83,8 @@ async fn a_patch_changes_only_its_keys_and_outlives_a_restart() {
     assert_eq!(restarted.engine.settings(), view);
 }
 
-fn refused_patches() -> Vec<SettingsPatch> {
+/// Counts out of range, and one bad value beside a good one.
+fn refused_counts() -> Vec<SettingsPatch> {
     vec![
         SettingsPatch {
             connections_per_job: Some(4),
@@ -104,6 +111,32 @@ fn refused_patches() -> Vec<SettingsPatch> {
             connections_global: Some(257),
             ..patch()
         },
+    ]
+}
+
+/// Text values that are malformed or out of range.
+fn refused_texts() -> Vec<SettingsPatch> {
+    vec![
+        SettingsPatch {
+            read_timeout: Some("4s".to_owned()),
+            ..patch()
+        },
+        SettingsPatch {
+            read_timeout: Some("11m".to_owned()),
+            ..patch()
+        },
+        SettingsPatch {
+            stall_after: Some("500ms".to_owned()),
+            ..patch()
+        },
+        SettingsPatch {
+            stall_after: Some("30s".to_owned()),
+            ..patch()
+        },
+        SettingsPatch {
+            read_timeout: Some("10s".to_owned()),
+            ..patch()
+        },
         SettingsPatch {
             retry_base: Some("10m".to_owned()),
             ..patch()
@@ -124,7 +157,7 @@ async fn one_invalid_value_leaves_every_setting_as_it_was() {
     let state = Arc::new(MemoryState::default());
     let fixture = Fixture::start_on(Arc::clone(&state), GatedProtocol::open()).await;
     let before = fixture.engine.settings();
-    let refused = refused_patches();
+    let refused = refused_counts().into_iter().chain(refused_texts());
 
     for change in refused {
         let result = fixture.engine.patch_settings(&change).await;

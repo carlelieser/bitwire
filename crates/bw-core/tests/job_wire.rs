@@ -185,6 +185,13 @@ fn a_connection_names_its_host() {
 }
 
 #[test]
+fn a_stalled_connection_says_so() {
+    let wire = serde_json::to_value(ConnectionStatus::Stalled).expect("serializes");
+
+    assert_eq!(wire, "stalled");
+}
+
+#[test]
 fn list_params_may_be_empty() {
     let params: ListParams = serde_json::from_value(json!({})).expect("deserializes");
 
