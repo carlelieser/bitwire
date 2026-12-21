@@ -26,18 +26,39 @@ export interface SidebarItemProps {
   /** The one item Tab reaches; arrows move within. */
   isTabStop: boolean;
   onSelect: (view: View) => void;
+  /** For a queue that can be moved and has a menu. */
+  queue?: QueueItemHandlers;
+}
+
+export interface QueueItemHandlers {
+  id: string;
+  isMovable: boolean;
+  isDragged: boolean;
+  /** Where a drag would drop, drawn as a line. */
+  dropEdge: "before" | "after" | undefined;
+  /** The click that ends a drag opens nothing. */
+  isClickIgnored: () => boolean;
+  onPointerDown: (event: PointerEvent) => void;
+  onContextMenu: (event: MouseEvent) => void;
+  onKey: (event: KeyboardEvent) => void;
 }
 
 export function SidebarItem(props: SidebarItemProps) {
   return (
-    <li>
+    <li data-drop={props.queue?.dropEdge}>
       <button
         type="button"
         class="sidebar-item"
         data-view-key={viewKey(props.view)}
+        data-queue-id={props.queue?.id}
+        data-dragged={props.queue?.isDragged === true ? "" : undefined}
         aria-current={props.isSelected ? "page" : undefined}
+        aria-keyshortcuts={props.queue?.isMovable === true ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
         tabIndex={props.isTabStop ? 0 : -1}
-        onClick={() => props.onSelect(props.view)}
+        onClick={() => props.queue?.isClickIgnored() !== true && props.onSelect(props.view)}
+        onKeyDown={(event) => props.queue?.onKey(event)}
+        onPointerDown={(event) => props.queue?.onPointerDown(event)}
+        onContextMenu={(event) => props.queue?.onContextMenu(event)}
       >
         <ViewIcon view={props.view} />
         <span class="sidebar-label">{props.label}</span>
