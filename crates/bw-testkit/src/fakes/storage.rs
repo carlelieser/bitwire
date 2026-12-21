@@ -23,6 +23,8 @@ struct State {
     closed: HashMap<PathBuf, Vec<u8>>,
     /// Trashed files by the path they had.
     trashed: HashMap<PathBuf, Vec<u8>>,
+    /// Folders that exist, and whether files can be created in each.
+    folders: HashMap<PathBuf, bool>,
 }
 
 #[derive(Debug)]
@@ -32,6 +34,20 @@ struct Part {
 }
 
 impl MemoryStorage {
+    /// Makes `path` an existing folder that can be written to.
+    #[must_use]
+    pub fn with_folder(self, path: impl Into<PathBuf>) -> Self {
+        self.lock().folders.insert(path.into(), true);
+        self
+    }
+
+    /// Makes `path` an existing folder that cannot be written to.
+    #[must_use]
+    pub fn with_read_only_folder(self, path: impl Into<PathBuf>) -> Self {
+        self.lock().folders.insert(path.into(), false);
+        self
+    }
+
     /// The contents of a finalized file.
     pub fn file(&self, path: &Path) -> Option<Vec<u8>> {
         self.lock().files.get(path).cloned()
@@ -176,5 +192,17 @@ impl StoragePort for MemoryStorage {
         let data = data.ok_or_else(|| error(StorageErrorKind::NotFound, "trash", Some(path)))?;
         state.trashed.insert(path.to_owned(), data);
         Ok(())
+    }
+
+    async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
+        match self.lock().folders.get(folder) {
+            None => Err(error(StorageErrorKind::NotFound, "check_folder", Some(folder))),
+            Some(false) => Err(error(
+                StorageErrorKind::PermissionDenied,
+                "check_folder",
+                Some(folder),
+            )),
+            Some(true) => Ok(()),
+        }
     }
 }

@@ -113,7 +113,11 @@ impl Default for Setup {
     fn default() -> Self {
         Self {
             state: Arc::default(),
-            storage: Arc::default(),
+            storage: Arc::new(
+                MemoryStorage::default()
+                    .with_folder(folder())
+                    .with_folder(folder().join("elsewhere")),
+            ),
             settings: settings(),
             clock: Arc::new(RealClock),
         }

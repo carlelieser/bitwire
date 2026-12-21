@@ -113,3 +113,38 @@ async fn the_system_trash_takes_a_file() {
 
     assert!(!path.exists());
 }
+
+#[tokio::test]
+async fn a_file_is_not_a_download_folder() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let file = dir.path().join("file.bin");
+    std::fs::write(&file, b"x").expect("file");
+
+    let checked = FsStorage::new().check_folder(&file).await;
+
+    assert_eq!(
+        checked.map_err(|error| error.kind),
+        Err(StorageErrorKind::NotFound)
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_read_only_folder_is_refused_and_left_clean() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("temp dir");
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).expect("lock folder");
+    let storage = FsStorage::new();
+    let is_exempt = std::fs::File::create(dir.path().join("probe")).is_ok();
+
+    let checked = storage.check_folder(dir.path()).await;
+
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).expect("unlock folder");
+    if !is_exempt {
+        assert_eq!(
+            checked.map_err(|error| error.kind),
+            Err(StorageErrorKind::PermissionDenied)
+        );
+        assert_eq!(std::fs::read_dir(dir.path()).expect("list").count(), 0);
+    }
+}
