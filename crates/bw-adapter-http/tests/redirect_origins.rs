@@ -1,5 +1,5 @@
 //! What a request carries across a redirect: the cookie and the extra
-//! headers go only to the origin they were captured for (ARCHITECTURE §14).
+//! headers go only to the origin they were captured for (ARCHITECTURE §12.3).
 
 use std::sync::Arc;
 
