@@ -3,6 +3,7 @@
 //! (ARCHITECTURE §10.1).
 
 pub mod add;
+pub mod call_failure;
 mod data_folder;
 pub mod job_file;
 pub mod left_over;

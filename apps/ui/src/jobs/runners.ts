@@ -4,7 +4,7 @@
 import { toasts, type ToastQueue } from "../components/toasts";
 import type { EngineApi, JobMoveParams } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
-import { describe } from "./failure";
+import { reasonOf } from "../engine/errors";
 import { type RemovalPlan, removalRequests, removalToast } from "./removal";
 import { removedToast } from "./undo";
 
@@ -21,7 +21,7 @@ export function fileRunner(shell: Shell, queue: ToastQueue = toasts) {
       return;
     }
     const what = ids.length === 1 ? "the file" : `${failures.length} of ${ids.length} files`;
-    queue.show({ message: `Bitwire couldn't ${action} ${what}: ${describe(first.reason)}` });
+    queue.show({ message: `Bitwire couldn't ${action} ${what}: ${reasonOf(first.reason)}` });
   };
 }
 
@@ -38,7 +38,7 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
       } catch (error) {
         const count = params.ids?.length ?? 0;
         const what = count === 1 ? "the download" : `${count} downloads`;
-        queue.show({ message: `Bitwire couldn't ${isFinished ? "remove" : "cancel"} ${what}: ${describe(error)}` });
+        queue.show({ message: `Bitwire couldn't ${isFinished ? "remove" : "cancel"} ${what}: ${reasonOf(error)}` });
       }
     }
   };
@@ -65,7 +65,7 @@ export async function sendMove(api: EngineApi, params: JobMoveParams, queue: Toa
   } catch (error) {
     const count = params.ids?.length ?? 0;
     const what = count === 1 ? "the download" : `${count} downloads`;
-    queue.show({ message: `Bitwire couldn't move ${what}: ${describe(error)}` });
+    queue.show({ message: `Bitwire couldn't move ${what}: ${reasonOf(error)}` });
   }
 }
 

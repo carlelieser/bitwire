@@ -1,5 +1,5 @@
 use bw_core::api::commands::{ConnectionStatus, ConnectionView};
-use bw_core::api::job::{JobView, ListParams};
+use bw_core::api::job::{JobState, JobView, ListParams};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
@@ -239,4 +239,24 @@ fn connection_counts_are_in_camel_case_and_absent_when_unknown() {
     assert_eq!(wire["hostConnectionLimit"], 8);
     assert!(plain.get("targetConnections").is_none(), "{plain}");
     assert!(plain.get("hostConnectionLimit").is_none(), "{plain}");
+}
+
+#[test]
+fn a_states_name_is_its_wire_name() {
+    let states = [
+        JobState::Queued,
+        JobState::Starting,
+        JobState::Resolving,
+        JobState::Active,
+        JobState::Waiting,
+        JobState::Verifying,
+        JobState::PostProcessing,
+        JobState::Complete,
+        JobState::Failed,
+        JobState::Paused,
+    ];
+
+    for state in states {
+        assert_eq!(serde_json::to_value(state).expect("JSON"), state.name());
+    }
 }

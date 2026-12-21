@@ -788,6 +788,26 @@ position, text, and action for each message.
 - Modal alert dialogs are reserved for destructive confirmations (Cancel,
   Remove with the delete-file question, F-3.2).
 
+**Engine errors.** A refused call reaches the window as the engine's code,
+message, and data ([ARCHITECTURE §9.3](ARCHITECTURE.md#93-errors)), never as
+one line of text. The message is the reason alone; the kind of refusal is in
+the code and data.
+
+- Where a screen gives the wording for a case, the window builds that
+  sentence from the code and data alone, never from the message: the add
+  dialog's failed probe (an HTTP status, a host that did not resolve, an
+  untrusted certificate) and the edit sheet's taken name and unwritable
+  folder.
+- Everywhere else, `{reason}` and "the engine's reason" are the engine's
+  message exactly as sent: no letter changes case and nothing is cut from it.
+  A template that ends in "{reason}." adds no second period to a reason that
+  already ends in one.
+- A call that never got the engine's answer is worded by the window:
+  "Bitwire isn't connected to the engine." when no session is open, "The
+  engine connection closed: {cause}." when it closed during the call, and
+  "The engine's reply made no sense: {cause}." for a reply that is not valid.
+  An empty message reads "The engine gave no reason."
+
 #### Job list
 
 **Header**, above the list:
@@ -1432,11 +1452,18 @@ it. Checksums from the server or a sidecar file are not editable. With several
 jobs selected only Folder and Queue appear; a field whose values differ shows
 "Mixed" as placeholder; fields left untouched are not applied.
 
-The engine checks the name and the folder when **Save** is pressed. Its
-refusal shows under the one field that changed (Name or Folder), with **Save**
-disabled until that field is edited; when several fields changed it shows as
-the "Couldn't move the file" alert instead. With several jobs, they are saved
-in list order and the first refusal stops the rest.
+The engine checks the name and the folder when **Save** is pressed, before
+it changes anything. A refusal (`invalid_input`, or `storage` with
+`permission_denied`) shows under the field it concerns, with **Save**
+disabled until that field is edited: a taken name (`data.takenName`) under
+Name, a folder Bitwire can't write to under Folder, and any other refused
+check under the field that changed. It shows as the "Couldn't move the file"
+alert instead when several fields changed, or when the field it concerns is
+not the one that changed, with the field message as its reason ("Couldn't
+move the file: a file named {name} already exists in this folder."). Any
+other failure is the "Move failed" alert. With
+several jobs, they are saved in list order and the first refusal stops the
+rest.
 
 Saving a new folder or name for an active job pauses it, moves the partial
 file, and resumes it. **Save** shows a spinner and "Moving…" until the move
@@ -1446,6 +1473,7 @@ completes; the sheet then closes.
 | --- | --- | --- | --- |
 | Name taken in the folder (the engine refuses on **Save**) | Field message, error, under Name | "A file named {name} already exists in this folder." | Disabled |
 | Folder not writable | Field message, error, under Folder | "Bitwire can't write to this folder." | Disabled |
+| Another check refused | Field message, error, under the field that changed | "{reason}." | Disabled |
 | Too little space in the new folder | Field message, warning, under Folder | "{volume} has {free} free; this download needs {remaining}." ("these downloads need" for several) | Enabled |
 | Move failed | Inline alert, error, top of the sheet | "Couldn't move the file: {reason}." | Sheet stays open; job stays in its old folder, paused |
 | Saved | None | — | Row and detail pane update |
@@ -1636,7 +1664,7 @@ by the name `/Volumes` lists.
 | Invalid lines in input | Inline alert, warning | Above the list | "{n} lines aren't valid URLs and were skipped." | **Show lines** (expands the rejected lines inside the alert) | Enabled |
 | Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
-| Probe failed | Row status, error | Status column; reason on the second line ("404 Not Found", "Couldn't resolve host", "Certificate not trusted") | "Failed" | **Retry** in the row | Row unchecked |
+| Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
 | Sign-in required | Row status | Status column; username and password fields expand under the row | "Sign-in required" | **Sign in** (probes again with the credentials) | Row unchecked until signed in |
 | Duplicate of an existing job | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
@@ -1644,7 +1672,7 @@ by the name `/Volumes` lists.
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
 | Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256"; a bare 64-digit digest says "SHA-256 (for BLAKE3, write blake3: before it)" | — | — |
 | Checksum malformed | Field message, error | Under the checksum field | "Not a recognized checksum (MD5, SHA-1, SHA-256, SHA-512, BLAKE3)." | — | Disabled |
-| Engine rejects the add | Inline alert, error | Top of the dialog | The engine's error message, e.g. "Engine unavailable." | **Retry** | Dialog stays open; input kept |
+| Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
 | Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads" | **Show** (opens the window with the jobs selected) | — |
 | Quick add | Toast | Bottom-center | "Added {name}" | **Undo** (removes the job) | — |

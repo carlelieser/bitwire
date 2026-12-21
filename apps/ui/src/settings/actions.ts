@@ -1,7 +1,7 @@
 // What the settings window's buttons do beyond changing one setting.
 
 import type { EngineApi } from "../engine/rpc.gen";
-import { reason } from "../add/model";
+import { reasonOf } from "../engine/errors";
 import { toasts, type ToastQueue } from "../components/toasts";
 import { loadAll } from "../jobs/sync";
 import { removedToast } from "../jobs/undo";
@@ -84,6 +84,6 @@ export async function revealDataFolder(shell: Pick<Shell, "revealDataFolder">): 
     await shell.revealDataFolder();
     return undefined;
   } catch (error) {
-    return reason(error);
+    return reasonOf(error);
   }
 }

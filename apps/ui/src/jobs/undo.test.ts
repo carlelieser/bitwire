@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
+import { EngineError } from "../engine/errors";
 import { EngineApi, type JobRemoveParams, type JobRestoreParams } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import { planRemoval } from "./removal";
@@ -57,7 +58,7 @@ describe("Undo on the removal toast", () => {
   });
 
   it("names the reason when the removal is final already", async () => {
-    const { api } = engine(() => Promise.reject(new Error("that removal is final now")));
+    const { api } = engine(() => Promise.reject(new EngineError({ code: 1101, message: "that removal is final now", data: { kind: "not_found" } })));
     const queue = new ToastQueue();
     await removedThenUndone(api, queue);
 

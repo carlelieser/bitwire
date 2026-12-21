@@ -6,7 +6,7 @@ use bw_adapter_http::HttpProtocol;
 use bw_core::ids::{ResourceId, SourceId};
 use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
-use bw_core::ports::{AdapterFailure, ByteStream, ProtocolError, ProtocolPort, Retry};
+use bw_core::ports::{AdapterFailure, ByteStream, FailureDetail, ProtocolError, ProtocolPort, Retry};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use bw_runtime::TokioClock;
@@ -111,6 +111,39 @@ async fn a_forbidden_link_counts_as_expired() {
     let failure = open_failure(&http(), request(&source, 0..10, None)).await;
 
     assert_eq!(failure.kind, JobErrorKind::LinkExpired);
+}
+
+#[tokio::test]
+async fn a_probe_answered_with_an_error_status_carries_it() {
+    let (server, source) = serving().await;
+    server.inject(PATH, Fault::Status(404));
+
+    let probed = http()
+        .probe(&source, &RequestContext::default(), RequestOptions::default())
+        .await;
+
+    let failure = failure(probed.expect_err("a 404 fails the probe"));
+    assert_eq!(failure.kind, JobErrorKind::NoSource);
+    assert_eq!(failure.status, Some(404));
+    assert_eq!(failure.detail, None);
+}
+
+/// `.invalid` never resolves (RFC 6761), so the lookup fails on any system.
+#[tokio::test]
+async fn a_host_that_does_not_resolve_is_marked_so() {
+    let source = SourceRef {
+        locator: Locator::parse("https://bitwire-test.invalid/file.bin").expect("URL"),
+        ..serving().await.1
+    };
+
+    let probed = http()
+        .probe(&source, &RequestContext::default(), RequestOptions::default())
+        .await;
+
+    let failure = failure(probed.expect_err("an unresolvable host fails the probe"));
+    assert_eq!(failure.kind, JobErrorKind::Network);
+    assert_eq!(failure.detail, Some(FailureDetail::UnresolvedHost));
+    assert_eq!(failure.status, None);
 }
 
 #[tokio::test]

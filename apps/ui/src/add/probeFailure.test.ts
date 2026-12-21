@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+
+import { EngineError, LinkError } from "../engine/errors";
+import type { ErrorCause } from "../engine/rpc.gen";
+import { probeFailure } from "./probeFailure";
+
+function failed(cause: ErrorCause, message: string): EngineError {
+  return new EngineError({ code: 1104, message, data: { kind: "invalid_input", error: cause } });
+}
+
+describe("probeFailure", () => {
+  it("words an HTTP status from its code, not from the message", () => {
+    expect(probeFailure(failed({ kind: "no_source", status: 404 }, "files.example.org answered 404 Not Found"))).toBe("404 Not Found");
+    expect(probeFailure(failed({ kind: "link_expired", status: 410 }, "files.example.org answered 410 Gone"))).toBe("410 Gone");
+  });
+
+  it("words a host that did not resolve and a certificate that is not trusted", () => {
+    const lookup = "request to nowhere.example failed: client error (Connect): dns error: failed to lookup address information";
+    const certificate = "TLS with self-signed.example failed: invalid peer certificate: UnknownIssuer";
+
+    expect(probeFailure(failed({ kind: "network", detail: "unresolved_host" }, lookup))).toBe("Couldn't resolve host");
+    expect(probeFailure(failed({ kind: "tls", detail: "untrusted_certificate" }, certificate))).toBe("Certificate not trusted");
+  });
+
+  it("shows the engine's message as sent where FEATURES gives no wording", () => {
+    const expired = "TLS with old.example failed: invalid peer certificate: Expired";
+    const odd = "files.example.org answered 599 <unknown status code>";
+
+    expect(probeFailure(failed({ kind: "tls" }, expired))).toBe(expired);
+    expect(probeFailure(failed({ kind: "http_status", status: 599 }, odd))).toBe(odd);
+    expect(probeFailure(new EngineError({ code: 1201, message: "no adapter downloads ftp://a.example/x", data: { kind: "unsupported_locator" } }))).toBe(
+      "no adapter downloads ftp://a.example/x",
+    );
+  });
+
+  it("says why a probe that never reached the engine failed", () => {
+    expect(probeFailure(new LinkError({ kind: "notConnected" }))).toBe("Bitwire isn't connected to the engine.");
+  });
+});

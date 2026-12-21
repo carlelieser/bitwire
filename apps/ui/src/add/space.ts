@@ -3,9 +3,10 @@
 
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
+import { reasonOf } from "../engine/errors";
 import type { EngineApi, FreeSpaceResult, FsFreeSpaceParams } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "../jobs/format";
-import { type Entry, reason, toAdd } from "./model";
+import { type Entry, toAdd } from "./model";
 
 /** Typing in the folder field settles this long before the dialog asks again. */
 const FOLDER_DELAY_MS = 300;
@@ -65,7 +66,7 @@ export function createFreeSpace(api: EngineApi, params: () => FsFreeSpaceParams 
     };
     api.fsFreeSpace(question).then(
       (space) => settle({ kind: "known", space }),
-      (error: unknown) => settle({ kind: "unavailable", reason: reason(error) }),
+      (error: unknown) => settle({ kind: "unavailable", reason: reasonOf(error) }),
     );
   };
   createEffect(() => {

@@ -34,7 +34,7 @@ export interface EngineTransport {
   restart(): Promise<EngineInfo>;
   /** Reports changes this or another window caused; returns a stop function. */
   watch(listener: (change: EngineChange) => void): () => void;
-  /** One JSON-RPC call on the connected session. */
+  /** One JSON-RPC call on the connected session; a failure rejects with an `EngineError` or a `LinkError`. */
   call(method: string, params?: unknown): Promise<unknown>;
   /** Delivers every engine notification from now on; returns a stop function. */
   listen(listener: (notification: EngineNotification) => void): () => void;

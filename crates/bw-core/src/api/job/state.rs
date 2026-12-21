@@ -21,6 +21,24 @@ pub enum JobState {
     Paused,
 }
 
+impl JobState {
+    /// The wire name, as in `job.state`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Starting => "starting",
+            Self::Resolving => "resolving",
+            Self::Active => "active",
+            Self::Waiting => "waiting",
+            Self::Verifying => "verifying",
+            Self::PostProcessing => "post_processing",
+            Self::Complete => "complete",
+            Self::Failed => "failed",
+            Self::Paused => "paused",
+        }
+    }
+}
+
 impl From<State> for JobState {
     fn from(state: State) -> Self {
         match state {

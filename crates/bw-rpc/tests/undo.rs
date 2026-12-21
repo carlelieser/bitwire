@@ -47,6 +47,9 @@ async fn undo_brings_back_a_removed_job_and_its_trashed_file() {
     assert_eq!(peer.storage.file(&file).as_deref(), Some(&b"twelve bytes"[..]));
     let again = peer.call("job.restore", json!({ "undo": removed["undo"] })).await;
     assert_eq!(error_kind(&again), Some(ErrorKind::NotFound));
+    let error = again.error.expect("error");
+    assert_eq!(error.message, "that removal is final now");
+    assert_eq!(error.data, json!({ "kind": "not_found" }));
 }
 
 #[tokio::test(start_paused = true)]
@@ -70,4 +73,8 @@ async fn an_undo_id_must_be_one() {
     let refused = peer.call("job.restore", json!({ "undo": "soon" })).await;
 
     assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidParams));
+    assert_eq!(
+        refused.error.expect("error").message,
+        r#""soon" is not an undo id"#
+    );
 }

@@ -40,7 +40,13 @@ Example: `/preview.html?window=main&scenario=low-space&theme=dark&view=state:wai
 
 Every load starts from empty browser storage, so an address always shows the same
 thing. The add dialog is probed with fake links: a link containing `big` is
-4.7 GB, `huge` 40 GB, `small` 3 MB, `unknown-size` has no size, `broken` fails.
+4.7 GB, `huge` 40 GB, `small` 3 MB, `unknown-size` has no size; `broken`
+answers 404, `unresolvable` has a host that does not resolve, `untrusted` has a
+certificate that is not trusted, and `unsupported` is refused when added; a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
+does, with the same codes, data, and wording: renaming a download to another's
+name, moving one to a folder with `read-only` in its path or renaming
+`paused-all.bin`, which sits in such a folder, and setting the download folder
+to a path with `missing` or `read-only` in it.
 
 Scenarios (`src/preview/scenario.ts`):
 
@@ -59,6 +65,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
 | `start-failed`, `start-failed-config`, `start-failed-newer` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update |
+| `connection-refused` | The engine refuses the shell's token: the start-failed screen with the engine's reason |
 
 Checksums: the add dialog's Name and Checksum fields and the editor's Checksum
 field work against the fake engine, which refuses a text the real engine would

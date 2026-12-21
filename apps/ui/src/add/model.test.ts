@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { EngineApi, type JobView, type RpcCaller } from "../engine/rpc.gen";
-import { addInput, blocksAdding, checking, displayName, hasBadChecksum, isAbsoluteFolder, parseInputs, probed, reason, submit, toAdd, typeLabel } from "./model";
+import { addInput, blocksAdding, checking, displayName, hasBadChecksum, isAbsoluteFolder, parseInputs, probed, submit, toAdd, typeLabel } from "./model";
 
 describe("parseInputs", () => {
   it("takes one input per line and lists the lines that aren't inputs", () => {
@@ -52,11 +52,6 @@ describe("entries", () => {
     expect(typeLabel("application/pdf")).toBe("PDF document");
     expect(typeLabel("video/mp4; codecs=avc1")).toBe("MP4 video");
     expect(typeLabel(undefined)).toBe("—");
-  });
-
-  it("strips the transport's code from engine errors", () => {
-    expect(reason("engine error 1104: link expired")).toBe("Link expired");
-    expect(reason(new Error(""))).toBe("The engine gave no reason.");
   });
 
   it("accepts only full folder paths", () => {

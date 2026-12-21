@@ -1,0 +1,57 @@
+// How a failed probe reads on its row (FEATURES §5 "Add dialog": Probe
+// failed). The window words the cases FEATURES gives from the error's data;
+// any other failure shows the engine's message as sent.
+
+import { engineData, reasonOf } from "../engine/errors";
+import type { FailureDetail } from "../engine/rpc.gen";
+
+/** Reason phrases (RFC 9110 §15, RFC 6585, RFC 7725) of the statuses that fail a download. */
+const STATUS_PHRASES: Readonly<Record<number, string>> = {
+  400: "Bad Request",
+  401: "Unauthorized",
+  402: "Payment Required",
+  403: "Forbidden",
+  404: "Not Found",
+  405: "Method Not Allowed",
+  406: "Not Acceptable",
+  407: "Proxy Authentication Required",
+  408: "Request Timeout",
+  409: "Conflict",
+  410: "Gone",
+  411: "Length Required",
+  412: "Precondition Failed",
+  413: "Content Too Large",
+  414: "URI Too Long",
+  415: "Unsupported Media Type",
+  416: "Range Not Satisfiable",
+  417: "Expectation Failed",
+  421: "Misdirected Request",
+  422: "Unprocessable Content",
+  426: "Upgrade Required",
+  428: "Precondition Required",
+  429: "Too Many Requests",
+  431: "Request Header Fields Too Large",
+  451: "Unavailable For Legal Reasons",
+  500: "Internal Server Error",
+  501: "Not Implemented",
+  502: "Bad Gateway",
+  503: "Service Unavailable",
+  504: "Gateway Timeout",
+  505: "HTTP Version Not Supported",
+  511: "Network Authentication Required",
+};
+
+const DETAILS: Readonly<Record<FailureDetail, string>> = {
+  unresolved_host: "Couldn't resolve host",
+  untrusted_certificate: "Certificate not trusted",
+};
+
+/** The second line of a failed row. */
+export function probeFailure(error: unknown): string {
+  const cause = engineData(error)?.error;
+  if (cause?.detail !== undefined) {
+    return DETAILS[cause.detail];
+  }
+  const phrase = cause?.status === undefined ? undefined : STATUS_PHRASES[cause.status];
+  return phrase === undefined ? reasonOf(error) : `${cause?.status} ${phrase}`;
+}

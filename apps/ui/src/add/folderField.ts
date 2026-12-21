@@ -2,7 +2,8 @@
 
 import { createSignal } from "solid-js";
 
-import { isAbsoluteFolder, reason } from "./model";
+import { reasonOf } from "../engine/errors";
+import { isAbsoluteFolder } from "./model";
 
 export function createFolderField() {
   const [folder, writeFolder] = createSignal("");
@@ -22,7 +23,7 @@ export function createFolderField() {
         writeFolder(picked);
       }
     } catch (error: unknown) {
-      setFolderFailure(`Bitwire couldn't open the folder picker: ${reason(error)}`);
+      setFolderFailure(`Bitwire couldn't open the folder picker: ${reasonOf(error)}`);
     }
   };
   return { folder, setFolder, folderFailure, isFolderValid, chooseFolder };

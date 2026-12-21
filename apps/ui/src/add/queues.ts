@@ -5,7 +5,7 @@
 import { createMemo, createSignal } from "solid-js";
 
 import type { EngineApi, QueueView } from "../engine/rpc.gen";
-import { reason } from "./model";
+import { reasonOf } from "../engine/errors";
 
 export const QUEUE_KEY = "add-dialog-queue";
 
@@ -37,7 +37,7 @@ export function createQueues(api: EngineApi, storage: Pick<Storage, "getItem" | 
         setFailure(undefined);
       },
       (error: unknown) => {
-        setFailure(reason(error));
+        setFailure(reasonOf(error));
       },
     );
   const select = (id: string) => {

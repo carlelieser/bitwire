@@ -70,7 +70,7 @@ async fn a_missing_download_folder_is_invalid_input_and_changes_nothing() {
 
     assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidInput));
     let message = &refused.error.as_ref().expect("an error").message;
-    assert!(message.contains("storage.default_dir"), "{message}");
+    assert_eq!(message, "storage.default_dir is not an existing folder");
     assert_eq!(peer.ok("settings.get", json!(null)).await, before);
 }
 
@@ -135,7 +135,10 @@ async fn the_insecure_hosts_are_reported_patched_whole_and_checked() {
     assert_eq!(patched["sources"]["tls.insecure_hosts"]["layer"], "stored");
     assert_eq!(error_kind(&wildcard), Some(ErrorKind::InvalidInput));
     let message = &wildcard.error.as_ref().expect("an error").message;
-    assert!(message.contains("tls.insecure_hosts"), "{message}");
+    assert_eq!(
+        message,
+        "tls.insecure_hosts \"*.local\" is a wildcard; list each host name"
+    );
     assert_eq!(error_kind(&not_a_list), Some(ErrorKind::InvalidParams));
     assert_eq!(peer.ok("settings.get", json!(null)).await, patched);
 }

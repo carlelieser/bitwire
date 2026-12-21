@@ -4,6 +4,7 @@ use bw_core::api::{
     ErrorKind, FrameError, HelloParams, Id, MAX_FRAME_LEN, Request, Response, RpcError, Scope, frame_header,
     frame_len, select_version,
 };
+use bw_core::job::JobErrorKind;
 use bw_core::paths::{self, Endpoint};
 use serde_json::json;
 
@@ -33,6 +34,20 @@ fn error_kinds_have_stable_codes_and_names() {
     assert_eq!(ErrorKind::from_code(-32601), Some(ErrorKind::MethodNotFound));
     let codes: std::collections::HashSet<i64> = ErrorKind::ALL.iter().map(|kind| kind.code()).collect();
     assert_eq!(codes.len(), ErrorKind::ALL.len(), "codes must be unique");
+}
+
+#[test]
+fn error_kinds_serialize_as_their_names() {
+    for kind in ErrorKind::ALL {
+        assert_eq!(serde_json::to_value(kind).unwrap(), kind.name());
+    }
+}
+
+#[test]
+fn job_error_kinds_serialize_as_their_names() {
+    for kind in JobErrorKind::ALL {
+        assert_eq!(serde_json::to_value(kind).unwrap(), kind.name());
+    }
 }
 
 #[test]

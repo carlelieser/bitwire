@@ -61,7 +61,7 @@ describe("jobs", () => {
     const { engine } = start();
     const input = "https://downloads.example.com/queued-example.zip";
 
-    await expect(engine.jobAdd({ inputs: [input] })).rejects.toThrow(/already a download/);
+    await expect(engine.jobAdd({ inputs: [input] })).rejects.toMatchObject({ code: 1103, data: { kind: "duplicate" } });
     expect((await engine.jobAdd({ inputs: [input], onDuplicate: "skip" })).skipped).toHaveLength(1);
   });
 
@@ -130,7 +130,7 @@ describe("checksums", () => {
   });
 
   it("refuses a checksum nothing recognizes, as the engine does", async () => {
-    await expect(startWith().add("abc")).rejects.toThrow(/not a recognized checksum/);
+    await expect(startWith().add("abc")).rejects.toMatchObject({ code: 1104, message: '"abc" is not a recognized checksum', data: { kind: "invalid_input" } });
   });
 
   it("replaces and removes the user's checksum and keeps the others", async () => {
@@ -220,9 +220,63 @@ describe("queues", () => {
   });
 });
 
+describe("refusals", () => {
+  it("fails a probe as the HTTP adapter does, with the status or detail in the data", async () => {
+    const { engine } = start();
+    const probe = (input: string) => engine.jobProbe({ input });
+
+    await expect(probe("https://files.example.org/broken.zip")).rejects.toMatchObject({
+      code: 1104,
+      message: "files.example.org answered 404 Not Found",
+      data: { kind: "invalid_input", error: { kind: "no_source", status: 404 } },
+    });
+    await expect(probe("https://unresolvable.example/a.zip")).rejects.toMatchObject({ data: { error: { kind: "network", detail: "unresolved_host" } } });
+    await expect(probe("https://untrusted.example/a.zip")).rejects.toMatchObject({ data: { error: { kind: "tls", detail: "untrusted_certificate" } } });
+  });
+
+  it("refuses a name another download has, naming it in the data", async () => {
+    const { engine, find } = start();
+    const running = await find("ubuntu-26.04-desktop-amd64.iso");
+
+    const renamed = engine.jobUpdate({ id: running?.id ?? "", name: "finishing-in-a-few-seconds.zip" });
+
+    await expect(renamed).rejects.toMatchObject({ code: 1104, data: { kind: "invalid_input", takenName: "finishing-in-a-few-seconds.zip" } });
+  });
+
+  it("refuses a read-only folder as the disk would", async () => {
+    const { engine, find } = start();
+    const running = await find("ubuntu-26.04-desktop-amd64.iso");
+
+    const moved = engine.jobUpdate({ id: running?.id ?? "", directory: "/Volumes/read-only" });
+
+    await expect(moved).rejects.toMatchObject({ code: 1301, message: "check_folder failed for /Volumes/read-only: PermissionDenied", data: { kind: "storage", storage: "permission_denied" } });
+  });
+
+  it("refuses renaming a download that sits in a read-only folder", async () => {
+    const { engine, find } = start();
+    const paused = await find("paused-all.bin");
+
+    const renamed = engine.jobUpdate({ id: paused?.id ?? "", name: "renamed.bin" });
+
+    await expect(renamed).rejects.toMatchObject({ code: 1301, data: { kind: "storage", storage: "permission_denied" } });
+  });
+
+  it("refuses a link no adapter downloads, and a missing download folder", async () => {
+    const { engine } = start();
+
+    await expect(engine.jobAdd({ inputs: ["https://a.example/unsupported.bin"] })).rejects.toMatchObject({ code: 1201, message: "no adapter downloads https://a.example/unsupported.bin" });
+    await expect(engine.settingsPatch({ "storage.default_dir": "/Users/preview/missing" })).rejects.toMatchObject({
+      message: "storage.default_dir is not an existing folder",
+    });
+  });
+});
+
 describe("settings", () => {
   it("refuses a value an environment variable fixes", async () => {
-    await expect(start().engine.settingsPatch({ "connections.per_host": 2 })).rejects.toThrow(/fixed by environment/);
+    await expect(start().engine.settingsPatch({ "connections.per_host": 2 })).rejects.toMatchObject({
+      code: 1104,
+      message: "connections.per_host is set by BITWIRE_CONNECTIONS_PER_HOST, which takes precedence",
+    });
   });
 
   it("stores a patch and tells listeners", async () => {
@@ -250,9 +304,9 @@ describe("settings", () => {
     const view = await engine.settingsPatch({ "tls.insecure_hosts": ["NAS.local", "10.0.0.2", "nas.local"] });
 
     expect(view["tls.insecure_hosts"]).toEqual(["10.0.0.2", "nas.local"]);
-    await expect(engine.settingsPatch({ "tls.insecure_hosts": ["bad!host"] })).rejects.toThrow('tls.insecure_hosts "bad!host" is not a host name or IP address');
+    await expect(engine.settingsPatch({ "tls.insecure_hosts": ["bad!host"] })).rejects.toMatchObject({ code: 1104, message: 'tls.insecure_hosts "bad!host" is not a host name or IP address', data: { kind: "invalid_input" } });
     await expect(engine.settingsPatch({ "tls.insecure_hosts": ["999.1.1.1"] })).rejects.toThrow('tls.insecure_hosts "999.1.1.1" is not a host name or IP address');
-    await expect(new FakeEngine(SCENARIOS["insecure-hosts-variable"], NOW).settingsPatch({ "tls.insecure_hosts": [] })).rejects.toThrow(/fixed by environment/);
+    await expect(new FakeEngine(SCENARIOS["insecure-hosts-variable"], NOW).settingsPatch({ "tls.insecure_hosts": [] })).rejects.toMatchObject({ message: "tls.insecure_hosts is set by BITWIRE_TLS_INSECURE_HOSTS, which takes precedence", data: { kind: "invalid_input" } });
   });
 });
 
@@ -296,6 +350,15 @@ describe("undo", () => {
     const restored = await engine.jobRestore({ undo: removed.undo ?? "" });
 
     expect(restored.filesNotRestored).toEqual(removed.removed);
+  });
+
+  it("refuses an undo that comes too late as the engine does", async () => {
+    const engine = new FakeEngine(SCENARIOS["undo-expired"], NOW);
+    const removed = await engine.jobRemove({ filter: { state: "complete" } });
+
+    const restored = engine.jobRestore({ undo: removed.undo ?? "" });
+
+    await expect(restored).rejects.toMatchObject({ code: 1101, message: "that removal is final now", data: { kind: "not_found" } });
   });
 
   it("cannot bring back a cancelled download", async () => {

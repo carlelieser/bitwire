@@ -29,7 +29,9 @@ impl MemoryProtocol {
     fn body(&self, locator: &Locator) -> Result<Bytes, ProtocolError> {
         let bodies = self.bodies.lock().expect("protocol lock");
         bodies.get(&key(locator)).cloned().ok_or_else(|| {
-            AdapterFailure::new(JobErrorKind::HttpStatus, Retry::Fatal, "404 not found").into()
+            AdapterFailure::new(JobErrorKind::HttpStatus, Retry::Fatal, "404 not found")
+                .with_status(404)
+                .into()
         })
     }
 }

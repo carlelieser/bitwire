@@ -3,7 +3,7 @@
 
 import { createMemo, createSignal } from "solid-js";
 
-import { reason } from "../add/model";
+import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { type Draft, type Field, isMixed, problems, type Refusal, refusal, save, startValue, updates } from "./model";
 
@@ -30,7 +30,7 @@ function createFolderPicker(value: () => string, set: (folder: string) => void) 
         set(picked);
       }
     } catch (error: unknown) {
-      setFailure(`Bitwire couldn't open the folder picker: ${reason(error)}`);
+      setFailure(`Bitwire couldn't open the folder picker: ${reasonOf(error)}`);
     }
   };
   return { failure, clear: () => setFailure(undefined), choose };

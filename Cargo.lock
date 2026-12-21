@@ -541,6 +541,7 @@ dependencies = [
  "rustls-platform-verifier",
  "sha2",
  "tokio",
+ "tower-service",
  "url",
 ]
 

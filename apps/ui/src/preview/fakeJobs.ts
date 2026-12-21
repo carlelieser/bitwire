@@ -6,6 +6,7 @@ import { cleared, viewOf, withUser } from "./fakeChecksums";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
+import { refused } from "./refusals";
 
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
 const PAGE = 1000;
@@ -62,13 +63,13 @@ export class FakeJobs {
   }
 
   get(params: JobGetParams): JobView {
-    const entry = this.require(params.id, "job.get");
+    const entry = this.require(params.id);
     return params.include === undefined ? entry : { ...entry, ...detailOf(entry) };
   }
 
   /** Applies the changes and tells listeners: a state change when the state moved, else an update. */
   change(id: string, changes: Partial<JobView>): JobView {
-    const before = this.require(id, "change");
+    const before = this.require(id);
     const after = { ...before, ...changes };
     this.jobs.set(id, after);
     if (after.state === before.state) {
@@ -81,7 +82,7 @@ export class FakeJobs {
 
   /** Changes a job without telling anyone, as progress does between events. */
   quietly(id: string, changes: Partial<JobView>): JobView {
-    const after = { ...this.require(id, "update"), ...changes };
+    const after = { ...this.require(id), ...changes };
     this.jobs.set(id, after);
     return after;
   }
@@ -96,11 +97,15 @@ export class FakeJobs {
 
   add(params: JobAddParams): AddResult {
     const entries = params.inputs.map((given): AddEntry => (typeof given === "string" ? { input: given } : given));
-    const checksums = new Map(entries.flatMap((entry) => (entry.checksum === undefined ? [] : [[entry.input, viewOf(entry.checksum, "user", "job.add")] as const])));
+    const checksums = new Map(entries.flatMap((entry) => (entry.checksum === undefined ? [] : [[entry.input, viewOf(entry.checksum, "user")] as const])));
     const added: JobView[] = [];
     const skipped: JobView[] = [];
     const policy = params.onDuplicate ?? "error";
     const queue = params.options?.queue ?? this.defaultQueue;
+    const unsupported = entries.find((entry) => entry.input.includes("unsupported"));
+    if (unsupported !== undefined) {
+      throw refused({ kind: "unsupported_locator" }, `no adapter downloads ${unsupported.input}`);
+    }
     for (const entry of entries) {
       const existing = this.all().find((job) => job.input === entry.input);
       if (existing === undefined || policy === "add") {
@@ -111,7 +116,7 @@ export class FakeJobs {
         this.remove([existing.id]);
         added.push(this.create(entry, queue, checksums.get(entry.input)));
       } else {
-        throw new Error(`job.add: ${entry.input} is already a download`);
+        throw refused({ kind: "duplicate", jobId: existing.id }, `job ${existing.id} already downloads this`);
       }
     }
     return skipped.length === 0 ? { jobs: added } : { jobs: added, skipped };
@@ -169,8 +174,25 @@ export class FakeJobs {
 
   update(id: string, changes: JobChanges): JobView {
     const { checksum, ...fields } = changes;
-    const checksums = checksum === undefined ? {} : { checksums: withUser(this.require(id, "job.update").checksums, checksum) };
+    const checksums = checksum === undefined ? {} : { checksums: withUser(this.require(id).checksums, checksum) };
     return this.change(id, { ...fields, ...checksums });
+  }
+
+  /** `job.update`: a name another download has in the folder, or a folder with `read-only` in its path, is refused as the engine refuses them: a new folder is checked before anything moves. */
+  edit(id: string, changes: JobChanges): JobView {
+    const current = this.require(id);
+    const name = changes.name ?? current.name;
+    const directory = changes.directory ?? current.directory;
+    const isMoving = changes.name !== undefined || changes.directory !== undefined;
+    const holder = this.all().find((entry) => entry.id !== id && entry.name === name && entry.directory === directory);
+    if (isMoving && holder !== undefined) {
+      throw refused({ kind: "invalid_input", takenName: name }, `a file named ${name} already exists in this folder`);
+    }
+    if (isMoving && directory?.includes("read-only") === true) {
+      const failed = changes.directory === undefined ? `relocate failed for ${directory}/${name}` : `check_folder failed for ${directory}`;
+      throw refused({ kind: "storage", storage: "permission_denied" }, `${failed}: PermissionDenied`);
+    }
+    return this.update(id, changes);
   }
 
   move(params: JobMoveParams): JobView[] {
@@ -180,7 +202,7 @@ export class FakeJobs {
       const moving = targets.filter((entry) => (params.queue ?? entry.queue) === queue).map((entry) => entry.id);
       this.renumber(queue, placed(this.orderOf(queue), moving, params));
     }
-    return targets.map((entry) => this.require(entry.id, "job.move"));
+    return targets.map((entry) => this.require(entry.id));
   }
 
   /** Ids of a queue's unfinished jobs, first in line first. */
@@ -203,7 +225,7 @@ export class FakeJobs {
 
   private renumber(queue: string, order: readonly string[]): void {
     order.forEach((id, position) => {
-      const current = this.require(id, "job.move");
+      const current = this.require(id);
       if (current.queue !== queue || current.position !== position) {
         this.change(id, { queue, position });
       }
@@ -223,10 +245,10 @@ export class FakeJobs {
     return entry;
   }
 
-  private require(id: string, operation: string): JobView {
+  private require(id: string): JobView {
     const entry = this.jobs.get(id);
     if (entry === undefined) {
-      throw new Error(`${operation}: no download with id ${id}`);
+      throw refused({ kind: "not_found" }, `no job ${id}`);
     }
     return entry;
   }
