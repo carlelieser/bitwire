@@ -86,8 +86,11 @@ async fn fetch_segment(fetch: &Fetch, segment: &Arc<Segment>, read: &Received) -
     let connection = Connection { fetch, segment, read };
     let hold = segment.hold();
     for sent in 0_u64.. {
-        if sent > 0 {
-            quiet(fetch).await;
+        let is_quiet = fetch.quiet.until(fetch.clock.now()).is_some();
+        if sent > 0 && is_quiet {
+            // Its next request would be a new one: the rest waits in line.
+            read.give_back(segment.take_rest());
+            return Ok(());
         }
         let rest = segment.remaining();
         // A racer that starts after the last bytes were claimed has nothing to ask for.
@@ -118,15 +121,6 @@ async fn fetch_segment(fetch: &Fetch, segment: &Arc<Segment>, read: &Received) -
         }
     }
     Ok(())
-}
-
-/// Waits out the job's and its host's quiet period: a connection's next
-/// request is a new request like any other.
-async fn quiet(fetch: &Fetch) {
-    while let Some(until) = fetch.quiet.until(fetch.clock.now()) {
-        let left = until.saturating_duration_since(fetch.clock.now());
-        fetch.clock.sleep(left).await;
-    }
 }
 
 /// The check of a response to a request for `asked`, from its headers;

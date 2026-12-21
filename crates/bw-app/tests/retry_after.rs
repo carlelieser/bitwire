@@ -125,9 +125,9 @@ async fn a_new_retry_after_to_the_retried_job_quiets_the_host_again() {
 }
 
 /// Two connections asking piece by piece, as content digests make them.
-/// A piece request is answered `503` with `Retry-After: 30` while the
-/// other connection is mid-piece: that one finishes its piece but asks
-/// for no other until the 30 s are over.
+/// A piece request is answered `503` with `Retry-After: 30`; the other
+/// connection finishes the piece it is in but asks for no other until the
+/// 30 s are over.
 #[tokio::test(start_paused = true)]
 async fn a_retry_after_holds_back_the_next_piece_of_every_connection() {
     let protocol = Arc::new(Served {

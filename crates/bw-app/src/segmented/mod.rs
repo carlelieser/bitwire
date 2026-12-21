@@ -244,10 +244,11 @@ impl Connections {
     }
 
     /// Queues again, for the next connection, claims of a response the
-    /// ended connection did not finish checking.
+    /// ended connection did not finish checking, and what it gave back.
     fn requeue(&mut self, link: &Link, unchecked: Vec<Range<u64>>) {
         let retries = link.retries;
-        let pending = unchecked.into_iter().map(|range| Pending { range, retries });
+        let ranges = unchecked.into_iter().chain(link.read.take_given_back());
+        let pending = ranges.map(|range| Pending { range, retries });
         self.unassigned.extend(pending);
     }
 
