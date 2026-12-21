@@ -46,9 +46,12 @@ fn register(app: &AppHandle) -> Result<Identity, String> {
     }
     activator::register(app.clone(), identity.activator)?;
     // What the Action Center still holds from an earlier run names notifications this run never showed.
-    ToastNotificationManager::History()
-        .and_then(|history| history.ClearWithId(&HSTRING::from(&identity.app_id)))
-        .map_err(|error| failed(&error))?;
+    // Left there, they do nothing when activated; the registration stands either way.
+    let cleared = ToastNotificationManager::History()
+        .and_then(|history| history.ClearWithId(&HSTRING::from(&identity.app_id)));
+    if let Err(error) = cleared {
+        eprintln!("bitwire: can't clear the notifications of an earlier run: {error}");
+    }
     Ok(identity)
 }
 
