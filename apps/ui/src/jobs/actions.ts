@@ -7,6 +7,16 @@ import type { Row } from "./table";
 /** A job-list action: an engine command or one the window runs itself. */
 export type JobAction = Command | "open" | "reveal" | "cancel" | "remove";
 
+/** Everything but opening and revealing files goes through the engine. */
+export function isEngineAction(action: JobAction): boolean {
+  return action !== "open" && action !== "reveal";
+}
+
+/** While the list is dimmed, only the actions that need no engine remain. */
+export function isAvailable(action: JobAction, isDimmed: boolean): boolean {
+  return !isDimmed || !isEngineAction(action);
+}
+
 const isComplete = (row: Row) => row.job.state === "complete";
 
 /** Ids of the finished jobs, whose files exist to open and reveal. */
@@ -40,9 +50,9 @@ export interface MenuEntry {
 /**
  * The context menu's groups in the spec's order (FEATURES §5 "Context menu").
  * An action is listed when it applies to at least one selected job; the
- * others are left out, not disabled.
+ * others are left out, not disabled. While dimmed, engine actions are left out too.
  */
-export function menuGroups(rows: readonly Row[]): MenuEntry[][] {
+export function menuGroups(rows: readonly Row[], isDimmed = false): MenuEntry[][] {
   const finished = finishedIds(rows);
   const unfinished = rows.filter((row) => !isComplete(row)).map((row) => row.job.id);
   const groups: MenuEntry[][] = [
@@ -56,5 +66,6 @@ export function menuGroups(rows: readonly Row[]): MenuEntry[][] {
       { action: "remove", ids: finished },
     ],
   ];
-  return groups.map((group) => group.filter((entry) => entry.ids.length > 0)).filter((group) => group.length > 0);
+  const isListed = (entry: MenuEntry) => entry.ids.length > 0 && isAvailable(entry.action, isDimmed);
+  return groups.map((group) => group.filter(isListed)).filter((group) => group.length > 0);
 }

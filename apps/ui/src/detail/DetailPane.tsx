@@ -33,6 +33,10 @@ export interface DetailPaneProps {
   layout: Layout;
   sizeBase: SizeBase;
   onAction: (action: JobAction, ids: string[]) => void;
+  /** The engine is away: engine actions show disabled. */
+  isDimmed: boolean;
+  /** Whether the ⋯ menu has anything to list. */
+  hasMenu: boolean;
   /** The ⋯ button: open the job's context menu. */
   onMenu: (anchor: MenuAnchor) => void;
   /** Esc: back to the list. */
@@ -54,7 +58,7 @@ export function DetailPane(props: DetailPaneProps) {
       <aside ref={props.attach} class="detail-pane" style={{ width: `${props.layout.width()}px` }} aria-label="Details" tabIndex={-1} onKeyDown={onKeyDown}>
         <Switch>
           <Match when={props.rows.length > 1}>
-            <ManyJobs rows={props.rows} sizeBase={props.sizeBase} onCommand={props.onAction} />
+            <ManyJobs rows={props.rows} sizeBase={props.sizeBase} isDisabled={props.isDimmed} onCommand={props.onAction} />
           </Match>
           <Match when={props.rows[0]}>{(row) => <OneJob pane={props} row={row()} />}</Match>
         </Switch>
@@ -70,7 +74,7 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   const live = createDetail(props.pane.api, job, period);
   const run = (command: Command) => props.pane.onAction(command, [job().id]);
   const overview = () => (
-    <Overview api={props.pane.api} row={props.row} detail={live.detail()} queueName={props.pane.queueNames().get(job().queue)} sizeBase={props.pane.sizeBase} onCommand={run} />
+    <Overview api={props.pane.api} row={props.row} detail={live.detail()} queueName={props.pane.queueNames().get(job().queue)} sizeBase={props.pane.sizeBase} isDisabled={props.pane.isDimmed} onCommand={run} />
   );
   const connections = () => <Connections connections={isRunning() ? (live.detail()?.connections ?? []) : []} sizeBase={props.pane.sizeBase} />;
   const isRunning = () => viewState(job().state) === "downloading";
@@ -80,7 +84,7 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   ];
   return (
     <>
-      <Header row={props.row} onAction={(action) => props.pane.onAction(action, [job().id])} onMenu={props.pane.onMenu} />
+      <Header row={props.row} isDimmed={props.pane.isDimmed} hasMenu={props.pane.hasMenu} onAction={(action) => props.pane.onAction(action, [job().id])} onMenu={props.pane.onMenu} />
       <Show when={live.failure()}>
         {(failure) => <InlineAlert severity="danger">Bitwire couldn't load the details: {reason(failure())}</InlineAlert>}
       </Show>
@@ -89,7 +93,7 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   );
 }
 
-function Header(props: { row: Row; onAction: (action: JobAction) => void; onMenu: (anchor: MenuAnchor) => void }) {
+function Header(props: { row: Row; isDimmed: boolean; hasMenu: boolean; onAction: (action: JobAction) => void; onMenu: (anchor: MenuAnchor) => void }) {
   const job = () => props.row.job;
   const state = () => stateText(job());
   return (
@@ -102,8 +106,8 @@ function Header(props: { row: Row; onAction: (action: JobAction) => void; onMenu
           {state().label}
         </p>
       </div>
-      <ActionButton row={props.row} isTabStop onAction={props.onAction} />
-      <button type="button" class="row-action" aria-label="More actions" title="More actions" aria-haspopup="menu" onClick={(event) => props.onMenu(boxAnchor(event.currentTarget))}>
+      <ActionButton row={props.row} isTabStop isDisabled={props.isDimmed} onAction={props.onAction} />
+      <button type="button" class="row-action" aria-label="More actions" title="More actions" aria-haspopup="menu" disabled={!props.hasMenu} onClick={(event) => props.onMenu(boxAnchor(event.currentTarget))}>
         <Ellipsis size={16} stroke-width={1.75} aria-hidden={true} />
       </button>
     </header>

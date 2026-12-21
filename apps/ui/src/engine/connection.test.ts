@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { banner, connect, SLOW_AFTER_MS, STARTING_AFTER_MS, type Connection } from "./connection";
+import { banner, connect, isListDimmed, SLOW_AFTER_MS, STARTING_AFTER_MS, type Connection } from "./connection";
 import type { EngineTransport } from "./transport";
 
 function transport(connectResult: () => Promise<{ engine: string; apiVersion: number; dataDir: string }>): EngineTransport {
@@ -12,6 +12,18 @@ async function states(subject: EngineTransport): Promise<Connection[]> {
   await connect(subject, () => 1_000, (connection) => seen.push(connection));
   return seen;
 }
+
+describe("isListDimmed", () => {
+  it("dims the list in every state but connected", () => {
+    const info = { engine: "1", apiVersion: 1, dataDir: "/d" };
+    const dimmed = (connection: Connection) => isListDimmed(connection);
+
+    expect(dimmed({ kind: "connected", info })).toBe(false);
+    expect(dimmed({ kind: "stopped" })).toBe(true);
+    expect(dimmed({ kind: "restarting" })).toBe(true);
+    expect(dimmed({ kind: "connecting", since: 0 })).toBe(true);
+  });
+});
 
 describe("banner", () => {
   const connecting: Connection = { kind: "connecting", since: 0 };
