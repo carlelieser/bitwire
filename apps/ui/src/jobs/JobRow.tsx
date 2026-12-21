@@ -54,6 +54,8 @@ export interface JobRowProps {
   /** Pixels, from the density setting. */
   height: number;
   isSelected: boolean;
+  /** Selected and no longer in the view: kept on screen, dimmed, until deselected. */
+  isOutside: boolean;
   /** The engine is away: the row action is off. */
   isDimmed: boolean;
   /** Unix seconds, for the Added column. */
@@ -120,6 +122,7 @@ export function JobRow(props: JobRowProps) {
       role="row"
       aria-rowindex={props.index + 2}
       aria-selected={props.isSelected}
+      data-outside={props.isOutside ? "" : undefined}
       style={{ transform: `translateY(${props.index * props.height}px)` }}
       onMouseDown={(event) => props.onPointer(event)}
       onDblClick={() => props.onActivate()}

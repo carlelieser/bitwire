@@ -1,7 +1,7 @@
 // The list's column layout as the window uses it: kept per view in storage,
 // fitted to the room the list has, and previewed while a column is dragged.
 
-import { createMemo, createSignal } from "solid-js";
+import { type Accessor, createComputed, createMemo, createSignal, on } from "solid-js";
 
 import {
   type ColumnKey,
@@ -21,10 +21,18 @@ function sameKeys(left: readonly ColumnKey[], right: readonly ColumnKey[]): bool
   return left.length === right.length && left.every((key, index) => key === right[index]);
 }
 
-export function createColumnState(storage: Pick<Storage, "getItem" | "setItem">, view: string) {
-  const storageKey = KEY_PREFIX + view;
-  const [stored, setStored] = createSignal<ColumnLayout>(parseLayout(storage.getItem(storageKey)) ?? defaultLayout());
+/** `view` names the sidebar view (`viewKey`); each keeps its own layout, read again when the view changes. */
+export function createColumnState(storage: Pick<Storage, "getItem" | "setItem">, view: Accessor<string>) {
+  const storageKey = () => KEY_PREFIX + view();
+  const read = () => parseLayout(storage.getItem(storageKey())) ?? defaultLayout();
+  const [stored, setStored] = createSignal<ColumnLayout>(read());
   const [draft, setDraft] = createSignal<ColumnLayout | null>(null);
+  createComputed(
+    on(view, () => {
+      setDraft(null);
+      setStored(read());
+    }, { defer: true }),
+  );
   const [available, setAvailable] = createSignal(Number.POSITIVE_INFINITY);
   const fitted = createMemo(() => fitColumns(stored(), available()));
   /** Rows render from these; they change only when a column appears, goes, or moves. */
@@ -33,7 +41,7 @@ export function createColumnState(storage: Pick<Storage, "getItem" | "setItem">,
   const commit = (next: ColumnLayout) => {
     setDraft(null);
     setStored(next);
-    storage.setItem(storageKey, serializeLayout(next));
+    storage.setItem(storageKey(), serializeLayout(next));
   };
   return {
     keys,

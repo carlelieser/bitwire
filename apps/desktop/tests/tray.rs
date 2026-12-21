@@ -1,6 +1,8 @@
 //! What the tray shows, from the engine events it receives.
 
-use bitwire_desktop::tray::face::{Action, Entry, Face, Glyph, Link, Mood, Progress, face};
+use bitwire_desktop::tray::face::{
+    Action, COMPLETED_VIEW, DOWNLOADING_VIEW, Entry, FAILED_VIEW, Face, Glyph, Link, Mood, Progress, face,
+};
 use bitwire_desktop::tray::jobs::{Applied, Jobs};
 use bitwire_desktop::tray::text;
 use bw_core::api::Request;
@@ -271,4 +273,30 @@ fn writes_sizes_times_and_names_like_the_job_list() {
     )]);
     assert_eq!(text::progress(&view[0], 1000, 1000), "0% · 2 h 0 min");
     assert_eq!(text::progress(&view[0], 0, 1000), "0%");
+}
+
+#[test]
+fn opens_the_views_its_items_name() {
+    let many: Vec<_> = (0..7)
+        .map(|id| job(&id.to_string(), "active", json!({})))
+        .collect();
+    assert!(has(&shown(&jobs(&many)), &Action::ShowView(DOWNLOADING_VIEW)));
+
+    let mut failing = jobs(&[job("new", "active", json!({}))]);
+    state(&mut failing, "active", &job("new", "failed", json!({})));
+    assert!(has(&shown(&failing), &Action::ShowView(FAILED_VIEW)));
+
+    let done = jobs(&[job("one", "complete", json!({ "completedAt": NOW }))]);
+    let face = shown(&done);
+    let Some(Entry::Submenu { entries, .. }) = face
+        .menu
+        .iter()
+        .find(|entry| matches!(entry, Entry::Submenu { .. }))
+    else {
+        panic!("no submenu");
+    };
+    assert!(entries.iter().any(|entry| matches!(
+        entry,
+        Entry::Item { action: Some(Action::ShowView(view)), .. } if *view == COMPLETED_VIEW
+    )));
 }
