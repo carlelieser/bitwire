@@ -104,9 +104,12 @@ pub fn run() {
     builder
         .build(tauri::generate_context!())
         .expect("the Bitwire window failed to start")
-        .run(|_app, _event| {
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                notify::stop(app);
+            }
             #[cfg(target_os = "macos")]
-            on_macos_event(_app, &_event);
+            on_macos_event(app, &event);
         });
 }
 

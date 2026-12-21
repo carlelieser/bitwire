@@ -226,6 +226,7 @@ async fn open(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) ->
     });
     announce(app, Change::Connected { info: info.clone() });
     tauri::async_runtime::spawn(learn_settings(app.clone()));
+    notify::on_engine_connected(app);
     Ok(info)
 }
 
