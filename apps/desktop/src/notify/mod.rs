@@ -16,9 +16,10 @@ mod settings;
 mod windows;
 pub mod wording;
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bw_core::api::Request;
+use bw_core::ports::ClockPort;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -49,12 +50,17 @@ pub enum Permission {
     Unreported,
 }
 
-#[derive(Default)]
 pub struct Alerts {
     notifier: Mutex<Notifier>,
 }
 
 impl Alerts {
+    pub fn new(clock: Arc<dyn ClockPort>) -> Self {
+        Self {
+            notifier: Mutex::new(Notifier::new(clock)),
+        }
+    }
+
     /// Nothing in it is left half changed.
     fn notifier(&self) -> MutexGuard<'_, Notifier> {
         self.notifier.lock().unwrap_or_else(PoisonError::into_inner)

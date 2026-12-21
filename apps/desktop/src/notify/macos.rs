@@ -1,17 +1,13 @@
 //! Notifications through `UNUserNotificationCenter`, which needs the packaged
 //! app: the center refuses a process that has no bundle (ARCHITECTURE §13).
 
-use std::time::Duration;
-
 use mac_usernotifications as center;
 use mac_usernotifications::AuthorizationStatus;
 use tauri::AppHandle;
 
 use super::content::{Notification, Response};
+use super::notifier::ANSWERABLE;
 use super::{Permission, answer};
-
-/// How long the person has to activate a notification before it is taken off the screen and forgotten.
-const STAYS: Duration = Duration::from_secs(24 * 60 * 60);
 
 const DENIED: &str = "Notifications are turned off for Bitwire in System Settings.";
 
@@ -48,7 +44,7 @@ pub async fn show(app: &AppHandle, notification: &Notification) -> Result<(), St
         .title(&content.title)
         .message(&content.body)
         .default_sound()
-        .timeout(STAYS);
+        .timeout(ANSWERABLE);
     for action in &content.actions {
         request = request.action(center::Action::button(action.id, action.label));
     }

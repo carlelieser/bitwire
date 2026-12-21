@@ -13,7 +13,7 @@ use zbus::zvariant::Value;
 use zbus::{Connection, MatchRule, MessageStream};
 
 use super::content::{Notification, Response};
-use super::notifier::MAX_WAITING;
+use super::notifier::{ANSWERABLE, MAX_WAITING};
 use super::{Permission, answer};
 
 const SERVER: &str = "org.freedesktop.Notifications";
@@ -81,7 +81,7 @@ pub async fn show(app: &AppHandle, notification: &Notification) -> Result<(), St
         content.body.as_str(),
         actions,
         hints,
-        -1i32,
+        i32::try_from(ANSWERABLE.as_millis()).unwrap_or(i32::MAX),
     );
     let reply = bus
         .call_method(Some(SERVER), PATH, Some(SERVER), "Notify", &arguments)

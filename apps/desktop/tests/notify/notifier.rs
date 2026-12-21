@@ -1,7 +1,12 @@
 use bitwire_desktop::notify::content::{Content, Effect, Kind, Response, Switches};
-use bitwire_desktop::notify::notifier::{MAX_WAITING, Notifier};
-use bitwire_desktop::notify::wording::{added, finished};
+use std::sync::Arc;
+use std::time::Duration;
 
+use bitwire_desktop::notify::notifier::{ANSWERABLE, MAX_WAITING, Notifier};
+use bitwire_desktop::notify::wording::{added, finished};
+use bw_core::ports::ClockPort;
+
+use crate::clock::ManualClock;
 use crate::job;
 
 fn done(name: &str) -> Content {
@@ -18,9 +23,14 @@ fn button(id: &str) -> Response {
     Response::Action(id.to_owned())
 }
 
+/// A notifier on a clock of its own, which heard no switches yet.
+fn unswitched() -> Notifier {
+    Notifier::new(Arc::new(ManualClock::new()))
+}
+
 /// A notifier that heard the default switches, all on.
 fn notifier() -> Notifier {
-    let mut notifier = Notifier::default();
+    let mut notifier = unswitched();
     assert_eq!(notifier.set_switches(Switches::default()), []);
     notifier
 }
@@ -38,7 +48,7 @@ fn each_notification_is_shown_under_a_new_id_while_its_switch_is_on() {
 
 #[test]
 fn nothing_is_shown_for_an_event_whose_switch_is_off() {
-    let mut notifier = Notifier::default();
+    let mut notifier = unswitched();
     notifier.set_switches(Switches {
         notify_finished: false,
         ..Switches::default()
@@ -139,7 +149,7 @@ fn a_refusal_is_told_only_the_first_time_and_the_refused_one_is_forgotten() {
 
 #[test]
 fn what_is_due_before_the_switches_are_known_waits_and_shows_only_if_switched_on() {
-    let mut notifier = Notifier::default();
+    let mut notifier = unswitched();
 
     assert_eq!(notifier.prepare(Kind::Finished, done("a.iso")), None);
     assert_eq!(notifier.prepare(Kind::Added, added(&[])), None);
@@ -154,9 +164,27 @@ fn what_is_due_before_the_switches_are_known_waits_and_shows_only_if_switched_on
 
 #[test]
 fn what_waited_is_shown_once() {
-    let mut notifier = Notifier::default();
+    let mut notifier = unswitched();
     notifier.prepare(Kind::Finished, done("a.iso"));
 
     assert_eq!(notifier.set_switches(Switches::default()).len(), 1);
     assert_eq!(notifier.set_switches(Switches::default()), []);
+}
+
+#[test]
+fn a_notification_can_be_answered_for_a_day_and_is_then_forgotten() {
+    let clock = Arc::new(ManualClock::new());
+    let mut notifier = Notifier::new(clock.clone());
+    notifier.set_switches(Switches::default());
+    let older = notifier.prepare(Kind::Finished, done("a.iso")).expect("shown");
+    let newer = notifier.prepare(Kind::Finished, done("b.iso")).expect("shown");
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("a runtime");
+    runtime.block_on(clock.run(clock.sleep(ANSWERABLE - Duration::from_secs(1)), |_| {}));
+    assert_eq!(notifier.respond(&older.id, &button("open")), Some(open("a.iso")));
+    runtime.block_on(clock.run(clock.sleep(Duration::from_secs(1)), |_| {}));
+
+    assert_eq!(notifier.respond(&newer.id, &button("open")), None);
 }
