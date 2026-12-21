@@ -10,7 +10,7 @@ use bw_core::ports::{StorageErrorKind, StoragePort};
 use bw_core::units::{format_duration, format_size};
 use serde_json::Value;
 
-use super::checks::{choice, count, duration, folder, size};
+use super::checks::{choice, count, duration, extensions, folder, size};
 use crate::{AppError, Settings};
 
 const PER_JOB: RangeInclusive<u16> = 1..=32;
@@ -30,6 +30,8 @@ pub(crate) enum Kind {
     Number,
     Switch,
     Text,
+    /// Written as items separated by commas.
+    List,
 }
 
 /// The reason a value is refused, without the key.
@@ -148,6 +150,22 @@ pub(crate) const KEYS: &[Key] = &[
         },
     },
     Key {
+        name: "clipboard.enabled",
+        kind: Kind::Switch,
+        set: |settings, value| {
+            settings.clipboard_enabled = value.as_bool().ok_or("must be true or false")?;
+            Ok(())
+        },
+    },
+    Key {
+        name: "clipboard.extensions",
+        kind: Kind::List,
+        set: |settings, value| {
+            settings.clipboard_extensions = extensions(value)?;
+            Ok(())
+        },
+    },
+    Key {
         name: "update.check",
         kind: Kind::Switch,
         set: |settings, value| {
@@ -184,6 +202,8 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         on_remote_change: settings.on_remote_change,
         preallocate: settings.preallocate,
         default_dir: settings.default_dir.display().to_string(),
+        clipboard_enabled: settings.clipboard_enabled,
+        clipboard_extensions: settings.clipboard_extensions.clone(),
         update_check: settings.update_check,
         update_channel: settings.update_channel,
         sources,

@@ -91,6 +91,12 @@ pub struct SettingsView {
     pub preallocate: Preallocate,
     #[serde(rename = "storage.default_dir")]
     pub default_dir: String,
+    /// Whether the desktop app watches the clipboard for links to offer.
+    #[serde(rename = "clipboard.enabled")]
+    pub clipboard_enabled: bool,
+    /// The file extensions the clipboard monitor offers, lowercase and without a dot.
+    #[serde(rename = "clipboard.extensions")]
+    pub clipboard_extensions: Vec<String>,
     /// Whether the desktop app looks for updates by itself.
     #[serde(rename = "update.check")]
     pub update_check: bool,
@@ -171,6 +177,18 @@ pub struct SettingsPatch {
         skip_serializing_if = "Option::is_none"
     )]
     pub default_dir: Option<String>,
+    #[serde(
+        rename = "clipboard.enabled",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub clipboard_enabled: Option<bool>,
+    #[serde(
+        rename = "clipboard.extensions",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub clipboard_extensions: Option<Vec<String>>,
     #[serde(rename = "update.check", default, skip_serializing_if = "Option::is_none")]
     pub update_check: Option<bool>,
     #[serde(rename = "update.channel", default, skip_serializing_if = "Option::is_none")]

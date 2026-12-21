@@ -34,6 +34,10 @@ fn ladders() -> Vec<Ladder> {
             values: [json!("2MiB"), json!("3MiB"), json!("4MiB"), json!("5MiB")],
         },
         Ladder {
+            key: "clipboard.extensions",
+            values: [json!(["iso"]), json!(["zip"]), json!(["dmg", "exe"]), json!(["msi"])],
+        },
+        Ladder {
             key: "update.channel",
             values: [json!("beta"), json!("stable"), json!("beta"), json!("stable")],
         },
@@ -61,6 +65,7 @@ fn variable(key: &str) -> String {
 fn text(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
+        Value::Array(items) => items.iter().map(text).collect::<Vec<_>>().join(","),
         other => other.to_string(),
     }
 }

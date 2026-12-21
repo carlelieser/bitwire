@@ -216,5 +216,10 @@ fn typed(kind: Kind, text: &str) -> Result<Value, Reason> {
             .map(Value::Bool)
             .map_err(|_| "must be true or false".to_owned()),
         Kind::Text => Ok(Value::String(text.to_owned())),
+        Kind::List => Ok(Value::Array(
+            text.split(',')
+                .map(|item| Value::String(item.trim().to_owned()))
+                .collect(),
+        )),
     }
 }
