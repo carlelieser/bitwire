@@ -8,12 +8,14 @@ import { QUEUE_DEFAULT, QUEUE_NIGHT, QUEUE_WORK } from "./queues";
 const MB = 1_000_000;
 const GB = 1_000 * MB;
 
-type Seed = Partial<JobView> & Pick<JobView, "name" | "state">;
+export type Seed = Partial<JobView> & Pick<JobView, "name" | "state">;
 
 export interface SampleJobs {
   jobs: JobView[];
   /** Waiting jobs that retry on time, then fail again, so a countdown can be watched. */
   retrying: string[];
+  /** Jobs that stay part-way through verifying, with the bytes hashed. */
+  held: { id: string; verifiedBytes: number }[];
 }
 
 /** One name per state; a state added to the schema fails the check until it has one. */
@@ -129,11 +131,15 @@ function withPositions(jobs: JobView[]): JobView[] {
   });
 }
 
+/** The jobs the seeds describe, numbered and placed in their queues. */
+export function build(seeds: readonly Seed[], now: number): JobView[] {
+  return withPositions(seeds.map((seed, index) => toJob(seed, index, now)));
+}
+
 export function sampleJobs(now: number): SampleJobs {
-  const seeds = [...runningSeeds(now), ...waitingSeeds(now), ...pausedSeeds(), ...failedSeeds(), ...finishedSeeds(now)];
-  const jobs = withPositions(seeds.map((seed, index) => toJob(seed, index, now)));
+  const jobs = build([...runningSeeds(now), ...waitingSeeds(now), ...pausedSeeds(), ...failedSeeds(), ...finishedSeeds(now)], now);
   const retrying = jobs.filter((entry) => RETRYING_NAMES.includes(entry.name)).map((entry) => entry.id);
-  return { jobs, retrying };
+  return { jobs, retrying, held: [] };
 }
 
 /** One of each, so the Connections tab shows every status. */

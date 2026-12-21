@@ -2,6 +2,7 @@
 
 import type { FailureReason } from "../engine/transport";
 import type { LeftOver } from "../settings/leftOver";
+import { integrityJobs } from "./integrityJobs";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { sampleQueues } from "./queues";
 import { sampleSettings } from "./settings";
@@ -45,8 +46,9 @@ const EVERYTHING: Scenario = {
 
 export const SCENARIOS = {
   all: EVERYTHING,
-  empty: { ...EVERYTHING, description: "First run: no downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [] }), leftOver: null, hasHadJobs: false },
-  "empty-cleared": { ...EVERYTHING, description: "No downloads left after a cleared history.", jobs: () => ({ jobs: [], retrying: [] }), leftOver: null },
+  empty: { ...EVERYTHING, description: "First run: no downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null, hasHadJobs: false },
+  integrity: { ...EVERYTHING, description: "Checksums in every state: unverified, verifying 63%, verified, mismatch, unsupported, weak, none; two downloads go on to verify. A digest ending in dead never matches.", jobs: integrityJobs },
+  "empty-cleared": { ...EVERYTHING, description: "No downloads left after a cleared history.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null },
   "low-space": { ...EVERYTHING, description: "2 GB free: the add dialog warns for 4.7 GB (a link with `big`).", space: { kind: "free", freeBytes: 2 * GB } },
   "space-unreadable": { ...EVERYTHING, description: "The engine cannot read the volume's free space.", space: { kind: "unreadable" } },
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },

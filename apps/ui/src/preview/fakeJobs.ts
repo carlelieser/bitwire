@@ -1,13 +1,17 @@
 // The fake engine's downloads: what each job method does to them.
 
-import type { AddResult, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobView, ListResult, ProbeResult } from "../engine/rpc.gen";
+import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobView, ListResult, ProbeResult } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
+import { cleared, viewOf, withUser } from "./fakeChecksums";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
 
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
 const PAGE = 1000;
+
+/** What `job.update` changes, apart from the job. */
+export type JobChanges = Partial<Pick<JobView, "name" | "directory" | "queue" | "input">> & { checksum?: string | null };
 
 interface Selection {
   ids?: readonly string[];
@@ -85,21 +89,23 @@ export class FakeJobs {
   }
 
   add(params: JobAddParams): AddResult {
+    const entries = params.inputs.map((given): AddEntry => (typeof given === "string" ? { input: given } : given));
+    const checksums = new Map(entries.flatMap((entry) => (entry.checksum === undefined ? [] : [[entry.input, viewOf(entry.checksum, "user", "job.add")] as const])));
     const added: JobView[] = [];
     const skipped: JobView[] = [];
     const policy = params.onDuplicate ?? "error";
-    for (const given of params.inputs) {
-      const input = typeof given === "string" ? given : given.input;
-      const existing = this.all().find((entry) => entry.input === input);
+    const queue = params.options?.queue ?? this.defaultQueue;
+    for (const entry of entries) {
+      const existing = this.all().find((job) => job.input === entry.input);
       if (existing === undefined || policy === "add") {
-        added.push(this.create(input, params.options?.queue ?? this.defaultQueue));
+        added.push(this.create(entry, queue, checksums.get(entry.input)));
       } else if (policy === "skip") {
         skipped.push(existing);
       } else if (policy === "replace") {
         this.remove([existing.id]);
-        added.push(this.create(input, params.options?.queue ?? this.defaultQueue));
+        added.push(this.create(entry, queue, checksums.get(entry.input)));
       } else {
-        throw new Error(`job.add: ${input} is already a download`);
+        throw new Error(`job.add: ${entry.input} is already a download`);
       }
     }
     return skipped.length === 0 ? { jobs: added } : { jobs: added, skipped };
@@ -120,7 +126,7 @@ export class FakeJobs {
   retry(selection: Selection, isRestart: boolean): JobView[] {
     return this.select(selection)
       .filter((entry) => entry.state === "failed")
-      .map((entry) => this.start(entry.id, isRestart ? { completedBytes: 0 } : {}));
+      .map((entry) => this.start(entry.id, isRestart ? { completedBytes: 0, checksums: cleared(entry.checksums) } : {}));
   }
 
   remove(ids: readonly string[]): string[] {
@@ -131,8 +137,10 @@ export class FakeJobs {
     return removed;
   }
 
-  update(id: string, changes: Partial<Pick<JobView, "name" | "directory" | "queue" | "input">>): JobView {
-    return this.change(id, changes);
+  update(id: string, changes: JobChanges): JobView {
+    const { checksum, ...fields } = changes;
+    const checksums = checksum === undefined ? {} : { checksums: withUser(this.require(id, "job.update").checksums, checksum) };
+    return this.change(id, { ...fields, ...checksums });
   }
 
   move(params: JobMoveParams): JobView[] {
@@ -172,11 +180,13 @@ export class FakeJobs {
     });
   }
 
-  private create(input: string, queue: string): JobView {
+  private create(given: AddEntry, queue: string, checksum: ChecksumView | undefined): JobView {
+    const { input } = given;
     const probe = probeOf(input);
     const id = `j${this.nextId++}`;
-    const name = probe.suggestedName ?? input;
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...(probe.size === undefined ? {} : { totalBytes: probe.size }) };
+    const name = given.name ?? probe.suggestedName ?? input;
+    const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(checksum === undefined ? {} : { checksums: [checksum] }) };
+    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known };
     this.jobs.set(id, entry);
     this.starting.add(id);
     this.bus.emit("job.added", { job: entry });

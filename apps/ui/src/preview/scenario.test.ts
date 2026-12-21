@@ -64,3 +64,20 @@ describe("the all scenario", () => {
     expect(new Set(layers)).toEqual(new Set(["default", "file", "stored", "environment", "flag"]));
   });
 });
+
+describe("the integrity scenario", () => {
+  const jobs = SCENARIOS.integrity.jobs(NOW);
+  const checksums = jobs.jobs.flatMap((entry) => entry.checksums ?? []);
+
+  it("has a checksum in every status, a weak one, an unsupported one, and a job without any", () => {
+    expect(new Set(checksums.map((entry) => entry.status))).toEqual(new Set(["unverified", "verified", "mismatch", "unsupported"]));
+    expect(checksums.some((entry) => entry.isWeak)).toBe(true);
+    expect(checksums.some((entry) => entry.status === "unsupported")).toBe(true);
+    expect(jobs.jobs.some((entry) => entry.checksums === undefined)).toBe(true);
+  });
+
+  it("has every origin and holds one verifying job part-way", () => {
+    expect(new Set(checksums.map((entry) => entry.origin))).toEqual(new Set(["user", "header", "metalink", "sidecar", "plugin"]));
+    expect(jobs.held).toEqual([expect.objectContaining({ verifiedBytes: 630_000_000 })]);
+  });
+});

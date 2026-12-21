@@ -45,6 +45,7 @@ Scenarios (`src/preview/scenario.ts`):
 | Scenario | Shows |
 | --- | --- |
 | `all` | A job in every state, pause reason, and failure kind; each disk-full message; running jobs with and without a connection target and host limit; every connection status; four queues, one paused; settings from every layer, including environment and `--set`; a left-over `config.toml`; 200 GB free |
+| `integrity` | Checksums in every state on the Integrity tab: unverified, verifying 63% (held there), verified from two origins, mismatch on a failed job, an unsupported plugin algorithm, weak MD5 and SHA-1, and none; two running downloads go on to verify, one matching and one not |
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
 | `low-space` | 2 GB free, for the add dialog's warning |
@@ -52,6 +53,16 @@ Scenarios (`src/preview/scenario.ts`):
 | `engine-stops` | The engine goes away after 3 s and stays away |
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `start-failed`, `start-failed-config` | The engine does not start; the second adds the default-settings action |
+
+Checksums: the add dialog's Name and Checksum fields and the editor's Checksum
+field work against the fake engine, which refuses a text the real engine would
+refuse. In the add dialog, `d41d8cd98f00b204e9800998ecf8427e` reads as a
+recognized MD5 and `abc` as malformed. A download with a
+checksum in an algorithm the fake engine has is hashed for 5 s after it
+downloads (reporting `verifiedBytes`) and then completes, unless its digest
+ends in `dead`, which never matches: the job fails with `checksum_mismatch`
+and shows the computed digest. A checksum in any other algorithm, such as
+`xxh3:2d06800538d394c2`, is shown as unsupported and not enforced.
 
 Progress and state changes arrive on a timer: downloads advance and finish, and
 two waiting jobs retry when their time comes, run for 8 s, and wait again. The
