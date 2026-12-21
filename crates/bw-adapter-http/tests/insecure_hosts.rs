@@ -11,7 +11,7 @@ use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
 use bw_core::ports::{AdapterFailure, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
-use bw_runtime::TokioClock;
+use bw_testkit::fakes::PausedClock;
 use bw_testkit::server::{FaultServer, Resource};
 use bytes::Bytes;
 use url::Url;
@@ -63,10 +63,10 @@ async fn read(port: &HttpProtocol, request: RangeRequest) -> Result<Vec<u8>, Ada
 }
 
 fn http() -> HttpProtocol {
-    HttpProtocol::new(Arc::new(TokioClock)).expect("client builds")
+    HttpProtocol::new(Arc::new(PausedClock::default())).expect("client builds")
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test(start_paused = true)]
 async fn a_self_signed_certificate_fails_unless_its_host_is_listed() {
     let server = serving(FaultServer::start_self_signed().await).await;
     let port = http();
@@ -80,7 +80,7 @@ async fn a_self_signed_certificate_fails_unless_its_host_is_listed() {
     assert_eq!(listed.expect("a listed host downloads"), BODY);
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test(start_paused = true)]
 async fn another_name_for_the_same_server_is_not_covered() {
     let server = serving(FaultServer::start_self_signed().await).await;
 
@@ -91,7 +91,7 @@ async fn another_name_for_the_same_server_is_not_covered() {
     assert_eq!(other_name.kind, JobErrorKind::Tls, "{}", other_name.message);
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test(start_paused = true)]
 async fn a_connection_made_without_checks_is_not_reused_once_the_host_is_removed() {
     let server = serving(FaultServer::start_self_signed().await).await;
     let port = http();
@@ -113,12 +113,12 @@ async fn a_connection_made_without_checks_is_not_reused_once_the_host_is_removed
     assert_eq!(server.connections().accepted, 2, "a new connection was checked");
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test(start_paused = true)]
 async fn a_checked_connection_is_not_reused_for_a_listed_host() {
     let server = serving(FaultServer::start_tls().await).await;
     let port = HttpProtocol::trusting(
         server.root_certificate().into_iter().collect(),
-        Arc::new(TokioClock),
+        Arc::new(PausedClock::default()),
     )
     .expect("client builds");
     let checked = || whole(server.url(PATH), RequestOptions::default());
