@@ -1,14 +1,16 @@
 //! A server that sends no content digest gets the requests it got before
 //! content checks (ARCHITECTURE §7.2): one per segment, split by an idle
-//! connection whether or not its headers have come.
+//! connection whether or not its headers have come, even when its probe
+//! gives a digest of the whole file.
 
 mod support;
 
 use std::sync::Arc;
 
 use bw_core::job::State;
+use bw_testkit::fakes::FNV1A_64;
 use support::idle;
-use support::served::{Fixture, Served, Setup, UNIT, body};
+use support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv};
 
 fn placed(fixture: &Fixture) -> Option<Vec<u8>> {
     fixture.storage.file(&fixture.target())
@@ -31,6 +33,29 @@ async fn each_segment_is_asked_for_whole() {
     let mut opens = protocol.opens();
     opens.sort_unstable();
     assert_eq!(opens, [0, 4 * UNIT]);
+    assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
+}
+
+/// A `Repr-Digest` from the probe describes the whole file, not the
+/// responses: with no content digest the segments are asked for whole.
+#[tokio::test(start_paused = true)]
+async fn a_digest_of_the_whole_file_alone_asks_for_each_segment_whole() {
+    let whole = checksum(FNV1A_64.clone(), fnv(&body(8 * UNIT)).await);
+    let protocol = Arc::new(Served::new(body(8 * UNIT), vec![whole]));
+    let setup = Setup {
+        connections: 2,
+        piece: UNIT,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+
+    let done = fixture.settled(id).await;
+    assert_eq!(done.state, State::Complete);
+    let mut opens = protocol.opens();
+    opens.sort_unstable();
+    assert_eq!(opens, [0, 4 * UNIT], "the segments were asked for in pieces");
+    assert!(done.checksums.iter().all(|checksum| checksum.is_verified()));
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 

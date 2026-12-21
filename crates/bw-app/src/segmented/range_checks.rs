@@ -33,8 +33,8 @@ pub(crate) struct RangeChecks {
     /// `Content-Digest` of part of the file mislabels it.
     whole_file: Vec<(Algorithm, Digest)>,
     size: Option<u64>,
-    /// A response of this attempt gave a content digest worth checking, or
-    /// the job's checksums show that its server sends them.
+    /// A response gave a content digest worth checking, in this attempt
+    /// or, as the job keeps, in an earlier one.
     has_seen_digests: AtomicBool,
     found: Mutex<Found>,
 }
@@ -52,6 +52,7 @@ struct Found {
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Learned {
     pub is_ignored: bool,
+    pub has_seen_digests: bool,
     pub pieces: Vec<Checksum>,
 }
 
@@ -149,22 +150,25 @@ impl RangeChecks {
     /// What the job should keep; `None` when nothing new was learned.
     pub fn learned(&self, job: &JobRecord) -> Option<Learned> {
         let found = self.lock();
-        let is_new = found.is_ignored != job.ignores_content_digest || !found.pieces.is_empty();
+        let has_seen_digests = self.has_seen_digests();
+        let is_new = found.is_ignored != job.ignores_content_digest
+            || has_seen_digests != job.has_seen_content_digest
+            || !found.pieces.is_empty();
         is_new.then(|| Learned {
             is_ignored: found.is_ignored,
+            has_seen_digests,
             pieces: found.pieces.clone(),
         })
     }
 }
 
-/// Whether `job`, which still checks `Content-Digest`, holds a checksum
-/// its server sent: a piece, or a digest of the whole file from its headers.
+/// Whether `job`, which still checks `Content-Digest`, knows its server
+/// sends one: an earlier response gave one worth checking, or it holds a
+/// piece checksum. A digest of the whole file says nothing of responses.
 fn is_expecting_digests(job: &JobRecord) -> bool {
-    let is_from_server = |checksum: &Checksum| match checksum.scope {
-        ChecksumScope::Range(_) => true,
-        ChecksumScope::WholeFile => checksum.origin == ChecksumOrigin::Header,
-    };
-    !job.ignores_content_digest && job.checksums.iter().any(is_from_server)
+    let is_piece = |checksum: &Checksum| matches!(checksum.scope, ChecksumScope::Range(_));
+    let is_known = job.has_seen_content_digest || job.checksums.iter().any(is_piece);
+    !job.ignores_content_digest && is_known
 }
 
 /// The checksum of the piece `mismatch` covers, with what its bytes hashed to.

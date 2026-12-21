@@ -16,8 +16,9 @@ impl Attempt<'_> {
         Ok(Arc::new(RangeChecks::new(&job, prepared.resource.size)))
     }
 
-    /// Stores what the connections learned: that the job ignores
-    /// `Content-Digest`, and the piece checksums that explain why.
+    /// Stores what the connections learned: that the server sends
+    /// `Content-Digest`, that the job ignores it, and the piece checksums
+    /// that explain why.
     pub(super) async fn keep_learned(&self, range_checks: &RangeChecks) -> Result<(), Halt> {
         let jobs = &self.shared.jobs;
         let job = jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
@@ -26,6 +27,7 @@ impl Attempt<'_> {
         };
         let keep = |job: &mut JobRecord| {
             job.ignores_content_digest = learned.is_ignored;
+            job.has_seen_content_digest = learned.has_seen_digests;
             job.checksums = with_pieces(&job.checksums, learned.pieces);
         };
         jobs.update(self.id, keep, Vec::new())
