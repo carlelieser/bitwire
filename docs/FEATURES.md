@@ -124,30 +124,41 @@ Optional. Detects copied URLs matching configured extensions
   turned on, or at launch, is not offered. A copy whose read fails, or that
   the person refuses, is not read again; the next copy is. On Windows a
   clipboard another program holds is tried again up to 5 times, 20 ms
-  apart, before the read fails. A failure shows the toast "Bitwire can't
-  read the clipboard: {reason}", once until a look works again.
+  apart, before the read fails. On X11 and on Wayland's data-control, the
+  copying app has 1 s to hand its text over before the read fails. A
+  failure shows the toast "Bitwire can't read the clipboard: {reason}",
+  once until a look works again. On Linux a clipboard connection that
+  failed is opened again at the next look. Turning the setting off forgets
+  which links were offered.
 - **Which switch.** The in-app toast shows whenever the monitor is on.
   *Clipboard link detected* in Settings → Notifications governs the OS
   notification only.
 - **Activating the notification** brings the main window forward and then
   does what **Download** does.
-- **macOS:** before reading, check the pasteboard with the `NSPasteboard`
-  detect methods, which do not trigger the paste-privacy alert, and read
-  only when a URL is detected. The extension filter needs the text, so when
-  Bitwire's *Paste from Other Apps* setting in System Settings → Privacy &
-  Security is *Ask* (the default from macOS 15.4), copying any web URL in
-  another app can show macOS's paste alert; when the person denies, nothing
-  is offered and that copy is not read again. When `accessBehavior` is
+- **macOS:** before reading, check the pasteboard with
+  `detectPatterns(for:)`, which Apple documents as answering without
+  notifying the person, and read only when a URL is detected. The extension
+  filter needs the text, and Apple documents that `detectValues(for:)`
+  notifies the person as a read does, so only a read gives it. Apple
+  documents `accessBehavior` (macOS 15.4) as asking the person on
+  programmatic access to the general pasteboard unless they chose
+  otherwise, so copying any web URL in another app can show macOS's paste
+  alert; when the person denies, nothing is offered and that copy is not
+  read again. When `accessBehavior` is
   *always deny*, the Settings switch shows a field message, warning: "macOS
   is blocking Bitwire from reading the clipboard. Allow it in System
   Settings → Privacy & Security."
 - **Linux on X11:** the XFixes selection events stand for the change count.
 - **Linux on Wayland:** use `ext-data-control-v1`, falling back to
   `wlr-data-control`; their `selection` events stand for the change count.
+  Each copy's text is received with its event while the setting is on,
+  since the protocol library hands an offer over only with the event, and
+  waits in a pipe until the monitor reads it or the next copy replaces it.
   Where the compositor offers neither (GNOME), the monitor runs only while
   Bitwire is focused, never through XWayland, and the Settings switch shows
   a field message, info: "Your desktop only lets Bitwire see the clipboard
-  while its window is focused."
+  while its window is focused." A copy made while Bitwire was not focused
+  is offered once it is.
 - When the shell can't ask the system what it allows, the Settings switch
   shows a field message, warning: "Bitwire can't tell whether it may read
   the clipboard: {reason}". The switch asks again each time the Settings
@@ -1193,7 +1204,15 @@ Linux has no way to tell, so nothing shows there. Activating a
 notification itself shows the jobs it names. The first notification asks
 for permission on macOS, which needs the packaged app. A notification the
 system refuses shows the toast "Bitwire couldn't show a notification:
-{reason}", once per run.
+{reason}", once per run. A notification can be answered for 24 hours, on
+the screen or from the system's list (Notification Center, the Action
+Center); then the system is asked to remove it, and the shell forgets it.
+The shell remembers the 100 latest unanswered notifications. Until a
+window has given the shell the switches, after launch, the notifications
+that come due wait, the 100 latest, and show then if their switch is on.
+On Windows the shell registers its own notification id and COM activator
+for the current user at each start, so a build that was never installed
+notifies too; when that fails, the "Can't be asked" alert gives why.
 
 **Downloads**
 

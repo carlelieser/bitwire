@@ -1,7 +1,8 @@
-//! The macOS pasteboard. From macOS 15.4 a read may show the paste alert,
-//! so the monitor first asks with the `detect` methods, which never do, and
-//! reads only when a link is there (FEATURES F-1.2). Its types and change
-//! count are not reads either.
+//! The macOS pasteboard. Apple documents that, unless the person chose
+//! otherwise, programmatic access to the general pasteboard asks them first
+//! (`NSPasteboard.accessBehavior`, macOS 15.4), that `detectPatterns(for:)`
+//! answers without notifying them, and that `detectValues(for:)` does notify.
+//! So the monitor detects a link and reads only then (FEATURES F-1.2).
 #![allow(
     unsafe_code,
     reason = "the pasteboard detection and the constants of Cocoa have no safe form"
