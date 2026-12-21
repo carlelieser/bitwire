@@ -627,6 +627,14 @@ Order and contents, top to bottom:
    queue's context menu has **Edit…** (sheet: name, concurrency, speed
    limit, folder), **Pause**, **Resume**, **Delete…** (confirmation; jobs
    move to the Default queue, F-3.1). The Default queue cannot be deleted.
+
+   | Detail | Behavior |
+   | --- | --- |
+   | Menu | Right-click, `Shift+F10`, or the Menu key on a queue. **Pause** or **Resume**, whichever applies; **Delete…** is hidden for the Default queue. Nothing opens while the engine is disconnected |
+   | Sheet | Titled "New queue" or "Edit queue". Fields: **Name** (1–64 characters, unlike any other queue's name ignoring case: "Enter a name.", "Use at most 64 characters.", "A queue named {name} already exists."); **Downloads at once** (stepper 1–32, "Enter a whole number from 1 to 32."; 3 for a new queue, as the Default queue starts with); **Folder** (path and **Choose…**; blank uses the default folder, "Enter a full folder path." otherwise). A field's message shows once its value is changed. **Save** is disabled while a field is invalid; `Enter` in a field saves, `Esc` cancels. An engine refusal shows as an inline alert at the top of the sheet, "Bitwire couldn't save the queue: {reason}.", and the sheet stays open |
+   | Order | User queues drag to a new place among themselves, or move one place with `Alt+↑` / `Alt+↓` on the focused queue; a line marks where a dragged queue lands. The Default queue stays first and does not move. The order is kept by the engine (`queue.move`) |
+   | Failures | Pause, resume, delete, or move refused by the engine: toast "Bitwire couldn't {pause, resume, delete, move} the queue {name}: {reason}" |
+   | Focus | After the sheet or the delete question closes, focus returns to the queue (to **+** after a new queue; to the Default queue after a delete) |
 4. **Categories** — built-in and user categories (F-3.3).
 5. **Tags** — from v1.
 
@@ -1353,7 +1361,7 @@ is deleted.
 | `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
 | Re-download | "Download {name} again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
-| Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the Default queue." | — | **Keep** / **Delete queue** |
+| Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
 | Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost." | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
 

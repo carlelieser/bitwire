@@ -1,0 +1,86 @@
+// The queue sheet's fields (FEATURES §5 "Sidebar"): name, concurrency, and
+// folder, checked as the engine checks them. The speed limit waits on the
+// bandwidth limiter.
+
+import { isAbsoluteFolder } from "../add/model";
+import type { QueueCreateParams, QueueUpdateParams, QueueView } from "../engine/rpc.gen";
+import { wholeNumber } from "../settings/values";
+
+export const MAX_NAME_CHARS = 64;
+export const CONCURRENCY = { min: 1, max: 32 } as const;
+/** A new queue runs as many jobs at once as the Default queue starts with. */
+export const NEW_CONCURRENCY = 3;
+
+export interface QueueDraft {
+  name: string;
+  concurrency: string;
+  /** Blank uses the default folder. */
+  folder: string;
+}
+
+export interface DraftProblems {
+  name?: string;
+  concurrency?: string;
+  folder?: string;
+}
+
+/** What the sheet starts with: the queue's values, or a new queue's. */
+export function draftOf(queue: QueueView | undefined): QueueDraft {
+  if (queue === undefined) {
+    return { name: "", concurrency: String(NEW_CONCURRENCY), folder: "" };
+  }
+  return { name: queue.name, concurrency: String(queue.maxActive), folder: queue.directory ?? "" };
+}
+
+function nameProblem(name: string, others: readonly QueueView[]): string | undefined {
+  const trimmed = name.trim();
+  if (trimmed === "") {
+    return "Enter a name.";
+  }
+  if ([...trimmed].length > MAX_NAME_CHARS) {
+    return `Use at most ${MAX_NAME_CHARS} characters.`;
+  }
+  const isTaken = others.some((queue) => queue.name.toLowerCase() === trimmed.toLowerCase());
+  return isTaken ? `A queue named ${trimmed} already exists.` : undefined;
+}
+
+/** Why each field can't be saved; `others` are the queues besides the one edited. */
+export function draftProblems(draft: QueueDraft, others: readonly QueueView[]): DraftProblems {
+  const concurrency = wholeNumber(draft.concurrency, CONCURRENCY.min, CONCURRENCY.max);
+  const isFolderValid = draft.folder.trim() === "" || isAbsoluteFolder(draft.folder);
+  return {
+    name: nameProblem(draft.name, others),
+    concurrency: "problem" in concurrency ? concurrency.problem : undefined,
+    folder: isFolderValid ? undefined : "Enter a full folder path.",
+  };
+}
+
+export function canSave(problems: DraftProblems): boolean {
+  return problems.name === undefined && problems.concurrency === undefined && problems.folder === undefined;
+}
+
+/** The number the stepper counts from; the last valid one while the text is not. */
+export function concurrencyValue(text: string, fallback: number): number {
+  const checked = wholeNumber(text, CONCURRENCY.min, CONCURRENCY.max);
+  return "value" in checked ? checked.value : fallback;
+}
+
+/** `queue.create` for a valid draft. */
+export function createParams(draft: QueueDraft): QueueCreateParams {
+  const folder = draft.folder.trim();
+  return { name: draft.name.trim(), maxActive: Number(draft.concurrency.trim()), ...(folder === "" ? {} : { directory: folder }) };
+}
+
+/** `queue.update` with only the fields that changed; a cleared folder is sent as `null`. */
+export function updateParams(queue: QueueView, draft: QueueDraft): QueueUpdateParams {
+  const name = draft.name.trim();
+  const maxActive = Number(draft.concurrency.trim());
+  const folder = draft.folder.trim();
+  const isFolderChanged = folder !== (queue.directory ?? "");
+  return {
+    id: queue.id,
+    ...(name === queue.name ? {} : { name }),
+    ...(maxActive === queue.maxActive ? {} : { maxActive }),
+    ...(isFolderChanged ? { directory: folder === "" ? null : folder } : {}),
+  };
+}

@@ -37,7 +37,7 @@ impl Engine {
         self.default_queue
     }
 
-    /// The default queue first, then the others oldest first.
+    /// The default queue first, then the others in their order.
     pub async fn queues(&self) -> Result<Vec<QueueRecord>, AppError> {
         let mut queues = self.core.shared.jobs.state.queues().await?;
         queues.sort_by_key(|queue| queue.id != self.default_queue);
@@ -52,7 +52,9 @@ impl Engine {
             .ok_or(AppError::UnknownQueue(id))
     }
 
+    /// Creates a queue, listed after the others.
     pub async fn create_queue(&self, new: NewQueue) -> Result<QueueRecord, AppError> {
+        let _guard = self.core.shared.queues.lock().await;
         let jobs = &self.core.shared.jobs;
         let queue = QueueRecord {
             id: fresh::id(&*jobs.clock, QueueId::from_parts),
@@ -60,6 +62,7 @@ impl Engine {
             max_active: 1,
             directory: None,
             is_paused: false,
+            position: self.next_position().await?,
         };
         let change = QueueChange {
             name: Some(new.name),
@@ -70,6 +73,7 @@ impl Engine {
     }
 
     pub async fn update_queue(&self, id: QueueId, change: QueueChange) -> Result<QueueRecord, AppError> {
+        let _guard = self.core.shared.queues.lock().await;
         let queue = self.queue(id).await?;
         self.store_queue(queue, change).await
     }
@@ -81,6 +85,7 @@ impl Engine {
                 "the default queue cannot be removed".to_owned(),
             ));
         }
+        let _guard = self.core.shared.queues.lock().await;
         self.queue(id).await?;
         let jobs = &self.core.shared.jobs;
         let members = jobs.state.jobs(Some(id)).await?;
@@ -170,6 +175,7 @@ impl Engine {
     }
 
     async fn set_paused(&self, id: QueueId, is_paused: bool) -> Result<QueueRecord, AppError> {
+        let _guard = self.core.shared.queues.lock().await;
         let queue = QueueRecord {
             is_paused,
             ..self.queue(id).await?
