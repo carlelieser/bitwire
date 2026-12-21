@@ -1108,6 +1108,14 @@ elevated run's mutex and so lets a second shell and tray run against the
 same engine. Its toasts are answered only while on the screen, which
 Settings says, and it removes all of its toasts at exit and at start.
 
+**Uninstalling on Windows** removes what the shell registered: both
+installers delete the AppUserModelID key and the release activator's class
+key under `HKCU\Software\Classes`, and `notification.png` in the local data
+folder (NSIS through `NSIS_HOOK_POSTUNINSTALL` in `windows/hooks.nsh`, the
+MSI through the `windows/notifications.wxs` fragment). The Action Center's
+history for the id stays until its toasts expire: removing it takes the
+notification API, which neither installer can call.
+
 The `torrent` cargo feature pulls in Boost and OpenSSL (for HTTPS trackers)
 through libtorrent; builds without it stay pure Rust.
 

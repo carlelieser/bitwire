@@ -102,7 +102,7 @@ fn app_of(app: &AppHandle) -> Result<App, String> {
         .path()
         .app_local_data_dir()
         .map_err(|error| format!("Bitwire can't find a folder for its data: {error}."))?;
-    let icon = folder.join("notification.png");
+    let icon = folder.join(registration::ICON_FILE);
     std::fs::create_dir_all(&folder)
         .and_then(|()| std::fs::write(&icon, ICON))
         .map_err(|error| {

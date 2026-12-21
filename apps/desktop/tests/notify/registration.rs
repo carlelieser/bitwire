@@ -1,5 +1,5 @@
 use bitwire_desktop::notify::registration::{
-    ACTIVATED_ARGUMENT, App, Identity, Reach, Value, app_key, class_key, identity, reach_of, removed, values,
+    ACTIVATED_ARGUMENT, App, ICON_FILE, Identity, Reach, Value, app_key, class_key, identity, reach_of, removed, values,
 };
 use bitwire_desktop::notify::toast::{Sweep, sweep_of};
 
@@ -88,6 +88,60 @@ fn an_unelevated_bitwire_is_answered_from_the_action_center_and_removes_nothing(
 fn without_an_activator_no_toast_outlives_the_run_so_all_leave_the_action_center() {
     assert_eq!(sweep_of(Reach::ActionCenter), Sweep::RunGroup);
     assert_eq!(sweep_of(Reach::ScreenOnly), Sweep::Everything);
+}
+
+fn read(path: &str) -> String {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
+    std::fs::read_to_string(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()))
+}
+
+/// What the shell registers at each start, named as the installers remove it.
+fn registered() -> (String, [String; 2]) {
+    let config: serde_json::Value = serde_json::from_str(&read("tauri.conf.json")).expect("the app's config");
+    let identifier = config["identifier"].as_str().expect("an identifier").to_owned();
+    let identity = identity(&identifier, false);
+    (identifier, [app_key(&identity), class_key(&identity)])
+}
+
+fn windows_bundle(setting: &str) -> serde_json::Value {
+    let config: serde_json::Value = serde_json::from_str(&read("tauri.conf.json")).expect("the app's config");
+    config["bundle"]["windows"][setting].clone()
+}
+
+#[test]
+fn the_nsis_uninstaller_removes_what_the_shell_registers() {
+    let (identifier, keys) = registered();
+    let hooks = read(windows_bundle("nsis")["installerHooks"].as_str().expect("NSIS hooks"));
+
+    let after_uninstall = hooks
+        .split("!macro NSIS_HOOK_POSTUNINSTALL")
+        .nth(1)
+        .and_then(|rest| rest.split("!macroend").next())
+        .expect("a post-uninstall hook");
+
+    let commands: Vec<&str> = after_uninstall.lines().map(str::trim).collect();
+    for key in keys {
+        let removal = format!(r#"DeleteRegKey HKCU "{key}""#);
+        assert!(commands.contains(&removal.as_str()), "{removal}");
+    }
+    let icon = format!(r#"Delete "$LOCALAPPDATA\{identifier}\{ICON_FILE}""#);
+    assert!(commands.contains(&icon.as_str()), "{icon}");
+}
+
+#[test]
+fn the_msi_removes_what_the_shell_registers() {
+    let (identifier, keys) = registered();
+    let wix = windows_bundle("wix");
+    let fragment = read(wix["fragmentPaths"][0].as_str().expect("a WiX fragment"));
+    let component = wix["componentRefs"][0].as_str().expect("a component");
+
+    assert!(fragment.contains(&format!(r#"<Component Id="{component}""#)), "{component}");
+    for key in keys {
+        let removal = format!(r#"<RemoveRegistryKey Root="HKCU" Key="{key}" Action="removeOnUninstall" />"#);
+        assert!(fragment.contains(&removal), "{removal}");
+    }
+    assert!(fragment.contains(&format!(r#"<Directory Id="BitwireLocalData" Name="{identifier}" />"#)));
+    assert!(fragment.contains(&format!(r#"<RemoveFile Id="NotificationIcon" Name="{ICON_FILE}" On="uninstall" />"#)));
 }
 
 /// A Windows path may hold UTF-16 that is not Unicode; the registry gets it as it is.

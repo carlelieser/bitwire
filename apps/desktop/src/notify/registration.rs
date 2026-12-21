@@ -13,6 +13,10 @@ use std::ffi::{OsStr, OsString};
 /// the shell starts as usual and hears the activation through its activator.
 pub const ACTIVATED_ARGUMENT: &str = "-ToastActivated";
 
+/// The toasts' icon, which the shell writes in the app's local data folder;
+/// the installers remove it.
+pub const ICON_FILE: &str = "notification.png";
+
 /// The activators of release and debug builds, which may both be on one machine.
 const RELEASE_ACTIVATOR: &str = "{8675D4F4-422C-4FB9-A72A-A421E8C084B0}";
 const DEBUG_ACTIVATOR: &str = "{277362F7-1A40-4297-BA32-0763DF0FC922}";
