@@ -653,6 +653,13 @@ and at most two actions.
 | A category              | No downloads in this category              | —                                             |
 | Search / filter         | No results for "…"                         | **Clear search**                              |
 
+The **Add download** button shows its shortcut, `⌘N` or `Ctrl+N`. The paste
+hint reads "Or paste a URL anywhere with ⌘V." (`Ctrl+V` off macOS). "No jobs
+ever" comes from the engine (`engine.status` `hasHadJobs`): any job added,
+even if since removed, makes All read "No downloads". All shows no empty state
+until the engine has answered; if it cannot, the list's banner says
+"Bitwire couldn't load your download history: {reason}".
+
 #### Engine connection
 
 The window never waits on the engine to draw. States, shown in the status
@@ -1445,6 +1452,8 @@ published checksum** button.
 opt-in per row.
 
 **Remembered across opens:** last queue and the Advanced disclosure state.
+Opened from **Add download** in an empty queue view, the dialog starts on
+that queue instead; only a queue the user picks is remembered.
 The folder is not remembered; resolution decides it.
 
 **Keyboard:** `Enter` activates **Download**, `Esc` cancels, `⌘/Ctrl+Enter`
