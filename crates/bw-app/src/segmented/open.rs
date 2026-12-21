@@ -12,6 +12,7 @@ impl Connections {
     /// Opens connections up to the count while the caps have room, and
     /// otherwise waits in line for the next permit.
     pub(super) fn fill(&mut self, now: Instant) {
+        self.hand_over();
         while self.wants_connection(now) {
             let Some(permit) = self.caps.try_acquire() else {
                 self.acquiring = Some(self.caps.acquire());
