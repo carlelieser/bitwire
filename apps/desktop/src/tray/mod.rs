@@ -8,6 +8,7 @@ pub mod jobs;
 mod menu;
 mod show;
 pub mod text;
+pub mod unseen;
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -40,6 +41,17 @@ struct Known {
     jobs: Jobs,
     link: Link,
     shows_speed: bool,
+    store: Option<unseen::Store>,
+}
+
+impl Known {
+    /// Writes the unseen failures when they changed.
+    fn remember_unseen(&mut self) {
+        let Some(store) = &mut self.store else { return };
+        if let Err(error) = store.save_if_changed(self.jobs.unseen_ids()) {
+            eprintln!("bitwire: can't remember the unseen failures: {error}");
+        }
+    }
 }
 
 impl Tray {
@@ -81,6 +93,7 @@ impl Tray {
 
 /// Creates the icon and keeps it current until the app ends.
 pub fn start(app: &AppHandle) -> tauri::Result<()> {
+    restore_unseen(&app.state::<Tray>());
     let mut shown = show::Shown::new(app)?;
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -97,6 +110,17 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+fn restore_unseen(tray: &Tray) {
+    let Some(data_dir) = link::data_dir() else { return };
+    let opened = unseen::Store::open(data_dir.join(unseen::FILE_NAME));
+    if let Some(problem) = &opened.problem {
+        eprintln!("bitwire: the unseen failures start empty: {problem}");
+    }
+    let mut known = tray.known();
+    known.jobs.restore_unseen(opened.ids);
+    known.store = Some(opened.store);
+}
+
 fn look(app: &AppHandle) -> (Face, bool) {
     let is_watched = window::is_main_focused(app);
     let tray = app.state::<Tray>();
@@ -104,6 +128,7 @@ fn look(app: &AppHandle) -> (Face, bool) {
     if is_watched {
         known.jobs.mark_seen();
     }
+    known.remember_unseen();
     (face(&known.jobs, known.link, unix_now()), known.shows_speed)
 }
 

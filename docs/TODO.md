@@ -63,9 +63,9 @@ Running downloads keep the settings they started with. This is by design for now
 | Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Context menu entries **Copy URL**, **Edit…**, **Move to queue ▸**, **Move to top**, **Move to bottom**, and plugin actions; the menu lists the rest | Copy URL shortcut, edit sheet, queue moves, plugins | Unscheduled |
-| Confirm **Re-download** with "Download {name} again?"; Retry and Re-download run at once today | — | Unscheduled |
+| Re-download title for several jobs: FEATURES §5.1 gives only "Download {name} again?"; "Download {n} downloads again?" is assumed from the other rows | Spec wording | Unscheduled |
 | Resize and reorder columns | — | Unscheduled |
-| "Retry in" detail on waiting jobs; dim rows while the engine is disconnected | — | Unscheduled |
+| "Waiting · retry in 30 s" on waiting jobs; `JobView` has no field for when the next attempt starts (needs a unix-seconds `retryAt`, absent unless `state` is `waiting`), and FEATURES §5 does not give the countdown format past "30 s" or how often it updates | `JobView.retryAt`, countdown format and tick rate in the spec | Unscheduled |
 | Search and filter | History search | Phase 4 |
 
 ### Settings window
@@ -85,7 +85,6 @@ Running downloads keep the settings they started with. This is by design for now
 | **Speed limit** submenu and its **Custom…** window | Bandwidth limiter | Phase 3 |
 | "{n} more…", "Show all", and "{n} failed downloads" open the views they name; today they open the main window | Sidebar | Unscheduled |
 | Failures count as seen once the main window has focus, not once the Failed view is open | Sidebar | Unscheduled |
-| Remember unseen failures after the app quits | — | Unscheduled |
 | Upload speed while seeding | Torrents | Unscheduled |
 | Drop links on the Dock or menu bar icon | F-1.3 | Phase 3 |
 | Stop an idle engine after **Quit Bitwire** | Idle exit | With the feature |
@@ -96,7 +95,7 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Publish packages and feeds from the release workflow; they are uploaded as workflow artifacts | The real signing key | Phase 5 |
 | Staged rollout of stable releases (10%, 50%, 100% over 72 h), with a halt on crashes | Crash reports | Unscheduled |
-| `nightly` channel | — | Unscheduled |
+| `nightly` channel; ARCHITECTURE §15 names it, but nothing defines its feed file, its version numbers (they must be MSI-safe and order against `0.2.0-1` and `0.2.0`), which releases reach it, what switching to or from it does, or its settings label | Those rules in [RELEASING](RELEASING.md) and FEATURES | Unscheduled |
 | **Check for updates** in the command palette and on the "older than your data" screen | Those screens | Unscheduled |
 | Release notes, and download progress in percent | — | Unscheduled |
 
@@ -126,6 +125,7 @@ Running downloads keep the settings they started with. This is by design for now
 
 - [ ] Windows sparse files: CI runs the call, but a failure falls back to a plain resize, so no test shows a part file ends up sparse
 - [ ] Moving files to the Trash on Windows and Linux; the only test of the system Trash is ignored in CI, and it was run on macOS
+- [ ] Unseen failures after a restart: tests cover the stored set and the first job load, but the real tray and its "{n} failed downloads" entry were not checked after a real quit and start
 - [ ] The desktop app on Windows and Linux, including the tray, taskbar progress, and badges; it was run on macOS only
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, and theme changes reaching the other window
 - [ ] **Reveal** for the data folder in the settings window: the file manager showing it on each OS, and the message when it cannot

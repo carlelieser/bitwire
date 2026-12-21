@@ -1,7 +1,7 @@
 import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { Banner, Button, ProgressBar, ToastHost, toasts } from "./components";
-import { banner, type Connection } from "./engine/connection";
+import { banner, type Connection, isListDimmed } from "./engine/connection";
 import { createConnection, type EngineConnection } from "./engine/session";
 import type { EngineInfo, EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
@@ -60,7 +60,7 @@ function Window(props: AppProps & { engine: EngineConnection }) {
       <main class="content">
         <ConnectionBanner state={banner(connection(), now())} onRestart={props.engine.restart} />
         <Show when={session()} keyed fallback={<div class="job-list" aria-busy={true} />}>
-          <JobsView transport={props.transport} shell={props.shell} rowHeight={ROW_HEIGHTS[props.client.settings().density]} />
+          <JobsView transport={props.transport} shell={props.shell} isDimmed={() => isListDimmed(connection())} rowHeight={ROW_HEIGHTS[props.client.settings().density]} />
         </Show>
       </main>
       <footer class="status-bar">
