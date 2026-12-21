@@ -144,6 +144,10 @@
       "EngineStatus": {
         "description": "`engine.status`.",
         "properties": {
+          "hasHadJobs": {
+            "description": "A job was ever added, even if none is left: tells a first run from\na cleared history.",
+            "type": "boolean"
+          },
           "pausedJobs": {
             "format": "uint32",
             "minimum": 0,
@@ -168,7 +172,8 @@
           "version",
           "runningJobs",
           "queuedJobs",
-          "pausedJobs"
+          "pausedJobs",
+          "hasHadJobs"
         ],
         "type": "object"
       },
@@ -1044,7 +1049,7 @@
           "$ref": "#/components/schemas/EngineStatus"
         }
       },
-      "summary": "Engine version and job counts.",
+      "summary": "Engine version, job counts, and whether any job was ever added.",
       "x-scope": "read"
     },
     {

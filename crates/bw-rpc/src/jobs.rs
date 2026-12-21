@@ -33,6 +33,7 @@ pub async fn status(engine: &Engine, version: &str) -> Outcome {
         running_jobs: count(holds_slot),
         queued_jobs: count(|state| state == State::Queued),
         paused_jobs: count(|state| matches!(state, State::Paused { .. })),
+        has_had_jobs: engine.has_had_jobs().await.map_err(app_error)?,
     })
 }
 

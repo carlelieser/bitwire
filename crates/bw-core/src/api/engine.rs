@@ -12,4 +12,7 @@ pub struct EngineStatus {
     pub running_jobs: u32,
     pub queued_jobs: u32,
     pub paused_jobs: u32,
+    /// A job was ever added, even if none is left: tells a first run from
+    /// a cleared history.
+    pub has_had_jobs: bool,
 }

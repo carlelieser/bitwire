@@ -15,6 +15,7 @@ mod engine;
 mod error;
 mod fresh;
 mod halt;
+mod history;
 mod hosts;
 mod inspect;
 mod jobs;

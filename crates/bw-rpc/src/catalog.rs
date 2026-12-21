@@ -52,7 +52,11 @@ pub const METHODS: [Method; 28] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
-        ..method("engine.status", "Engine version and job counts.", Scope::Read)
+        ..method(
+            "engine.status",
+            "Engine version, job counts, and whether any job was ever added.",
+            Scope::Read,
+        )
     },
     Method {
         result: reference::<JobsResult>,
