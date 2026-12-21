@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobState, JobView } from "../engine/rpc.gen";
-import { finishedIds, isAvailable, menuGroups, openOnEnter } from "./actions";
+import { finishedIds, isAvailable, menuGroups, openOnEnter, type QueueChoice, queueTargets } from "./actions";
 import type { Row } from "./table";
 
-function row(id: string, state: JobState): Row {
-  return { job: { id, state } as JobView, speed: 0, connections: 0 };
+function row(id: string, state: JobState, queue = "q1"): Row {
+  return { job: { id, state, queue } as JobView, speed: 0, connections: 0 };
 }
 
 describe("finishedIds", () => {
@@ -30,20 +30,20 @@ describe("menuGroups", () => {
   const listing = (rows: Row[]) => menuGroups(rows).map((group) => group.map((entry) => entry.action));
 
   it("lists Open, Reveal and Remove for a finished job", () => {
-    expect(listing([row("a", "complete")])).toEqual([["open", "reveal"], ["remove"]]);
+    expect(listing([row("a", "complete")])).toEqual([["open", "reveal", "copy"], ["remove"]]);
   });
 
   it("lists what fits each unfinished state, with Cancel last", () => {
-    expect(listing([row("a", "active")])).toEqual([["pause"], ["cancel"]]);
-    expect(listing([row("a", "paused")])).toEqual([["resume"], ["cancel"]]);
-    expect(listing([row("a", "failed")])).toEqual([["retry", "restart"], ["cancel"]]);
+    expect(listing([row("a", "active")])).toEqual([["pause"], ["copy"], ["moveTop", "moveBottom"], ["edit"], ["cancel"]]);
+    expect(listing([row("a", "paused")])).toEqual([["resume"], ["copy"], ["moveTop", "moveBottom"], ["edit"], ["cancel"]]);
+    expect(listing([row("a", "failed")])).toEqual([["retry", "restart"], ["copy"], ["moveTop", "moveBottom"], ["edit"], ["cancel"]]);
   });
 
   it("hides actions that apply to none of the jobs and acts on those that apply only", () => {
     const groups = menuGroups([row("a", "complete"), row("b", "active"), row("c", "complete")]);
     const idsOf = (action: string) => groups.flat().find((entry) => entry.action === action)?.ids;
 
-    expect(groups.flat().map((entry) => entry.action)).toEqual(["pause", "open", "reveal", "cancel", "remove"]);
+    expect(groups.flat().map((entry) => entry.action)).toEqual(["pause", "open", "reveal", "copy", "moveTop", "moveBottom", "edit", "cancel", "remove"]);
     expect(idsOf("open")).toEqual(["a", "c"]);
     expect(idsOf("cancel")).toEqual(["b"]);
     expect(idsOf("remove")).toEqual(["a", "c"]);
@@ -56,29 +56,103 @@ describe("menuGroups", () => {
 
 describe("isAvailable", () => {
   it("allows every action while the engine is connected", () => {
-    for (const action of ["pause", "resume", "retry", "restart", "cancel", "remove", "open", "reveal"] as const) {
+    for (const action of ["pause", "resume", "retry", "restart", "cancel", "remove", "open", "reveal", "copy", "edit", "moveTop", "moveBottom", "moveToQueue"] as const) {
       expect(isAvailable(action, false)).toBe(true);
     }
   });
 
-  it("leaves only the file actions while the list is dimmed", () => {
-    expect(isAvailable("open", true)).toBe(true);
-    expect(isAvailable("reveal", true)).toBe(true);
-    for (const action of ["pause", "resume", "retry", "restart", "cancel", "remove"] as const) {
+  it("leaves only the file and clipboard actions while the list is dimmed", () => {
+    for (const action of ["open", "reveal", "copy"] as const) {
+      expect(isAvailable(action, true)).toBe(true);
+    }
+    for (const action of ["pause", "resume", "retry", "restart", "cancel", "remove", "edit", "moveTop", "moveBottom", "moveToQueue"] as const) {
       expect(isAvailable(action, true)).toBe(false);
     }
   });
 });
 
 describe("menuGroups while dimmed", () => {
-  const listing = (rows: Row[]) => menuGroups(rows, true).map((group) => group.map((entry) => entry.action));
+  const listing = (rows: Row[]) => menuGroups(rows, true, queues).map((group) => group.map((entry) => entry.action));
 
-  it("keeps Open and Reveal and drops the engine entries", () => {
-    expect(listing([row("a", "complete")])).toEqual([["open", "reveal"]]);
-    expect(listing([row("a", "complete"), row("b", "active")])).toEqual([["open", "reveal"]]);
+  it("keeps Open, Reveal and Copy URL and drops the engine entries", () => {
+    expect(listing([row("a", "complete")])).toEqual([["open", "reveal", "copy"]]);
+    expect(listing([row("a", "complete"), row("b", "active")])).toEqual([["open", "reveal", "copy"]]);
   });
 
-  it("lists nothing for unfinished jobs, so no menu opens", () => {
-    expect(listing([row("a", "failed")])).toEqual([]);
+  it("lists only Copy URL for unfinished jobs", () => {
+    expect(listing([row("a", "failed")])).toEqual([["copy"]]);
+  });
+});
+
+const queues: QueueChoice[] = [
+  { id: "q1", name: "Default" },
+  { id: "q2", name: "Night" },
+];
+
+describe("Copy URL", () => {
+  const copyIds = (rows: Row[]) => menuGroups(rows).flat().find((entry) => entry.action === "copy")?.ids;
+
+  it("applies to every selected job, finished or not", () => {
+    expect(copyIds([row("a", "complete"), row("b", "failed"), row("c", "active")])).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("Edit…", () => {
+  const editIds = (rows: Row[]) => menuGroups(rows).flat().find((entry) => entry.action === "edit")?.ids;
+
+  it("applies to the unfinished jobs only", () => {
+    expect(editIds([row("a", "complete"), row("b", "paused"), row("c", "waiting")])).toEqual(["b", "c"]);
+  });
+
+  it("is hidden when every job is finished", () => {
+    expect(editIds([row("a", "complete")])).toBeUndefined();
+  });
+});
+
+describe("Move to top and Move to bottom", () => {
+  const entries = (rows: Row[]) => menuGroups(rows, false, queues).flat();
+
+  it("act on the unfinished jobs only", () => {
+    const found = entries([row("a", "complete"), row("b", "queued"), row("c", "failed")]);
+
+    expect(found.find((entry) => entry.action === "moveTop")?.ids).toEqual(["b", "c"]);
+    expect(found.find((entry) => entry.action === "moveBottom")?.ids).toEqual(["b", "c"]);
+  });
+
+  it("are hidden for finished jobs", () => {
+    const actions = entries([row("a", "complete")]).map((entry) => entry.action);
+
+    expect(actions).not.toContain("moveTop");
+    expect(actions).not.toContain("moveBottom");
+    expect(actions).not.toContain("moveToQueue");
+  });
+});
+
+describe("Move to queue", () => {
+  it("lists each queue with the unfinished jobs not in it", () => {
+    const rows = [row("a", "active", "q1"), row("b", "paused", "q2"), row("c", "complete", "q1")];
+
+    expect(queueTargets(rows, queues)).toEqual([
+      { id: "q1", name: "Default", ids: ["b"] },
+      { id: "q2", name: "Night", ids: ["a"] },
+    ]);
+  });
+
+  it("leaves out a queue that holds every selected job", () => {
+    expect(queueTargets([row("a", "active", "q1")], queues)).toEqual([{ id: "q2", name: "Night", ids: ["a"] }]);
+  });
+
+  it("is hidden when no other queue exists or no queues are known", () => {
+    const listed = (found: QueueChoice[]) => menuGroups([row("a", "active", "q1")], false, found).flat().some((entry) => entry.action === "moveToQueue");
+
+    expect(listed([{ id: "q1", name: "Default" }])).toBe(false);
+    expect(listed([])).toBe(false);
+    expect(listed(queues)).toBe(true);
+  });
+
+  it("follows the spec's group order", () => {
+    const groups = menuGroups([row("a", "complete"), row("b", "active")], false, queues).map((group) => group.map((entry) => entry.action));
+
+    expect(groups).toEqual([["pause"], ["open", "reveal", "copy"], ["moveToQueue", "moveTop", "moveBottom"], ["edit"], ["cancel", "remove"]]);
   });
 });

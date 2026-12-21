@@ -5,7 +5,7 @@ import { type Accessor, createEffect, createMemo, createSignal, Index, on, onCle
 
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
-import { finishedIds, isAvailable, type JobAction } from "./actions";
+import { finishedIds, isAvailable, type JobAction, unfinishedIds } from "./actions";
 import { pointAnchor, rowAnchor } from "./anchors";
 import { spaceActions } from "./commands";
 import type { ColumnState } from "./columnState";
@@ -31,7 +31,7 @@ export interface JobListProps {
   isMac: boolean;
   /** The engine is away: rows stay, dimmed. */
   isDimmed: () => boolean;
-  onAction: (action: JobAction, ids: string[]) => void;
+  onAction: (action: JobAction, ids: string[], queue?: string) => void;
   onSort: (sort: Sort | null) => void;
   /** Jobs to select and scroll to once they are all in the table. */
   reveal: Accessor<readonly string[]>;
@@ -116,6 +116,10 @@ function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
       return props.onEnter();
     case "reveal":
       return props.onAction("reveal", finishedIds(rows));
+    case "copy":
+      return props.onAction("copy", selected);
+    case "edit":
+      return props.onAction("edit", unfinishedIds(rows));
     case "remove":
       return isAvailable("remove", props.isDimmed()) ? props.onAction("remove", selected) : undefined;
     case "menu":

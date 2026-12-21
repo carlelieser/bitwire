@@ -809,6 +809,20 @@ visible while the row is hovered, focused, or selected:
 An action is listed when it applies to at least one selected job and acts
 on those jobs only. Inapplicable actions are hidden, not disabled.
 
+- **Copy URL** (`⌘/Ctrl+C`) applies to every selected job: it puts each job's
+  input on the clipboard, one per line in list order, and a toast says "Copied
+  URL" or "Copied {n} URLs". It needs no engine, so it stays while
+  disconnected.
+- **Move to queue ▸**, **Move to top**, and **Move to bottom** apply to
+  unfinished jobs. The submenu lists the queues in the engine's order, leaving
+  out one that holds every selected job, and moves only the jobs not already
+  in the queue to its end. Top and bottom keep each job in its queue and its
+  order among the selection.
+- **Edit…** (`⌘/Ctrl+E`) applies to unfinished jobs (the Job editor lists
+  them) and opens the sheet for those.
+- Every action except Open, Reveal, and Copy URL is left out while the engine
+  is disconnected.
+
 **Messages:**
 
 | Situation | Component | Text | Action |
@@ -1268,9 +1282,16 @@ collapsed: headers (key/value list), username and password (the password
 field reads "Saved" when stored and is never prefilled), user agent,
 referrer.
 
-With several jobs selected only Folder, Queue, Speed limit, and Connections
-appear; a field whose values differ shows "Mixed" as placeholder; fields
-left untouched are not applied.
+Until per-job request options and checksums are built (see
+[TODO](TODO.md)), the sheet has Name, Folder, and Queue only. With several
+jobs selected only Folder and Queue appear; a field whose values differ shows
+"Mixed" as placeholder; fields left untouched are not applied.
+
+The engine checks the name and the folder when **Save** is pressed. Its
+refusal shows under the one field that changed (Name or Folder), with **Save**
+disabled until that field is edited; when several fields changed it shows as
+the "Couldn't move the file" alert instead. With several jobs, they are saved
+in list order and the first refusal stops the rest.
 
 Saving a new folder or name for an active job pauses it, moves the partial
 file, and resumes it. **Save** shows a spinner and "Moving…" until the move
@@ -1278,9 +1299,9 @@ completes; the sheet then closes.
 
 | Situation | Component | Text | Save |
 | --- | --- | --- | --- |
-| Name taken in the folder | Field message, error, under Name | "A file named {name} already exists in this folder." | Disabled |
+| Name taken in the folder (the engine refuses on **Save**) | Field message, error, under Name | "A file named {name} already exists in this folder." | Disabled |
 | Folder not writable | Field message, error, under Folder | "Bitwire can't write to this folder." | Disabled |
-| Too little space in the new folder | Field message, warning, under Folder | "{volume} has {free} free; this download needs {remaining}." | Enabled |
+| Too little space in the new folder | Field message, warning, under Folder | "{volume} has {free} free; this download needs {remaining}." ("these downloads need" for several) | Enabled |
 | Move failed | Inline alert, error, top of the sheet | "Couldn't move the file: {reason}." | Sheet stays open; job stays in its old folder, paused |
 | Saved | None | — | Row and detail pane update |
 
