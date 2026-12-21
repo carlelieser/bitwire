@@ -4,11 +4,12 @@
 use bw_core::api::Scope;
 use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
+use bw_core::api::engine::EngineStatus;
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
 use bw_core::api::job::{
-    EngineStatus, JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult,
-    RemoveParams, RemoveResult,
+    JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult, RemoveParams,
+    RemoveResult,
 };
 use bw_core::api::queue::{
     QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
@@ -53,7 +54,11 @@ pub const METHODS: [Method; 29] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
-        ..method("engine.status", "Engine version and job counts.", Scope::Read)
+        ..method(
+            "engine.status",
+            "Engine version, job counts, and whether any job was ever added.",
+            Scope::Read,
+        )
     },
     Method {
         result: reference::<JobsResult>,

@@ -78,10 +78,8 @@ Running downloads keep the settings they started with. This is by design for now
 | Sidebar **Categories** group (FEATURES §5 "Sidebar"); the sidebar lists All, the states, and the queues | Categories in the engine (F-3.3) | Unscheduled |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | **Speed limit** field in the queue sheet (FEATURES §5 "Sidebar") | Bandwidth limiter | Phase 3 |
-| Empty-state extras: **Add download** to this queue in a queue view, **Set up browser integration** and the paste hint on All, "No downloads" after the history is cleared, and the retention note on Completed | Add dialog queue choice, browser integration, history retention | Unscheduled |
-| Sidebar width and collapse: the sidebar is fixed at `sidebar-width`; DESIGN §2 gives no way to resize or hide it | Spec wording | Unscheduled |
+| Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
 | Plugin actions in the job context menu (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
-| Re-download title for several jobs: FEATURES §5.1 gives only "Download {name} again?"; "Download {n} downloads again?" is assumed from the other rows | Spec wording | Unscheduled |
 | Search and filter | History search | Phase 4 |
 
 ### Settings window
@@ -99,7 +97,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | **Speed limit** submenu and its **Custom…** window | Bandwidth limiter | Phase 3 |
-| Failures count as seen once the main window has focus, not once the Failed view is open | Sidebar | Unscheduled |
 | Upload speed while seeding | Torrents | Unscheduled |
 | Drop links on the Dock or menu bar icon | F-1.3 | Phase 3 |
 | Stop an idle engine after **Quit Bitwire** | Idle exit | With the feature |

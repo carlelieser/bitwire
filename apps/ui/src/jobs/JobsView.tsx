@@ -11,6 +11,7 @@ import type { SidebarState } from "../sidebar/state";
 import { viewName } from "../sidebar/views";
 import type { Shell } from "../shell";
 import { createJobsData } from "./data";
+import { isEmptyKnown } from "./empty";
 import { EmptyState } from "./EmptyState";
 import { sizeBase } from "./format";
 import { EditSheet } from "../edit/EditSheet";
@@ -44,7 +45,7 @@ export function JobsView(props: JobsViewProps) {
     adder.close();
     reveal.showJobs(jobs);
   };
-  const onAdd = () => adder.open("");
+  const onAdd = (queue?: string) => adder.open("", queue);
   onCleanup(props.shell.onAddDownload(() => adder.initial() === null && onAdd()));
   onCleanup(props.shell.onShowJob(reveal.showId));
   const { removal, redownload, edit, handlers } = createDialogs(api, table);
@@ -59,8 +60,8 @@ export function JobsView(props: JobsViewProps) {
       <ListAndDetails {...list} rowHeight={props.rowHeight}>
         <ViewTitle name={viewName(props.sidebar.view(), data.queueNames())} count={data.viewCount()} onAdd={onAdd} />
         <Show when={data.failure()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
-        <Show when={data.counts() !== null && (data.refresh.revision(), table.size) === 0}>
-          <EmptyState view={props.sidebar.view()} hasPaused={(data.counts()?.states.paused ?? 0) > 0} onAdd={onAdd} onResumeAll={() => onAction("resume", data.pausedIds())} />
+        <Show when={data.counts() !== null && isEmptyKnown(props.sidebar.view(), data.hasHadJobs()) && (data.refresh.revision(), table.size) === 0}>
+          <EmptyState view={props.sidebar.view()} hasPaused={(data.counts()?.states.paused ?? 0) > 0} hasHadJobs={data.hasHadJobs() === true} isMac={isMac} onAdd={onAdd} onResumeAll={() => onAction("resume", data.pausedIds())} />
         </Show>
       </ListAndDetails>
       <RemoveDialog removal={removal} sizeBase={base} />
@@ -69,7 +70,7 @@ export function JobsView(props: JobsViewProps) {
         {(jobs) => <EditSheet api={api} jobs={jobs()} queues={data.queueNames()} sizeBase={base} chooseFolder={props.shell.chooseFolder} onClose={edit.close} />}
       </Show>
       <Show when={adder.initial() !== null}>
-        <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />
+        <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} queue={adder.queue()} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />
       </Show>
     </>
   );
