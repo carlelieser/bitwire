@@ -1,36 +1,70 @@
-//! Stopping the engine: asked first, then made to.
+//! Stopping the engine: asked first, then made to (FEATURES "Engine
+//! connection").
 
 use std::path::Path;
 use std::process::Child;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use bw_core::paths::Endpoint;
+use bw_core::paths::{self, Endpoint};
 use bw_rpc_client::Client;
+use tokio::time::Instant;
 
-use super::{POLL, endpoint, hello};
+use super::holder::{self, Signal};
+use super::{POLL, endpoint, engine_binary, hello};
 
-/// How long an engine asked to stop may take to save its work; one this shell
-/// started is killed after that.
-pub const STOP_TIMEOUT: Duration = Duration::from_secs(10);
+/// From asking the engine to stop until SIGTERM to the process holding
+/// `engine.lock`.
+pub const TERMINATE_AFTER: Duration = Duration::from_secs(5);
+/// From asking until SIGKILL.
+pub const KILL_AFTER: Duration = Duration::from_secs(10);
+/// How long a killed engine may take to let go of the data folder.
+pub const EXIT_WITHIN: Duration = Duration::from_secs(5);
 
-/// Stops the engine for `data_dir`, if one listens, and waits until it no
-/// longer does.
-pub async fn stop(data_dir: &Path) -> Result<(), String> {
-    stop_owned(data_dir, None, STOP_TIMEOUT).await
+/// Waits until `until`, counted from asking, then sends `signal`, if any.
+struct Step {
+    until: Duration,
+    signal: Option<Signal>,
 }
 
-/// As [`stop`]. An engine process this shell started that is still running
-/// after `grace` is killed, listening or not.
-pub async fn stop_owned(data_dir: &Path, process: Option<&mut Child>, grace: Duration) -> Result<(), String> {
+const STEPS: [Step; 3] = [
+    Step {
+        until: TERMINATE_AFTER,
+        signal: Some(Signal::Terminate),
+    },
+    Step {
+        until: KILL_AFTER,
+        signal: Some(Signal::Kill),
+    },
+    Step {
+        until: KILL_AFTER.saturating_add(EXIT_WITHIN),
+        signal: None,
+    },
+];
+
+/// Stops the engine for `data_dir`, if one runs, and waits until it is gone.
+pub async fn stop(data_dir: &Path) -> Result<(), String> {
+    stop_owned(data_dir, &engine_binary(), None).await
+}
+
+/// As [`stop`], and waits for `process` too when this shell started it.
+/// `engine` is the engine binary, which Windows needs to tell the engine
+/// from another program that has the lock file open.
+pub async fn stop_owned(data_dir: &Path, engine: &Path, process: Option<&mut Child>) -> Result<(), String> {
+    let lock = paths::lock(data_dir);
     let endpoint = endpoint(data_dir);
-    let asked = ask_to_stop(data_dir, &endpoint).await;
-    let Some(process) = process else {
-        asked?;
-        return wait_until_unreachable(&endpoint, grace).await;
-    };
-    // A refusal or silence is what a stuck engine does; the kill answers it.
-    wait_or_kill(process, grace).await?;
-    wait_until_unreachable(&endpoint, grace).await
+    let asked = Instant::now();
+    // A refusal or silence is what a stuck engine does; the signals answer it.
+    drop(tokio::time::timeout(TERMINATE_AFTER, ask_to_stop(data_dir, &endpoint)).await);
+    for step in &STEPS {
+        if is_released(&lock, engine, asked + step.until).await? {
+            wait_until_unreachable(&endpoint).await?;
+            return reap(process).await;
+        }
+        if let Some(signal) = step.signal {
+            send(&lock, engine, signal)?;
+        }
+    }
+    Err("The engine didn't stop in time.".into())
 }
 
 async fn ask_to_stop(data_dir: &Path, endpoint: &Endpoint) -> Result<(), String> {
@@ -44,8 +78,44 @@ async fn ask_to_stop(data_dir: &Path, endpoint: &Endpoint) -> Result<(), String>
         .map_err(|error| format!("The engine refused to stop: {error}."))
 }
 
-async fn wait_until_unreachable(endpoint: &Endpoint, grace: Duration) -> Result<(), String> {
-    let deadline = Instant::now() + grace;
+/// Whether no process holds `lock` by `deadline`.
+async fn is_released(lock: &Path, engine: &Path, deadline: Instant) -> Result<bool, String> {
+    loop {
+        if holders(lock, engine)?.is_empty() {
+            return Ok(true);
+        }
+        if Instant::now() >= deadline {
+            return Ok(false);
+        }
+        tokio::time::sleep(POLL).await;
+    }
+}
+
+/// This process is never signalled, though an engine inside it holds the lock.
+fn send(lock: &Path, engine: &Path, signal: Signal) -> Result<(), String> {
+    let me = std::process::id();
+    for holder in holders(lock, engine)?.iter().filter(|holder| holder.pid() != me) {
+        holder.signal(signal).map_err(|error| {
+            format!(
+                "Bitwire can't stop the engine (process {}): {error}.",
+                holder.pid()
+            )
+        })?;
+    }
+    Ok(())
+}
+
+fn holders(lock: &Path, engine: &Path) -> Result<Vec<holder::Holder>, String> {
+    holder::find(lock, engine).map_err(|error| {
+        format!(
+            "Bitwire can't tell which process holds {}: {error}.",
+            lock.display()
+        )
+    })
+}
+
+async fn wait_until_unreachable(endpoint: &Endpoint) -> Result<(), String> {
+    let deadline = Instant::now() + EXIT_WITHIN;
     while Client::connect(endpoint).await.is_ok() {
         if Instant::now() > deadline {
             return Err("The engine didn't stop in time.".into());
@@ -55,15 +125,19 @@ async fn wait_until_unreachable(endpoint: &Endpoint, grace: Duration) -> Result<
     Ok(())
 }
 
-async fn wait_or_kill(process: &mut Child, grace: Duration) -> Result<(), String> {
-    let lost = |error: std::io::Error| format!("Bitwire lost track of the engine: {error}.");
-    let deadline = Instant::now() + grace;
-    while Instant::now() <= deadline {
-        if process.try_wait().map_err(lost)?.is_some() {
+/// Collects the exit of an engine this shell started. One still running
+/// holds no lock, so it is not the engine of this folder and is left to end.
+async fn reap(process: Option<&mut Child>) -> Result<(), String> {
+    let Some(process) = process else { return Ok(()) };
+    let deadline = Instant::now() + EXIT_WITHIN;
+    while Instant::now() < deadline {
+        let status = process
+            .try_wait()
+            .map_err(|error| format!("Bitwire lost track of the engine: {error}."))?;
+        if status.is_some() {
             return Ok(());
         }
         tokio::time::sleep(POLL).await;
     }
-    process.kill().map_err(lost)?;
-    process.wait().map(drop).map_err(lost)
+    Ok(())
 }

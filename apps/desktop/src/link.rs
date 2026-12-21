@@ -13,9 +13,10 @@ use bw_core::paths::{self, Endpoint};
 use bw_rpc_client::{Client, ClientError, read_token};
 use serde::Serialize;
 
+mod holder;
 mod stop;
 
-pub use stop::{STOP_TIMEOUT, stop, stop_owned};
+pub use stop::{EXIT_WITHIN, KILL_AFTER, TERMINATE_AFTER, stop, stop_owned};
 
 /// How long a freshly started engine may take to listen.
 const START_TIMEOUT: Duration = Duration::from_secs(30);
