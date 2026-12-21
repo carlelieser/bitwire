@@ -64,7 +64,7 @@ function handlers(props: QueueGroupProps, drag: QueueDrag, queue: () => QueueVie
         event.preventDefault();
         event.stopPropagation();
         if (intent.type === "menu") {
-          openMenu(boxAnchor(event.currentTarget as Element));
+          openMenu(boxAnchor(event.currentTarget as Element, true));
         } else {
           moveBy(props, queue(), intent.step);
         }
