@@ -127,7 +127,7 @@ Running downloads keep the settings they started with. This is by design for now
 
 ## Not verified yet
 
-- [ ] The add dialog's free-space warning in the running desktop app and in a browser: it was tested through its model only
+- [ ] The add dialog's free-space warning in the running desktop app: it was rendered in the browser preview only (the free space there is the fake engine's)
 - [ ] Volume labels on Windows and Linux: the label readers are tested on text and an unlabeled runner volume, and no labeled volume was mounted on either system
 - [ ] `OsNetEnv` with the network really off on macOS, Windows, and Linux: the decision is tested with each system's own "no route" errors, but the real query ran only with the network on
 - [ ] Moving files to the Recycle Bin on Windows: the test runs only in CI, since a developer's own Recycle Bin cannot be redirected, and checks that the file left its folder, not that the Recycle Bin holds it
@@ -137,7 +137,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] **Reveal** for the data folder in the settings window: the file manager showing it on each OS, and the message when it cannot
 - [ ] Installing an update on Windows and Linux; it was run on macOS with a throwaway key
 - [ ] The signed packages and feed steps of the release workflow
-- [ ] Job list scrolling with real frame timing; it was measured from a script
+- [ ] NFR-P7 (10,000 jobs scrolling while 100 report progress, p99 frame <= 16.7 ms) on an otherwise idle machine at the preview's default window size: the `many-jobs` scenario and `bitwirePreview.measureScroll` are the method and `apps/ui/README.md` "Measuring the job list" is where to record it; the runs so far were on a busy machine and missed it
 - [ ] No-replace finalize on Linux and Windows: only CI ran it, on the runners' temp folders; NFS, CIFS, FUSE, and vfat on Linux, and FAT and SMB on Windows, were not tried
 - [ ] Finalize by claim on network and FUSE mounts, and the `link` errors that select it on Linux and Windows volumes without hard links; it was run on exFAT (in CI and by hand) and FAT (by hand) disk images on macOS, and elsewhere only forced
 

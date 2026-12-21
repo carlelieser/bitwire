@@ -14,6 +14,7 @@ import { JobRow } from "./JobRow";
 import { type KeyIntent, keyIntent } from "./keys";
 import { createRowDrag, type RowDrag, type RowMoves } from "./rowDrag";
 import { reorderKey, stepMove } from "./rowOrder";
+import { createRowSignals } from "./rowSignals";
 import { click, contextTarget, move, prune, type Selection, selectAll } from "./selection";
 import type { JobTable, Row, Sort } from "./table";
 
@@ -232,8 +233,7 @@ function startDrag(pointer: Pointer, id: string, event: PointerEvent) {
 
 /** One visible position; shows whichever job scrolled into it. */
 function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: number; isSelected: boolean }) {
-  const row = () => (props.list.revision(), props.list.table.row(props.id));
-  const isOutside = () => (props.list.revision(), !props.list.table.isMember(props.id));
+  const { row, isOutside } = createRowSignals(props.list.table, props.list.revision, () => props.id);
   return (
     <>
       {row() === undefined ? null : (

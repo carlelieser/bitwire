@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { detailOf } from "./jobs";
+import { MANY_JOBS, RUNNING_JOBS } from "./manyJobs";
 import { SCENARIOS } from "./scenario";
 
 const NOW = 1_800_000_000;
@@ -62,5 +63,18 @@ describe("the all scenario", () => {
 
     expect(SCENARIOS.all.queues().some((queue) => queue.isPaused)).toBe(true);
     expect(new Set(layers)).toEqual(new Set(["default", "file", "stored", "environment", "flag"]));
+  });
+});
+
+describe("the many-jobs scenario", () => {
+  const jobs = SCENARIOS["many-jobs"].jobs(NOW).jobs;
+
+  it("has NFR-P7's ten thousand jobs, a hundred of them downloading", () => {
+    expect(jobs).toHaveLength(MANY_JOBS);
+    expect(jobs.filter((entry) => entry.state === "active")).toHaveLength(RUNNING_JOBS);
+  });
+
+  it("reports progress four times a second, as the real engine does", () => {
+    expect(SCENARIOS["many-jobs"].progressEveryMs).toBe(250);
   });
 });
