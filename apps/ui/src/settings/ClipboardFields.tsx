@@ -28,6 +28,7 @@ export function ClipboardSetting(props: { engine: EngineSettingsStore; shell: Sh
       <Show when={isOn()}>
         <TagList
           label="Clipboard extensions"
+          placeholder="Add an extension"
           values={props.engine.view()?.["clipboard.extensions"] ?? []}
           disabled={!props.engine.isEditable("clipboard.extensions")}
           isInvalid={problem() !== undefined}

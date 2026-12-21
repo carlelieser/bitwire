@@ -6,6 +6,8 @@ import { tagKeyAction, wordsIn } from "./tags";
 export interface TagListProps {
   /** The accessible name of the list and its field. */
   label: string;
+  /** What the empty field suggests typing. */
+  placeholder: string;
   values: readonly string[];
   disabled?: boolean;
   describedBy?: string;
@@ -37,23 +39,14 @@ export function TagList(props: TagListProps) {
   return (
     <div class="bw-tags" role="group" aria-label={props.label}>
       <ul class="bw-tag-list">
-        <For each={props.values}>
-          {(value, index) => (
-            <li class="bw-tag">
-              <span class="numeric">{value}</span>
-              <button type="button" class="bw-tag-remove" aria-label={`Remove ${value}`} disabled={props.disabled} onClick={() => remove(index())}>
-                <X size={12} stroke-width={1.75} aria-hidden={true} />
-              </button>
-            </li>
-          )}
-        </For>
+        <For each={props.values}>{(value, index) => <Tag value={value} disabled={props.disabled} onRemove={() => remove(index())} />}</For>
       </ul>
       <input
         class="bw-input bw-tag-input"
         type="text"
         spellcheck={false}
         autocapitalize="off"
-        placeholder="Add an extension"
+        placeholder={props.placeholder}
         aria-label={`Add to ${props.label}`}
         aria-invalid={props.isInvalid}
         aria-describedby={props.describedBy}
@@ -64,5 +57,16 @@ export function TagList(props: TagListProps) {
         onKeyDown={onKeyDown}
       />
     </div>
+  );
+}
+
+function Tag(props: { value: string; disabled?: boolean; onRemove: () => void }) {
+  return (
+    <li class="bw-tag">
+      <span class="numeric">{props.value}</span>
+      <button type="button" class="bw-tag-remove" aria-label={`Remove ${props.value}`} disabled={props.disabled} onClick={() => props.onRemove()}>
+        <X size={12} stroke-width={1.75} aria-hidden={true} />
+      </button>
+    </li>
   );
 }
