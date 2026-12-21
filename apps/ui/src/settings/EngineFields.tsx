@@ -3,7 +3,7 @@
 import { createEffect, createSignal, on, Show } from "solid-js";
 
 import { isAbsoluteFolder } from "../add/model";
-import { Button, Select, type SelectOption, Stepper } from "../components";
+import { Button, Select, type SelectOption, Stepper, Switch } from "../components";
 import type { SettingsView } from "../engine/rpc.gen";
 import { createDraft } from "./draft";
 import type { EngineSettingsStore, SettingsKey } from "./engine";
@@ -35,6 +35,17 @@ export function NumberSetting(props: { engine: EngineSettingsStore; setting: Key
         onInput={draft.edit}
         onCommit={(text) => void draft.commit(text)}
       />
+    </Row>
+  );
+}
+
+/** An engine setting that is on or off. */
+export function SwitchSetting(props: { engine: EngineSettingsStore; setting: KeysOf<boolean>; label: string }) {
+  const [problem, setProblem] = createSignal<string>();
+  const change = async (isOn: boolean) => setProblem(await props.engine.patch({ [props.setting]: isOn }));
+  return (
+    <Row label={props.label} messageId={`${props.setting}-message`} problem={problem()} fixedBy={props.engine.fixedBy(props.setting)}>
+      <Switch label={props.label} isOn={props.engine.view()?.[props.setting] ?? false} disabled={!props.engine.isEditable(props.setting)} onChange={(isOn) => void change(isOn)} />
     </Row>
   );
 }

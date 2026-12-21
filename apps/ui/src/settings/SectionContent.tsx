@@ -10,11 +10,11 @@ import type { Shell } from "../shell";
 import { canRestore, clearCompleted, countCompleted, downloads, resetAll, restore, revealDataFolder, type Stores } from "./actions";
 import type { ClientSettingsStore } from "./client";
 import { DurationSetting } from "./DurationSetting";
-import { ChoiceSetting, FolderSetting, NumberSetting } from "./EngineFields";
+import { ChoiceSetting, FolderSetting, NumberSetting, SwitchSetting as EngineSwitch } from "./EngineFields";
 import { InsecureHostsSetting } from "./InsecureHosts";
 import { createLeftOver, leftOverText } from "./leftOver";
 import { Row } from "./Row";
-import { CHANNELS, CheckNow, UpdateCheckSetting } from "./UpdateFields";
+import { CHANNELS, CheckNow } from "./UpdateFields";
 import type { Section } from "./catalog";
 import { PREALLOCATE, REMOTE_CHANGE, segmentSizes } from "./values";
 
@@ -50,7 +50,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           <LeftOverNotice shell={props.shell} />
           {row("folder", (label) => <FolderSetting engine={props.engine} label={label} chooseFolder={props.shell.chooseFolder} />)}
           {row("skipAddDialog", (label) => <SwitchSetting client={props.client} label={label} setting="skipAddDialog" />)}
-          {row("updateCheck", (label) => <UpdateCheckSetting engine={props.engine} label={label} />)}
+          {row("updateCheck", (label) => <EngineSwitch engine={props.engine} setting="update.check" label={label} />)}
           {row("updateChannel", (label) => <ChoiceSetting engine={props.engine} setting="update.channel" label={label} options={() => CHANNELS} />)}
           {row("updateNow", (label) => <CheckNow shell={props.shell} engine={props.engine} label={label} />)}
           {row("showSpeed", (label) => <SwitchSetting client={props.client} label={label} setting="showSpeed" />)}
