@@ -19,6 +19,7 @@ export class FakeJobs {
   private readonly bus: EventBus;
   private readonly defaultQueue: string;
   private nextId: number;
+  private readonly firstNewId: number;
   /** Jobs that start downloading on the next tick. */
   readonly starting = new Set<string>();
 
@@ -26,9 +27,15 @@ export class FakeJobs {
     this.bus = bus;
     this.defaultQueue = defaultQueue;
     this.nextId = jobs.length + 1;
+    this.firstNewId = this.nextId;
     for (const entry of jobs) {
       this.jobs.set(entry.id, entry);
     }
+  }
+
+  /** Whether a job was added through `job.add`, even if it is gone now. */
+  hasAdded(): boolean {
+    return this.nextId > this.firstNewId;
   }
 
   all(): JobView[] {

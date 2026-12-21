@@ -45,7 +45,8 @@ Scenarios (`src/preview/scenario.ts`):
 | Scenario | Shows |
 | --- | --- |
 | `all` | A job in every state, pause reason, and failure kind; every connection status; four queues, one paused; settings from every layer, including environment and `--set`; a left-over `config.toml`; 200 GB free |
-| `empty` | No downloads |
+| `empty` | First run: no downloads, none ever added |
+| `empty-cleared` | No downloads left after a cleared history |
 | `low-space` | 2 GB free, for the add dialog's warning |
 | `space-unreadable` | The engine cannot read the free space |
 | `engine-stops` | The engine goes away after 3 s and stays away |

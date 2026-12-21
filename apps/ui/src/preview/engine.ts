@@ -22,6 +22,7 @@ export class FakeEngine implements EngineMethods {
   private readonly settings: FakeSettings;
   private readonly simulation: Simulation;
   private readonly space: Scenario["space"];
+  private readonly hadJobsAtStart: boolean;
 
   constructor(scenario: Scenario, now: number) {
     const sample = scenario.jobs(now);
@@ -31,6 +32,7 @@ export class FakeEngine implements EngineMethods {
     this.settings = new FakeSettings(scenario.settings(), this.bus);
     this.simulation = new Simulation(this.jobs, this.bus, sample.retrying);
     this.space = scenario.space;
+    this.hadJobsAtStart = scenario.hasHadJobs;
   }
 
   /** One second passes; `now` is Unix seconds. */
@@ -41,7 +43,7 @@ export class FakeEngine implements EngineMethods {
   engineStatus = async (): Promise<EngineStatus> => {
     const states = this.jobs.all().map((entry) => entry.state);
     const count = (wanted: string) => states.filter((state) => state === wanted).length;
-    return { pausedJobs: count("paused"), queuedJobs: count("queued"), runningJobs: count("active"), version: VERSION };
+    return { hasHadJobs: this.hadJobsAtStart || this.jobs.hasAdded() || states.length > 0, pausedJobs: count("paused"), queuedJobs: count("queued"), runningJobs: count("active"), version: VERSION };
   };
 
   enginePauseAll = async (): Promise<JobsResult> => ({ jobs: this.jobs.pause({}) });

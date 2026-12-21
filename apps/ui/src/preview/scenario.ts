@@ -26,6 +26,8 @@ export interface Scenario {
   leftOver: LeftOver | null;
   space: SpacePlan;
   connection: ConnectionPlan;
+  /** The engine has had a download before, even when none is left. */
+  hasHadJobs: boolean;
 }
 
 const LEFT_OVER: LeftOver = { found: "/Users/preview/Library/Application Support/Bitwire/config.toml", readFrom: "/Users/preview/.config/bitwire/config.toml" };
@@ -38,11 +40,13 @@ const EVERYTHING: Scenario = {
   leftOver: LEFT_OVER,
   space: { kind: "free", freeBytes: 200 * GB },
   connection: { kind: "up" },
+  hasHadJobs: true,
 };
 
 export const SCENARIOS = {
   all: EVERYTHING,
-  empty: { ...EVERYTHING, description: "No downloads, one queue, nothing set.", jobs: () => ({ jobs: [], retrying: [] }), leftOver: null },
+  empty: { ...EVERYTHING, description: "First run: no downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [] }), leftOver: null, hasHadJobs: false },
+  "empty-cleared": { ...EVERYTHING, description: "No downloads left after a cleared history.", jobs: () => ({ jobs: [], retrying: [] }), leftOver: null },
   "low-space": { ...EVERYTHING, description: "2 GB free: the add dialog warns for 4.7 GB (a link with `big`).", space: { kind: "free", freeBytes: 2 * GB } },
   "space-unreadable": { ...EVERYTHING, description: "The engine cannot read the volume's free space.", space: { kind: "unreadable" } },
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
