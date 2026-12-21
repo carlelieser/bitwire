@@ -4,6 +4,7 @@
 
 use bw_core::api::{Request, frame_len};
 use bw_core::checksum::Digest;
+use bw_core::filename::sanitize;
 use bw_core::job::{Event, JobErrorKind, PauseReason, ResumeScope, State, StepIndex, transition};
 use bw_core::locator::Locator;
 
@@ -16,6 +17,7 @@ pub const TARGETS: &[(&str, Target)] = &[
     ("digest_hex", digest_hex),
     ("rpc_message", rpc_message),
     ("job_events", job_events),
+    ("filename", filename),
 ];
 
 /// Parsing never panics, and a parsed URL or magnet locator parses again
@@ -91,6 +93,43 @@ pub fn job_events(data: &[u8]) {
         );
         state = next;
     }
+}
+
+const DEVICE_NAMES: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+    "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+/// A sanitized name is a single plain component that is safe on every
+/// platform, and sanitizing it again changes nothing.
+pub fn filename(data: &[u8]) {
+    let cleaned = sanitize(&String::from_utf8_lossy(data));
+    let stem = cleaned
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    assert!(
+        !cleaned.is_empty() && cleaned.len() <= 255,
+        "length of {cleaned:?}"
+    );
+    assert!(!cleaned.contains(['/', '\\']), "separator in {cleaned:?}");
+    assert!(!cleaned.chars().any(char::is_control), "control in {cleaned:?}");
+    assert!(
+        !cleaned.contains(['\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}', '\u{202e}']),
+        "bidi override in {cleaned:?}"
+    );
+    assert!(
+        !cleaned.contains(['\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}']),
+        "bidi isolate in {cleaned:?}"
+    );
+    assert!(
+        !cleaned.ends_with(['.', ' ']),
+        "trailing dot or space in {cleaned:?}"
+    );
+    assert!(!DEVICE_NAMES.contains(&stem.as_str()), "device name {cleaned:?}");
+    assert_eq!(sanitize(&cleaned), cleaned, "not a fixed point");
 }
 
 fn event(byte: u8) -> Event {
