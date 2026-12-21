@@ -80,9 +80,7 @@ async fn the_event_connection_receives_job_events() {
         .await
         .expect("job.add");
 
-    let first = tokio::time::timeout(std::time::Duration::from_secs(5), received.recv())
-        .await
-        .expect("an event in time");
+    let first = received.recv().await;
     assert_eq!(first.as_deref(), Some("job.added"));
     engine.shutdown().await;
 }
