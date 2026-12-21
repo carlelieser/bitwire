@@ -1,25 +1,15 @@
 //! A Windows toast apart from the system: the XML it is shown from, the
-//! group it is shown in, and what comes back when it is activated, from the
-//! screen or the Action Center. An activation from the Action Center
-//! reaches the shell through its COM activator with nothing but these
-//! arguments, possibly in a run that did not show the toast, so a job's
-//! toast carries its job (ARCHITECTURE §13). The arguments come from
-//! outside the process and are taken only in exactly the form given here.
+//! group it is shown in, and what comes back when it is dismissed. An
+//! activation from the Action Center reaches the shell through its COM
+//! activator with nothing but the toast's `activation` arguments, possibly
+//! in a run that did not show the toast (ARCHITECTURE §13).
 
 use std::time::Duration;
 
-use super::carried;
-use super::content::{Answer, Effect, Kind, Notification, Response};
-use super::ids;
+use super::activation::{DEFAULT_PART, arguments_of};
+use super::content::{Kind, Notification, Response};
 use super::registration::Reach;
 
-/// Between the words of the arguments: the notification's id, the part
-/// activated, and for a job's toast the verb and the job.
-const SEPARATOR: char = ' ';
-/// The part that is the toast itself rather than a button.
-const DEFAULT_PART: &str = "default";
-/// The longest button id an activation may name.
-const MAX_PART: usize = 16;
 /// From 1601-01-01, where Windows counts time from, to 1970-01-01.
 const UNIX_EPOCH_SINCE_1601: Duration = Duration::from_secs(11_644_473_600);
 
@@ -84,44 +74,6 @@ pub fn xml_of(notification: &Notification) -> String {
         r#"<toast launch="{}" activationType="foreground"><visual><binding template="ToastGeneric">{texts}</binding></visual><actions>{actions}</actions></toast>"#,
         escaped(&arguments_of(notification, DEFAULT_PART, &content.effect))
     )
-}
-
-/// `{id} {part}`, and for a job's toast ` {verb} {job}` after them.
-fn arguments_of(notification: &Notification, part: &str, effect: &Effect) -> String {
-    let mut arguments = format!("{}{SEPARATOR}{part}", notification.id);
-    let carried = carried::words_of(effect).filter(|_| notification.kind.can_outlive_run());
-    if let Some((verb, job)) = carried {
-        arguments.push_str(&format!("{SEPARATOR}{verb}{SEPARATOR}{job}"));
-    }
-    arguments
-}
-
-/// What an activation's arguments answer; `None` for any arguments that are
-/// not exactly a toast's of Bitwire's.
-pub fn activation_of(arguments: &str) -> Option<Answer> {
-    let words: Vec<&str> = arguments.split(SEPARATOR).collect();
-    let (id, part, carried) = match words.as_slice() {
-        [id, part] => (*id, *part, None),
-        [id, part, verb, job] => (*id, *part, Some(carried::effect_of(verb, job)?)),
-        _ => return None,
-    };
-    if !ids::is_valid(id) {
-        return None;
-    }
-    Some(Answer {
-        id: id.to_owned(),
-        response: response_of_part(part)?,
-        carried,
-    })
-}
-
-fn response_of_part(part: &str) -> Option<Response> {
-    if part == DEFAULT_PART {
-        return Some(Response::Default);
-    }
-    let is_word = part.bytes().all(|byte| byte.is_ascii_lowercase());
-    let is_button = is_word && (1..=MAX_PART).contains(&part.len());
-    is_button.then(|| Response::Action(part.to_owned()))
 }
 
 /// What a dismissal comes to. A toast that timed out is in the Action

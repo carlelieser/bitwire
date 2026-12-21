@@ -5,6 +5,7 @@
 #[path = "../stop/clock.rs"]
 mod clock;
 
+mod activation;
 mod alerts;
 mod carried;
 mod carried_answers;

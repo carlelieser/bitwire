@@ -3,6 +3,7 @@
 //! jobs that finish or fail, links the clipboard monitor offers, and jobs
 //! the add window added.
 
+pub mod activation;
 #[cfg(windows)]
 mod activator;
 pub mod alerts;
