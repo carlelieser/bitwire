@@ -74,6 +74,9 @@ pub struct Ports {
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
 }
 
+/// What the clipboard monitor offers until `clipboard.extensions` says otherwise.
+const DEFAULT_CLIPBOARD_EXTENSIONS: [&str; 7] = ["iso", "zip", "dmg", "exe", "msi", "7z", "rar"];
+
 /// Effective configuration the use cases read (ARCHITECTURE §12.4).
 #[derive(Clone, Debug)]
 pub struct Settings {
@@ -110,6 +113,10 @@ pub struct Settings {
     pub on_remote_change: RemoteChange,
     /// `storage.preallocate`.
     pub preallocate: Preallocate,
+    /// `clipboard.enabled` and `clipboard.extensions`: kept here for the
+    /// desktop app, which watches the clipboard.
+    pub clipboard_enabled: bool,
+    pub clipboard_extensions: Vec<String>,
     /// `update.check` and `update.channel`: kept here for the desktop app,
     /// which does the updating.
     pub update_check: bool,
@@ -165,6 +172,8 @@ impl Settings {
             stall_after: Duration::from_secs(10),
             on_remote_change: RemoteChange::Restart,
             preallocate: Preallocate::Auto,
+            clipboard_enabled: false,
+            clipboard_extensions: DEFAULT_CLIPBOARD_EXTENSIONS.map(str::to_owned).to_vec(),
             update_check: true,
             update_channel: UpdateChannel::Stable,
             insecure_hosts: InsecureHosts::default(),

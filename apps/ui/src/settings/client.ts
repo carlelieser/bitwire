@@ -15,9 +15,14 @@ export interface ClientSettings {
   alwaysInDock: boolean;
   /** A single new link from a paste or a drop is added with the usual defaults (FEATURES §5 "Quick add"). */
   skipAddDialog: boolean;
+  /** An OS notification for each event while the window is hidden or unfocused (FEATURES §5 "Settings"). */
+  notifyFinished: boolean;
+  notifyFailed: boolean;
+  notifyAdded: boolean;
+  notifyClipboard: boolean;
 }
 
-export const DEFAULTS: ClientSettings = { theme: "system", density: "comfortable", showSpeed: false, alwaysInDock: false, skipAddDialog: false };
+export const DEFAULTS: ClientSettings = { theme: "system", density: "comfortable", showSpeed: false, alwaysInDock: false, skipAddDialog: false, notifyFinished: true, notifyFailed: true, notifyAdded: true, notifyClipboard: true };
 
 /** Job list row heights, as the tokens `row-comfortable` and `row-compact`. */
 export const ROW_HEIGHTS: Record<ClientSettings["density"], number> = { comfortable: 36, compact: 28 };
@@ -39,6 +44,10 @@ export function parseClientSettings(text: string | null): ClientSettings {
     showSpeed: stored.showSpeed === true,
     alwaysInDock: stored.alwaysInDock === true,
     skipAddDialog: stored.skipAddDialog === true,
+    notifyFinished: stored.notifyFinished !== false,
+    notifyFailed: stored.notifyFailed !== false,
+    notifyAdded: stored.notifyAdded !== false,
+    notifyClipboard: stored.notifyClipboard !== false,
   };
 }
 

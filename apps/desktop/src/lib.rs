@@ -4,14 +4,18 @@
 
 pub mod add;
 pub mod call_failure;
+pub mod clipboard;
+mod complaint;
 mod data_folder;
 pub mod job_file;
 pub mod left_over;
 pub mod link;
+pub mod notify;
 pub mod opened;
 mod session;
 pub mod settings_file;
 pub mod settings_window;
+pub mod shell_settings;
 pub mod tray;
 #[cfg(target_os = "linux")]
 mod tray_host;
@@ -44,6 +48,8 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
         .manage(window::Dock::default())
         .manage(add::Pending::default())
         .manage(update::Updates::default())
+        .manage(notify::Alerts::new(std::sync::Arc::new(link::TokioClock)))
+        .manage(clipboard::Watching::default())
 }
 
 /// The commands the web views may call.
@@ -61,6 +67,11 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         choose_folder,
         job_file::open_job_file,
         job_file::reveal_job_file,
+        clipboard::clipboard_access,
+        notify::notification_permission,
+        notify::notify_added,
+        notify::take_shown_jobs,
+        notify::open_notification_settings,
         window::apply_shell_settings,
         window::has_tray,
         window::view_shown,
@@ -82,6 +93,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             update::start(app.handle());
+            notify::start(app.handle());
+            clipboard::start(app.handle());
             Ok(tray::start(app.handle())?)
         })
         .on_window_event(window::on_event)

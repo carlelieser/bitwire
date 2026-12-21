@@ -1308,6 +1308,17 @@
       "SettingsView": {
         "description": "Every engine setting in effect; also the `settings.changed` payload.",
         "properties": {
+          "clipboard.enabled": {
+            "description": "Whether the desktop app watches the clipboard for links to offer.",
+            "type": "boolean"
+          },
+          "clipboard.extensions": {
+            "description": "The file extensions the clipboard monitor offers, lowercase and without a dot.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "connections.global": {
             "format": "uint16",
             "maximum": 65535,
@@ -1394,6 +1405,8 @@
           "resume.on_remote_change",
           "storage.preallocate",
           "storage.default_dir",
+          "clipboard.enabled",
+          "clipboard.extensions",
           "update.check",
           "update.channel",
           "tls.insecure_hosts",
@@ -2359,6 +2372,29 @@
       "name": "settings.patch",
       "paramStructure": "by-name",
       "params": [
+        {
+          "name": "clipboard.enabled",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "clipboard.extensions",
+          "required": false,
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
         {
           "name": "connections.global",
           "required": false,

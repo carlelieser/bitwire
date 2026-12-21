@@ -42,9 +42,10 @@ function mountWindow(window: PreviewWindow, element: HTMLElement): void {
   const transport = new FakeTransport(engine, scenario.connection);
   const calls: ShellCalls = [];
   const channel = new BroadcastChannel("bitwire-preview");
-  const { shell, showAdd, sendToAdd } = createFakeShell({ leftOver: scenario.leftOver, channel, addText: query.text, updateResult: scenario.updateResult, openSettings: (section) => void globalThis.open(previewHref(query, "settings") + (section === undefined ? "" : `&section=${section}`), "_blank") }, calls);
+  const { shell, showAdd, sendToAdd, desktop } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel, addText: query.text, updateResult: scenario.updateResult, openSettings: (section) => void globalThis.open(previewHref(query, "settings") + (section === undefined ? "" : `&section=${section}`), "_blank") }, calls);
+  transport.listen(desktop.hearEngine);
   setInterval(() => engine.tick(Math.floor(Date.now() / 1000)), scenario.progressEveryMs);
-  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, sendToAdd, measureScroll } });
+  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, sendToAdd, desktop, measureScroll } });
   render(() => {
     const client = createClientSettingsFor(shell);
     if (window === "settings") {

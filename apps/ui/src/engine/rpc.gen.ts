@@ -572,6 +572,14 @@ export interface SettingsChangedEvent {
  * Every engine setting in effect; also the `settings.changed` payload.
  */
 export interface SettingsView {
+  /**
+   * Whether the desktop app watches the clipboard for links to offer.
+   */
+  "clipboard.enabled": boolean;
+  /**
+   * The file extensions the clipboard monitor offers, lowercase and without a dot.
+   */
+  "clipboard.extensions": string[];
   "connections.global": number;
   "connections.min_segment": string;
   "connections.per_host": number;
@@ -903,6 +911,8 @@ export interface QueueMoveParams {
  * `settings.patch` params.
  */
 export interface SettingsPatchParams {
+  "clipboard.enabled"?: boolean;
+  "clipboard.extensions"?: string[];
   "connections.global"?: number;
   "connections.min_segment"?: string;
   "connections.per_host"?: number;

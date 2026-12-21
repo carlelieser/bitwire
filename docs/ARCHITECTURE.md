@@ -1033,7 +1033,7 @@ is the empty list.
 | `capture.min_size`             | `"1MiB"`      | Browser downloads below this stay in the browser     |
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |
-| `clipboard.extensions`         | `["iso", "zip", "dmg", "exe", "msi", "7z", "rar"]` | Extensions the clipboard monitor offers |
+| `clipboard.extensions`         | `["iso", "zip", "dmg", "exe", "msi", "7z", "rar"]` | Extensions the clipboard monitor offers: at most 64, each 1 to 16 letters or digits, read without a dot and in lowercase, repeats dropped; an empty list offers nothing. Variables and `--set` list them between commas |
 | `proxy.mode`                   | `"system"`    | `system`, `manual`, `none`                           |
 | `proxy.manual.type`, `.host`, `.port` | unset  | Manual proxy: `http`, `https`, `socks5`; credentials via `CredentialPort` |
 | `proxy.remote_dns`             | `true`        | Resolve target names through a SOCKS5 proxy          |
@@ -1071,6 +1071,56 @@ is the empty list.
 | Desktop        | Tauri 2, SolidJS, Vite               | Small binaries, native webview, fast UI      |
 | UI components  | Kobalte, TanStack Virtual            | Accessible, actively maintained Solid primitives; virtualized lists (ADR-0012) |
 | Serialization  | `serde`, `schemars`                  | API schema generation                        |
+| OS notifications | `mac-usernotifications` 0.3 (macOS), `windows` 0.62 with `windows-registry` 0.6 (Windows), `zbus` 5 on `org.freedesktop.Notifications` (Linux) | Posted by the shell, which outlives a hidden window. Buttons and click activation: on macOS from the banner and Notification Center; on Linux wherever the notification server shows actions; on Windows from the toast and the Action Center. Windows hands an activation from the Action Center only to a registered COM activator ("Activating toast notifications from desktop apps", Microsoft Learn), so at each start the shell registers for the current user, as the Windows App SDK does for unpackaged apps: an AppUserModelID of its own (the bundle identifier with `.notifications`, `.notifications.debug` for debug builds) whose `CustomActivator` names a class whose `LocalServer32` is the running executable, and it registers that class with `CoRegisterClassObject`. Nothing depends on the installers' Start menu shortcut, so a build that was never installed notifies the same. macOS and Windows (`ToastNotifier.Setting`) report whether notifications are on; Linux cannot. `tauri-plugin-notification` has actions on mobile only |
+| Clipboard      | `objc2-app-kit` (macOS), `windows-sys` (Windows), `x11rb` with XFixes, `wl-clipboard-rs` on data-control, and GTK (Linux) | A change signal from the system on each: the change counts of macOS and Windows, XFixes selection events, data-control `selection` events, and GTK's owner-change while focused where the compositor has no data-control; the `NSPasteboard` detect methods before a macOS read |
+
+**OS notifications after Bitwire quits.** A notification stays in the
+system's list only where a later run can act on it. On Windows, activating
+a toast in the Action Center after Bitwire quit makes Windows start the
+activator's `LocalServer32`, a new run that never showed it. So a finished
+or failed job's toast carries what each part does in its arguments,
+`{id} {part} {verb} {job}` (`open`, `reveal`, or `show`, and the job's
+ULID); every other toast carries `{id} {part}`, and its links or jobs stay
+in the run's memory. The arguments come from outside the process, so the
+shell takes them only in exactly that form: the id `bitwire-` and 32
+lowercase hexadecimal digits from the OS random source, the part
+`default` or a button id of at most 16 lowercase letters, one of the three
+verbs, and a job id as the engine writes it; anything else does nothing.
+They grant a process of the same user nothing it could not do itself. A
+run acts on a carried effect only for an id it did not show, and on any id
+once, since Windows tells an activation on the screen both to the toast
+and to the activator. Open and Reveal wait until the run first connects to
+the engine; Show waits for the main window to take the jobs. Job toasts
+are shown in the group `jobs`, the others in `run`, which the shell
+removes at exit (`RunEvent::Exit`) and at start. macOS starts Bitwire for
+a notification too, but `mac-usernotifications` drops a response it has no
+waiter for, and on Linux the notification server cannot start Bitwire; so
+there the shell removes its unanswered notifications at exit (on Linux
+with `CloseNotification` to the server that showed each), and on macOS an
+earlier run's at start.
+
+**An elevated Bitwire on Windows** registers no activator: it writes the
+AppUserModelID without `CustomActivator`, removing one an unelevated run
+wrote, and does not call `CoRegisterClassObject`. Otherwise an activation
+from the Action Center would make Windows start the `LocalServer32`
+unelevated, where the single-instance check probably cannot open the
+elevated run's mutex and so lets a second shell and tray run against the
+same engine. Its toasts are answered only while on the screen, which
+Settings says, and it removes all of its toasts at exit and at start.
+
+**Uninstalling on Windows** removes what the shell registered: both
+installers delete the AppUserModelID key and the release activator's class
+key under `HKCU\Software\Classes`, and `notification.png` in the local data
+folder (NSIS through `NSIS_HOOK_POSTUNINSTALL` in `windows/hooks.nsh`, the
+MSI through the `windows/notifications.wxs` fragment). The Action Center's
+history for the id stays until its toasts expire: removing it takes the
+notification API, which neither installer can call.
+
+**Portable mode** (FEATURES F-7.2, not built) leaves no registry key or
+file outside its folder, and this registration writes both at every start.
+A portable run must therefore skip it, which leaves its toasts answerable
+only on the screen as an elevated run's are, or undo it when it quits; the
+icon would then live in the portable folder.
 
 The `torrent` cargo feature pulls in Boost and OpenSSL (for HTTPS trackers)
 through libtorrent; builds without it stay pure Rust.
