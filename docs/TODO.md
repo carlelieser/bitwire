@@ -67,7 +67,6 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
-| Reconnect by itself when the engine stops (after 1, 2, and 4 s); today the banner only offers **Restart engine** | — | Unscheduled |
 | Force a stuck engine to quit; **Restart engine** only asks it to stop | — | Unscheduled |
 | Toasts; failed actions use a banner and **Copy** changes its own label | Toast component | Unscheduled |
 | Context menu, including the detail pane's **⋯** | — | Unscheduled |
