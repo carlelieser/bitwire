@@ -16,6 +16,7 @@ mod macos;
 mod notifier;
 mod registration;
 mod shown;
+mod sweeps;
 mod toast;
 mod wording;
 

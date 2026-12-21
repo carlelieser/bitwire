@@ -63,13 +63,11 @@ pub fn start(app: &AppHandle) {
     let sweep = RcBlock::new(move |delivered: NonNull<NSArray<UNNotification>>| {
         let of_this_run = app.state::<Alerts>().notifier().unanswered();
         // SAFETY: the system passes an array that lives for this call.
-        let gone: Vec<String> = unsafe { delivered.as_ref() }
+        let delivered: Vec<Delivered> = unsafe { delivered.as_ref() }
             .iter()
             .map(|notification| delivered_of(&notification))
-            .filter(|delivered| !delivered.is_kept() && !of_this_run.contains(&delivered.id))
-            .map(|delivered| delivered.id)
             .collect();
-        remove(&gone);
+        remove(&center::gone_at_start(&delivered, &of_this_run));
     });
     notification_center().getDeliveredNotificationsWithCompletionHandler(&sweep);
 }

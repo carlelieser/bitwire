@@ -49,14 +49,33 @@ impl Delivered {
     /// Whether a later run can still answer it: a job's notification, as its
     /// own arguments say, within the time it can be answered.
     pub fn is_kept(&self) -> bool {
+        self.age < ANSWERABLE && self.carries_job()
+    }
+
+    /// Whether its own arguments carry a job, however old it is.
+    fn carries_job(&self) -> bool {
         let heard = Heard {
             id: self.id.clone(),
             part: DEFAULT_PART.to_owned(),
             arguments: self.arguments.clone(),
-            age: self.age,
+            age: Duration::ZERO,
         };
         answer_of(&heard).is_some_and(|answer| answer.carried.is_some())
     }
+}
+
+/// What the start sweep removes: what no later run can answer, other than
+/// what `this_run` showed and still waits on.
+pub fn gone_at_start(delivered: &[Delivered], this_run: &[String]) -> Vec<String> {
+    ids_where(delivered, |shown| !shown.is_kept() && !this_run.contains(&shown.id))
+}
+
+fn ids_where(delivered: &[Delivered], is_gone: impl Fn(&Delivered) -> bool) -> Vec<String> {
+    delivered
+        .iter()
+        .filter(|shown| is_gone(shown))
+        .map(|shown| shown.id.clone())
+        .collect()
 }
 
 /// The category a notification with these buttons is shown in, named by
