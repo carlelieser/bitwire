@@ -25,20 +25,7 @@ impl Engine {
         let change = Change {
             event: Event::Retry,
             command: "job.retry",
-            edit: |job: &mut JobRecord| {
-                if is_restart {
-                    job.completed_bytes = 0;
-                    job.elapsed_seconds = 0;
-                    job.mismatch_restarts = 0;
-                    job.ignores_content_digest = false;
-                    job.checksums
-                        .retain(|checksum| checksum.scope == ChecksumScope::WholeFile);
-                    for checksum in &mut job.checksums {
-                        checksum.actual = None;
-                        checksum.verified_at = None;
-                    }
-                }
-            },
+            edit: |job: &mut JobRecord| retried(job, is_restart),
             extra,
         };
         let job = self.core.shared.jobs.apply_change(id, change).await?;
@@ -87,5 +74,25 @@ impl Engine {
             });
         }
         Ok(writes)
+    }
+}
+
+/// `job` as a retry leaves it. A piece checksum that failed goes, since its
+/// bytes are fetched and checked again; one the job ignores stays, to say
+/// why, until Re-download checks the server's digests again.
+fn retried(job: &mut JobRecord, is_restart: bool) {
+    if is_restart {
+        job.completed_bytes = 0;
+        job.elapsed_seconds = 0;
+        job.mismatch_restarts = 0;
+        job.ignores_content_digest = false;
+        for checksum in &mut job.checksums {
+            checksum.actual = None;
+            checksum.verified_at = None;
+        }
+    }
+    if !job.ignores_content_digest {
+        job.checksums
+            .retain(|checksum| checksum.scope == ChecksumScope::WholeFile);
     }
 }
