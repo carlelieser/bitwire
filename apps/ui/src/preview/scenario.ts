@@ -3,10 +3,11 @@
 import type { FailureReason } from "../engine/transport";
 import type { LeftOver } from "../settings/leftOver";
 import { type SampleJobs, sampleJobs } from "./jobs";
+import { manyJobs } from "./manyJobs";
 import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
 import type { UndoPlan } from "./fakeUndo";
-import { sampleSettings } from "./settings";
+import { sampleSettings, withInsecureHosts } from "./settings";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
 const GB = 1_000_000_000;
@@ -31,6 +32,8 @@ export interface Scenario {
   /** The engine has had a download before, even when none is left. */
   hasHadJobs: boolean;
   undo: UndoPlan;
+  /** How often running downloads advance and report; the engine batches progress every 250 ms. */
+  progressEveryMs: number;
   /** What a check for updates comes to. */
   updateResult: UpdateStatus;
 }
@@ -47,6 +50,7 @@ const EVERYTHING: Scenario = {
   connection: { kind: "up" },
   hasHadJobs: true,
   undo: "restores",
+  progressEveryMs: 1_000,
   updateResult: { kind: "upToDate" },
 };
 
@@ -58,9 +62,25 @@ export const SCENARIOS = {
   "space-unreadable": { ...EVERYTHING, description: "The engine cannot read the volume's free space.", space: { kind: "unreadable" } },
   "undo-files-gone": { ...EVERYTHING, description: "Undo brings rows back, but the Trash was emptied of their files.", undo: "filesGone" },
   "undo-expired": { ...EVERYTHING, description: "Undo comes too late: the engine has made the removal final.", undo: "expired" },
+  "many-jobs": { ...EVERYTHING, description: "10,000 downloads, 100 of them running and reporting progress every 250 ms: for measuring scrolling (`bitwirePreview.measureScroll`).", jobs: manyJobs, progressEveryMs: 250 },
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
   "engine-reconnects": { ...EVERYTHING, description: "The engine goes away after 3 s and answers the second reconnect.", connection: { kind: "drops", afterMs: 3_000, recoversOn: 2 } },
   "start-failed": { ...EVERYTHING, description: "The engine does not start.", connection: { kind: "refused", cause: "Another engine holds the data folder." } },
+  "insecure-hosts-none": {
+    ...EVERYTHING,
+    description: "No host skips certificate checks.",
+    settings: withInsecureHosts([], { layer: "default" }),
+  },
+  "insecure-hosts-file": {
+    ...EVERYTHING,
+    description: "config.toml lists the hosts that skip certificate checks.",
+    settings: withInsecureHosts(["build.internal", "nas.local"], { layer: "file", origin: "/Users/preview/.config/bitwire/config.toml" }),
+  },
+  "insecure-hosts-variable": {
+    ...EVERYTHING,
+    description: "A variable lists the hosts that skip certificate checks, so the window cannot change them.",
+    settings: withInsecureHosts(["10.0.0.2", "nas.local"], { layer: "environment", origin: "BITWIRE_TLS_INSECURE_HOSTS" }),
+  },
   "start-failed-newer": {
     ...EVERYTHING,
     description: "The data is newer than this version; checking for updates finds one.",

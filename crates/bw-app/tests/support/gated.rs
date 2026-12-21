@@ -257,7 +257,7 @@ impl ProtocolPort for GatedProtocol {
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
         self.requests
-            .send_modify(|requests| requests.push(request.options));
+            .send_modify(|requests| requests.push(request.options.clone()));
         let (is_first, earlier) = self.record_open(&request);
         let start = request.range.start;
         let is_stalled = is_first && self.stall_first_at == Some(start);

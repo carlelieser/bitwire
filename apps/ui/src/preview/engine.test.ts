@@ -155,6 +155,17 @@ describe("settings", () => {
     expect(view["connections.per_host"]).toBe(4);
     expect(view["connections.global"]).toBe(128);
   });
+
+  it("keeps insecure hosts as the engine does and refuses one that is not a host", async () => {
+    const { engine } = start();
+
+    const view = await engine.settingsPatch({ "tls.insecure_hosts": ["NAS.local", "10.0.0.2", "nas.local"] });
+
+    expect(view["tls.insecure_hosts"]).toEqual(["10.0.0.2", "nas.local"]);
+    await expect(engine.settingsPatch({ "tls.insecure_hosts": ["bad!host"] })).rejects.toThrow('tls.insecure_hosts "bad!host" is not a host name or IP address');
+    await expect(engine.settingsPatch({ "tls.insecure_hosts": ["999.1.1.1"] })).rejects.toThrow('tls.insecure_hosts "999.1.1.1" is not a host name or IP address');
+    await expect(new FakeEngine(SCENARIOS["insecure-hosts-variable"], NOW).settingsPatch({ "tls.insecure_hosts": [] })).rejects.toThrow(/fixed by environment/);
+  });
 });
 
 describe("free space", () => {

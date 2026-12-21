@@ -4,6 +4,7 @@
 //! the `BITWIRE_*` variables; it applies to transfers that start after it.
 
 mod layers;
+mod parse;
 mod values;
 
 use std::sync::{Arc, RwLock};

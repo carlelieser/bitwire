@@ -935,11 +935,26 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Plugin reaching the LAN or localhost    | Private, loopback, and link-local addresses refused unless granted `local` or typed by the user; checked on each resolved connection address (defeats DNS rebinding) |
 | Plugin-driven UI abuse                  | Effects (open URL, clipboard, forms) only after a user gesture; `open-url` limited to `http(s)`; sign-in callback is a single-use loopback listener |
 | Cookie leakage                          | Request contexts encrypted at rest; sent only to the origin (scheme, host, port) they were captured for, including its own redirects; a redirect to any other origin is followed without them; deleted with job |
-| TLS downgrade / MITM                    | `rustls` with platform verifier; insecure opt-out per host only            |
+| TLS downgrade / MITM                    | `rustls` with platform verifier; insecure opt-out per host only (below)    |
 | Unknown SFTP host                       | Host keys checked against `known_hosts`; unknown keys fail the job with `host_key_unknown` until the user accepts |
 | Decompression bomb in post-processing   | Extractor enforces ratio and size limits; runs on a capped worker          |
 | Command injection via `exec` steps      | Placeholders are passed as separate arguments; no shell is invoked         |
 | Executable payloads                     | OS origin marker applied (NFR-S6); optional scanner hand-off (FR-I5)       |
+
+**Insecure hosts.** An entry of `tls.insecure_hosts` is one exact host name
+or IP address, matched without regard to case and on any port; it does not
+cover subdomains, and wildcards, address ranges, ports, and paths are
+refused. Names are kept in canonical form (lowercase, IDNA applied, IPv6 in
+brackets). For a listed host only the certificate chain, expiry, and name
+checks are skipped: the certificate must still parse and sign the handshake,
+and protocol versions and cipher suites are unchanged. Each request carries
+the list as its attempt began, so a change applies from the next attempt,
+and each redirect hop is checked on its own host: a listed host redirecting
+to an unlisted one is checked there, and an unlisted host redirecting to a
+listed one is not. Skipping checks does not widen where secrets go: they
+follow a redirect only to the same origin, as above. Connections to listed
+hosts are pooled apart from checked ones, so neither kind ever carries a
+request meant for the other.
 
 **File vault.** With `credentials.backend = "vault"` (headless installs
 without a keychain), secrets live in `<data_dir>/vault`, encrypted with
@@ -954,7 +969,9 @@ settings stored in DB (`settings.patch`, `bitwire config set`) → environment
 (`BITWIRE_*`) → CLI flags → managed policy. Managed policy
 (`/etc/bitwire/policy.toml`, macOS managed preferences, Windows
 `HKLM\Software\Policies\Bitwire`) locks the keys it sets. The effective config
-is inspectable via `bitwire config show --effective`.
+is inspectable via `bitwire config show --effective`. A variable or `--set`
+writes a list as comma-separated text (`a.example, b.example`); empty text
+is the empty list.
 
 | Key                            | Default       | Meaning                                              |
 | ------------------------------ | ------------- | ---------------------------------------------------- |
@@ -985,7 +1002,7 @@ is inspectable via `bitwire config show --effective`.
 | `proxy.manual.type`, `.host`, `.port` | unset  | Manual proxy: `http`, `https`, `socks5`; credentials via `CredentialPort` |
 | `proxy.remote_dns`             | `true`        | Resolve target names through a SOCKS5 proxy          |
 | `proxy.bypass`                 | `[]`          | Hosts that skip the proxy                            |
-| `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation             |
+| `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation ([§12.3](#123-security)); set from any layer, like every key |
 | `credentials.backend`, `credentials.vault_key_file` | `"keychain"`, unset | `keychain` or `vault` ([§12.3](#123-security)) |
 | `engine.idle_exit`             | `"10m"`       | `never` on headless installs                         |
 | `events.progress_interval`     | `"250ms"`     | Default `job.progress` batching                      |
