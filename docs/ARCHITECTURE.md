@@ -676,7 +676,10 @@ implementations where available.
   time. Each piece that passes counts at once, so it is progress: it
   resets the connection's retries as any written byte does, a pause
   keeps it, and the segment map and `job.progress` move a piece at a
-  time. Once requests go by piece, a connection keeps the piece it asks
+  time. Each piece is a new request: a connection waits out the job's and
+  its host's quiet period after a `Retry-After` (F-2.3) before it sends
+  the next one, including one asked again after a response closed at its
+  headers. Once requests go by piece, a connection keeps the piece it asks
   for from a split from the moment the request goes out until its
   headers show no content check, and for the whole of a checked
   response; an idle connection splits only what lies past it. Before

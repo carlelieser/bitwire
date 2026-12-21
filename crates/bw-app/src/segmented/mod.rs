@@ -10,6 +10,7 @@ mod content_check;
 mod link;
 mod measure;
 mod open;
+mod quiet;
 mod range_checks;
 mod received;
 mod replace;
@@ -30,6 +31,7 @@ use tokio::task::{Id, JoinSet};
 
 use self::adapt::Adapt;
 use self::link::Link;
+pub(crate) use self::quiet::Quiet;
 pub(crate) use self::range_checks::{RangeChecks, with_pieces};
 use self::replace::Handover;
 use self::retrying::Retrying;
@@ -65,6 +67,8 @@ pub(crate) struct Fetch {
     /// Where connections keep, before bytes count, what those bytes rely on.
     pub jobs: Arc<Jobs>,
     pub job: JobId,
+    /// Holds back every request of the job while it or its host is quiet.
+    pub quiet: Quiet,
 }
 
 /// How many connections, how small a range may get, and how a failed
@@ -123,8 +127,6 @@ pub(crate) struct Connections {
     backoff: Backoff,
     clock: Arc<dyn ClockPort>,
     net_env: Arc<dyn NetEnvPort>,
-    /// The server asked for no new request before this.
-    quiet_until: Option<Instant>,
     sampled_at: Instant,
     caps: HostCaps,
     /// At most one wait at a time, so jobs take turns under a full cap.
@@ -147,7 +149,6 @@ impl Connections {
             backoff: limits.backoff,
             clock: Arc::clone(&limits.clock),
             net_env: Arc::clone(&limits.net_env),
-            quiet_until: None,
             sampled_at: now,
             caps: limits.caps.clone(),
             acquiring: None,
@@ -221,13 +222,9 @@ impl Connections {
 
     /// Hands the ended connection's slot on. A connection that failed
     /// while it still held a range is retried or fails the attempt, and the
-    /// claims of a response it ended before checking are fetched again. Any
-    /// `Retry-After` quiets the host for every job.
+    /// claims of a response it ended before checking are fetched again.
     fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
         let link = self.links.remove(&id).expect("every task has a link");
-        if let (Err(Halt::Failure { failure, .. }), Some(quiet)) = (&outcome, self.caps.quiet()) {
-            quiet.hold_back(failure, now, &self.backoff);
-        }
         let unchecked = link.read.take_unchecked();
         match outcome {
             Err(halt) if link.read.rejected().is_some() => self.on_rejected(&link, halt)?,

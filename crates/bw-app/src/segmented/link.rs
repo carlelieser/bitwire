@@ -73,32 +73,40 @@ impl Link {
 /// Fetches the segment, one request at a time: the whole of it, or, once
 /// the job has seen a content digest, one piece at a time, so a dropped
 /// response costs at most a piece and each piece that passes counts.
+/// A `Retry-After` in reply quiets the job, and its host, at once.
 pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Received>) -> Result<(), Halt> {
-    let connection = Connection {
-        fetch: &fetch,
-        segment: &segment,
-        read: &read,
-    };
+    let fetched = fetch_segment(&fetch, &segment, &read).await;
+    if let Err(Halt::Failure { failure, .. }) = &fetched {
+        fetch.quiet.hold_back(failure, fetch.clock.now());
+    }
+    fetched
+}
+
+async fn fetch_segment(fetch: &Fetch, segment: &Arc<Segment>, read: &Received) -> Result<(), Halt> {
+    let connection = Connection { fetch, segment, read };
     let hold = segment.hold();
-    loop {
+    for sent in 0_u64.. {
+        if sent > 0 {
+            quiet(fetch).await;
+        }
         let rest = segment.remaining();
         // A racer that starts after the last bytes were claimed has nothing to ask for.
         if rest.is_empty() {
             return Ok(());
         }
-        let is_piece = is_by_piece(&fetch);
-        let asked = asked(&fetch, &rest, is_piece);
+        let is_piece = is_by_piece(fetch);
+        let asked = asked(fetch, &rest, is_piece);
         if is_piece {
             // Kept from a split until the headers show whether a check covers it.
             hold.keep(asked.end);
         }
         let stream = fetch
             .protocol
-            .open(request(&fetch, &asked))
+            .open(request(fetch, &asked))
             .await
             .map_err(protocol_failure)?;
         let digests = stream.content_digests();
-        let Some(check) = opened(&fetch, &hold, digests, &asked).await? else {
+        let Some(check) = opened(fetch, &hold, digests, &asked).await? else {
             continue;
         };
         connection.copy(stream, asked.start, check).await?;
@@ -106,8 +114,18 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Rece
             return Ok(());
         }
         if segment.remaining().start < asked.end {
-            return ended(&fetch, &segment);
+            return ended(fetch, segment);
         }
+    }
+    Ok(())
+}
+
+/// Waits out the job's and its host's quiet period: a connection's next
+/// request is a new request like any other.
+async fn quiet(fetch: &Fetch) {
+    while let Some(until) = fetch.quiet.until(fetch.clock.now()) {
+        let left = until.saturating_duration_since(fetch.clock.now());
+        fetch.clock.sleep(left).await;
     }
 }
 
