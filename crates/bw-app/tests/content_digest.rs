@@ -14,7 +14,7 @@ use bw_core::ids::{AdapterId, JobId};
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::ports::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64, FnvVerifier};
-use support::served::{Fixture, MIB, Served, Setup, body, checksum, fnv, storage};
+use support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv, storage};
 use support::within;
 use tokio::sync::watch;
 
@@ -41,8 +41,8 @@ async fn failed_blocks(fixture: &Fixture, id: JobId) -> Vec<std::ops::Range<u64>
 
 #[tokio::test(start_paused = true)]
 async fn a_range_failing_its_content_digest_is_fetched_again_alone() {
-    let protocol = Arc::new(digested(4 * MIB).await);
-    protocol.wrong_content_at.lock().expect("wrong").push(2 * MIB);
+    let protocol = Arc::new(digested(4 * UNIT).await);
+    protocol.wrong_content_at.lock().expect("wrong").push(2 * UNIT);
     let setup = Setup {
         connections: 4,
         ..Setup::new(protocol.clone())
@@ -57,7 +57,7 @@ async fn a_range_failing_its_content_digest_is_fetched_again_alone() {
     opens.sort_unstable();
     assert_eq!(
         opens,
-        [0, MIB, 2 * MIB, 2 * MIB, 3 * MIB],
+        [0, UNIT, 2 * UNIT, 2 * UNIT, 3 * UNIT],
         "only the bad range again"
     );
     assert!(done.checksums[0].is_verified(), "the whole file still verified");
@@ -66,8 +66,12 @@ async fn a_range_failing_its_content_digest_is_fetched_again_alone() {
 
 #[tokio::test(start_paused = true)]
 async fn a_range_that_keeps_failing_fails_the_job_and_shows_its_blocks() {
-    let protocol = Arc::new(digested(2 * MIB).await);
-    protocol.wrong_content_at.lock().expect("wrong").extend([MIB; 64]);
+    let protocol = Arc::new(digested(2 * UNIT).await);
+    protocol
+        .wrong_content_at
+        .lock()
+        .expect("wrong")
+        .extend([UNIT; 64]);
     let setup = Setup {
         connections: 2,
         ..Setup::new(protocol.clone())
@@ -78,20 +82,24 @@ async fn a_range_that_keeps_failing_fails_the_job_and_shows_its_blocks() {
     let failed = fixture.settled(id).await;
 
     assert_eq!(failed.state, mismatch());
-    assert_eq!(failed_blocks(&fixture, id).await, vec![(MIB..2 * MIB)]);
+    assert_eq!(failed_blocks(&fixture, id).await, vec![(UNIT..2 * UNIT)]);
     assert_eq!(
         fixture.storage.file(&fixture.target()),
         None,
         "the file was placed"
     );
-    let tries = protocol.opens().iter().filter(|at| **at == MIB).count();
+    let tries = protocol.opens().iter().filter(|at| **at == UNIT).count();
     assert_eq!(tries, 11, "the first try and retry.max_attempts more");
 }
 
 #[tokio::test(start_paused = true)]
 async fn failed_blocks_outlast_a_restart_and_a_retry_fetches_only_them() {
-    let protocol = Arc::new(digested(2 * MIB).await);
-    protocol.wrong_content_at.lock().expect("wrong").extend([MIB; 11]);
+    let protocol = Arc::new(digested(2 * UNIT).await);
+    protocol
+        .wrong_content_at
+        .lock()
+        .expect("wrong")
+        .extend([UNIT; 11]);
     let (state, storage) = (Arc::default(), storage());
     let setup = |protocol: &Arc<Served>| Setup {
         state: Arc::clone(&state),
@@ -106,7 +114,7 @@ async fn failed_blocks_outlast_a_restart_and_a_retry_fetches_only_them() {
     let again = Fixture::start(setup(&protocol)).await;
     assert_eq!(
         failed_blocks(&again, id).await,
-        vec![(MIB..2 * MIB)],
+        vec![(UNIT..2 * UNIT)],
         "kept across the restart"
     );
     let opened_before = protocol.opens().len();
@@ -115,15 +123,23 @@ async fn failed_blocks_outlast_a_restart_and_a_retry_fetches_only_them() {
     let done = again.settled(id).await;
 
     assert_eq!(done.state, State::Complete);
-    assert_eq!(protocol.opens()[opened_before..], [MIB], "the failed range alone");
+    assert_eq!(
+        protocol.opens()[opened_before..],
+        [UNIT],
+        "the failed range alone"
+    );
     let placed = again.storage.file(&again.target());
-    assert_eq!(placed.as_deref(), Some(&body(2 * MIB)[..]));
+    assert_eq!(placed.as_deref(), Some(&body(2 * UNIT)[..]));
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_redownload_forgets_the_failed_blocks() {
-    let protocol = Arc::new(digested(2 * MIB).await);
-    protocol.wrong_content_at.lock().expect("wrong").extend([MIB; 11]);
+    let protocol = Arc::new(digested(2 * UNIT).await);
+    protocol
+        .wrong_content_at
+        .lock()
+        .expect("wrong")
+        .extend([UNIT; 11]);
     let setup = Setup {
         connections: 2,
         ..Setup::new(protocol.clone())
@@ -141,8 +157,8 @@ async fn a_redownload_forgets_the_failed_blocks() {
 #[tokio::test(start_paused = true)]
 async fn a_job_paused_while_a_failed_range_waits_resumes_to_a_verified_file() {
     let protocol = Arc::new(Served {
-        gate_at: MIB + MIB / 2,
-        ..digested(2 * MIB).await
+        gate_at: UNIT + UNIT / 2,
+        ..digested(2 * UNIT).await
     });
     protocol.wrong_content_at.lock().expect("wrong").push(0);
     let setup = Setup {
@@ -232,8 +248,8 @@ impl VerifyPort for Reporting {
 async fn hashing_that_read_a_rejected_range_starts_over() {
     let protocol = Arc::new(Served {
         corrupt_downloads: 1,
-        gate_at: 8 * MIB - 1,
-        ..digested(16 * MIB).await
+        gate_at: 8 * UNIT - 1,
+        ..digested(16 * UNIT).await
     });
     let verifier = Arc::new(Reporting::default());
     let setup = Setup {
@@ -243,7 +259,7 @@ async fn hashing_that_read_a_rejected_range_starts_over() {
     let fixture = Fixture::start_verifying(setup, verifier.clone()).await;
     let id = fixture.add().await;
     let mut whole_file = verifier.whole_file.subscribe();
-    let has_read = within(whole_file.wait_for(|hashed| *hashed >= 4 * MIB))
+    let has_read = within(whole_file.wait_for(|hashed| *hashed >= 4 * UNIT))
         .await
         .is_some();
     assert!(has_read, "hashing never read the first range");
@@ -254,5 +270,5 @@ async fn hashing_that_read_a_rejected_range_starts_over() {
     assert_eq!(done.state, State::Complete);
     assert_eq!(done.mismatch_restarts, 0, "judged on dropped bytes");
     let placed = fixture.storage.file(&fixture.target());
-    assert_eq!(placed.as_deref(), Some(&body(16 * MIB)[..]));
+    assert_eq!(placed.as_deref(), Some(&body(16 * UNIT)[..]));
 }

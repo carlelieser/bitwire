@@ -22,7 +22,11 @@ use tokio::sync::watch;
 pub use super::counting::Counting;
 pub use super::verifying::{Events, Fixture, Setup, stopped_at, storage};
 
-pub const MIB: u64 = 1024 * 1024;
+/// What these tests measure sizes in: one segment-map block, the smallest
+/// segment, and a quarter of what verification hashes at a time.
+pub const UNIT: u64 = 64 * 1024;
+/// What verification reads and hashes at a time in these tests.
+pub const HASH_CHUNK: u64 = 4 * UNIT;
 /// Served after the first byte of a corrupted download.
 pub const FLIPPED: u8 = 0xff;
 
