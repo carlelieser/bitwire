@@ -1,5 +1,6 @@
 //! In-memory adapters for the v0.1 ports. Deterministic, no I/O.
 
+mod changes;
 mod clock;
 mod events;
 mod net_env;
@@ -9,6 +10,7 @@ mod state;
 mod storage;
 mod verify;
 
+pub use changes::Changes;
 pub use clock::FakeClock;
 pub use events::RecordingSink;
 pub use net_env::FakeNetEnv;
