@@ -699,7 +699,14 @@ implementations where available.
   segment a split shortened before its headers came is read only to
   where the segment now ends, and its bytes are fetched again. Racing and slow-connection
   replacement follow §7.2 alike for checked and unchecked connections;
-  either costs a checked connection at most the piece under way.
+  either costs a checked connection at most the piece under way. A
+  racer claims only bytes no connection has claimed, and each byte is
+  judged by the response that delivered it: a racer whose response gives
+  no digest, as a node of a CDN that mixes them may send, counts its
+  bytes as any unchecked response does, even inside a piece another
+  connection holds under check, while that connection's own claims
+  still wait for its check. Keeping a racer out of a held piece would
+  leave the stalled piece the race exists for unraced.
 - A source that cannot be asked for pieces (no ranges, or no known size)
   sends one body per attempt, on one connection. A body from byte 0
   covers the whole file, so its content digest is kept as a whole-file
