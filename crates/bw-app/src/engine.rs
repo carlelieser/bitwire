@@ -27,7 +27,7 @@ use crate::{AppError, Ports, Settings};
 
 /// What the job actors share.
 pub(crate) struct Shared {
-    pub jobs: Jobs,
+    pub jobs: Arc<Jobs>,
     pub storage: Arc<dyn StoragePort>,
     pub protocols: Vec<Arc<dyn ProtocolPort>>,
     pub settings: LiveSettings,
@@ -99,7 +99,7 @@ impl Engine {
     /// `settings` are the built-in defaults, under `layers`.
     pub async fn start(ports: Ports, settings: Settings, layers: Layers) -> Result<Self, AppError> {
         absolute(&settings.default_dir)?;
-        let jobs = Jobs::new(ports.state, ports.events, ports.clock);
+        let jobs = Arc::new(Jobs::new(ports.state, ports.events, ports.clock));
         let settings = LiveSettings::load(&jobs, settings, layers).await?;
         let default_queue = default_queue(&jobs).await?;
         requeue_interrupted(&jobs).await?;

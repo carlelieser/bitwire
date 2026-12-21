@@ -570,17 +570,29 @@ Free-form tags on jobs; filter and rules can match on tags.
   is checked when the response ends and fetched again alone, once; its
   blocks show as failed in the segment map until written again. If it
   fails again with other bytes, the job fails with `checksum_mismatch`
-  at once, without retrying. If the same bytes fail the same way, the
-  server's digest is wrong: the job keeps them, stops checking the
-  server's per-response digests, and still verifies the whole file
-  against any whole-file checksum. The Checksum column and the Integrity
-  tab show the failed digest with its byte range: as "Mismatch" when the
-  job failed (a plain retry fetches and checks those bytes again), and as "Ignored: the server's digest of bytes
-  {start}–{end} failed the same bytes twice, so it is no longer checked"
-  when it went on. Re-download checks them again. No byte of a checked
+  at once, without retrying. If the same bytes fail the same way and the
+  job has a whole-file checksum Bitwire can compute, the server's digest
+  is taken to be wrong: the job keeps them, stops checking the server's
+  per-response digests, and still verifies the whole file against that
+  checksum. Without one, nothing would catch a bad copy a cache served
+  twice, so the job fails with `checksum_mismatch`. The Checksum column
+  shows "Mismatch" for a job that failed a piece (a plain retry fetches
+  and checks those bytes again); for a job that went on it follows the
+  whole-file checksum the ignore relies on: "Unverified" until the file
+  verifies, then "Verified" or "Mismatch". The Integrity tab shows the
+  failed digest with its byte range, as "Mismatch", or as "Ignored: the
+  server's digest of bytes {start}–{end} failed the same bytes twice, so
+  it is no longer checked" for a job that went on. Re-download checks
+  them again. No byte of a checked
   response counts as downloaded until its check passes: one cut short by
   a pause, a stop, a crash, a dropped connection, or a racer leaves its
-  bytes to be fetched again.
+  bytes to be fetched again. So once a server sends these digests, the
+  job asks for 16 MiB pieces, and an interruption costs at most the piece
+  under way. While a piece is under check its bytes show in the speed as
+  they arrive, but the progress bar, the segment map and the time left
+  move when it passes, one piece at a time. A server that cannot send ranges
+  sends one body, and its digest is checked as the whole file's when the
+  download verifies; its bytes count as they arrive.
 - **Sidecar files.** While `checksum.sidecar_discovery` is on, probing a
   link looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder,
   without the URL's query, through the same adapter and settings as the

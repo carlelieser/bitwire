@@ -2,12 +2,50 @@
 //! where it is told to.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_trait::async_trait;
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, ProtocolError, Retry};
 use bytes::Bytes;
 use tokio::sync::watch;
+
+/// A link that drops every `every` bytes it carries, whichever stream
+/// carries them.
+#[derive(Debug)]
+pub struct Dropping {
+    pub every: u64,
+    delivered: AtomicU64,
+    drops: AtomicU64,
+}
+
+impl Dropping {
+    pub fn new(every: u64) -> Self {
+        Self {
+            every,
+            delivered: AtomicU64::new(0),
+            drops: AtomicU64::new(0),
+        }
+    }
+
+    pub fn drops(&self) -> u64 {
+        self.drops.load(Ordering::SeqCst)
+    }
+
+    /// How many bytes may go before the next drop; zero drops the stream now.
+    fn allowance(&self) -> u64 {
+        let next = (self.drops() + 1).saturating_mul(self.every);
+        let left = next.saturating_sub(self.delivered.load(Ordering::SeqCst));
+        if left == 0 {
+            self.drops.fetch_add(1, Ordering::SeqCst);
+        }
+        left
+    }
+
+    fn carried(&self, bytes: u64) {
+        self.delivered.fetch_add(bytes, Ordering::SeqCst);
+    }
+}
 
 pub struct Stream {
     pub at: u64,
@@ -17,6 +55,12 @@ pub struct Stream {
     pub reached: Arc<watch::Sender<bool>>,
     pub fail_at: u64,
     pub digests: Option<ContentDigests>,
+    pub dropping: Arc<Dropping>,
+}
+
+fn reset() -> ProtocolError {
+    let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "connection reset");
+    ProtocolError::Failed(failure)
 }
 
 #[async_trait]
@@ -32,17 +76,19 @@ impl ByteStream for Stream {
                 std::future::pending::<()>().await;
             }
         }
-        if self.at >= self.fail_at {
-            let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "connection reset");
-            return Err(ProtocolError::Failed(failure));
+        let allowance = self.dropping.allowance();
+        if self.at >= self.fail_at || allowance == 0 {
+            return Err(reset());
         }
         let until_gate = self.gate_at.saturating_sub(self.at).max(1);
         let until_failure = self.fail_at.saturating_sub(self.at);
         let length = (64 * 1024)
             .min(self.bytes.len())
             .min(until_gate as usize)
-            .min(until_failure as usize);
+            .min(until_failure as usize)
+            .min(usize::try_from(allowance).unwrap_or(usize::MAX));
         self.at += length as u64;
+        self.dropping.carried(length as u64);
         Ok(Some(self.bytes.split_to(length)))
     }
 

@@ -498,8 +498,8 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    restarts from zero after an interruption.
 3. **Work stealing**: when a connection finishes, it takes the second half of
    the largest unfinished segment (largest *remaining time* when per-segment
-   speed is known) whose response is not under a content check
-   ([§7.6](#76-verification)). The donor stops at the split point: an
+   speed is known), past the piece its current request may hold under a
+   content check ([§7.6](#76-verification)). The donor stops at the split point: an
    HTTP/2 or HTTP/3 stream is reset there; an HTTP/1.1 connection is
    closed there.
 4. **Slow-connection replacement**: a connection below 25% of the job median
@@ -652,9 +652,43 @@ implementations where available.
   to be fetched again: within the attempt they go back in line, once any
   write to them has landed; a later attempt finds them missing. Each
   connection counts only the bytes it wrote itself, after its own
-  response passed, so what is on disk is what was hashed. An idle
-  connection does not split a segment whose response is under check: cut
-  short, none of what that response fetched would count. A response
+  response passed, so what is on disk is what was hashed. A stream that
+  ends before the last byte its digests cover, unless they cover a body
+  to its end, was cut short rather than failed: it is retried as a
+  dropped connection and uses none of the check's budget.
+- So that a held response is never large, checked ranges are asked for in
+  pieces. Pieces lie on a grid of `Tuning::checked_piece` bytes from the
+  file's start (a tuning value like the other §7.2 tunables, not a
+  setting; 16 MiB, 256 segment-map blocks: a drop costs at most 16 MiB,
+  and at the 12 MB/s one of eight connections gets on a 100 MB/s link a
+  piece lasts over a second, so its one extra request costs a few
+  percent). Once any response of the attempt gives a content digest worth
+  checking, each request of a source that serves ranges asks for the rest
+  of the piece it starts in; a response that still covers more than a
+  piece, such as the first of a segment, is closed once its headers
+  arrive, before any body byte is read, and asked for again a piece at a
+  time. Each piece that passes counts at once, so it is progress: it
+  resets the connection's retries as any written byte does, a pause
+  keeps it, and the segment map and `job.progress` move a piece at a
+  time. A connection keeps the first piece of each request from a split
+  from the moment the request goes out until its headers show no
+  content check, and for the whole response when they do; an idle
+  connection splits only what lies past it. Racing and slow-connection
+  replacement follow §7.2 alike for checked and unchecked connections;
+  either costs a checked connection at most the piece under way.
+- A source that cannot be asked for pieces (no ranges, or no known size)
+  sends one body per attempt, restarted from zero after an interruption.
+  The content digest of that body covers the whole file, so it is kept
+  as a whole-file checksum (origin `header`), stored on the job before
+  any byte of the body counts; the bytes count as they arrive, as without
+  the header, and the file is checked when it verifies, with the restart
+  rule below. A later attempt fetches the body again and keeps its digest
+  the same way. On a source that serves ranges the whole-file response
+  is checked as one piece when it is no larger than one, and closed at
+  its headers otherwise: a whole-file checksum there would have to
+  outlive later probes that do not report it, while the resumed bytes
+  it covers stay on disk.
+- A response
   whose digests cover bytes outside the range asked for (a `200` to a
   closed range, a larger `206`) cannot be checked from what is read; it
   fails like a dropped connection, and nothing of it counts.
@@ -670,17 +704,24 @@ implementations where available.
   - other bytes than the first time: the server is sending bad bytes; the
     job fails with `checksum_mismatch` (fatal), without the job-level
     retry loop;
-  - the same bytes, hashing as before: the digest is what is wrong. Those
-    bytes count, and the job stops checking `Content-Digest` and
-    `Content-MD5` (`ignores_content_digest`); whole-file checksums still
-    apply, so a wrong file still fails verification.
+  - the same bytes, hashing as before, on a job with a whole-file
+    checksum a verifier computes: the digest is taken to be what is
+    wrong. The job stops checking `Content-Digest` and `Content-MD5`
+    (`ignores_content_digest`), and that flag and the failed piece are
+    stored on the job before those bytes, or any byte after them, count;
+    the whole-file checksum still applies, so a wrong file still fails
+    verification;
+  - the same bytes, hashing as before, on a job without one: a cache or
+    proxy serving one bad copy twice looks the same, and nothing would
+    catch it later, so the job fails with `checksum_mismatch` (fatal).
   Either way the job keeps the failed digest as a `Range`-scoped
   checksum with what the bytes hashed to, for the Integrity tab; a
   verdict on the whole file looks only at whole-file checksums. On part
   of the file, a content digest equal to a whole-file checksum of the
   same algorithm is a mislabeled `Repr-Digest` and is not checked.
-  Re-download checks content digests again and drops the piece
-  checksums. A plain retry drops the pieces that failed, since their
+  Re-download, and the restart after a whole-file mismatch, check
+  content digests again and drop the piece checksums: the file failed,
+  so a digest the job ignored may have been right. A plain retry drops the pieces that failed, since their
   bytes are fetched and checked again, and keeps an ignored digest and
   its pieces. The file never takes its final
   name with failed blocks: they are missing, so the transfer is not

@@ -102,11 +102,35 @@ async fn a_digest_the_same_bytes_fail_twice_is_ignored_and_the_file_verified() {
 }
 
 /// A job that stopped checking `Content-Digest` and then failed its
-/// whole-file checksum checks it again after Re-download.
+/// whole-file checksum checks it again after the restart: the file was
+/// bad, so the ignored digest may have been right.
+#[tokio::test(start_paused = true)]
+async fn a_whole_file_mismatch_restart_checks_content_digests_again() {
+    let protocol = Arc::new(digested(4 * UNIT, Digest::from_bytes(vec![0; 8])));
+    protocol.wrong_content_at.lock().expect("wrong").extend([0, 0]);
+    let fixture = Fixture::start(Setup::new(protocol.clone())).await;
+    let id = fixture.add().await;
+
+    let failed = fixture.settled(id).await;
+
+    assert_eq!(failed.state, mismatch());
+    assert_eq!(failed.mismatch_restarts, 1);
+    assert!(!failed.ignores_content_digest, "the ignore outlived the restart");
+    assert!(
+        failed
+            .checksums
+            .iter()
+            .all(|checksum| checksum.scope == ChecksumScope::WholeFile),
+        "the ignored piece outlived the restart"
+    );
+}
+
+/// A job that stopped checking `Content-Digest` on its last download
+/// checks it again after Re-download.
 #[tokio::test(start_paused = true)]
 async fn a_redownload_checks_content_digests_again() {
     let protocol = Arc::new(digested(4 * UNIT, Digest::from_bytes(vec![0; 8])));
-    protocol.wrong_content_at.lock().expect("wrong").extend([0, 0]);
+    protocol.wrong_content_at.lock().expect("wrong").extend([0; 4]);
     let fixture = Fixture::start(Setup::new(protocol.clone())).await;
     let id = fixture.add().await;
     let failed = fixture.settled(id).await;
@@ -172,4 +196,56 @@ async fn a_retry_drops_the_failed_piece_and_checks_its_bytes_again() {
             .iter()
             .all(|checksum| checksum.scope == ChecksumScope::WholeFile)
     );
+}
+
+/// Without a whole-file checksum nothing would catch a bad copy served
+/// twice alike, by a cache say, so the same bytes failing twice fail the
+/// job instead of having it ignore the server's digest.
+#[tokio::test(start_paused = true)]
+async fn a_digest_the_same_bytes_fail_twice_fails_a_job_without_a_whole_file_checksum() {
+    let protocol = Arc::new(Served {
+        content_digest: Some(FNV1A_32.clone()),
+        ..Served::new(body(4 * UNIT), Vec::new())
+    });
+    protocol.wrong_content_at.lock().expect("wrong").extend([0, 0]);
+    let fixture = Fixture::start(Setup::new(protocol.clone())).await;
+    let id = fixture.add().await;
+
+    let failed = fixture.settled(id).await;
+
+    assert_eq!(failed.state, mismatch());
+    assert!(!failed.ignores_content_digest);
+    let piece = failed.checksums.last().expect("the failed piece");
+    assert!(piece.is_mismatch(), "{failed:?}");
+    assert_eq!(fixture.storage.file(&fixture.target()), None);
+}
+
+/// The ignore is stored on the job, with its piece, before the bytes it
+/// lets through count, so an engine that crashes then still knows the
+/// server's digest was overridden.
+#[tokio::test(start_paused = true)]
+async fn an_ignore_is_stored_before_the_bytes_it_lets_through_count() {
+    let len = 8 * UNIT;
+    let protocol = Arc::new(Served {
+        gate_at: 6 * UNIT,
+        ..digested(len, fnv(&body(len)).await)
+    });
+    protocol.wrong_content_at.lock().expect("wrong").extend([0, 0]);
+    let setup = Setup {
+        connections: 2,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+
+    let counted = fixture.until(id, |job| job.completed_bytes >= 4 * UNIT).await;
+
+    assert!(
+        counted.ignores_content_digest,
+        "bytes counted before the ignore was stored"
+    );
+    let piece = counted.checksums.last().expect("the ignored piece");
+    assert_eq!(piece.scope, ChecksumScope::Range(0..4 * UNIT));
+    protocol.gate.send_replace(true);
+    assert_eq!(fixture.settled(id).await.state, State::Complete);
 }

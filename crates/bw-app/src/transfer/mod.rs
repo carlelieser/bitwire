@@ -173,6 +173,10 @@ impl Attempt<'_> {
             clock: Arc::clone(&self.shared.jobs.clock),
             verifiers: self.shared.verifiers.clone(),
             range_checks: Arc::clone(&range_checks),
+            can_split: prepared.can_split,
+            piece: limits.tuning.checked_piece,
+            jobs: Arc::clone(&self.shared.jobs),
+            job: self.id,
         };
         let now = self.shared.jobs.clock.now();
         let mut connections = Connections::new(fetch, &limits, now);

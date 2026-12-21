@@ -13,6 +13,7 @@ mod open;
 mod range_checks;
 mod received;
 mod replace;
+mod response;
 mod retrying;
 mod segment;
 
@@ -21,6 +22,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use bw_core::ids::JobId;
 use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort, VerifyPort};
 use bw_core::request::{RequestOptions, SourceRef};
 use bw_core::validator::Validator;
@@ -28,12 +30,13 @@ use tokio::task::{Id, JoinSet};
 
 use self::adapt::Adapt;
 use self::link::Link;
-pub(crate) use self::range_checks::RangeChecks;
+pub(crate) use self::range_checks::{RangeChecks, with_pieces};
 use self::replace::Handover;
 use self::retrying::Retrying;
 use crate::Tuning;
 use crate::actor::Halt;
 use crate::caps::{Acquiring, HostCaps, Permit};
+use crate::jobs::Jobs;
 use crate::progress::Progress;
 use crate::retry::Backoff;
 
@@ -54,6 +57,14 @@ pub(crate) struct Fetch {
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     /// Which content digests are checked, and what failing one does.
     pub range_checks: Arc<RangeChecks>,
+    /// The source serves ranges of a known size, so a checked range can be
+    /// asked for a piece at a time.
+    pub can_split: bool,
+    /// `Tuning::checked_piece`.
+    pub piece: u64,
+    /// Where connections keep, before bytes count, what those bytes rely on.
+    pub jobs: Arc<Jobs>,
+    pub job: JobId,
 }
 
 /// How many connections, how small a range may get, and how a failed

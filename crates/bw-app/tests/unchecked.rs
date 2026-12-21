@@ -121,41 +121,10 @@ async fn the_bytes_of_a_raced_response_that_never_finishes_are_fetched_again() {
     let id = fixture.add().await;
 
     assert_eq!(fixture.settled(id).await.state, State::Complete);
-    // The raced range goes back in line whole; the idle connection takes
-    // half of it before its request goes out.
-    assert_eq!(protocol.opens(), [0, 32 * UNIT, 31 * UNIT, 0, 15 * UNIT]);
+    let raced = protocol.opens().iter().filter(|at| **at == 0).count();
+    assert_eq!(raced, 2, "the raced response's bytes were not fetched again");
     assert_eq!(protocol.probes(), 1, "the attempt ended short and was retried");
     assert_eq!(placed(&fixture).as_deref(), Some(&body(64 * UNIT)[..]));
-}
-
-/// A response that keeps dropping before its end saves nothing, so each
-/// drop uses up one of the range's retries even while another connection
-/// runs.
-#[tokio::test(start_paused = true)]
-async fn a_checked_response_that_keeps_dropping_uses_up_its_retries() {
-    let protocol = Arc::new(Served {
-        content_digest: Some(FNV1A_32.clone()),
-        fail_at: 3 * UNIT,
-        gate_at: 6 * UNIT,
-        ..Served::new(body(8 * UNIT), Vec::new())
-    });
-    let setup = Setup {
-        connections: 2,
-        ..Setup::new(protocol.clone())
-    };
-    let fixture = Fixture::start(setup).await;
-    let id = fixture.add().await;
-
-    let failed = fixture.settled(id).await;
-    assert_eq!(
-        failed.state,
-        State::Failed(Failure {
-            kind: JobErrorKind::Network,
-            failed_step: None,
-        })
-    );
-    let tries = protocol.opens().iter().filter(|at| **at == 0).count();
-    assert_eq!(tries, 11, "the first try and retry.max_attempts more");
 }
 
 /// A `200` to a range request gives the digest of the whole body, which a
@@ -184,4 +153,28 @@ async fn digests_of_more_than_the_range_asked_for_refuse_the_response() {
     );
     assert_eq!(failed.completed_bytes, 0);
     assert_eq!(placed(&fixture), None);
+}
+
+/// A response that ends before the last byte its digest covers was cut
+/// short, not wrong: it is fetched again like a dropped connection, even
+/// when it ends at the same byte twice, and uses none of the content
+/// check's budget.
+#[tokio::test(start_paused = true)]
+async fn a_response_ending_before_its_digest_does_is_fetched_again() {
+    let protocol = Arc::new(Served {
+        content_digest: Some(FNV1A_32.clone()),
+        ..Served::new(body(4 * UNIT), Vec::new())
+    });
+    protocol
+        .truncated_at
+        .lock()
+        .expect("truncated")
+        .extend([2 * UNIT, 2 * UNIT]);
+    let fixture = Fixture::start(Setup::new(protocol.clone())).await;
+    let id = fixture.add().await;
+
+    let done = fixture.settled(id).await;
+
+    assert_eq!(done.state, State::Complete, "{done:?}");
+    assert_eq!(placed(&fixture).as_deref(), Some(&body(4 * UNIT)[..]));
 }

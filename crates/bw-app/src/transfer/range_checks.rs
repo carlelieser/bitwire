@@ -3,12 +3,11 @@
 
 use std::sync::Arc;
 
-use bw_core::checksum::{Checksum, ChecksumScope};
 use bw_core::ports::JobRecord;
 
 use super::{Attempt, Prepared};
 use crate::actor::Halt;
-use crate::segmented::RangeChecks;
+use crate::segmented::{RangeChecks, with_pieces};
 
 impl Attempt<'_> {
     /// The range checks for the job as it is now.
@@ -34,22 +33,4 @@ impl Attempt<'_> {
             .map(drop)
             .map_err(|_| Halt::Gone)
     }
-}
-
-/// `checksums` with `pieces`, each replacing one of the same range and
-/// algorithm.
-fn with_pieces(checksums: &[Checksum], pieces: Vec<Checksum>) -> Vec<Checksum> {
-    let is_replaced = |checksum: &Checksum| {
-        let is_piece = matches!(checksum.scope, ChecksumScope::Range(_));
-        is_piece
-            && pieces
-                .iter()
-                .any(|piece| piece.scope == checksum.scope && piece.algorithm == checksum.algorithm)
-    };
-    let kept: Vec<Checksum> = checksums
-        .iter()
-        .filter(|checksum| !is_replaced(checksum))
-        .cloned()
-        .collect();
-    kept.into_iter().chain(pieces).collect()
 }
