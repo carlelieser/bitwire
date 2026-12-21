@@ -34,11 +34,11 @@ describe("durations", () => {
   it("keeps the stall time shorter than the read timeout, from either side", () => {
     expect(checkDuration("connections.stall_after", "29s", view({}))).toEqual({ value: "29s" });
     expect(checkDuration("connections.stall_after", "30s", view({}))).toEqual({
-      problem: "Enter less than 30 seconds, the time after which a silent server is given up on.",
+      problem: "Enter less than the silent server timeout, 30 seconds.",
     });
     expect(checkDuration("connections.read_timeout", "11s", view({}))).toEqual({ value: "11s" });
     expect(checkDuration("connections.read_timeout", "10s", view({}))).toEqual({
-      problem: "Enter more than 10 seconds, the time after which a connection shows as stalled.",
+      problem: "Enter more than the stalled time, 10 seconds.",
     });
   });
 

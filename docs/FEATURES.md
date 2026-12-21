@@ -1128,16 +1128,16 @@ link.
 | Per server | Stepper | 1–64 | 16 | `connections.per_host` |
 | Total | Stepper | 1–256 | 64 | `connections.global` |
 | Smallest segment | Select: 256 KiB, 512 KiB, 1 MiB, 4 MiB, 16 MiB | — | 1 MiB | `connections.min_segment` |
-| Give up on a silent server after | Duration | 5 s – 10 min, longer than the stalled time | 30 s | `connections.read_timeout` |
-| Show a connection as stalled after | Duration | 1 s – 10 min, shorter than the silent-server time | 10 s | `connections.stall_after` |
+| Silent server timeout | Duration | 5 s – 10 min, longer than Show stalled after | 30 s | `connections.read_timeout` |
+| Show stalled after | Duration | 1 s – 10 min, shorter than Silent server timeout | 10 s | `connections.stall_after` |
 | Retries per source | Stepper | 0–50 | 10 | `retry.max_attempts` |
-| Longest wait a server can ask for | Duration | 1 s – 24 h | 1 h | `retry.max_after` |
+| Longest requested wait | Duration | 1 s – 24 h | 1 h | `retry.max_after` |
 
 A Duration control is a stepper and a unit select (sec, min, hr; the units
 the range reaches a whole one of, plus ms when a value set elsewhere uses
 it). The value applies as typed, in the largest unit that holds it exactly,
 so 60 sec reads back as 1 min. A value outside the range, or one that would
-put the stalled time at or past the silent-server time, stays in the field
+put Show stalled after at or past Silent server timeout, stays in the field
 with the reason and is not sent.
 
 **Limits**

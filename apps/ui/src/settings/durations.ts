@@ -28,12 +28,12 @@ export const DURATIONS: Record<DurationKey, DurationRule> = {
   "connections.read_timeout": {
     min: 5_000,
     max: 600_000,
-    above: { key: "connections.stall_after", problem: (limit) => `Enter more than ${limit}, the time after which a connection shows as stalled.` },
+    above: { key: "connections.stall_after", problem: (limit) => `Enter more than the stalled time, ${limit}.` },
   },
   "connections.stall_after": {
     min: 1_000,
     max: 600_000,
-    below: { key: "connections.read_timeout", problem: (limit) => `Enter less than ${limit}, the time after which a silent server is given up on.` },
+    below: { key: "connections.read_timeout", problem: (limit) => `Enter less than the silent server timeout, ${limit}.` },
   },
   "retry.max_after": { min: 1_000, max: 86_400_000 },
 };

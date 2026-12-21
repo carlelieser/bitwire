@@ -86,10 +86,10 @@ describe("search", () => {
       perHost: "Per server",
       total: "Total",
       minSegment: "Smallest segment",
-      readTimeout: "Give up on a silent server after",
-      stallAfter: "Show a connection as stalled after",
+      readTimeout: "Silent server timeout",
+      stallAfter: "Show stalled after",
       maxAttempts: "Retries per source",
-      maxAfter: "Longest wait a server can ask for",
+      maxAfter: "Longest requested wait",
     });
     expect(search(SECTIONS, "per server").map((section) => Object.keys(section.settings))).toEqual([["perHost"]]);
   });
