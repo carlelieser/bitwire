@@ -1116,6 +1116,12 @@ MSI through the `windows/notifications.wxs` fragment). The Action Center's
 history for the id stays until its toasts expire: removing it takes the
 notification API, which neither installer can call.
 
+**Portable mode** (FEATURES F-7.2, not built) leaves no registry key or
+file outside its folder, and this registration writes both at every start.
+A portable run must therefore skip it, which leaves its toasts answerable
+only on the screen as an elevated run's are, or undo it when it quits; the
+icon would then live in the portable folder.
+
 The `torrent` cargo feature pulls in Boost and OpenSSL (for HTTPS trackers)
 through libtorrent; builds without it stay pure Rust.
 
