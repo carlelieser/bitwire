@@ -649,18 +649,33 @@ implementations where available.
   closed range, a larger `206`) cannot be checked from what is read; it
   fails like a dropped connection, and nothing of it counts.
 - When the check fails, only the bytes the failing connection claimed
-  from that response are queued again, to the byte, after the retry
-  policy's backoff, counting a retry; the blocks they touch that are not
-  complete are marked failed in the segment map. A complete block holds
-  bytes that passed their own check and is never dropped, so a refetch
-  never reaches into a neighbouring range another connection holds. With no
-  other connection left, or once `retry.max_attempts` runs out, the attempt
-  fails with `checksum_mismatch` (transient), and the job retries the
-  attempt or fails with that kind. The file never takes its final name with
-  failed blocks: they are missing, so the transfer is not complete. Failed
-  blocks are cleared as they are written again, and by Re-download, which
-  starts from an empty map. Hashing during the transfer reads only bytes
-  that count as complete, so it never hashes bytes a check rejects.
+  from that response are queued again, to the byte, at once; the blocks
+  they touch that are not complete are marked failed in the segment map.
+  A complete block holds bytes that passed their own check and is never
+  dropped, so a refetch never reaches into a neighbouring range another
+  connection holds. A content check has its own budget, apart from the
+  retry policy and the attempt's: each covered range (the same bytes and
+  algorithm) is fetched again once within an attempt. Its second failure
+  decides, on any number of connections:
+  - other bytes than the first time: the server is sending bad bytes; the
+    job fails with `checksum_mismatch` (fatal), without the job-level
+    retry loop;
+  - the same bytes, hashing as before: the digest is what is wrong. Those
+    bytes count, and the job stops checking `Content-Digest` and
+    `Content-MD5` (`ignores_content_digest`); whole-file checksums still
+    apply, so a wrong file still fails verification.
+  Either way the job keeps the failed digest as a `Range`-scoped
+  checksum with what the bytes hashed to, for the Integrity tab; a
+  verdict on the whole file looks only at whole-file checksums. On part
+  of the file, a content digest equal to a whole-file checksum of the
+  same algorithm is a mislabeled `Repr-Digest` and is not checked.
+  Re-download checks content digests again and drops the piece
+  checksums; a plain retry keeps both. The file never takes its final
+  name with failed blocks: they are missing, so the transfer is not
+  complete. Failed blocks are cleared as they are written again, and by
+  Re-download, which starts from an empty map. Hashing during the
+  transfer reads only bytes that count as complete, so it never hashes
+  bytes a check rejects.
 - Metalink and torrent piece hashes, and demoting the source of a failed
   chunk among several sources, come with multi-source jobs (F-2.2).
 - A whole-file mismatch restarts the resource once. A second mismatch fails
@@ -708,12 +723,12 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, and whether the job ignores `Content-Digest` (§7.6) |
 | `jobs_fts`      | FTS5 index over name, URL, host (history search)      |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
-| `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one); written only when they change, never by a checkpoint |
+| `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins, granted capabilities, settings     |

@@ -514,12 +514,20 @@ Free-form tags on jobs; filter and rules can match on tags.
   they check only that range. The obsolete field counts only without its
   replacement ([ARCHITECTURE §7.6](ARCHITECTURE.md#76-verification)).
 - **Per-chunk check.** A range whose response fails its `Content-Digest`
-  is checked when the response ends and fetched again alone, through the
-  retry policy; its blocks show as failed in the segment map until written
-  again. Once retries run out the job fails with `checksum_mismatch`. No
-  byte of a checked response counts as downloaded until its check
-  passes: one cut short by a pause, a stop, a crash, a dropped
-  connection, or a racer leaves its bytes to be fetched again.
+  is checked when the response ends and fetched again alone, once; its
+  blocks show as failed in the segment map until written again. If it
+  fails again with other bytes, the job fails with `checksum_mismatch`
+  at once, without retrying. If the same bytes fail the same way, the
+  server's digest is wrong: the job keeps them, stops checking the
+  server's per-response digests, and still verifies the whole file
+  against any whole-file checksum. The Checksum column and the Integrity
+  tab show the failed digest with its byte range: as "Mismatch" when the
+  job failed, and as "Ignored: the server's digest of bytes
+  {start}–{end} failed the same bytes twice, so it is no longer checked"
+  when it went on. Re-download checks them again. No byte of a checked
+  response counts as downloaded until its check passes: one cut short by
+  a pause, a stop, a crash, a dropped connection, or a racer leaves its
+  bytes to be fetched again.
 - **Sidecar files.** While `checksum.sidecar_discovery` is on, probing a
   link looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder,
   without the URL's query, through the same adapter and settings as the

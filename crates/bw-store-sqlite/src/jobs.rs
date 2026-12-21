@@ -14,8 +14,8 @@ use crate::codec::{
 
 pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
     transaction.execute(
-        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
+        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)
          ON CONFLICT (id) DO UPDATE SET
              queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
              state = excluded.state, total_bytes = excluded.total_bytes,
@@ -24,7 +24,8 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
              error_message = excluded.error_message, mime = excluded.mime, has_ranges = excluded.has_ranges,
              started_at = excluded.started_at, elapsed_seconds = excluded.elapsed_seconds,
              disk_full_volume = excluded.disk_full_volume, disk_full_needed = excluded.disk_full_needed,
-             retry_at = excluded.retry_at, mismatch_restarts = excluded.mismatch_restarts",
+             retry_at = excluded.retry_at, mismatch_restarts = excluded.mismatch_restarts,
+             ignores_content_digest = excluded.ignores_content_digest",
         params![
             job.id.to_string(),
             job.queue.to_string(),
@@ -49,11 +50,12 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
                 .map(to_sql_int),
             job.retry_at.map(|at| at.0),
             job.mismatch_restarts,
+            job.ignores_content_digest,
         ],
     )
 }
 
-const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts";
+const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest";
 
 fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
@@ -77,6 +79,7 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         position: row.get(10)?,
         checksums: Vec::new(),
         mismatch_restarts: row.get(19)?,
+        ignores_content_digest: row.get(20)?,
     })
 }
 

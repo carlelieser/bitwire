@@ -159,7 +159,7 @@ impl JobView {
             checksums: job
                 .checksums
                 .iter()
-                .map(|checksum| ChecksumView::new(checksum, &is_supported))
+                .map(|checksum| ChecksumView::new(checksum, &is_supported, job.ignores_content_digest))
                 .collect(),
             segments: None,
             connections: None,

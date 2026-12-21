@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::checksum::{Algorithm, Checksum, ChecksumOrigin};
+use crate::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -23,6 +23,10 @@ pub struct ChecksumView {
     pub verified_at: Option<i64>,
     /// MD5 and SHA-1, which no longer resist deliberate tampering.
     pub is_weak: bool,
+    /// `[start, end)` of the bytes a piece checksum covers, such as the
+    /// `Content-Digest` of one response; absent for the whole file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<[u64; 2]>,
 }
 
 /// Where a checksum came from.
@@ -50,6 +54,10 @@ pub enum ChecksumStatus {
     Mismatch,
     /// No verifier computes the algorithm, so the checksum is not enforced.
     Unsupported,
+    /// A piece's digest from the server that the bytes failed twice, hashing
+    /// the same both times: the digest is wrong, so the job stopped
+    /// checking `Content-Digest`; whole-file checksums still apply.
+    Ignored,
 }
 
 impl From<ChecksumOrigin> for ChecksumOriginView {
@@ -65,8 +73,20 @@ impl From<ChecksumOrigin> for ChecksumOriginView {
 }
 
 impl ChecksumView {
-    pub fn new(checksum: &Checksum, is_supported: &impl Fn(&Algorithm) -> bool) -> Self {
-        let status = if checksum.is_mismatch() {
+    /// The view of `checksum` on a job that may have stopped checking
+    /// `Content-Digest`, so that its piece checksums are not enforced.
+    pub fn new(
+        checksum: &Checksum,
+        is_supported: &impl Fn(&Algorithm) -> bool,
+        ignores_content_digest: bool,
+    ) -> Self {
+        let range = match &checksum.scope {
+            ChecksumScope::WholeFile => None,
+            ChecksumScope::Range(range) => Some([range.start, range.end]),
+        };
+        let status = if range.is_some() && ignores_content_digest {
+            ChecksumStatus::Ignored
+        } else if checksum.is_mismatch() {
             ChecksumStatus::Mismatch
         } else if checksum.is_verified() {
             ChecksumStatus::Verified
@@ -83,6 +103,7 @@ impl ChecksumView {
             actual: checksum.actual.as_ref().map(crate::checksum::Digest::to_hex),
             verified_at: checksum.verified_at.map(|at| at.0),
             is_weak: checksum.algorithm.is_weak(),
+            range,
         }
     }
 }

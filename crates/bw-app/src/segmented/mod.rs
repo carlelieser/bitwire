@@ -10,6 +10,7 @@ mod content_check;
 mod link;
 mod measure;
 mod open;
+mod range_checks;
 mod received;
 mod replace;
 mod retrying;
@@ -27,6 +28,7 @@ use tokio::task::{Id, JoinSet};
 
 use self::adapt::Adapt;
 use self::link::Link;
+pub(crate) use self::range_checks::RangeChecks;
 use self::replace::Handover;
 use self::retrying::Retrying;
 use crate::Tuning;
@@ -50,6 +52,8 @@ pub(crate) struct Fetch {
     pub clock: Arc<dyn ClockPort>,
     /// Hash each response that gives digests of its content.
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
+    /// Which content digests are checked, and what failing one does.
+    pub range_checks: Arc<RangeChecks>,
 }
 
 /// How many connections, how small a range may get, and how a failed
@@ -215,7 +219,7 @@ impl Connections {
         }
         let unchecked = link.read.take_unchecked();
         match outcome {
-            Err(halt) if link.read.rejected().is_some() => self.on_rejected(&link, halt, now)?,
+            Err(halt) if link.read.rejected().is_some() => self.on_rejected(&link, halt)?,
             Err(halt) if !link.is_retired && !link.is_racer => self.on_failed(&link, unchecked, halt, now)?,
             outcome => {
                 self.requeue(&link, unchecked);

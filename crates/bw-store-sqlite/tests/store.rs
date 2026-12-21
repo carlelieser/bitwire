@@ -134,6 +134,7 @@ fn queued(queue: QueueId, secret: &str) -> JobRecord {
         position: 0,
         checksums: Vec::new(),
         mismatch_restarts: 0,
+        ignores_content_digest: false,
     }
 }
 

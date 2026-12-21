@@ -4,14 +4,14 @@
 //! cover is read. Until then none of the response's bytes count as on disk.
 
 use std::ops::Range;
-use std::sync::Arc;
 
 use bw_core::checksum::{Algorithm, Digest};
 use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, ContentDigests, Retry, VerifyPort};
+use bw_core::ports::{AdapterFailure, ContentDigests, Retry};
 use bw_core::request::RangeRequest;
 use bytes::Bytes;
 
+use super::Fetch;
 use crate::actor::Halt;
 use crate::verify::{HasherFailure, Hashers};
 
@@ -27,37 +27,44 @@ pub(super) struct ContentCheck {
 }
 
 /// The digest a response's bytes failed, and what they hashed to.
-pub(super) struct Mismatch {
+#[derive(Debug)]
+pub(crate) struct Mismatch {
     pub covers: Range<u64>,
     pub algorithm: Algorithm,
+    pub expected: Digest,
     pub actual: Digest,
 }
 
 impl ContentCheck {
     /// A check of the response to a request for `requested`; `None` when it
-    /// gives no digest a verifier computes. Digests of bytes the request
-    /// does not read whole cannot be checked, so the response is refused.
+    /// gives no digest worth checking that a verifier computes. Digests of
+    /// bytes the request does not read whole cannot be checked, so the
+    /// response is refused.
     pub async fn start(
-        verifiers: &[Arc<dyn VerifyPort>],
+        fetch: &Fetch,
         digests: Option<&ContentDigests>,
         requested: &Range<u64>,
     ) -> Result<Option<Self>, Halt> {
         let Some(digests) = digests else {
             return Ok(None);
         };
+        let expected = fetch.range_checks.usable(digests);
+        if expected.is_empty() {
+            return Ok(None);
+        }
         uncheckable(&digests.covers, requested).map_or(Ok(()), Err)?;
         let mut algorithms: Vec<Algorithm> = Vec::new();
-        for (algorithm, _) in &digests.digests {
+        for (algorithm, _) in &expected {
             if !algorithms.contains(algorithm) {
                 algorithms.push(algorithm.clone());
             }
         }
-        let hashers = Hashers::new(verifiers, algorithms)
+        let hashers = Hashers::new(&fetch.verifiers, algorithms)
             .await
             .map_err(HasherFailure::halt)?;
         let check = Self {
             covers: digests.covers.clone(),
-            expected: digests.digests.clone(),
+            expected,
             hashers,
             batch: Vec::new(),
             batched: 0,
@@ -86,15 +93,18 @@ impl ContentCheck {
     pub async fn finish(mut self) -> Result<(), Mismatch> {
         self.hashers.update(std::mem::take(&mut self.batch)).await;
         let found = self.hashers.finish();
-        let failed = found.into_iter().find(|(algorithm, actual)| {
-            self.expected
+        let failed = found.into_iter().find_map(|(algorithm, actual)| {
+            let expected = self
+                .expected
                 .iter()
-                .any(|(expected, digest)| expected == algorithm && digest != actual)
+                .find(|(expected, digest)| *expected == algorithm && *digest != actual)?;
+            Some((algorithm, expected.1.clone(), actual))
         });
         match failed {
-            Some((algorithm, actual)) => Err(Mismatch {
+            Some((algorithm, expected, actual)) => Err(Mismatch {
                 covers: self.covers,
                 algorithm,
+                expected,
                 actual,
             }),
             None => Ok(()),

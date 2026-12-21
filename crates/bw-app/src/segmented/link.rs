@@ -13,6 +13,7 @@ use bytes::Bytes;
 
 use super::Fetch;
 use super::content_check::{ContentCheck, Mismatch};
+use super::range_checks::Verdict;
 use super::received::Received;
 use super::segment::Segment;
 use crate::actor::Halt;
@@ -85,7 +86,7 @@ pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Rece
         validator: (range.start > 0).then(|| fetch.validator.clone()).flatten(),
     };
     let stream = fetch.protocol.open(request).await.map_err(protocol_failure)?;
-    let check = ContentCheck::start(&fetch.verifiers, stream.content_digests(), &range).await?;
+    let check = ContentCheck::start(&fetch, stream.content_digests(), &range).await?;
     read.set_checking(check.is_some());
     let connection = Connection {
         fetch: &fetch,
@@ -169,17 +170,25 @@ impl Connection<'_> {
             .map_or(Ok(()), |error| Err(storage_halt(error)))
     }
 
-    /// Counts the held claims once the response matches its digests;
-    /// otherwise drops them, so they are fetched again.
+    /// Counts the held claims once the response matches its digests, or
+    /// once the job finds the digest itself wrong; otherwise drops them, to
+    /// fetch again or to fail the job.
     async fn judge(&self, check: ContentCheck) -> Result<(), Halt> {
         self.read.set_checking(false);
-        match check.finish().await {
-            Ok(()) => {
-                self.settle();
-                Ok(())
-            }
-            Err(mismatch) => Err(reject(self.fetch, self.read, &mismatch)),
-        }
+        let retry = match check.finish().await {
+            Ok(()) => None,
+            Err(mismatch) => match self.fetch.range_checks.judge(&mismatch) {
+                Verdict::Ignore => None,
+                Verdict::Refetch => Some((mismatch, Retry::Transient)),
+                Verdict::Fail => Some((mismatch, Retry::Fatal)),
+            },
+        };
+        let Some((mismatch, retry)) = retry else {
+            self.settle();
+            return Ok(());
+        };
+        let failure = mismatch_failure(self.fetch, &mismatch, retry);
+        Err(reject(self.fetch, self.read, failure))
     }
 
     /// Counts every claim still held back, unless the coordinator took
@@ -204,10 +213,14 @@ fn within(claimed: &Range<u64>, position: u64) -> Range<usize> {
 
 /// Drops the claims of a response that failed its content digest, so they
 /// alone are fetched again, and flags their blocks.
-fn reject(fetch: &Fetch, read: &Received, mismatch: &Mismatch) -> Halt {
+fn reject(fetch: &Fetch, read: &Received, failure: AdapterFailure) -> Halt {
     let claims = read.take_unchecked();
     fetch.progress.reject(&claims);
     read.reject(claims);
+    Halt::from(failure)
+}
+
+fn mismatch_failure(fetch: &Fetch, mismatch: &Mismatch, retry: Retry) -> AdapterFailure {
     let host = match &fetch.source.locator {
         Locator::Url(url) => url.host_str().unwrap_or("the server"),
         _ => "the source",
@@ -219,11 +232,7 @@ fn reject(fetch: &Fetch, read: &Received, mismatch: &Mismatch) -> Halt {
         mismatch.algorithm,
         mismatch.actual.to_hex(),
     );
-    Halt::from(AdapterFailure::new(
-        JobErrorKind::ChecksumMismatch,
-        Retry::Transient,
-        message,
-    ))
+    AdapterFailure::new(JobErrorKind::ChecksumMismatch, retry, message)
 }
 
 /// A stream may end early only when the size is unknown.

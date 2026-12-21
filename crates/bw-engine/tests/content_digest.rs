@@ -3,7 +3,7 @@
 //! is placed only once that digest, `Repr-Digest`, and the user's checksum
 //! all match. A checksum published next to the URL is found only while
 //! `checksum.sidecar_discovery` is on. The clock moves only when the test
-//! moves it, after the job waits out its backoff.
+//! moves it.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -25,11 +25,9 @@ use sha2::Digest;
 const PATH: &str = "/files/data.bin";
 /// Under two minimum segments, so one connection fetches it all.
 const SIZE: u64 = 1024 * 1024;
-const SECOND: Duration = Duration::from_secs(1);
 
 struct Download {
     server: FaultServer,
-    clock: Arc<ManualClock>,
     engine: Engine,
     body: Vec<u8>,
     folder: tempfile::TempDir,
@@ -64,7 +62,6 @@ impl Download {
             .expect("engine starts");
         Self {
             server,
-            clock,
             engine,
             body,
             folder,
@@ -122,29 +119,16 @@ async fn a_wrong_content_digest_is_fetched_again_before_the_file_is_placed() {
     let user = Checksum::whole_file(Algorithm::Sha256, &hex, ChecksumOrigin::User).expect("checksum");
 
     let id = download.add(user).await;
-    let has_halted = || async {
-        let state = download.state(id).await;
-        state == State::Waiting || state.is_terminal()
-    };
-    until(has_halted).await;
-    assert_eq!(
-        download.state(id).await,
-        State::Waiting,
-        "the range was not fetched again"
-    );
-    let file = download.folder.path().join("data.bin");
-    assert!(!file.exists(), "placed before its range was fetched again");
-    let failed = download.engine.segments(id).await.expect("segments").failed;
-    assert_eq!(failed, vec![(0..SIZE)]);
-    let backoff = download.clock.sleeping(|sleeper| sleeper.due < SECOND).await;
-    download.clock.advance_to(backoff.due);
-    until(|| async { download.state(id).await == State::Complete }).await;
+    until(|| async { download.state(id).await.is_terminal() }).await;
 
+    assert_eq!(download.state(id).await, State::Complete);
     let probe = Some("bytes=0-0".to_owned());
     assert_eq!(
         download.ranges_asked(),
-        [probe.clone(), Some(full.clone()), probe, Some(full)]
+        [probe, Some(full.clone()), Some(full)],
+        "the range was not fetched again at once"
     );
+    let file = download.folder.path().join("data.bin");
     assert_eq!(std::fs::read(file).expect("downloaded file"), download.body);
     let job = download.engine.job(id).await.expect("job");
     let origins: Vec<_> = job.checksums.iter().map(|checksum| checksum.origin).collect();

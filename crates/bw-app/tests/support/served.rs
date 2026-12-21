@@ -28,7 +28,8 @@ pub use super::verifying::{Events, Fixture, Setup, stopped_at, storage};
 pub const UNIT: u64 = 64 * 1024;
 /// What verification reads and hashes at a time in these tests.
 pub const HASH_CHUNK: u64 = 4 * UNIT;
-/// Served after the first byte of a corrupted download.
+/// Served as the first byte of the first corrupted download; each later
+/// one is one less, so no two corrupted downloads hash alike.
 pub const FLIPPED: u8 = 0xff;
 
 pub fn body(len: u64) -> Bytes {
@@ -86,6 +87,9 @@ pub struct Served {
     /// Each stream gives the digest of its correct bytes in this algorithm,
     /// as `Content-Digest` does.
     pub content_digest: Option<Algorithm>,
+    /// Streams give the whole-file digest the probe reports as their
+    /// content digest, as a server that mislabels it does.
+    pub is_digesting_as_whole_file: bool,
     /// Streams that start before this give no content digest.
     pub undigested_before: u64,
     /// Content digests cover the whole body, whatever range is asked for,
@@ -94,6 +98,9 @@ pub struct Served {
     /// Streams starting at one of these offsets give a wrong content
     /// digest, once per entry.
     pub wrong_content_at: Mutex<Vec<u64>>,
+    /// Streams starting at one of these offsets send a bad first byte,
+    /// once per entry, and another each time, under a right digest.
+    pub bad_bytes_at: Mutex<Vec<u64>>,
     /// Where each stream started, in order.
     pub opened_at: Mutex<Vec<u64>>,
 }
@@ -106,6 +113,7 @@ impl Served {
             is_gating_earlier_starts: false,
             fail_at: u64::MAX,
             undigested_before: 0,
+            is_digesting_as_whole_file: false,
             is_digesting_whole_body: false,
             body,
             digests,
@@ -120,6 +128,7 @@ impl Served {
             reached: Arc::new(watch::Sender::new(false)),
             content_digest: None,
             wrong_content_at: Mutex::new(Vec::new()),
+            bad_bytes_at: Mutex::new(Vec::new()),
             opened_at: Mutex::new(Vec::new()),
         }
     }
@@ -134,6 +143,13 @@ impl Served {
         let algorithm = self.content_digest.clone()?;
         if range.start < self.undigested_before {
             return None;
+        }
+        if self.is_digesting_as_whole_file {
+            let whole = self.digests.first()?;
+            return Some(ContentDigests {
+                covers: range,
+                digests: vec![(whole.algorithm.clone(), whole.expected.clone())],
+            });
         }
         let range = if self.is_digesting_whole_body {
             0..self.body.len() as u64
@@ -152,6 +168,19 @@ impl Served {
             covers: range,
             digests: vec![(algorithm, hasher.finish())],
         })
+    }
+
+    /// Spoils the first of `bytes`, a stream from `at`, if one is due.
+    fn spoil(&self, at: u64, bytes: &mut [u8]) {
+        let mut bad = self.bad_bytes_at.lock().expect("bad bytes");
+        let Some(index) = bad.iter().position(|start| *start == at) else {
+            return;
+        };
+        bad.remove(index);
+        let left = bad.iter().filter(|start| **start == at).count();
+        if let Some(first) = bytes.first_mut() {
+            *first = FLIPPED - left as u8;
+        }
     }
 
     pub fn downloads(&self) -> usize {
@@ -218,8 +247,9 @@ impl ProtocolPort for Served {
         };
         let first = bytes.first_mut().filter(|_| download < self.corrupt_downloads);
         if let Some(first) = first.filter(|_| range.start == 0) {
-            *first = FLIPPED;
+            *first = FLIPPED - download as u8;
         }
+        self.spoil(range.start, &mut bytes);
         let is_gated = download >= self.gate_downloads_from;
         let is_later_start = self.is_gating_earlier_starts && range.start >= self.gate_at;
         let gate_at = if is_gated && !is_later_start {

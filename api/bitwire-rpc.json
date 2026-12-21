@@ -138,6 +138,11 @@
             "const": "unsupported",
             "description": "No verifier computes the algorithm, so the checksum is not enforced.",
             "type": "string"
+          },
+          {
+            "const": "ignored",
+            "description": "A piece's digest from the server that the bytes failed twice, hashing\nthe same both times: the digest is wrong, so the job stopped\nchecking `Content-Digest`; whole-file checksums still apply.",
+            "type": "string"
           }
         ]
       },
@@ -164,6 +169,20 @@
           },
           "origin": {
             "$ref": "#/components/schemas/ChecksumOriginView"
+          },
+          "range": {
+            "description": "`[start, end)` of the bytes a piece checksum covers, such as the\n`Content-Digest` of one response; absent for the whole file.",
+            "items": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/ChecksumStatus"

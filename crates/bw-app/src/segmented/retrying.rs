@@ -60,30 +60,24 @@ impl Connections {
         Ok(())
     }
 
-    /// Fetches again, after a backoff, the bytes of a response that failed
-    /// its content digest, even when another connection still holds the
-    /// segment. Each failure uses a try; the last fails the attempt, and
-    /// with no other connection running the attempt retries them itself.
-    pub(super) fn on_rejected(&mut self, link: &Link, halt: Halt, now: Instant) -> Result<(), Halt> {
+    /// Fetches again at once the bytes of a response that failed its
+    /// content digest, even when another connection still holds the
+    /// segment, unless the failure ends the job. The range checks keep
+    /// their own count, so this uses none of the retry policy's tries.
+    pub(super) fn on_rejected(&mut self, link: &Link, halt: Halt) -> Result<(), Halt> {
         let (Some(claims), Halt::Failure { failure, .. }) = (link.read.rejected(), &halt) else {
             return Err(halt);
         };
-        if self.running() == 0 {
+        if failure.retry == Retry::Fatal {
             return Err(halt);
         }
-        let retries = link.retries + 1;
-        let Some(delay) = self.backoff.delay(failure, retries) else {
-            return Err(standing(halt));
-        };
         // A response shorter than its request leaves the segment's rest.
         let rest = Some(link.segment.take_rest());
-        for range in joined(claims, rest) {
-            let pending = Pending { range, retries };
-            self.retrying.push(Retrying {
-                pending,
-                due: now + delay,
-            });
-        }
+        let retries = link.retries;
+        let pending = joined(claims, rest)
+            .into_iter()
+            .map(|range| Pending { range, retries });
+        self.unassigned.extend(pending);
         Ok(())
     }
 

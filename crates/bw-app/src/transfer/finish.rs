@@ -2,7 +2,7 @@
 //! then move the part into place and run the remaining steps, or after a
 //! mismatch start over once and then fail (ARCHITECTURE §5.1, §7.6).
 
-use bw_core::checksum::Checksum;
+use bw_core::checksum::{Checksum, ChecksumScope};
 use bw_core::job::{Event, JobErrorKind};
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite};
@@ -139,7 +139,7 @@ impl Attempt<'_> {
     async fn reject(&self, progress: &Progress, checksums: Vec<Checksum>) -> Halt {
         let message = checksums
             .iter()
-            .find(|checksum| checksum.is_mismatch())
+            .find(|checksum| checksum.scope == ChecksumScope::WholeFile && checksum.is_mismatch())
             .map(mismatch_message);
         let change = Change {
             event: Event::DigestMismatch { has_restarted: true },
@@ -160,7 +160,12 @@ impl Attempt<'_> {
     }
 }
 
+/// A whole-file checksum as not yet hashed; a piece keeps what its bytes
+/// hashed to.
 fn unchecked(checksum: Checksum) -> Checksum {
+    if checksum.scope != ChecksumScope::WholeFile {
+        return checksum;
+    }
     Checksum {
         actual: None,
         verified_at: None,

@@ -1,0 +1,145 @@
+//! What one job's connections learn about the server's `Content-Digest`
+//! (ARCHITECTURE §7.6): which digests are worth checking, and what to do
+//! when bytes fail one. A range that fails is fetched again once; failing
+//! again with other bytes fails the job, while the same bytes hashing alike
+//! twice show the digest itself is wrong, and the job stops checking it.
+
+use std::ops::Range;
+use std::sync::Mutex;
+
+use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
+use bw_core::ports::{ContentDigests, JobRecord};
+
+use super::content_check::Mismatch;
+
+/// What a connection does with a response that failed its digest.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Verdict {
+    /// Drop its bytes and fetch them again.
+    Refetch,
+    /// Keep its bytes: the digest is wrong, not them.
+    Ignore,
+    /// Drop its bytes and fail the job.
+    Fail,
+}
+
+#[derive(Debug)]
+pub(crate) struct RangeChecks {
+    /// Digests of the whole file. A server that sends one of them as the
+    /// `Content-Digest` of part of the file mislabels it.
+    whole_file: Vec<(Algorithm, Digest)>,
+    size: Option<u64>,
+    found: Mutex<Found>,
+}
+
+#[derive(Debug, Default)]
+struct Found {
+    is_ignored: bool,
+    /// What each range that failed hashed to.
+    failed: Vec<(Range<u64>, Algorithm, Digest)>,
+    /// The piece checksums to store on the job, once the attempt ends.
+    pieces: Vec<Checksum>,
+}
+
+/// What the attempt learned, for the job to keep.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Learned {
+    pub is_ignored: bool,
+    pub pieces: Vec<Checksum>,
+}
+
+impl RangeChecks {
+    /// The checks for `job`, whose resource holds `size` bytes.
+    pub fn new(job: &JobRecord, size: Option<u64>) -> Self {
+        let whole_file = job
+            .checksums
+            .iter()
+            .filter(|checksum| checksum.scope == ChecksumScope::WholeFile)
+            .map(|checksum| (checksum.algorithm.clone(), checksum.expected.clone()))
+            .collect();
+        let found = Found {
+            is_ignored: job.ignores_content_digest,
+            ..Found::default()
+        };
+        Self {
+            whole_file,
+            size,
+            found: Mutex::new(found),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Found> {
+        self.found.lock().expect("range checks lock")
+    }
+
+    /// The digests of `digests` worth checking: none once the job ignores
+    /// `Content-Digest`, and, on part of the file, none that equals a
+    /// whole-file digest.
+    pub fn usable(&self, digests: &ContentDigests) -> Vec<(Algorithm, Digest)> {
+        if self.lock().is_ignored {
+            return Vec::new();
+        }
+        let is_whole_file = self.size == Some(digests.covers.end) && digests.covers.start == 0;
+        let is_mislabeled = |digest: &(Algorithm, Digest)| !is_whole_file && self.whole_file.contains(digest);
+        digests
+            .digests
+            .iter()
+            .filter(|digest| !is_mislabeled(digest))
+            .cloned()
+            .collect()
+    }
+
+    /// What to do with a response that failed its digest as `mismatch`
+    /// says, keeping what the job should store.
+    pub fn judge(&self, mismatch: &Mismatch) -> Verdict {
+        let mut found = self.lock();
+        if found.is_ignored {
+            return Verdict::Ignore;
+        }
+        let earlier = found
+            .failed
+            .iter()
+            .find(|(covers, algorithm, _)| *covers == mismatch.covers && *algorithm == mismatch.algorithm);
+        let verdict = match earlier {
+            None => Verdict::Refetch,
+            Some((_, _, actual)) if *actual == mismatch.actual => Verdict::Ignore,
+            Some(_) => Verdict::Fail,
+        };
+        match verdict {
+            Verdict::Refetch => found.failed.push((
+                mismatch.covers.clone(),
+                mismatch.algorithm.clone(),
+                mismatch.actual.clone(),
+            )),
+            Verdict::Ignore => {
+                found.is_ignored = true;
+                found.pieces.push(piece(mismatch));
+            }
+            Verdict::Fail => found.pieces.push(piece(mismatch)),
+        }
+        verdict
+    }
+
+    /// What the job should keep; `None` when nothing new was learned.
+    pub fn learned(&self, job: &JobRecord) -> Option<Learned> {
+        let found = self.lock();
+        let is_new = found.is_ignored != job.ignores_content_digest || !found.pieces.is_empty();
+        is_new.then(|| Learned {
+            is_ignored: found.is_ignored,
+            pieces: found.pieces.clone(),
+        })
+    }
+}
+
+/// The checksum of the piece `mismatch` covers, with what its bytes hashed to.
+fn piece(mismatch: &Mismatch) -> Checksum {
+    Checksum {
+        algorithm: mismatch.algorithm.clone(),
+        expected: mismatch.expected.clone(),
+        scope: ChecksumScope::Range(mismatch.covers.clone()),
+        resource: None,
+        origin: ChecksumOrigin::Header,
+        actual: Some(mismatch.actual.clone()),
+        verified_at: None,
+    }
+}

@@ -1,7 +1,7 @@
 //! Each response that gives a digest of its content is checked when it
-//! ends (ARCHITECTURE §7.6): a range that fails is fetched again alone,
-//! through the retry policy, and its blocks show as failed until it is
-//! written again. A range that keeps failing fails the job with
+//! ends (ARCHITECTURE §7.6): a range that fails is fetched again alone, at
+//! once, and its blocks show as failed until it is written again. A range
+//! that fails again with other bytes fails the job with
 //! `checksum_mismatch`, and no file takes the final name.
 
 mod support;
@@ -63,11 +63,7 @@ async fn a_range_failing_its_content_digest_is_fetched_again_alone() {
 #[tokio::test(start_paused = true)]
 async fn a_range_that_keeps_failing_fails_the_job_and_shows_its_blocks() {
     let protocol = Arc::new(digested(2 * UNIT).await);
-    protocol
-        .wrong_content_at
-        .lock()
-        .expect("wrong")
-        .extend([UNIT; 64]);
+    protocol.bad_bytes_at.lock().expect("bad").extend([UNIT; 2]);
     let setup = Setup {
         connections: 2,
         ..Setup::new(protocol.clone())
@@ -85,17 +81,13 @@ async fn a_range_that_keeps_failing_fails_the_job_and_shows_its_blocks() {
         "the file was placed"
     );
     let tries = protocol.opens().iter().filter(|at| **at == UNIT).count();
-    assert_eq!(tries, 11, "the first try and retry.max_attempts more");
+    assert_eq!(tries, 2, "the first try and one more");
 }
 
 #[tokio::test(start_paused = true)]
 async fn failed_blocks_outlast_a_restart_and_a_retry_fetches_only_them() {
     let protocol = Arc::new(digested(2 * UNIT).await);
-    protocol
-        .wrong_content_at
-        .lock()
-        .expect("wrong")
-        .extend([UNIT; 11]);
+    protocol.bad_bytes_at.lock().expect("bad").extend([UNIT; 2]);
     let (state, storage) = (Arc::default(), storage());
     let setup = |protocol: &Arc<Served>| Setup {
         state: Arc::clone(&state),
@@ -131,11 +123,7 @@ async fn failed_blocks_outlast_a_restart_and_a_retry_fetches_only_them() {
 #[tokio::test(start_paused = true)]
 async fn a_redownload_forgets_the_failed_blocks() {
     let protocol = Arc::new(digested(2 * UNIT).await);
-    protocol
-        .wrong_content_at
-        .lock()
-        .expect("wrong")
-        .extend([UNIT; 11]);
+    protocol.bad_bytes_at.lock().expect("bad").extend([UNIT; 2]);
     let setup = Setup {
         connections: 2,
         ..Setup::new(protocol.clone())
@@ -150,10 +138,12 @@ async fn a_redownload_forgets_the_failed_blocks() {
     assert_eq!(fixture.settled(id).await.state, State::Complete);
 }
 
+/// The first range fails its digest, and its second fetch is held.
 #[tokio::test(start_paused = true)]
-async fn a_job_paused_while_a_failed_range_waits_resumes_to_a_verified_file() {
+async fn a_job_paused_while_a_failed_range_is_fetched_again_resumes_to_a_verified_file() {
     let protocol = Arc::new(Served {
-        gate_at: UNIT + UNIT / 2,
+        gate_at: UNIT / 2,
+        gate_downloads_from: 1,
         ..digested(2 * UNIT).await
     });
     protocol.wrong_content_at.lock().expect("wrong").push(0);

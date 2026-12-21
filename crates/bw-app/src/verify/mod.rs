@@ -84,8 +84,11 @@ async fn hashers_for(shared: &Shared, checksums: &[Checksum]) -> Result<Digests,
 
 fn verdict(job: JobRecord, found: &[(Algorithm, Digest)], now: Timestamp) -> Verdict {
     let checksums = checked(job.checksums, found, now);
+    let is_mismatch = checksums
+        .iter()
+        .any(|checksum| checksum.scope == ChecksumScope::WholeFile && checksum.is_mismatch());
     Verdict {
-        is_mismatch: checksums.iter().any(Checksum::is_mismatch),
+        is_mismatch,
         checksums,
         has_restarted: job.mismatch_restarts > 0,
     }
