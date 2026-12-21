@@ -1,0 +1,72 @@
+//! Names a download may be written under (NFR-S5).
+
+use unicode_normalization::UnicodeNormalization;
+
+const FALLBACK: &str = "download";
+const MAX_BYTES: usize = 255;
+const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+const NUMBERED_DEVICES: [&str; 2] = ["COM", "LPT"];
+
+/// A safe file name for `suggested`: its last path component, NFC-normalized,
+/// without control or bidi-override characters or trailing dots and spaces,
+/// no Windows device name, at most 255 bytes; never empty, `.`, or `..`.
+/// Applying it to its own output changes nothing.
+pub fn sanitize(suggested: &str) -> String {
+    let last = suggested.rsplit(['/', '\\']).next().unwrap_or_default();
+    let visible: String = last
+        .chars()
+        .filter(|&character| is_visible(character))
+        .nfc()
+        .collect();
+    let trimmed = trim_name(&visible);
+    let named = if is_device_name(trimmed) {
+        format!("_{trimmed}")
+    } else {
+        trimmed.to_owned()
+    };
+    let cut = trim_name(truncate(&named));
+    if cut.is_empty() {
+        FALLBACK.to_owned()
+    } else {
+        cut.to_owned()
+    }
+}
+
+fn is_visible(character: char) -> bool {
+    !character.is_control() && !is_bidi_override(character)
+}
+
+fn is_bidi_override(character: char) -> bool {
+    matches!(character, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+fn trim_name(name: &str) -> &str {
+    name.trim_start()
+        .trim_end_matches(|character: char| character == '.' || character.is_whitespace())
+}
+
+/// Windows treats `CON` and `CON.txt` alike, and ignores spaces before the dot.
+fn is_device_name(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    DEVICES.contains(&stem.as_str()) || is_numbered_device(&stem)
+}
+
+fn is_numbered_device(stem: &str) -> bool {
+    NUMBERED_DEVICES.iter().any(|prefix| {
+        stem.strip_prefix(prefix)
+            .is_some_and(|digit| matches!(digit.as_bytes(), [b'1'..=b'9']))
+    })
+}
+
+fn truncate(name: &str) -> &str {
+    let mut end = name.len().min(MAX_BYTES);
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    &name[..end]
+}

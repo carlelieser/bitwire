@@ -5,6 +5,7 @@
 
 mod actor;
 mod add;
+mod caps;
 mod checkpoint;
 mod claims;
 mod commands;
@@ -33,7 +34,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_core::api::settings::UpdateChannel;
+use bw_core::api::settings::{RemoteChange, UpdateChannel};
 use bw_core::ports::{ClockPort, EventSink, Preallocate, ProtocolPort, StatePort, StoragePort};
 
 pub use add::{AddJob, Added};
@@ -69,8 +70,15 @@ pub struct Settings {
     pub checkpoint_interval: Duration,
     /// `connections.per_job`: concurrent range requests per job.
     pub connections_per_job: usize,
+    /// `connections.per_host` and `connections.global`: concurrent range
+    /// requests to one host, and overall, across jobs. Read once, as the
+    /// engine starts.
+    pub connections_per_host: usize,
+    pub connections_global: usize,
     /// `connections.min_segment`: the smallest range worth a connection.
     pub min_segment: u64,
+    /// `resume.on_remote_change`.
+    pub on_remote_change: RemoteChange,
     /// `storage.preallocate`.
     pub preallocate: Preallocate,
     /// `update.check` and `update.channel`: kept here for the desktop app,
@@ -117,7 +125,10 @@ impl Settings {
             retry_cap: Duration::from_secs(300),
             checkpoint_interval: Duration::from_secs(1),
             connections_per_job: 8,
+            connections_per_host: 16,
+            connections_global: 64,
             min_segment: 1024 * 1024,
+            on_remote_change: RemoteChange::Restart,
             preallocate: Preallocate::Auto,
             update_check: true,
             update_channel: UpdateChannel::Stable,

@@ -7,6 +7,7 @@
 
 mod allocate;
 mod finalize;
+mod folder;
 mod io;
 mod relocate;
 mod trash;
@@ -265,5 +266,10 @@ impl StoragePort for FsStorage {
                 .map_err(|error| storage_error("exists", &file, &error))
         })
         .await
+    }
+
+    async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
+        let folder = folder.to_owned();
+        blocking("check_folder", move || folder::check(&folder)).await
     }
 }

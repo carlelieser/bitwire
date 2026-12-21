@@ -1,0 +1,71 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { MAX_TOASTS, TOAST_MS, ToastQueue } from "./toasts";
+
+const messages = (queue: ToastQueue) => queue.items.map((toast) => toast.message);
+
+describe("ToastQueue", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("dismisses a toast after five seconds", () => {
+    const queue = new ToastQueue();
+    queue.show({ message: "Copied link" });
+
+    vi.advanceTimersByTime(TOAST_MS - 1);
+    expect(messages(queue)).toEqual(["Copied link"]);
+    vi.advanceTimersByTime(1);
+    expect(messages(queue)).toEqual([]);
+  });
+
+  it("stacks at most three, dropping the oldest", () => {
+    const queue = new ToastQueue();
+    ["a", "b", "c", "d"].forEach((message) => queue.show({ message }));
+
+    expect(queue.items).toHaveLength(MAX_TOASTS);
+    expect(messages(queue)).toEqual(["b", "c", "d"]);
+  });
+
+  it("keeps the time left while hovered and resumes on leave", () => {
+    const queue = new ToastQueue();
+    const id = queue.show({ message: "Hold me" });
+
+    vi.advanceTimersByTime(3000);
+    queue.hold(id, "pointer");
+    vi.advanceTimersByTime(60_000);
+    expect(messages(queue)).toEqual(["Hold me"]);
+
+    queue.release(id, "pointer");
+    vi.advanceTimersByTime(1999);
+    expect(messages(queue)).toEqual(["Hold me"]);
+    vi.advanceTimersByTime(1);
+    expect(messages(queue)).toEqual([]);
+  });
+
+  it("stays while either hover or focus holds it", () => {
+    const queue = new ToastQueue();
+    const id = queue.show({ message: "Both" });
+    queue.hold(id, "pointer");
+    queue.hold(id, "focus");
+
+    queue.release(id, "pointer");
+    vi.advanceTimersByTime(TOAST_MS * 2);
+    expect(messages(queue)).toEqual(["Both"]);
+
+    queue.release(id, "focus");
+    vi.advanceTimersByTime(TOAST_MS);
+    expect(messages(queue)).toEqual([]);
+  });
+
+  it("dismisses on request and tells subscribers about every change", () => {
+    const queue = new ToastQueue();
+    const seen: number[] = [];
+    const unsubscribe = queue.subscribe(() => seen.push(queue.items.length));
+    const id = queue.show({ message: "One" });
+    queue.dismiss(id);
+    unsubscribe();
+    queue.show({ message: "Unseen" });
+
+    expect(seen).toEqual([1, 0]);
+  });
+});

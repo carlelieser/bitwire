@@ -14,7 +14,8 @@ import type { Shell } from "../shell";
 import { type SizeBase, sizeBase } from "./format";
 import { createAddOpener, createClock, createRefresh } from "./hooks";
 import { JobList } from "./JobList";
-import { type Command, send } from "./commands";
+import type { Command } from "./commands";
+import { commandRunner, describe } from "./failure";
 import { EMPTY, type Selection } from "./selection";
 import { JobSync } from "./sync";
 import { JobTable, type Sort } from "./table";
@@ -43,7 +44,7 @@ export function JobsView(props: { transport: EngineTransport; shell: Shell; rowH
   const onAdd = () => adder.open("");
   onCleanup(props.shell.onAddDownload(() => adder.initial() === null && onAdd()));
   onCleanup(props.shell.onShowJob((id) => setReveal([id])));
-  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onCommand: commandRunner(api, setFailure) };
+  const list = { api, table, refresh, queueNames, reveal, sizeBase: base, isMac, onCommand: commandRunner(api) };
   return (
     <>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>
@@ -54,7 +55,7 @@ export function JobsView(props: { transport: EngineTransport; shell: Shell; rowH
         </Show>
       </ListAndDetails>
       <Show when={adder.initial() !== null}>
-        <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} />
+        <AddDialog api={api} findJob={(input) => table.withInput(input)?.job} initial={adder.initial() ?? ""} sizeBase={base} isMac={isMac} onClose={adder.close} onAdded={added} chooseFolder={props.shell.chooseFolder} />
       </Show>
     </>
   );
@@ -125,17 +126,6 @@ function ListAndDetails(props: ListAndDetailsProps) {
   );
 }
 
-/** Sends the command; a failure shows in the banner until the next success. */
-function commandRunner(api: EngineApi, setFailure: (message: string | null) => void) {
-  return (command: Command, ids: string[]) => {
-    const what = ids.length === 1 ? "the download" : `${ids.length} downloads`;
-    send(api, { command, ids }).then(
-      () => setFailure(null),
-      (error: unknown) => setFailure(`Bitwire couldn't ${command} ${what}: ${describe(error)}`),
-    );
-  };
-}
-
 function Title(props: { count: number; onAdd: () => void }) {
   return (
     <header class="job-list-title">
@@ -159,11 +149,4 @@ function EmptyState(props: { onAdd: () => void }) {
       </Button>
     </div>
   );
-}
-
-function describe(error: unknown): string {
-  if (typeof error === "string" && error.length > 0) {
-    return error;
-  }
-  return error instanceof Error ? error.message : "the engine gave no reason.";
 }

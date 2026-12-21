@@ -3,11 +3,11 @@ mod support;
 use std::sync::Arc;
 
 use bw_app::{AddJob, AppError, Settings};
-use bw_core::api::settings::{SettingsPatch, UpdateChannel};
+use bw_core::api::settings::{RemoteChange, SettingsPatch, UpdateChannel};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::{DomainEvent, Preallocate, StatePort, StateWrite};
-use bw_testkit::fakes::MemoryState;
+use bw_testkit::fakes::{MemoryState, MemoryStorage};
 use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
 
 fn patch() -> SettingsPatch {
@@ -30,6 +30,7 @@ async fn the_settings_in_effect_read_back_by_their_keys() {
     assert_eq!(json["retry.max_attempts"], 10);
     assert_eq!(json["retry.base"], "1s");
     assert_eq!(json["retry.cap"], "5m");
+    assert_eq!(json["resume.on_remote_change"], "restart");
     assert_eq!(json["storage.preallocate"], "auto");
     assert_eq!(json["update.check"], true);
     assert_eq!(json["update.channel"], "stable");
@@ -44,6 +45,7 @@ async fn a_patch_changes_only_its_keys_and_outlives_a_restart() {
         connections_per_job: Some(4),
         min_segment: Some("4MiB".to_owned()),
         preallocate: Some(Preallocate::None),
+        on_remote_change: Some(RemoteChange::Trust),
         update_check: Some(false),
         update_channel: Some(UpdateChannel::Beta),
         ..patch()
@@ -54,6 +56,7 @@ async fn a_patch_changes_only_its_keys_and_outlives_a_restart() {
     assert_eq!(view.connections_per_job, 4);
     assert_eq!(view.min_segment, "4MiB");
     assert_eq!(view.preallocate, Preallocate::None);
+    assert_eq!(view.on_remote_change, RemoteChange::Trust);
     assert!(!view.update_check);
     assert_eq!(view.update_channel, UpdateChannel::Beta);
     assert_eq!(
@@ -186,6 +189,51 @@ async fn a_new_default_folder_leaves_jobs_already_added_where_they_are() {
     assert!(fixture.storage.file(&elsewhere.join("file.bin")).is_none());
 }
 
+async fn refused_folder(storage: MemoryStorage, name: &str) -> (Fixture, String) {
+    let setup = Setup {
+        storage: Arc::new(storage),
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
+    let change = SettingsPatch {
+        default_dir: Some(folder().join(name).display().to_string()),
+        ..patch()
+    };
+
+    let result = fixture.engine.patch_settings(&change).await;
+
+    let Err(AppError::InvalidInput(reason)) = result else {
+        panic!("{name} gave {result:?}");
+    };
+    (fixture, reason)
+}
+
+#[tokio::test]
+async fn a_download_folder_that_does_not_exist_is_refused() {
+    let storage = MemoryStorage::default().with_folder(folder());
+
+    let (fixture, reason) = refused_folder(storage, "missing").await;
+
+    assert!(reason.contains("storage.default_dir"), "{reason}");
+    assert!(reason.contains("existing folder"), "{reason}");
+    assert_eq!(
+        fixture.engine.settings().default_dir,
+        folder().display().to_string()
+    );
+}
+
+#[tokio::test]
+async fn a_download_folder_that_cannot_be_written_is_refused() {
+    let storage = MemoryStorage::default()
+        .with_folder(folder())
+        .with_read_only_folder(folder().join("locked"));
+
+    let (fixture, reason) = refused_folder(storage, "locked").await;
+
+    assert!(reason.contains("not writable"), "{reason}");
+    assert!(!fixture.events.events().contains(&DomainEvent::SettingsChanged));
+}
+
 /// An engine started with `Settings::new`, then changed in three keys.
 async fn changed() -> (Arc<MemoryState>, Fixture) {
     let state = Arc::new(MemoryState::default());
@@ -201,6 +249,7 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         max_attempts: Some(3),
         retry_base: Some("2s".to_owned()),
         retry_cap: Some("4s".to_owned()),
+        on_remote_change: Some(RemoteChange::Fail),
         preallocate: Some(Preallocate::Full),
         default_dir: Some(folder().join("elsewhere").display().to_string()),
         update_check: Some(false),

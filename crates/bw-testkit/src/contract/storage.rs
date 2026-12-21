@@ -17,6 +17,7 @@ pub async fn run(storage: &dyn StoragePort, root: &Path) {
     a_closed_part_moves_with_its_bytes(storage, root).await;
     a_trashed_file_leaves_its_folder(storage, root).await;
     only_a_finished_file_takes_a_name(storage, root).await;
+    only_an_existing_folder_passes_the_check(storage, root).await;
 }
 
 fn target(root: &Path, name: &str) -> TargetPath {
@@ -218,5 +219,17 @@ async fn only_a_finished_file_takes_a_name(storage: &dyn StoragePort, root: &Pat
         storage.exists(&target).await,
         Ok(true),
         "a file did not take the name"
+    );
+}
+
+async fn only_an_existing_folder_passes_the_check(storage: &dyn StoragePort, root: &Path) {
+    let existing = storage.check_folder(root).await;
+    assert_eq!(existing, Ok(()), "an existing folder was refused");
+
+    let missing = storage.check_folder(&root.join("no-such-folder")).await;
+    assert_eq!(
+        missing.map_err(|error| error.kind),
+        Err(StorageErrorKind::NotFound),
+        "a missing folder passed"
     );
 }

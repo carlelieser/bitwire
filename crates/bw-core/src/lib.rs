@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod checksum;
+pub mod filename;
 pub mod ids;
 pub mod job;
 pub mod locator;

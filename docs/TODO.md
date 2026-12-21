@@ -14,17 +14,14 @@ State as of item 2.14 (auto-update).
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Per-host (16) and global (64) connection caps | Per-host limits | Phase 3 |
 | Retry one failed connection instead of the whole attempt | Retry work | Phase 3 |
 | Per-queue speed limits | Bandwidth limiter | Phase 3 |
 | Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
 | Verify checksums | — | Phase 4 |
-| Full filename sanitizer; today only the last path part is kept and control characters and trailing dots are dropped | — | Phase 4 |
 | Faster no-overwrite rename (`renameat2`, `MoveFileExW`) | Finalize hardening | Phase 4 |
-| Undo for files moved to the Trash; the API can't restore them | Toasts | Unscheduled |
+| Undo for files moved to the Trash; the API can't restore them | Engine restore API | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
-| `resume.on_remote_change`: `fail` and `trust`; today it always restarts | — | Unscheduled |
 
 ## API
 
@@ -50,7 +47,6 @@ Job data the API doesn't report, which the detail pane needs:
 | `config.toml`, `BITWIRE_*` variables, and command-line flags as settings layers | — | Unscheduled |
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
-| Check that the download folder exists and is writable; today only that the path is absolute | — | Unscheduled |
 | Keys for features not built yet, such as speed limits and file conflicts | Their features | With each feature |
 
 Running downloads keep the settings they started with. This is by design for now.
@@ -64,7 +60,7 @@ Running downloads keep the settings they started with. This is by design for now
 | Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Signal the process that holds `engine.lock` (SIGTERM at 5 s, SIGKILL at 10 s), which also covers an engine this shell did not start and one an update waits on; **Restart engine** kills only the engine the shell started, 10 s after asking it to stop | — | Unscheduled |
-| Toasts; failed actions use a banner and **Copy** changes its own label | Toast component | Unscheduled |
+| **Copy** in the detail pane changes its own label; it should confirm with a toast | — | Unscheduled |
 | Context menu, including the detail pane's **⋯** | — | Unscheduled |
 | Delete with its confirmation dialog | — | Unscheduled |
 | Open and Reveal in the list, including `Enter` on a finished job; the tray menu has both | Commands for the window | Unscheduled |
@@ -78,11 +74,11 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | General: category folders, open at login, clipboard watching, language | Their features | With each feature |
 | Downloads: file conflicts, checksum discovery, history retention; only **Clear completed** is there | Their features | With each feature |
-| Connections: per-server and total limits, changed remote files, insecure hosts | Per-host limits; engine keys | Phase 3 |
+| Connections: per-server and total limits, changed remote files, insecure hosts | Engine keys | Phase 3 |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 | **Reveal** for the data folder; it only shows the path | Desktop shell command | Unscheduled |
-| "Cleared {n} downloads" as a toast with **Undo**; it shows under the button today | Toasts | Unscheduled |
+| "Cleared {n} downloads" as a toast with **Undo**; it shows under the button today | — | Unscheduled |
 
 ### Tray and menu bar
 
@@ -111,7 +107,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
-| **Choose…** for the folder; the shell command exists and the settings window uses it | — | Unscheduled |
 | Name-clash messages | Conflict handling | Phase 4 |
 | Free-space warning | — | Unscheduled |
 | Sign-in for protected links | Credentials | Phase 3 |

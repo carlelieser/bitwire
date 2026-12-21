@@ -45,3 +45,10 @@ path = "fuzz_targets/job_events.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "filename"
+path = "fuzz_targets/filename.rs"
+test = false
+doc = false
+bench = false

@@ -1,6 +1,8 @@
 //! Deciding what an attempt fetches: the resource, its target, and which
 //! bytes a previous attempt already left on disk.
 
+use bw_core::api::settings::RemoteChange;
+use bw_core::filename::sanitize;
 use bw_core::ids::{ResourceId, SourceId};
 use bw_core::job::JobErrorKind;
 use bw_core::path::TargetPath;
@@ -9,10 +11,10 @@ use bw_core::request::SourceRef;
 use bw_core::segment::SegmentMap;
 
 use crate::actor::Halt;
+use crate::fresh;
 use crate::halt::{app_failure, invalid_target, state_failure};
 use crate::progress::Coverage;
 use crate::transfer::Attempt;
-use crate::{fresh, name};
 
 /// What this attempt downloads and where.
 pub(crate) struct Plan {
@@ -60,14 +62,11 @@ impl Attempt<'_> {
         probe: &Probe,
     ) -> Result<Plan, Halt> {
         let Previous { resource: stored, id } = previous;
-        let is_unchanged = stored.as_ref().is_some_and(|stored| {
-            stored.validator.is_some() && stored.validator == probe.validator && stored.size == probe.size
-        });
-        let can_resume = is_unchanged && probe.has_ranges;
-        let coverage = self.coverage(job, probe.size, can_resume.then_some(id)).await?;
+        let resume = self.resume_with(stored.as_ref(), job, probe)?;
+        let coverage = self.coverage(job, probe.size, resume).await?;
         let file_name = stored
             .map(|stored| stored.name)
-            .unwrap_or_else(|| name::file_name(probe.suggested_name.as_deref().unwrap_or(&job.name)));
+            .unwrap_or_else(|| sanitize(probe.suggested_name.as_deref().unwrap_or(&job.name)));
         let target = self.shared.target(job, &file_name).map_err(invalid_target)?;
         let resource = ResourceRecord {
             id,
@@ -82,6 +81,33 @@ impl Attempt<'_> {
             coverage,
             can_split: probe.has_ranges && probe.size.is_some(),
         })
+    }
+
+    /// The stored resource whose bytes this attempt reuses, or `None` when
+    /// it fetches the whole file again. A file the probe cannot confirm
+    /// follows `resume.on_remote_change` (ARCHITECTURE §7.3).
+    fn resume_with(
+        &self,
+        stored: Option<&ResourceRecord>,
+        job: &JobRecord,
+        probe: &Probe,
+    ) -> Result<Option<ResourceId>, Halt> {
+        let Some(stored) = stored else {
+            return Ok(None);
+        };
+        if is_unchanged(stored, probe) {
+            return Ok(probe.has_ranges.then_some(stored.id));
+        }
+        // A source without ranges cannot resume, and a job without stored
+        // bytes has nothing for the setting to protect; both fetch anew.
+        if !probe.has_ranges || job.completed_bytes == 0 {
+            return Ok(None);
+        }
+        match self.shared.settings.get().on_remote_change {
+            RemoteChange::Restart => Ok(None),
+            RemoteChange::Fail => Err(remote_changed(stored, probe)),
+            RemoteChange::Trust => Ok(Some(stored.id)),
+        }
     }
 
     /// What is on disk when resuming `resume`: the stored segment map, or
@@ -140,5 +166,30 @@ fn too_large(error: &bw_core::segment::SegmentMapError) -> Halt {
         JobErrorKind::Storage,
         Retry::Fatal,
         error.to_string(),
+    ))
+}
+
+/// Whether the probe confirms the stored file: a validator on both sides
+/// that matches, and the same size.
+fn is_unchanged(stored: &ResourceRecord, probe: &Probe) -> bool {
+    stored.validator.is_some() && stored.validator == probe.validator && stored.size == probe.size
+}
+
+/// The failure for a stored file the probe does not confirm.
+fn remote_changed(stored: &ResourceRecord, probe: &Probe) -> Halt {
+    let is_different = stored.size != probe.size
+        || matches!(
+            (&stored.validator, &probe.validator),
+            (Some(saved), Some(current)) if saved != current
+        );
+    let reason = if is_different {
+        "the file changed on the server"
+    } else {
+        "the file cannot be verified against the server"
+    };
+    Halt::from(AdapterFailure::new(
+        JobErrorKind::RemoteChanged,
+        Retry::Fatal,
+        reason,
     ))
 }

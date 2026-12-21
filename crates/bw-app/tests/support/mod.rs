@@ -113,7 +113,11 @@ impl Default for Setup {
     fn default() -> Self {
         Self {
             state: Arc::default(),
-            storage: Arc::default(),
+            storage: Arc::new(
+                MemoryStorage::default()
+                    .with_folder(folder())
+                    .with_folder(folder().join("elsewhere")),
+            ),
             settings: settings(),
             clock: Arc::new(RealClock),
         }
@@ -179,5 +183,14 @@ impl Fixture {
 
     pub async fn wait_for_state(&self, id: JobId, state: State) -> JobRecord {
         self.wait_for(id, |job| job.state == state).await
+    }
+}
+
+/// Polls until `condition` holds, for at most five seconds.
+pub async fn until(what: &str, condition: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !condition() {
+        assert!(Instant::now() < deadline, "never saw {what}");
+        tokio::time::sleep(Duration::from_millis(2)).await;
     }
 }
