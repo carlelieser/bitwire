@@ -357,7 +357,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 ### F-2.3 Retries and backoff — `MVP` · FR-T5, NFR-R3
 
 - Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source.
-- Honors `Retry-After`. A request already under way goes on, but no connection sends a new one while the job or its host is quiet: one asking for a file piece by piece (F-4.1) ends before its next piece instead, and the rest of its range waits in line, holding no connection, until the period is over. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
+- Honors `Retry-After`. A request already under way goes on, but no connection sends a new one while the job or its host is quiet: one asking for a file piece by piece (F-4.1) ends before its next piece instead, and the rest of its range waits in line, holding no connection, until the period is over; the job's own period lasts at least the 250 ms retry gap (NFR-R3), even after `Retry-After: 0`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
 - A `Retry-After` is honored up to `retry.max_after` (default 1 h, a range of 1 s to 24 h). A longer one is cut to that limit: the job and the host wait the limit, then the job tries again, and a new `Retry-After` starts a new wait that counts as an attempt.
 - **Retry** on a failed job starts it at once, ignoring its host's quiet period for that attempt only; the period still holds back other jobs. A new `Retry-After` in reply to the retried attempt quiets the host as usual.
 - A server that sends nothing for `connections.read_timeout` (default 30 s, a range of 5 s to 10 min), for a response or mid-body, fails that connection with a transient error, and its range is retried from the last byte received. A body that keeps sending, however slowly, never times out. A changed value applies from the next attempt.
@@ -584,7 +584,12 @@ Free-form tags on jobs; filter and rules can match on tags.
   failed digest with its byte range, as "Mismatch", or as "Ignored: the
   server's digest of bytes {start}–{end} failed the same bytes twice, so
   it is no longer checked" for a job that went on. Re-download checks
-  them again. No byte of a checked
+  them again. A server whose digest covers more bytes than were asked
+  for (it ignores the range's end, or answers `200` from byte 0) cannot
+  be checked: after the second such reply to the same request the job
+  stops checking its per-response digests and goes on as without them,
+  whole-file checks still applying, and the Integrity tab shows the
+  digest with the bytes it covers as "Ignored". No byte of a checked
   response counts as downloaded until its check passes: one cut short by
   a pause, a stop, a crash, a dropped connection, or a racer leaves its
   bytes to be fetched again. So once a server sends these digests, the
@@ -600,7 +605,10 @@ Free-form tags on jobs; filter and rules can match on tags.
   its digest is checked as the whole file's when the download verifies;
   a body resumed from a later byte, as a server that takes ranges but
   gives no size sends after an interruption, covers only the rest, so
-  its digest is not checked. Either way its bytes count as they arrive.
+  its digest is not checked, but the first body's digest still holds for
+  the file, whose validator a resume needs to match, and the finished
+  file is verified against it. Either way its bytes count as they
+  arrive.
 - **Sidecar files.** While `checksum.sidecar_discovery` is on, probing a
   link looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder,
   without the URL's query, through the same adapter and settings as the
@@ -1123,7 +1131,10 @@ its bytes under the algorithm, "Bytes {first}–{last}", the first and
 last byte in the locale's digit grouping. A Mismatch row shows what the
 bytes hashed to, as any mismatch does; an Ignored row is not in the
 error color and says why on a second line: "The server's digest of
-these bytes failed the same bytes twice, so it is no longer checked."
+these bytes failed the same bytes twice, so it is no longer checked.",
+or, for a digest that covered more than was asked for (a row with no
+computed digest): "The server sent this digest for more bytes than were
+asked for, so it is no longer checked."
 While any whole-file checksum came from the server or a sidecar file, a
 note under the table says what Verified proves (a piece checksum never
 reads Verified, so it brings no note): "A checksum from the server, or

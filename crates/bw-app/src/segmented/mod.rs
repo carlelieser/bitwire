@@ -101,11 +101,21 @@ pub(crate) enum Turn {
 struct Pending {
     range: Range<u64>,
     retries: u32,
+    /// A connection gave it back to wait out a quiet period.
+    is_given_back: bool,
 }
 
 impl Pending {
     fn fresh(range: Range<u64>) -> Self {
-        Self { range, retries: 0 }
+        Self::retried(range, 0)
+    }
+
+    fn retried(range: Range<u64>, retries: u32) -> Self {
+        Self {
+            range,
+            retries,
+            is_given_back: false,
+        }
     }
 }
 
@@ -222,15 +232,18 @@ impl Connections {
 
     /// Hands the ended connection's slot on. A connection that failed
     /// while it still held a range is retried or fails the attempt, and the
-    /// claims of a response it ended before checking are fetched again.
+    /// claims of a response it ended before checking are fetched again. Any
+    /// `Retry-After` quiets the host for every job.
     fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
         let link = self.links.remove(&id).expect("every task has a link");
-        let unchecked = link.read.take_unchecked();
+        if let Err(Halt::Failure { failure, .. }) = &outcome {
+            self.fetch.quiet.hold_back_host(failure, now);
+        }
         match outcome {
             Err(halt) if link.read.rejected().is_some() => self.on_rejected(&link, halt)?,
-            Err(halt) if !link.is_retired && !link.is_racer => self.on_failed(&link, unchecked, halt, now)?,
+            Err(halt) if !link.is_retired && !link.is_racer => self.on_failed(&link, halt, now)?,
             outcome => {
-                self.requeue(&link, unchecked);
+                self.requeue(&link);
                 // The connection still writing the last claim ends on its
                 // own; retiring it would let `close` cancel the write.
                 if outcome.is_ok() && !link.segment.is_writing() {
@@ -241,15 +254,6 @@ impl Connections {
         self.fill(now);
         self.publish();
         Ok(())
-    }
-
-    /// Queues again, for the next connection, claims of a response the
-    /// ended connection did not finish checking, and what it gave back.
-    fn requeue(&mut self, link: &Link, unchecked: Vec<Range<u64>>) {
-        let retries = link.retries;
-        let ranges = unchecked.into_iter().chain(link.read.take_given_back());
-        let pending = ranges.map(|range| Pending { range, retries });
-        self.unassigned.extend(pending);
     }
 
     /// Stops every connection and waits until none can still write.

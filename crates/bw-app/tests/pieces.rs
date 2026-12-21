@@ -7,8 +7,8 @@ mod support;
 use std::sync::Arc;
 
 use bw_core::job::State;
-use bw_testkit::fakes::{FNV1A_32, FNV1A_64};
-use support::served::{Dropping, Fixture, Served, Setup, UNIT, body, checksum, fnv};
+use bw_testkit::fakes::FNV1A_32;
+use support::served::{Dropping, Fixture, Served, Setup, UNIT, body};
 use support::{idle, within};
 
 fn digesting(len: u64) -> Served {
@@ -81,17 +81,15 @@ async fn a_pause_near_the_end_keeps_every_verified_piece() {
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// A job whose server sends digests asks in pieces from the start. The
-/// second connection's request gets no response until the first
-/// connection is done; the idle first connection does not split the range
-/// before its headers show the check that covers it, so no byte is
-/// fetched twice.
+/// The first response's digest sets the job asking in pieces, the second
+/// connection's request among them. That request gets no response until
+/// the first connection is done; the idle first connection does not split
+/// the range before its headers show the check that covers it, so no byte
+/// is fetched twice.
 #[tokio::test(start_paused = true)]
 async fn a_range_asked_in_pieces_is_not_split_before_its_headers_arrive() {
-    let whole = checksum(FNV1A_64.clone(), fnv(&body(8 * UNIT)).await);
     let protocol = Arc::new(Served {
         held_open_at: 4 * UNIT,
-        digests: vec![whole],
         ..digesting(8 * UNIT)
     });
     let setup = Setup {
@@ -113,14 +111,13 @@ async fn a_range_asked_in_pieces_is_not_split_before_its_headers_arrive() {
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// A job whose probe gives a whole-file digest from the server's headers
-/// expects content digests too: its first request already asks for one
-/// piece, so no response is closed at its headers to be asked again.
+/// A job whose server sent a content digest in an earlier attempt asks
+/// for one piece from the first request of the next: after the pause only
+/// the first request, before any digest, was closed at its headers.
 #[tokio::test(start_paused = true)]
-async fn a_job_with_a_digest_from_its_server_asks_for_pieces_from_the_first_request() {
-    let whole = checksum(FNV1A_64.clone(), fnv(&body(8 * UNIT)).await);
+async fn a_job_whose_server_sent_digests_asks_for_pieces_from_the_first_request() {
     let protocol = Arc::new(Served {
-        digests: vec![whole],
+        gate_at: 3 * UNIT,
         ..digesting(8 * UNIT)
     });
     let setup = Setup {
@@ -129,21 +126,30 @@ async fn a_job_with_a_digest_from_its_server_asks_for_pieces_from_the_first_requ
     };
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
+    reached(&protocol).await;
+    fixture.engine.pause(id).await.expect("pause");
+
+    protocol.gate.send_replace(true);
+    fixture.engine.resume(id).await.expect("resume");
 
     assert_eq!(fixture.settled(id).await.state, State::Complete);
-    assert_eq!(protocol.opens(), [0, 2 * UNIT, 4 * UNIT, 6 * UNIT]);
+    let pieces = [0, 0, 2 * UNIT, 2 * UNIT, 4 * UNIT, 6 * UNIT];
+    assert_eq!(
+        protocol.opens(),
+        pieces,
+        "the resumed attempt asked for more than a piece"
+    );
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// Three connections, in pieces from the start. The first range's
-/// response has no digest and waits at byte 5U; the last range's request
-/// waits for its headers, held whole, and has more left than the first.
+/// Three connections, in pieces once a response gives a digest. The
+/// first range's response has no digest and waits at byte 5U; the last
+/// range's request waits for its headers, held whole, and has more left
+/// than the first.
 /// The middle connection, done, splits the first range at once.
 #[tokio::test(start_paused = true)]
 async fn an_idle_connection_splits_another_range_when_the_largest_is_held() {
-    let whole = checksum(FNV1A_64.clone(), fnv(&body(16 * UNIT)).await);
     let protocol = Arc::new(Served {
-        digests: vec![whole],
         undigested_before: 8 * UNIT,
         gate_at: 5 * UNIT,
         is_gating_earlier_starts: true,

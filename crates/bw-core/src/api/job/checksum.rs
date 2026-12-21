@@ -64,7 +64,7 @@ impl From<ChecksumOrigin> for ChecksumOriginView {
     fn from(origin: ChecksumOrigin) -> Self {
         match origin {
             ChecksumOrigin::User => Self::User,
-            ChecksumOrigin::Header => Self::Header,
+            ChecksumOrigin::Header | ChecksumOrigin::Body => Self::Header,
             ChecksumOrigin::Metalink => Self::Metalink,
             ChecksumOrigin::Sidecar => Self::Sidecar,
             ChecksumOrigin::Plugin => Self::Plugin,

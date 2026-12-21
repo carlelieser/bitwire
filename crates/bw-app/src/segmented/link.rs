@@ -10,7 +10,7 @@ use bw_core::ports::{AdapterFailure, ContentDigests, JobRecord, Retry};
 use bw_core::request::{RangeRequest, RequestContext};
 
 use super::Fetch;
-use super::content_check::ContentCheck;
+use super::content_check::{ContentCheck, Opened};
 use super::received::Received;
 use super::response::Connection;
 use super::segment::{Hold, Segment};
@@ -73,10 +73,14 @@ impl Link {
 /// Fetches the segment, one request at a time: the whole of it, or, once
 /// the job has seen a content digest, one piece at a time, so a dropped
 /// response costs at most a piece and each piece that passes counts.
-/// A `Retry-After` in reply quiets the job, and its host, at once.
+/// A `Retry-After` in reply to a piece quiets the job, and its host, at
+/// once, before another connection asks for its next piece; otherwise the
+/// coordinator does when it handles the failure, as without pieces.
 pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Received>) -> Result<(), Halt> {
     let fetched = fetch_segment(&fetch, &segment, &read).await;
-    if let Err(Halt::Failure { failure, .. }) = &fetched {
+    if let Err(Halt::Failure { failure, .. }) = &fetched
+        && is_by_piece(&fetch)
+    {
         fetch.quiet.hold_back(failure, fetch.clock.now());
     }
     fetched
@@ -108,9 +112,9 @@ async fn fetch_segment(fetch: &Fetch, segment: &Arc<Segment>, read: &Received) -
             .open(request(fetch, &asked))
             .await
             .map_err(protocol_failure)?;
-        let digests = stream.content_digests();
-        let Some(check) = opened(fetch, &hold, digests, &asked).await? else {
-            continue;
+        let check = match connection.opened(&hold, stream.content_digests(), &asked).await? {
+            Opened::Read(check) => check,
+            Opened::AskAgain => continue,
         };
         connection.copy(stream, asked.start, check).await?;
         if segment.is_done() {
@@ -123,34 +127,38 @@ async fn fetch_segment(fetch: &Fetch, segment: &Arc<Segment>, read: &Received) -
     Ok(())
 }
 
-/// The check of a response to a request for `asked`, from its headers;
-/// `None` when it is to be asked for again a piece at a time.
-async fn opened(
-    fetch: &Fetch,
-    hold: &Hold,
-    digests: Option<&ContentDigests>,
-    asked: &Range<u64>,
-) -> Result<Option<Option<ContentCheck>>, Halt> {
-    let mut check = ContentCheck::start(fetch, digests, asked).await?;
-    if check.is_some() {
-        fetch.range_checks.saw_digests();
+impl Connection<'_> {
+    /// What to do with a response to a request for `asked`, from its headers.
+    async fn opened(
+        &self,
+        hold: &Hold,
+        digests: Option<&ContentDigests>,
+        asked: &Range<u64>,
+    ) -> Result<Opened, Halt> {
+        let fetch = self.fetch;
+        let Opened::Read(mut check) = ContentCheck::start(fetch, digests, asked).await? else {
+            return Ok(Opened::AskAgain);
+        };
+        if check.is_some() {
+            fetch.range_checks.saw_digests();
+        }
+        // Only a body from byte 0 holds the whole file; a resumed one holds its
+        // rest, whose digest is neither kept nor checked.
+        if let Some(whole) = check.take_if(|_| !fetch.can_split)
+            && asked.start == 0
+        {
+            keep_whole_file(fetch, whole.as_whole_file()).await?;
+        }
+        let Some(check) = check else {
+            hold.release();
+            return Ok(Opened::Read(None));
+        };
+        if is_beyond_a_piece(fetch, &check) {
+            return Ok(Opened::AskAgain);
+        }
+        hold.keep(asked.end);
+        Ok(Opened::Read(Some(check)))
     }
-    // Only a body from byte 0 holds the whole file; a resumed one holds its
-    // rest, whose digest is neither kept nor checked.
-    if let Some(whole) = check.take_if(|_| !fetch.can_split)
-        && asked.start == 0
-    {
-        keep_whole_file(fetch, whole.as_whole_file()).await?;
-    }
-    let Some(check) = check else {
-        hold.release();
-        return Ok(Some(None));
-    };
-    if is_beyond_a_piece(fetch, &check) {
-        return Ok(None);
-    }
-    hold.keep(asked.end);
-    Ok(Some(Some(check)))
 }
 
 /// Keeps the digests of a body that cannot be asked for in pieces as
@@ -175,10 +183,11 @@ fn asked(fetch: &Fetch, rest: &Range<u64>, is_piece: bool) -> Range<u64> {
 }
 
 /// Whether requests ask for one piece each: the job has seen a content
-/// digest and can ask for ranges. Until then a request is split like one
-/// with no check, as every request of a server that sends no digest is.
+/// digest, still checks them, and can ask for ranges. Otherwise a request
+/// is split like one with no check, as every request of a server that
+/// sends no digest is.
 fn is_by_piece(fetch: &Fetch) -> bool {
-    fetch.can_split && fetch.range_checks.has_seen_digests()
+    fetch.can_split && fetch.range_checks.is_by_piece()
 }
 
 /// A checked response that covers more than a piece is closed before its

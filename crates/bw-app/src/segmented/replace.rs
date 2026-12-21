@@ -111,7 +111,7 @@ impl Connections {
         let (segment, retries) = (Arc::clone(&link.segment), link.retries);
         let range = segment.take_rest();
         if !range.is_empty() {
-            let pending = Pending { range, retries };
+            let pending = Pending::retried(range, retries);
             let segment = Arc::clone(&segment);
             self.handovers.push(Handover { segment, pending });
         }
@@ -142,10 +142,7 @@ impl Connections {
             let unchecked = link.read.take_unchecked().into_iter();
             self.handovers.extend(unchecked.map(|range| Handover {
                 segment: Arc::clone(segment),
-                pending: Pending {
-                    range,
-                    retries: link.retries,
-                },
+                pending: Pending::retried(range, link.retries),
             }));
         }
     }

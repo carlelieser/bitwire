@@ -157,6 +157,9 @@ pub struct JobRecord {
     /// The server's `Content-Digest` was found wrong, so the job no longer
     /// checks responses against it, until it is re-downloaded.
     pub ignores_content_digest: bool,
+    /// A response gave a `Content-Digest` worth checking, so the next
+    /// attempt asks for pieces from its first request.
+    pub has_seen_content_digest: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -47,6 +47,7 @@ fn job(queue: QueueId) -> JobRecord {
         checksums: Vec::new(),
         mismatch_restarts: 0,
         ignores_content_digest: false,
+        has_seen_content_digest: false,
     }
 }
 
