@@ -7,13 +7,11 @@ use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
-use bw_core::api::job::{
-    JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult, RemoveParams,
-    RemoveResult,
-};
+use bw_core::api::job::{JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult};
 use bw_core::api::queue::{
     QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
 };
+use bw_core::api::remove::{RemoveParams, RemoveResult};
 use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 use schemars::{JsonSchema, Schema, SchemaGenerator};

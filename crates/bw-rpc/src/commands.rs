@@ -9,7 +9,8 @@ use bw_core::api::commands::{
     ConnectionStatus, ConnectionView, GetParams, Include, RefreshParams, RetryParams, SegmentsView,
     UpdateParams,
 };
-use bw_core::api::job::{JobView, JobsResult, RemoveResult};
+use bw_core::api::job::{JobView, JobsResult};
+use bw_core::api::remove::RemoveResult;
 use bw_core::ports::JobRecord;
 use serde_json::Value;
 
