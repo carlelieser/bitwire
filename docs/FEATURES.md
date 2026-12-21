@@ -589,7 +589,11 @@ Free-form tags on jobs; filter and rules can match on tags.
   a pause, a stop, a crash, a dropped connection, or a racer leaves its
   bytes to be fetched again. So once a server sends these digests, the
   job asks for 16 MiB pieces, and an interruption costs at most the piece
-  under way. While a piece is under check its bytes show in the speed as
+  under way. A piece under check is kept whole by its connection, so a
+  connection that finishes takes over only what lies past the pieces
+  under way: in a file under 16 MiB each connection's range is one
+  piece, and none is split, so only the endgame race speeds up the
+  last ranges. While a piece is under check its bytes show in the speed as
   they arrive, but the progress bar, the segment map and the time left
   move when it passes, one piece at a time. A server that cannot be asked
   for pieces (no ranges, or no size) sends one body. From the first byte,
