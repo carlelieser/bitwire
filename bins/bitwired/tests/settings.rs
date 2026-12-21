@@ -3,12 +3,10 @@
 
 mod support;
 
-use std::time::Duration;
-
 use bw_core::api::ErrorKind;
 use bw_core::api::settings::{SettingsPatch, UpdateChannel};
 use bw_rpc_client::ClientError;
-use support::{Daemon, client_info, command, connect, exit_within};
+use support::{Daemon, client_info, command, connect, exit};
 
 const CONFIG: &str = r#"
 [connections]
@@ -39,7 +37,7 @@ async fn the_file_a_variable_and_a_flag_layer_over_the_defaults() {
         .env("BITWIRE_CONNECTIONS_PER_JOB", "4")
         .env("BITWIRE_UPDATE_CHECK", "false")
         .args(["--set", "connections.per_job=6", "--set", "connections.global=30"]);
-    let _daemon = Daemon(bitwired.spawn().expect("spawn bitwired"));
+    let _daemon = Daemon::start(&mut bitwired);
     let (mut client, token) = connect(&config).await;
     client.hello(&token, client_info()).await.expect("hello");
 
@@ -69,8 +67,8 @@ async fn the_file_a_variable_and_a_flag_layer_over_the_defaults() {
 }
 
 fn refused_start(bitwired: &mut std::process::Command) -> String {
-    let child = bitwired.spawn().expect("spawn bitwired");
-    let (status, stderr) = exit_within(child, Duration::from_secs(20));
+    let mut child = bitwired.spawn().expect("spawn bitwired");
+    let (status, stderr) = exit(&mut child);
     assert_eq!(status, Some(78), "{stderr}");
     stderr
 }
@@ -121,8 +119,8 @@ async fn a_malformed_or_repeated_set_flag_is_a_usage_error() {
     ] {
         let mut bitwired = command(&config);
         bitwired.args(&args);
-        let child = bitwired.spawn().expect("spawn bitwired");
-        let (status, stderr) = exit_within(child, Duration::from_secs(20));
+        let mut child = bitwired.spawn().expect("spawn bitwired");
+        let (status, stderr) = exit(&mut child);
         assert_eq!(status, Some(2), "{args:?}: {stderr}");
     }
 }
