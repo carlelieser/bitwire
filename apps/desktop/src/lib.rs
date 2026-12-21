@@ -14,6 +14,7 @@ pub mod opened;
 mod session;
 pub mod settings_file;
 pub mod settings_window;
+pub mod shell_settings;
 pub mod tray;
 #[cfg(target_os = "linux")]
 mod tray_host;

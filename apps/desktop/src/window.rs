@@ -3,11 +3,10 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use serde::Deserialize;
 use tauri::{AppHandle, Manager, WebviewWindow, Window, WindowEvent};
 
 use crate::notify;
-use crate::notify::content::Switches;
+use crate::shell_settings::ShellSettings;
 use crate::tray::Tray;
 
 pub const MAIN: &str = "main";
@@ -79,18 +78,6 @@ pub fn on_event(window: &Window, event: &WindowEvent) {
         WindowEvent::Focused(true) | WindowEvent::ThemeChanged(_) => app.state::<Tray>().refresh(),
         _ => {}
     }
-}
-
-/// Client settings that only the shell can apply.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ShellSettings {
-    /// The speed beside the menu bar icon; macOS only.
-    show_speed: bool,
-    /// macOS only.
-    always_in_dock: bool,
-    #[serde(flatten)]
-    notifications: Switches,
 }
 
 /// Every window applies the client settings it loads or changes.
