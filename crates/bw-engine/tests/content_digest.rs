@@ -6,6 +6,7 @@
 
 mod support;
 
+use bw_app::{Settings, Tuning};
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope};
 use bw_core::job::State;
 use bw_testkit::server::DigestField;
@@ -71,4 +72,37 @@ async fn a_content_md5_the_same_bytes_fail_twice_stops_being_checked() {
     );
     let file = download.folder.path().join("data.bin");
     assert_eq!(std::fs::read(file).expect("downloaded file"), download.body);
+}
+
+/// Pieces are requests of their own, each read to its end, so they all
+/// go over the connection the probe opened.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_piece_reuses_the_probes_connection() {
+    let download = Download::start(|settings| Settings {
+        connections_per_job: 1,
+        tuning: Tuning {
+            checked_piece: SIZE / 4,
+            ..settings.tuning
+        },
+        ..settings
+    })
+    .await;
+    let hex = sha256_hex(&download.body);
+    let user = Checksum::whole_file(Algorithm::Sha256, &hex, ChecksumOrigin::User).expect("checksum");
+
+    let id = download.add(user).await;
+    until(|| async { download.state(id).await.is_terminal() }).await;
+
+    assert_eq!(download.state(id).await, State::Complete);
+    let piece = SIZE / 4;
+    let pieces = (0..4).map(|index| Some(format!("bytes={}-{}", index * piece, (index + 1) * piece - 1)));
+    let expected: Vec<_> = std::iter::once(Some("bytes=0-0".to_owned()))
+        .chain(pieces)
+        .collect();
+    assert_eq!(download.ranges_asked(), expected);
+    assert_eq!(
+        download.server.connections().accepted,
+        1,
+        "a piece opened a connection"
+    );
 }
