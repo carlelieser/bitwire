@@ -1,11 +1,4 @@
-import "@fontsource/ibm-plex-sans/400.css";
-import "@fontsource/ibm-plex-sans/500.css";
-import "@fontsource/ibm-plex-sans/600.css";
-import "@fontsource/ibm-plex-mono/400.css";
-import "virtual:bitwire-tokens.css";
-import "./components/components.css";
-import "./components/choices.css";
-import "./app.css";
+import "./styles";
 
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { render } from "solid-js/web";

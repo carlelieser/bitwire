@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+
+import { EngineApi } from "../engine/rpc.gen";
+import type { EngineChange } from "../engine/transport";
+import { FakeEngine } from "./engine";
+import { SCENARIOS } from "./scenario";
+import { FakeTransport, handlerName, type Timers } from "./transport";
+
+const NOW = 1_800_000_000;
+
+function manualTimers() {
+  const pending: (() => void)[] = [];
+  const timers: Timers = { after: (run) => void pending.push(run) };
+  return { timers, fire: () => pending.splice(0).forEach((run) => run()) };
+}
+
+describe("handlerName", () => {
+  it("names methods as the generated client does", () => {
+    expect(handlerName("job.add")).toBe("jobAdd");
+    expect(handlerName("engine.pauseAll")).toBe("enginePauseAll");
+  });
+
+  it("matches a fake engine method for every method the client can call", async () => {
+    const wire: string[] = [];
+    const api = new EngineApi({ call: (method) => (wire.push(method), Promise.resolve(null)) });
+    for (const name of Object.getOwnPropertyNames(EngineApi.prototype).filter((entry) => entry !== "constructor")) {
+      await (api as unknown as Record<string, (params: unknown) => Promise<unknown>>)[name]?.({});
+    }
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+
+    expect(wire.length).toBeGreaterThan(20);
+    expect(wire.filter((method) => typeof Reflect.get(engine, handlerName(method)) !== "function")).toEqual([]);
+  });
+});
+
+describe("FakeTransport", () => {
+  const transportFor = (name: keyof typeof SCENARIOS, timers?: Timers) => new FakeTransport(new FakeEngine(SCENARIOS[name], NOW), SCENARIOS[name].connection, timers);
+
+  it("answers calls through the generated client", async () => {
+    const transport = transportFor("all");
+    await transport.connect();
+
+    const queues = await new EngineApi(transport).queueList();
+
+    expect(queues.queues.map((queue) => queue.name)).toContain("Overnight");
+  });
+
+  it("names the method when the engine is not connected", async () => {
+    await expect(transportFor("all").call("job.list")).rejects.toThrow("job.list: the engine is not connected");
+  });
+
+  it("refuses a start with the cause and reason", async () => {
+    await expect(transportFor("start-failed-config").connect()).rejects.toEqual({ cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" });
+  });
+
+  it("stops after the planned time and answers the second reconnect", async () => {
+    const { timers, fire } = manualTimers();
+    const transport = transportFor("engine-reconnects", timers);
+    const changes: EngineChange[] = [];
+    transport.watch((change) => changes.push(change));
+    await transport.connect();
+
+    fire();
+    await expect(transport.connect()).rejects.toThrow("not running");
+    const info = await transport.connect();
+
+    expect(changes).toEqual([{ kind: "stopped" }]);
+    expect(info.apiVersion).toBe(1);
+  });
+
+  it("never comes back when the plan has no recovery", async () => {
+    const { timers, fire } = manualTimers();
+    const transport = transportFor("engine-stops", timers);
+    await transport.connect();
+    fire();
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await expect(transport.connect()).rejects.toThrow("not running");
+    }
+  });
+});
