@@ -8,6 +8,8 @@ export interface RowProps {
   messageId: string;
   /** Why the last change was not made. */
   problem?: string;
+  /** Something the person should know that stops the setting from working, such as a system block. */
+  warning?: string;
   /** How the last action went. */
   note?: string;
   /** Which variable or flag fixes the value, so the control cannot change it. */
@@ -22,8 +24,20 @@ export function Row(props: RowProps) {
       <span class="setting-label">{props.label}</span>
       <div class="setting-control">
         {props.children}
-        <Show when={props.problem ?? props.note ?? props.fixedBy}>{(text) => <FieldMessage id={props.messageId} severity={props.problem === undefined ? "info" : "danger"} text={text()} />}</Show>
+        <Show when={message(props)}>{(shown) => <FieldMessage id={props.messageId} severity={shown().severity} text={shown().text} />}</Show>
       </div>
     </div>
   );
+}
+
+/** The one message a row shows: a problem first, then a warning, then a note or what fixes the value. */
+function message(props: RowProps): { severity: "info" | "warning" | "danger"; text: string } | undefined {
+  if (props.problem !== undefined) {
+    return { severity: "danger", text: props.problem };
+  }
+  if (props.warning !== undefined) {
+    return { severity: "warning", text: props.warning };
+  }
+  const text = props.note ?? props.fixedBy;
+  return text === undefined ? undefined : { severity: "info", text };
 }

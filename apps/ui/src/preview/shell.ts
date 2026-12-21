@@ -2,6 +2,7 @@
 // would open something outside the page are recorded instead.
 
 import type { Shell } from "../shell";
+import type { FakeDesktop } from "./fakeDesktop";
 import type { LeftOver } from "../settings/leftOver";
 import type { UpdateStatus } from "../update/status";
 
@@ -15,6 +16,8 @@ export interface ShellDeps {
   openSettings: (section?: string) => void;
   /** What a check for updates finds. */
   updateResult: UpdateStatus;
+  /** The clipboard and the notification center. */
+  desktop: FakeDesktop;
   /** Waiting for the add dialog when the window starts, as when the Dock icon received a drop. */
   addText: string;
 }
@@ -38,7 +41,13 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   const updateListeners = new Set<(status: UpdateStatus) => void>();
   const announce = (status: UpdateStatus) => updateListeners.forEach((listener) => listener(status));
   const record = (call: string) => void calls.push(call);
+  const showJobsListeners = new Set<(ids: string[]) => void>();
   const shell: Shell = {
+    clipboard: deps.desktop.clipboard,
+    ...deps.desktop.notifications,
+    isAttended: deps.desktop.isAttended,
+    showMainWindow: async () => record("showMainWindow"),
+    onShowJobs: (listener) => (showJobsListeners.add(listener), () => void showJobsListeners.delete(listener)),
     openSettings: async (section) => deps.openSettings(section),
     onShowSection: () => () => undefined,
     chooseFolder: async (current) => (record(`chooseFolder ${current}`), FOLDER),

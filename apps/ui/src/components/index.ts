@@ -9,6 +9,7 @@ export { InlineAlert, type InlineAlertProps } from "./InlineAlert";
 export { Panel, type PanelProps } from "./Panel";
 export { Sheet, type SheetProps } from "./Sheet";
 export { SplitButton, type SplitButtonProps } from "./SplitButton";
+export { TagList, type TagListProps } from "./TagList";
 export { Tabs, type TabsProps } from "./Tabs";
 export { SegmentedControl, type SegmentedControlProps } from "./SegmentedControl";
 export { Checkbox, type CheckboxProps } from "./Checkbox";

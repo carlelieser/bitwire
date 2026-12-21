@@ -11,6 +11,7 @@ import { App } from "../App";
 import { SettingsWindow } from "../settings/SettingsWindow";
 import { createClientSettingsFor } from "../settings/apply";
 import { FakeEngine } from "./engine";
+import { createFakeDesktop } from "./fakeDesktop";
 import { Launcher } from "./Launcher";
 import { parseQuery, type PreviewWindow, previewHref, seedStorage } from "./query";
 import { SCENARIOS } from "./scenario";
@@ -32,16 +33,17 @@ function mountWindow(window: PreviewWindow, element: HTMLElement): void {
   const transport = new FakeTransport(engine, scenario.connection);
   const calls: ShellCalls = [];
   const channel = new BroadcastChannel("bitwire-preview");
-  const { shell, showAdd, sendToAdd } = createFakeShell({ leftOver: scenario.leftOver, channel, addText: query.text, updateResult: scenario.updateResult, openSettings: (section) => void globalThis.open(previewHref(query, "settings") + (section === undefined ? "" : `&section=${section}`), "_blank") }, calls);
+  const desktop = createFakeDesktop(scenario.desktop, (call) => void calls.push(call));
+  const { shell, showAdd, sendToAdd } = createFakeShell({ desktop, leftOver: scenario.leftOver, channel, addText: query.text, updateResult: scenario.updateResult, openSettings: (section) => void globalThis.open(previewHref(query, "settings") + (section === undefined ? "" : `&section=${section}`), "_blank") }, calls);
   setInterval(() => engine.tick(Math.floor(Date.now() / 1000)), 1000);
-  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, sendToAdd } });
+  Object.assign(globalThis, { bitwirePreview: { shellCalls: calls, engine, sendToAdd, desktop } });
   render(() => {
     const client = createClientSettingsFor(shell);
     if (window === "settings") {
       return <SettingsWindow transport={transport} shell={shell} client={client} />;
     }
     if (window === "add") {
-      return <AddWindow transport={transport} shell={shell} />;
+      return <AddWindow transport={transport} shell={shell} client={client} />;
     }
     if (query.isAddOpen) {
       setTimeout(showAdd, 500);

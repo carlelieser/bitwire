@@ -6,6 +6,7 @@ import { type SampleJobs, sampleJobs } from "./jobs";
 import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
 import { sampleSettings } from "./settings";
+import type { DesktopPlan } from "./fakeDesktop";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
 const GB = 1_000_000_000;
@@ -31,6 +32,8 @@ export interface Scenario {
   hasHadJobs: boolean;
   /** What a check for updates comes to. */
   updateResult: UpdateStatus;
+  /** What the system lets Bitwire do with the clipboard and with notifications. */
+  desktop: DesktopPlan;
 }
 
 const LEFT_OVER: LeftOver = { found: "/Users/preview/Library/Application Support/Bitwire/config.toml", readFrom: "/Users/preview/.config/bitwire/config.toml" };
@@ -45,7 +48,11 @@ const EVERYTHING: Scenario = {
   connection: { kind: "up" },
   hasHadJobs: true,
   updateResult: { kind: "upToDate" },
+  desktop: { clipboardAccess: "allowed", permission: "granted" },
 };
+
+/** The settings of the first scenario with the clipboard monitor on. */
+const watching = () => ({ ...sampleSettings(), "clipboard.enabled": true });
 
 export const SCENARIOS = {
   all: EVERYTHING,
@@ -67,6 +74,11 @@ export const SCENARIOS = {
     description: "The engine refuses an invalid config.toml.",
     connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" },
   },
+  "clipboard-on": { ...EVERYTHING, description: "The clipboard monitor is on; copy a link with bitwirePreview.desktop.copy(text).", settings: watching },
+  "clipboard-blocked": { ...EVERYTHING, description: "The monitor is on and macOS blocks Bitwire from reading the clipboard.", settings: watching, desktop: { clipboardAccess: "blocked", permission: "granted" } },
+  "clipboard-focused-only": { ...EVERYTHING, description: "The monitor is on and the desktop shows the clipboard to a focused window only.", settings: watching, desktop: { clipboardAccess: "focused-only", permission: "granted" } },
+  "notifications-denied": { ...EVERYTHING, description: "The system has notifications turned off for Bitwire.", desktop: { clipboardAccess: "allowed", permission: "denied" } },
+  "notifications-unknown": { ...EVERYTHING, description: "The system has not asked about notifications yet.", desktop: { clipboardAccess: "allowed", permission: "unknown" } },
 } satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

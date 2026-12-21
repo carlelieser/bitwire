@@ -30,7 +30,7 @@ export function AppearanceChoice(props: { client: ClientSettingsStore; label: st
   );
 }
 
-export function SwitchSetting(props: { client: ClientSettingsStore; label: string; setting: "showSpeed" | "alwaysInDock" | "skipAddDialog" }) {
+export function SwitchSetting(props: { client: ClientSettingsStore; label: string; setting: "showSpeed" | "alwaysInDock" | "skipAddDialog" | "notifyFinished" | "notifyFailed" | "notifyAdded" | "notifyClipboard" }) {
   return (
     <Row label={props.label} messageId={`${props.setting}-message`}>
       <Toggle label={props.label} isOn={props.client.settings()[props.setting]} onChange={(isOn) => props.client.patch({ [props.setting]: isOn })} />

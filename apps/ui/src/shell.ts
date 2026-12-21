@@ -3,12 +3,21 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 
+import type { Pasteboard } from "./clipboard/pasteboard";
 import { subscribe } from "./engine/tauri";
+import { isAttended } from "./notify/notifier";
+import type { NotificationShell } from "./notify/types";
 import type { ClientSettings } from "./settings/client";
 import type { LeftOver } from "./settings/leftOver";
 import type { UpdateStatus } from "./update/status";
 
-export interface Shell {
+export interface Shell extends NotificationShell {
+  /** The system clipboard (FEATURES F-1.2). */
+  clipboard: Pasteboard;
+  /** Whether the person is looking at this window: shown, and in front. */
+  isAttended(): boolean;
+  /** Brings the main window forward, opening it if it is hidden. */
+  showMainWindow(): Promise<void>;
   /** Opens the settings window, at `section` when given; rejects with the reason when it can't. */
   openSettings(section?: string): Promise<void>;
   /** The settings window, already open, was asked to show a section. */
@@ -34,6 +43,8 @@ export interface Shell {
   closeAddWindow(): Promise<void>;
   /** The tray menu asked to see a job. */
   onShowJob(listener: (id: string) => void): () => void;
+  /** A notification asked to see jobs. */
+  onShowJobs(listener: (ids: string[]) => void): () => void;
   /** The tray menu asked to open a sidebar view, named by its stored key. */
   onShowView(listener: (key: string) => void): () => void;
   /** The window shows the sidebar view with this stored key; the tray counts failures as seen only on Failed. */
@@ -57,6 +68,18 @@ export interface Shell {
 const CLIENT_SETTINGS = "client-settings";
 
 export const tauriShell: Shell = {
+  clipboard: {
+    changeCount: () => invoke<number>("clipboard_change_count"),
+    read: () => invoke("clipboard_read"),
+    access: () => invoke("clipboard_access"),
+  },
+  isAttended: () => isAttended(document),
+  showMainWindow: () => invoke("show_main_window"),
+  onShowJobs: (listener) => subscribe("show-jobs", listener),
+  notify: (notification) => invoke("notify", { notification }),
+  onNotificationActivated: (listener) => subscribe("notification-activated", listener),
+  notificationPermission: () => invoke("notification_permission"),
+  openNotificationSettings: () => invoke("open_notification_settings"),
   openSettings: (section) => invoke("open_settings", { section }),
   onShowSection: (listener) => subscribe("show-section", listener),
   chooseFolder: (current) => invoke<string | null>("choose_folder", { current }),

@@ -8,6 +8,8 @@ import type { Shell } from "../shell";
 import { canRestore, type Stores } from "./actions";
 import { ClearCompleted, DataFolder, ResetAll, RestartEngine } from "./ActionFields";
 import { AppearanceChoice, SwitchSetting } from "./ClientFields";
+import { ClipboardSetting } from "./ClipboardFields";
+import { NotificationSwitch, PermissionNotice, SystemSettingsLink } from "./NotificationFields";
 import { DurationSetting } from "./DurationSetting";
 import { ChoiceSetting, FolderSetting, NumberSetting } from "./EngineFields";
 import { LeftOverNotice, TrayNotice } from "./Notices";
@@ -37,6 +39,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           <LeftOverNotice shell={props.shell} />
           {row("folder", (label) => <FolderSetting engine={props.engine} label={label} chooseFolder={props.shell.chooseFolder} />)}
           {row("skipAddDialog", (label) => <SwitchSetting client={props.client} label={label} setting="skipAddDialog" />)}
+          {row("clipboard", (label) => <ClipboardSetting engine={props.engine} shell={props.shell} label={label} />)}
           {row("updateCheck", (label) => <UpdateCheckSetting engine={props.engine} label={label} />)}
           {row("updateChannel", (label) => <ChoiceSetting engine={props.engine} setting="update.channel" label={label} options={() => CHANNELS} />)}
           {row("updateNow", (label) => <CheckNow shell={props.shell} engine={props.engine} label={label} />)}
@@ -46,6 +49,14 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
         <Match when={props.section.id === "appearance"}>
           {row("theme", (label) => <AppearanceChoice {...props} label={label} setting="theme" />)}
           {row("density", (label) => <AppearanceChoice {...props} label={label} setting="density" />)}
+        </Match>
+        <Match when={props.section.id === "notifications"}>
+          <PermissionNotice shell={props.shell} />
+          {row("finished", (label) => <NotificationSwitch client={props.client} label={label} setting="notifyFinished" />)}
+          {row("failed", (label) => <NotificationSwitch client={props.client} label={label} setting="notifyFailed" />)}
+          {row("added", (label) => <NotificationSwitch client={props.client} label={label} setting="notifyAdded" />)}
+          {row("clipboard", (label) => <NotificationSwitch client={props.client} label={label} setting="notifyClipboard" />)}
+          {row("system", (label) => <SystemSettingsLink shell={props.shell} label={label} />)}
         </Match>
         <Match when={props.section.id === "downloads"}>{row("clear", (label) => <ClearCompleted {...props} label={label} />)}</Match>
         <Match when={props.section.id === "connections"}>

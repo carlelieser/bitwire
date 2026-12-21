@@ -21,5 +21,5 @@ render(() => {
   if (label === "settings") {
     return <SettingsWindow transport={transport} shell={tauriShell} client={client} />;
   }
-  return label === "add" ? <AddWindow transport={transport} shell={tauriShell} /> : <App transport={transport} shell={tauriShell} client={client} />;
+  return label === "add" ? <AddWindow transport={transport} shell={tauriShell} client={client} /> : <App transport={transport} shell={tauriShell} client={client} />;
 }, root);
