@@ -64,10 +64,13 @@ impl Attempt<'_> {
         let Previous { resource: stored, id } = previous;
         let resume = self.resume_with(stored.as_ref(), job, probe)?;
         let coverage = self.coverage(job, probe.size, resume).await?;
-        let file_name = stored
-            .map(|stored| stored.name)
-            .unwrap_or_else(|| sanitize(probe.suggested_name.as_deref().unwrap_or(&job.name)));
-        let target = self.shared.target(job, &file_name).map_err(invalid_target)?;
+        let (file_name, target) = match stored {
+            Some(stored) => {
+                let target = self.shared.target(job, &stored.name);
+                (stored.name, target.map_err(invalid_target)?)
+            }
+            None => self.first_name(job, probe).await?,
+        };
         let resource = ResourceRecord {
             id,
             job: self.id,
@@ -81,6 +84,19 @@ impl Attempt<'_> {
             coverage,
             can_split: probe.has_ranges && probe.size.is_some(),
         })
+    }
+
+    /// The name a job's file first takes: the server's suggestion, else the
+    /// job's name, numbered when a file or another job holds it.
+    async fn first_name(&self, job: &JobRecord, probe: &Probe) -> Result<(String, TargetPath), Halt> {
+        let wanted = sanitize(probe.suggested_name.as_deref().unwrap_or(&job.name));
+        let target = self
+            .shared
+            .free_target(job, &wanted)
+            .await
+            .map_err(invalid_target)?;
+        let name = target.as_path().file_name().unwrap_or_default();
+        Ok((name.to_string_lossy().into_owned(), target))
     }
 
     /// The stored resource whose bytes this attempt reuses, or `None` when

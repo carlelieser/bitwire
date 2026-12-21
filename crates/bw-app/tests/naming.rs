@@ -1,6 +1,8 @@
 mod support;
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 
 use bw_app::AddJob;
 use bw_core::api::add::OnDuplicate;
@@ -8,7 +10,8 @@ use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
 use bw_core::ports::{JobRecord, StoragePort};
-use support::{BLOCK, Fixture, GatedProtocol, URL, folder};
+use bw_testkit::fakes::MemoryStorage;
+use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, until};
 
 const THREE: [&str; 3] = ["file.bin", "file (1).bin", "file (2).bin"];
 
@@ -119,4 +122,126 @@ async fn numbered_jobs_each_complete_with_their_own_file() {
         let file = fixture.storage.file(&folder().join(name));
         assert!(file.is_some(), "{name} was not written");
     }
+}
+
+fn url_of(name: &str) -> String {
+    format!("https://example.com/files/{name}")
+}
+
+/// Adds one job per URL together; each runs until the gate opens.
+async fn add_running(fixture: &Fixture, urls: &[String]) -> Vec<JobRecord> {
+    let adds = urls.iter().map(|url| download_to(url, None)).collect();
+    let added = fixture.engine.add_all(adds, OnDuplicate::Add).await.expect("add");
+    let mut running = Vec::new();
+    for job in &added.jobs {
+        running.push(fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await);
+    }
+    running
+}
+
+async fn complete_all(fixture: &Fixture, jobs: &[JobRecord]) {
+    fixture.protocol.release();
+    for job in jobs {
+        fixture.wait_for_state(job.id, State::Complete).await;
+    }
+}
+
+fn sorted_names(jobs: &[JobRecord]) -> Vec<String> {
+    let mut names: Vec<String> = jobs.iter().map(|job| job.name.clone()).collect();
+    names.sort();
+    names
+}
+
+#[tokio::test]
+async fn jobs_the_server_gives_one_name_are_numbered_and_keep_their_bytes() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
+
+    let jobs = add_running(&fixture, &[url_of("a.bin"), url_of("b.bin")]).await;
+
+    assert_eq!(sorted_names(&jobs), ["file (1).bin", "file.bin"]);
+    complete_all(&fixture, &jobs).await;
+    for name in ["file.bin", "file (1).bin"] {
+        let file = fixture.storage.file(&folder().join(name));
+        assert_eq!(file.as_deref(), Some(&body()[..]), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_name_the_server_suggests_is_numbered_when_a_finished_file_has_it() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
+    fixture.protocol.suggest(&url_of("a.bin"), "taken.bin");
+    fixture.protocol.suggest(&url_of("b.bin"), "taken.bin");
+    let first = add_running(&fixture, &[url_of("a.bin")]).await;
+    complete_all(&fixture, &first).await;
+    fixture.protocol.hold();
+
+    let second = add_running(&fixture, &[url_of("b.bin")]).await;
+
+    assert_eq!(names(&second), ["taken (1).bin"]);
+    complete_all(&fixture, &second).await;
+}
+
+#[tokio::test]
+async fn a_resumed_job_keeps_the_name_it_has() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
+    let url = url_of("a.bin");
+    fixture.protocol.suggest(&url, "first.bin");
+    let job = fixture.engine.add(download_to(&url, None)).await.expect("add");
+    fixture
+        .wait_for(job.id, |job| {
+            job.name == "first.bin" && job.completed_bytes >= BLOCK
+        })
+        .await;
+    fixture.engine.pause(job.id).await.expect("pause");
+    fixture.protocol.suggest(&url, "second.bin");
+
+    fixture.engine.resume(job.id).await.expect("resume");
+    fixture.protocol.release();
+
+    let done = fixture.wait_for_state(job.id, State::Complete).await;
+    assert_eq!(done.name, "first.bin");
+}
+
+/// An engine whose first check for `file.bin` waits for a second one, so
+/// two picks of that name that are not serialized overlap every time.
+async fn meeting_at_file_bin() -> Fixture {
+    let meeting = MemoryStorage::default()
+        .with_folder(folder())
+        .with_exists_rendezvous(folder().join("file.bin"), Duration::from_millis(500));
+    let setup = Setup {
+        storage: Arc::new(meeting),
+        ..Setup::default()
+    };
+    Fixture::start_with(setup, GatedProtocol::gated_at(2 * BLOCK)).await
+}
+
+#[tokio::test]
+async fn jobs_planned_together_never_pick_one_name() {
+    let fixture = meeting_at_file_bin().await;
+
+    let jobs = add_running(&fixture, &[url_of("a.bin"), url_of("b.bin")]).await;
+
+    assert_eq!(sorted_names(&jobs), ["file (1).bin", "file.bin"]);
+}
+
+#[tokio::test]
+async fn an_add_during_a_plan_does_not_pick_the_planned_name() {
+    let fixture = meeting_at_file_bin().await;
+    fixture
+        .engine
+        .add(download_to(&url_of("a.bin"), None))
+        .await
+        .expect("add");
+    until("the plan to check file.bin", || {
+        fixture.storage.rendezvous_arrivals() >= 1
+    })
+    .await;
+
+    let added = fixture
+        .engine
+        .add(download_to(&url_of("file.bin"), None))
+        .await
+        .expect("add");
+
+    assert_eq!(added.name, "file (1).bin");
 }
