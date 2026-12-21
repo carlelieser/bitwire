@@ -27,12 +27,13 @@ impl Quiet {
     }
 
     /// Quiets the job, and its host for every job, when `failure` carries a
-    /// `Retry-After`, for as long as the backoff honors one.
+    /// `Retry-After`, for as long as the backoff honors one; the job for at
+    /// least the retry gap, as its retry waits that long.
     pub fn hold_back(&self, failure: &AdapterFailure, now: Instant) {
         let Retry::TransientAfter(after) = failure.retry else {
             return;
         };
-        let end = now + self.backoff.limit_after(after);
+        let end = now + self.backoff.quiet_after(after);
         let mut until = self.until.lock().expect("quiet lock");
         *until = (*until).max(Some(end));
         drop(until);

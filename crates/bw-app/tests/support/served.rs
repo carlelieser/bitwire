@@ -119,6 +119,8 @@ pub struct Served {
     /// A request for a range starting at one of these offsets is answered
     /// with [`super::served_faults::busy`], once per entry.
     pub busy_at: Mutex<Vec<u64>>,
+    /// The `Retry-After` of each busy reply.
+    pub busy_for: std::time::Duration,
     /// Every request, on Tokio's clock, with where its range starts.
     pub requested: Mutex<Vec<(tokio::time::Instant, u64)>>,
 }
@@ -153,6 +155,7 @@ impl Served {
             held_open_at: u64::MAX,
             truncated_at: Mutex::new(Vec::new()),
             busy_at: Mutex::new(Vec::new()),
+            busy_for: BUSY_FOR,
             requested: Mutex::new(Vec::new()),
         }
     }

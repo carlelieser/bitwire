@@ -11,12 +11,12 @@ use bw_testkit::fakes::FnvVerifier;
 
 use super::served::{FLIPPED, Served};
 
-/// How long [`busy`] asks the client to wait.
+/// How long a busy reply asks the client to wait, unless a test says otherwise.
 pub const BUSY_FOR: Duration = Duration::from_secs(30);
 
-/// A `503` reply with `Retry-After: 30`.
-pub fn busy() -> AdapterFailure {
-    let after = Retry::TransientAfter(BUSY_FOR);
+/// A `503` reply with `Retry-After: {after}`.
+pub fn busy(after: Duration) -> AdapterFailure {
+    let after = Retry::TransientAfter(after);
     AdapterFailure::new(JobErrorKind::HttpStatus, after, "HTTP 503")
 }
 
@@ -29,7 +29,7 @@ impl Served {
         match busy.iter().position(|at| *at == start) {
             Some(index) => {
                 busy.remove(index);
-                Err(ProtocolError::Failed(self::busy()))
+                Err(ProtocolError::Failed(self::busy(self.busy_for)))
             }
             None => Ok(()),
         }

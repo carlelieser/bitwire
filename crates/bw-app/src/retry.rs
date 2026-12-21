@@ -38,6 +38,12 @@ impl Backoff {
         after.min(self.max_after)
     }
 
+    /// How long a `Retry-After` keeps a job from sending a new request: as
+    /// long as the limit honors it, and never less than the retry gap.
+    pub fn quiet_after(&self, after: Duration) -> Duration {
+        self.limit_after(after).max(MIN_RETRY_GAP)
+    }
+
     /// Full-jitter exponential backoff before try `attempts + 1`, or `None`
     /// once the failure should stand. With one source, `ChangeSource` has
     /// nowhere to go.

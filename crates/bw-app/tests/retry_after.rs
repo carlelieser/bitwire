@@ -161,3 +161,37 @@ async fn a_retry_after_holds_back_the_next_piece_of_every_connection() {
     let placed = fixture.storage.file(&fixture.target());
     assert_eq!(placed.as_deref(), Some(&body(8 * UNIT)[..]));
 }
+
+/// `Retry-After: 0` still holds back the job's next request for the
+/// retry gap (NFR-R3): the other connection, past its piece, waits too.
+#[tokio::test(start_paused = true)]
+async fn a_retry_after_of_zero_holds_back_the_next_piece_for_the_retry_gap() {
+    let gap = Duration::from_millis(250);
+    let protocol = Arc::new(Served {
+        content_digest: Some(FNV1A_32.clone()),
+        gate_at: 6 * UNIT,
+        busy_for: Duration::ZERO,
+        ..Served::new(body(8 * UNIT), Vec::new())
+    });
+    protocol.busy_at.lock().expect("busy").push(2 * UNIT);
+    let setup = Setup {
+        connections: 2,
+        piece: UNIT,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+    let mut reached = protocol.reached.subscribe();
+    assert!(within(reached.wait_for(|is_held| *is_held)).await.is_some());
+    idle().await;
+
+    protocol.gate.send_replace(true);
+
+    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    let requested = protocol.requested.lock().expect("requests").clone();
+    let busy = requested.iter().position(|(_, start)| *start == 2 * UNIT);
+    let (replied, _) = requested[busy.expect("the busy request")];
+    let later = &requested[busy.expect("the busy request") + 1..];
+    assert!(!later.is_empty());
+    assert!(later.iter().all(|(at, _)| *at >= replied + gap), "{requested:?}");
+}
