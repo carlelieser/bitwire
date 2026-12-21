@@ -182,7 +182,8 @@ unreadable and affected jobs fail with `auth_required`.
 | `Starting`                    | Probe reports a MIME type a resolver accepts (not yet resolved) | `Resolving` |
 | `Starting`                    | Probe succeeded                                    | `Active`          |
 | `Starting`, `Resolving`, `Active` | Transient error and no source can progress; network down | `Waiting`  |
-| `Waiting`                     | Backoff elapsed; connectivity restored             | `Starting`        |
+| `Starting`                    | The host is in a quiet period (`Retry-After`) before the probe | `Waiting`  |
+| `Waiting`                     | Backoff or quiet period elapsed; connectivity restored | `Starting`    |
 | `Active`                      | All bytes on disk                                  | `Verifying`       |
 | `Verifying`                   | Digests match or none known; file finalized        | `PostProcessing`  |
 | `Verifying`                   | Mismatch after the one automatic restart           | `Failed`          |

@@ -2,7 +2,8 @@
 
 use std::time::Duration;
 
-use bw_core::ports::{AdapterFailure, Retry};
+use bw_core::ports::{AdapterFailure, ClockPort, Retry};
+use bw_core::time::Timestamp;
 
 use crate::Settings;
 
@@ -46,4 +47,12 @@ impl Backoff {
         };
         Some(delay.max(MIN_RETRY_GAP))
     }
+}
+
+/// The wall time `delay` from now, in whole seconds rounded up so it is never
+/// before the real moment.
+pub(crate) fn wall_after(clock: &dyn ClockPort, delay: Duration) -> Timestamp {
+    let whole = i64::try_from(delay.as_secs()).unwrap_or(i64::MAX);
+    let seconds = whole.saturating_add(i64::from(delay.subsec_nanos() > 0));
+    Timestamp(clock.wall().0.saturating_add(seconds))
 }

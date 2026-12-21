@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use bw_core::ports::{AdapterFailure, ClockPort, Retry};
+use bw_core::ports::{AdapterFailure, Retry};
 
 /// The longest hold kept for one reply, so the end stays a valid `Instant`.
 const LONGEST_QUIET: Duration = Duration::from_secs(365 * 24 * 60 * 60);
@@ -60,13 +60,5 @@ impl HostQuiet {
 
     pub fn until(&self, now: Instant) -> Option<Instant> {
         self.hosts.until(&self.host, now)
-    }
-
-    /// Waits until no quiet period is in force, including one that a later
-    /// reply extended meanwhile.
-    pub async fn wait(&self, clock: &dyn ClockPort) {
-        while let Some(until) = self.until(clock.now()) {
-            clock.sleep(until.saturating_duration_since(clock.now())).await;
-        }
     }
 }

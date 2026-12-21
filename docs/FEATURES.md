@@ -293,7 +293,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 ### F-2.3 Retries and backoff — `MVP` · FR-T5, NFR-R3
 
 - Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source.
-- Honors `Retry-After`. 429/503 reduce the host's connection budget.
+- Honors `Retry-After`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
 - Network-down detection pauses retry counting until connectivity returns.
 - **Accept:** NFR-R3 verification; a `Retry-After: 30` reply produces no request to that host for 30 s; a 60 s network outage consumes zero attempts.
 

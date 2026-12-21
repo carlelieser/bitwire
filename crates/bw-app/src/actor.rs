@@ -6,13 +6,12 @@ use std::time::Duration;
 use bw_core::ids::JobId;
 use bw_core::job::{Event, PauseReason};
 use bw_core::ports::{AdapterFailure, JobRecord};
-use bw_core::time::Timestamp;
 use tokio::sync::watch;
 
 use crate::disk_full;
 use crate::engine::Shared;
 use crate::jobs::Change;
-use crate::retry::Backoff;
+use crate::retry::{Backoff, wall_after};
 use crate::transfer::{Attempt, stopped};
 
 /// A command that ends a running job.
@@ -94,16 +93,10 @@ async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
     drop(shared.jobs.apply_change(id, change).await);
 }
 
-/// Whole seconds, rounded up, so the wire time is never before the real one.
-fn ceil_seconds(delay: Duration) -> i64 {
-    let whole = i64::try_from(delay.as_secs()).unwrap_or(i64::MAX);
-    whole.saturating_add(i64::from(delay.subsec_nanos() > 0))
-}
-
 /// Spends `delay` in `Waiting`; false when the job was stopped or moved on.
 async fn wait(attempt: &mut Attempt<'_>, delay: Duration) -> bool {
     let jobs = &attempt.shared.jobs;
-    let retry_at = Timestamp(jobs.clock.wall().0.saturating_add(ceil_seconds(delay)));
+    let retry_at = wall_after(&*jobs.clock, delay);
     let change = Change {
         event: Event::Stalled,
         command: "job actor",

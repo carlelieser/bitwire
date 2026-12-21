@@ -2,6 +2,7 @@
 //! the checkpointer records progress, finalize (ARCHITECTURE §7.3, §7.5).
 
 mod finish;
+mod host_wait;
 
 use std::sync::Arc;
 
@@ -67,13 +68,13 @@ impl Attempt<'_> {
         self.finish(&prepared).await
     }
 
-    /// Probes once the host's quiet period is over. A `Retry-After` reply
-    /// quiets the host for every job.
+    /// Probes once the host's quiet period is over, waiting in `Waiting`
+    /// until then. A `Retry-After` reply quiets the host for every job.
     async fn probe(&mut self, protocol: &dyn ProtocolPort, source: &SourceRef) -> Result<Probe, Halt> {
         let (caps, clock) = (&self.shared.caps, &*self.shared.jobs.clock);
         let quiet = hosts::key(&source.locator).map(|host| caps.quiet(&host));
         if let Some(quiet) = &quiet {
-            self.until_stopped(quiet.wait(clock)).await?;
+            self.wait_for_host(quiet).await?;
         }
         let context = RequestContext::default();
         let probe = self.until_stopped(protocol.probe(source, &context)).await?;

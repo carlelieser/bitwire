@@ -13,6 +13,7 @@ use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{AdapterFailure, ClockPort, JobRecord, Retry};
+use bw_core::time::Timestamp;
 use support::{
     BLOCK, Break, Breaking, Fixture, GatedProtocol, PausedClock, Request, Setup, URL, folder, until,
 };
@@ -47,7 +48,10 @@ async fn start() -> (Fixture, Arc<Breaking>) {
 }
 
 async fn start_on(protocol: GatedProtocol) -> (Fixture, Arc<Breaking>) {
-    let clock: Arc<dyn ClockPort> = Arc::new(PausedClock::default());
+    start_with_clock(protocol, Arc::new(PausedClock::default())).await
+}
+
+async fn start_with_clock(protocol: GatedProtocol, clock: Arc<dyn ClockPort>) -> (Fixture, Arc<Breaking>) {
     let setup = Setup {
         settings: settings(),
         clock,
@@ -260,7 +264,7 @@ async fn a_job_waiting_out_the_quiet_period_stops_cleanly() {
         add(&fixture, URL).await;
         let replied = failure(&breaking, 1).await;
         let waiting = add(&fixture, SAME_HOST).await;
-        fixture.wait_for_state(waiting, State::Starting).await;
+        fixture.wait_for_state(waiting, State::Waiting).await;
 
         if let Ending::Pause = ending {
             fixture.engine.pause(waiting).await.expect("pause");
@@ -277,4 +281,52 @@ async fn a_job_waiting_out_the_quiet_period_stops_cleanly() {
         let sent = requests_to(&breaking, SAME_HOST);
         assert!(sent.is_empty(), "{ending:?}: {sent:?}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_waiting_for_the_host_says_when_the_quiet_period_ends() {
+    let clock = Arc::new(PausedClock::default());
+    let (fixture, breaking) = start_with_clock(GatedProtocol::gated_at(GATE), clock.clone()).await;
+    breaking.break_streams_of(URL, at(BLOCK, busy_for(30)));
+    let busy = add(&fixture, URL).await;
+    failure(&breaking, 1).await;
+    let replied = clock.wall().0;
+
+    let added = add(&fixture, SAME_HOST).await;
+    let waiting = fixture.wait_for_state(added, State::Waiting).await;
+    fixture.protocol.release();
+    let done = fixture.wait_for_state(added, State::Complete).await;
+    complete(&fixture, &[busy]).await;
+
+    let retry_at = waiting.retry_at.expect("a waiting job says when it retries").0;
+    assert!(
+        (replied + 29..=replied + 31).contains(&retry_at),
+        "{retry_at} after {replied}"
+    );
+    assert_eq!(done.retry_at, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_longer_retry_after_moves_the_time_a_waiting_job_reports() {
+    let (fixture, breaking) = start().await;
+    breaking.break_streams_of(URL, at(BLOCK, busy_for(30)));
+    breaking.break_streams_of(URL, at(GATE + CHUNK, busy_for(120)));
+    let busy = add(&fixture, URL).await;
+    let first = failure(&breaking, 1).await;
+    let added = add(&fixture, SAME_HOST).await;
+    let before = fixture
+        .wait_for_state(added, State::Waiting)
+        .await
+        .retry_at
+        .expect("time")
+        .0;
+
+    tokio::time::sleep_until(first + Duration::from_secs(10)).await;
+    fixture.protocol.release();
+    let after = fixture
+        .wait_for(added, |job| job.retry_at > Some(Timestamp(before + 60)))
+        .await;
+
+    assert_eq!(after.state, State::Waiting);
+    complete(&fixture, &[busy, added]).await;
 }
