@@ -5,15 +5,15 @@
 use std::sync::Arc;
 
 use bw_core::ports::{StorageError, StoragePort};
-use tokio::sync::oneshot;
+use tokio::sync::oneshot::{self, error::TryRecvError};
 use tokio::task::JoinHandle;
 
 use super::digests::{CHUNK, Digests, PartFile};
 use crate::progress::Progress;
 
-/// The hashing task of one attempt.
+/// The hashing task of one attempt; dropping it ends the task.
 pub(crate) struct Prefix {
-    stop: oneshot::Sender<()>,
+    stop: Option<oneshot::Sender<()>>,
     task: JoinHandle<Result<Digests, StorageError>>,
 }
 
@@ -26,20 +26,31 @@ impl Prefix {
             digests,
         };
         let task = tokio::spawn(follower.follow(stopped));
-        Self { stop, task }
+        Self {
+            stop: Some(stop),
+            task,
+        }
     }
 
     /// Lets the chunk being hashed finish and hands the hashers back.
-    pub async fn stop(self) -> Result<Digests, StorageError> {
+    pub async fn stop(mut self) -> Result<Digests, StorageError> {
         // The task may have ended already, on a read error it returns.
-        self.stop.send(()).ok();
-        self.task
+        if let Some(stop) = self.stop.take() {
+            stop.send(()).ok();
+        }
+        (&mut self.task)
             .await
             .unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
     }
 
     /// Drops the hashers: the attempt ended without its last byte.
     pub fn abort(self) {
+        drop(self);
+    }
+}
+
+impl Drop for Prefix {
+    fn drop(&mut self) {
         self.task.abort();
     }
 }
@@ -59,6 +70,10 @@ impl Follower {
             return Ok(self.digests);
         }
         loop {
+            // A stop is heard between chunks, however far behind hashing is.
+            if !matches!(stopped.try_recv(), Err(TryRecvError::Empty)) {
+                return Ok(self.digests);
+            }
             let ready = self.progress.coverage().prefix_end();
             let hashed = self.digests.hashed();
             if ready >= hashed.saturating_add(CHUNK) {
@@ -67,7 +82,7 @@ impl Follower {
                     storage: &*self.storage,
                     part: &self.progress.part,
                 };
-                while self.digests.hash_chunk(&file, whole_chunks).await? {}
+                self.digests.hash_chunk(&file, whole_chunks).await?;
                 continue;
             }
             tokio::select! {

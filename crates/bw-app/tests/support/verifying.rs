@@ -47,6 +47,8 @@ pub struct Setup {
     pub storage: Arc<MemoryStorage>,
     pub protocol: Arc<Served>,
     pub connections: usize,
+    /// Reads of the part from here on wait for [`HeldReads::release`].
+    pub hold_reads_from: u64,
 }
 
 impl Setup {
@@ -57,6 +59,7 @@ impl Setup {
             storage: storage(),
             protocol,
             connections: 1,
+            hold_reads_from: u64::MAX,
         }
     }
 }
@@ -79,9 +82,11 @@ impl Fixture {
             storage,
             protocol,
             connections,
+            hold_reads_from,
         } = setup;
         let events = Arc::new(Events::default());
         let reads = Arc::new(HeldReads::new(storage.clone()));
+        reads.hold_from(hold_reads_from);
         let ports = Ports {
             state,
             storage: reads.clone(),
@@ -156,6 +161,26 @@ impl Fixture {
     pub fn target(&self) -> std::path::PathBuf {
         folder().join("file.bin")
     }
+}
+
+/// What a first engine left when it stopped with `served.gate_at` bytes of
+/// the job on disk: the job, and the state and storage a next engine
+/// resumes from.
+pub async fn stopped_at(served: Served) -> (JobId, Arc<MemoryState>, Arc<MemoryStorage>) {
+    let (state, storage) = (Arc::new(MemoryState::default()), self::storage());
+    let held = Arc::new(served);
+    let first = Fixture::start(Setup {
+        state: state.clone(),
+        storage: storage.clone(),
+        ..Setup::new(held.clone())
+    })
+    .await;
+    let id = first.add().await;
+    let mut reached = held.reached.subscribe();
+    let is_reached = within(reached.wait_for(|is_held| *is_held)).await.is_some();
+    assert!(is_reached, "the download never reached the gate");
+    first.engine.stop().await;
+    (id, state, storage)
 }
 
 pub fn storage() -> Arc<MemoryStorage> {

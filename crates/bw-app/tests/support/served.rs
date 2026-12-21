@@ -17,7 +17,7 @@ use bytes::Bytes;
 use tokio::sync::watch;
 
 pub use super::counting::Counting;
-pub use super::verifying::{Events, Fixture, Setup, storage};
+pub use super::verifying::{Events, Fixture, Setup, stopped_at, storage};
 
 pub const MIB: u64 = 1024 * 1024;
 /// Served after the first byte of a corrupted download.

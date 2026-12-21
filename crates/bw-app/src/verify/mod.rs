@@ -48,7 +48,7 @@ impl Attempt<'_> {
     pub(crate) async fn verify(&mut self, progress: &Progress, prefix: Prefix) -> Result<Verdict, Halt> {
         let job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         let verifiers = &self.shared.verifiers;
-        let mut digests = prefix.stop().await.map_err(storage_halt)?;
+        let mut digests = self.until_stopped(prefix.stop()).await?.map_err(storage_halt)?;
         if !digests.covers(verifiers, &job.checksums) {
             digests = Digests::new(verifiers, &job.checksums)
                 .await
@@ -68,7 +68,7 @@ impl Attempt<'_> {
 }
 
 /// Hashes the part from where `digests` got to up to its end, publishing
-/// how far each chunk got.
+/// where it starts and how far each chunk got.
 async fn hash_rest(
     shared: &Shared,
     progress: &Progress,
@@ -80,9 +80,14 @@ async fn hash_rest(
         storage: &*shared.storage,
         part: &progress.part,
     };
-    while digests.hash_chunk(&file, end).await? {
+    // Starts from what hashing during the transfer got to, not from the
+    // count an earlier verification ended on.
+    loop {
         let event = verifying(progress, &coverage, digests.hashed());
         shared.jobs.events.publish(event);
+        if !digests.hash_chunk(&file, end).await? {
+            break;
+        }
     }
     Ok(digests)
 }
