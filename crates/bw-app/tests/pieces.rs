@@ -7,8 +7,8 @@ mod support;
 use std::sync::Arc;
 
 use bw_core::job::State;
-use bw_testkit::fakes::FNV1A_32;
-use support::served::{Dropping, Fixture, Served, Setup, UNIT, body};
+use bw_testkit::fakes::{FNV1A_32, FNV1A_64};
+use support::served::{Dropping, Fixture, Served, Setup, UNIT, body, checksum, fnv};
 use support::{idle, within};
 
 fn digesting(len: u64) -> Served {
@@ -81,14 +81,17 @@ async fn a_pause_near_the_end_keeps_every_verified_piece() {
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
 }
 
-/// The second connection's request gets no response until the first
-/// connection is done. The idle first connection does not split the range
+/// A job whose server sends digests asks in pieces from the start. The
+/// second connection's request gets no response until the first
+/// connection is done; the idle first connection does not split the range
 /// before its headers show the check that covers it, so no byte is
 /// fetched twice.
 #[tokio::test(start_paused = true)]
-async fn a_range_is_not_split_before_its_headers_arrive() {
+async fn a_range_asked_in_pieces_is_not_split_before_its_headers_arrive() {
+    let whole = checksum(FNV1A_64.clone(), fnv(&body(8 * UNIT)).await);
     let protocol = Arc::new(Served {
         held_open_at: 4 * UNIT,
+        digests: vec![whole],
         ..digesting(8 * UNIT)
     });
     let setup = Setup {
@@ -108,4 +111,59 @@ async fn a_range_is_not_split_before_its_headers_arrive() {
     opens.sort_unstable();
     assert_eq!(opens, [0, 4 * UNIT], "the range was split before its headers");
     assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
+}
+
+/// A job whose probe gives a whole-file digest from the server's headers
+/// expects content digests too: its first request already asks for one
+/// piece, so no response is closed at its headers to be asked again.
+#[tokio::test(start_paused = true)]
+async fn a_job_with_a_digest_from_its_server_asks_for_pieces_from_the_first_request() {
+    let whole = checksum(FNV1A_64.clone(), fnv(&body(8 * UNIT)).await);
+    let protocol = Arc::new(Served {
+        digests: vec![whole],
+        ..digesting(8 * UNIT)
+    });
+    let setup = Setup {
+        piece: 2 * UNIT,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+
+    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(protocol.opens(), [0, 2 * UNIT, 4 * UNIT, 6 * UNIT]);
+    assert_eq!(placed(&fixture).as_deref(), Some(&body(8 * UNIT)[..]));
+}
+
+/// Three connections, in pieces from the start. The first range's
+/// response has no digest and waits at byte 5U; the last range's request
+/// waits for its headers, held whole, and has more left than the first.
+/// The middle connection, done, splits the first range at once.
+#[tokio::test(start_paused = true)]
+async fn an_idle_connection_splits_another_range_when_the_largest_is_held() {
+    let whole = checksum(FNV1A_64.clone(), fnv(&body(16 * UNIT)).await);
+    let protocol = Arc::new(Served {
+        digests: vec![whole],
+        undigested_before: 8 * UNIT,
+        gate_at: 5 * UNIT,
+        is_gating_earlier_starts: true,
+        held_open_at: 12 * UNIT,
+        ..digesting(16 * UNIT)
+    });
+    let setup = Setup {
+        connections: 3,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+    fixture.until(id, |job| job.completed_bytes >= 9 * UNIT).await;
+    idle().await;
+    let mut opens = protocol.opens();
+    opens.sort_unstable();
+    assert_eq!(opens, [0, 6 * UNIT, 8 * UNIT], "the free range was not split");
+
+    protocol.gate.send_replace(true);
+
+    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(placed(&fixture).as_deref(), Some(&body(16 * UNIT)[..]));
 }

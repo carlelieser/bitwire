@@ -2,14 +2,39 @@
 //! give, right or wrong, the bytes it spoils, and the requests it holds.
 
 use std::ops::Range;
+use std::time::Duration;
 
-use bw_core::ports::{ContentDigests, VerifyPort};
+use bw_core::job::JobErrorKind;
+use bw_core::ports::{AdapterFailure, ContentDigests, ProtocolError, Retry, VerifyPort};
 use bw_core::request::RangeRequest;
 use bw_testkit::fakes::FnvVerifier;
 
 use super::served::{FLIPPED, Served};
 
+/// How long [`busy`] asks the client to wait.
+pub const BUSY_FOR: Duration = Duration::from_secs(30);
+
+/// A `503` reply with `Retry-After: 30`.
+pub fn busy() -> AdapterFailure {
+    let after = Retry::TransientAfter(BUSY_FOR);
+    AdapterFailure::new(JobErrorKind::HttpStatus, after, "HTTP 503")
+}
+
 impl Served {
+    /// Logs a request from `start`, and answers it [`busy`] if one is due.
+    pub(super) fn answer_busy(&self, start: u64) -> Result<(), ProtocolError> {
+        let now = tokio::time::Instant::now();
+        self.requested.lock().expect("requests").push((now, start));
+        let mut busy = self.busy_at.lock().expect("busy");
+        match busy.iter().position(|at| *at == start) {
+            Some(index) => {
+                busy.remove(index);
+                Err(ProtocolError::Failed(self::busy()))
+            }
+            None => Ok(()),
+        }
+    }
+
     /// The content digests a stream of `range` gives.
     pub(super) async fn content_digests(&self, range: Range<u64>) -> Option<ContentDigests> {
         let algorithm = self.content_digest.clone()?;

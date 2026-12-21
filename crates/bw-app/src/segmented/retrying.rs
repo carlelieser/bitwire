@@ -50,7 +50,9 @@ impl Connections {
             return Err(standing(halt));
         };
         let due = now + delay;
-        self.hold_back(failure, due);
+        if is_push_back(failure) {
+            self.adapt.push_back(self.running());
+        }
         // A racer still fetching the segment keeps its rest.
         let rest = (!is_held).then(|| link.segment.take_rest());
         for range in joined(unchecked, rest) {
@@ -93,17 +95,6 @@ impl Connections {
         }
     }
 
-    /// A server that pushed back gets fewer connections, and no new request
-    /// before its `Retry-After` is over.
-    fn hold_back(&mut self, failure: &AdapterFailure, due: Instant) {
-        if is_push_back(failure) {
-            self.adapt.push_back(self.running());
-        }
-        if matches!(failure.retry, Retry::TransientAfter(_)) {
-            self.quiet_until = self.quiet_until.max(Some(due));
-        }
-    }
-
     /// Puts every range whose backoff is over back in line for a connection.
     pub(super) fn on_due(&mut self, now: Instant) {
         let (due, waiting) = std::mem::take(&mut self.retrying)
@@ -116,19 +107,14 @@ impl Connections {
         self.publish();
     }
 
-    /// When the next backoff, or the host's quiet period, is over.
+    /// When the next backoff, or the job's or host's quiet period, is over.
     pub(super) fn next_due(&self, now: Instant) -> Option<Instant> {
         let backoffs = self.retrying.iter().map(|retrying| retrying.due);
-        backoffs.chain(self.host_quiet_until(now)).min()
+        backoffs.chain(self.fetch.quiet.until(now)).min()
     }
 
     pub(super) fn is_quiet(&self, now: Instant) -> bool {
-        let is_job_quiet = self.quiet_until.is_some_and(|until| now < until);
-        is_job_quiet || self.host_quiet_until(now).is_some()
-    }
-
-    fn host_quiet_until(&self, now: Instant) -> Option<Instant> {
-        self.caps.quiet_until(now)
+        self.fetch.quiet.until(now).is_some()
     }
 
     /// Another connection, such as a racer, still fetches the segment.

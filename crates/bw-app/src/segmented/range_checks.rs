@@ -33,7 +33,8 @@ pub(crate) struct RangeChecks {
     /// `Content-Digest` of part of the file mislabels it.
     whole_file: Vec<(Algorithm, Digest)>,
     size: Option<u64>,
-    /// A response of this attempt gave a content digest worth checking.
+    /// A response of this attempt gave a content digest worth checking, or
+    /// the job's checksums show that its server sends them.
     has_seen_digests: AtomicBool,
     found: Mutex<Found>,
 }
@@ -70,7 +71,7 @@ impl RangeChecks {
         Self {
             whole_file,
             size,
-            has_seen_digests: AtomicBool::new(false),
+            has_seen_digests: AtomicBool::new(is_expecting_digests(job)),
             found: Mutex::new(found),
         }
     }
@@ -154,6 +155,16 @@ impl RangeChecks {
             pieces: found.pieces.clone(),
         })
     }
+}
+
+/// Whether `job`, which still checks `Content-Digest`, holds a checksum
+/// its server sent: a piece, or a digest of the whole file from its headers.
+fn is_expecting_digests(job: &JobRecord) -> bool {
+    let is_from_server = |checksum: &Checksum| match checksum.scope {
+        ChecksumScope::Range(_) => true,
+        ChecksumScope::WholeFile => checksum.origin == ChecksumOrigin::Header,
+    };
+    !job.ignores_content_digest && job.checksums.iter().any(is_from_server)
 }
 
 /// The checksum of the piece `mismatch` covers, with what its bytes hashed to.

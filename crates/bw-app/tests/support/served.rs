@@ -20,6 +20,7 @@ use bytes::Bytes;
 use tokio::sync::watch;
 
 pub use super::counting::Counting;
+pub use super::served_faults::BUSY_FOR;
 pub use super::served_stream::Dropping;
 use super::served_stream::Stream;
 pub use super::verifying::{Events, Fixture, Setup, stopped_at, storage};
@@ -67,6 +68,9 @@ pub struct Served {
     /// What later probes report; `None` repeats `digests`.
     pub later_digests: Option<Vec<Checksum>>,
     pub is_size_known: bool,
+    /// The probe reports ranges though not the size, so a stopped download
+    /// resumes from its last byte.
+    pub has_ranges_without_size: bool,
     /// Probes after this many fail with `link_expired`.
     pub expires_after: usize,
     pub probes: AtomicUsize,
@@ -112,6 +116,11 @@ pub struct Served {
     /// The next stream across one of these offsets ends there, once per
     /// entry, under the digest of its whole range.
     pub truncated_at: Mutex<Vec<u64>>,
+    /// A request for a range starting at one of these offsets is answered
+    /// with [`super::served_faults::busy`], once per entry.
+    pub busy_at: Mutex<Vec<u64>>,
+    /// Every request, on Tokio's clock, with where its range starts.
+    pub requested: Mutex<Vec<(tokio::time::Instant, u64)>>,
 }
 
 impl Served {
@@ -128,6 +137,7 @@ impl Served {
             digests,
             later_digests: None,
             is_size_known: true,
+            has_ranges_without_size: false,
             expires_after: usize::MAX,
             probes: AtomicUsize::new(0),
             suggested_name: None,
@@ -142,6 +152,8 @@ impl Served {
             dropping: Arc::new(Dropping::new(u64::MAX)),
             held_open_at: u64::MAX,
             truncated_at: Mutex::new(Vec::new()),
+            busy_at: Mutex::new(Vec::new()),
+            requested: Mutex::new(Vec::new()),
         }
     }
 
@@ -194,7 +206,7 @@ impl ProtocolPort for Served {
         }
         Ok(Probe {
             size: self.is_size_known.then_some(self.body.len() as u64),
-            has_ranges: self.is_size_known,
+            has_ranges: self.is_size_known || self.has_ranges_without_size,
             validator: Some(Validator::StrongEtag("\"v1\"".to_owned())),
             digests: self.digests_for(probe),
             suggested_name: self.suggested_name.clone(),
@@ -205,6 +217,7 @@ impl ProtocolPort for Served {
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
         let range = request.range.start..request.range.end.min(self.body.len() as u64);
         self.hold_open(range.start).await;
+        self.answer_busy(range.start)?;
         self.opened_at.lock().expect("opens").push(range.start);
         let digests = self.content_digests(range.clone()).await;
         let mut bytes = self.body.slice(range.start as usize..range.end as usize).to_vec();

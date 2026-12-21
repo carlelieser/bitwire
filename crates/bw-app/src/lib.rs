@@ -168,6 +168,20 @@ impl Default for Tuning {
     }
 }
 
+impl Tuning {
+    /// Why these values cannot run a transfer, if they cannot: a checked
+    /// piece is a whole, non-zero number of segment-map blocks.
+    pub(crate) fn invalid(&self) -> Option<String> {
+        let block = bw_core::segment::BLOCK_SIZE;
+        let is_whole_blocks = self.checked_piece > 0 && self.checked_piece.is_multiple_of(block);
+        let problem = format!(
+            "tuning checked_piece {} is not a whole number of {block}-byte blocks",
+            self.checked_piece
+        );
+        (!is_whole_blocks).then_some(problem)
+    }
+}
+
 impl Settings {
     pub fn new(default_dir: PathBuf) -> Self {
         Self {

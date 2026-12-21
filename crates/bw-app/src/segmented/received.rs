@@ -20,6 +20,9 @@ pub(super) struct Received {
     /// The claims of its response that failed a content digest, to fetch
     /// again; empty when the coordinator took them first.
     rejected: Mutex<Option<Vec<Range<u64>>>>,
+    /// The rest of its segment it gave back unasked, to wait out a quiet
+    /// period without a connection.
+    given_back: Mutex<Option<Range<u64>>>,
 }
 
 impl Received {
@@ -30,6 +33,7 @@ impl Received {
             last_at: Mutex::new(requested_at),
             unchecked: Mutex::new(Vec::new()),
             rejected: Mutex::new(None),
+            given_back: Mutex::new(None),
         }
     }
 
@@ -78,5 +82,13 @@ impl Received {
 
     pub fn rejected(&self) -> Option<Vec<Range<u64>>> {
         self.rejected.lock().expect("received lock").clone()
+    }
+
+    pub fn give_back(&self, rest: Range<u64>) {
+        *self.given_back.lock().expect("received lock") = Some(rest);
+    }
+
+    pub fn take_given_back(&self) -> Option<Range<u64>> {
+        self.given_back.lock().expect("received lock").take()
     }
 }

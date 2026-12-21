@@ -10,10 +10,12 @@ use std::time::Duration;
 use bw_app::Settings;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::ports::{AdapterFailure, Retry};
+use bw_testkit::fakes::FNV1A_32;
 use support::quiet_host::{
     GATE, SAME_HOST, add, at, busy_for, complete, failure, requests_to, settings, start_with,
 };
-use support::{BLOCK, GatedProtocol, PausedClock, URL};
+use support::served::{BUSY_FOR, Fixture, Served, Setup, UNIT, body};
+use support::{BLOCK, GatedProtocol, PausedClock, URL, idle, within};
 
 fn probes_of_second_file(breaking: &support::Breaking) -> Vec<tokio::time::Instant> {
     let requests = requests_to(breaking, SAME_HOST).into_iter();
@@ -120,4 +122,42 @@ async fn a_new_retry_after_to_the_retried_job_quiets_the_host_again() {
             .all(|probe| **probe >= replied + Duration::from_secs(30)),
         "{probes:?}"
     );
+}
+
+/// Two connections asking piece by piece, as content digests make them.
+/// A piece request is answered `503` with `Retry-After: 30`; the other
+/// connection finishes the piece it is in but asks for no other until the
+/// 30 s are over.
+#[tokio::test(start_paused = true)]
+async fn a_retry_after_holds_back_the_next_piece_of_every_connection() {
+    let protocol = Arc::new(Served {
+        content_digest: Some(FNV1A_32.clone()),
+        gate_at: 6 * UNIT,
+        ..Served::new(body(8 * UNIT), Vec::new())
+    });
+    protocol.busy_at.lock().expect("busy").push(2 * UNIT);
+    let setup = Setup {
+        connections: 2,
+        piece: UNIT,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+    let mut reached = protocol.reached.subscribe();
+    assert!(within(reached.wait_for(|is_held| *is_held)).await.is_some());
+    idle().await;
+
+    protocol.gate.send_replace(true);
+
+    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    let requested = protocol.requested.lock().expect("requests").clone();
+    let busy = requested.iter().position(|(_, start)| *start == 2 * UNIT);
+    let (replied, _) = requested[busy.expect("the busy request")];
+    let later = &requested[busy.expect("the busy request") + 1..];
+    assert!(
+        later.iter().all(|(at, _)| *at >= replied + BUSY_FOR),
+        "{requested:?}"
+    );
+    let placed = fixture.storage.file(&fixture.target());
+    assert_eq!(placed.as_deref(), Some(&body(8 * UNIT)[..]));
 }

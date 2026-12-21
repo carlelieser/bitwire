@@ -24,7 +24,7 @@ use crate::jobs::Change;
 use crate::plan::Plan;
 use crate::progress::Progress;
 use crate::retry::Backoff;
-use crate::segmented::{Connections, Fetch};
+use crate::segmented::{Connections, Fetch, Quiet};
 
 /// A plan with its part file open and its progress tracked.
 struct Prepared {
@@ -177,6 +177,7 @@ impl Attempt<'_> {
             piece: limits.tuning.checked_piece,
             jobs: Arc::clone(&self.shared.jobs),
             job: self.id,
+            quiet: Quiet::new(limits.caps.clone(), limits.backoff),
         };
         let now = self.shared.jobs.clock.now();
         let mut connections = Connections::new(fetch, &limits, now);

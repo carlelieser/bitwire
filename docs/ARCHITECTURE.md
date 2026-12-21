@@ -494,12 +494,15 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    for ([§12.3](#123-security)).
 2. **Initial plan**: `n = min(connections.per_job, host_budget, ceil(size / min_segment))`
    equal segments. If ranges are unsupported, the size is unknown, or the
-   server applies a content coding anyway, the job uses a single stream that
-   restarts from zero after an interruption.
+   server applies a content coding anyway, the job uses a single stream.
+   After an interruption it restarts from zero, unless the source serves
+   ranges and the stored validator still matches: then it resumes from
+   the last byte written ([§7.3](#73-resume-and-validation)).
 3. **Work stealing**: when a connection finishes, it takes the second half of
    the largest unfinished segment (largest *remaining time* when per-segment
-   speed is known), past the piece its current request may hold under a
-   content check ([§7.6](#76-verification)). The donor stops at the split point: an
+   speed is known), both measured past the pieces its connections' requests
+   may hold under a content check ([§7.6](#76-verification)), so a segment
+   held whole leaves the next largest to split. The donor stops at the split point: an
    HTTP/2 or HTTP/3 stream is reset there; an HTTP/1.1 connection is
    closed there.
 4. **Slow-connection replacement**: a connection below 25% of the job median
@@ -659,35 +662,64 @@ implementations where available.
 - So that a held response is never large, checked ranges are asked for in
   pieces. Pieces lie on a grid of `Tuning::checked_piece` bytes from the
   file's start (a tuning value like the other §7.2 tunables, not a
-  setting; 16 MiB, 256 segment-map blocks: a drop costs at most 16 MiB,
+  setting; a whole, non-zero number of segment-map blocks, or the engine
+  refuses to start, so every piece ends on a block boundary; 16 MiB, 256
+  segment-map blocks: a drop costs at most 16 MiB,
   and at the 12 MB/s one of eight connections gets on a 100 MB/s link a
   piece lasts over a second, so its one extra request costs a few
   percent). Once any response of the attempt gives a content digest worth
   checking, each request of a source that serves ranges asks for the rest
-  of the piece it starts in; a response that still covers more than a
+  of the piece it starts in. A job that already holds a checksum its
+  server sent (a piece, or a whole-file digest from its headers) and
+  still checks content digests asks so from its first request, since its
+  server is expected to send them again. A response that still covers more than a
   piece, such as the first of a segment, is closed once its headers
   arrive, before any body byte is read, and asked for again a piece at a
   time. Each piece that passes counts at once, so it is progress: it
   resets the connection's retries as any written byte does, a pause
   keeps it, and the segment map and `job.progress` move a piece at a
-  time. A connection keeps the first piece of each request from a split
-  from the moment the request goes out until its headers show no
-  content check, and for the whole response when they do; an idle
-  connection splits only what lies past it. Racing and slow-connection
+  time. Each piece is a new request: a connection that would send the
+  next one, or ask again after a response closed at its headers, while
+  the job or its host is quiet after a `Retry-After` (F-2.3) ends
+  instead, and the rest of its range waits in line, holding no
+  connection permit, until the period is over. Once requests go by piece, a connection keeps the piece it asks
+  for from a split from the moment the request goes out until its
+  headers show no content check, and for the whole of a checked
+  response; an idle connection splits only what lies past it. Before
+  that, and always for a server that sends no digest, a request is
+  split like any other (§7.2), headers or not, so such a download makes
+  the requests it made before content checks; a checked response whose
+  segment a split shortened before its headers came is read only to
+  where the segment now ends, and its bytes are fetched again. Racing and slow-connection
   replacement follow §7.2 alike for checked and unchecked connections;
   either costs a checked connection at most the piece under way.
 - A source that cannot be asked for pieces (no ranges, or no known size)
-  sends one body per attempt, restarted from zero after an interruption.
-  The content digest of that body covers the whole file, so it is kept
-  as a whole-file checksum (origin `header`), stored on the job before
-  any byte of the body counts; the bytes count as they arrive, as without
-  the header, and the file is checked when it verifies, with the restart
-  rule below. A later attempt fetches the body again and keeps its digest
-  the same way. On a source that serves ranges the whole-file response
-  is checked as one piece when it is no larger than one, and closed at
-  its headers otherwise: a whole-file checksum there would have to
-  outlive later probes that do not report it, while the resumed bytes
-  it covers stay on disk.
+  sends one body per attempt, on one connection. A body from byte 0
+  covers the whole file, so its content digest is kept as a whole-file
+  checksum (origin `header`), stored on the job before any byte of the
+  body counts; the bytes count as they arrive, as without the header,
+  and the file is checked when it verifies, with the restart rule below.
+  A body resumed from a later byte, which only a source that serves
+  ranges of unknown size sends, covers the rest of the file alone: its
+  digest is neither kept nor checked, and its bytes count as they arrive.
+  Each attempt's probe replaces the header checksums of the attempt
+  before, except after a whole-file mismatch restart (below), so a
+  resumed file is checked against the checksums the job holds besides,
+  such as the user's, a sidecar's, or the probe's. A job paused while it
+  verifies keeps the first body's digest, since it resumes without a
+  probe. On a source that serves ranges of a known size the whole-file
+  response is checked as one piece when it is no larger than one, and
+  closed at its headers otherwise: a whole-file checksum there would have
+  to outlive later probes that do not report it, while the resumed bytes
+  it covers stay on disk. By source and attempt:
+
+  | Source | First attempt | Resume (pause, stop, drop, crash) | Restart after a mismatch | Re-download |
+  | --- | --- | --- | --- | --- |
+  | Size known, ranges | pieces, each checked | the missing pieces, each checked | from byte 0, in checked pieces | from byte 0, in checked pieces |
+  | Size known, no ranges | one body from byte 0, its digest kept as the file's | from byte 0 again, its digest kept as the file's | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
+  | Size unknown, ranges | one body from byte 0, its digest kept as the file's | from the last byte written, its digest neither kept nor checked | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
+  | Size unknown, no ranges | one body from byte 0, its digest kept as the file's | from byte 0 again, its digest kept as the file's | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
+
 - A response
   whose digests cover bytes outside the range asked for (a `200` to a
   closed range, a larger `206`) cannot be checked from what is read; it
