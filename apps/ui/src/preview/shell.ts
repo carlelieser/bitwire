@@ -34,7 +34,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): { shell: Sh
     applySettings: (settings) => record(`applySettings ${JSON.stringify(settings)}`),
     openJobFile: async (id) => record(`openJobFile ${id}`),
     revealJobFile: async (id) => record(`revealJobFile ${id}`),
-    hasTray: async () => false,
+    hasTray: async () => true,
     onAddDownload: (listener) => (addListeners.add(listener), () => void addListeners.delete(listener)),
     onShowJob: () => () => undefined,
     onShowView: () => () => undefined,
