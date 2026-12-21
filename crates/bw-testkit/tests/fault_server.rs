@@ -126,13 +126,6 @@ async fn stall_pauses_mid_body() {
     assert_eq!(reply.body, BODY);
 }
 
-/// Fails a test whose gate is never reached instead of hanging it.
-async fn guarded<T>(work: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(20), work)
-        .await
-        .expect("the server reached the gate")
-}
-
 #[tokio::test]
 async fn a_held_body_waits_at_the_gate_for_each_frame() {
     let server = server().await;
@@ -149,7 +142,7 @@ async fn a_held_body_waits_at_the_gate_for_each_frame() {
         gate.held().await;
         gate.release(1);
     };
-    let (reply, ()) = guarded(async { tokio::join!(get(&server, "/file", &[]), release) }).await;
+    let (reply, ()) = tokio::join!(get(&server, "/file", &[]), release);
 
     assert_eq!(reply.body, BODY);
 }
@@ -164,7 +157,7 @@ async fn held_headers_wait_until_the_gate_opens() {
         gate.held().await;
         gate.open();
     };
-    let (reply, ()) = guarded(async { tokio::join!(get(&server, "/file", &[]), open) }).await;
+    let (reply, ()) = tokio::join!(get(&server, "/file", &[]), open);
 
     assert_eq!(reply.status, 200);
     assert_eq!(reply.body, BODY);

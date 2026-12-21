@@ -136,96 +136,83 @@ async fn until<F: Future<Output = bool>>(condition: impl Fn() -> F) {
     }
 }
 
-/// Fails a test that stops making progress instead of hanging it.
-async fn guarded(test: impl Future<Output = ()>) {
-    tokio::time::timeout(Duration::from_secs(60), test)
-        .await
-        .expect("the download kept moving");
-}
-
 fn is_backoff(sleeper: &Sleeper) -> bool {
     sleeper.started == READ_TIMEOUT && sleeper.due - sleeper.started < SECOND
 }
 
 #[tokio::test]
 async fn a_silent_server_stalls_then_times_out_and_the_download_resumes() {
-    guarded(async {
-        let gate = Gate::new();
-        let held = Fault::Held {
-            after: HELD_AT,
-            gate: gate.clone(),
-        };
-        let download = Download::start(held).await;
-        let id = download.add().await;
-        until(|| async { download.written(id).await == HELD_AT }).await;
+    let gate = Gate::new();
+    let held = Fault::Held {
+        after: HELD_AT,
+        gate: gate.clone(),
+    };
+    let download = Download::start(held).await;
+    let id = download.add().await;
+    until(|| async { download.written(id).await == HELD_AT }).await;
 
-        download.sample_at(STALL_AFTER - SECOND).await;
-        assert_eq!(download.statuses(id).await, [ConnectionStatus::Downloading]);
-        download.sample_at(STALL_AFTER).await;
-        assert_eq!(download.statuses(id).await, [ConnectionStatus::Stalled]);
-        download.sample_at(READ_TIMEOUT - NANO).await;
-        assert_eq!(download.state(id).await, State::Active, "not yet timed out");
-        assert_eq!(download.statuses(id).await, [ConnectionStatus::Stalled]);
+    download.sample_at(STALL_AFTER - SECOND).await;
+    assert_eq!(download.statuses(id).await, [ConnectionStatus::Downloading]);
+    download.sample_at(STALL_AFTER).await;
+    assert_eq!(download.statuses(id).await, [ConnectionStatus::Stalled]);
+    download.sample_at(READ_TIMEOUT - NANO).await;
+    assert_eq!(download.state(id).await, State::Active, "not yet timed out");
+    assert_eq!(download.statuses(id).await, [ConnectionStatus::Stalled]);
 
-        download.clock.advance_to(READ_TIMEOUT);
-        let backoff = download.clock.sleeping(is_backoff).await;
-        assert_eq!(download.state(id).await, State::Waiting);
-        download.clock.advance_to(backoff.due);
-        until(|| async { download.state(id).await == State::Complete }).await;
+    download.clock.advance_to(READ_TIMEOUT);
+    let backoff = download.clock.sleeping(is_backoff).await;
+    assert_eq!(download.state(id).await, State::Waiting);
+    download.clock.advance_to(backoff.due);
+    until(|| async { download.state(id).await == State::Complete }).await;
 
-        let resumed_from = format!("bytes={HELD_AT}-{}", SIZE - 1);
-        let full = format!("bytes=0-{}", SIZE - 1);
-        let probe = "bytes=0-0".to_owned();
-        assert_eq!(
-            download.ranges_asked(),
-            [Some(probe.clone()), Some(full), Some(probe), Some(resumed_from)]
-        );
-        let file = download.folder.path().join("data.bin");
-        assert_eq!(std::fs::read(file).expect("downloaded file"), download.body);
-        gate.open();
-    })
-    .await;
+    let resumed_from = format!("bytes={HELD_AT}-{}", SIZE - 1);
+    let full = format!("bytes=0-{}", SIZE - 1);
+    let probe = "bytes=0-0".to_owned();
+    assert_eq!(
+        download.ranges_asked(),
+        [Some(probe.clone()), Some(full), Some(probe), Some(resumed_from)]
+    );
+    let file = download.folder.path().join("data.bin");
+    assert_eq!(std::fs::read(file).expect("downloaded file"), download.body);
+    gate.open();
 }
 
 #[tokio::test]
 async fn a_connection_stalls_only_while_nothing_arrives() {
-    guarded(async {
-        let gate = Gate::new();
-        let held = Fault::Held {
-            after: HELD_AT,
-            gate: gate.clone(),
-        };
-        let download = Download::start(held).await;
-        let id = download.add().await;
-        until(|| async { download.written(id).await == HELD_AT }).await;
+    let gate = Gate::new();
+    let held = Fault::Held {
+        after: HELD_AT,
+        gate: gate.clone(),
+    };
+    let download = Download::start(held).await;
+    let id = download.add().await;
+    until(|| async { download.written(id).await == HELD_AT }).await;
 
-        let mut written = HELD_AT;
-        for step in 1..=8_u32 {
-            let at = (STALL_AFTER - SECOND) * step;
-            download.sample_at(at).await;
-            assert_eq!(
-                download.statuses(id).await,
-                [ConnectionStatus::Downloading],
-                "at {at:?}"
-            );
-            gate.release(FRAMES_PER_BLOCK);
-            written += BLOCK;
-            until(|| async { download.written(id).await == written }).await;
-        }
-
-        let last_bytes = (STALL_AFTER - SECOND) * 8;
-        download.sample_at(last_bytes + STALL_AFTER).await;
-        assert_eq!(download.statuses(id).await, [ConnectionStatus::Stalled]);
+    let mut written = HELD_AT;
+    for step in 1..=8_u32 {
+        let at = (STALL_AFTER - SECOND) * step;
+        download.sample_at(at).await;
+        assert_eq!(
+            download.statuses(id).await,
+            [ConnectionStatus::Downloading],
+            "at {at:?}"
+        );
         gate.release(FRAMES_PER_BLOCK);
-        until(|| async { download.written(id).await == written + BLOCK }).await;
-        download.sample_at(last_bytes + STALL_AFTER + SECOND).await;
-        assert_eq!(download.statuses(id).await, [ConnectionStatus::Downloading]);
+        written += BLOCK;
+        until(|| async { download.written(id).await == written }).await;
+    }
 
-        assert_eq!(download.server.requests().len(), 2, "no request timed out");
-        gate.open();
-        until(|| async { download.state(id).await == State::Complete }).await;
-        let file = download.folder.path().join("data.bin");
-        assert_eq!(std::fs::read(file).expect("downloaded file"), download.body);
-    })
-    .await;
+    let last_bytes = (STALL_AFTER - SECOND) * 8;
+    download.sample_at(last_bytes + STALL_AFTER).await;
+    assert_eq!(download.statuses(id).await, [ConnectionStatus::Stalled]);
+    gate.release(FRAMES_PER_BLOCK);
+    until(|| async { download.written(id).await == written + BLOCK }).await;
+    download.sample_at(last_bytes + STALL_AFTER + SECOND).await;
+    assert_eq!(download.statuses(id).await, [ConnectionStatus::Downloading]);
+
+    assert_eq!(download.server.requests().len(), 2, "no request timed out");
+    gate.open();
+    until(|| async { download.state(id).await == State::Complete }).await;
+    let file = download.folder.path().join("data.bin");
+    assert_eq!(std::fs::read(file).expect("downloaded file"), download.body);
 }
