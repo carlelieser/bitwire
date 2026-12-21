@@ -1012,6 +1012,13 @@
           "storage.preallocate": {
             "$ref": "#/components/schemas/Preallocate"
           },
+          "tls.insecure_hosts": {
+            "description": "Hosts whose certificates are not checked: exact host names or IP\naddresses in canonical form, sorted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "update.channel": {
             "$ref": "#/components/schemas/UpdateChannel"
           },
@@ -1036,6 +1043,7 @@
           "storage.default_dir",
           "update.check",
           "update.channel",
+          "tls.insecure_hosts",
           "sources"
         ],
         "type": "object"
@@ -2090,6 +2098,20 @@
               {
                 "type": "null"
               }
+            ]
+          }
+        },
+        {
+          "name": "tls.insecure_hosts",
+          "required": false,
+          "schema": {
+            "description": "The whole list, replacing the one in effect.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
             ]
           }
         },

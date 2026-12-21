@@ -5,7 +5,7 @@ import type { LeftOver } from "../settings/leftOver";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
-import { sampleSettings } from "./settings";
+import { sampleSettings, withInsecureHosts } from "./settings";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
 const GB = 1_000_000_000;
@@ -56,6 +56,21 @@ export const SCENARIOS = {
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
   "engine-reconnects": { ...EVERYTHING, description: "The engine goes away after 3 s and answers the second reconnect.", connection: { kind: "drops", afterMs: 3_000, recoversOn: 2 } },
   "start-failed": { ...EVERYTHING, description: "The engine does not start.", connection: { kind: "refused", cause: "Another engine holds the data folder." } },
+  "insecure-hosts-none": {
+    ...EVERYTHING,
+    description: "No host skips certificate checks.",
+    settings: withInsecureHosts([], { layer: "default" }),
+  },
+  "insecure-hosts-file": {
+    ...EVERYTHING,
+    description: "config.toml lists the hosts that skip certificate checks.",
+    settings: withInsecureHosts(["build.internal", "nas.local"], { layer: "file", origin: "/Users/preview/.config/bitwire/config.toml" }),
+  },
+  "insecure-hosts-variable": {
+    ...EVERYTHING,
+    description: "A variable lists the hosts that skip certificate checks, so the window cannot change them.",
+    settings: withInsecureHosts(["10.0.0.2", "nas.local"], { layer: "environment", origin: "BITWIRE_TLS_INSECURE_HOSTS" }),
+  },
   "start-failed-newer": {
     ...EVERYTHING,
     description: "The data is newer than this version; checking for updates finds one.",
