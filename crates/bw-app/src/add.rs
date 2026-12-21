@@ -51,6 +51,7 @@ impl Engine {
         } else {
             self.settle_duplicates(&mut records, on_duplicate).await?
         };
+        let _naming = self.core.shared.naming.lock().await;
         self.number_taken(&mut records).await?;
         self.store_new(&mut records).await?;
         Ok(Added {

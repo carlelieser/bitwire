@@ -1,6 +1,8 @@
 mod support;
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 
 use bw_app::AddJob;
 use bw_core::api::add::OnDuplicate;
@@ -8,9 +10,9 @@ use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::path::TargetPath;
 use bw_core::ports::{JobRecord, StoragePort};
-use support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
+use bw_testkit::fakes::MemoryStorage;
+use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, until};
 
-const THREE_SORTED: [&str; 3] = ["file (1).bin", "file (2).bin", "file.bin"];
 const THREE: [&str; 3] = ["file.bin", "file (1).bin", "file (2).bin"];
 
 fn download_to(url: &str, directory: Option<PathBuf>) -> AddJob {
@@ -200,15 +202,46 @@ async fn a_resumed_job_keeps_the_name_it_has() {
     assert_eq!(done.name, "first.bin");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn jobs_started_together_never_pick_one_name() {
-    let urls: Vec<String> = (0..3).map(|index| url_of(&format!("job{index}.bin"))).collect();
-    for _ in 0..10 {
-        let fixture = Fixture::start(GatedProtocol::gated_at(2 * BLOCK)).await;
+/// An engine whose first check for `file.bin` waits for a second one, so
+/// two picks of that name that are not serialized overlap every time.
+async fn meeting_at_file_bin() -> Fixture {
+    let meeting = MemoryStorage::default()
+        .with_folder(folder())
+        .with_exists_rendezvous(folder().join("file.bin"), Duration::from_millis(500));
+    let setup = Setup {
+        storage: Arc::new(meeting),
+        ..Setup::default()
+    };
+    Fixture::start_with(setup, GatedProtocol::gated_at(2 * BLOCK)).await
+}
 
-        let jobs = add_running(&fixture, &urls).await;
+#[tokio::test]
+async fn jobs_planned_together_never_pick_one_name() {
+    let fixture = meeting_at_file_bin().await;
 
-        assert_eq!(sorted_names(&jobs), THREE_SORTED);
-        complete_all(&fixture, &jobs).await;
-    }
+    let jobs = add_running(&fixture, &[url_of("a.bin"), url_of("b.bin")]).await;
+
+    assert_eq!(sorted_names(&jobs), ["file (1).bin", "file.bin"]);
+}
+
+#[tokio::test]
+async fn an_add_during_a_plan_does_not_pick_the_planned_name() {
+    let fixture = meeting_at_file_bin().await;
+    fixture
+        .engine
+        .add(download_to(&url_of("a.bin"), None))
+        .await
+        .expect("add");
+    until("the plan to check file.bin", || {
+        fixture.storage.rendezvous_arrivals() >= 1
+    })
+    .await;
+
+    let added = fixture
+        .engine
+        .add(download_to(&url_of("file.bin"), None))
+        .await
+        .expect("add");
+
+    assert_eq!(added.name, "file (1).bin");
 }
