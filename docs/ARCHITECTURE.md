@@ -548,6 +548,9 @@ Unlimited levels short-circuit. Limits update live through a `watch` channel.
   | macOS   | `fcntl(F_PREALLOCATE)` (contiguous, then any) + `ftruncate`    | same as `auto`                           |
   | Windows | Sparse file (`FSCTL_SET_SPARSE`) + `SetEndOfFile`              | `FileAllocationInfo` reservation; NTFS zero-fills gaps before out-of-order writes |
 
+  A volume without sparse files (FAT, exFAT, some network shares) answers
+  `FSCTL_SET_SPARSE` with `ERROR_INVALID_FUNCTION` or `ERROR_NOT_SUPPORTED`
+  and gets a plain resize; any other failure fails the job's preparation.
   `SetFileValidData` is never used: it needs `SE_MANAGE_VOLUME_NAME` and can
   expose stale disk contents. `none` skips preallocation everywhere.
 - Positional writes (`pwrite` / `WriteFile` with an `OVERLAPPED` offset) from
