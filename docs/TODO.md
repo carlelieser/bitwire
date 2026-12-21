@@ -68,7 +68,7 @@ Running downloads keep the settings they started with. This is by design for now
 | Sidebar contents: states, queues, categories, live counts; only the product name is there | Not in the roadmap breakdown | Unscheduled |
 | Reorder queues in the sidebar | Sidebar, stored queue order | Unscheduled |
 | Reconnect by itself when the engine stops (after 1, 2, and 4 s); today the banner only offers **Restart engine** | — | Unscheduled |
-| Force a stuck engine to quit; **Restart engine** only asks it to stop | — | Unscheduled |
+| Quit a stuck engine this shell did not start, and one that an update waits on; **Restart engine** kills only the engine the shell started, 10 s after asking it to stop (no SIGTERM step at 5 s) | A decision on signalling the `engine.lock` holder (FEATURES, Restart engine) | Unscheduled |
 | Toasts; failed actions use a banner and **Copy** changes its own label | Toast component | Unscheduled |
 | Context menu, including the detail pane's **⋯** | — | Unscheduled |
 | Delete with its confirmation dialog | — | Unscheduled |
@@ -147,6 +147,7 @@ Running downloads keep the settings they started with. This is by design for now
 - [ ] The Linux desktop code has never been compiled
 - [ ] In the desktop app: the folder picker, **Open** and **Reveal** on a file that exists, and theme changes reaching the other window
 - [ ] Installing an update on Windows and Linux; it was run on macOS with a throwaway key
+- [ ] Killing a stuck engine on Windows; the tests are Unix-only
 - [ ] The signed packages and feed steps of the release workflow
 - [ ] Job list scrolling with real frame timing; it was measured from a script
 - [ ] Cookies stay off cross-host redirects; the test server can't redirect
