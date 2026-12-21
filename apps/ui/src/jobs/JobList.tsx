@@ -157,6 +157,20 @@ function pointerHandlers(props: JobListProps, ids: Accessor<readonly string[]>):
   };
 }
 
+/** Selects the jobs asked to be revealed once they are all in the list. */
+function selectRevealed(reveal: Accessor<readonly string[]>, ids: Accessor<readonly string[]>, select: (next: Selection) => void) {
+  let revealed: readonly string[] = [];
+  createEffect(() => {
+    const wanted = reveal();
+    const shown = ids();
+    if (wanted !== revealed && wanted.every((id) => shown.includes(id))) {
+      revealed = wanted;
+      const topmost = shown.find((id) => wanted.includes(id)) ?? null;
+      select({ selected: new Set(wanted), anchor: topmost, focus: topmost });
+    }
+  });
+}
+
 export function JobList(props: JobListProps) {
   const selection = () => props.selection();
   const ids = createMemo(() => (props.revision(), props.table.ids()), undefined, { equals: false });
@@ -166,16 +180,7 @@ export function JobList(props: JobListProps) {
     props.onSelect(prune(next, (id) => props.table.row(id) !== undefined));
     view.reveal(next.focus === null ? -1 : ids().indexOf(next.focus));
   };
-  let revealed: readonly string[] = [];
-  createEffect(() => {
-    const wanted = props.reveal();
-    const shown = ids();
-    if (wanted !== revealed && wanted.every((id) => shown.includes(id))) {
-      revealed = wanted;
-      const topmost = shown.find((id) => wanted.includes(id)) ?? null;
-      select({ selected: new Set(wanted), anchor: topmost, focus: topmost });
-    }
-  });
+  selectRevealed(props.reveal, ids, select);
   const onKeyDown = keyHandler(props, { selection, select, ids });
   const pointer = pointerHandlers(props, ids);
   const focus = () => selection().focus;
