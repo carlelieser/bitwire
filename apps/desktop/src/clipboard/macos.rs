@@ -1,7 +1,10 @@
 //! The macOS pasteboard. From macOS 15.4 an app that reads the pasteboard
 //! may get an alert, so it first asks whether a link is there with the
 //! `detect` methods, which never do (FEATURES F-1.2).
-#![allow(unsafe_code, reason = "the pasteboard detection and the constants of Cocoa have no safe form")]
+#![allow(
+    unsafe_code,
+    reason = "the pasteboard detection and the constants of Cocoa have no safe form"
+)]
 
 use std::ffi::c_char;
 use std::sync::Mutex;
@@ -17,7 +20,10 @@ use tokio::sync::oneshot;
 use super::{Access, Read};
 
 /// The names of the patterns that stand for a link; the system's constants of these names exist from macOS 15.4.
-const LINK_PATTERNS: [&[u8]; 2] = [b"NSPasteboardDetectionPatternProbableWebURL\0", b"NSPasteboardDetectionPatternLink\0"];
+const LINK_PATTERNS: [&[u8]; 2] = [
+    b"NSPasteboardDetectionPatternProbableWebURL\0",
+    b"NSPasteboardDetectionPatternLink\0",
+];
 
 pub fn change_count() -> Result<i64, String> {
     i64::try_from(NSPasteboard::generalPasteboard().changeCount())
@@ -54,7 +60,9 @@ fn text() -> Read {
     let board = NSPasteboard::generalPasteboard();
     // SAFETY: the constant is the system's own and lives as long as the process.
     let text = board.stringForType(unsafe { NSPasteboardTypeString });
-    text.map_or(Read::None, |text| Read::Text { text: text.to_string() })
+    text.map_or(Read::None, |text| Read::Text {
+        text: text.to_string(),
+    })
 }
 
 /// Asks whether a link is there, without reading it. `None` where the system has no way to ask, and so no alert to avoid.
@@ -74,7 +82,10 @@ fn ask_for_links() -> Option<oneshot::Receiver<Result<bool, String>>> {
         // SAFETY: the system passes either a set or an error, alive for this call.
         let found = match unsafe { matched.as_ref() } {
             Some(matched) => Ok(matched.count() > 0),
-            None => Err(unsafe { error.as_ref() }.map_or_else(|| "unknown".to_owned(), |error| error.localizedDescription().to_string())),
+            None => Err(unsafe { error.as_ref() }.map_or_else(
+                || "unknown".to_owned(),
+                |error| error.localizedDescription().to_string(),
+            )),
         };
         if let Some(sender) = sender.lock().ok().and_then(|mut sender| sender.take()) {
             drop(sender.send(found));

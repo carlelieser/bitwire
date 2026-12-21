@@ -35,7 +35,12 @@ fn ladders() -> Vec<Ladder> {
         },
         Ladder {
             key: "clipboard.extensions",
-            values: [json!(["iso"]), json!(["zip"]), json!(["dmg", "exe"]), json!(["msi"])],
+            values: [
+                json!(["iso"]),
+                json!(["zip"]),
+                json!(["dmg", "exe"]),
+                json!(["msi"]),
+            ],
         },
         Ladder {
             key: "update.channel",

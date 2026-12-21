@@ -5,7 +5,10 @@ use tauri::AppHandle;
 /// Opens the system's notification settings; says why when it can't.
 pub fn open(app: &AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    return open_url(app, "x-apple.systempreferences:com.apple.Notifications-Settings.extension");
+    return open_url(
+        app,
+        "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
+    );
     #[cfg(windows)]
     return open_url(app, "ms-settings:notifications");
     #[cfg(target_os = "linux")]
@@ -30,7 +33,11 @@ const PROGRAMS: [(&str, &[&str]); 2] = [
 #[cfg(target_os = "linux")]
 fn open_in_desktop(_app: &AppHandle) -> Result<(), String> {
     for (program, arguments) in PROGRAMS {
-        if std::process::Command::new(program).args(arguments).spawn().is_ok() {
+        if std::process::Command::new(program)
+            .args(arguments)
+            .spawn()
+            .is_ok()
+        {
             return Ok(());
         }
     }

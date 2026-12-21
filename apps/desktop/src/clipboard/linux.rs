@@ -33,7 +33,8 @@ fn count_difference(seen: &mut Seen, text: Option<String>) -> i64 {
 }
 
 fn look() -> Result<Option<String>, String> {
-    let mut board = arboard::Clipboard::new().map_err(|error| format!("The clipboard can't be opened: {error}."))?;
+    let mut board =
+        arboard::Clipboard::new().map_err(|error| format!("The clipboard can't be opened: {error}."))?;
     match board.get_text() {
         Ok(text) => Ok(Some(text)),
         Err(arboard::Error::ContentNotAvailable) => Ok(None),

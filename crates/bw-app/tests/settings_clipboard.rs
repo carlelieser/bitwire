@@ -59,9 +59,18 @@ async fn an_extension_that_is_not_one_changes_nothing() {
     let too_long = "a".repeat(17);
     let many: Vec<String> = (0..65).map(|number| format!("e{number}")).collect();
 
-    for list in [vec![""], vec!["tar.gz"], vec!["i so"], vec!["/iso"], vec![too_long.as_str()]] {
+    for list in [
+        vec![""],
+        vec!["tar.gz"],
+        vec!["i so"],
+        vec!["/iso"],
+        vec![too_long.as_str()],
+    ] {
         let result = fixture.engine.patch_settings(&extensions(&list)).await;
-        assert!(matches!(result, Err(AppError::InvalidInput(_))), "{list:?} gave {result:?}");
+        assert!(
+            matches!(result, Err(AppError::InvalidInput(_))),
+            "{list:?} gave {result:?}"
+        );
     }
     let too_many = SettingsPatch {
         clipboard_extensions: Some(many),
@@ -77,7 +86,11 @@ async fn an_extension_that_is_not_one_changes_nothing() {
 async fn an_empty_list_is_allowed_and_offers_nothing() {
     let fixture = Fixture::start(GatedProtocol::open()).await;
 
-    let view = fixture.engine.patch_settings(&extensions(&[])).await.expect("patch");
+    let view = fixture
+        .engine
+        .patch_settings(&extensions(&[]))
+        .await
+        .expect("patch");
 
     assert!(view.clipboard_extensions.is_empty());
 }
@@ -108,8 +121,14 @@ async fn a_variable_lists_extensions_between_commas_and_a_file_lists_them_as_an_
         ..Setup::default()
     };
 
-    let in_file = Fixture::start_with(from_file, GatedProtocol::open()).await.engine.settings();
-    let in_variable = Fixture::start_with(from_variable, GatedProtocol::open()).await.engine.settings();
+    let in_file = Fixture::start_with(from_file, GatedProtocol::open())
+        .await
+        .engine
+        .settings();
+    let in_variable = Fixture::start_with(from_variable, GatedProtocol::open())
+        .await
+        .engine
+        .settings();
 
     assert_eq!(in_file.clipboard_extensions, ["pdf", "epub"]);
     assert!(in_file.clipboard_enabled);

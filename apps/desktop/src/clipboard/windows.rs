@@ -1,7 +1,12 @@
 //! The Windows clipboard: its sequence number, and its Unicode text.
-#![allow(unsafe_code, reason = "the clipboard of Win32 has no safe wrapper in windows-sys")]
+#![allow(
+    unsafe_code,
+    reason = "the clipboard of Win32 has no safe wrapper in windows-sys"
+)]
 
-use windows_sys::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard};
+use windows_sys::Win32::System::DataExchange::{
+    CloseClipboard, GetClipboardData, GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
+};
 use windows_sys::Win32::System::Memory::{GlobalLock, GlobalUnlock};
 use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 

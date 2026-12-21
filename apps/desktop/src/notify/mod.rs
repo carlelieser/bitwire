@@ -148,7 +148,10 @@ mod tests {
     fn the_notification_itself_does_its_own_effect() {
         let notification = sample();
 
-        assert_eq!(effect_of(&notification, &Response::Default), Some(&notification.effect));
+        assert_eq!(
+            effect_of(&notification, &Response::Default),
+            Some(&notification.effect)
+        );
     }
 
     #[test]
@@ -156,14 +159,22 @@ mod tests {
         let notification = sample();
 
         assert_eq!(effect_of(&notification, &Response::Closed), None);
-        assert_eq!(effect_of(&notification, &Response::Action("save".to_owned())), None);
+        assert_eq!(
+            effect_of(&notification, &Response::Action("save".to_owned())),
+            None
+        );
     }
 
     #[test]
     fn the_front_end_wording_of_an_effect_is_read() {
         let json = r#"{"kind":"showJobs","ids":["a","b"]}"#;
         let effect: Effect = serde_json::from_str(json).expect("showJobs");
-        assert_eq!(effect, Effect::ShowJobs { ids: vec!["a".to_owned(), "b".to_owned()] });
+        assert_eq!(
+            effect,
+            Effect::ShowJobs {
+                ids: vec!["a".to_owned(), "b".to_owned()]
+            }
+        );
         let report: Effect = serde_json::from_str(r#"{"kind":"report"}"#).expect("report");
         assert_eq!(report, Effect::Report);
     }

@@ -18,7 +18,8 @@ pub async fn permission() -> Result<Permission, String> {
 pub async fn show(app: &AppHandle, notification: &Notification) -> Result<Waiting, String> {
     let identifier = app.config().identifier.clone();
     let notification = notification.clone();
-    let shown = tauri::async_runtime::spawn_blocking(move || toast_of(&notification, &identifier).show()).await;
+    let shown =
+        tauri::async_runtime::spawn_blocking(move || toast_of(&notification, &identifier).show()).await;
     shown
         .map_err(|error| format!("Bitwire can't show a notification: {error}."))?
         .map(Waiting)
