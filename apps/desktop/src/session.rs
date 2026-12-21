@@ -7,11 +7,11 @@ use bw_rpc_client::{Client, ClientError};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::async_runtime::JoinHandle;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tokio::sync::{Mutex, MutexGuard};
 
 use crate::call_failure::CallFailure;
-use crate::link::{self, EngineInfo, Failure};
+use crate::link::{self, EngineInfo, Failure, Folders};
 use crate::tray::{self, Tray, face::Link};
 use crate::update;
 use crate::{clipboard, notify, settings_file};
@@ -20,13 +20,30 @@ use crate::{clipboard, notify, settings_file};
 const ENGINE_EVENT: &str = "engine-event";
 /// A [`Change`] of the session, told to every window.
 const ENGINE_STATE: &str = "engine-state";
+const NO_FOLDERS: &str = "Bitwire can't find its folders.";
 
-#[derive(Default)]
 pub struct Connection {
+    /// Where the engine keeps its data and settings.
+    folders: Option<Folders>,
     session: Mutex<Option<Session>>,
     /// The engine process this shell started, kept past its session so its
     /// exit is collected once it stops.
     engine: Mutex<Option<Child>>,
+}
+
+impl Connection {
+    /// The engine of `folders`; none when the system gives the person no such folders.
+    pub fn new(folders: Option<Folders>) -> Self {
+        Self {
+            folders,
+            session: Mutex::default(),
+            engine: Mutex::default(),
+        }
+    }
+
+    fn folders(&self) -> Result<Folders, String> {
+        self.folders.clone().ok_or_else(|| NO_FOLDERS.to_owned())
+    }
 }
 
 struct Session {
@@ -59,7 +76,7 @@ enum Change {
     },
 }
 
-fn announce(app: &AppHandle, change: Change) {
+fn announce<R: Runtime>(app: &AppHandle<R>, change: Change) {
     app.state::<Tray>().set_link(match change {
         Change::Connected { .. } => Link::Connected,
         Change::Restarting => Link::Restarting,
@@ -71,14 +88,17 @@ fn announce(app: &AppHandle, change: Change) {
 
 /// Joins the session, opening it for the first window that asks.
 #[tauri::command]
-pub async fn engine_connect(app: AppHandle, state: State<'_, Connection>) -> Result<EngineInfo, Failure> {
+pub async fn engine_connect<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, Connection>,
+) -> Result<EngineInfo, Failure> {
     let mut session = state.session.lock().await;
     if let Some(session) = &*session {
         return Ok(session.info.clone());
     }
     // Before anything uses the engine it would replace. A failure shows as
     // the update's status; this version still works.
-    drop(update::install_kept(&app).await);
+    drop(update::install_kept(&app, &state.folders()?.data).await);
     let opened = open(&app, &mut session).await;
     if opened.is_err() {
         // The window that asked hears the cause in the answer.
@@ -89,11 +109,11 @@ pub async fn engine_connect(app: AppHandle, state: State<'_, Connection>) -> Res
 
 /// Stops the engine, if one runs, and starts it again.
 #[tauri::command]
-pub async fn engine_restart(app: AppHandle) -> Result<EngineInfo, Failure> {
+pub async fn engine_restart<R: Runtime>(app: AppHandle<R>) -> Result<EngineInfo, Failure> {
     restart(&app).await
 }
 
-pub async fn restart(app: &AppHandle) -> Result<EngineInfo, Failure> {
+pub async fn restart<R: Runtime>(app: &AppHandle<R>) -> Result<EngineInfo, Failure> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
     announce(app, Change::Restarting);
@@ -125,10 +145,12 @@ pub struct DefaultStart {
 /// Starts the engine without the `config.toml` it refused, which is set
 /// aside under another name for this start and every one after it.
 #[tauri::command]
-pub async fn engine_start_with_default_settings(app: AppHandle) -> Result<DefaultStart, Failure> {
+pub async fn engine_start_with_default_settings<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<DefaultStart, Failure> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
-    let aside = settings_file::set_aside(&folders()?.config, &settings_file::today())?;
+    let aside = settings_file::set_aside(&connection.folders()?.config, &settings_file::today())?;
     announce(&app, Change::Restarting);
     match open(&app, &mut session).await {
         Ok(info) => Ok(DefaultStart {
@@ -152,12 +174,15 @@ pub async fn engine_start_with_default_settings(app: AppHandle) -> Result<Defaul
 
 /// Installs the update that is ready and starts the app again. Comes back
 /// only when that failed, with the engine running again.
-pub async fn update(app: &AppHandle) -> Result<(), String> {
+pub async fn update<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
     announce(app, Change::Restarting);
     drop(session.take());
-    let installed = update::install_kept(app).await;
+    let installed = match connection.folders() {
+        Ok(folders) => update::install_kept(app, &folders.data).await,
+        Err(cause) => Err(cause),
+    };
     if let Err(failure) = open(app, &mut session).await {
         announce(app, Change::Failed { failure });
     }
@@ -165,35 +190,45 @@ pub async fn update(app: &AppHandle) -> Result<(), String> {
 }
 
 /// Stops the engine, which saves its work first.
-pub async fn stop(app: &AppHandle) -> Result<(), String> {
+pub async fn stop<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
     close(app, &mut session);
     stop_engine(app).await
 }
 
-async fn stop_engine(app: &AppHandle) -> Result<(), String> {
-    let mut engine = app.state::<Connection>().engine.lock().await.take();
-    link::stop_owned(&data_dir()?, &link::engine_binary(), engine.as_mut()).await
+async fn stop_engine<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let connection = app.state::<Connection>();
+    let data_dir = connection.folders()?.data;
+    let mut engine = connection.engine.lock().await.take();
+    link::stop_owned(&data_dir, &link::engine_binary(), engine.as_mut()).await
 }
 
 /// The window words a failure from its values (FEATURES §5 "Engine errors").
 #[tauri::command]
-pub async fn engine_call(app: AppHandle, method: String, params: Value) -> Result<Value, CallFailure> {
+pub async fn engine_call<R: Runtime>(
+    app: AppHandle<R>,
+    method: String,
+    params: Value,
+) -> Result<Value, CallFailure> {
     request(&app, &method, params).await
 }
 
 /// Calls a method without parameters whose result does not matter.
-pub async fn call(app: &AppHandle, method: &str) -> Result<(), String> {
+pub async fn call<R: Runtime>(app: &AppHandle<R>, method: &str) -> Result<(), String> {
     Ok(request(app, method, Value::Null).await.map(drop)?)
 }
 
-pub async fn settings(app: &AppHandle) -> Result<SettingsView, String> {
+pub async fn settings<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsView, String> {
     let settings = request(app, "settings.get", Value::Null).await?;
     serde_json::from_value(settings).map_err(|error| format!("The engine's settings make no sense: {error}."))
 }
 
-pub async fn request(app: &AppHandle, method: &str, params: Value) -> Result<Value, CallFailure> {
+pub async fn request<R: Runtime>(
+    app: &AppHandle<R>,
+    method: &str,
+    params: Value,
+) -> Result<Value, CallFailure> {
     let connection = app.state::<Connection>();
     let mut session = connection.session.lock().await;
     let open = session.as_mut().ok_or(CallFailure::NotConnected)?;
@@ -204,16 +239,19 @@ pub async fn request(app: &AppHandle, method: &str, params: Value) -> Result<Val
     Ok(called?)
 }
 
-pub fn folders() -> Result<link::Folders, String> {
-    link::Folders::per_user().ok_or_else(|| "Bitwire can't find its folders.".to_owned())
+pub fn folders() -> Result<Folders, String> {
+    Folders::per_user().ok_or_else(|| NO_FOLDERS.to_owned())
 }
 
 pub fn data_dir() -> Result<std::path::PathBuf, String> {
     link::data_dir().ok_or_else(|| "Bitwire can't find a folder for its data.".to_owned())
 }
 
-async fn open(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) -> Result<EngineInfo, Failure> {
-    let folders = folders()?;
+async fn open<R: Runtime>(
+    app: &AppHandle<R>,
+    session: &mut MutexGuard<'_, Option<Session>>,
+) -> Result<EngineInfo, Failure> {
+    let folders = app.state::<Connection>().folders()?;
     let data_dir = folders.data.clone();
     let (client, info, engine) = link::open_owned(&folders, &link::engine_binary()).await?;
     let events = link::open_events(&data_dir).await?;
@@ -231,7 +269,7 @@ async fn open(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) ->
 }
 
 /// The settings the shell itself follows; `settings.changed` keeps them current.
-async fn learn_settings(app: AppHandle) {
+async fn learn_settings<R: Runtime>(app: AppHandle<R>) {
     let asked_after = app.state::<clipboard::Watching>().changes();
     match settings(&app).await {
         Ok(view) => app
@@ -243,7 +281,7 @@ async fn learn_settings(app: AppHandle) {
 
 /// Passes on notifications until the engine is gone, then ends the session.
 /// The shell's own followers hear them first. Aborted when the session ends first.
-async fn forward(app: AppHandle, events: Client) {
+async fn forward<R: Runtime>(app: AppHandle<R>, events: Client) {
     let windows = app.clone();
     link::forward(events, move |notification| {
         notify::on_engine_event(&windows, &notification);
@@ -254,7 +292,7 @@ async fn forward(app: AppHandle, events: Client) {
     close(&app, &mut app.state::<Connection>().session.lock().await);
 }
 
-fn close(app: &AppHandle, session: &mut MutexGuard<'_, Option<Session>>) {
+fn close<R: Runtime>(app: &AppHandle<R>, session: &mut MutexGuard<'_, Option<Session>>) {
     if session.take().is_some() {
         announce(app, Change::Stopped);
     }

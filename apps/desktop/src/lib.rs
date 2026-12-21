@@ -12,7 +12,7 @@ pub mod left_over;
 pub mod link;
 pub mod notify;
 pub mod opened;
-mod session;
+pub mod session;
 pub mod settings_file;
 pub mod settings_window;
 pub mod shell_settings;
@@ -24,7 +24,7 @@ mod window;
 
 use std::path::PathBuf;
 
-use tauri::WebviewWindow;
+use tauri::{AppHandle, RunEvent, Runtime, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 /// Asks for a folder, starting in `current`; `None` when cancelled.
@@ -43,7 +43,7 @@ async fn choose_folder(window: WebviewWindow, current: Option<PathBuf>) -> Optio
 /// The state the commands share.
 fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder
-        .manage(session::Connection::default())
+        .manage(session::Connection::new(link::Folders::per_user()))
         .manage(tray::Tray::default())
         .manage(window::Dock::default())
         .manage(add::Pending::default())
@@ -107,22 +107,26 @@ pub fn run() {
     builder
         .build(tauri::generate_context!())
         .expect("the Bitwire window failed to start")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                notify::stop(app);
-            }
-            #[cfg(target_os = "macos")]
-            on_macos_event(app, &event);
-        });
+        .run(on_run_event);
+}
+
+/// What the shell does as the run goes: on quitting, removes the
+/// notifications no later run can answer.
+pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
+    if let RunEvent::Exit = event {
+        notify::stop(app);
+    }
+    #[cfg(target_os = "macos")]
+    on_macos_event(app, &event);
 }
 
 /// A click on the Dock icon while the window is hidden, and links or files
 /// dropped on it.
 #[cfg(target_os = "macos")]
-fn on_macos_event(app: &tauri::AppHandle, event: &tauri::RunEvent) {
+fn on_macos_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
     match event {
-        tauri::RunEvent::Reopen { .. } => window::show(app),
-        tauri::RunEvent::Opened { urls } => {
+        RunEvent::Reopen { .. } => window::show(app),
+        RunEvent::Opened { urls } => {
             let dropped = opened::text(urls, opened::read_list);
             if let Err(error) = add::open(app, &dropped) {
                 eprintln!("bitwire: can't open the add dialog: {error}");

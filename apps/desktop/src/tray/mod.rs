@@ -16,7 +16,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use bw_core::api::job::JobView;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::Notify;
 
 use crate::{link, window};
@@ -152,7 +152,7 @@ fn unix_now() -> i64 {
 
 /// Follows the engine's jobs, on connections of its own so that it never
 /// holds up the windows. Ends when the task is aborted.
-pub async fn follow(app: AppHandle, data_dir: PathBuf) {
+pub async fn follow<R: Runtime>(app: AppHandle<R>, data_dir: PathBuf) {
     while let Err(cause) = follow_once(&app, &data_dir).await {
         eprintln!("bitwire: the tray can't follow the downloads: {cause}");
         tokio::time::sleep(RETRY).await;
@@ -160,7 +160,7 @@ pub async fn follow(app: AppHandle, data_dir: PathBuf) {
 }
 
 /// Returns once the engine closes the connection.
-async fn follow_once(app: &AppHandle, data_dir: &std::path::Path) -> Result<(), String> {
+async fn follow_once<R: Runtime>(app: &AppHandle<R>, data_dir: &std::path::Path) -> Result<(), String> {
     let tray = app.state::<Tray>();
     // Listening first, so nothing that happens during the load is missed.
     let mut events = link::open_events(data_dir).await?;
