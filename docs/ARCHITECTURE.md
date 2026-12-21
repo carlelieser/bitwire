@@ -917,11 +917,13 @@ or IP address, matched without regard to case and on any port; it does not
 cover subdomains, and wildcards, address ranges, ports, and paths are
 refused. Names are kept in canonical form (lowercase, IDNA applied, IPv6 in
 brackets). For a listed host only the certificate chain, expiry, and name
-checks are skipped: the certificate must still parse and sign the
-handshake, and protocol versions and cipher suites are unchanged. Each
-request carries the list as its attempt began, so a change applies from the
-next attempt, and each redirect hop is checked on its own host: a listed
-host redirecting to an unlisted one is checked there. Connections to listed
+checks are skipped: the certificate must still parse and sign the handshake,
+and protocol versions and cipher suites are unchanged. Each request carries
+the list as its attempt began, so a change applies from the next attempt,
+and each redirect hop is checked on its own host: a listed host redirecting
+to an unlisted one is checked there, and an unlisted host redirecting to a
+listed one is not. Skipping checks does not widen where secrets go: they
+follow a redirect only to the same origin, as above. Connections to listed
 hosts are pooled apart from checked ones, so neither kind ever carries a
 request meant for the other.
 
