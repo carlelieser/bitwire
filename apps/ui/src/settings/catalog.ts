@@ -33,7 +33,10 @@ export const SECTIONS: readonly Section[] = [
       perHost: "Per server",
       total: "Total",
       minSegment: "Smallest segment",
+      readTimeout: "Give up on a silent server after",
+      stallAfter: "Show a connection as stalled after",
       maxAttempts: "Retries per source",
+      maxAfter: "Longest wait a server can ask for",
     },
   },
   {
