@@ -6,7 +6,7 @@ mod support;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bw_app::{AddJob, Engine, Ports, Settings, Tuning};
+use bw_app::{AddJob, Engine, Layers, Ports, Settings, Tuning};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
@@ -44,7 +44,9 @@ async fn start() -> Race {
         },
         ..support::settings()
     };
-    let engine = Engine::start(ports, settings).await.expect("engine starts");
+    let engine = Engine::start(ports, settings, Layers::default())
+        .await
+        .expect("engine starts");
     Race {
         engine,
         protocol,

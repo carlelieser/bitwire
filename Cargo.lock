@@ -562,8 +562,10 @@ dependencies = [
  "bw-testkit",
  "dirs",
  "getrandom 0.4.4",
+ "serde_json",
  "tempfile",
  "tokio",
+ "toml",
 ]
 
 [[package]]

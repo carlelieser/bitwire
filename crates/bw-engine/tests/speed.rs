@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use bw_adapter_fs::FsStorage;
 use bw_adapter_http::HttpProtocol;
-use bw_app::{AddJob, Engine, Ports, Settings};
+use bw_app::{AddJob, Engine, Layers, Ports, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
@@ -36,7 +36,9 @@ async fn engine(folder: &std::path::Path) -> Engine {
         min_segment: 512 * 1024,
         ..Settings::new(folder.to_owned())
     };
-    Engine::start(ports, settings).await.expect("engine starts")
+    Engine::start(ports, settings, Layers::default())
+        .await
+        .expect("engine starts")
 }
 
 /// When the download had written a byte count, polled as it runs.
