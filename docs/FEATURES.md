@@ -1117,8 +1117,9 @@ last byte in the locale's digit grouping. A Mismatch row shows what the
 bytes hashed to, as any mismatch does; an Ignored row is not in the
 error color and says why on a second line: "The server's digest of
 these bytes failed the same bytes twice, so it is no longer checked."
-While any checksum came from the server or a sidecar file, a note under
-the table says what Verified proves: "A checksum from the server, or
+While any whole-file checksum came from the server or a sidecar file, a
+note under the table says what Verified proves (a piece checksum never
+reads Verified, so it brings no note): "A checksum from the server, or
 from a file it publishes next to the download, shows the file arrived
 as that server sent it. It does not show who made the file; only a
 checksum from the publisher, entered as yours, does."

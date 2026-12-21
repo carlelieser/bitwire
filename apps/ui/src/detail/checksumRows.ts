@@ -100,9 +100,14 @@ export function integrityRows(job: Pick<JobView, "checksums">, moment: Moment): 
   }));
 }
 
-/** Whether a Verified status here says only that the server's file arrived intact (FEATURES §5 "Integrity"). */
+const SERVER_ORIGINS: readonly ChecksumOriginView[] = ["header", "sidecar"];
+
+/**
+ * Whether a Verified status here says only that the server's file arrived intact (FEATURES §5 "Integrity").
+ * A piece checksum never verifies anything: it records a server digest that failed, or one ignored.
+ */
 export function hasServerChecksum(job: Pick<JobView, "checksums">): boolean {
-  return (job.checksums ?? []).some((checksum) => checksum.origin === "header" || checksum.origin === "sidecar");
+  return (job.checksums ?? []).some((checksum) => checksum.range === undefined && SERVER_ORIGINS.includes(checksum.origin));
 }
 
 export const SERVER_CHECKSUM_NOTE =

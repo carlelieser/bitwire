@@ -67,6 +67,14 @@ describe("integrityRows", () => {
     expect(hasServerChecksum({ checksums: [checksum({ origin: "header" })] })).toBe(true);
   });
 
+  it("leaves the note out when the server's only checksums are pieces it failed or the job ignores", () => {
+    const ignored = checksum({ origin: "header", status: "ignored", range: [0, 4096] });
+    const failed = checksum({ origin: "header", status: "mismatch", range: [0, 4096] });
+
+    expect(hasServerChecksum({ checksums: [checksum(), ignored, failed] })).toBe(false);
+    expect(hasServerChecksum({ checksums: [checksum({ origin: "header" }), ignored] })).toBe(true);
+  });
+
   it("says an algorithm nothing provides is not enforced, even while verifying", () => {
     expect(only(checksum({ algorithm: "xxh3", status: "unsupported" }), { isVerifying: true, percent: 10 })?.status).toBe("Unsupported algorithm");
   });
