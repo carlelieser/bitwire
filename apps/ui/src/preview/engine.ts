@@ -56,7 +56,7 @@ export class FakeEngine implements EngineMethods {
 
   jobGet: EngineApi["jobGet"] = async (params) => this.jobs.get(params);
   jobList: EngineApi["jobList"] = async (params = {}) => this.jobs.list(params);
-  jobProbe: EngineApi["jobProbe"] = async (params) => this.jobs.probe(params.input);
+  jobProbe: EngineApi["jobProbe"] = async (params) => this.jobs.probe(params.input, this.settings.get()["checksum.sidecar_discovery"]);
   jobAdd: EngineApi["jobAdd"] = async (params) => this.jobs.add(params);
   jobPause: EngineApi["jobPause"] = async (params = {}) => ({ jobs: this.jobs.pause(params) });
   jobResume: EngineApi["jobResume"] = async (params = {}) => ({ jobs: this.jobs.resume(params, (queue) => this.queues.isPaused(queue)) });

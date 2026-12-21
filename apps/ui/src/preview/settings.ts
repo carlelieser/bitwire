@@ -64,3 +64,9 @@ export function withInsecureHosts(hosts: string[], source: SettingSource): () =>
     return { ...settings, "tls.insecure_hosts": hosts, sources: { ...settings.sources, "tls.insecure_hosts": source } };
   };
 }
+
+/** The sample settings with checksum discovery turned on in Settings. */
+export function withSidecarDiscovery(): SettingsView {
+  const settings = sampleSettings();
+  return { ...settings, "checksum.sidecar_discovery": true, sources: { ...settings.sources, "checksum.sidecar_discovery": { layer: "stored" } } };
+}

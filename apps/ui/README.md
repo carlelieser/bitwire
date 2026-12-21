@@ -53,7 +53,8 @@ Scenarios (`src/preview/scenario.ts`):
 | Scenario | Shows |
 | --- | --- |
 | `all` | A job in every state, pause reason, and failure kind; each disk-full message; running jobs with and without a connection target and host limit; every connection status; four queues, one paused; settings from every layer, including environment and `--set`; a left-over `config.toml`; 200 GB free |
-| `integrity` | Checksums in every state on the Integrity tab: unverified, verifying 63% (held there), verified from two origins, mismatch on a failed job, an unsupported plugin algorithm, weak MD5 and SHA-1, and none; two running downloads go on to verify, one matching and one not |
+| `integrity` | Checksums in every state on the Integrity tab: unverified, verifying 63% (held there), verified from two origins, mismatch on a failed job, an unsupported plugin algorithm, weak MD5 and SHA-1, and none; two running downloads go on to verify, one matching and one not; two jobs with blocks that failed a Content-Digest, red in the segment map |
+| `published-checksums` | The `integrity` jobs with **Look for published checksums** on: in the add dialog a link with `published` in it has a `.sha256` file beside it, so the Checksum field offers **Use published checksum** |
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |

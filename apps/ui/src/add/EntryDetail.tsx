@@ -2,9 +2,13 @@
 // With one row they sit apart, Name above Folder and Checksum below Queue
 // ("Layout, one URL"); with several, together in the row's detail panel.
 
+import { Show } from "solid-js";
+
 import { ChecksumField } from "../checksum/ChecksumField";
+import { publishedLabel } from "../checksum/published";
+import { Button } from "../components";
 import type { AddForm } from "./form";
-import { type Entry, suggestedName } from "./model";
+import { type Entry, isPublishedInUse, publishedChecksum, suggestedName } from "./model";
 
 interface EntryFieldProps {
   form: AddForm;
@@ -27,8 +31,37 @@ export function EntryName(props: EntryFieldProps) {
   );
 }
 
+/** With a checksum published next to the URL, **Use published checksum** fills the field with it (FEATURES F-4.1). */
 export function EntryChecksum(props: EntryFieldProps) {
-  return <ChecksumField value={props.entry.checksum ?? ""} onInput={(text) => props.form.setChecksum(props.entry.input, text)} />;
+  let field: HTMLInputElement | undefined;
+  const published = () => publishedChecksum(props.entry);
+  const inUse = () => isPublishedInUse(props.entry);
+  const origin = () => {
+    const found = published();
+    return found !== undefined && inUse() ? publishedLabel(found) : undefined;
+  };
+  const offer = (
+    <Show when={published() !== undefined && !inUse()}>
+      <Button
+        onClick={() => {
+          props.form.usePublished(props.entry.input);
+          // The button goes once used; focus stays in the dialog, on what it filled.
+          field?.focus();
+        }}
+      >
+        Use published checksum
+      </Button>
+    </Show>
+  );
+  return (
+    <ChecksumField
+      value={props.entry.checksum ?? ""}
+      origin={origin()}
+      action={offer}
+      inputRef={(input) => (field = input)}
+      onInput={(text) => props.form.setChecksum(props.entry.input, text)}
+    />
+  );
 }
 
 export function EntryDetail(props: EntryFieldProps) {

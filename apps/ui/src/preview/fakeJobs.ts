@@ -2,7 +2,7 @@
 
 import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobView, ListResult, ProbeResult } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
-import { cleared, viewOf, withUser } from "./fakeChecksums";
+import { cleared, givenChecksums, withUser } from "./fakeChecksums";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
@@ -97,7 +97,7 @@ export class FakeJobs {
 
   add(params: JobAddParams): AddResult {
     const entries = params.inputs.map((given): AddEntry => (typeof given === "string" ? { input: given } : given));
-    const checksums = new Map(entries.flatMap((entry) => (entry.checksum === undefined ? [] : [[entry.input, viewOf(entry.checksum, "user")] as const])));
+    const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
     const added: JobView[] = [];
     const skipped: JobView[] = [];
     const policy = params.onDuplicate ?? "error";
@@ -137,7 +137,7 @@ export class FakeJobs {
   retry(selection: Selection, isRestart: boolean): JobView[] {
     return this.select(selection)
       .filter((entry) => entry.state === "failed")
-      .map((entry) => this.start(entry.id, isRestart ? { completedBytes: 0, checksums: cleared(entry.checksums) } : {}));
+      .map((entry) => this.start(entry.id, isRestart ? { completedBytes: 0, checksums: cleared(entry.checksums), segments: undefined } : {}));
   }
 
   remove(ids: readonly string[]): string[] {
@@ -213,8 +213,9 @@ export class FakeJobs {
       .map((entry) => entry.id);
   }
 
-  probe(input: string): ProbeResult {
-    return probeOf(input);
+  /** With discovery on, a link with "published" in it has a checksum file beside it. */
+  probe(input: string, isDiscovering: boolean): ProbeResult {
+    return probeOf(input, isDiscovering);
   }
 
   /** Puts the job to work now; the next tick runs it. */
@@ -232,12 +233,12 @@ export class FakeJobs {
     });
   }
 
-  private create(given: AddEntry, queue: string, checksum: ChecksumView | undefined): JobView {
+  private create(given: AddEntry, queue: string, checksums: ChecksumView[] = []): JobView {
     const { input } = given;
     const probe = probeOf(input);
     const id = `j${this.nextId++}`;
     const name = given.name ?? probe.suggestedName ?? input;
-    const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(checksum === undefined ? {} : { checksums: [checksum] }) };
+    const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(checksums.length === 0 ? {} : { checksums }) };
     const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known };
     this.jobs.set(id, entry);
     this.starting.add(id);

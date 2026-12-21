@@ -81,7 +81,7 @@ Running downloads keep the settings they started with. This is by design for now
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | General: category folders, open at login, clipboard watching, language | Their features | With each feature |
-| Downloads: file conflicts, checksum discovery, history retention; only **Clear completed** is there | Their features | With each feature |
+| Downloads: file conflicts, history retention; only **Look for published checksums** and **Clear completed** are there | Their features | With each feature |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Notifications, Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 

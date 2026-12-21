@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { EngineApi, type JobView, type RpcCaller } from "../engine/rpc.gen";
-import { addInput, blocksAdding, checking, displayName, hasBadChecksum, isAbsoluteFolder, parseInputs, probed, submit, toAdd, typeLabel } from "./model";
+import { publishedLabel } from "../checksum/published";
+import { addInput, blocksAdding, checking, displayName, type Entry, hasBadChecksum, isAbsoluteFolder, isPublishedInUse, parseInputs, probed, publishedChecksum, submit, toAdd, typeLabel } from "./model";
 
 describe("parseInputs", () => {
   it("takes one input per line and lists the lines that aren't inputs", () => {
@@ -137,5 +138,31 @@ describe("submit", () => {
 
     expect(calls.map((call) => call[0])).toEqual(["job.add", "job.pause"]);
     expect(calls[1]?.[1]).toEqual({ ids: ["j1"] });
+  });
+});
+
+describe("published checksums", () => {
+  const PUBLISHED = { checksum: `sha256:${"a".repeat(64)}`, url: "https://a.example/x.iso.sha256" };
+  const ready = (entry: Entry): Entry => probed(entry, { kind: "ready", probe: { hasRanges: true, publishedChecksum: PUBLISHED } });
+
+  it("sends the published checksum as found while the field holds it", () => {
+    const entry = { ...ready(checking("https://a.example/x.iso")), checksum: PUBLISHED.checksum, usedPublished: PUBLISHED.checksum };
+
+    expect(publishedChecksum(entry)).toEqual(PUBLISHED);
+    expect(isPublishedInUse(entry)).toBe(true);
+    expect(addInput(entry)).toEqual({ input: "https://a.example/x.iso", publishedChecksum: PUBLISHED.checksum });
+  });
+
+  it("sends an edited field as the person's own checksum", () => {
+    const edited = `sha256:${"b".repeat(64)}`;
+    const entry = { ...ready(checking("https://a.example/x.iso")), checksum: edited, usedPublished: PUBLISHED.checksum };
+
+    expect(isPublishedInUse(entry)).toBe(false);
+    expect(addInput(entry)).toEqual({ input: "https://a.example/x.iso", checksum: edited });
+  });
+
+  it("names the algorithm and the file it came from", () => {
+    expect(publishedLabel(PUBLISHED)).toBe("SHA-256 from x.iso.sha256");
+    expect(publishedLabel({ checksum: "nonsense", url: "https://a.example/SHA256SUMS" })).toBe("Checksum from SHA256SUMS");
   });
 });

@@ -60,7 +60,10 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("theme", (label) => <AppearanceChoice {...props} label={label} setting="theme" />)}
           {row("density", (label) => <AppearanceChoice {...props} label={label} setting="density" />)}
         </Match>
-        <Match when={props.section.id === "downloads"}>{row("clear", (label) => <ClearCompleted {...props} label={label} />)}</Match>
+        <Match when={props.section.id === "downloads"}>
+          {row("publishedChecksums", (label) => <EngineSwitch engine={props.engine} setting="checksum.sidecar_discovery" label={label} />)}
+          {row("clear", (label) => <ClearCompleted {...props} label={label} />)}
+        </Match>
         <Match when={props.section.id === "connections"}>
           {row("perJob", (label) => <NumberSetting engine={props.engine} setting="connections.per_job" label={label} min={1} max={32} />)}
           {row("perHost", (label) => <NumberSetting engine={props.engine} setting="connections.per_host" label={label} min={1} max={64} />)}

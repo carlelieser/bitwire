@@ -7,6 +7,7 @@ import { QUEUE_NIGHT, QUEUE_WORK } from "./queues";
 import { SCENARIOS } from "./scenario";
 
 const NOW = 1_800_000_000;
+const MB = 1_000_000;
 
 function start() {
   const engine = new FakeEngine(SCENARIOS.all, NOW);
@@ -127,6 +128,38 @@ describe("checksums", () => {
     const added = await startWith().add(`SHA-256:${SUM.toUpperCase()}`);
 
     expect(added).toMatchObject({ name: "mine.bin", checksums: [{ algorithm: "sha256", expected: SUM, origin: "user", status: "unverified", isWeak: false }] });
+  });
+
+  it("finds a published checksum only while discovery is on", async () => {
+    const off = new FakeEngine(SCENARIOS.integrity, NOW);
+    const on = new FakeEngine(SCENARIOS["published-checksums"], NOW);
+    const input = "https://downloads.example.com/published.iso?token=1";
+
+    expect((await off.jobProbe({ input })).publishedChecksum).toBeUndefined();
+    expect((await on.jobProbe({ input })).publishedChecksum?.url).toBe("https://downloads.example.com/published.iso.sha256");
+    expect((await on.jobProbe({ input: "https://downloads.example.com/plain.iso" })).publishedChecksum).toBeUndefined();
+  });
+
+  it("keeps a published checksum with its sidecar file as the origin", async () => {
+    const engine = new FakeEngine(SCENARIOS.integrity, NOW);
+
+    const { jobs } = await engine.jobAdd({ inputs: [{ input: "https://downloads.example.com/x.iso", checksum: `md5:${"c".repeat(32)}`, publishedChecksum: `sha256:${SUM}` }] });
+
+    expect(jobs[0]?.checksums?.map((entry) => entry.origin)).toEqual(["user", "sidecar"]);
+  });
+
+  it("shows failed blocks as not written until the job downloads again", async () => {
+    const engine = new FakeEngine(SCENARIOS.integrity, NOW);
+    const failed = (await engine.jobList()).jobs.find((entry) => entry.name === "failed-blocks-in-segment-map.iso");
+    const id = failed?.id ?? "";
+
+    const before = (await engine.jobGet({ id, include: ["segments"] })).segments;
+    await engine.jobRetry({ ids: [id], isRestart: true });
+    const after = (await engine.jobGet({ id, include: ["segments"] })).segments;
+
+    expect(before?.failed).toEqual([[300 * MB, 340 * MB], [720 * MB, 728 * MB]]);
+    expect(before?.complete).toEqual([[0, 300 * MB], [340 * MB, 640 * MB]]);
+    expect(after?.failed).toBeUndefined();
   });
 
   it("refuses a checksum nothing recognizes, as the engine does", async () => {

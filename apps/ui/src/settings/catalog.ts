@@ -32,7 +32,7 @@ export const SECTIONS: readonly Section[] = [
     },
   },
   { id: "appearance", label: "Appearance", settings: { theme: "Theme", density: "Density" } },
-  { id: "downloads", label: "Downloads", settings: { clear: "Clear completed" } },
+  { id: "downloads", label: "Downloads", settings: { publishedChecksums: "Look for published checksums", clear: "Clear completed" } },
   {
     id: "connections",
     label: "Connections",

@@ -3,7 +3,7 @@
 
 import { digestBytes } from "../checksum/algorithm";
 import { parseChecksum } from "../checksum/text";
-import type { ChecksumOriginView, ChecksumView } from "../engine/rpc.gen";
+import type { AddEntry, ChecksumOriginView, ChecksumView } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 
 /** A digest ending in this does not match the file; every other one does. */
@@ -18,6 +18,13 @@ export function viewOf(text: string, origin: ChecksumOriginView): ChecksumView {
   }
   const isBuiltIn = digestBytes(parsed.algorithm) !== undefined;
   return { algorithm: parsed.algorithm, expected: parsed.expected, origin, status: isBuiltIn ? "unverified" : "unsupported", isWeak: WEAK.has(parsed.algorithm) };
+}
+
+/** The checksums an added entry carries: the user's, then the published one, kept as found in its sidecar file. */
+export function givenChecksums(entry: AddEntry): ChecksumView[] {
+  const user = entry.checksum === undefined ? [] : [viewOf(entry.checksum, "user")];
+  const published = entry.publishedChecksum === undefined ? [] : [viewOf(entry.publishedChecksum, "sidecar")];
+  return [...user, ...published];
 }
 
 /** The checksums with the user's replaced by `text`, or removed by `null`. */
