@@ -29,6 +29,8 @@ pub(super) struct Link {
     pub is_retired: bool,
     /// It races another connection over the same segment.
     pub is_racer: bool,
+    /// How often its range was retried before it opened.
+    pub retries: u32,
 }
 
 impl Link {
@@ -42,7 +44,13 @@ impl Link {
             slow_since: None,
             is_retired: false,
             is_racer,
+            retries: 0,
         }
+    }
+
+    /// Its stream delivered bytes before it ended.
+    pub fn has_progressed(&self) -> bool {
+        self.read.load(Ordering::Relaxed) > 0
     }
 }
 

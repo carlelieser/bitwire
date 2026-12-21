@@ -6,10 +6,10 @@ use std::time::Instant;
 
 use tokio::task::Id;
 
-use super::Connections;
 use super::adapt::{is_slow, median};
 use super::link::Link;
 use super::segment::Segment;
+use super::{Connections, Pending};
 use crate::caps::Permit;
 
 impl Connections {
@@ -40,7 +40,12 @@ impl Connections {
         let held = self.active().filter(|(_, link)| !link.is_racer);
         let left: u64 = held
             .map(|(_, link)| link.segment.remaining())
-            .chain(self.unassigned.iter().cloned())
+            .chain(self.unassigned.iter().map(|pending| pending.range.clone()))
+            .chain(
+                self.retrying
+                    .iter()
+                    .map(|retrying| retrying.pending.range.clone()),
+            )
             .map(|range| range.end - range.start)
             .sum();
         u128::from(left) * 1_000 <= u128::from(size) * u128::from(self.tuning.endgame_permille)
@@ -88,10 +93,14 @@ impl Connections {
 
     /// Takes the connection's range away; it goes to the next one to open.
     pub(super) fn retire(&mut self, id: Id) {
-        let segment = Arc::clone(&self.links[&id].segment);
-        let rest = segment.take_rest();
-        if !rest.is_empty() {
-            self.unassigned.push(rest);
+        let link = &self.links[&id];
+        let (segment, retries) = (Arc::clone(&link.segment), link.retries);
+        let range = segment.take_rest();
+        if !range.is_empty() {
+            self.unassigned.push(Pending {
+                retries,
+                ..Pending::fresh(range)
+            });
         }
         self.retire_segment(&segment);
     }

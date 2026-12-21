@@ -24,6 +24,7 @@ mod plan;
 mod progress;
 mod queues;
 mod remove;
+mod retry;
 mod schedule;
 mod segmented;
 mod settings;

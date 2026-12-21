@@ -82,7 +82,7 @@ describe("connections", () => {
   });
 
   it("tells a silent connection from a working one", () => {
-    expect(connectionStatus({ remaining: [0, 1], bytesPerSecond: 0, isRacer: true })).toBe("Waiting for data");
-    expect(connectionStatus({ remaining: [0, 1], bytesPerSecond: 9, isRacer: false })).toBe("Downloading");
+    expect(connectionStatus({ remaining: [0, 1], bytesPerSecond: 0, isRacer: true, retries: 0 })).toBe("Waiting for data");
+    expect(connectionStatus({ remaining: [0, 1], bytesPerSecond: 9, isRacer: false, retries: 0 })).toBe("Downloading");
   });
 });

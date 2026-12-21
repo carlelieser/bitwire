@@ -30,7 +30,7 @@ export interface AddResult {
 }
 
 /**
- * One running connection.
+ * One connection, open or waiting to retry.
  */
 export interface ConnectionView {
   bytesPerSecond: number;
@@ -46,6 +46,11 @@ export interface ConnectionView {
    * `[start, end)` of the bytes it has still to fetch.
    */
   remaining: number[];
+  /**
+   * How often its range was retried after a failure, since it last made
+   * progress.
+   */
+  retries: number;
 }
 
 /**
