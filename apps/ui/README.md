@@ -27,12 +27,14 @@ with these query parameters:
 
 | Parameter | Values | Default |
 | --- | --- | --- |
-| `window` | `main`, `settings` | the list of scenarios |
+| `window` | `main`, `settings`, `add` (the standalone add window; resize the tab to 640 px wide to see it as the desktop does) | the list of scenarios |
 | `scenario` | see below | `all` |
 | `theme` | `light`, `dark`, `system` | `light` |
 | `density` | `comfortable`, `compact` | `comfortable` |
 | `view` | a sidebar view key: `all`, `state:waiting`, `queue:q-work` | `all` |
 | `add` | `1` opens the add dialog | off |
+| `skip` | `1` starts with *Skip the add dialog* on | off |
+| `text` | What the add window starts with, as the Dock icon or the tray would send it | empty |
 
 Example: `/preview.html?window=main&scenario=low-space&theme=dark&view=state:waiting&add=1`.
 
@@ -58,8 +60,11 @@ two waiting jobs retry when their time comes, run for 8 s, and wait again. The
 fake engine answers every RPC method, and changes it is asked for (pause, move,
 queue and settings edits, adds) persist until the page reloads. The settings
 window opens in its own tab with its own engine, so the two do not share state.
-Shell calls that would leave the page (reveal, open, update) are recorded in
-`bitwirePreview.shellCalls` in the console.
+Shell calls that would leave the page (reveal, open, update, closing the add
+window) are recorded in `bitwirePreview.shellCalls` in the console.
+`bitwirePreview.sendToAdd(text)` sends text to the add dialog the way a drop on
+the Dock icon does. A drop on the page itself is a real browser drop, or a
+`drop` event dispatched with a `DataTransfer`.
 
 ### How it stays in step and out of the build
 

@@ -16,6 +16,7 @@ export const SECTIONS: readonly Section[] = [
     label: "General",
     settings: {
       folder: "Download folder",
+      skipAddDialog: "Skip the add dialog",
       updateCheck: "Check for updates automatically",
       updateChannel: "Update channel",
       updateNow: "Updates",

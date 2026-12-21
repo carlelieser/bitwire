@@ -123,6 +123,16 @@ Drop links, URL-list text files, and any file type an installed adapter
 accepts (`.torrent`, `.metalink` from v0.2/v0.3) onto the window, the macOS
 menu-bar icon, or the Dock icon. Windows and Linux tray icons accept no drops.
 
+- A drag that can be added dims the window with the label "Drop links to add
+  them". A drop is a link, selected text, or a text file (`.txt`, `.text`,
+  `.list`, `.urls`, up to 1 MiB) with one entry per line. The dialog opens with
+  them, or adds them to the dialog that is open. A file of another kind gets
+  a toast, "Bitwire can't add {name}. Drop links, or a text file of links.",
+  until its adapter exists; the web view can't pass the engine a file's path.
+- On the Dock icon, links and text files act the same, and any other file goes
+  in as its path, which the engine accepts or refuses in the row's status. The
+  drop opens the add dialog where F-5.1 says: a sheet while the main window is
+  open, the standalone window otherwise.
 - **Accept:** dropping a link and a 10-line `.txt` opens the add dialog with 11 entries.
 
 ### F-1.4 Browser capture — `MVP` · FR-A2, FR-A3
@@ -1447,8 +1457,14 @@ toast (F-1.2), browser capture (see *Captured downloads* below), and
 `bitwire://add` deep links.
 
 **Form.** A modal sheet attached to the main window, 640 pt wide. When the
-main window is hidden (tray, deep link, capture), it opens as a standalone
-640 pt window centered on the active display, above other windows.
+main window is hidden or minimized (tray, deep link, capture), it opens as a
+standalone window, 640 pt wide and 640 pt high (at least 420 pt), centered on
+the display under the pointer, above other windows, with the URL field
+focused. The window is the same dialog: **Esc** or **Cancel** closes it,
+and so does a successful add. A second request while it is open brings it
+forward and adds the new entries to its list. The standalone window takes
+drops like the main window does, and it never quick adds: with nothing to
+show a toast in, it opens the dialog.
 
 **Layout, one URL**, top to bottom:
 
@@ -1536,7 +1552,15 @@ when rows are checked or unchecked.
 **Quick add:** Settings → General → *Skip the add dialog*, off by default.
 When on, a single URL from paste, the clipboard toast, or drag and drop is
 added with resolved defaults and confirmed by the Quick add toast. Deep
-links always open the dialog.
+links always open the dialog, and so do `⌘/Ctrl+N` and the tray's **Add
+download…**, which ask for the dialog. The defaults are the dialog's: the
+remembered queue, and the folder that folder resolution gives. The dialog
+opens instead when the text holds several entries or a line that isn't a
+URL, when the URL is already a job (which only the dialog's **Skip / Add
+again / Replace** can answer), when the dialog is already open (the entry
+joins its list), and when the engine refuses the add (the dialog then shows
+why). **Undo** removes the job and its unfinished data, as **Remove** does,
+and says so in a toast if the engine refuses.
 
 **Captured downloads:** Settings → Browser integration → *Show the add
 dialog for captured downloads*: **Always**, **Only when needed** (default:

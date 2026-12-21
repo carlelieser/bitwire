@@ -13,6 +13,8 @@ export interface ShellDeps {
   /** Reaches the preview's other windows. */
   channel: Pick<BroadcastChannel, "postMessage" | "addEventListener" | "removeEventListener">;
   openSettings: () => void;
+  /** Waiting for the add dialog when the window starts, as when the Dock icon received a drop. */
+  addText: string;
 }
 
 const CLIENT_SETTINGS = "client-settings";
@@ -20,8 +22,17 @@ const UP_TO_DATE: UpdateStatus = { kind: "upToDate" };
 const FOLDER = "/Users/preview/Downloads/Chosen";
 const SET_ASIDE = "config.toml.bak";
 
-export function createFakeShell(deps: ShellDeps, calls: ShellCalls): { shell: Shell; showAdd: () => void } {
+export interface FakeShell {
+  shell: Shell;
+  /** The tray asked for the add dialog. */
+  showAdd: () => void;
+  /** Something outside the window sent text to the add dialog, as a drop on the Dock icon does. */
+  sendToAdd: (text: string) => void;
+}
+
+export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
   const addListeners = new Set<() => void>();
+  let waiting = deps.addText;
   const record = (call: string) => void calls.push(call);
   const shell: Shell = {
     openSettings: async () => deps.openSettings(),
@@ -36,6 +47,12 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): { shell: Sh
     revealJobFile: async (id) => record(`revealJobFile ${id}`),
     hasTray: async () => true,
     onAddDownload: (listener) => (addListeners.add(listener), () => void addListeners.delete(listener)),
+    takeAddText: async () => {
+      const text = waiting;
+      waiting = "";
+      return text;
+    },
+    closeAddWindow: async () => record("closeAddWindow"),
     onShowJob: () => () => undefined,
     onShowView: () => () => undefined,
     updateStatus: async () => UP_TO_DATE,
@@ -48,5 +65,10 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): { shell: Sh
     viewShown: (key) => record(`viewShown ${key}`),
     leftOverSettings: async () => deps.leftOver,
   };
-  return { shell, showAdd: () => addListeners.forEach((listener) => listener()) };
+  const showAdd = () => addListeners.forEach((listener) => listener());
+  const sendToAdd = (text: string) => {
+    waiting = text;
+    showAdd();
+  };
+  return { shell, showAdd, sendToAdd };
 }
