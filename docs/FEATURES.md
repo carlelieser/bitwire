@@ -1758,7 +1758,9 @@ as long as SHA-256's, so it needs its prefix). A prefix the engine does not
 know is taken as a verifier plugin's name and shown as typed. When
 `checksum.sidecar_discovery` is on and the probe finds a published checksum
 (a `{url}.sha256` sibling, or the file's entry in `SHA256SUMS` in its
-folder; F-4.1), the field shows a **Use published checksum** button.
+folder; F-4.1), the field shows a **Use published checksum** button
+while it is empty, so using it never replaces a checksum the user typed;
+clearing the field brings the button back.
 
 **Name clashes** with an existing file in the target folder follow
 `storage.conflict` (default `rename`: `name (1).ext`); overwriting is

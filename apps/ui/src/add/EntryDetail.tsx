@@ -8,7 +8,7 @@ import { ChecksumField } from "../checksum/ChecksumField";
 import { publishedLabel } from "../checksum/published";
 import { Button } from "../components";
 import type { AddForm } from "./form";
-import { type Entry, isPublishedInUse, publishedChecksum, suggestedName } from "./model";
+import { canUsePublished, type Entry, isPublishedInUse, publishedChecksum, suggestedName } from "./model";
 
 interface EntryFieldProps {
   form: AddForm;
@@ -31,7 +31,7 @@ export function EntryName(props: EntryFieldProps) {
   );
 }
 
-/** With a checksum published next to the URL, **Use published checksum** fills the field with it (FEATURES F-4.1). */
+/** With a checksum published next to the URL, **Use published checksum** fills the empty field with it (FEATURES F-4.1). */
 export function EntryChecksum(props: EntryFieldProps) {
   let field: HTMLInputElement | undefined;
   const published = () => publishedChecksum(props.entry);
@@ -41,7 +41,7 @@ export function EntryChecksum(props: EntryFieldProps) {
     return found !== undefined && inUse() ? publishedLabel(found) : undefined;
   };
   const offer = (
-    <Show when={published() !== undefined && !inUse()}>
+    <Show when={canUsePublished(props.entry)}>
       <Button
         onClick={() => {
           props.form.usePublished(props.entry.input);

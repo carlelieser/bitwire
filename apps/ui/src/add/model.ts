@@ -74,6 +74,11 @@ export function isPublishedInUse(entry: Entry): boolean {
   return entry.usedPublished !== undefined && entry.checksum === entry.usedPublished;
 }
 
+/** Whether **Use published checksum** is offered: there is one, and the field is empty, so using it replaces nothing the person typed. */
+export function canUsePublished(entry: Entry): boolean {
+  return publishedChecksum(entry) !== undefined && trimEdge(entry.checksum ?? "") === "";
+}
+
 /** The checksum the row carries: the published one, kept as found, or the person's own. */
 function checksumField(entry: Entry): Pick<AddEntry, "checksum" | "publishedChecksum"> {
   const checksum = trimEdge(entry.checksum ?? "");

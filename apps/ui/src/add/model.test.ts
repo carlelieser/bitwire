@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { EngineApi, type JobView, type RpcCaller } from "../engine/rpc.gen";
 import { publishedLabel } from "../checksum/published";
-import { addInput, blocksAdding, checking, displayName, type Entry, hasBadChecksum, isAbsoluteFolder, isPublishedInUse, parseInputs, probed, publishedChecksum, submit, toAdd, typeLabel } from "./model";
+import { addInput, blocksAdding, checking, displayName, type Entry, hasBadChecksum, canUsePublished, isAbsoluteFolder, isPublishedInUse, parseInputs, probed, publishedChecksum, submit, toAdd, typeLabel } from "./model";
 
 describe("parseInputs", () => {
   it("takes one input per line and lists the lines that aren't inputs", () => {
@@ -159,6 +159,17 @@ describe("published checksums", () => {
 
     expect(isPublishedInUse(entry)).toBe(false);
     expect(addInput(entry)).toEqual({ input: "https://a.example/x.iso", checksum: edited });
+  });
+
+  it("offers the published checksum only while the field is empty", () => {
+    const entry = ready(checking("https://a.example/x.iso"));
+    const typed = `sha256:${"b".repeat(64)}`;
+
+    expect(canUsePublished(entry)).toBe(true);
+    expect(canUsePublished({ ...entry, checksum: "  " })).toBe(true);
+    expect(canUsePublished({ ...entry, checksum: typed })).toBe(false);
+    expect(canUsePublished({ ...entry, checksum: PUBLISHED.checksum, usedPublished: PUBLISHED.checksum })).toBe(false);
+    expect(canUsePublished(checking("https://a.example/x.iso"))).toBe(false);
   });
 
   it("names the algorithm and the file it came from", () => {
