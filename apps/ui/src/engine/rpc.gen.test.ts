@@ -17,6 +17,15 @@ describe("rpc.gen.ts", () => {
   });
 });
 
+describe("typeOf", () => {
+  it("types the values of a map by their schema", () => {
+    const map = { type: "object", additionalProperties: { type: "string" } };
+
+    expect(typeOf(map)).toBe("Record<string, string>");
+    expect(typeOf({ type: "object" })).toBe("Record<string, unknown>");
+  });
+});
+
 describe("EngineApi", () => {
   it("sends each method by its wire name with its params", async () => {
     const { caller, calls } = recorder({ jobs: [] });
