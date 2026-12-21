@@ -94,6 +94,7 @@ async fn checkpoint(shared: &Shared, tracked: Vec<Arc<Progress>>, is_forced: boo
 async fn store(shared: &Shared, synced: &[Synced]) -> Result<(), StorageError> {
     let entries = synced.iter().map(|entry| {
         let completed = entry.snapshot.coverage.completed_bytes();
+        let job = entry.progress.job;
         let map = match &entry.snapshot.coverage {
             Coverage::Blocks(map) => Some(StateWrite::PutSegmentMap {
                 resource: entry.progress.resource,
@@ -101,7 +102,9 @@ async fn store(shared: &Shared, synced: &[Synced]) -> Result<(), StorageError> {
             }),
             Coverage::Prefix(_) => None,
         };
-        (entry.progress.job, completed, map)
+        let notes = entry.snapshot.notes.iter().cloned();
+        let logged = notes.map(|entry| StateWrite::AppendLog { job, entry });
+        (job, completed, map.into_iter().chain(logged).collect())
     });
     shared
         .jobs

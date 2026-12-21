@@ -2,11 +2,13 @@
 //! time the period ends (ARCHITECTURE §5.1).
 
 use bw_core::job::Event;
+use bw_core::log::LogEvent;
 use bw_core::ports::JobRecord;
 
 use super::Attempt;
 use crate::actor::Halt;
 use crate::jobs::Change;
+use crate::log;
 use crate::quiet::HostQuiet;
 use crate::retry::wall_after;
 
@@ -27,11 +29,12 @@ impl Attempt<'_> {
                     .await
                     .map_err(|_| Halt::Gone)?;
             } else {
+                let busy = LogEvent::HostBusy { retry_at: retry_at.0 };
                 let change = Change {
                     event: Event::Stalled,
                     command: "host quiet",
                     edit: |job: &mut JobRecord| job.retry_at = Some(retry_at),
-                    extra: Vec::new(),
+                    extra: vec![log::note(clock, self.id, busy)],
                 };
                 jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)?;
                 is_waiting = true;

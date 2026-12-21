@@ -1,0 +1,168 @@
+//! The job log in the engine: why a job waits, a connection's failure
+//! stored with the next checkpoint and kept across a restart, and the log
+//! leaving and coming back with its job.
+
+mod support;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use bw_app::{AddJob, AppError, Data, Settings, Tuning};
+use bw_core::ids::JobId;
+use bw_core::job::{JobErrorKind, State};
+use bw_core::locator::Locator;
+use bw_core::log::{LogEvent, LogLevel};
+use bw_core::ports::{AdapterFailure, Retry, StatePort};
+use bw_testkit::fakes::MemoryState;
+use support::{BLOCK, Break, Fixture, GatedProtocol, PausedClock, Setup, URL, settings};
+
+const NOW: i64 = 5_000;
+/// Halfway through the second block.
+const MIDWAY: u64 = BLOCK + BLOCK / 2;
+/// The gated protocol's chunk size.
+const CHUNK: u64 = 4 * 1024;
+
+fn add() -> AddJob {
+    AddJob {
+        input: Locator::parse(URL).expect("fixture URL"),
+        directory: None,
+        queue: None,
+    }
+}
+
+fn busy() -> AdapterFailure {
+    let retry = Retry::TransientAfter(Duration::from_secs(30));
+    AdapterFailure::new(JobErrorKind::HttpStatus, retry, "HTTP 503")
+}
+
+async fn events(fixture: &Fixture, id: JobId) -> Vec<LogEvent> {
+    let log = fixture.engine.log(id, None).await.expect("log");
+    log.entries.into_iter().map(|logged| logged.entry.event).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_waiting_job_logs_why_and_until_when_at_the_clock_time() {
+    let protocol = GatedProtocol::open();
+    protocol.fail_next_open(busy());
+    let setup = Setup {
+        settings: Settings {
+            retry_base: Duration::from_secs(60),
+            retry_cap: Duration::from_secs(60),
+            ..settings()
+        },
+        ..Setup::on_clock(Arc::new(PausedClock::with_wall_at(NOW)))
+    };
+    let fixture = Fixture::start_with(setup, protocol).await;
+    let id = fixture.engine.add(add()).await.expect("add").id;
+    fixture.wait_for_state(id, State::Waiting).await;
+
+    let log = fixture.engine.log(id, None).await.expect("log");
+
+    let last = log.entries.last().expect("entries").entry.clone();
+    let retrying = LogEvent::Retrying {
+        error: JobErrorKind::HttpStatus,
+        message: "HTTP 503".to_owned(),
+        retry_at: NOW + 30,
+    };
+    assert_eq!(last.event, retrying);
+    assert_eq!(last.event.level(), LogLevel::Warning);
+    assert!(log.entries.iter().all(|logged| logged.entry.at.0 == NOW));
+}
+
+/// Four connections over single-block ranges; the last block's stream
+/// waits before its last chunk, and checkpoints come only as a transfer
+/// stops or ends.
+fn splitting_setup(state: Arc<MemoryState>) -> Setup {
+    Setup {
+        state,
+        settings: Settings {
+            connections_per_job: 4,
+            min_segment: BLOCK,
+            checkpoint_interval: Duration::from_secs(86_400),
+            tuning: Tuning {
+                slow_for: Duration::MAX,
+                endgame_permille: 0,
+                ..Tuning::default()
+            },
+            ..settings()
+        },
+        ..Setup::default()
+    }
+}
+
+fn reset() -> Break {
+    let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "reset");
+    Break {
+        offset: MIDWAY,
+        times: 1,
+        failure,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connection_failure_is_stored_with_the_checkpoint_and_kept_across_a_restart() {
+    let state = Arc::new(MemoryState::default());
+    let held = GatedProtocol::gated_at(4 * BLOCK - CHUNK);
+    let (fixture, _) = Fixture::start_breaking(splitting_setup(state.clone()), held, reset()).await;
+    let id = fixture.engine.add(add()).await.expect("add").id;
+    let reopened = || fixture.protocol.opens().contains(&(MIDWAY..2 * BLOCK));
+    fixture.until("the failed range reopened", reopened).await;
+    let failed = LogEvent::ConnectionFailed {
+        error: JobErrorKind::Network,
+        message: "reset".to_owned(),
+    };
+    assert!(
+        !events(&fixture, id).await.contains(&failed),
+        "stored before a checkpoint"
+    );
+
+    fixture.engine.stop().await;
+    let again = Setup {
+        state,
+        storage: fixture.storage.clone(),
+        ..Setup::default()
+    };
+    let restarted = Fixture::start_with(again, GatedProtocol::open()).await;
+    restarted.wait_for_state(id, State::Complete).await;
+
+    let logged = events(&restarted, id).await;
+    assert!(logged.contains(&failed), "{logged:?}");
+    assert_eq!(logged.last(), Some(&LogEvent::Completed));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_log_leaves_with_its_job_and_comes_back_with_undo() {
+    let fixture = Fixture::start(GatedProtocol::held()).await;
+    let id = fixture.engine.add(add()).await.expect("add").id;
+    fixture.wait_for_state(id, State::Active).await;
+    fixture.engine.pause(id).await.expect("pause");
+    let before = fixture.engine.log(id, None).await.expect("log");
+
+    let removed = fixture.engine.remove(id, Data::Keep).await.expect("remove");
+    let gone = fixture.state.job_log(id, None).await.expect("log");
+    let undo = fixture.engine.keep_for_undo(removed.into_iter().collect());
+    fixture
+        .engine
+        .restore(undo.expect("undo"))
+        .await
+        .expect("restore");
+
+    assert_eq!(gone.entries, Vec::new(), "the log outlived its job");
+    assert_eq!(fixture.engine.log(id, None).await.expect("log"), before);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_forgotten_job_leaves_no_log() {
+    let fixture = Fixture::start(GatedProtocol::open()).await;
+    let id = fixture.engine.add(add()).await.expect("add").id;
+    fixture.wait_for_state(id, State::Complete).await;
+
+    fixture.engine.forget(id).await.expect("forget");
+
+    let unknown = fixture.engine.log(id, None).await;
+    assert!(matches!(unknown, Err(AppError::UnknownJob(_))), "{unknown:?}");
+    assert_eq!(
+        fixture.state.job_log(id, None).await.expect("log").entries,
+        Vec::new()
+    );
+}

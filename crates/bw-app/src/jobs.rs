@@ -13,7 +13,7 @@ use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
 use tokio::sync::Mutex;
 
-use crate::AppError;
+use crate::{AppError, log};
 
 /// A state change with the edits and writes that go with it.
 pub(crate) struct Change<F> {
@@ -93,8 +93,10 @@ impl Jobs {
         job.state = current;
         let at = self.clock.wall();
         stamp(&mut job, previous, at);
+        let logged = log::transition(change.event, previous, &job);
         let mut writes = change.extra;
         writes.extend(stored(&job, &before));
+        writes.extend(logged.map(|event| log::note(&*self.clock, id, event)));
         self.state.commit(writes).await?;
         if previous != current {
             self.events.publish(DomainEvent::JobState {
@@ -148,17 +150,18 @@ impl Jobs {
     }
 
     /// Stores each job's completed bytes, with its segment map when it has
-    /// one, in one transaction. Jobs removed meanwhile are skipped.
-    pub async fn checkpoint(&self, entries: Vec<(JobId, u64, Option<StateWrite>)>) -> Result<(), AppError> {
+    /// one and the log entries its connections noted, in one transaction.
+    /// Jobs removed meanwhile are skipped.
+    pub async fn checkpoint(&self, entries: Vec<(JobId, u64, Vec<StateWrite>)>) -> Result<(), AppError> {
         let _guard = self.lock.lock().await;
         let mut writes = Vec::new();
-        for (id, completed_bytes, map) in entries {
+        for (id, completed_bytes, extra) in entries {
             let Some(mut job) = self.state.job(id).await? else {
                 continue;
             };
             job.completed_bytes = completed_bytes;
             writes.push(StateWrite::put_job(job));
-            writes.extend(map);
+            writes.extend(extra);
         }
         self.state.commit(writes).await.map_err(AppError::from)
     }

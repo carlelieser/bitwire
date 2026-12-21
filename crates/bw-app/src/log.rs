@@ -1,0 +1,68 @@
+//! What a job's log records (FEATURES F-5.1 "Detail pane", Log). A state
+//! change is logged in the batch that stores it; why a job waits is logged
+//! by the code that knows, and a connection's failure goes out with the
+//! next checkpoint, so a transfer never waits on the log.
+
+use bw_core::ids::JobId;
+use bw_core::job::{Event, State};
+use bw_core::log::{JobLog, LogEntry, LogEvent};
+use bw_core::ports::{ClockPort, JobRecord, StateWrite};
+
+use crate::{AppError, Engine};
+
+/// The write that logs `event` for `job` now.
+pub(crate) fn note(clock: &dyn ClockPort, job: JobId, event: LogEvent) -> StateWrite {
+    StateWrite::AppendLog {
+        job,
+        entry: LogEntry {
+            at: clock.wall(),
+            event,
+        },
+    }
+}
+
+/// What `event` moving `job` on from `previous` logs, if anything. `Stalled`
+/// logs nothing: its callers log why the job waits.
+pub(crate) fn transition(event: Event, previous: State, job: &JobRecord) -> Option<LogEvent> {
+    match (event, job.state) {
+        (Event::SlotGranted, _) => Some(LogEvent::Started),
+        (Event::ProbeSucceeded, _) => Some(LogEvent::Downloading {
+            total_bytes: job.total_bytes,
+            has_ranges: job.has_ranges.unwrap_or(false),
+        }),
+        (Event::BytesComplete, _) if !job.checksums.is_empty() => Some(LogEvent::Verifying),
+        (Event::Verified, _) => verified(job),
+        (Event::StepsSucceeded, State::Complete) => Some(LogEvent::Completed),
+        (_, State::Failed(failure)) if !previous.is_terminal() => Some(LogEvent::Failed {
+            error: failure.kind,
+            message: job.error_message.clone(),
+        }),
+        (Event::Pause(_), State::Paused { reason, .. }) if previous != job.state => Some(LogEvent::Paused {
+            reason: reason.into(),
+        }),
+        (Event::Resume(_), _) => Some(LogEvent::Resumed),
+        (Event::Retry, _) => Some(LogEvent::Retried),
+        (Event::RefreshSource, _) => Some(LogEvent::LinkUpdated),
+        _ => None,
+    }
+}
+
+/// The algorithms the file matched; nothing when it had no checksum to match.
+fn verified(job: &JobRecord) -> Option<LogEvent> {
+    let algorithms: Vec<String> = job
+        .checksums
+        .iter()
+        .filter(|checksum| checksum.actual.is_some() && !checksum.is_mismatch())
+        .map(|checksum| checksum.algorithm.to_string())
+        .collect();
+    (!algorithms.is_empty()).then_some(LogEvent::Verified { algorithms })
+}
+
+impl Engine {
+    /// The job's log, oldest first; with `after`, only newer entries.
+    pub async fn log(&self, id: JobId, after: Option<u64>) -> Result<JobLog, AppError> {
+        let state = &self.core.shared.jobs.state;
+        self.job(id).await?;
+        Ok(state.job_log(id, after).await?)
+    }
+}

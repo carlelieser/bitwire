@@ -119,6 +119,23 @@ async fn the_final_url_names_the_file() {
 
     assert_eq!(probe.suggested_name.as_deref(), Some("alphabet.txt"));
     assert!(probe.has_ranges);
+    assert_eq!(probe.redirected_to, Some(Locator::Url(server.url(PATH))));
+}
+
+#[tokio::test]
+async fn a_probe_that_was_not_redirected_says_so() {
+    let server = serving().await;
+
+    let probe = http()
+        .probe(
+            &source(server.url(PATH)),
+            &RequestContext::default(),
+            RequestOptions::default(),
+        )
+        .await
+        .expect("probe");
+
+    assert_eq!(probe.redirected_to, None);
 }
 
 #[tokio::test]

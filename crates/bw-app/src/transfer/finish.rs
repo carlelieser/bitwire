@@ -4,6 +4,7 @@
 
 use bw_core::checksum::Checksum;
 use bw_core::job::{Event, JobErrorKind};
+use bw_core::log::LogEvent;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite};
 use bw_core::segment::SegmentMap;
@@ -12,6 +13,7 @@ use super::{Attempt, Prepared};
 use crate::actor::Halt;
 use crate::halt::{app_failure, storage_halt};
 use crate::jobs::Change;
+use crate::log;
 use crate::plan::Plan;
 use crate::progress::{Coverage, Progress};
 use crate::verify::{Prefix, Verdict};
@@ -113,6 +115,13 @@ impl Attempt<'_> {
             }
             Coverage::Prefix(_) => None,
         };
+        let mismatched = checksums.iter().find(|checksum| checksum.is_mismatch());
+        let algorithm = mismatched.map(|checksum| checksum.algorithm.to_string());
+        let mismatch = LogEvent::ChecksumMismatch {
+            algorithm: algorithm.unwrap_or_default(),
+        };
+        let mut extra: Vec<StateWrite> = empty_map.into_iter().collect();
+        extra.push(log::note(&*self.shared.jobs.clock, self.id, mismatch));
         let change = Change {
             event: Event::DigestMismatch { has_restarted: false },
             command: COMMAND,
@@ -123,7 +132,7 @@ impl Attempt<'_> {
                 job.mismatch_restarts += 1;
                 job.completed_bytes = 0;
             },
-            extra: empty_map.into_iter().collect(),
+            extra,
         };
         if self.shared.jobs.apply_change(self.id, change).await.is_err() {
             return Halt::Gone;

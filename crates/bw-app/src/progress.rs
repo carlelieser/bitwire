@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use bw_core::ids::{JobId, ResourceId};
+use bw_core::log::LogEntry;
 use bw_core::path::PartHandle;
 use bw_core::ports::StorageError;
 use bw_core::segment::SegmentMap;
@@ -89,6 +90,8 @@ struct Tracked {
     links: Vec<ConnectionInfo>,
     /// The connection count the transfer aims for; `None` until it reports one.
     target: Option<usize>,
+    /// Log entries for the next checkpoint to store.
+    notes: Vec<LogEntry>,
 }
 
 /// What one checkpoint stores for a job.
@@ -97,6 +100,7 @@ pub(crate) struct Snapshot {
     pub bytes_per_second: u64,
     /// Open connections, not counting those waiting out a backoff.
     pub connections: u32,
+    pub notes: Vec<LogEntry>,
 }
 
 impl Progress {
@@ -109,6 +113,7 @@ impl Progress {
             failure: None,
             links: Vec::new(),
             target: None,
+            notes: Vec::new(),
         };
         Self {
             job,
@@ -165,6 +170,13 @@ impl Progress {
         self.lock().target
     }
 
+    /// Keeps `entry` for the job's log until the next checkpoint.
+    pub fn note(&self, entry: LogEntry) {
+        let mut tracked = self.lock();
+        tracked.notes.push(entry);
+        tracked.is_dirty = true;
+    }
+
     pub fn failure(&self) -> Option<StorageError> {
         self.lock().failure.clone()
     }
@@ -186,6 +198,7 @@ impl Progress {
             coverage: tracked.coverage.clone(),
             bytes_per_second,
             connections: open_count(&tracked.links),
+            notes: std::mem::take(&mut tracked.notes),
         })
     }
 
