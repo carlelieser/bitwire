@@ -13,6 +13,7 @@ export function Connections(props: { connections: readonly ConnectionView[]; siz
       <table class="detail-table">
         <thead>
           <tr>
+            <th scope="col">Host</th>
             <th scope="col">Still to fetch</th>
             <th scope="col" class="end">
               Speed
@@ -24,6 +25,7 @@ export function Connections(props: { connections: readonly ConnectionView[]; siz
           <Index each={inFileOrder()}>
             {(connection) => (
               <tr>
+                <td>{connection().host ?? ""}</td>
                 <td class="numeric">{formatRange(connection().remaining[0] ?? 0, connection().remaining[1] ?? 0, props.sizeBase)}</td>
                 <td class="numeric end">{formatSpeed(connection().bytesPerSecond, props.sizeBase)}</td>
                 <td>{connectionStatus(connection())}</td>

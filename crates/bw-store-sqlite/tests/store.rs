@@ -110,6 +110,28 @@ fn contains(haystack: &[u8], needle: &str) -> bool {
         .any(|window| window == needle.as_bytes())
 }
 
+/// A queued job whose name and URL hold `secret`.
+fn queued(queue: QueueId, secret: &str) -> JobRecord {
+    JobRecord {
+        id: JobId::from_parts(1, 1),
+        queue,
+        name: format!("{secret}.zip"),
+        input: Locator::parse(&format!("https://example.com/{secret}.zip")).expect("URL"),
+        state: State::Queued,
+        directory: None,
+        total_bytes: None,
+        completed_bytes: 0,
+        created_at: Timestamp(1),
+        completed_at: None,
+        error_message: None,
+        mime: None,
+        has_ranges: None,
+        started_at: None,
+        elapsed_seconds: 0,
+        position: 0,
+    }
+}
+
 #[tokio::test]
 async fn a_purged_job_leaves_nothing_in_the_files() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -122,20 +144,8 @@ async fn a_purged_job_leaves_nothing_in_the_files() {
         is_paused: false,
     };
     let secret = "private-holiday-photos";
-    let job = JobRecord {
-        id: JobId::from_parts(1, 1),
-        queue: queue.id,
-        name: format!("{secret}.zip"),
-        input: Locator::parse(&format!("https://example.com/{secret}.zip")).expect("URL"),
-        state: State::Queued,
-        directory: None,
-        total_bytes: None,
-        completed_bytes: 0,
-        created_at: Timestamp(1),
-        completed_at: None,
-        position: 0,
-    };
-    let writes = vec![StateWrite::PutQueue(queue), StateWrite::PutJob(job.clone())];
+    let job = queued(queue.id, secret);
+    let writes = vec![StateWrite::PutQueue(queue), StateWrite::put_job(job.clone())];
     store.commit(writes).await.expect("commit");
     store
         .commit(vec![StateWrite::DeleteJob(job.id)])
