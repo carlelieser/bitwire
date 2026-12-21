@@ -72,29 +72,33 @@ export function touched(draft: Draft): Field[] {
   return (Object.keys(draft) as Field[]).filter((field) => draft[field] !== undefined);
 }
 
-/** A refused check shows under the one field that changed; a failed move, or a refusal when several changed, at the top of the sheet. */
+/** A refused check shows under the field it concerns when that is the one field that changed; anything else at the top of the sheet. */
 export type Refusal = { field: Field | "sheet"; text: string };
 
-/** What the checks on **Save** refused, in the sheet's words; `undefined` when the move itself failed. */
-function checkRefusal(error: unknown): string | undefined {
+/** A refused check in the sheet's words, and the field it concerns when the data says which. */
+type Check = { field?: Field; text: string };
+
+/** What the checks on **Save** refused; `undefined` when the move itself failed. */
+function checkRefusal(error: unknown): Check | undefined {
   const data = engineData(error);
   if (data?.takenName !== undefined) {
-    return `A file named ${data.takenName} already exists in this folder.`;
+    return { field: "name", text: `A file named ${data.takenName} already exists in this folder.` };
   }
   if (data?.storage === "permission_denied") {
-    return "Bitwire can't write to this folder.";
+    return { field: "folder", text: "Bitwire can't write to this folder." };
   }
-  return data?.kind === "invalid_input" ? reasonOf(error) : undefined;
+  return data?.kind === "invalid_input" ? { text: endSentence(reasonOf(error)) } : undefined;
 }
 
 export function refusal(draft: Draft, error: unknown): Refusal {
   const fields = touched(draft).filter((field) => field !== "queue");
-  const checked = checkRefusal(error);
   const only = fields.length === 1 ? fields[0] : undefined;
-  if (checked !== undefined && only !== undefined) {
-    return { field: only, text: checked };
+  const check = checkRefusal(error);
+  const concerns = check?.field ?? only;
+  if (check !== undefined && only !== undefined && concerns === only) {
+    return { field: only, text: check.text };
   }
-  return { field: "sheet", text: `Couldn't move the file: ${endSentence(checked ?? reasonOf(error))}` };
+  return { field: "sheet", text: `Couldn't move the file: ${endSentence(check?.text ?? reasonOf(error))}` };
 }
 
 /** Saves each job in turn and stops at the first the engine refuses. */

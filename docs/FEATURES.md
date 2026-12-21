@@ -1391,13 +1391,16 @@ Until per-job request options and checksums are built (see
 jobs selected only Folder and Queue appear; a field whose values differ shows
 "Mixed" as placeholder; fields left untouched are not applied.
 
-The engine checks the name and the folder when **Save** is pressed. Its
-refusal (`invalid_input`, or `storage` with `permission_denied`) shows under
-the one field that changed (Name or Folder), with **Save** disabled until that
-field is edited; when several fields changed it shows as the "Couldn't move
-the file" alert instead. A name taken in the folder is worded from
-`data.takenName`. Any other failure is the "Move failed" alert. With several jobs, they are saved
-in list order and the first refusal stops the rest.
+The engine checks the name and the folder when **Save** is pressed, before
+it changes anything. A refusal (`invalid_input`, or `storage` with
+`permission_denied`) shows under the field it concerns, with **Save**
+disabled until that field is edited: a taken name (`data.takenName`) under
+Name, a folder Bitwire can't write to under Folder, and any other refused
+check under the field that changed. It shows as the "Couldn't move the file"
+alert instead when several fields changed, or when the field it concerns is
+not the one that changed. Any other failure is the "Move failed" alert. With
+several jobs, they are saved in list order and the first refusal stops the
+rest.
 
 Saving a new folder or name for an active job pauses it, moves the partial
 file, and resumes it. **Save** shows a spinner and "Moving…" until the move
@@ -1407,6 +1410,7 @@ completes; the sheet then closes.
 | --- | --- | --- | --- |
 | Name taken in the folder (the engine refuses on **Save**) | Field message, error, under Name | "A file named {name} already exists in this folder." | Disabled |
 | Folder not writable | Field message, error, under Folder | "Bitwire can't write to this folder." | Disabled |
+| Another check refused | Field message, error, under the field that changed | "{reason}." | Disabled |
 | Too little space in the new folder | Field message, warning, under Folder | "{volume} has {free} free; this download needs {remaining}." ("these downloads need" for several) | Enabled |
 | Move failed | Inline alert, error, top of the sheet | "Couldn't move the file: {reason}." | Sheet stays open; job stays in its old folder, paused |
 | Saved | None | — | Row and detail pane update |

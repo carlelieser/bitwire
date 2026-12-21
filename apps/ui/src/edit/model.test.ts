@@ -91,10 +91,22 @@ describe("refusal", () => {
     expect(refusal({ folder: "/x" }, denied)).toEqual({ field: "folder", text: "Bitwire can't write to this folder." });
   });
 
-  it("shows any other refused check under the field as the engine wrote it", () => {
+  it("shows any other refused check under the field that changed, as the engine wrote it, ending the sentence", () => {
     const bad = refused('"a/b" is not a file name', { kind: "invalid_input" });
+    const relative = refused("downloads/x is not a full folder path.", { kind: "invalid_input" });
 
-    expect(refusal({ name: "a/b" }, bad)).toEqual({ field: "name", text: '"a/b" is not a file name' });
+    expect(refusal({ name: "a/b" }, bad)).toEqual({ field: "name", text: '"a/b" is not a file name.' });
+    expect(refusal({ folder: "downloads/x" }, relative)).toEqual({ field: "folder", text: "downloads/x is not a full folder path." });
+  });
+
+  it("shows a folder Bitwire can't write to at the top when only the name changed", () => {
+    const denied = refused("relocate failed for /x/b.zip: permission denied", { kind: "storage", storage: "permission_denied" });
+
+    expect(refusal({ name: "b.zip" }, denied)).toEqual({ field: "sheet", text: "Couldn't move the file: Bitwire can't write to this folder." });
+  });
+
+  it("shows a name taken in the new folder at the top when only the folder changed", () => {
+    expect(refusal({ folder: "/x" }, TAKEN)).toEqual({ field: "sheet", text: "Couldn't move the file: A file named b.zip already exists in this folder." });
   });
 
   it("shows a refusal at the top as a failed move when several fields changed", () => {
