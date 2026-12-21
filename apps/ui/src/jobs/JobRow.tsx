@@ -15,13 +15,12 @@ import {
   type SizeBase,
   secondsLeft,
   splitName,
-  stateText,
   viewState,
 } from "./format";
 import { isAvailable, type JobAction } from "./actions";
 import type { ColumnKey } from "./columns";
 import { FileIcon, StateIcon } from "./icons";
-import { retryClock, watchWhile } from "./retryClock";
+import { createStateLine } from "./stateLine";
 import type { Row } from "./table";
 
 const ACTION_ICONS: Partial<Record<JobAction, Component<{ size: number; "stroke-width": number }>>> = {
@@ -106,9 +105,7 @@ function isDownloading(row: Row): boolean {
 }
 
 function StateCell(props: CellProps) {
-  const isWaiting = () => props.row.job.state === "waiting";
-  watchWhile(isWaiting);
-  const state = () => stateText(props.row.job, isWaiting() ? retryClock.now() : undefined);
+  const state = createStateLine(() => props.row.job);
   return (
     <div class={`cell state tone-${state().tone}`} role="gridcell">
       <StateIcon state={viewState(props.row.job.state)} />
