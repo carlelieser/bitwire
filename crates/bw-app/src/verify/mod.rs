@@ -15,7 +15,7 @@ use tokio::sync::MutexGuard;
 
 pub(crate) use self::digests::Digests;
 use self::digests::{PartFile, is_covered};
-pub(crate) use self::hashers::{HasherFailure, Hashers};
+pub(crate) use self::hashers::{HasherFailure, Hashers, computing};
 pub(crate) use self::prefix::Prefix;
 use crate::actor::Halt;
 use crate::engine::Shared;

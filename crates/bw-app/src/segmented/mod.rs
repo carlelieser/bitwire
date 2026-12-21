@@ -30,7 +30,7 @@ use tokio::task::{Id, JoinSet};
 
 use self::adapt::Adapt;
 use self::link::Link;
-pub(crate) use self::range_checks::RangeChecks;
+pub(crate) use self::range_checks::{RangeChecks, with_pieces};
 use self::replace::Handover;
 use self::retrying::Retrying;
 use crate::Tuning;

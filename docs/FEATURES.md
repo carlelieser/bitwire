@@ -570,10 +570,12 @@ Free-form tags on jobs; filter and rules can match on tags.
   is checked when the response ends and fetched again alone, once; its
   blocks show as failed in the segment map until written again. If it
   fails again with other bytes, the job fails with `checksum_mismatch`
-  at once, without retrying. If the same bytes fail the same way, the
-  server's digest is wrong: the job keeps them, stops checking the
-  server's per-response digests, and still verifies the whole file
-  against any whole-file checksum. The Checksum column and the Integrity
+  at once, without retrying. If the same bytes fail the same way and the
+  job has a whole-file checksum Bitwire can compute, the server's digest
+  is taken to be wrong: the job keeps them, stops checking the server's
+  per-response digests, and still verifies the whole file against that
+  checksum. Without one, nothing would catch a bad copy a cache served
+  twice, so the job fails with `checksum_mismatch`. The Checksum column and the Integrity
   tab show the failed digest with its byte range: as "Mismatch" when the
   job failed (a plain retry fetches and checks those bytes again), and as "Ignored: the server's digest of bytes
   {start}–{end} failed the same bytes twice, so it is no longer checked"

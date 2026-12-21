@@ -3,19 +3,22 @@
 //! check passes.
 
 use std::ops::Range;
+use std::sync::Arc;
 
+use bw_core::checksum::ChecksumScope;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::Locator;
-use bw_core::ports::{AdapterFailure, ByteStream, Retry};
+use bw_core::ports::{AdapterFailure, ByteStream, JobRecord, Retry, VerifyPort};
 use bytes::Bytes;
 
 use super::Fetch;
 use super::content_check::{ContentCheck, Mismatch};
-use super::range_checks::Verdict;
+use super::range_checks::{Verdict, piece, with_pieces};
 use super::received::Received;
 use super::segment::Segment;
 use crate::actor::Halt;
 use crate::halt::{protocol_failure, storage_halt};
+use crate::verify::computing;
 
 /// One connection's task: its job's shared parts, its segment, and what it read.
 pub(super) struct Connection<'a> {
@@ -99,8 +102,9 @@ impl Connection<'_> {
             Ok(()) => None,
             Err(mismatch) => match self.fetch.range_checks.judge(&mismatch) {
                 Verdict::Ignore => None,
+                Verdict::SameTwice if ignore(self.fetch, &mismatch).await? => None,
                 Verdict::Refetch => Some((mismatch, Retry::Transient)),
-                Verdict::Fail => Some((mismatch, Retry::Fatal)),
+                Verdict::SameTwice | Verdict::Fail => Some((mismatch, Retry::Fatal)),
             },
         };
         let Some((mismatch, retry)) = retry else {
@@ -120,6 +124,40 @@ impl Connection<'_> {
             self.read.settle(length);
         }
     }
+}
+
+/// Ignores the server's content digests from now on, when the job has a
+/// whole-file checksum a verifier computes to still catch a bad file:
+/// stored with the piece that shows why before any byte under the ignore
+/// counts. Without one the same bad copy served twice, by a cache say,
+/// would pass, so the job fails instead.
+async fn ignore(fetch: &Fetch, mismatch: &Mismatch) -> Result<bool, Halt> {
+    let mut is_ignored = false;
+    let piece = piece(mismatch);
+    let keep = |job: &mut JobRecord| {
+        is_ignored = has_whole_file_check(job, &fetch.verifiers);
+        if is_ignored {
+            job.ignores_content_digest = true;
+            job.checksums = with_pieces(&job.checksums, vec![piece]);
+        }
+    };
+    fetch
+        .jobs
+        .update(fetch.job, keep, Vec::new())
+        .await
+        .map_err(|_| Halt::Gone)?;
+    if is_ignored {
+        fetch.range_checks.ignored(mismatch);
+    } else {
+        fetch.range_checks.failed(mismatch);
+    }
+    Ok(is_ignored)
+}
+
+fn has_whole_file_check(job: &JobRecord, verifiers: &[Arc<dyn VerifyPort>]) -> bool {
+    job.checksums.iter().any(|checksum| {
+        checksum.scope == ChecksumScope::WholeFile && computing(verifiers, &checksum.algorithm).is_some()
+    })
 }
 
 /// Where `claimed` lies in the chunk read at `position`.

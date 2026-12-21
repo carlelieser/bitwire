@@ -701,10 +701,16 @@ implementations where available.
   - other bytes than the first time: the server is sending bad bytes; the
     job fails with `checksum_mismatch` (fatal), without the job-level
     retry loop;
-  - the same bytes, hashing as before: the digest is what is wrong. Those
-    bytes count, and the job stops checking `Content-Digest` and
-    `Content-MD5` (`ignores_content_digest`); whole-file checksums still
-    apply, so a wrong file still fails verification.
+  - the same bytes, hashing as before, on a job with a whole-file
+    checksum a verifier computes: the digest is taken to be what is
+    wrong. The job stops checking `Content-Digest` and `Content-MD5`
+    (`ignores_content_digest`), and that flag and the failed piece are
+    stored on the job before those bytes, or any byte after them, count;
+    the whole-file checksum still applies, so a wrong file still fails
+    verification;
+  - the same bytes, hashing as before, on a job without one: a cache or
+    proxy serving one bad copy twice looks the same, and nothing would
+    catch it later, so the job fails with `checksum_mismatch` (fatal).
   Either way the job keeps the failed digest as a `Range`-scoped
   checksum with what the bytes hashed to, for the Integrity tab; a
   verdict on the whole file looks only at whole-file checksums. On part

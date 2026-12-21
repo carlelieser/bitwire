@@ -18,8 +18,11 @@ use super::content_check::Mismatch;
 pub(crate) enum Verdict {
     /// Drop its bytes and fetch them again.
     Refetch,
-    /// Keep its bytes: the digest is wrong, not them.
+    /// Keep its bytes: the job already ignores the digest.
     Ignore,
+    /// The same bytes failed it the same way twice, so the digest looks
+    /// wrong; whether the job may ignore it depends on its checksums.
+    SameTwice,
     /// Drop its bytes and fail the job.
     Fail,
 }
@@ -114,7 +117,7 @@ impl RangeChecks {
             .find(|(covers, algorithm, _)| *covers == mismatch.covers && *algorithm == mismatch.algorithm);
         let verdict = match earlier {
             None => Verdict::Refetch,
-            Some((_, _, actual)) if *actual == mismatch.actual => Verdict::Ignore,
+            Some((_, _, actual)) if *actual == mismatch.actual => Verdict::SameTwice,
             Some(_) => Verdict::Fail,
         };
         match verdict {
@@ -123,13 +126,23 @@ impl RangeChecks {
                 mismatch.algorithm.clone(),
                 mismatch.actual.clone(),
             )),
-            Verdict::Ignore => {
-                found.is_ignored = true;
-                found.pieces.push(piece(mismatch));
-            }
             Verdict::Fail => found.pieces.push(piece(mismatch)),
+            Verdict::Ignore | Verdict::SameTwice => {}
         }
         verdict
+    }
+
+    /// Records that the job, with what `mismatch` says stored on it,
+    /// ignores `Content-Digest` from now on.
+    pub fn ignored(&self, mismatch: &Mismatch) {
+        let mut found = self.lock();
+        found.is_ignored = true;
+        found.pieces.push(piece(mismatch));
+    }
+
+    /// Records that the job fails on `mismatch`.
+    pub fn failed(&self, mismatch: &Mismatch) {
+        self.lock().pieces.push(piece(mismatch));
     }
 
     /// What the job should keep; `None` when nothing new was learned.
@@ -144,7 +157,7 @@ impl RangeChecks {
 }
 
 /// The checksum of the piece `mismatch` covers, with what its bytes hashed to.
-fn piece(mismatch: &Mismatch) -> Checksum {
+pub(crate) fn piece(mismatch: &Mismatch) -> Checksum {
     Checksum {
         algorithm: mismatch.algorithm.clone(),
         expected: mismatch.expected.clone(),
@@ -154,4 +167,22 @@ fn piece(mismatch: &Mismatch) -> Checksum {
         actual: Some(mismatch.actual.clone()),
         verified_at: None,
     }
+}
+
+/// `checksums` with `pieces`, each replacing one of the same range and
+/// algorithm.
+pub(crate) fn with_pieces(checksums: &[Checksum], pieces: Vec<Checksum>) -> Vec<Checksum> {
+    let is_replaced = |checksum: &Checksum| {
+        let is_piece = matches!(checksum.scope, ChecksumScope::Range(_));
+        is_piece
+            && pieces
+                .iter()
+                .any(|piece| piece.scope == checksum.scope && piece.algorithm == checksum.algorithm)
+    };
+    let kept: Vec<Checksum> = checksums
+        .iter()
+        .filter(|checksum| !is_replaced(checksum))
+        .cloned()
+        .collect();
+    kept.into_iter().chain(pieces).collect()
 }
