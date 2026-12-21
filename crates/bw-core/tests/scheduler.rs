@@ -31,6 +31,7 @@ fn job(n: u128, queue: QueueId, state: State) -> JobRecord {
         created_at: Timestamp(0),
         completed_at: None,
         error_message: None,
+        disk_full: None,
         mime: None,
         has_ranges: None,
         started_at: None,

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath, numbered};
-use bw_core::ports::{Preallocate, StorageError, StorageErrorKind, StoragePort};
+use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort};
 use bytes::Bytes;
 use tokio::sync::Notify;
 
@@ -37,6 +37,10 @@ struct State {
     trashed: HashMap<PathBuf, Vec<u8>>,
     /// Folders that exist, and whether files can be created in each.
     folders: HashMap<PathBuf, bool>,
+    /// What each folder's volume has left; a folder without an entry has plenty.
+    spaces: HashMap<PathBuf, FreeSpace>,
+    /// Whether every write fails for lack of space.
+    is_full: bool,
 }
 
 #[derive(Debug)]
@@ -58,6 +62,31 @@ impl MemoryStorage {
     pub fn with_read_only_folder(self, path: impl Into<PathBuf>) -> Self {
         self.lock().folders.insert(path.into(), false);
         self
+    }
+
+    /// Makes `path` an existing, writable folder on `volume` with `available_bytes` left.
+    #[must_use]
+    pub fn with_free_space(self, path: impl Into<PathBuf>, volume: &str, available_bytes: u64) -> Self {
+        let path = path.into();
+        let space = FreeSpace {
+            volume: volume.to_owned(),
+            available_bytes,
+        };
+        let mut state = self.lock();
+        state.folders.insert(path.clone(), true);
+        state.spaces.insert(path, space);
+        drop(state);
+        self
+    }
+
+    /// Makes every later write fail with `NoSpace`.
+    pub fn fill_disk(&self) {
+        self.lock().is_full = true;
+    }
+
+    /// Lets writes succeed again.
+    pub fn free_disk(&self) {
+        self.lock().is_full = false;
     }
 
     /// Makes the first `exists` call on `path` wait up to `wait` for a
@@ -159,6 +188,9 @@ impl StoragePort for MemoryStorage {
 
     async fn write_at(&self, part: &PartHandle, offset: u64, data: Bytes) -> Result<(), StorageError> {
         let mut state = self.lock();
+        if state.is_full {
+            return Err(error(StorageErrorKind::NoSpace, "write_at", None));
+        }
         let part = state.part(part, "write_at")?;
         let start = to_index(offset);
         let end = start + data.len();
@@ -246,5 +278,19 @@ impl StoragePort for MemoryStorage {
             )),
             Some(true) => Ok(()),
         }
+    }
+
+    async fn free_space(&self, folder: &Path) -> Result<FreeSpace, StorageError> {
+        let state = self.lock();
+        if let Some(space) = state.spaces.get(folder) {
+            return Ok(space.clone());
+        }
+        if !state.folders.contains_key(folder) {
+            return Err(error(StorageErrorKind::NotFound, "free_space", Some(folder)));
+        }
+        Ok(FreeSpace {
+            volume: "Memory".to_owned(),
+            available_bytes: u64::MAX,
+        })
     }
 }

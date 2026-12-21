@@ -10,7 +10,7 @@ const row = (overrides: Partial<JobView>) => ({
 
 describe("problem", () => {
   it("offers what fixes each failure", () => {
-    const fix = (kind: string) => problem({ state: "failed", error: { kind } })?.action?.does;
+    const fix = (kind: string) => problem({ state: "failed", error: { kind } }, 1000)?.action?.does;
 
     expect(fix("link_expired")).toBe("updateLink");
     expect(fix("no_source")).toBe("updateLink");
@@ -20,7 +20,7 @@ describe("problem", () => {
   });
 
   it("says what the engine said about failures without words of their own", () => {
-    const text = (error: { kind: string; message?: string }) => problem({ state: "failed", error })?.text;
+    const text = (error: { kind: string; message?: string }) => problem({ state: "failed", error }, 1000)?.text;
 
     expect(text({ kind: "http_status", message: "example.com answered 500" })).toBe("example.com answered 500");
     expect(text({ kind: "http_status" })).toBe("The server answered with an error.");
@@ -28,10 +28,22 @@ describe("problem", () => {
   });
 
   it("stays quiet about pauses the user made and running jobs", () => {
-    expect(problem({ state: "paused", pausedReason: "user" })).toBeUndefined();
-    expect(problem({ state: "paused", pausedReason: "queue" })).toBeUndefined();
-    expect(problem({ state: "active" })).toBeUndefined();
-    expect(problem({ state: "paused", pausedReason: "disk_full" })?.action?.does).toBe("resume");
+    expect(problem({ state: "paused", pausedReason: "user" }, 1000)).toBeUndefined();
+    expect(problem({ state: "paused", pausedReason: "queue" }, 1000)).toBeUndefined();
+    expect(problem({ state: "active" }, 1000)).toBeUndefined();
+    expect(problem({ state: "paused", pausedReason: "disk_full" }, 1000)?.action?.does).toBe("resume");
+  });
+
+  it("names the full volume and what it lacks, in the user's size units", () => {
+    const full = { state: "paused", pausedReason: "disk_full", diskFull: { volume: "Backup", neededBytes: 2_500_000_000 } } as const;
+
+    expect(problem(full, 1000)?.text).toBe("Backup is full. Needs 2.5 GB more.");
+    expect(problem(full, 1024)?.text).toBe("Backup is full. Needs 2.3 GB more.");
+    expect(problem(full, 1000)?.action?.does).toBe("resume");
+  });
+
+  it("says only that the disk is full when the engine could not tell more", () => {
+    expect(problem({ state: "paused", pausedReason: "disk_full" }, 1000)?.text).toBe("The disk is full.");
   });
 });
 

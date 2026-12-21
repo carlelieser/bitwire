@@ -4,11 +4,13 @@
 import { createSignal, For, Show } from "solid-js";
 
 import { Button, FieldMessage, InlineAlert, Select, Sheet, SplitButton } from "../components";
-import type { EngineApi, JobView, QueueView } from "../engine/rpc.gen";
+import type { EngineApi, FsFreeSpaceParams, JobView, QueueView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { EntryList } from "./EntryList";
 import { type AddForm, createAddForm, type FindJob } from "./form";
+import { toAdd } from "./model";
 import { createQueues, folderSource, type Queues } from "./queues";
+import { createFreeSpace, shortage, shortageText } from "./space";
 import "./add.css";
 
 export interface AddDialogProps {
@@ -26,6 +28,8 @@ export interface AddDialogProps {
 export function AddDialog(props: AddDialogProps) {
   const form = createAddForm(props.api, props.initial, props.findJob);
   const queues = createQueues(props.api, localStorage);
+  const checked = () => toAdd(form.entries()).map((entry) => entry.input).join("\n");
+  const space = createFreeSpace(props.api, () => spaceQuestion(form, queues.selected()), checked);
   const add = async (isPaused: boolean) => {
     if (!form.canSubmit()) {
       return;
@@ -65,9 +69,25 @@ export function AddDialog(props: AddDialogProps) {
         <Show when={queues.selected()}>
           {(queue) => <QueueField queues={queues} queue={queue()} />}
         </Show>
+        <Show when={shortage(form.entries(), space())}>
+          {(found) => (
+            <InlineAlert severity="warning" action={{ label: "Change folder", onClick: () => void form.chooseFolder(props.chooseFolder) }}>
+              {shortageText(found(), props.sizeBase)}
+            </InlineAlert>
+          )}
+        </Show>
       </div>
     </Sheet>
   );
+}
+
+/** The folder the engine should measure; none while the typed folder is not a full path. */
+function spaceQuestion(form: AddForm, queue: QueueView | undefined): FsFreeSpaceParams | undefined {
+  if (!form.isFolderValid()) {
+    return undefined;
+  }
+  const directory = form.folder().trim();
+  return { ...(directory === "" ? {} : { directory }), ...(queue === undefined ? {} : { queue: queue.id }) };
 }
 
 /** Enter downloads, ⌘/Ctrl+Enter adds paused, Esc cancels. */

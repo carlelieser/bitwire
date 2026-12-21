@@ -7,6 +7,7 @@ mod catalog;
 mod commands;
 mod feed;
 mod frame;
+mod fs;
 mod jobs;
 mod listener;
 mod openrpc;

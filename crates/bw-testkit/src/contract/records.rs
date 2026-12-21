@@ -3,7 +3,7 @@
 
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
-use bw_core::ports::{StatePort, StateWrite};
+use bw_core::ports::{DiskFull, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 
 use super::state::{MAIN, OTHER, commit, job, queue};
@@ -13,6 +13,7 @@ pub async fn run(state: &dyn StatePort) {
     records_read_back_exactly(state).await;
     every_state_round_trips(state).await;
     detail_fields_read_back(state).await;
+    a_shortfall_reads_back(state).await;
 }
 
 async fn records_read_back_exactly(state: &dyn StatePort) {
@@ -111,4 +112,22 @@ async fn detail_fields_read_back(state: &dyn StatePort) {
 
     assert_eq!(stored, Some(failed.clone()), "detail fields did not read back");
     commit(state, vec![StateWrite::DeleteJob(failed.id)]).await;
+}
+
+async fn a_shortfall_reads_back(state: &dyn StatePort) {
+    let mut paused = job(31, MAIN, "paused.iso", "https://example.com/paused.iso");
+    paused.state = State::Paused {
+        reason: PauseReason::DiskFull,
+        resume_step: None,
+    };
+    paused.disk_full = Some(DiskFull {
+        volume: "Backup".to_owned(),
+        needed_bytes: 1 << 40,
+    });
+    commit(state, vec![StateWrite::put_job(paused.clone())]).await;
+
+    let stored = state.job(paused.id).await.expect("job");
+
+    assert_eq!(stored, Some(paused.clone()), "the shortfall did not read back");
+    commit(state, vec![StateWrite::DeleteJob(paused.id)]).await;
 }

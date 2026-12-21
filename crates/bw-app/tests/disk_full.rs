@@ -1,0 +1,89 @@
+mod support;
+
+use std::sync::Arc;
+
+use bw_app::AddJob;
+use bw_core::job::{PauseReason, State};
+use bw_core::locator::Locator;
+use bw_core::ports::{DiskFull, JobRecord};
+use bw_testkit::fakes::{MemoryState, MemoryStorage};
+use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, folder};
+
+const AVAILABLE: u64 = 100_000;
+
+fn shortfall() -> DiskFull {
+    DiskFull {
+        volume: "Backup".to_owned(),
+        needed_bytes: 4 * BLOCK - AVAILABLE,
+    }
+}
+
+const FULL: State = State::Paused {
+    reason: PauseReason::DiskFull,
+    resume_step: None,
+};
+
+fn setup(state: Arc<MemoryState>, available_bytes: u64) -> Setup {
+    let storage = MemoryStorage::default().with_free_space(folder(), "Backup", available_bytes);
+    storage.fill_disk();
+    Setup {
+        state,
+        storage: Arc::new(storage),
+        ..Setup::default()
+    }
+}
+
+async fn full_disk(setup: Setup) -> (Fixture, JobRecord) {
+    let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
+    let add = AddJob {
+        input: Locator::parse(URL).expect("fixture URL"),
+        directory: None,
+        queue: None,
+    };
+    let job = fixture.engine.add(add).await.expect("add");
+    let paused = fixture
+        .wait_for(job.id, |job| matches!(job.state, State::Paused { .. }))
+        .await;
+    (fixture, paused)
+}
+
+#[tokio::test]
+async fn a_full_disk_pause_names_the_volume_and_the_room_it_lacks() {
+    let (_fixture, job) = full_disk(setup(Arc::default(), AVAILABLE)).await;
+
+    assert_eq!(job.state, FULL);
+    assert_eq!(job.disk_full, Some(shortfall()));
+}
+
+#[tokio::test]
+async fn the_shortfall_survives_a_restart() {
+    let state = Arc::new(MemoryState::default());
+    let (first, job) = full_disk(setup(state.clone(), AVAILABLE)).await;
+    first.engine.stop().await;
+
+    let restarted = Fixture::start_on(state, GatedProtocol::open()).await;
+
+    let reloaded = restarted.engine.job(job.id).await.expect("job survives");
+    assert_eq!(reloaded.state, FULL);
+    assert_eq!(reloaded.disk_full, Some(shortfall()));
+}
+
+#[tokio::test]
+async fn a_volume_with_room_leaves_the_shortfall_unknown() {
+    let (_fixture, job) = full_disk(setup(Arc::default(), 10 * BLOCK)).await;
+
+    assert_eq!(job.state, FULL);
+    assert_eq!(job.disk_full, None);
+}
+
+#[tokio::test]
+async fn resuming_drops_the_shortfall() {
+    let (fixture, job) = full_disk(setup(Arc::default(), AVAILABLE)).await;
+    assert_eq!(job.disk_full, Some(shortfall()));
+    fixture.storage.free_disk();
+
+    fixture.engine.resume(job.id).await.expect("resume");
+
+    let resumed = fixture.wait_for(job.id, |job| job.state == State::Complete).await;
+    assert_eq!(resumed.disk_full, None);
+}
