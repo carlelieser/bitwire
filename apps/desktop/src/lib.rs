@@ -4,6 +4,7 @@
 
 mod data_folder;
 pub mod job_file;
+pub mod left_over;
 pub mod link;
 mod session;
 pub mod settings_file;
@@ -61,6 +62,7 @@ pub fn run() {
             session::engine_restart,
             session::engine_start_with_default_settings,
             settings_file::reveal_set_aside_settings,
+            left_over::left_over_settings,
             session::engine_call,
             settings_window::open_settings,
             choose_folder,

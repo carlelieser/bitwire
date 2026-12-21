@@ -19,7 +19,7 @@ use crate::caps::ConnectionCaps;
 use crate::checkpoint::{self, Checkpointer};
 use crate::jobs::Jobs;
 use crate::schedule;
-use crate::settings::{self, Layers, LiveSettings};
+use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, requeue_interrupted};
 use crate::{AppError, Ports, Settings};
 
@@ -36,6 +36,9 @@ pub(crate) struct Shared {
     /// plan. Taken after `adding`, never before it. Held only across state
     /// reads and writes and local file checks, never a probe or a halt.
     pub naming: tokio::sync::Mutex<()>,
+    /// Held from reading a queue record to storing it, so a reorder, an
+    /// edit, and a removal never undo each other.
+    pub queues: tokio::sync::Mutex<()>,
 }
 
 impl Shared {
@@ -101,6 +104,7 @@ impl Engine {
             checkpointer: Checkpointer::default(),
             caps,
             naming: tokio::sync::Mutex::default(),
+            queues: tokio::sync::Mutex::default(),
         };
         let core = Arc::new(Core {
             shared,
@@ -117,7 +121,7 @@ impl Engine {
     }
 
     pub fn settings(&self) -> SettingsView {
-        settings::view(&self.core.shared.settings.get())
+        self.core.shared.settings.view()
     }
 
     /// Puts `keys`, or every setting, back to its default.
@@ -125,7 +129,7 @@ impl Engine {
         let shared = &self.core.shared;
         let next = shared.settings.reset(&shared.jobs, keys).await?;
         shared.caps.sync(&shared.settings);
-        Ok(settings::view(&next))
+        Ok(next)
     }
 
     /// Applies `patch` to the settings, or changes nothing if any value is invalid.
@@ -136,7 +140,7 @@ impl Engine {
             .patch(&shared.jobs, shared.storage.as_ref(), patch)
             .await?;
         shared.caps.sync(&shared.settings);
-        Ok(settings::view(&next))
+        Ok(next)
     }
 
     pub async fn pause(&self, id: JobId) -> Result<JobRecord, AppError> {

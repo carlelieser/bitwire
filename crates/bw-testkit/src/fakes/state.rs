@@ -133,7 +133,7 @@ impl StatePort for MemoryState {
     async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {
         self.read(|data| {
             let mut queues = data.queues.clone();
-            queues.sort_by_key(|queue| queue.id);
+            queues.sort_by_key(|queue| (queue.position, queue.id));
             queues
         })
     }

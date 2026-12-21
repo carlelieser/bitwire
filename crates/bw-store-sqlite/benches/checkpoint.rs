@@ -55,6 +55,7 @@ fn setup(store: &SqliteStore, runtime: &tokio::runtime::Runtime) {
         max_active: 3,
         directory: None,
         is_paused: false,
+        position: 0,
     };
     let mut writes = vec![StateWrite::PutQueue(queue), StateWrite::put_job(job(0))];
     writes.extend((0..RESOURCES).map(|n| {

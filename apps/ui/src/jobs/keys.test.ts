@@ -23,6 +23,15 @@ describe("keyIntent", () => {
     expect(keyIntent(press("r"), false)).toBeUndefined();
   });
 
+  it("copies URLs with ⌘C on macOS and Ctrl+C elsewhere, and edits with ⌘E and Ctrl+E", () => {
+    expect(keyIntent(press("c", { metaKey: true }), true)).toEqual({ type: "copy" });
+    expect(keyIntent(press("c", { ctrlKey: true }), false)).toEqual({ type: "copy" });
+    expect(keyIntent(press("c"), false)).toBeUndefined();
+    expect(keyIntent(press("e", { metaKey: true }), true)).toEqual({ type: "edit" });
+    expect(keyIntent(press("e", { ctrlKey: true }), false)).toEqual({ type: "edit" });
+    expect(keyIntent(press("e", { ctrlKey: true }), true)).toBeUndefined();
+  });
+
   it("removes with Delete, and with Backspace on macOS where that key is labelled delete", () => {
     expect(keyIntent(press("Delete"), false)).toEqual({ type: "remove" });
     expect(keyIntent(press("Backspace"), true)).toEqual({ type: "remove" });

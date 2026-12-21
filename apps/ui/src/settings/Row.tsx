@@ -10,6 +10,8 @@ export interface RowProps {
   problem?: string;
   /** How the last action went. */
   note?: string;
+  /** Which variable or flag fixes the value, so the control cannot change it. */
+  fixedBy?: string;
   children: JSX.Element;
 }
 
@@ -20,7 +22,7 @@ export function Row(props: RowProps) {
       <span class="setting-label">{props.label}</span>
       <div class="setting-control">
         {props.children}
-        <Show when={props.problem ?? props.note}>{(text) => <FieldMessage id={props.messageId} severity={props.problem === undefined ? "info" : "danger"} text={text()} />}</Show>
+        <Show when={props.problem ?? props.note ?? props.fixedBy}>{(text) => <FieldMessage id={props.messageId} severity={props.problem === undefined ? "info" : "danger"} text={text()} />}</Show>
       </div>
     </div>
   );

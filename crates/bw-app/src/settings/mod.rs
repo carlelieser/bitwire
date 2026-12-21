@@ -8,7 +8,7 @@ mod values;
 
 use std::sync::{Arc, RwLock};
 
-use bw_core::api::settings::SettingsPatch;
+use bw_core::api::settings::{SettingSources, SettingsPatch, SettingsView};
 use bw_core::ports::{DomainEvent, StateWrite, StoragePort};
 use serde_json::{Map, Value};
 use tokio::sync::Mutex;
@@ -17,11 +17,16 @@ use crate::jobs::Jobs;
 use crate::{AppError, Settings};
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers};
-pub(crate) use values::view;
-use values::{KEYS, invalid, key, usable_folder};
+use values::{KEYS, invalid, key, usable_folder, view};
+
+/// The settings in effect and where each value comes from.
+struct Effective {
+    settings: Arc<Settings>,
+    sources: SettingSources,
+}
 
 pub(crate) struct LiveSettings {
-    current: RwLock<Arc<Settings>>,
+    current: RwLock<Effective>,
     layers: Resolved,
     /// The stored values by key; held for a whole change, so the stored
     /// values and the ones in effect match.
@@ -49,16 +54,23 @@ impl LiveSettings {
                 stored = with_key;
             }
         }
-        let settings = layers.effective(&stored)?;
+        let settings = Arc::new(layers.effective(&stored)?);
+        let sources = layers.sources(&stored);
         Ok(Self {
-            current: RwLock::new(Arc::new(settings)),
+            current: RwLock::new(Effective { settings, sources }),
             layers,
             stored: Mutex::new(stored),
         })
     }
 
     pub fn get(&self) -> Arc<Settings> {
-        Arc::clone(&self.current.read().expect("settings lock"))
+        Arc::clone(&self.current.read().expect("settings lock").settings)
+    }
+
+    /// The settings in effect with the layer of each value.
+    pub fn view(&self) -> SettingsView {
+        let current = self.current.read().expect("settings lock");
+        view(&current.settings, current.sources.clone())
     }
 
     /// Checks every value, stores the changed keys, then puts them in
@@ -68,7 +80,7 @@ impl LiveSettings {
         jobs: &Jobs,
         storage: &dyn StoragePort,
         patch: &SettingsPatch,
-    ) -> Result<Arc<Settings>, AppError> {
+    ) -> Result<SettingsView, AppError> {
         let mut stored = self.stored.lock().await;
         let changes = as_map(patch);
         for name in changes.keys() {
@@ -80,15 +92,16 @@ impl LiveSettings {
         if patch.default_dir.is_some() {
             usable_folder(storage, &next.default_dir).await?;
         }
-        self.apply(jobs, next, writes(changes)).await?;
+        self.apply(jobs, (next, self.layers.sources(&next_stored)), writes(changes))
+            .await?;
         *stored = next_stored;
-        Ok(self.get())
+        Ok(self.view())
     }
 
     /// Forgets what was stored for `keys`, or every key, so the file's
     /// value or the default applies; a key a variable or flag sets keeps
     /// that value.
-    pub async fn reset(&self, jobs: &Jobs, keys: Option<Vec<String>>) -> Result<Arc<Settings>, AppError> {
+    pub async fn reset(&self, jobs: &Jobs, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
         let mut stored = self.stored.lock().await;
         let keys = keys.unwrap_or_else(|| KEYS.iter().map(|key| key.name.to_owned()).collect());
         let mut next_stored = stored.clone();
@@ -98,14 +111,24 @@ impl LiveSettings {
         }
         let next = self.layers.effective(&next_stored)?;
         let writes = keys.into_iter().map(StateWrite::DeleteSetting).collect();
-        self.apply(jobs, next, writes).await?;
+        self.apply(jobs, (next, self.layers.sources(&next_stored)), writes)
+            .await?;
         *stored = next_stored;
-        Ok(self.get())
+        Ok(self.view())
     }
 
-    async fn apply(&self, jobs: &Jobs, next: Settings, writes: Vec<StateWrite>) -> Result<(), AppError> {
+    async fn apply(
+        &self,
+        jobs: &Jobs,
+        next: (Settings, SettingSources),
+        writes: Vec<StateWrite>,
+    ) -> Result<(), AppError> {
         jobs.state.commit(writes).await?;
-        *self.current.write().expect("settings lock") = Arc::new(next);
+        let (settings, sources) = next;
+        *self.current.write().expect("settings lock") = Effective {
+            settings: Arc::new(settings),
+            sources,
+        };
         jobs.events.publish(DomainEvent::SettingsChanged);
         Ok(())
     }

@@ -277,6 +277,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "connections": {
+            "description": "Open connections; those waiting out a backoff do not count.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "type": "string"
           },
@@ -292,7 +298,8 @@
         "required": [
           "id",
           "completedBytes",
-          "bytesPerSecond"
+          "bytesPerSecond",
+          "connections"
         ],
         "type": "object"
       },
@@ -713,7 +720,7 @@
         "type": "object"
       },
       "QueueListResult": {
-        "description": "`queue.list`: the default queue first, then the others oldest first.",
+        "description": "`queue.list` and `queue.move`: the default queue first, then the others\nin the order `queue.move` gave them; a new queue goes last.",
         "properties": {
           "queues": {
             "items": {
@@ -848,6 +855,55 @@
         ],
         "type": "object"
       },
+      "SettingLayer": {
+        "description": "The layer a setting's value comes from (ARCHITECTURE §12.4), lowest first.",
+        "oneOf": [
+          {
+            "const": "default",
+            "description": "The built-in default.",
+            "type": "string"
+          },
+          {
+            "const": "file",
+            "description": "`config.toml`.",
+            "type": "string"
+          },
+          {
+            "const": "stored",
+            "description": "Stored by `settings.patch`.",
+            "type": "string"
+          },
+          {
+            "const": "environment",
+            "description": "A `BITWIRE_*` variable. It fixes the value: `settings.patch` refuses the key.",
+            "type": "string"
+          },
+          {
+            "const": "flag",
+            "description": "A `--set` flag. It fixes the value: `settings.patch` refuses the key.",
+            "type": "string"
+          }
+        ]
+      },
+      "SettingSource": {
+        "description": "Where one setting's value comes from.",
+        "properties": {
+          "layer": {
+            "$ref": "#/components/schemas/SettingLayer"
+          },
+          "origin": {
+            "description": "The file path, variable name, or `--set` that holds the value;\nabsent for defaults and stored values.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "layer"
+        ],
+        "type": "object"
+      },
       "SettingsChangedEvent": {
         "description": "The `settings.changed` notification.",
         "properties": {
@@ -904,6 +960,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "sources": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SettingSource"
+            },
+            "description": "The layer each setting above comes from, by its key.",
+            "type": "object"
+          },
           "storage.default_dir": {
             "type": "string"
           },
@@ -930,7 +993,8 @@
           "storage.preallocate",
           "storage.default_dir",
           "update.check",
-          "update.channel"
+          "update.channel",
+          "sources"
         ],
         "type": "object"
       },
@@ -1609,7 +1673,7 @@
           "$ref": "#/components/schemas/QueueListResult"
         }
       },
-      "summary": "Every queue, the default first.",
+      "summary": "Every queue, the default first, then in the user's order.",
       "x-scope": "read"
     },
     {
@@ -1668,7 +1732,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-clearable": true
           }
         },
         {
@@ -1772,6 +1837,52 @@
         }
       },
       "summary": "Releases a queue and queues again the jobs queue.pause paused.",
+      "x-scope": "control"
+    },
+    {
+      "name": "queue.move",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "before",
+          "required": false,
+          "schema": {
+            "description": "Queue id; not with `to`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "to",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Edge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/QueueListResult"
+        }
+      },
+      "summary": "Moves a queue among the user queues; the default queue stays first.",
       "x-scope": "control"
     },
     {

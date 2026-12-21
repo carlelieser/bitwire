@@ -5,7 +5,7 @@ import { type ColumnState, createColumnState } from "./columnState";
 import { createLayout } from "../detail/layout";
 import type { EngineApi } from "../engine/rpc.gen";
 import type { MenuAnchor } from "../components";
-import { type JobAction, menuGroups, openOnEnter } from "./actions";
+import { type JobAction, menuGroups, openOnEnter, type QueueChoice } from "./actions";
 import type { SizeBase } from "./format";
 import { createClock, type createRefresh } from "./hooks";
 import { JobList } from "./JobList";
@@ -25,7 +25,7 @@ interface ListAndDetailsProps {
   isDimmed: () => boolean;
   rowHeight: number;
   view: Accessor<View>;
-  onAction: (action: JobAction, ids: string[]) => void;
+  onAction: (action: JobAction, ids: string[], queue?: string) => void;
   /** Above the list. */
   children: JSX.Element;
 }
@@ -44,9 +44,13 @@ function createListState(props: ListAndDetailsProps) {
   createComputed(on(() => viewKey(props.view()), () => setSelection(EMPTY), { defer: true }));
   /** Selected jobs that leave the view stay listed until deselected (FEATURES §5 "Sorting and order"). */
   createEffect(() => props.table.keep(selection().selected) && props.refresh.now());
-  const hasMenu = () => menuGroups(selected(), props.isDimmed()).length > 0;
+  const hasMenu = () => menuGroups(selected(), props.isDimmed(), queueChoices(props.queueNames())).length > 0;
   const openMenu = (anchor: MenuAnchor) => hasMenu() && setMenu(anchor);
   return { selection, setSelection, menu, setMenu, openMenu, hasMenu, selected, elements, enter };
+}
+
+function queueChoices(names: ReadonlyMap<string, string>): QueueChoice[] {
+  return [...names].map(([id, name]) => ({ id, name }));
 }
 
 type ListState = ReturnType<typeof createListState>;
@@ -74,7 +78,7 @@ export function ListAndDetails(props: ListAndDetailsProps) {
           attach={(element) => (state.elements.pane = element)}
         />
       </Show>
-      <JobMenu rows={state.selected()} isDimmed={props.isDimmed()} anchor={state.menu()} onAction={props.onAction} onClose={() => state.setMenu(null)} />
+      <JobMenu rows={state.selected()} queues={queueChoices(props.queueNames())} isDimmed={props.isDimmed()} anchor={state.menu()} onAction={props.onAction} onClose={() => state.setMenu(null)} />
     </div>
   );
 }

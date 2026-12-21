@@ -6,12 +6,15 @@ export interface Schema {
   type?: string | string[];
   description?: string;
   properties?: Record<string, Schema>;
+  additionalProperties?: Schema;
   required?: string[];
   items?: Schema;
   enum?: unknown[];
   const?: unknown;
   anyOf?: Schema[];
   oneOf?: Schema[];
+  /** An optional field that also takes `null`, which clears the value. */
+  "x-clearable"?: boolean;
 }
 
 interface Param {
@@ -80,7 +83,8 @@ function objectBody(schema: Schema, indent: string): string {
   const required = new Set(schema.required ?? []);
   const fields = Object.entries(schema.properties ?? {}).map(([field, property]) => {
     const isRequired = required.has(field);
-    const type = isRequired ? typeOf(property) : typeOf(withoutNull(property));
+    const isNullKept = isRequired || property["x-clearable"] === true;
+    const type = isNullKept ? typeOf(property) : typeOf(withoutNull(property));
     const comment = docComment(property.description, `${indent}  `);
     return `${comment}${indent}  ${propertyName(field)}${isRequired ? "" : "?"}: ${type};`;
   });
@@ -92,7 +96,7 @@ export function propertyName(field: string): string {
   return /^[A-Za-z_$][\w$]*$/.test(field) ? field : JSON.stringify(field);
 }
 
-/** Optional fields are omitted rather than null on the wire. */
+/** Optional fields are omitted rather than null on the wire, unless null clears them. */
 function withoutNull(schema: Schema): Schema {
   if (Array.isArray(schema.type)) {
     const types = schema.type.filter((type) => type !== "null");
@@ -136,7 +140,7 @@ export function typeOf(schema: Schema): string {
     case "array":
       return `${wrap(typeOf(schema.items ?? {}))}[]`;
     case "object":
-      return schema.properties === undefined ? "Record<string, unknown>" : objectBody(schema, "");
+      return schema.properties === undefined ? `Record<string, ${typeOf(schema.additionalProperties ?? {})}>` : objectBody(schema, "");
     default:
       return "unknown";
   }

@@ -2,7 +2,7 @@
 // (FEATURES §5 "Messages").
 
 import { toasts, type ToastQueue } from "../components/toasts";
-import type { EngineApi } from "../engine/rpc.gen";
+import type { EngineApi, JobMoveParams } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { describe } from "./failure";
 import { type RemovalPlan, removalRequests, removalToast } from "./removal";
@@ -39,6 +39,32 @@ export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
         const what = count === 1 ? "the download" : `${count} downloads`;
         queue.show({ message: `Bitwire couldn't ${isFinished ? "remove" : "cancel"} ${what}: ${describe(error)}` });
       }
+    }
+  };
+}
+
+export type MoveAction = "moveTop" | "moveBottom" | "moveToQueue";
+
+/** What `job.move` is asked for each way of moving; a queue move needs the queue. */
+export function moveParams(action: MoveAction, ids: string[], queue?: string): JobMoveParams {
+  switch (action) {
+    case "moveTop":
+      return { ids, to: "top" };
+    case "moveBottom":
+      return { ids, to: "bottom" };
+    case "moveToQueue":
+      return { ids, ...(queue === undefined ? {} : { queue }) };
+  }
+}
+
+/** Moves the jobs; a failure shows as a toast. */
+export function moveRunner(api: EngineApi, queue: ToastQueue = toasts) {
+  return async (action: MoveAction, ids: string[], target?: string) => {
+    try {
+      await api.jobMove(moveParams(action, ids, target));
+    } catch (error) {
+      const what = ids.length === 1 ? "the download" : `${ids.length} downloads`;
+      queue.show({ message: `Bitwire couldn't move ${what}: ${describe(error)}` });
     }
   };
 }

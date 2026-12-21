@@ -627,6 +627,14 @@ Order and contents, top to bottom:
    queue's context menu has **Edit…** (sheet: name, concurrency, speed
    limit, folder), **Pause**, **Resume**, **Delete…** (confirmation; jobs
    move to the Default queue, F-3.1). The Default queue cannot be deleted.
+
+   | Detail | Behavior |
+   | --- | --- |
+   | Menu | Right-click, `Shift+F10`, or the Menu key on a queue. **Pause** or **Resume**, whichever applies; **Delete…** is hidden for the Default queue. Nothing opens while the engine is disconnected |
+   | Sheet | Titled "New queue" or "Edit queue". Fields: **Name** (1–64 characters, unlike any other queue's name ignoring case: "Enter a name.", "Use at most 64 characters.", "A queue named {name} already exists."); **Downloads at once** (stepper 1–32, "Enter a whole number from 1 to 32."; 3 for a new queue, as the Default queue starts with); **Folder** (path and **Choose…**; blank uses the default folder, "Enter a full folder path." otherwise). A field's message shows once its value is changed. **Save** is disabled while a field is invalid; `Enter` in a field saves, `Esc` cancels. An engine refusal shows as an inline alert at the top of the sheet, "Bitwire couldn't save the queue: {reason}.", and the sheet stays open |
+   | Order | User queues drag to a new place among themselves, or move one place with `Alt+↑` / `Alt+↓` on the focused queue; a line marks where a dragged queue lands. The Default queue stays first and does not move. The order is kept by the engine (`queue.move`) |
+   | Failures | Pause, resume, delete, or move refused by the engine: toast "Bitwire couldn't {pause, resume, delete, move} the queue {name}: {reason}" |
+   | Focus | After the sheet or the delete question closes, focus returns to the queue (to **+** after a new queue; to the Default queue after a delete) |
 4. **Categories** — built-in and user categories (F-3.3).
 5. **Tags** — from v1.
 
@@ -753,8 +761,18 @@ position, text, and action for each message.
 | Connections | Hidden | Active connection count | Blank when not downloading |
 | Plugin columns | Hidden | Per the plugin's ui-schema document | — |
 
-- Header context menu shows and hides columns; headers drag to reorder and
-  resize. Layout persists per sidebar view.
+- Header context menu (right-click, `Shift+F10`, or the Menu key on a
+  header) lists every column as a switch in default order, then **Reset
+  columns**. Name is on and cannot be switched off. **Reset columns** restores
+  the default order, widths, and shown columns of the current view only.
+  Headers drag to reorder and resize. Layout, including which columns are
+  hidden, persists per sidebar view; a column hidden and shown again returns
+  to its place and width. The switches keep the menu open so several columns
+  can change at once; `Esc` or **Reset columns** closes it.
+- When the list is too narrow for every shown column, Added goes first, then
+  ETA, Size, Speed, and Connections; Name, Progress, and State always stay.
+- Connections counts the connections open now, from `job.progress`, so it
+  follows the 4 Hz refresh; those waiting out a retry backoff are not open.
 - Row height: 36 pt comfortable, 28 pt compact.
 
 **Sorting and order:**
@@ -808,6 +826,20 @@ visible while the row is hovered, focused, or selected:
 
 An action is listed when it applies to at least one selected job and acts
 on those jobs only. Inapplicable actions are hidden, not disabled.
+
+- **Copy URL** (`⌘/Ctrl+C`) applies to every selected job: it puts each job's
+  input on the clipboard, one per line in list order, and a toast says "Copied
+  URL" or "Copied {n} URLs". It needs no engine, so it stays while
+  disconnected.
+- **Move to queue ▸**, **Move to top**, and **Move to bottom** apply to
+  unfinished jobs. The submenu lists the queues in the engine's order, leaving
+  out one that holds every selected job, and moves only the jobs not already
+  in the queue to its end. Top and bottom keep each job in its queue and its
+  order among the selection.
+- **Edit…** (`⌘/Ctrl+E`) applies to unfinished jobs (the Job editor lists
+  them) and opens the sheet for those.
+- Every action except Open, Reveal, and Copy URL is left out while the engine
+  is disconnected.
 
 **Messages:**
 
@@ -1247,6 +1279,21 @@ warning, "This code is shown only once."; **Done**.
 `credentials.backend` is not shown on desktop installs, which always use
 the OS keychain; the file vault is for headless installs.
 
+`settings.get` says which layer each value comes from: default, `config.toml`
+(with its path), stored, a `BITWIRE_*` variable (with its name), or `--set`.
+A value that a variable or `--set` sets cannot be changed in the window: its
+control is disabled, and under it an info line reads "Set by the {name}
+variable." or "Set by the --set flag the engine started with." Values from
+`config.toml` or the defaults can be changed, which stores the change over
+them.
+
+On Linux and Windows the engine reads `config.toml` from the config folder
+([ARCHITECTURE §8.2](ARCHITECTURE.md#82-platform-directories)), not the data
+folder. When the data folder still holds a `config.toml`, the General section
+opens with an info alert: "Bitwire no longer reads {file}. It reads {path}:
+move your settings file there to use it." **Dismiss** hides it for good on
+this device. Nothing is moved or deleted.
+
 - **Accept:** every control's change is observable through `settings.get`
   within 1 s; with the engine stopped, Appearance stays editable and engine
   settings are disabled; an invalid value leaves the previous value in
@@ -1268,9 +1315,16 @@ collapsed: headers (key/value list), username and password (the password
 field reads "Saved" when stored and is never prefilled), user agent,
 referrer.
 
-With several jobs selected only Folder, Queue, Speed limit, and Connections
-appear; a field whose values differ shows "Mixed" as placeholder; fields
-left untouched are not applied.
+Until per-job request options and checksums are built (see
+[TODO](TODO.md)), the sheet has Name, Folder, and Queue only. With several
+jobs selected only Folder and Queue appear; a field whose values differ shows
+"Mixed" as placeholder; fields left untouched are not applied.
+
+The engine checks the name and the folder when **Save** is pressed. Its
+refusal shows under the one field that changed (Name or Folder), with **Save**
+disabled until that field is edited; when several fields changed it shows as
+the "Couldn't move the file" alert instead. With several jobs, they are saved
+in list order and the first refusal stops the rest.
 
 Saving a new folder or name for an active job pauses it, moves the partial
 file, and resumes it. **Save** shows a spinner and "Moving…" until the move
@@ -1278,9 +1332,9 @@ completes; the sheet then closes.
 
 | Situation | Component | Text | Save |
 | --- | --- | --- | --- |
-| Name taken in the folder | Field message, error, under Name | "A file named {name} already exists in this folder." | Disabled |
+| Name taken in the folder (the engine refuses on **Save**) | Field message, error, under Name | "A file named {name} already exists in this folder." | Disabled |
 | Folder not writable | Field message, error, under Folder | "Bitwire can't write to this folder." | Disabled |
-| Too little space in the new folder | Field message, warning, under Folder | "{volume} has {free} free; this download needs {remaining}." | Enabled |
+| Too little space in the new folder | Field message, warning, under Folder | "{volume} has {free} free; this download needs {remaining}." ("these downloads need" for several) | Enabled |
 | Move failed | Inline alert, error, top of the sheet | "Couldn't move the file: {reason}." | Sheet stays open; job stays in its old folder, paused |
 | Saved | None | — | Row and detail pane update |
 
@@ -1299,7 +1353,7 @@ is deleted.
 | `Delete` on a mixed selection | "Remove {n} downloads?" | "{k} are still downloading and will be cancelled." | Both above, same defaults | **Keep** / **Remove** |
 | Re-download | "Download {name} again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
-| Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the Default queue." | — | **Keep** / **Delete queue** |
+| Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
 | Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost." | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
 
@@ -1406,9 +1460,14 @@ activates **Add paused**; in the list, `Space` toggles the focused row.
 
 **Messages:**
 
+The free space is that of the volume the download will land on: when the
+folder does not exist yet, the nearest folder above it that does. When none
+can be read, the dialog says nothing.
+
 | Situation | Component | Position | Text | Action | Download button |
 | --- | --- | --- | --- | --- | --- |
 | Not enough disk space | Inline alert, warning | Above the footer | "Not enough space on {volume}. Needs {total}, {free} free." Appends "Some sizes are unknown." when applicable | **Change folder** (opens the folder picker) | Enabled |
+| Free space can't be read | None | — | Nothing is shown and the Download button stays enabled | — | Enabled |
 | Invalid lines in input | Inline alert, warning | Above the list | "{n} lines aren't valid URLs and were skipped." | **Show lines** (expands the rejected lines inside the alert) | Enabled |
 | Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |

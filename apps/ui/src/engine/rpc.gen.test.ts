@@ -17,6 +17,15 @@ describe("rpc.gen.ts", () => {
   });
 });
 
+describe("typeOf", () => {
+  it("types the values of a map by their schema", () => {
+    const map = { type: "object", additionalProperties: { type: "string" } };
+
+    expect(typeOf(map)).toBe("Record<string, string>");
+    expect(typeOf({ type: "object" })).toBe("Record<string, unknown>");
+  });
+});
+
 describe("EngineApi", () => {
   it("sends each method by its wire name with its params", async () => {
     const { caller, calls } = recorder({ jobs: [] });
@@ -40,6 +49,17 @@ describe("EngineApi", () => {
     await new EngineApi(caller).engineStatus();
 
     expect(calls).toEqual([["engine.status"]]);
+  });
+});
+
+describe("generate", () => {
+  it("drops null from optional fields unless null clears them", () => {
+    const params = (clearable: boolean) => ({ name: "folder", required: false, schema: { type: ["string", "null"], ...(clearable ? { "x-clearable": true } : {}) } });
+    const source = (clearable: boolean) =>
+      generate({ methods: [{ name: "a.b", summary: "", params: [params(clearable)], result: { schema: {} } }], "x-notifications": [], components: { schemas: {} } });
+
+    expect(source(false)).toContain("folder?: string;");
+    expect(source(true)).toContain("folder?: string | null;");
   });
 });
 

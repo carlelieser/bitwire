@@ -51,7 +51,7 @@ function engineThat(answer: (params: JobRemoveParams) => Promise<unknown>): Engi
   return new EngineApi(transport);
 }
 
-const rows = (...states: JobState[]): Row[] => states.map((state, index) => ({ job: { id: `j${index}`, state } as JobView, speed: 0 }));
+const rows = (...states: JobState[]): Row[] => states.map((state, index) => ({ job: { id: `j${index}`, state } as JobView, speed: 0, connections: 0 }));
 
 describe("removalRunner", () => {
   it("removes finished jobs, then says so", async () => {

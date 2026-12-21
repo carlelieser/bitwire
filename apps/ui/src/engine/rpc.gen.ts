@@ -134,6 +134,10 @@ export interface JobFilter {
 export interface JobProgress {
   bytesPerSecond: number;
   completedBytes: number;
+  /**
+   * Open connections; those waiting out a backoff do not count.
+   */
+  connections: number;
   id: string;
   totalBytes?: number;
 }
@@ -300,7 +304,8 @@ export interface QueueChangedEvent {
 }
 
 /**
- * `queue.list`: the default queue first, then the others oldest first.
+ * `queue.list` and `queue.move`: the default queue first, then the others
+ * in the order `queue.move` gave them; a new queue goes last.
  */
 export interface QueueListResult {
   queues: QueueView[];
@@ -362,6 +367,23 @@ export interface SegmentsView {
 }
 
 /**
+ * The layer a setting's value comes from (ARCHITECTURE §12.4), lowest first.
+ */
+export type SettingLayer = "default" | "file" | "stored" | "environment" | "flag";
+
+/**
+ * Where one setting's value comes from.
+ */
+export interface SettingSource {
+  layer: SettingLayer;
+  /**
+   * The file path, variable name, or `--set` that holds the value;
+   * absent for defaults and stored values.
+   */
+  origin?: string;
+}
+
+/**
  * The `settings.changed` notification.
  */
 export interface SettingsChangedEvent {
@@ -381,6 +403,10 @@ export interface SettingsView {
   "retry.base": string;
   "retry.cap": string;
   "retry.max_attempts": number;
+  /**
+   * The layer each setting above comes from, by its key.
+   */
+  sources: Record<string, SettingSource>;
   "storage.default_dir": string;
   "storage.preallocate": Preallocate;
   "update.channel": UpdateChannel;
@@ -628,7 +654,7 @@ export interface QueueUpdateParams {
   /**
    * An absolute folder, or `null` to use `storage.default_dir`.
    */
-  directory?: string;
+  directory?: string | null;
   id: string;
   maxActive?: number;
   name?: string;
@@ -653,6 +679,18 @@ export interface QueuePauseParams {
  */
 export interface QueueResumeParams {
   id: string;
+}
+
+/**
+ * `queue.move` params.
+ */
+export interface QueueMoveParams {
+  /**
+   * Queue id; not with `to`.
+   */
+  before?: string;
+  id: string;
+  to?: Edge;
 }
 
 /**
@@ -841,7 +879,7 @@ export class EngineApi {
   }
 
   /**
-   * Every queue, the default first.
+   * Every queue, the default first, then in the user's order.
    */
   queueList(): Promise<QueueListResult> {
     return this.caller.call("queue.list") as Promise<QueueListResult>;
@@ -880,6 +918,13 @@ export class EngineApi {
    */
   queueResume(params: QueueResumeParams): Promise<QueueView> {
     return this.caller.call("queue.resume", params) as Promise<QueueView>;
+  }
+
+  /**
+   * Moves a queue among the user queues; the default queue stays first.
+   */
+  queueMove(params: QueueMoveParams): Promise<QueueListResult> {
+    return this.caller.call("queue.move", params) as Promise<QueueListResult>;
   }
 
   /**
