@@ -539,6 +539,7 @@ dependencies = [
  "percent-encoding",
  "rustls",
  "rustls-platform-verifier",
+ "sha2",
  "tokio",
  "url",
 ]
@@ -573,6 +574,7 @@ dependencies = [
  "bw-testkit",
  "bytes",
  "mime",
+ "percent-encoding",
  "pollster",
  "proptest",
  "roaring",
@@ -601,6 +603,7 @@ dependencies = [
  "dirs",
  "getrandom 0.4.4",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "toml",
@@ -661,6 +664,7 @@ name = "bw-testkit"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "bw-core",
  "bw-runtime",
  "bytes",
@@ -668,9 +672,11 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "md-5",
  "rcgen",
  "rustls",
  "serde_json",
+ "sha2",
  "time",
  "tokio",
  "tokio-rustls",

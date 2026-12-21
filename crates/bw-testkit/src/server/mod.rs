@@ -8,6 +8,7 @@
 //! has open at once, so tests can check connection limits (F-2.1).
 
 mod body;
+mod digest;
 mod fault;
 mod redirect;
 mod respond;
@@ -28,6 +29,7 @@ use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
 use url::Url;
 
+pub use digest::DigestField;
 pub use fault::{Fault, Gate};
 pub use redirect::Redirect;
 
@@ -37,6 +39,8 @@ pub struct Resource {
     pub body: Bytes,
     /// Strong ETag, quotes included, such as `"v1"`.
     pub etag: Option<String>,
+    /// The digest fields every response carries.
+    pub digests: Vec<DigestField>,
 }
 
 impl Resource {
@@ -44,6 +48,7 @@ impl Resource {
         Self {
             body: body.into(),
             etag: Some("\"v1\"".to_owned()),
+            digests: Vec::new(),
         }
     }
 }
@@ -86,6 +91,8 @@ struct Shared {
     resources: HashMap<String, Resource>,
     faults: HashMap<String, VecDeque<Fault>>,
     redirects: HashMap<String, Redirect>,
+    /// `Range` headers whose next response gets a wrong content digest.
+    wrong_digests: HashMap<String, Vec<String>>,
     requests: Vec<Recorded>,
     /// Bytes per second for each response body.
     rate: Option<u64>,
@@ -170,6 +177,17 @@ impl FaultServer {
             .entry(path.to_owned())
             .or_default()
             .push_back(fault);
+    }
+
+    /// Sends a wrong `Content-Digest` and `Content-MD5` once, with the next
+    /// response to a request for `path` whose `Range` header is `range`,
+    /// such as `bytes=0-1023`; the bytes are right.
+    pub fn wrong_content_digest(&self, path: &str, range: &str) {
+        self.lock()
+            .wrong_digests
+            .entry(path.to_owned())
+            .or_default()
+            .push(range.to_owned());
     }
 
     pub fn requests(&self) -> Vec<Recorded> {
