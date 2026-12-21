@@ -9,7 +9,7 @@ mod effect;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
-mod macos;
+pub mod macos;
 pub mod notifier;
 mod settings;
 pub mod shown;

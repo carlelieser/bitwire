@@ -11,6 +11,8 @@ mod fakes;
 mod guard;
 mod ledger;
 mod links;
+#[cfg(target_os = "macos")]
+mod macos;
 mod monitor;
 mod selection;
 mod watcher;

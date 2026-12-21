@@ -6,6 +6,8 @@
 mod clock;
 
 mod alerts;
+#[cfg(target_os = "macos")]
+mod macos;
 mod notifier;
 mod shown;
 mod wording;

@@ -12,7 +12,7 @@ pub mod links;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
-mod macos;
+pub mod macos;
 pub mod monitor;
 pub mod selection;
 pub mod watcher;

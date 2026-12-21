@@ -62,7 +62,8 @@ impl Board for Pasteboard {
     }
 }
 
-fn access_of(behavior: NSPasteboardAccessBehavior) -> Access {
+/// What the person's *Paste from Other Apps* choice lets the monitor do.
+pub fn access_of(behavior: NSPasteboardAccessBehavior) -> Access {
     if behavior == NSPasteboardAccessBehavior::AlwaysDeny {
         Access::Blocked
     } else {
@@ -129,21 +130,4 @@ fn pattern(name: &[u8]) -> Option<Retained<NSString>> {
     let symbol = unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr().cast::<c_char>()) };
     let constant = unsafe { symbol.cast::<*const NSString>().as_ref() }?;
     unsafe { Retained::retain(constant.cast_mut()) }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_always_deny_blocks() {
-        assert_eq!(access_of(NSPasteboardAccessBehavior::AlwaysDeny), Access::Blocked);
-        for behavior in [
-            NSPasteboardAccessBehavior::Default,
-            NSPasteboardAccessBehavior::Ask,
-            NSPasteboardAccessBehavior::AlwaysAllow,
-        ] {
-            assert_eq!(access_of(behavior), Access::Allowed);
-        }
-    }
 }
