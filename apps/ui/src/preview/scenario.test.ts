@@ -22,10 +22,26 @@ describe("the all scenario", () => {
     expect(waiting.some((entry) => entry.retryAt === undefined)).toBe(true);
   });
 
-  it("has disk-full pauses with and without a shortfall", () => {
+  it("has a disk-full pause for each message", () => {
     const full = sample.filter((entry) => entry.pausedReason === "disk_full");
 
-    expect(full.map((entry) => entry.diskFull !== undefined).sort()).toEqual([false, true]);
+    expect(full.map((entry) => [entry.diskFull?.volume, entry.diskFull?.neededBytes])).toEqual([
+      ["Macintosh HD", 3_000_000_000],
+      ["Macintosh HD", undefined],
+      [undefined, undefined],
+    ]);
+  });
+
+  it("has a running job for each connection summary", () => {
+    const running = sample.filter((entry) => entry.state === "active");
+
+    expect(running.map((entry) => [entry.targetConnections, entry.hostConnectionLimit])).toEqual([
+      [8, 8],
+      [6, undefined],
+      [undefined, undefined],
+      [undefined, 4],
+      [undefined, undefined],
+    ]);
   });
 
   it("has every error kind the UI words", () => {

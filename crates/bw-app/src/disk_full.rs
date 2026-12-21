@@ -20,16 +20,20 @@ pub(crate) async fn pause(shared: &Shared, id: JobId) {
     drop(shared.jobs.apply_change(id, change).await);
 }
 
-/// Absent when the job's size or the volume's room cannot be read, and
-/// when the volume turns out to have enough after all.
+/// Absent when the volume cannot be read. The room needed is left out
+/// when the job's size is unknown, and when the volume turns out to have
+/// enough after all.
 async fn shortfall(shared: &Shared, id: JobId) -> Option<DiskFull> {
     let job = shared.jobs.get(id).await.ok()?;
-    let remaining = job.total_bytes?.saturating_sub(job.completed_bytes);
     let settings = shared.settings.get();
     let folder = job.directory.as_ref().unwrap_or(&settings.default_dir);
     let space = shared.storage.free_space(folder).await.ok()?;
-    let needed_bytes = remaining.saturating_sub(space.available_bytes);
-    (needed_bytes > 0).then_some(DiskFull {
+    let needed_bytes = job
+        .total_bytes
+        .map(|total| total.saturating_sub(job.completed_bytes))
+        .map(|remaining| remaining.saturating_sub(space.available_bytes))
+        .filter(|needed| *needed > 0);
+    Some(DiskFull {
         volume: space.volume,
         needed_bytes,
     })

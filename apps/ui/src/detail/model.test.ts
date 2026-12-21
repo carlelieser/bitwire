@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ConnectionView, JobView } from "../engine/rpc.gen";
-import { averageSpeed, combine, connectionStatus, formatRange, problem, resumable, runSeconds } from "./model";
+import { averageSpeed, combine, connectionStatus, connectionSummary, formatRange, problem, resumable, runSeconds } from "./model";
 
 const row = (overrides: Partial<JobView>) => ({
   job: { id: "j", queue: "q", name: "a.iso", input: "https://example.com/a.iso", state: "active", completedBytes: 0, createdAt: 0, ...overrides } as JobView,
@@ -43,8 +43,15 @@ describe("problem", () => {
     expect(problem(full, 1000)?.action?.does).toBe("resume");
   });
 
-  it("says only that the disk is full when the engine could not tell more", () => {
-    expect(problem({ state: "paused", pausedReason: "disk_full" }, 1000)?.text).toBe("The disk is full.");
+  it("names the volume alone when the room it lacks is unknown", () => {
+    const full = { state: "paused", pausedReason: "disk_full", diskFull: { volume: "Backup" } } as const;
+
+    expect(problem(full, 1000)?.text).toBe("Backup ran out of space.");
+    expect(problem(full, 1000)?.action?.does).toBe("resume");
+  });
+
+  it("says only that the disk ran out of space when the engine could not read the volume", () => {
+    expect(problem({ state: "paused", pausedReason: "disk_full" }, 1000)?.text).toBe("The disk ran out of space.");
   });
 });
 
@@ -89,21 +96,37 @@ describe("combine", () => {
 });
 
 describe("connections", () => {
+  const connection = (overrides: Partial<ConnectionView>): ConnectionView => ({
+    remaining: [0, 1],
+    bytesPerSecond: 9,
+    isRacer: false,
+    retries: 0,
+    status: "downloading",
+    ...overrides,
+  });
+
   it("writes a shared unit once", () => {
     expect(formatRange(120_000_000, 184_000_000, 1000)).toBe("120.0–184.0 MB");
     expect(formatRange(900_000, 2_000_000, 1000)).toBe("900.0 KB–2.0 MB");
   });
 
-  it("labels each connection by its status", () => {
-    const connection = (overrides: Partial<ConnectionView>): ConnectionView => ({
-      remaining: [0, 1],
-      bytesPerSecond: 9,
-      isRacer: false,
-      retries: 0,
-      status: "downloading",
-      ...overrides,
-    });
+  it("sums up the open connections, the target, and what the host allows", () => {
+    const open = (count: number) => Array.from({ length: count }, () => connection({}));
 
+    expect(connectionSummary(open(6), { targetConnections: 8, hostConnectionLimit: 8 })).toBe("6 of 8 connections · this host allows 8");
+    expect(connectionSummary(open(1), { targetConnections: 1 })).toBe("1 of 1 connection");
+    expect(connectionSummary(open(3), { hostConnectionLimit: 4 })).toBe("3 connections · this host allows 4");
+    expect(connectionSummary(open(1), {})).toBe("1 connection");
+    expect(connectionSummary(open(2), {})).toBe("2 connections");
+  });
+
+  it("does not count a range waiting out a retry as open", () => {
+    const waiting = connection({ status: "retrying", bytesPerSecond: 0 });
+
+    expect(connectionSummary([connection({}), waiting, connection({ status: "connecting" })], { targetConnections: 3 })).toBe("2 of 3 connections");
+  });
+
+  it("labels each connection by its status", () => {
     expect(connectionStatus(connection({ status: "connecting", bytesPerSecond: 0 }))).toBe("Connecting");
     expect(connectionStatus(connection({ status: "retrying", bytesPerSecond: 0 }))).toBe("Retrying");
     expect(connectionStatus(connection({}))).toBe("Downloading");

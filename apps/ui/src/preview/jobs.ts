@@ -36,9 +36,11 @@ function runningSeeds(now: number): Seed[] {
   const startedAt = now - 120;
   const running = { startedAt, hasRanges: true, mime: "application/x-iso9660-image" };
   return [
-    { ...running, name: NAME_OF_STATE.active, state: "active", totalBytes: 6 * GB, completedBytes: 2.5 * GB },
-    { ...running, name: "an-unusually-long-archive-name-for-truncation-checks-2026-12-21-final-release.tar.gz", state: "active", totalBytes: 9 * GB, completedBytes: GB },
+    { ...running, name: NAME_OF_STATE.active, state: "active", totalBytes: 6 * GB, completedBytes: 2.5 * GB, targetConnections: 8, hostConnectionLimit: 8 },
+    { ...running, name: "an-unusually-long-archive-name-for-truncation-checks-2026-12-21-final-release.tar.gz", state: "active", totalBytes: 9 * GB, completedBytes: GB, targetConnections: 6 },
     { ...running, name: "finishing-in-a-few-seconds.zip", state: "active", totalBytes: 120 * MB, completedBytes: 90 * MB },
+    { ...running, name: "host-limit-only.iso", state: "active", totalBytes: 3 * GB, completedBytes: GB, hostConnectionLimit: 4 },
+    { ...running, name: "no-connection-counts.iso", state: "active", totalBytes: 2 * GB, completedBytes: 500 * MB },
     { name: NAME_OF_STATE.starting, state: "starting" },
     { name: NAME_OF_STATE.resolving, state: "resolving" },
     { name: NAME_OF_STATE.verifying, state: "verifying", totalBytes: 2 * GB, completedBytes: 2 * GB },
@@ -69,7 +71,8 @@ function pausedSeeds(): Seed[] {
     paused("paused-all.bin", { pausedReason: "all" }),
     paused("paused-queue.bin", { pausedReason: "queue", queue: QUEUE_NIGHT }),
     paused("paused-disk-full-with-shortfall.bin", { pausedReason: "disk_full", diskFull: { volume: "Macintosh HD", neededBytes: 3 * GB } }),
-    paused("paused-disk-full-no-shortfall.bin", { pausedReason: "disk_full" }),
+    paused("paused-disk-full-volume-only.bin", { pausedReason: "disk_full", diskFull: { volume: "Macintosh HD" } }),
+    paused("paused-disk-full-no-volume.bin", { pausedReason: "disk_full" }),
     paused("paused-downloader-off.bin", { pausedReason: "adapter_disabled" }),
     paused("paused-needs-input.bin", { pausedReason: "input_required" }),
   ];

@@ -116,21 +116,23 @@ async fn detail_fields_read_back(state: &dyn StatePort) {
 }
 
 async fn a_shortfall_reads_back(state: &dyn StatePort) {
-    let mut paused = job(31, MAIN, "paused.iso", "https://example.com/paused.iso");
-    paused.state = State::Paused {
-        reason: PauseReason::DiskFull,
-        resume_step: None,
-    };
-    paused.disk_full = Some(DiskFull {
-        volume: "Backup".to_owned(),
-        needed_bytes: 1 << 40,
-    });
-    commit(state, vec![StateWrite::put_job(paused.clone())]).await;
+    for needed_bytes in [Some(1 << 40), None] {
+        let mut paused = job(31, MAIN, "paused.iso", "https://example.com/paused.iso");
+        paused.state = State::Paused {
+            reason: PauseReason::DiskFull,
+            resume_step: None,
+        };
+        paused.disk_full = Some(DiskFull {
+            volume: "Backup".to_owned(),
+            needed_bytes,
+        });
+        commit(state, vec![StateWrite::put_job(paused.clone())]).await;
 
-    let stored = state.job(paused.id).await.expect("job");
+        let stored = state.job(paused.id).await.expect("job");
 
-    assert_eq!(stored, Some(paused.clone()), "the shortfall did not read back");
-    commit(state, vec![StateWrite::DeleteJob(paused.id)]).await;
+        assert_eq!(stored, Some(paused.clone()), "the shortfall did not read back");
+        commit(state, vec![StateWrite::DeleteJob(paused.id)]).await;
+    }
 }
 
 async fn a_retry_time_reads_back(state: &dyn StatePort) {

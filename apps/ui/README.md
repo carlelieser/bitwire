@@ -44,7 +44,7 @@ Scenarios (`src/preview/scenario.ts`):
 
 | Scenario | Shows |
 | --- | --- |
-| `all` | A job in every state, pause reason, and failure kind; every connection status; four queues, one paused; settings from every layer, including environment and `--set`; a left-over `config.toml`; 200 GB free |
+| `all` | A job in every state, pause reason, and failure kind; each disk-full message; running jobs with and without a connection target and host limit; every connection status; four queues, one paused; settings from every layer, including environment and `--set`; a left-over `config.toml`; 200 GB free |
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
 | `low-space` | 2 GB free, for the add dialog's warning |

@@ -27,7 +27,7 @@ pub struct JobView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_reason: Option<PausedReason>,
     /// Set when `pausedReason` is `disk_full` and the engine could tell
-    /// which volume ran out and by how much.
+    /// which volume ran out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk_full: Option<DiskFullView>,
     /// Set when `state` is `failed`.
@@ -69,6 +69,14 @@ pub struct JobView {
     /// Only from `job.get` with `include: ["connections"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connections: Option<Vec<ConnectionView>>,
+    /// Only with `include: ["connections"]`: how many connections the job
+    /// aims for now; absent unless it is downloading over ranges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_connections: Option<u32>,
+    /// Only with `include: ["connections"]`: the connection count learned
+    /// for the job's host; absent when none is stored or it expired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_connection_limit: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -86,8 +94,10 @@ pub struct JobErrorView {
 pub struct DiskFullView {
     /// The volume's label, else its mount point or drive.
     pub volume: String,
-    /// Bytes the download needs beyond what the volume had free.
-    pub needed_bytes: u64,
+    /// Bytes the download needs beyond what the volume had free; absent
+    /// when the size is unknown or the volume had room again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needed_bytes: Option<u64>,
 }
 
 /// A job's state on the wire.
@@ -152,19 +162,24 @@ impl From<PauseReason> for PausedReason {
     }
 }
 
+/// Why a paused job waits, or what a failed one failed with.
+fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
+    match job.state {
+        State::Paused { reason, .. } => (Some(reason.into()), None),
+        State::Failed(Failure { kind, .. }) => (
+            None,
+            Some(JobErrorView {
+                kind: kind.name().to_owned(),
+                message: job.error_message.clone(),
+            }),
+        ),
+        _ => (None, None),
+    }
+}
+
 impl From<&JobRecord> for JobView {
     fn from(job: &JobRecord) -> Self {
-        let (paused_reason, error) = match job.state {
-            State::Paused { reason, .. } => (Some(reason.into()), None),
-            State::Failed(Failure { kind, .. }) => (
-                None,
-                Some(JobErrorView {
-                    kind: kind.name().to_owned(),
-                    message: job.error_message.clone(),
-                }),
-            ),
-            _ => (None, None),
-        };
+        let (paused_reason, error) = reason(job);
         Self {
             id: job.id.to_string(),
             queue: job.queue.to_string(),
@@ -193,6 +208,8 @@ impl From<&JobRecord> for JobView {
             position: job.position,
             segments: None,
             connections: None,
+            target_connections: None,
+            host_connection_limit: None,
         }
     }
 }

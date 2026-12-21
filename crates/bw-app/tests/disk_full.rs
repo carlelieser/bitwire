@@ -14,7 +14,15 @@ const AVAILABLE: u64 = 100_000;
 fn shortfall() -> DiskFull {
     DiskFull {
         volume: "Backup".to_owned(),
-        needed_bytes: 4 * BLOCK - AVAILABLE,
+        needed_bytes: Some(4 * BLOCK - AVAILABLE),
+    }
+}
+
+/// The volume, without the room it lacks.
+fn volume_only() -> DiskFull {
+    DiskFull {
+        volume: "Backup".to_owned(),
+        needed_bytes: None,
     }
 }
 
@@ -34,7 +42,11 @@ fn setup(state: Arc<MemoryState>, available_bytes: u64) -> Setup {
 }
 
 async fn full_disk(setup: Setup) -> (Fixture, JobRecord) {
-    let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
+    full_disk_over(setup, GatedProtocol::open()).await
+}
+
+async fn full_disk_over(setup: Setup, protocol: GatedProtocol) -> (Fixture, JobRecord) {
+    let fixture = Fixture::start_with(setup, protocol).await;
     let add = AddJob {
         input: Locator::parse(URL).expect("fixture URL"),
         directory: None,
@@ -69,11 +81,20 @@ async fn the_shortfall_survives_a_restart() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_volume_with_room_leaves_the_shortfall_unknown() {
+async fn a_volume_with_room_again_is_named_without_a_shortfall() {
     let (_fixture, job) = full_disk(setup(Arc::default(), 10 * BLOCK)).await;
 
     assert_eq!(job.state, FULL);
-    assert_eq!(job.disk_full, None);
+    assert_eq!(job.disk_full, Some(volume_only()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_of_unknown_size_names_the_volume_without_a_shortfall() {
+    let protocol = GatedProtocol::open().without_size();
+    let (_fixture, job) = full_disk_over(setup(Arc::default(), AVAILABLE), protocol).await;
+
+    assert_eq!(job.state, FULL);
+    assert_eq!(job.disk_full, Some(volume_only()));
 }
 
 #[tokio::test(start_paused = true)]

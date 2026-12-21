@@ -54,7 +54,7 @@ fn a_full_disk_pause_carries_the_volume_and_the_room_it_needs() {
     let job = JobRecord {
         disk_full: Some(DiskFull {
             volume: "Backup".to_owned(),
-            needed_bytes: 6,
+            needed_bytes: Some(6),
         }),
         ..record(paused)
     };
@@ -62,6 +62,25 @@ fn a_full_disk_pause_carries_the_volume_and_the_room_it_needs() {
     let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
 
     assert_eq!(wire["diskFull"], json!({ "volume": "Backup", "neededBytes": 6 }));
+}
+
+#[test]
+fn a_full_disk_pause_without_a_known_shortfall_names_only_the_volume() {
+    let paused = State::Paused {
+        reason: PauseReason::DiskFull,
+        resume_step: None,
+    };
+    let job = JobRecord {
+        disk_full: Some(DiskFull {
+            volume: "Backup".to_owned(),
+            needed_bytes: None,
+        }),
+        ..record(paused)
+    };
+
+    let wire = serde_json::to_value(JobView::from(&job)).expect("serializes");
+
+    assert_eq!(wire["diskFull"], json!({ "volume": "Backup" }));
 }
 
 #[test]
@@ -196,4 +215,21 @@ fn list_params_may_be_empty() {
     let params: ListParams = serde_json::from_value(json!({})).expect("deserializes");
 
     assert_eq!(params, ListParams::default());
+}
+
+#[test]
+fn connection_counts_are_in_camel_case_and_absent_when_unknown() {
+    let counted = JobView {
+        target_connections: Some(6),
+        host_connection_limit: Some(8),
+        ..JobView::from(&record(State::Active))
+    };
+
+    let wire = serde_json::to_value(counted).expect("serializes");
+    let plain = serde_json::to_value(JobView::from(&record(State::Active))).expect("serializes");
+
+    assert_eq!(wire["targetConnections"], 6);
+    assert_eq!(wire["hostConnectionLimit"], 8);
+    assert!(plain.get("targetConnections").is_none(), "{plain}");
+    assert!(plain.get("hostConnectionLimit").is_none(), "{plain}");
 }
