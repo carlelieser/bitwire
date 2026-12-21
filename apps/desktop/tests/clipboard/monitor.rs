@@ -290,3 +290,22 @@ fn a_system_that_cant_be_asked_is_told_once_and_counts_anew_once_it_answers() {
     assert_eq!(desk.failures(), ["The compositor went away."]);
     assert_eq!((setup.board.clipboard().reads, desk.offered()), (0, vec![]));
 }
+
+#[test]
+fn switching_the_monitor_off_forgets_the_links_it_offered() {
+    let (mut setup, desk) = (setup(), FakeDesk::default());
+    look(&mut setup, &desk);
+    setup.board.copy(LINK);
+    look(&mut setup, &desk);
+
+    let off = FakeDesk {
+        is_on: false,
+        ..FakeDesk::default()
+    };
+    look(&mut setup, &off);
+    look(&mut setup, &desk);
+    setup.board.copy(LINK);
+    look(&mut setup, &desk);
+
+    assert_eq!(desk.offered(), [toast(&[LINK]), toast(&[LINK])]);
+}

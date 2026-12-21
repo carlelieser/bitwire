@@ -79,8 +79,10 @@ impl Monitor {
         self.board.watch(watching.is_some());
         let Some(extensions) = watching else {
             self.last = None;
+            self.ledger.clear();
             return;
         };
+        self.ledger.forget_expired(self.clock.now());
         match self.observe(desk, &extensions).await {
             Ok(()) => self.has_failed = false,
             Err(cause) if !self.has_failed => {
