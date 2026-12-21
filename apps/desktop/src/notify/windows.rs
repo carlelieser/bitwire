@@ -10,11 +10,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::{DateTime, IReference, PropertyValue, TypedEventHandler};
-use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows::UI::Notifications::{
     NotificationSetting, ToastActivatedEventArgs, ToastDismissalReason, ToastDismissedEventArgs,
     ToastNotification, ToastNotificationManager,
 };
+use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows::core::{HSTRING, IInspectable, Interface, Ref};
 use windows_registry::CURRENT_USER;
 
@@ -56,10 +56,11 @@ pub fn stop(_app: &AppHandle) {
 /// them there, where activating one does nothing.
 fn sweep(registered: &Registered) {
     let app_id = HSTRING::from(&registered.identity.app_id);
-    let removed = ToastNotificationManager::History().and_then(|history| match toast::sweep_of(registered.reach) {
-        Sweep::RunGroup => history.RemoveGroupWithId(&HSTRING::from(toast::RUN_GROUP), &app_id),
-        Sweep::Everything => history.ClearWithId(&app_id),
-    });
+    let removed =
+        ToastNotificationManager::History().and_then(|history| match toast::sweep_of(registered.reach) {
+            Sweep::RunGroup => history.RemoveGroupWithId(&HSTRING::from(toast::RUN_GROUP), &app_id),
+            Sweep::Everything => history.ClearWithId(&app_id),
+        });
     if let Err(error) = removed {
         eprintln!("bitwire: can't remove the notifications no later run can answer: {error}");
     }
@@ -135,11 +136,13 @@ pub async fn permission(_app: &AppHandle) -> Result<Permission, String> {
     let setting = ToastNotificationManager::CreateToastNotifierWithId(&id)
         .and_then(|notifier| notifier.Setting())
         .map_err(|error| format!("Bitwire can't ask whether it may notify: {error}."))?;
-    Ok(match (setting == NotificationSetting::Enabled, registered.reach) {
-        (false, _) => Permission::Denied,
-        (true, Reach::ActionCenter) => Permission::Granted,
-        (true, Reach::ScreenOnly) => Permission::ScreenOnly,
-    })
+    Ok(
+        match (setting == NotificationSetting::Enabled, registered.reach) {
+            (false, _) => Permission::Denied,
+            (true, Reach::ActionCenter) => Permission::Granted,
+            (true, Reach::ScreenOnly) => Permission::ScreenOnly,
+        },
+    )
 }
 
 pub async fn show(app: &AppHandle, notification: &Notification) -> Result<(), String> {

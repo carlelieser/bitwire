@@ -19,8 +19,12 @@ fn what_asks_the_engine_waits_until_the_run_first_connects() {
 #[test]
 fn what_does_not_ask_the_engine_is_done_at_once() {
     let mut gate = BeforeEngine::default();
-    let show = Effect::ShowJobs { ids: vec!["a".to_owned()] };
-    let add = Effect::Add { text: "https://a.example/a.iso".to_owned() };
+    let show = Effect::ShowJobs {
+        ids: vec!["a".to_owned()],
+    };
+    let add = Effect::Add {
+        text: "https://a.example/a.iso".to_owned(),
+    };
 
     assert_eq!(gate.pass(show.clone()), Some(show));
     assert_eq!(gate.pass(add.clone()), Some(add));

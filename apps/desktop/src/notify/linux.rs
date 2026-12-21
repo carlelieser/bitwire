@@ -45,7 +45,13 @@ pub fn stop(_app: &AppHandle) {
     tauri::async_runtime::block_on(async {
         for (server_id, server) in shown {
             let closed = bus
-                .call_method(Some(server.as_str()), PATH, Some(SERVER), "CloseNotification", &(server_id,))
+                .call_method(
+                    Some(server.as_str()),
+                    PATH,
+                    Some(SERVER),
+                    "CloseNotification",
+                    &(server_id,),
+                )
                 .await;
             if let Err(error) = closed {
                 eprintln!("bitwire: can't close a notification as Bitwire quits: {error}");

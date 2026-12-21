@@ -61,7 +61,10 @@ impl Shown {
     /// Each notification still shown, by the server's id for it and the
     /// unique bus name of the server that showed it; none are known after.
     pub fn take_all(&mut self) -> Vec<(u32, String)> {
-        self.0.drain(..).map(|entry| (entry.server_id, entry.server)).collect()
+        self.0
+            .drain(..)
+            .map(|entry| (entry.server_id, entry.server))
+            .collect()
     }
 }
 

@@ -25,9 +25,19 @@ pub fn is_elevated() -> Result<bool, String> {
     let size = u32::try_from(size_of::<TOKEN_ELEVATION>()).unwrap_or(u32::MAX);
     // SAFETY: `elevation` is a TOKEN_ELEVATION of `size` bytes, which TokenElevation fills.
     let read = unsafe {
-        GetTokenInformation(token, TokenElevation, (&raw mut elevation).cast(), size, &raw mut written)
+        GetTokenInformation(
+            token,
+            TokenElevation,
+            (&raw mut elevation).cast(),
+            size,
+            &raw mut written,
+        )
     };
-    let answer = if read == 0 { Err(failed()) } else { Ok(elevation.TokenIsElevated != 0) };
+    let answer = if read == 0 {
+        Err(failed())
+    } else {
+        Ok(elevation.TokenIsElevated != 0)
+    };
     // SAFETY: `token` was opened above and is closed once.
     unsafe { CloseHandle(token) };
     answer

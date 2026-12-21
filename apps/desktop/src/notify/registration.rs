@@ -33,7 +33,11 @@ pub enum Reach {
 }
 
 pub fn reach_of(is_elevated: bool) -> Reach {
-    if is_elevated { Reach::ScreenOnly } else { Reach::ActionCenter }
+    if is_elevated {
+        Reach::ScreenOnly
+    } else {
+        Reach::ActionCenter
+    }
 }
 
 /// Under which name Bitwire's toasts show, and the COM class that hears them.

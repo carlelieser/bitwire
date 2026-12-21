@@ -54,7 +54,11 @@ pub enum Dismissal {
 }
 
 pub fn group_of(kind: Kind) -> &'static str {
-    if kind.can_outlive_run() { JOBS_GROUP } else { RUN_GROUP }
+    if kind.can_outlive_run() {
+        JOBS_GROUP
+    } else {
+        RUN_GROUP
+    }
 }
 
 /// The toast for `notification`. Its activations are foreground ones, so
@@ -140,7 +144,10 @@ fn is_allowed_in_xml(character: char) -> bool {
 }
 
 fn escaped(text: &str) -> String {
-    let allowed: String = text.chars().filter(|&character| is_allowed_in_xml(character)).collect();
+    let allowed: String = text
+        .chars()
+        .filter(|&character| is_allowed_in_xml(character))
+        .collect();
     allowed
         .replace('&', "&amp;")
         .replace('<', "&lt;")

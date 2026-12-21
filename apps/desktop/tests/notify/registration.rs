@@ -1,5 +1,6 @@
 use bitwire_desktop::notify::registration::{
-    ACTIVATED_ARGUMENT, App, ICON_FILE, Identity, Reach, Value, app_key, class_key, identity, reach_of, removed, values,
+    ACTIVATED_ARGUMENT, App, ICON_FILE, Identity, Reach, Value, app_key, class_key, identity, reach_of,
+    removed, values,
 };
 use bitwire_desktop::notify::toast::{Sweep, sweep_of};
 
@@ -52,7 +53,11 @@ fn the_app_id_names_the_activator_and_the_activator_starts_this_executable() {
         values(&identity, &app(), Reach::ActionCenter),
         [
             value(&app_path, "DisplayName", "Bitwire"),
-            value(&app_path, "IconUri", r"C:\Users\a\AppData\Local\bitwire\notification.png"),
+            value(
+                &app_path,
+                "IconUri",
+                r"C:\Users\a\AppData\Local\bitwire\notification.png"
+            ),
             value(&app_path, "CustomActivator", identity.activator),
             value(
                 &server_path,
@@ -72,7 +77,10 @@ fn an_elevated_bitwire_names_no_activator_and_takes_away_one_named_before() {
     let names: Vec<&str> = written.iter().map(|value| value.name).collect();
     assert_eq!(names, ["DisplayName", "IconUri"]);
     assert!(written.iter().all(|value| value.key == app_key(&identity)));
-    assert_eq!(removed(&identity, reach_of(true)), [(app_key(&identity), "CustomActivator")]);
+    assert_eq!(
+        removed(&identity, reach_of(true)),
+        [(app_key(&identity), "CustomActivator")]
+    );
 }
 
 #[test]
@@ -111,7 +119,11 @@ fn windows_bundle(setting: &str) -> serde_json::Value {
 #[test]
 fn the_nsis_uninstaller_removes_what_the_shell_registers() {
     let (identifier, keys) = registered();
-    let hooks = read(windows_bundle("nsis")["installerHooks"].as_str().expect("NSIS hooks"));
+    let hooks = read(
+        windows_bundle("nsis")["installerHooks"]
+            .as_str()
+            .expect("NSIS hooks"),
+    );
 
     let after_uninstall = hooks
         .split("!macro NSIS_HOOK_POSTUNINSTALL")
@@ -135,13 +147,20 @@ fn the_msi_removes_what_the_shell_registers() {
     let fragment = read(wix["fragmentPaths"][0].as_str().expect("a WiX fragment"));
     let component = wix["componentRefs"][0].as_str().expect("a component");
 
-    assert!(fragment.contains(&format!(r#"<Component Id="{component}""#)), "{component}");
+    assert!(
+        fragment.contains(&format!(r#"<Component Id="{component}""#)),
+        "{component}"
+    );
     for key in keys {
         let removal = format!(r#"<RemoveRegistryKey Root="HKCU" Key="{key}" Action="removeOnUninstall" />"#);
         assert!(fragment.contains(&removal), "{removal}");
     }
-    assert!(fragment.contains(&format!(r#"<Directory Id="BitwireLocalData" Name="{identifier}" />"#)));
-    assert!(fragment.contains(&format!(r#"<RemoveFile Id="NotificationIcon" Name="{ICON_FILE}" On="uninstall" />"#)));
+    assert!(fragment.contains(&format!(
+        r#"<Directory Id="BitwireLocalData" Name="{identifier}" />"#
+    )));
+    assert!(fragment.contains(&format!(
+        r#"<RemoveFile Id="NotificationIcon" Name="{ICON_FILE}" On="uninstall" />"#
+    )));
 }
 
 /// A Windows path may hold UTF-16 that is not Unicode; the registry gets it as it is.
@@ -151,7 +170,13 @@ fn a_path_that_is_not_unicode_is_registered_as_the_system_gave_it() {
     use std::ffi::OsString;
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
 
-    let unpaired = [u16::from(b'C'), u16::from(b':'), u16::from(b'\\'), 0xD800, u16::from(b'x')];
+    let unpaired = [
+        u16::from(b'C'),
+        u16::from(b':'),
+        u16::from(b'\\'),
+        0xD800,
+        u16::from(b'x'),
+    ];
     let executable = OsString::from_wide(&unpaired);
     let app = App {
         executable: executable.clone(),

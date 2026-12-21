@@ -23,8 +23,18 @@ fn each_effect_on_one_job_comes_back_from_its_words() {
 
 #[test]
 fn effects_on_several_jobs_or_on_links_carry_nothing() {
-    assert_eq!(words_of(&Effect::ShowJobs { ids: vec![job(), job()] }), None);
-    assert_eq!(words_of(&Effect::Add { text: "https://a.example/a.iso".to_owned() }), None);
+    assert_eq!(
+        words_of(&Effect::ShowJobs {
+            ids: vec![job(), job()]
+        }),
+        None
+    );
+    assert_eq!(
+        words_of(&Effect::Add {
+            text: "https://a.example/a.iso".to_owned()
+        }),
+        None
+    );
 }
 
 #[test]

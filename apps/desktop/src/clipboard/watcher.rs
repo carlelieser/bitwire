@@ -66,7 +66,11 @@ impl<W> Restarting<W> {
         if let Some(watcher) = &state.current {
             return Ok(Arc::clone(watcher));
         }
-        if let Some(failed) = state.failed.as_ref().filter(|failed| self.clock.now() < failed.retry_at) {
+        if let Some(failed) = state
+            .failed
+            .as_ref()
+            .filter(|failed| self.clock.now() < failed.retry_at)
+        {
             return Err(failed.cause.clone());
         }
         let started = Arc::new(start().inspect_err(|cause| self.failed(&mut state, cause))?);

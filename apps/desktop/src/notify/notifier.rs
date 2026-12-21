@@ -97,7 +97,10 @@ impl Notifier {
             self.answered.pop_front();
         }
         let Some(at) = shown else {
-            return answer.carried.clone().filter(|_| answer.response != Response::Closed);
+            return answer
+                .carried
+                .clone()
+                .filter(|_| answer.response != Response::Closed);
         };
         let (answered, _) = self.waiting.remove(at)?;
         answered.content.effect_of(&answer.response).cloned()
@@ -105,14 +108,18 @@ impl Notifier {
 
     /// The notifications shown and not answered yet, oldest first.
     pub fn unanswered(&self) -> Vec<String> {
-        self.waiting.iter().map(|(notification, _)| notification.id.clone()).collect()
+        self.waiting
+            .iter()
+            .map(|(notification, _)| notification.id.clone())
+            .collect()
     }
 
     /// The system refused to show notification `id`, or one could not be
     /// made. Whether to say so: only the first time, since the next one would
     /// be refused for the same reason.
     pub fn refused(&mut self, id: Option<&str>) -> bool {
-        self.waiting.retain(|(notification, _)| Some(notification.id.as_str()) != id);
+        self.waiting
+            .retain(|(notification, _)| Some(notification.id.as_str()) != id);
         !std::mem::replace(&mut self.has_complained, true)
     }
 

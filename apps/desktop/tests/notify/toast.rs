@@ -51,7 +51,10 @@ fn button(id: &str) -> Response {
 
 #[test]
 fn a_jobs_toast_carries_its_job_on_itself_and_on_each_button() {
-    let xml = xml_of(&shown(Kind::Finished, finished(&engine_job("disk.iso", "complete"))));
+    let xml = xml_of(&shown(
+        Kind::Finished,
+        finished(&engine_job("disk.iso", "complete")),
+    ));
 
     assert_eq!(
         xml,
@@ -108,18 +111,30 @@ fn every_part_of_a_toast_comes_back_as_itself_with_what_it_does() {
     let arguments = |part: &str, verb: &str| format!("{ID} {part} {verb} {JOB}");
 
     assert!(xml.contains(&arguments("default", "show")));
-    assert_eq!(activation_of(&arguments("default", "show")), answer(Response::Default, Some(content.effect.clone())));
+    assert_eq!(
+        activation_of(&arguments("default", "show")),
+        answer(Response::Default, Some(content.effect.clone()))
+    );
     for action in &content.actions {
         let carried = arguments(action.id, action.id);
         assert!(xml.contains(&format!(r#"arguments="{carried}""#)));
-        assert_eq!(activation_of(&carried), answer(button(action.id), Some(action.effect.clone())));
+        assert_eq!(
+            activation_of(&carried),
+            answer(button(action.id), Some(action.effect.clone()))
+        );
     }
 }
 
 #[test]
 fn an_activation_without_a_job_answers_only_the_notification_it_names() {
-    assert_eq!(activation_of(&format!("{ID} default")), answer(Response::Default, None));
-    assert_eq!(activation_of(&format!("{ID} download")), answer(button("download"), None));
+    assert_eq!(
+        activation_of(&format!("{ID} default")),
+        answer(Response::Default, None)
+    );
+    assert_eq!(
+        activation_of(&format!("{ID} download")),
+        answer(button("download"), None)
+    );
 }
 
 #[test]
