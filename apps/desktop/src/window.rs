@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tauri::{AppHandle, Manager, WebviewWindow, Window, WindowEvent};
+use tauri::{AppHandle, Manager, Runtime, WebviewWindow, Window, WindowEvent};
 
 use crate::notify;
 use crate::shell_settings::ShellSettings;
@@ -17,16 +17,16 @@ pub struct Dock {
     is_always_shown: AtomicBool,
 }
 
-pub fn main(app: &AppHandle) -> Option<WebviewWindow> {
+pub fn main<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
     app.get_webview_window(MAIN)
 }
 
-pub fn is_main_focused(app: &AppHandle) -> bool {
+pub fn is_main_focused<R: Runtime>(app: &AppHandle<R>) -> bool {
     main(app).is_some_and(|window| window.is_focused().unwrap_or(false))
 }
 
 /// Whether the person is looking at the main window: shown, not minimized, and focused.
-pub fn is_main_attended(app: &AppHandle) -> bool {
+pub fn is_main_attended<R: Runtime>(app: &AppHandle<R>) -> bool {
     main(app).is_some_and(|window| {
         let is_shown = window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true);
         is_shown && window.is_focused().unwrap_or(false)
@@ -34,7 +34,7 @@ pub fn is_main_attended(app: &AppHandle) -> bool {
 }
 
 /// Opens the main window, or brings it forward.
-pub fn show(app: &AppHandle) {
+pub fn show<R: Runtime>(app: &AppHandle<R>) {
     with_main(app, |window| {
         set_dock(app, true)?;
         window.unminimize()?;
@@ -43,14 +43,14 @@ pub fn show(app: &AppHandle) {
     });
 }
 
-pub fn toggle(app: &AppHandle) {
+pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
     let is_open = main(app).is_some_and(|window| {
         window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
     });
     if is_open { hide(app) } else { show(app) }
 }
 
-fn hide(app: &AppHandle) {
+fn hide<R: Runtime>(app: &AppHandle<R>) {
     with_main(app, |window| {
         window.hide()?;
         set_dock(app, false)
@@ -106,20 +106,20 @@ pub async fn has_tray() -> bool {
     true
 }
 
-fn with_main(app: &AppHandle, change: impl FnOnce(&WebviewWindow) -> tauri::Result<()>) {
+fn with_main<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&WebviewWindow<R>) -> tauri::Result<()>) {
     if let Some(Err(error)) = main(app).map(|window| change(&window)) {
         eprintln!("bitwire: can't change the main window: {error}");
     }
 }
 
 #[cfg(target_os = "macos")]
-fn set_dock(app: &AppHandle, is_window_open: bool) -> tauri::Result<()> {
+fn set_dock<R: Runtime>(app: &AppHandle<R>, is_window_open: bool) -> tauri::Result<()> {
     let is_always_shown = app.state::<Dock>().is_always_shown.load(Ordering::Relaxed);
     app.set_dock_visibility(is_window_open || is_always_shown)
 }
 
 #[cfg(not(target_os = "macos"))]
 #[allow(clippy::unnecessary_wraps)]
-fn set_dock(_app: &AppHandle, _is_window_open: bool) -> tauri::Result<()> {
+fn set_dock<R: Runtime>(_app: &AppHandle<R>, _is_window_open: bool) -> tauri::Result<()> {
     Ok(())
 }

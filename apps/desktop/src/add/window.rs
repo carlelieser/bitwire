@@ -1,6 +1,6 @@
 //! Opening the add dialog: on the main window, or in a window of its own.
 
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use super::ADD_DOWNLOAD;
 use super::place::{Display, centered, display_at};
@@ -13,7 +13,7 @@ const WIDTH: f64 = 640.0;
 const HEIGHT: f64 = 640.0;
 const MIN_HEIGHT: f64 = 420.0;
 
-fn main_state(app: &AppHandle) -> Option<MainWindow> {
+fn main_state<R: Runtime>(app: &AppHandle<R>) -> Option<MainWindow> {
     let window = main_window::main(app)?;
     Some(MainWindow {
         is_visible: window.is_visible().ok()?,
@@ -22,7 +22,7 @@ fn main_state(app: &AppHandle) -> Option<MainWindow> {
 }
 
 /// Opens the add dialog with `text` in it, where the main window's state says.
-pub fn open(app: &AppHandle, text: &str) -> tauri::Result<()> {
+pub fn open<R: Runtime>(app: &AppHandle<R>, text: &str) -> tauri::Result<()> {
     match destination(main_state(app)) {
         Destination::Sheet => open_in_main(app, text),
         Destination::Standalone => {
@@ -34,13 +34,13 @@ pub fn open(app: &AppHandle, text: &str) -> tauri::Result<()> {
 
 /// Brings the main window forward and gives the text to its dialog, whatever
 /// state the window was in.
-pub fn open_in_main(app: &AppHandle, text: &str) -> tauri::Result<()> {
+pub fn open_in_main<R: Runtime>(app: &AppHandle<R>, text: &str) -> tauri::Result<()> {
     app.state::<Pending>().push(Destination::Sheet, text);
     main_window::show(app);
     app.emit_to(main_window::MAIN, ADD_DOWNLOAD, ())
 }
 
-fn open_standalone(app: &AppHandle) -> tauri::Result<()> {
+fn open_standalone<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(LABEL) {
         window.unminimize()?;
         window.set_focus()?;
@@ -61,7 +61,7 @@ fn open_standalone(app: &AppHandle) -> tauri::Result<()> {
 
 /// Centers the window on the display under the pointer, else leaves it where
 /// the system put it.
-fn place(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
+fn place<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) -> tauri::Result<()> {
     let pointer = app.cursor_position()?;
     let displays: Vec<Display> = app
         .available_monitors()?

@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use bw_core::api::Request;
 use bw_core::api::settings::{SettingsChangedEvent, SettingsView};
 use bw_core::ports::ClockPort;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 pub use board::{Access, Board};
 pub use links::CopiedLink;
@@ -155,7 +155,7 @@ fn system(app: &AppHandle, clock: Arc<dyn ClockPort>) -> Arc<dyn Board> {
 }
 
 /// Follows the engine's clipboard settings as they change.
-pub fn on_engine_event(app: &AppHandle, event: &Request) {
+pub fn on_engine_event<R: Runtime>(app: &AppHandle<R>, event: &Request) {
     if event.method != "settings.changed" {
         return;
     }
