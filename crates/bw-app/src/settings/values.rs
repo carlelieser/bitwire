@@ -150,6 +150,14 @@ pub(crate) const KEYS: &[Key] = &[
         },
     },
     Key {
+        name: "checksum.sidecar_discovery",
+        kind: Kind::Switch,
+        set: |settings, value| {
+            settings.sidecar_discovery = value.as_bool().ok_or("must be true or false")?;
+            Ok(())
+        },
+    },
+    Key {
         name: "update.check",
         kind: Kind::Switch,
         set: |settings, value| {
@@ -194,6 +202,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         on_remote_change: settings.on_remote_change,
         preallocate: settings.preallocate,
         default_dir: settings.default_dir.display().to_string(),
+        sidecar_discovery: settings.sidecar_discovery,
         update_check: settings.update_check,
         update_channel: settings.update_channel,
         insecure_hosts: settings.insecure_hosts.names().map(str::to_owned).collect(),

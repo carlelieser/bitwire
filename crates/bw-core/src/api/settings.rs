@@ -91,6 +91,9 @@ pub struct SettingsView {
     pub preallocate: Preallocate,
     #[serde(rename = "storage.default_dir")]
     pub default_dir: String,
+    /// Whether `job.probe` looks for a checksum file published next to the URL.
+    #[serde(rename = "checksum.sidecar_discovery")]
+    pub sidecar_discovery: bool,
     /// Whether the desktop app looks for updates by itself.
     #[serde(rename = "update.check")]
     pub update_check: bool,
@@ -175,6 +178,12 @@ pub struct SettingsPatch {
         skip_serializing_if = "Option::is_none"
     )]
     pub default_dir: Option<String>,
+    #[serde(
+        rename = "checksum.sidecar_discovery",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sidecar_discovery: Option<bool>,
     #[serde(rename = "update.check", default, skip_serializing_if = "Option::is_none")]
     pub update_check: Option<bool>,
     #[serde(rename = "update.channel", default, skip_serializing_if = "Option::is_none")]

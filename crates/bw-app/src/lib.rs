@@ -24,6 +24,7 @@ mod live;
 mod name;
 mod plan;
 mod progress;
+mod published;
 mod queue_order;
 mod queues;
 mod quiet;
@@ -110,6 +111,9 @@ pub struct Settings {
     pub on_remote_change: RemoteChange,
     /// `storage.preallocate`.
     pub preallocate: Preallocate,
+    /// `checksum.sidecar_discovery`: whether `job.probe` looks for a
+    /// checksum file published next to the URL.
+    pub sidecar_discovery: bool,
     /// `update.check` and `update.channel`: kept here for the desktop app,
     /// which does the updating.
     pub update_check: bool,
@@ -165,6 +169,7 @@ impl Settings {
             stall_after: Duration::from_secs(10),
             on_remote_change: RemoteChange::Restart,
             preallocate: Preallocate::Auto,
+            sidecar_discovery: false,
             update_check: true,
             update_channel: UpdateChannel::Stable,
             insecure_hosts: InsecureHosts::default(),

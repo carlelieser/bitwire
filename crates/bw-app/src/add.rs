@@ -30,8 +30,9 @@ pub struct NewJob {
     pub job: AddJob,
     /// The file's name, which no server suggestion replaces.
     pub name: Option<String>,
-    /// What the user says the file's digest is.
-    pub checksum: Option<Checksum>,
+    /// What the user says the file's digest is, and one published next to
+    /// it, each with its origin.
+    pub checksums: Vec<Checksum>,
 }
 
 impl From<AddJob> for NewJob {
@@ -39,7 +40,7 @@ impl From<AddJob> for NewJob {
         Self {
             job,
             name: None,
-            checksum: None,
+            checksums: Vec::new(),
         }
     }
 }
@@ -95,7 +96,7 @@ impl Engine {
         let NewJob {
             job: add,
             name,
-            checksum,
+            checksums,
         } = new;
         let name = name.as_deref().map(valid_name).transpose()?;
         self.check(&add)?;
@@ -125,7 +126,7 @@ impl Engine {
             retry_at: None,
             elapsed_seconds: 0,
             position: 0,
-            checksums: checksum.into_iter().collect(),
+            checksums,
             mismatch_restarts: 0,
         };
         Ok((record, name.map(|_| id)))

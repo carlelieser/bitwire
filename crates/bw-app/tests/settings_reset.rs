@@ -35,6 +35,7 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         on_remote_change: Some(RemoteChange::Fail),
         preallocate: Some(Preallocate::Full),
         default_dir: Some(folder().join("elsewhere").display().to_string()),
+        sidecar_discovery: Some(true),
         update_check: Some(false),
         update_channel: Some(UpdateChannel::Beta),
         insecure_hosts: Some(vec!["nas.local".to_owned()]),

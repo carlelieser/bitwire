@@ -56,6 +56,35 @@ async fn an_entry_names_its_file_and_is_verified_against_its_checksum() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_published_checksum_is_kept_as_the_sidecar_files() {
+    let mut peer = Peer::ready().await;
+    peer.serve(URL, BODY);
+    let digest = fnv(BODY).await;
+
+    let entry = json!({ "input": URL, "checksum": format!("fnv1a64:{digest}"), "publishedChecksum": format!("fnv1a64:{digest}") });
+    let job = settled(&mut peer, entry, "complete").await;
+
+    let origins: Vec<&Value> = job["checksums"]
+        .as_array()
+        .expect("checksums")
+        .iter()
+        .map(|checksum| &checksum["origin"])
+        .collect();
+    assert_eq!(origins, [&json!("user"), &json!("sidecar")]);
+    assert_eq!(job["checksums"][1]["status"], "verified");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_published_checksum_that_is_not_one_is_refused() {
+    let mut peer = Peer::ready().await;
+
+    let entry = json!({ "input": URL, "publishedChecksum": "abc" });
+    let response = peer.call("job.add", json!({ "inputs": [entry] })).await;
+
+    assert_eq!(kind(&response), Some(ErrorKind::InvalidInput), "{response:?}");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_file_that_differs_from_its_checksum_fails_and_shows_its_digest() {
     let mut peer = Peer::ready().await;
     peer.serve(URL, BODY);
