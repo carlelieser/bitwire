@@ -6,6 +6,7 @@ export interface Schema {
   type?: string | string[];
   description?: string;
   properties?: Record<string, Schema>;
+  additionalProperties?: Schema;
   required?: string[];
   items?: Schema;
   enum?: unknown[];
@@ -136,7 +137,7 @@ export function typeOf(schema: Schema): string {
     case "array":
       return `${wrap(typeOf(schema.items ?? {}))}[]`;
     case "object":
-      return schema.properties === undefined ? "Record<string, unknown>" : objectBody(schema, "");
+      return schema.properties === undefined ? `Record<string, ${typeOf(schema.additionalProperties ?? {})}>` : objectBody(schema, "");
     default:
       return "unknown";
   }

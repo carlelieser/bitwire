@@ -65,8 +65,6 @@ Job data the API doesn't report, which the detail pane needs:
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| `settings.get` saying which layer each value comes from (default, `config.toml`, stored, `BITWIRE_*`, `--set`), for `config show --effective` and the Settings window | — | Unscheduled |
-| Telling the user in the app that a `config.toml` is left in the data folder of a Linux or Windows install, which the engine no longer reads (it only says so on stderr) | — | Unscheduled |
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
 | Keys for features not built yet, such as speed limits and file conflicts | Their features | With each feature |
@@ -128,7 +126,6 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Name and checksum fields, and the Advanced section | `job.add` options | Phase 3 |
 | Name-clash messages | Conflict handling | Phase 4 |
-| Free-space warning when the folder's free space can't be read, such as a folder that doesn't exist yet; the dialog shows nothing, since FEATURES words no message and doesn't say whether to measure the nearest folder that exists | A decision on the wording | Unscheduled |
 | Sign-in for protected links | Credentials | Phase 3 |
 | Open from drag and drop or the clipboard toast | F-1.2, F-1.3 | Phase 3 |
 | Quick add, and the standalone window when the main window is hidden | — | Unscheduled |

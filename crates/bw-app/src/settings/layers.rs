@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
 
+use bw_core::api::settings::{SettingLayer, SettingSource, SettingSources};
 use serde_json::{Map, Value};
 
 use super::values::{KEYS, Key, Kind, Reason, check_retry, invalid, key};
@@ -33,6 +34,20 @@ enum Origin {
     File(PathBuf),
     Environment(String),
     Flag,
+}
+
+impl Origin {
+    fn source(&self) -> SettingSource {
+        let layer = match self {
+            Self::File(_) => SettingLayer::File,
+            Self::Environment(_) => SettingLayer::Environment,
+            Self::Flag => SettingLayer::Flag,
+        };
+        SettingSource {
+            layer,
+            origin: Some(self.to_string()),
+        }
+    }
 }
 
 impl fmt::Display for Origin {
@@ -93,6 +108,34 @@ impl Resolved {
         }
         check_retry(&settings)?;
         Ok(settings)
+    }
+
+    /// The layer each key's value comes from, with `stored` between the
+    /// file and the variables.
+    pub fn sources(&self, stored: &Map<String, Value>) -> SettingSources {
+        KEYS.iter()
+            .map(|key| (key.name.to_owned(), self.source(key.name, stored)))
+            .collect()
+    }
+
+    fn source(&self, name: &str, stored: &Map<String, Value>) -> SettingSource {
+        let named = |entry: &&Entry| entry.key.name == name;
+        if let Some(entry) = self.above.iter().rev().find(named) {
+            return entry.origin.source();
+        }
+        if stored.contains_key(name) {
+            return SettingSource {
+                layer: SettingLayer::Stored,
+                origin: None,
+            };
+        }
+        match self.below.iter().find(named) {
+            Some(entry) => entry.origin.source(),
+            None => SettingSource {
+                layer: SettingLayer::Default,
+                origin: None,
+            },
+        }
     }
 
     /// Refuses a stored change to a key a later layer sets, which would
