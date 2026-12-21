@@ -1009,7 +1009,8 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
    ago", each with a submenu **Open**, **Reveal**; then **Show all**
    (Completed view).
 8. "{n} failed downloads", only while unseen failures exist; opens the
-   Failed view.
+   Failed view. A failure is seen once the main window has focus while it
+   shows the Failed view; the window tells the shell which view it shows.
 9. Separator.
 10. **Open Bitwire**, **Settings…**.
 11. **Quit Bitwire**; **Stop downloads and quit** while jobs are active.

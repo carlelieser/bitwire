@@ -57,6 +57,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         job_file::reveal_job_file,
         window::apply_shell_settings,
         window::has_tray,
+        window::view_shown,
         update::update_status,
         update::update_check,
         update::update_install,

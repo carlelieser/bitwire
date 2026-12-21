@@ -103,7 +103,6 @@ Running downloads keep the settings they started with. This is by design for now
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | **Speed limit** submenu and its **Custom…** window | Bandwidth limiter | Phase 3 |
-| Failures count as seen once the main window has focus, not once the Failed view is open | Sidebar | Unscheduled |
 | Upload speed while seeding | Torrents | Unscheduled |
 | Drop links on the Dock or menu bar icon | F-1.3 | Phase 3 |
 | Stop an idle engine after **Quit Bitwire** | Idle exit | With the feature |

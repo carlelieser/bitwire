@@ -7,6 +7,7 @@ import { createConnection, type EngineConnection } from "./engine/session";
 import type { EngineInfo, EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
 import { Sidebar } from "./sidebar/Sidebar";
+import { reportShownView } from "./sidebar/shownView";
 import { createSidebarState } from "./sidebar/state";
 import { type ClientSettingsStore, ROW_HEIGHTS } from "./settings/client";
 import type { Shell } from "./shell";
@@ -50,6 +51,7 @@ function Window(props: AppProps & { engine: EngineConnection }) {
   onCleanup(() => clearInterval(ticker));
   const sidebar = createSidebarState(localStorage);
   onCleanup(props.shell.onShowView(sidebar.selectKey));
+  reportShownView(sidebar.view, props.shell.viewShown);
   const connection = () => props.engine.connection();
   /** The last session, so the list keeps its data while the engine is away and loads again after. */
   const session = createMemo<EngineInfo | undefined>((previous) => {
