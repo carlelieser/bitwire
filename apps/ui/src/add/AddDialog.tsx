@@ -1,15 +1,16 @@
 // The add dialog (FEATURES §5 "Add dialog", F-1.1): paste or type inputs,
 // see each one probed, then add them running or paused.
 
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
 
-import { Button, FieldMessage, InlineAlert, Select, Sheet, SplitButton } from "../components";
+import { Button, FieldMessage, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
 import type { EngineApi, FsFreeSpaceParams, JobView, QueueView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { EntryList } from "./EntryList";
 import { type AddForm, createAddForm, type FindJob } from "./form";
 import { toAdd } from "./model";
 import { createQueues, folderSource, type Queues } from "./queues";
+import type { Arrival } from "./session";
 import { createFreeSpace, shortage, shortageText } from "./space";
 import { addsOnKey } from "./submitKey";
 import "./add.css";
@@ -20,6 +21,10 @@ export interface AddDialogProps {
   initial: string;
   /** The queue to start with, as when adding from a queue's empty view. */
   queue?: string | undefined;
+  /** Text that came for the open dialog, such as a link dropped on it. */
+  arrival?: (() => Arrival | undefined) | undefined;
+  /** In a window of its own, not a sheet on the main window. */
+  isStandalone?: boolean | undefined;
   findJob: FindJob;
   sizeBase: SizeBase;
   isMac: boolean;
@@ -33,6 +38,7 @@ export function AddDialog(props: AddDialogProps) {
   const queues = createQueues(props.api, localStorage, props.queue);
   const checked = () => toAdd(form.entries()).map((entry) => entry.input).join("\n");
   const space = createFreeSpace(props.api, () => spaceQuestion(form, queues.selected()), checked);
+  createEffect(on(() => props.arrival?.(), (arrived) => arrived !== undefined && form.append(arrived.text), { defer: true }));
   const add = async (isPaused: boolean) => {
     if (!form.canSubmit()) {
       return;
@@ -42,45 +48,68 @@ export function AddDialog(props: AddDialogProps) {
       props.onAdded(jobs);
     }
   };
+  const footer = <Footer canSubmit={form.canSubmit()} onCancel={() => props.onClose()} onAdd={(isPaused) => void add(isPaused)} />;
+  const body = <AddBody {...props} form={form} queues={queues} space={space} onAdd={(isPaused) => void add(isPaused)} />;
+  return (
+    <Show
+      when={props.isStandalone === true}
+      fallback={
+        <Sheet title="Add downloads" isOpen={true} onClose={() => props.onClose()} footer={footer}>
+          {body}
+        </Sheet>
+      }
+    >
+      <Panel title="Add downloads" onClose={() => props.onClose()} footer={footer}>
+        {body}
+      </Panel>
+    </Show>
+  );
+}
+
+interface AddBodyProps extends AddDialogProps {
+  form: AddForm;
+  queues: Queues;
+  space: ReturnType<typeof createFreeSpace>;
+  onAdd: (isPaused: boolean) => void;
+}
+
+/** Enter downloads, ⌘/Ctrl+Enter adds paused. */
+function AddBody(props: AddBodyProps) {
+  const { form, queues } = props;
   const onKeyDown = (event: KeyboardEvent) => {
     const isModified = props.isMac ? event.metaKey : event.ctrlKey;
     if (addsOnKey({ key: event.key, isModified, target: event.target as Element })) {
       event.preventDefault();
-      void add(isModified);
+      props.onAdd(isModified);
     }
   };
-  const footer = <Footer canSubmit={form.canSubmit()} onCancel={() => props.onClose()} onAdd={(isPaused) => void add(isPaused)} />;
   return (
-    <Sheet title="Add downloads" isOpen={true} onClose={() => props.onClose()} footer={footer}>
-      <div class="add-form" onKeyDown={onKeyDown}>
-        <Show when={form.failure()}>
-          {(message) => (
-            <InlineAlert severity="danger" action={{ label: "Retry", onClick: () => void add(false) }}>
-              {message()}
-            </InlineAlert>
-          )}
-        </Show>
-        <InputField form={form} />
-        <Rejected lines={form.rejected()} />
-        <Show when={form.entries().length > 0}>
-          <EntryList form={form} sizeBase={props.sizeBase} />
-        </Show>
-        <FolderField form={form} queue={queues.selected()} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
-        <Show when={queues.failure()}>
-          {(message) => <InlineAlert severity="warning">{`Bitwire couldn't load your queues: ${message()}`}</InlineAlert>}
-        </Show>
-        <Show when={queues.selected()}>
-          {(queue) => <QueueField queues={queues} queue={queue()} />}
-        </Show>
-        <Show when={shortage(form.entries(), space())}>
-          {(found) => (
-            <InlineAlert severity="warning" action={{ label: "Change folder", onClick: () => void form.chooseFolder(props.chooseFolder) }}>
-              {shortageText(found(), props.sizeBase)}
-            </InlineAlert>
-          )}
-        </Show>
-      </div>
-    </Sheet>
+    <div class="add-form" onKeyDown={onKeyDown}>
+      <Show when={form.failure()}>
+        {(message) => (
+          <InlineAlert severity="danger" action={{ label: "Retry", onClick: () => props.onAdd(false) }}>
+            {message()}
+          </InlineAlert>
+        )}
+      </Show>
+      <InputField form={form} />
+      <Rejected lines={form.rejected()} />
+      <Show when={form.entries().length > 0}>
+        <EntryList form={form} sizeBase={props.sizeBase} />
+      </Show>
+      <FolderField form={form} queue={queues.selected()} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
+      <Show when={queues.failure()}>
+        {(message) => <InlineAlert severity="warning">{`Bitwire couldn't load your queues: ${message()}`}</InlineAlert>}
+      </Show>
+      <Show when={queues.selected()}>{(queue) => <QueueField queues={queues} queue={queue()} />}</Show>
+      <Show when={shortage(form.entries(), props.space())}>
+        {(found) => (
+          <InlineAlert severity="warning" action={{ label: "Change folder", onClick: () => void form.chooseFolder(props.chooseFolder) }}>
+            {shortageText(found(), props.sizeBase)}
+          </InlineAlert>
+        )}
+      </Show>
+    </div>
   );
 }
 
@@ -104,18 +133,20 @@ function Footer(props: { canSubmit: boolean; onCancel: () => void; onAdd: (isPau
 }
 
 function InputField(props: { form: AddForm }) {
+  let field: HTMLTextAreaElement | undefined;
+  onMount(() => field?.focus());
   return (
     <div class="bw-field">
       <label for="add-inputs">Links</label>
       <textarea
         id="add-inputs"
+        ref={field}
         class="bw-input add-inputs"
         rows={3}
         placeholder="One link per line"
         spellcheck={false}
         value={props.form.text()}
         onInput={(event) => props.form.edit(event.currentTarget.value)}
-        autofocus
       />
     </div>
   );

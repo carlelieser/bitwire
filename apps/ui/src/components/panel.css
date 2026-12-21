@@ -1,0 +1,10 @@
+.bw-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--surface-1);
+}
+
+.bw-panel .bw-sheet-body {
+  flex: 1;
+}

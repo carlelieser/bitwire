@@ -808,6 +808,11 @@ deltas rather than full snapshots:
   open, drag-out), auto-update (Tauri updater plugin), single instance, deep
   links `bitwire://add?url=...` (always confirmed in the add dialog, never
   started silently).
+- Windows: `main`, `settings`, and `add`, the add dialog on its own while the
+  main window is hidden. All three load the one front end and choose their
+  screen by window label. The shell's own file-drop handler is off, so links
+  and text dropped on a window reach the page as ordinary drops; files and
+  links dropped on the macOS Dock icon arrive as the app's `Opened` event.
 - Front end (`apps/ui`): TypeScript + SolidJS (fine-grained reactivity keeps
   10k-row updates cheap), virtualized list, Fluent i18n.
 - Components (ADR-0012): Bitwire's own component layer in `apps/ui`, built
