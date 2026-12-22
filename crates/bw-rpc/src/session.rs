@@ -10,12 +10,13 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::feed::Feed;
-use crate::{
-    Outcome, ServerConfig, add, catalog, commands, fs, jobs, list, names, parse, queues, reply, settings,
-};
+use crate::{Outcome, ServerConfig, add, catalog, commands, fs, jobs, list, parse, queues, reply, settings};
 
+mod apart;
 #[cfg(test)]
 mod scope_tests;
+
+use apart::{APART, Apart};
 
 /// One connection's state: unauthenticated until `api.hello` succeeds.
 pub struct Session {
@@ -24,23 +25,18 @@ pub struct Session {
     outbound: mpsc::Sender<Vec<u8>>,
     subscriptions: HashMap<u64, JoinHandle<()>>,
     next_subscription: u64,
-    /// Calls being answered on tasks of their own.
-    apart: Vec<JoinHandle<()>>,
+    apart: Apart,
 }
-
-/// Methods answered on a task of their own, so a call that waits on a slow
-/// volume holds up no later call on the connection (ARCHITECTURE §9.2).
-const APART: [&str; 1] = ["job.previewNames"];
 
 impl Session {
     pub fn new(config: Arc<ServerConfig>, outbound: mpsc::Sender<Vec<u8>>) -> Self {
         Self {
+            apart: Apart::new(Arc::clone(&config), outbound.clone()),
             config,
             scope: None,
             outbound,
             subscriptions: HashMap::new(),
             next_subscription: 0,
-            apart: Vec::new(),
         }
     }
 
@@ -61,7 +57,7 @@ impl Session {
             }
         };
         if self.is_apart(&request) {
-            self.answer_apart(request);
+            self.apart.answer(request);
             return None;
         }
         let outcome = self.dispatch(&request).await;
@@ -78,21 +74,6 @@ impl Session {
             .zip(method)
             .is_some_and(|(scope, method)| catalog::allows(scope, method));
         is_call && is_allowed
-    }
-
-    /// Answers `request` on a task of its own, which sends the response
-    /// once it is ready, so later calls are answered meanwhile.
-    fn answer_apart(&mut self, request: Request) {
-        let config = Arc::clone(&self.config);
-        let outbound = self.outbound.clone();
-        self.apart.retain(|task| !task.is_finished());
-        self.apart.push(tokio::spawn(async move {
-            let outcome = names::preview(&config.engine, request.params).await;
-            let Some(id) = request.id else { return };
-            if let Ok(bytes) = serde_json::to_vec(&respond(id, outcome)) {
-                drop(outbound.send(bytes).await);
-            }
-        }));
     }
 
     async fn dispatch(&mut self, request: &Request) -> Outcome {
@@ -230,7 +211,7 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        for task in self.subscriptions.values().chain(&self.apart) {
+        for task in self.subscriptions.values() {
             task.abort();
         }
     }
