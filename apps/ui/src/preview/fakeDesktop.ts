@@ -26,7 +26,7 @@ export interface FakeNotification {
 
 export type DesktopShell = Pick<
   Shell,
-  "clipboardAccess" | "onClipboardOffer" | "onClipboardFailed" | "onNotificationRefused" | "notifyAdded" | "notificationPermission" | "openNotificationSettings" | "onShowJobs"
+  "clipboardAccess" | "onClipboardOffer" | "onClipboardFailed" | "onNotificationRefused" | "notifyAdded" | "onNotices" | "notificationPermission" | "openNotificationSettings" | "onShowJobs"
 >;
 
 export interface DesktopDeps {
@@ -111,22 +111,32 @@ function copiedNotification(links: CopiedLink[]): Omit<FakeNotification, "id" | 
 
 export function createFakeDesktop(deps: DesktopDeps): FakeDesktop {
   const center = createCenter(deps);
-  const [offers, failures, showJobs] = [listeners<CopiedLink[]>(), listeners<string>(), listeners<string[]>()];
+  const [offers, failures, showJobs, notices] = [listeners<CopiedLink[]>(), listeners<string>(), listeners<string[]>(), listeners<string[]>()];
   let isAttended = true;
   const show = (ids: string[]) => () => showJobs.send(ids);
-  const added = (jobs: { id: string; name: string }[], notice: string | undefined) => {
-    if (jobs.length === 0 && notice !== undefined) {
-      return { title: notice, body: "", actions: [] };
+  const added = (jobs: { id: string; name: string }[]) => ({ title: jobs.length === 1 ? `Added ${jobs[0]?.name}` : `Added ${jobs.length} downloads`, body: "", actions: ["Show"] });
+  /** What was not added reaches the person whatever the switches say: as a notification, else as a toast when the window is shown. */
+  const notifyNotAdded = (notice: string) => {
+    if (deps.plan.permission === "denied") {
+      notices.send([notice]);
+      return;
     }
-    const title = jobs.length === 1 ? `Added ${jobs[0]?.name}` : `Added ${jobs.length} downloads`;
-    return { title, body: notice ?? "", actions: ["Show"] };
+    center.post({ title: notice, body: "", actions: [], onActivated: show([]) });
   };
   const shell: DesktopShell = {
     clipboardAccess: () => asked(deps.plan.clipboardAccess),
     onClipboardOffer: offers.on,
     onClipboardFailed: failures.on,
     onNotificationRefused: center.refusals.on,
-    notifyAdded: (jobs, notice) => center.post({ ...added(jobs, notice), onActivated: show(jobs.map((job) => job.id)) }),
+    notifyAdded: (jobs, notice) => {
+      if (jobs.length > 0) {
+        center.post({ ...added(jobs), onActivated: show(jobs.map((job) => job.id)) });
+      }
+      if (notice !== undefined) {
+        notifyNotAdded(notice);
+      }
+    },
+    onNotices: notices.on,
     notificationPermission: () => asked(deps.plan.permission),
     openNotificationSettings: async () => deps.record("openNotificationSettings"),
     onShowJobs: showJobs.on,

@@ -3,12 +3,16 @@
 
 use serde::Deserialize;
 
-/// The events that can notify, each with its own switch (FEATURES §5 "Settings").
+/// The events that can notify; each has its own switch (FEATURES §5
+/// "Settings") but `NotAdded`, which tells of what the person asked for and
+/// did not happen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Finished,
     Failed,
     Added,
+    /// Rows an add left out, which no switch can silence.
+    NotAdded,
     Clipboard,
 }
 
@@ -17,6 +21,12 @@ impl Kind {
     /// carries the job; the others hold what only the run that showed them knows.
     pub fn can_outlive_run(self) -> bool {
         matches!(self, Self::Finished | Self::Failed)
+    }
+
+    /// Whether the person must hear of it even when the system shows no
+    /// notification, so the main window shows it when it next opens.
+    pub fn must_reach(self) -> bool {
+        self == Self::NotAdded
     }
 }
 
@@ -48,6 +58,7 @@ impl Switches {
             Kind::Finished => self.notify_finished,
             Kind::Failed => self.notify_failed,
             Kind::Added => self.notify_added,
+            Kind::NotAdded => true,
             Kind::Clipboard => self.notify_clipboard,
         }
     }

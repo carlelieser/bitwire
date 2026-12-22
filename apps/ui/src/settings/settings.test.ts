@@ -200,12 +200,12 @@ describe("actions", () => {
     expect(subject.resets).toEqual([["categories.builtin", "categories.user"]]);
   });
 
-  it("restores the checksum discovery switch with the Downloads section", async () => {
+  it("restores the file-conflict policy and the checksum discovery switch with the Downloads section", async () => {
     const subject = stores();
 
     await restore(subject.stores, "downloads");
 
-    expect(subject.resets).toEqual([["checksum.sidecar_discovery"]]);
+    expect(subject.resets).toEqual([["storage.conflict", "checksum.sidecar_discovery"]]);
   });
 
   it("restores every connection setting together", async () => {

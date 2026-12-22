@@ -37,7 +37,7 @@ function asShellConnects(transport: FakeTransport): FakeTransport {
   });
 }
 
-/** `prepare` runs on the engine and the cleared local storage before the window opens. */
+/** `shellCalls` is what the fake shell was asked to do, such as `openJobFile {id}`. `prepare` runs on the engine and the cleared local storage before the window opens. */
 export async function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepare: (engine: FakeEngine) => void = () => undefined) {
   vi.stubGlobal("ResizeObserver", StillObserver);
   localStorage.clear();
@@ -45,11 +45,12 @@ export async function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepar
   prepare(engine);
   const link = new FakeTransport(engine, scenario.connection);
   const transport = asShellConnects(link);
-  const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, []);
+  const shellCalls: string[] = [];
+  const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, shellCalls);
   render(() => <App transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
   await settleReads();
   await redrawn();
   /** The engine goes away and comes back: the window gets a new session, as after the shell's reconnect. */
   const reconnect = async () => void (await link.restart());
-  return { engine, transport, reconnect };
+  return { engine, transport, reconnect, shellCalls };
 }
