@@ -98,7 +98,13 @@ not work. Seeding and scheduler windows (F-3.5) are work once built.
   not accepted is closed. An app that finds no endpoint, or whose
   connection closes or breaks before `api.hello` is answered, starts a new
   engine, which exits with 3 while the old one still holds `engine.lock`,
-  and starts it again until it holds the lock. A hello the engine answers
+  and starts it again until it holds the lock. The CLI and the desktop
+  wait by one rule (`bw_rpc_client::start::Wait`): a try every 100 ms
+  for 30 s, each first following the engine started, and a start again
+  500 ms after one that exited 3, the pause counted among those tries,
+  so the wait never passes 30 s. The CLI reads a connection closed
+  before the hello is answered as an engine on its way out, and starts
+  one after the same pause. A hello the engine answers
   with a refusal (a wrong token, no common API version) is an error, not
   a reason to start another. The desktop's event connection, opened while
   its call connection holds the engine, reads a connection closed before
@@ -1297,20 +1303,48 @@ job, though none is written yet.
 | Windows  | `%APPDATA%\Bitwire` (config), `%LOCALAPPDATA%\Bitwire` (data) | Known Folder `Downloads` | `\\.\pipe\bitwire-<hash of data_dir>` |
 | Linux, FreeBSD | `$XDG_CONFIG_HOME/bitwire`, `$XDG_DATA_HOME/bitwire` | XDG `DOWNLOAD` dir | `$XDG_RUNTIME_DIR/bitwire/rpc-<hash of data_dir>.sock`, else `<data_dir>/rpc.sock` |
 
-In portable mode (F-7.2, Windows and Linux) every folder above is
-`<binary dir>/data`; the endpoint follows that folder by the rule above.
+Portable mode (F-7.2, Windows and Linux, not built) will make every folder
+above `<binary dir>/data`, with the endpoint following that folder by the
+rule above. Until its file vault is built (§12.3), a `portable.flag` beside
+the program is not read and changes nothing: data in the program's folder
+with secrets in the OS keychain would leave a key behind on every host.
 
 `bitwired`, the desktop app, and the CLI find the folders the same way
 (`bw_core::location`), first match wins: a `--data-dir` flag (`bitwired`
 and the CLI; an explicit override that puts data and config in that
-folder), a `portable.flag` beside the program, `BITWIRE_DATA_DIR` (data and
-config both in it), then the platform's per-user folders above. A running
+folder), `BITWIRE_DATA_DIR` (data and config both in it), then the
+platform's per-user folders above. A relative
+`--data-dir` or `BITWIRE_DATA_DIR` is read against the working folder of
+the program that reads it. A client starts the engine with both folders
+as flags and with the data folder, which it creates, as the engine's
+working folder, so a detached engine never holds the folder the client
+was run from, such as one on a removable drive. The engine inherits
+only its three standard streams, null input and output and a stderr pipe
+the client reads, so a pipe given to the client, such as a shell's or a
+fourth one from Node, ends when the client does. On Windows the client
+starts it with `CreateProcessW` and a handle list
+(`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`) naming those three handles, the
+arguments quoted as the C runtime reads them back, and a bare program
+name looked up on `PATH` only, never in the working folder. On Unix,
+between fork and exec, the engine's process marks every descriptor above
+2 close-on-exec, with async-signal-safe calls only: on Linux (5.11 and
+later) and FreeBSD (13.1 and later) one
+`close_range(3, ~0, CLOSE_RANGE_CLOEXEC)`; where that is refused, Linux
+marks the descriptors `/proc/self/fd` listed before the fork, and
+FreeBSD, whose `/dev/fd` lists only 0 to 2 without fdescfs, every number
+below the descriptor limit; macOS and other systems mark those `/dev/fd`
+lists. Where no listing can be read, every number below the limit (at
+most 2^20) is marked, so the start never fails for it. Descriptors are
+marked rather than closed, as std reports a failed exec through one. A running
 engine records the endpoint it listens on in `<data_dir>/rpc.endpoint`
 (`socket <path>` or `pipe <name>`, owner-only), and a client connects there
 before trying the endpoint it would compute, so a client whose environment
 is not the engine's (an ssh session without `XDG_RUNTIME_DIR`, say) still
 finds the engine. A record left by an engine that has stopped is refused by
-the system on connect, as a missing socket is, and the next engine replaces it.
+the system on connect, as a missing socket is; the client then tries the
+endpoint it would compute, and the next engine replaces the record. A
+client waiting for an engine it started reads the record again at each
+try, as that engine may listen where the old record did not say.
 
 `config.toml` lives in the config folder. `bitwired --config-dir <path>` sets
 it; with `--data-dir` alone it is `<data_dir>/config.toml`, so tests and
@@ -1943,6 +1977,16 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   (default 5 × 10 MB). Secrets and cookies are redacted by type, not by regex.
 - `engine.diagnostics` RPC returns a redacted bundle for bug reports.
 - Prometheus endpoint (`/metrics`) in remote mode.
+- Engine and library code never prints: its stderr may be a pipe whose
+  reader, the `bitwire` that started it, has ended. What it must say goes
+  to `Engine::warnings()`, which the process running the engine writes
+  without failing (`bitwired` drops a line nobody reads). The workspace
+  lints deny `clippy::print_stdout`, `clippy::print_stderr`, and
+  `clippy::dbg_macro` in every crate, binaries included, outside test
+  functions and `#[cfg(test)]` code (`clippy.toml`); the binaries write
+  through handles they own. Three crates allow them in their crate root:
+  `bw-testkit`, which runs only in tests and benchmarks; `xtask`; and the
+  desktop app, whose own stderr takes what its window cannot show.
 
 ### 12.3 Security
 
@@ -2043,6 +2087,22 @@ is the empty list.
 | `plugins.registry_url`, `plugins.registry_keys` | official registry | Index location and trusted keys |
 | `remote.enabled`, `remote.listen` | `false`, `"127.0.0.1:8617"` | Remote mode                         |
 | `experimental.<flag>`          | `false`       | Feature flags ([FEATURES §8](FEATURES.md#8-feature-flags)) |
+
+**A refused start.** `bitwired` that refuses to start ends with a
+`bw_core::exit` status, and the first line it writes on stderr is the
+marked one, `bitwired: refused: {"kind": …, "reason": …}`: the kind
+(`already_running`, `newer_database`, `invalid_settings`,
+`invalid_policy`, or none) and the reason only, such as the file or
+variable and the rule it breaks. Its own `bitwired: <reason>` line and
+its notices, such as a `config.toml` it does not read, come after. The
+line is JSON, so a line break in the reason is escaped and the reason
+never starts a line of its own; a reason longer than 1,024 characters is
+cut there and ends with `…`, so the line stays within the 8 KiB of
+stderr a client keeps. A client that started the engine reads the
+refusal from the first line only, and only when it is the marked one,
+and words it itself; no other line is ever taken for the refusal (the CLI
+shows them with `-v`). A kind a client does not know is read as an
+unknown refusal, with its reason kept.
 
 #### Managed policy
 

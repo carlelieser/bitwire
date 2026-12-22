@@ -3,12 +3,14 @@
 //! `bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...`
 //! starts the engine, prints where it listens, and runs until interrupted
 //! or terminated. Its folders are `--data-dir`, else as ARCHITECTURE §8.2
-//! has them (portable mode, `BITWIRE_DATA_DIR`, the platform's). `config.toml`
+//! has them (`BITWIRE_DATA_DIR`, else the platform's). `config.toml`
 //! is read from `--config-dir`, else from the data folder when it holds
 //! both, else from the platform's config folder. Each `--set` sets one setting over `config.toml`, the
 //! stored settings, and `BITWIRE_*` variables. A refused start exits with
 //! `bw_core::exit` codes: 3 when another engine runs, 78 when a settings
-//! layer is invalid, 1 otherwise; 2 is a usage error.
+//! layer is invalid, 1 otherwise; 2 is a usage error. A refused start
+//! writes `bw_core::exit::Refused`'s marked line first, which clients read,
+//! then the refusal and its notices for a person.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -80,16 +82,17 @@ fn config_from_args() -> Result<EngineConfig, String> {
 
 /// A `config.toml` left in the data folder is not read once the settings
 /// folder is another; it is neither moved nor deleted.
-fn warn_of_old_config(config: &EngineConfig) {
+fn old_config_notice(config: &EngineConfig) -> Option<String> {
     let old = paths::config_file(&config.data_dir);
-    if config.config_dir != config.data_dir && old.is_file() {
+    let is_unread = config.config_dir != config.data_dir && old.is_file();
+    is_unread.then(|| {
         let current = paths::config_file(&config.config_dir);
-        say(format_args!(
+        format!(
             "notice: {} is not read; settings come from {}",
             old.display(),
             current.display()
-        ));
-    }
+        )
+    })
 }
 
 #[tokio::main]
@@ -101,14 +104,17 @@ async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    warn_of_old_config(&config);
+    let notice = old_config_notice(&config);
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
         Err(error) => {
+            write_line(format_args!("{}", error.refused().line()));
             say(format_args!("{error}"));
+            notice.iter().for_each(|notice| say(format_args!("{notice}")));
             return ExitCode::from(error.exit_code());
         }
     };
+    notice.iter().for_each(|notice| say(format_args!("{notice}")));
     for notice in engine.policy_notices() {
         say(format_args!("warning: {notice}"));
     }
@@ -130,7 +136,11 @@ async fn main() -> ExitCode {
 /// `bitwire` that started this engine has ended, so a failed write is
 /// dropped instead of ending the engine.
 fn say(line: std::fmt::Arguments<'_>) {
-    let _ = writeln!(std::io::stderr().lock(), "bitwired: {line}");
+    write_line(format_args!("bitwired: {line}"));
+}
+
+fn write_line(line: std::fmt::Arguments<'_>) {
+    let _ = writeln!(std::io::stderr().lock(), "{line}");
 }
 
 async fn log_warnings(mut warnings: broadcast::Receiver<String>) {

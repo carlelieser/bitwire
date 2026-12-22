@@ -3,16 +3,13 @@
 //! "couldn't start" screen.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::{JobView, ListParams, MAX_PAGE};
 use bw_core::api::{ClientInfo, Request};
-use bw_core::exit;
-use bw_core::paths::Endpoint;
+use bw_rpc_client::start::{self as starting, Launcher, Parent, Turn, Wait};
 use bw_rpc_client::{Client, ClientError, location, read_token};
-use failure::Spawned;
 use serde::Serialize;
 
 mod clock;
@@ -22,17 +19,16 @@ mod holder;
 mod reach;
 mod stop;
 
+pub use bw_rpc_client::start::Pace;
+pub use bw_rpc_client::start::Started;
 pub use clock::TokioClock;
-pub use failure::{Failure, Reason};
+pub use failure::{Failure, Reason, Spawned};
 pub use folders::Folders;
-pub use reach::{Connect, Installed, Launch};
-pub use stop::{EXIT_WITHIN, KILL_AFTER, Stopper, TERMINATE_AFTER, stop, stop_owned};
+pub use reach::{Connect, Installed, Launch, Recorded, Spawn};
+pub use stop::{EXIT_WITHIN, KILL_AFTER, Owned, Stopper, TERMINATE_AFTER, stop, stop_owned};
 
-/// How long a freshly started engine may take to listen.
-const START_TIMEOUT: Duration = Duration::from_secs(30);
+/// Between tries for an engine to stop listening.
 const POLL: Duration = Duration::from_millis(100);
-/// Between tries while another engine still holds the data folder.
-const RESPAWN: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,11 +70,11 @@ pub async fn open(folders: &Folders, engine: &Path) -> Result<(Client, EngineInf
 pub async fn open_owned(
     folders: &Folders,
     engine: &Path,
-) -> Result<(Client, EngineInfo, Option<Child>), Failure> {
+) -> Result<(Client, EngineInfo, Option<Started>), Failure> {
     let installed = Installed {
         folders,
         engine,
-        endpoint: endpoint(&folders.data),
+        pace: Pace::default(),
     };
     open_through(&installed, &folders.data).await
 }
@@ -89,7 +85,7 @@ pub async fn open_owned(
 pub async fn open_through(
     reach: &impl Launch,
     data_dir: &Path,
-) -> Result<(Client, EngineInfo, Option<Child>), Failure> {
+) -> Result<(Client, EngineInfo, Option<Started>), Failure> {
     if let Ok(client) = reach.connect().await {
         match hello(data_dir, client).await {
             Ok((client, info)) => return Ok((client, info, None)),
@@ -106,7 +102,7 @@ pub async fn open_through(
 /// Calls and events use separate connections so a slow call never holds
 /// events back.
 pub async fn open_events(data_dir: &Path) -> Result<Client, String> {
-    events_through(&endpoint(data_dir), data_dir).await
+    events_through(&Recorded(data_dir), data_dir).await
 }
 
 /// As [`open_events`], connecting through `reach`. An engine that closes
@@ -130,7 +126,7 @@ pub async fn events_through(reach: &impl Connect, data_dir: &Path) -> Result<Cli
 /// Every job the engine knows, over a connection of its own.
 pub async fn all_jobs(data_dir: &Path) -> Result<Vec<JobView>, String> {
     let refused = |error: ClientError| format!("Bitwire can't read the downloads: {error}.");
-    let client = Client::connect(&endpoint(data_dir))
+    let client = location::connect(data_dir)
         .await
         .map_err(|error| refused(error.into()))?;
     let (mut client, _) = hello(data_dir, client).await?;
@@ -154,10 +150,6 @@ pub async fn forward(mut events: Client, deliver: impl Fn(Request)) {
     while let Ok(notification) = events.notification().await {
         deliver(notification);
     }
-}
-
-fn endpoint(data_dir: &Path) -> Endpoint {
-    location::endpoint(data_dir)
 }
 
 /// Why `api.hello` opened no session.
@@ -198,60 +190,60 @@ async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInf
 }
 
 fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
-    let mut command = Command::new(engine);
-    command
-        .arg("--data-dir")
-        .arg(&folders.data)
-        .arg("--config-dir")
-        .arg(&folders.config)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    hide_console(&mut command);
-    command
+    let launcher = Launcher {
+        program: engine,
+        data: &folders.data,
+        config: &folders.config,
+        parent: Parent::App,
+    };
+    let started = launcher
         .spawn()
-        .map(Spawned::new)
-        .map_err(|error| format!("Bitwire can't start the engine at {}: {error}.", engine.display()))
+        .map_err(|error| format!("Bitwire can't start the engine: {error}."))?;
+    Ok(Spawned::new(started))
 }
 
-/// Waits for the engine to listen where it records it does.
-async fn start(
-    folders: &Folders,
-    endpoint: &Endpoint,
-    engine: &Path,
-) -> Result<(Client, Option<Child>), Failure> {
-    let mut process = spawn(folders, engine)?;
-    let deadline = Instant::now() + START_TIMEOUT;
-    while Instant::now() < deadline {
-        if let Ok(client) = Client::connect(endpoint).await {
-            return Ok((client, still_running(process.child)));
-        }
-        match process.child.try_wait() {
-            // Another engine has the data folder: either one that is still
-            // starting, or one on its way out. Only a new try can tell.
-            Ok(Some(status)) if status.code() == Some(i32::from(exit::ALREADY_RUNNING)) => {
-                tokio::time::sleep(RESPAWN).await;
-                process = spawn(folders, engine)?;
-            }
-            Ok(Some(status)) => return Err(process.failure(status, folders)),
-            Err(error) => return Err(format!("Bitwire lost track of the engine: {error}.").into()),
-            _ => tokio::time::sleep(POLL).await,
+/// Waits for the engine to listen where it records it does, reading the
+/// record again at each try: the engine started rewrites it. Each try
+/// first follows the engine started, as the CLI's does, and the tries and
+/// the pause before a start again are the CLI's ([`Wait`]).
+async fn start<S: Spawn + ?Sized>(
+    installed: &Installed<'_, S>,
+) -> Result<(Client, Option<Started>), Failure> {
+    let Installed {
+        folders,
+        engine,
+        pace,
+    } = installed;
+    let mut process = Some(engine.spawn(folders)?);
+    let mut tries = Wait::new(*pace);
+    while let Some(turn) = tries.next().await {
+        process = match process {
+            Some(running) => follow(running, folders, &mut tries)?,
+            None if turn == Turn::StartAgain => Some(engine.spawn(folders)?),
+            None => None,
+        };
+        if let Ok(client) = location::connect(&folders.data).await {
+            return Ok((client, process.and_then(|running| still_running(running.process))));
         }
     }
     Err("The engine didn't start listening in time.".to_owned().into())
 }
 
+/// The engine started while it runs; none once it found the data folder
+/// held, when the pause before a start again begins.
+fn follow(mut running: Spawned, folders: &Folders, tries: &mut Wait) -> Result<Option<Spawned>, Failure> {
+    match running.process.try_wait() {
+        Ok(None) => Ok(Some(running)),
+        Ok(Some(status)) if starting::is_started_again(status.code()) => {
+            tries.pause();
+            Ok(None)
+        }
+        Ok(Some(status)) => Err(running.failure(status, folders)),
+        Err(error) => Err(format!("Bitwire lost track of the engine: {error}.").into()),
+    }
+}
+
 /// The process, unless it already left: then another engine answered.
-fn still_running(mut process: Child) -> Option<Child> {
+fn still_running(mut process: Started) -> Option<Started> {
     matches!(process.try_wait(), Ok(None)).then_some(process)
 }
-
-#[cfg(windows)]
-fn hide_console(command: &mut Command) {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.creation_flags(CREATE_NO_WINDOW);
-}
-
-#[cfg(not(windows))]
-fn hide_console(_command: &mut Command) {}

@@ -5,27 +5,25 @@ mod attempt;
 mod launch;
 mod session;
 mod started;
+mod wait;
 
 use std::path::PathBuf;
 use std::time::Duration;
 
-use bw_core::exit::Refusal;
 use bw_core::location::Location;
-use bw_core::paths::Endpoint;
 use bw_rpc_client::location;
+use bw_rpc_client::start::Pace;
 
 pub use attempt::Deadlines;
 use attempt::{Missed, attempt};
 pub use launch::{Engine, Exited, Launch, Launched, Process};
 pub use session::{Log, Session};
+use wait::Started;
 
 use crate::cli::GlobalArgs;
 use crate::exit;
 use crate::failure::Failure;
 
-/// How long a started engine may take to listen: 300 tries, 100 ms apart.
-const ATTEMPTS: u32 = 300;
-const POLL: Duration = Duration::from_millis(100);
 /// FEATURES F-5.2 *Conventions*: a connection and its hello, and each call.
 const DEADLINES: Deadlines = Deadlines {
     connect: Duration::from_secs(5),
@@ -46,10 +44,8 @@ pub trait Connect {
 /// How an engine this run starts is waited for.
 pub struct Start<L> {
     pub launcher: L,
-    /// Between tries.
-    pub poll: Duration,
-    /// Tries after the start before giving up.
-    pub attempts: u32,
+    /// The tries, and the pause before a start again, as the desktop's.
+    pub pace: Pace,
     pub deadlines: Deadlines,
 }
 
@@ -57,8 +53,7 @@ impl Default for Start<Process> {
     fn default() -> Self {
         Self {
             launcher: Process::beside_this_program(),
-            poll: POLL,
-            attempts: ATTEMPTS,
+            pace: Pace::default(),
             deadlines: DEADLINES,
         }
     }
@@ -102,73 +97,24 @@ impl<L: Launch> LocalEngine<L> {
             Failure::new(exit::USAGE, "no per-user data folder on this system").hint("pass --data-dir.")
         })
     }
-
-    /// Tries until the engine answers, `attempts` times `poll` apart.
-    /// Before each try it looks whether the engine this run started, if
-    /// any, has ended: one that found another engine holding the folder
-    /// leaves that one to be tried; any other end ends the wait.
-    async fn wait(&self, at: &Location, mut started: Option<Box<dyn Launched>>) -> Result<Session, Failure> {
-        let mut last = Waiting::Absent;
-        for _ in 0..self.start.attempts {
-            tokio::time::sleep(self.start.poll).await;
-            if watch(&mut started)? {
-                last = Waiting::Held;
-            }
-            match attempt(at, self.start.deadlines).await {
-                Ok(session) => return Ok(session),
-                Err(Missed::Failed(failure)) => return Err(failure),
-                Err(Missed::Refused(endpoint)) => last = Waiting::Refused(endpoint),
-                Err(Missed::Absent) => {}
-            }
-        }
-        let endpoint = location::endpoint(&at.data);
-        Err(match last {
-            Waiting::Refused(endpoint) => Failure::refused_token(&endpoint),
-            Waiting::Held => Failure::held_elsewhere(&at.data, &endpoint),
-            Waiting::Absent => Failure::not_listening(&endpoint, self.start.attempts, self.start.poll),
-        })
-    }
-
-    async fn start_and_wait(&self, at: &Location) -> Result<Session, Failure> {
-        let started = self.start.launcher.launch(at).await;
-        let started = started.map_err(|error| Failure::not_started(&error))?;
-        self.wait(at, Some(started)).await
-    }
-}
-
-/// What the last tries met.
-enum Waiting {
-    Absent,
-    Refused(Endpoint),
-    /// The engine this run started found another holding the data folder.
-    Held,
-}
-
-/// Whether the started engine ended because another holds the data folder,
-/// which is no failure: that one may yet listen. Any other end is one.
-fn watch(started: &mut Option<Box<dyn Launched>>) -> Result<bool, Failure> {
-    let Some(engine) = started.as_mut() else {
-        return Ok(false);
-    };
-    let exited = engine.exited().map_err(|error| Failure::lost(&error))?;
-    let Some(exited) = exited else {
-        return Ok(false);
-    };
-    *started = None;
-    match exited.code.and_then(Refusal::of_status) {
-        Some(Refusal::AlreadyRunning) => Ok(true),
-        _ => Err(Failure::ended(&exited)),
-    }
 }
 
 impl<L: Launch> LocalEngine<L> {
+    /// Reaches the engine; one that is absent never ran or has gone, so
+    /// one is started unless `--no-spawn` says not to; one that closes the
+    /// connection before it answers the hello is on its way out, so one is
+    /// started after the pause (FEATURES F-5.2 *Engine unavailable*).
     async fn reach(&self, at: &Location) -> Result<Session, Failure> {
         match attempt(at, self.start.deadlines).await {
             Ok(session) => Ok(session),
             Err(Missed::Failed(failure)) => Err(failure),
-            Err(Missed::Refused(_)) => self.wait(at, None).await,
-            Err(Missed::Absent) if self.may_spawn => self.start_and_wait(at).await,
-            Err(Missed::Absent) => Err(Failure::engine_unavailable()),
+            Err(Missed::Refused(_)) => self.wait(at, Started::None).await,
+            Err(Missed::Absent) if self.may_spawn => {
+                let started = self.launch(at).await?;
+                self.wait(at, started).await
+            }
+            Err(Missed::Gone) if self.may_spawn => self.wait(at, Started::Paused).await,
+            Err(Missed::Absent | Missed::Gone) => Err(Failure::engine_unavailable()),
         }
     }
 }
