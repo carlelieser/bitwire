@@ -14,7 +14,7 @@ use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite, Trashed};
 use bw_core::scheduler::holds_slot;
 
-use crate::{AppError, Engine, fresh, jobs};
+use crate::{AppError, Engine, category, fresh, jobs};
 
 /// A removed job as Undo brings it back.
 #[derive(Debug)]
@@ -140,19 +140,29 @@ impl Engine {
         })
     }
 
-    /// Stores the removed jobs again, in one batch, and announces them.
+    /// Stores the removed jobs again, in one batch, and announces them. A
+    /// job whose category is gone takes the one the rules give it, under
+    /// the jobs lock, as when it is added.
     async fn put_back(&self, removed: &[Removed]) -> Result<Vec<JobRecord>, AppError> {
-        let jobs = &self.core.shared.jobs;
+        let shared = &self.core.shared;
+        let jobs = &shared.jobs;
         let queues: HashSet<QueueId> = jobs.state.queues().await?.iter().map(|queue| queue.id).collect();
+        let held = jobs.hold().await;
+        let settings = shared.settings.get();
         let returned: Vec<JobRecord> = removed
             .iter()
-            .map(|one| returning(&one.job, &queues, self.default_queue))
+            .map(|one| {
+                let mut job = returning(&one.job, &queues, self.default_queue);
+                category::keep_known(&mut job, &settings);
+                job
+            })
             .collect();
         let writes = removed
             .iter()
             .zip(&returned)
             .flat_map(|(one, job)| writes(one, job));
-        jobs.commit(writes.collect()).await?;
+        held.commit(writes.collect()).await?;
+        drop(held);
         for job in &returned {
             let added = DomainEvent::JobAdded {
                 job: job.id,

@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use bw_core::category::CategoryRefusal;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule, MAX_PRESETS, checked_rate};
 use bw_core::units::{parse_duration, parse_size};
@@ -13,10 +14,12 @@ use serde_json::Value;
 /// The reason a value is refused, without the key.
 pub(crate) type Reason = String;
 
-/// Why a value is refused: a reason, or a speed limit's broken rule.
+/// Why a value is refused: a reason, a speed limit's broken rule, or a
+/// category's place and reason.
 pub(crate) enum Refusal {
     Reason(Reason),
     Limit(LimitRefusal),
+    Category(CategoryRefusal),
 }
 
 impl From<Reason> for Refusal {
@@ -36,6 +39,7 @@ impl std::fmt::Display for Refusal {
         match self {
             Self::Reason(reason) => formatter.write_str(reason),
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
+            Self::Category(refusal) => write!(formatter, "{refusal}"),
         }
     }
 }

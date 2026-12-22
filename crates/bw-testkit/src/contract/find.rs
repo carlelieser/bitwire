@@ -33,6 +33,7 @@ fn searched_jobs() -> Vec<JobRecord> {
     complete.state = State::Complete;
     complete.total_bytes = Some(5_000);
     complete.position = 9;
+    complete.category = "disk_images".to_owned();
     complete.checksums = vec![Checksum::from_text(&"ab".repeat(32), ChecksumOrigin::User).expect("SHA-256")];
     let mut failed = job(
         601,
@@ -45,6 +46,7 @@ fn searched_jobs() -> Vec<JobRecord> {
         failed_step: None,
     });
     failed.total_bytes = None;
+    failed.category = "video".to_owned();
     let mut paused = job(
         602,
         SEARCHED,
@@ -58,6 +60,7 @@ fn searched_jobs() -> Vec<JobRecord> {
     paused.total_bytes = Some(10_000);
     let mut aside = job(603, ASIDE, "ubuntu server.iso", "https://cdimage.example.org/s");
     aside.total_bytes = Some(5_000);
+    aside.category = "disk_images".to_owned();
     vec![complete, failed, paused, aside]
 }
 
@@ -164,7 +167,7 @@ async fn query_syntax_is_read_as_words(state: &dyn StatePort, jobs: &[JobRecord]
 async fn filters_keep_only_their_jobs(state: &dyn StatePort, jobs: &[JobRecord]) {
     let at = |pick: usize| Some(jobs[pick].created_at);
     let size = |min, max| SizeRange { min, max };
-    let cases: [(JobMatch, &[usize]); 9] = [
+    let cases: [(JobMatch, &[usize]); 10] = [
         (states(&[JobState::Complete]), &[0]),
         (states(&[JobState::Failed, JobState::Paused]), &[1, 2]),
         (
@@ -184,6 +187,7 @@ async fn filters_keep_only_their_jobs(state: &dyn StatePort, jobs: &[JobRecord])
         (sized(size(Some(5_000), None)), &[0, 2]),
         (sized(size(None, Some(5_000))), &[0]),
         (sized(size(Some(5_001), Some(10_000))), &[2]),
+        (categorized("disk_images"), &[0]),
         (aside(None, &[]), &[3]),
         (aside(Some("UBUNTU"), &[JobState::Queued]), &[3]),
     ];
@@ -217,6 +221,14 @@ fn in_range(added: TimeRange) -> JobMatch {
 fn sized(size: SizeRange) -> JobMatch {
     JobMatch {
         size,
+        queue: Some(SEARCHED),
+        ..JobMatch::default()
+    }
+}
+
+fn categorized(category: &str) -> JobMatch {
+    JobMatch {
+        category: Some(category.to_owned()),
         queue: Some(SEARCHED),
         ..JobMatch::default()
     }

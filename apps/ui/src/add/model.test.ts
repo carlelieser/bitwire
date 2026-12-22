@@ -87,7 +87,7 @@ describe("submit", () => {
 
   it("leaves out skipped duplicates and tells the engine about the rest", async () => {
     const { caller, calls } = engine();
-    const existing = { id: "j0", queue: "q", name: "x", input: "i", state: "complete" as const, completedBytes: 0, createdAt: 0 };
+    const existing = { id: "j0", queue: "q", name: "x", input: "i", state: "complete" as const, completedBytes: 0, createdAt: 0, category: "other", isCategoryChosen: false };
     const duplicate = (input: string, choice: "skip" | "add" | "replace") => ({ ...checking(input), duplicate: { of: existing, choice } });
     const entries = [checking("https://a.example/new"), duplicate("https://a.example/s", "skip"), duplicate("https://a.example/a", "add"), duplicate("https://a.example/r", "replace")];
 

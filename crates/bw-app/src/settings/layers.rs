@@ -6,14 +6,16 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
 
-use bw_core::api::settings::{PolicyView, SettingLayer, SettingSource, SettingSources, variable_of};
+use bw_core::api::settings::{PolicyView, SettingLayer, SettingSource, SettingSources};
 use bw_core::ports::ManagedPolicy;
 use serde_json::{Map, Value};
 
+use super::categories::distinct_names;
 use super::conflicts::find;
-use super::parse::Reason;
+use super::entries::{from_environment, from_file, from_flags, refused_entry};
+use super::keys::{KEYS, Key, key};
 use super::policy::PolicyLayer;
-use super::values::{KEYS, Key, Kind, invalid, key, refused_value};
+use super::values::{invalid, refused_value};
 use crate::{AppError, Settings};
 
 /// `config.toml` as read: its values by dotted key, such as
@@ -112,6 +114,7 @@ impl Resolved {
     /// variables.
     pub fn effective(&self, stored: &Map<String, Value>) -> Result<Settings, AppError> {
         let settings = self.build(stored)?;
+        distinct_names(&settings.categories).map_err(AppError::Category)?;
         match find(&settings) {
             Some(conflict) => Err(self.conflict_error(&conflict, stored)),
             None => Ok(settings),
@@ -205,85 +208,5 @@ fn locked(entry: &Entry) -> AppError {
 }
 
 fn apply(settings: &mut Settings, entry: &Entry) -> Result<(), AppError> {
-    (entry.key.set)(settings, &entry.value)
-        .map_err(|refusal| refused(&entry.origin, entry.key.name, &refusal.to_string()))
-}
-
-pub(super) fn refused(origin: &Origin, name: &str, reason: &str) -> AppError {
-    let message = format!("{origin}: {name} {reason}");
-    match origin {
-        Origin::Policy(_) => AppError::InvalidPolicy(message),
-        _ => AppError::InvalidInput(message),
-    }
-}
-
-fn from_file(file: ConfigFile) -> Result<Vec<Entry>, AppError> {
-    let origin = Origin::File(file.path);
-    file.values
-        .into_iter()
-        .map(|(name, value)| {
-            let key = key(&name).ok_or_else(|| refused(&origin, &name, "is not a setting"))?;
-            let origin = origin.clone();
-            Ok(Entry { key, value, origin })
-        })
-        .collect()
-}
-
-/// `BITWIRE_` and the key in capitals with `_` for `.`:
-/// `BITWIRE_CONNECTIONS_PER_JOB`.
-fn variable(key: &Key) -> String {
-    variable_of(key.name)
-}
-
-fn from_environment(variables: Vec<(String, OsString)>) -> Result<Vec<Entry>, AppError> {
-    let named = variables.into_iter().filter_map(|(name, text)| {
-        let key = KEYS.iter().find(|key| variable(key) == name)?;
-        Some((key, text, Origin::Environment(name)))
-    });
-    named
-        .map(|(key, text, origin)| {
-            let text = text
-                .to_str()
-                .ok_or_else(|| refused(&origin, key.name, "is not valid UTF-8"))?;
-            from_text(key, text, origin)
-        })
-        .collect()
-}
-
-fn from_flags(flags: Vec<(String, String)>) -> Result<Vec<Entry>, AppError> {
-    flags
-        .into_iter()
-        .map(|(name, text)| {
-            let key = key(&name).ok_or_else(|| refused(&Origin::Flag, &name, "is not a setting"))?;
-            from_text(key, &text, Origin::Flag)
-        })
-        .collect()
-}
-
-pub(super) fn from_text(key: &'static Key, text: &str, origin: Origin) -> Result<Entry, AppError> {
-    let value = typed(key.kind, text).map_err(|reason| refused(&origin, key.name, &reason))?;
-    Ok(Entry { key, value, origin })
-}
-
-fn typed(kind: Kind, text: &str) -> Result<Value, Reason> {
-    match kind {
-        Kind::Number => text
-            .parse::<u64>()
-            .map(Value::from)
-            .map_err(|_| "must be a whole number".to_owned()),
-        Kind::Switch => text
-            .parse::<bool>()
-            .map(Value::Bool)
-            .map_err(|_| "must be true or false".to_owned()),
-        Kind::Text => Ok(Value::String(text.to_owned())),
-        Kind::List => Ok(list(text)),
-    }
-}
-
-/// `a, b` as `["a", "b"]`; blank text is the empty list.
-fn list(text: &str) -> Value {
-    if text.trim().is_empty() {
-        return Value::Array(Vec::new());
-    }
-    text.split(',').map(|item| Value::from(item.trim())).collect()
+    (entry.key.set)(settings, &entry.value).map_err(|refusal| refused_entry(entry, &refusal))
 }

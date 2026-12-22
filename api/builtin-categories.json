@@ -1,0 +1,199 @@
+[
+  {
+    "id": "documents",
+    "name": "Documents",
+    "extensions": [
+      "pdf",
+      "doc",
+      "docx",
+      "docm",
+      "odt",
+      "rtf",
+      "txt",
+      "md",
+      "xls",
+      "xlsx",
+      "xlsm",
+      "ods",
+      "csv",
+      "ppt",
+      "pptx",
+      "pptm",
+      "odp",
+      "epub",
+      "mobi",
+      "pages",
+      "numbers"
+    ],
+    "mediaTypes": [
+      "application/pdf",
+      "application/msword",
+      "application/vnd.ms-word.document.macroenabled.12",
+      "application/rtf",
+      "application/epub+zip",
+      "application/vnd.ms-excel",
+      "application/vnd.ms-excel.sheet.macroenabled.12",
+      "application/vnd.ms-powerpoint",
+      "application/vnd.ms-powerpoint.presentation.macroenabled.12",
+      "application/vnd.openxmlformats-officedocument.*",
+      "application/vnd.oasis.opendocument.*",
+      "text/csv",
+      "text/markdown"
+    ]
+  },
+  {
+    "id": "archives",
+    "name": "Archives",
+    "extensions": [
+      "zip",
+      "rar",
+      "7z",
+      "tar",
+      "gz",
+      "tgz",
+      "bz2",
+      "tbz2",
+      "xz",
+      "txz",
+      "zst",
+      "lz",
+      "lzma",
+      "cab"
+    ],
+    "mediaTypes": [
+      "application/zip",
+      "application/x-zip-compressed",
+      "application/vnd.rar",
+      "application/x-rar-compressed",
+      "application/x-7z-compressed",
+      "application/x-tar",
+      "application/gzip",
+      "application/x-gzip",
+      "application/x-bzip2",
+      "application/x-xz",
+      "application/zstd",
+      "application/x-lzip",
+      "application/vnd.ms-cab-compressed"
+    ]
+  },
+  {
+    "id": "audio",
+    "name": "Audio",
+    "extensions": [
+      "mp3",
+      "m4a",
+      "aac",
+      "flac",
+      "wav",
+      "ogg",
+      "oga",
+      "opus",
+      "wma",
+      "aiff",
+      "aif",
+      "mid",
+      "midi"
+    ],
+    "mediaTypes": [
+      "audio/*",
+      "application/ogg"
+    ]
+  },
+  {
+    "id": "video",
+    "name": "Video",
+    "extensions": [
+      "mp4",
+      "m4v",
+      "mkv",
+      "webm",
+      "avi",
+      "mov",
+      "wmv",
+      "flv",
+      "mpg",
+      "mpeg",
+      "m2ts",
+      "3gp",
+      "ogv"
+    ],
+    "mediaTypes": [
+      "video/*"
+    ]
+  },
+  {
+    "id": "images",
+    "name": "Images",
+    "extensions": [
+      "jpg",
+      "jpeg",
+      "png",
+      "gif",
+      "webp",
+      "bmp",
+      "tif",
+      "tiff",
+      "svg",
+      "heic",
+      "heif",
+      "avif",
+      "ico",
+      "psd"
+    ],
+    "mediaTypes": [
+      "image/*"
+    ]
+  },
+  {
+    "id": "programs",
+    "name": "Programs",
+    "extensions": [
+      "exe",
+      "msi",
+      "msix",
+      "appx",
+      "apk",
+      "deb",
+      "rpm",
+      "pkg",
+      "appimage",
+      "flatpak",
+      "snap",
+      "jar"
+    ],
+    "mediaTypes": [
+      "application/x-msdownload",
+      "application/x-msi",
+      "application/vnd.microsoft.portable-executable",
+      "application/vnd.android.package-archive",
+      "application/vnd.debian.binary-package",
+      "application/x-debian-package",
+      "application/x-rpm",
+      "application/x-redhat-package-manager",
+      "application/vnd.apple.installer+xml"
+    ]
+  },
+  {
+    "id": "disk_images",
+    "name": "Disk images",
+    "extensions": [
+      "iso",
+      "img",
+      "dmg",
+      "vhd",
+      "vhdx",
+      "vmdk",
+      "qcow2"
+    ],
+    "mediaTypes": [
+      "application/x-iso9660-image",
+      "application/x-apple-diskimage"
+    ]
+  },
+  {
+    "id": "other",
+    "name": "Other",
+    "extensions": [],
+    "mediaTypes": []
+  }
+]
