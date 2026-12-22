@@ -278,8 +278,8 @@ pub fn invalid_params(message: impl Into<String>) -> RpcError {
     RpcError::new(ErrorKind::InvalidParams, message)
 }
 
-pub fn app_error(error: AppError) -> RpcError {
-    let kind = match &error {
+fn error_kind(error: &AppError) -> ErrorKind {
+    match error {
         AppError::UnknownJob(_) | AppError::UnknownQueue(_) | AppError::UnknownRemoval(_) => {
             ErrorKind::NotFound
         }
@@ -294,8 +294,11 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
         AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
         AppError::State(_) => ErrorKind::Internal,
-    };
-    let mut data = ErrorData::of(kind);
+    }
+}
+
+pub fn app_error(error: AppError) -> RpcError {
+    let mut data = ErrorData::of(error_kind(&error));
     match &error {
         AppError::Adapter(failure) | AppError::Credentials(failure) => {
             data.error = Some(ErrorCause {
