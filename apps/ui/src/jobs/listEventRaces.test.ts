@@ -6,9 +6,11 @@ import { describe, expect, it } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
-import { expectEngineOrder, watched } from "../testing/watchedList";
+import { ALL } from "../sidebar/views";
+import { BY_NAME, expectEngineOrder, watched } from "../testing/watchedList";
 import { GatedList } from "../testing/gatedList";
 import { EVENT_PAUSE_MS } from "./listEvents";
+import { listQuery } from "./listQuery";
 
 const name = (index: number) => `n${String(index).padStart(5, "0")}.iso`;
 
@@ -72,6 +74,28 @@ describe("the list window's checks against what lands meanwhile", () => {
     await drain();
 
     expect(window.ids()).not.toContain("j10");
+    await expectEngineOrder(list, window, drain);
+  });
+
+  it("checks nothing while a new read keeps the rows from before, and checks what events touched against its first page", async () => {
+    const list = new GatedList(jobs(10).map((each, at) => (at % 3 === 1 ? { ...each, state: "paused" } : each)));
+    const { window, scheduler, drain } = await watched(list, { filters: { states: ["paused"] } });
+    expect(window.ids()).toEqual(["j2", "j5", "j8"]);
+    list.isShut = true;
+    window.setQuery(listQuery(null, { view: ALL, filters: {}, query: "", sort: BY_NAME }));
+    await drain();
+
+    await list.engine.jobUpdate({ id: "j8", name: "n00003x.iso" });
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+    list.answerLast();
+    await drain();
+    list.isShut = false;
+    list.answer();
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+
+    expect(window.ids()).toEqual(["j1", "j2", "j3", "j8", "j4", "j5", "j6", "j7", "j9", "j10"]);
     await expectEngineOrder(list, window, drain);
   });
 });

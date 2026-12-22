@@ -55,6 +55,11 @@ export class ListReader {
     this.phase = new ReadPhase(deps.scheduler);
   }
 
+  /** Whether the read under way has yet to bring its first page: the rows shown are the read before's, or none. */
+  get isAwaitingPage(): boolean {
+    return this.isStale || !this.pages.isStarted;
+  }
+
   /** Whether a read again around the view is still to bring the first page. */
   get isResuming(): boolean {
     return this.resumed !== null;

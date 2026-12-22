@@ -45,12 +45,14 @@ export class ListWindow {
   /** The index the order must be read through, for a key that goes to the end. */
   private through = -1;
   private anchor: { id: string; until: number } | null = null;
+  /** Runs once the read under way brings its first page. */
+  private onRead: (() => void) | null = null;
 
   constructor(deps: WindowDeps) {
     this.deps = deps;
     this.held = new WindowRows(deps.meter ?? NO_METER);
     const more = () => (deps.onChange(), this.pump());
-    const onPage = () => (this.findAnchor(), more());
+    const onPage = () => (this.findAnchor(), this.read(), more());
     this.reader = new ListReader({ api: deps.api, scheduler: deps.scheduler, held: this.held, onChange: deps.onChange, onPage, onMore: more, onCursorLost: () => this.rebuild() });
   }
 
@@ -89,6 +91,16 @@ export class ListWindow {
   /** Whether every page of the order is in. */
   get isComplete(): boolean {
     return this.reader.pages.isComplete;
+  }
+
+  /** Whether the read under way has yet to bring its first page, so the order held is not yet its own. */
+  get isAwaitingPage(): boolean {
+    return this.reader.isAwaitingPage;
+  }
+
+  /** Runs `run` once the read under way brings its first page, in place of what was to run then. */
+  whenRead(run: () => void): void {
+    this.onRead = run;
   }
 
   /** Counts the reads from the top, so work begun for one is not applied to the next. */
@@ -199,6 +211,14 @@ export class ListWindow {
   private pump(): void {
     const through = Math.max(this.range.last + LOOKAHEAD, this.through, this.anchor?.until ?? -1);
     this.reader.pump(this.query.params, { range: this.range, through });
+  }
+
+  private read(): void {
+    const run = this.onRead;
+    if (run !== null && !this.reader.isAwaitingPage) {
+      this.onRead = null;
+      run();
+    }
   }
 
   private findAnchor(): void {

@@ -3,7 +3,8 @@
 // what each event carries, and the jobs an event touched are checked again,
 // together, once events pause, against the list's query by `job.list`
 // `ids`, which also says where in the order they now go. One check runs at
-// a time; events during it go into the next.
+// a time; events during it go into the next. None runs while a read from
+// the top has yet to bring its first page: the order held is not its own.
 
 import { createBackoff } from "../detail/retry";
 import type { EngineApi, JobProgress, JobStateEvent, JobView } from "../engine/rpc.gen";
@@ -154,6 +155,9 @@ export class ListEvents {
     }
     this.cancel();
     const window = this.deps.window;
+    if (window.isAwaitingPage) {
+      return window.whenRead(() => this.touch(null));
+    }
     const params = window.params;
     const touched = [...this.touched];
     this.touched = new Set();
