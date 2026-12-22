@@ -87,6 +87,11 @@ impl State {
         self.parts.get_mut(&part.id()).ok_or_else(|| unknown(operation))
     }
 
+    /// The stored file whose name `path` is, as the volume compares names.
+    fn file_key(&self, path: &Path) -> Option<PathBuf> {
+        self.files.keys().find(|held| self.folding.is_same(held, path)).cloned()
+    }
+
     /// Fails `operation` once when the test asked for it.
     fn fail_if_asked(&mut self, operation: &'static str, path: &Path) -> Result<(), StorageError> {
         if self.failing == Some(operation) {
@@ -111,7 +116,7 @@ impl State {
 
     /// Where finalize puts `target` under `policy`, or why it cannot.
     fn destination(&self, target: &Path, policy: ConflictPolicy) -> Result<PathBuf, StorageError> {
-        if !self.files.contains_key(target) {
+        if self.file_key(target).is_none() {
             return Ok(target.to_owned());
         }
         if policy != ConflictPolicy::Rename {
@@ -119,7 +124,7 @@ impl State {
         }
         let free = (1..)
             .map(|n| numbered(target, n))
-            .find(|path| !self.files.contains_key(path));
+            .find(|path| self.file_key(path).is_none());
         Ok(free.expect("some numbered name is free"))
     }
 }
@@ -231,9 +236,10 @@ impl StoragePort for MemoryStorage {
         let mut state = self.lock();
         let path = file.as_path();
         state.refuse_trash(path)?;
-        let data = state.files.remove(path);
+        let held = state.file_key(path);
+        let data = held.as_ref().and_then(|held| state.files.remove(held));
         let data = data.ok_or_else(|| error(StorageErrorKind::NotFound, "trash", Some(path)))?;
-        Ok(state.trash.take(path, data))
+        Ok(state.trash.take(held.as_deref().unwrap_or(path), data))
     }
 
     async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError> {
@@ -254,6 +260,12 @@ impl StoragePort for MemoryStorage {
         let folding = state.folding;
         let mut paths = state.files.keys().chain(state.folders.keys());
         Ok(paths.any(|path| folding.is_same(path, file.as_path())))
+    }
+
+    async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {
+        let state = self.lock();
+        let folding = state.folding;
+        Ok(state.folders.keys().any(|path| folding.is_same(path, file.as_path())))
     }
 
     async fn name_folding(&self, _folder: &Path) -> Result<NameFolding, StorageError> {

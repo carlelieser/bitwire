@@ -244,6 +244,14 @@ impl StoragePort for FsStorage {
         .await
     }
 
+    async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {
+        let file = file.as_path().to_owned();
+        blocking("is_folder", move || {
+            claim::is_folder(&file).map_err(|error| storage_error("is_folder", &file, &error))
+        })
+        .await
+    }
+
     async fn name_folding(&self, folder: &Path) -> Result<NameFolding, StorageError> {
         let folder = folder.to_owned();
         blocking("name_folding", move || {
