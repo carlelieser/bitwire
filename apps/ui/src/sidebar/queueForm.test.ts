@@ -84,7 +84,8 @@ describe("speed limit", () => {
 
   it("shows the queue's stored limit, and none for a queue without one", () => {
     expect(draftOf(limited(5_000_000)).limit).toEqual({ isOn: true, amount: "5", unit: "MB" });
-    expect(draftOf(limited(1_500_000)).limit).toEqual({ isOn: true, amount: "1500", unit: "KB" });
+    expect(draftOf(limited(1_500_000)).limit).toEqual({ isOn: true, amount: "1.5", unit: "MB" });
+    expect(draftOf(limited(500_000)).limit).toEqual({ isOn: true, amount: "500", unit: "KB" });
     expect(draftOf(queue()).limit.isOn).toBe(false);
   });
 

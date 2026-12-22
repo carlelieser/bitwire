@@ -110,7 +110,7 @@ describe("the download limit", () => {
 
   it("starts off when the engine has no limit, and shows the one it has", async () => {
     expect((await subject()).limit.draft()).toEqual({ isOn: false, amount: "", unit: "MB" });
-    expect((await subject("limits-stored")).limit.draft()).toEqual({ isOn: true, amount: "2500", unit: "KB" });
+    expect((await subject("limits-stored")).limit.draft()).toEqual({ isOn: true, amount: "2.5", unit: "MB" });
     expect((await subject("limits-file")).limit.draft()).toEqual({ isOn: true, amount: "10", unit: "MB" });
   });
 
@@ -132,6 +132,7 @@ describe("the download limit", () => {
 
     await limit.commit(on("2.5"));
     await limit.commit(on("2500", "KB"));
+    await limit.commit(on("2.50"));
 
     expect(patches).toEqual([]);
   });

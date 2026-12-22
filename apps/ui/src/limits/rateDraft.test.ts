@@ -8,16 +8,18 @@ describe("rateDraftOf", () => {
     expect(rateDraftOf(undefined)).toEqual({ isOn: false, amount: "", unit: "MB" });
   });
 
-  it("holds a limit in MB/s when it is whole megabytes, in KB/s otherwise", () => {
+  it("holds a limit in MB/s from 1 MB/s when it is whole KB/s, in KB/s otherwise", () => {
     expect(rateDraftOf(5_000_000)).toEqual({ isOn: true, amount: "5", unit: "MB" });
-    expect(rateDraftOf(1_500_000)).toEqual({ isOn: true, amount: "1500", unit: "KB" });
+    expect(rateDraftOf(1_500_000)).toEqual({ isOn: true, amount: "1.5", unit: "MB" });
+    expect(rateDraftOf(2_345_000)).toEqual({ isOn: true, amount: "2.345", unit: "MB" });
+    expect(rateDraftOf(500_000)).toEqual({ isOn: true, amount: "500", unit: "KB" });
     expect(rateDraftOf(1_234_567)).toEqual({ isOn: true, amount: "1234.567", unit: "KB" });
     expect(rateDraftOf(1_000)).toEqual({ isOn: true, amount: "1", unit: "KB" });
     expect(rateDraftOf(100_000_000_000)).toEqual({ isOn: true, amount: "100000", unit: "MB" });
   });
 
   it("reads back as the same bytes", () => {
-    for (const bytes of [1_000, 1_234_567, 5_000_000, 100_000_000_000]) {
+    for (const bytes of [1_000, 999_999, 1_234_567, 1_500_000, 5_000_000, 100_000_000_000]) {
       expect(checkRate(rateDraftOf(bytes))).toEqual({ value: bytes });
     }
   });

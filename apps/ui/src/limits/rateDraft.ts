@@ -28,13 +28,13 @@ export const RATE_PROBLEM = "Enter a speed from 1 KB/s to 100 GB/s.";
 
 const AMOUNT = /^(\d+(\.\d+)?|\.\d+)$/;
 
-/** The field for a limit in bytes per second, `null` or absent for none; the unit that holds it exactly. */
+/** The field for a limit in bytes per second, `null` or absent for none: MB/s from 1 MB/s up when it is whole KB/s, else KB/s. */
 export function rateDraftOf(bytesPerSecond: number | null | undefined): RateDraft {
   if (bytesPerSecond === null || bytesPerSecond === undefined) {
     return { isOn: false, amount: "", unit: "MB" };
   }
-  const isWholeMegabytes = bytesPerSecond % 1_000_000 === 0;
-  return isWholeMegabytes ? { isOn: true, amount: String(bytesPerSecond / 1_000_000), unit: "MB" } : { isOn: true, amount: String(bytesPerSecond / 1_000), unit: "KB" };
+  const isMegabytes = bytesPerSecond >= 1_000_000 && bytesPerSecond % 1_000 === 0;
+  return isMegabytes ? { isOn: true, amount: String(bytesPerSecond / 1_000_000), unit: "MB" } : { isOn: true, amount: String(bytesPerSecond / 1_000), unit: "KB" };
 }
 
 export function isSameRate(first: RateDraft, second: RateDraft): boolean {
