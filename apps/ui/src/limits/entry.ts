@@ -1,7 +1,7 @@
 // What the speed limit form holds: an amount and a unit (FEATURES §5 "Tray
 // and menu bar": a number field and KB/s or MB/s).
 
-import { parseRate } from "./rate";
+import { parseTypedRate } from "./rate";
 
 export type RateUnit = "KB" | "MB";
 
@@ -30,6 +30,6 @@ export function readEntry(amount: string, unit: RateUnit): Entry {
   if (text === "") {
     return { kind: "empty" };
   }
-  const rate = parseRate(`${text}${unit}`);
+  const rate = parseTypedRate(text, unit);
   return typeof rate === "number" ? { kind: "rate", bytesPerSecond: rate } : { kind: "invalid", message: NOT_A_NUMBER };
 }
