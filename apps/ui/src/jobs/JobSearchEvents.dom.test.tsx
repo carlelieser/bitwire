@@ -55,7 +55,7 @@ describe("searching a history of many pages", () => {
     gate.release();
     await answered();
 
-    expect(title()).toMatch(/1,203 of [\d,]+Add$/);
+    expect(title()).toMatch(/1,203 of [\d,]+FilterAdd$/);
     expect(grid()?.getAttribute("aria-busy")).toBe("false");
     expect(announcement()).toBe("1,203 results");
   });
