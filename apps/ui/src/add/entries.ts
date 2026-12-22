@@ -3,7 +3,8 @@
 import { createSignal, onCleanup } from "solid-js";
 
 import type { EngineApi, JobView, OptionField } from "../engine/rpc.gen";
-import { blankDraft, type RequestDraft, type RequestRefusals, withoutRefusal } from "../request/model";
+import { blankDraft, type RequestDraft } from "../request/model";
+import { type RequestRefusals, withoutRefusal } from "../request/refusal";
 import { checking, type DuplicateChoice, type Entry, parseInputs, publishedChecksum } from "./model";
 import { createProber, PROBE_DELAY_MS, type Update } from "./prober";
 
@@ -35,12 +36,10 @@ function entryEdits(update: Update) {
 function rowActions(setEntries: (change: (all: Entry[]) => Entry[]) => void) {
   /** Forgets every secret typed: the options of every row, once they have been sent. */
   const scrub = () => setEntries((all) => all.map((entry) => ({ ...entry, request: blankDraft() })));
-  /** Takes rows off the list, as when their jobs were added. */
-  const drop = (inputs: readonly string[]) => setEntries((all) => all.filter((entry) => !inputs.includes(entry.input)));
-  /** Puts the engine's refusal of an option on the rows it concerned. */
-  const refuse = (inputs: readonly string[], refusals: RequestRefusals) =>
-    setEntries((all) => all.map((entry): Entry => (inputs.includes(entry.input) ? { ...entry, status: { kind: "refused" }, refusals } : entry)));
-  return { scrub, drop, refuse };
+  /** Puts the engine's refusal of an option on the row it concerned. */
+  const refuse = (input: string, refusals: RequestRefusals) =>
+    setEntries((all) => all.map((entry): Entry => (entry.input === input ? { ...entry, status: { kind: "refused" }, refusals } : entry)));
+  return { scrub, refuse };
 }
 
 /** The row whose name and checksum show: the one picked, or the only one. */

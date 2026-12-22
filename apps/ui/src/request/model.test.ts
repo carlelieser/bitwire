@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EngineError } from "../engine/errors";
-import { blankDraft, connectionsProblem, draftOf, optionsKey, type RequestDraft, requestParams, requestRefusal, requestUpdate, type SavedRequest, savedOf, withoutRefusal } from "./model";
+import { blankDraft, connectionsProblem, draftOf, entryOptions, type RequestDraft, requestParams, requestUpdate, type SavedRequest, savedOf } from "./model";
 
 const typed = (more: Partial<RequestDraft>): RequestDraft => ({ ...blankDraft(), ...more });
 
@@ -33,12 +32,9 @@ describe("requestParams", () => {
     expect(requestParams(draft)).toEqual({ headers: [{ name: "", value: "orphan" }] });
   });
 
-  it("tells drafts with the same options from drafts with different ones", () => {
-    const one = typed({ cookies: { kind: "set", value: "a=1" } });
-
-    expect(optionsKey(one)).toBe(optionsKey(typed({ cookies: { kind: "set", value: " a=1 " } })));
-    expect(optionsKey(one)).not.toBe(optionsKey(typed({ cookies: { kind: "set", value: "a=2" } })));
-    expect(optionsKey(one)).not.toBe(optionsKey(typed({ connections: "4" })));
+  it("gives a row its own options for its job.add entry, with its connection count", () => {
+    expect(entryOptions(typed({ cookies: { kind: "set", value: " a=1 " }, connections: "4" }))).toEqual({ cookies: "a=1", maxConnections: 4 });
+    expect(entryOptions(blankDraft())).toBeUndefined();
   });
 });
 
@@ -96,24 +92,5 @@ describe("requestUpdate", () => {
     expect(requestUpdate({ ...draftOf(start), connections: "40" }, start)).toEqual({});
     expect(connectionsProblem(typed({ connections: "40" }))).toBe("Enter a whole number from 1 to 32.");
     expect(connectionsProblem(typed({ connections: "" }))).toBeUndefined();
-  });
-});
-
-describe("requestRefusal", () => {
-  const refusal = (data: object, message: string) => new EngineError({ code: 1104, message, data: { kind: "invalid_input", ...data } });
-
-  it("puts the engine's message, exactly as sent, under the field it names", () => {
-    const error = refusal({ field: "headers" }, "the Host header is set by Bitwire");
-
-    expect(requestRefusal(error)).toEqual({ headers: "the Host header is set by Bitwire" });
-  });
-
-  it("leaves a failure that names no field to the caller", () => {
-    expect(requestRefusal(refusal({}, "a file named x already exists"))).toBeUndefined();
-    expect(requestRefusal(new Error("boom"))).toBeUndefined();
-  });
-
-  it("drops a refusal once its field is edited and keeps the others", () => {
-    expect(withoutRefusal({ headers: "a", cookies: "b" }, "headers")).toEqual({ cookies: "b" });
   });
 });

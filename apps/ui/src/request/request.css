@@ -8,6 +8,12 @@
   gap: var(--space-2);
 }
 
+.request-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 .request-header-row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;

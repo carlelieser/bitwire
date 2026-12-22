@@ -5,7 +5,8 @@ import { createMemo, createSignal } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
-import { blankDraft, connectionsProblem, draftOf, type RequestDraft, requestUpdate, type SavedRequest, savedOf } from "../request/model";
+import { failureWords } from "../request/credentials";
+import { blankDraft, connectionsProblem, draftOf, type RequestDraft, requestUpdate, type SavedRequest, savedOf, typedHeaders } from "../request/model";
 import { type Draft, type Field, isMixed, problems, type Refusal, save, saveRefusal, startValue, updates } from "./model";
 
 /** What was typed per field; a value equal to the start is no change. */
@@ -52,7 +53,7 @@ function createRequestState(api: EngineApi, jobs: readonly JobView[], onEdit: ()
         setDraft((typed) => ({ ...draftOf(read), connections: typed.connections }));
         setLoaded(true);
       },
-      (error: unknown) => setFailure(reasonOf(error)),
+      (error: unknown) => setFailure(failureWords(error) ?? reasonOf(error)),
     );
   }
   const change = (next: Partial<RequestDraft>) => {
@@ -88,7 +89,7 @@ export function createEditForm(api: EngineApi, jobs: readonly JobView[], onSaved
       request.scrub();
       onSaved();
     } catch (error: unknown) {
-      setRefused(saveRefusal(fields.draft(), error));
+      setRefused(saveRefusal(fields.draft(), error, typedHeaders(request.draft())));
     } finally {
       setSaving(false);
     }

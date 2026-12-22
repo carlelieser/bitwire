@@ -2,12 +2,11 @@
 
 import { createSignal } from "solid-js";
 
-import type { EngineApi, JobView } from "../engine/rpc.gen";
-import { requestRefusal } from "../request/model";
-import { addFailure } from "./addFailure";
+import type { EngineApi } from "../engine/rpc.gen";
+import { addRefusal } from "./addRefusal";
 import { createEntries, createSelection, type FindJob } from "./entries";
 import { createFolderField } from "./folderField";
-import { AddFailure, blocksAdding, submit, toAdd } from "./model";
+import { type Added, blocksAdding, submit, toAdd } from "./model";
 
 export function createAddForm(api: EngineApi, initial: string, findJob: FindJob) {
   const list = createEntries(api, initial, findJob);
@@ -16,27 +15,21 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob)
   const [isSubmitting, setSubmitting] = createSignal(false);
   const isReady = () => toAdd(list.entries()).length > 0 && !list.entries().some(blocksAdding);
   const canSubmit = () => isReady() && field.isFolderValid() && !isSubmitting();
-  /** A refused option goes under its field on the rows it concerned; anything else is the dialog's alert. Rows an earlier call added are done. */
   const refuse = (error: unknown) => {
-    const failure = error instanceof AddFailure ? error : undefined;
-    const cause = failure?.cause ?? error;
-    list.drop((failure?.added ?? []).map((job) => job.input));
-    const refusals = requestRefusal(cause);
-    if (refusals === undefined) {
-      setFailure(addFailure(cause));
-      return;
+    const refusal = addRefusal(error);
+    setFailure(refusal.alert ?? null);
+    if (refusal.row !== undefined) {
+      list.refuse(refusal.row.input, refusal.row.refusals);
     }
-    list.refuse((failure?.failed ?? []).map((entry) => entry.input), refusals);
-    setFailure(null);
   };
-  const send = async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<JobView[] | undefined> => {
+  const send = async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<Added | undefined> => {
     setSubmitting(true);
     try {
       const submission = { entries: list.entries(), folder: field.folder(), isPaused };
-      const jobs = await submit(api, { ...submission, queue: await chosenQueue() });
+      const added = await submit(api, { ...submission, queue: await chosenQueue() });
       setFailure(null);
       list.scrub();
-      return jobs;
+      return added;
     } catch (error: unknown) {
       refuse(error);
       return undefined;

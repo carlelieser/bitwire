@@ -2,7 +2,8 @@
 
 import { readChecksum, trimEdge } from "../checksum/text";
 import type { AddEntry, AddInput, AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
-import { addedConnections, blankDraft, connectionsProblem, optionsKey, requestParams, type RequestDraft, type RequestRefusals } from "../request/model";
+import { blankDraft, connectionsProblem, entryOptions, type RequestDraft } from "../request/model";
+import type { RequestRefusals } from "../request/refusal";
 
 /** What the input box held: entries to probe, and lines that aren't inputs. */
 export interface Parsed {
@@ -97,14 +98,15 @@ function checksumField(entry: Entry): Pick<AddEntry, "checksum" | "publishedChec
   return isPublishedInUse(entry) ? { publishedChecksum: checksum } : { checksum };
 }
 
-/** The input alone, or with the name and checksum its row carries. */
+/** The input alone, or with the name, checksum, and options its row carries. */
 export function addInput(entry: Entry): AddInput {
   const name = (entry.name ?? "").trim();
   const checksum = checksumField(entry);
-  if (name === "" && Object.keys(checksum).length === 0) {
+  const options = entryOptions(entry.request);
+  if (name === "" && Object.keys(checksum).length === 0 && options === undefined) {
     return entry.input;
   }
-  return { input: entry.input, ...(name === "" ? {} : { name }), ...checksum };
+  return { input: entry.input, ...(name === "" ? {} : { name }), ...checksum, ...(options === undefined ? {} : { options }) };
 }
 
 /** A failed probe unchecks its row (FEATURES §5 "Probe failed"); a later probe that succeeds checks it again. */
@@ -170,71 +172,59 @@ export interface Submission {
   isPaused: boolean;
 }
 
-/** The jobs a refused or failed call left unadded, and those earlier calls had added. */
+/** The rows of the call the engine refused, which added nothing. */
 export class AddFailure extends Error {
-  readonly added: JobView[];
   readonly failed: readonly Entry[];
 
-  constructor(cause: unknown, added: JobView[], failed: readonly Entry[]) {
+  constructor(cause: unknown, failed: readonly Entry[]) {
     super("job.add failed", { cause });
     this.name = "AddFailure";
-    this.added = added;
     this.failed = failed;
   }
 }
 
+/** What an add did: the jobs it made, and the rows whose options no job took. */
+export interface Added {
+  jobs: JobView[];
+  /** Rows left out as duplicates that carried options: the job they match keeps its own. */
+  notApplied: Entry[];
+}
+
+/** The ways of treating a duplicate; each is one call, since `onDuplicate` is the call's. */
 const DUPLICATE_ORDER: readonly DuplicateChoice[] = ["skip", "replace", "add"];
 
-interface Group {
-  onDuplicate: DuplicateChoice;
-  entries: Entry[];
-}
-
-/** Rows that treat duplicates alike and carry the same options go in one `job.add`. */
-function groupsOf(entries: readonly Entry[]): Group[] {
-  const groups = new Map<string, Group>();
-  for (const entry of toAdd(entries)) {
-    const onDuplicate = entry.duplicate?.choice ?? "skip";
-    const key = `${onDuplicate}|${optionsKey(entry.request)}`;
-    const group = groups.get(key) ?? { onDuplicate, entries: [] };
-    group.entries.push(entry);
-    groups.set(key, group);
-  }
-  return [...groups.values()].sort((left, right) => DUPLICATE_ORDER.indexOf(left.onDuplicate) - DUPLICATE_ORDER.indexOf(right.onDuplicate));
-}
-
-function optionsOf(submission: Submission, group: Group): AddOptions {
+function callOptions(submission: Submission): AddOptions {
   const folder = submission.folder.trim();
-  const request = group.entries[0]?.request ?? blankDraft();
-  const maxConnections = addedConnections(request);
-  return {
-    ...(folder === "" ? {} : { directory: folder }),
-    ...(submission.queue === undefined ? {} : { queue: submission.queue }),
-    ...requestParams(request),
-    ...(maxConnections === undefined ? {} : { maxConnections }),
-  };
+  return { ...(folder === "" ? {} : { directory: folder }), ...(submission.queue === undefined ? {} : { queue: submission.queue }) };
 }
 
 /**
- * Adds the jobs, one call per way of treating duplicates and set of options,
- * pausing them first when asked; returns them as added. An input that became
- * a job since the dialog looked is left out, like any other duplicate nobody
- * chose to repeat. A refused call throws an `AddFailure` naming what earlier
- * calls had already added.
+ * Adds the jobs: every row in one call, each with its own options, so they
+ * are added together or not at all. Rows that treat a duplicate differently
+ * cannot share a call, since `onDuplicate` belongs to the call. Pauses the
+ * jobs first when asked. An input that became a job since the dialog looked
+ * is left out, like any other duplicate nobody chose to repeat. A refused
+ * call throws an `AddFailure` naming its rows.
  */
-export async function submit(api: EngineApi, submission: Submission): Promise<JobView[]> {
-  const added: JobView[] = [];
-  for (const group of groupsOf(submission.entries)) {
+export async function submit(api: EngineApi, submission: Submission): Promise<Added> {
+  const jobs: JobView[] = [];
+  const notApplied: Entry[] = [];
+  for (const onDuplicate of DUPLICATE_ORDER) {
+    const rows = toAdd(submission.entries).filter((entry) => (entry.duplicate?.choice ?? "skip") === onDuplicate);
+    if (rows.length === 0) {
+      continue;
+    }
     try {
-      const result = await api.jobAdd({ inputs: group.entries.map(addInput), options: optionsOf(submission, group), onDuplicate: group.onDuplicate });
-      added.push(...result.jobs);
+      const result = await api.jobAdd({ inputs: rows.map(addInput), options: callOptions(submission), onDuplicate });
+      jobs.push(...result.jobs);
+      notApplied.push(...(result.requestOptionsNotApplied ?? []).flatMap((index) => rows[index] ?? []));
     } catch (error: unknown) {
-      throw new AddFailure(error, added, group.entries);
+      throw new AddFailure(error, rows);
     }
   }
-  if (!submission.isPaused || added.length === 0) {
-    return added;
+  if (!submission.isPaused || jobs.length === 0) {
+    return { jobs, notApplied };
   }
-  const paused = await api.jobPause({ ids: added.map((job) => job.id) });
-  return paused.jobs;
+  const paused = await api.jobPause({ ids: jobs.map((job) => job.id) });
+  return { jobs: paused.jobs, notApplied };
 }

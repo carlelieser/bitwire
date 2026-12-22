@@ -3,8 +3,7 @@
 // `job.update`. Header and cookie values are secrets: they live in a draft
 // only while its form is open and are never read back from the engine.
 
-import { engineData, reasonOf } from "../engine/errors";
-import type { JobUpdateParams, OptionField, RequestHeader, RequestParams, RequestView } from "../engine/rpc.gen";
+import type { JobUpdateParams, OptionsChange, RequestHeader, RequestParams, RequestView } from "../engine/rpc.gen";
 import { wholeNumber } from "../settings/values";
 
 export const CONNECTIONS = { min: 1, max: 32 } as const;
@@ -63,11 +62,14 @@ export function draftOf(saved: SavedRequest): RequestDraft {
   };
 }
 
-/** The headers worth sending: a row with neither name nor value is an empty row. */
+/** Whether a header row has something to send: a row with neither name nor value is an empty row. */
+export function isFilled(row: HeaderRow): boolean {
+  return row.name.trim() !== "" || row.value.trim() !== "";
+}
+
+/** The headers worth sending. */
 export function filledRows(rows: readonly HeaderRow[]): RequestHeader[] {
-  return rows
-    .map((row) => ({ name: row.name.trim(), value: row.value.trim() }))
-    .filter((row) => row.name !== "" || row.value !== "");
+  return rows.filter(isFilled).map((row) => ({ name: row.name.trim(), value: row.value.trim() }));
 }
 
 /** The number of connections typed, `undefined` for the default, or why it is not a number. */
@@ -87,6 +89,11 @@ function typed<Value>(change: Change<Value>): Value | undefined {
   return change.kind === "set" ? change.value : undefined;
 }
 
+/** The header rows as typed, which the engine's header indices count after the empty ones are left out. */
+export function typedHeaders(draft: RequestDraft): readonly HeaderRow[] {
+  return typed(draft.headers) ?? [];
+}
+
 /** What `job.probe` and `job.add` carry for the typed headers, cookies, user agent, and referrer. */
 export function requestParams(draft: RequestDraft): RequestParams | undefined {
   const headers = filledRows(typed(draft.headers) ?? []);
@@ -102,15 +109,17 @@ export function requestParams(draft: RequestDraft): RequestParams | undefined {
   return Object.keys(params).length === 0 ? undefined : params;
 }
 
-/** The connection limit `job.add` takes, when one was typed and is valid. */
-export function addedConnections(draft: RequestDraft): number | undefined {
+/** The connection limit typed, when there is one and it is valid. */
+function addedConnections(draft: RequestDraft): number | undefined {
   const checked = connectionsOf(draft.connections);
   return "value" in checked ? checked.value : undefined;
 }
 
-/** A key that tells whether two drafts send the same options, so their rows can share one `job.add`. */
-export function optionsKey(draft: RequestDraft): string {
-  return JSON.stringify([requestParams(draft) ?? null, addedConnections(draft) ?? null]);
+/** The options a row's own `job.add` entry carries: what was typed, which replaces the shared ones for that row alone. */
+export function entryOptions(draft: RequestDraft): OptionsChange | undefined {
+  const maxConnections = addedConnections(draft);
+  const options: OptionsChange = { ...requestParams(draft), ...(maxConnections === undefined ? {} : { maxConnections }) };
+  return Object.keys(options).length === 0 ? undefined : options;
 }
 
 function replaced(typedText: string, saved: string): string | null | undefined {
@@ -159,19 +168,4 @@ export function requestUpdate(draft: RequestDraft, saved: SavedRequest): Omit<Jo
     ...(referrer === undefined ? {} : { referrer }),
     ...(maxConnections === undefined ? {} : { maxConnections }),
   };
-}
-
-/** The engine's refusals of request options, by the option they concern, in its own words. */
-export type RequestRefusals = Partial<Record<OptionField, string>>;
-
-/** The option a refusal is about, with the engine's message as sent; `undefined` for any other failure. */
-export function requestRefusal(error: unknown): RequestRefusals | undefined {
-  const field = engineData(error)?.field;
-  return field === undefined ? undefined : { [field]: reasonOf(error) };
-}
-
-/** The refusals left after a field is edited: its own is stale. */
-export function withoutRefusal(refusals: RequestRefusals, field: OptionField): RequestRefusals {
-  const { [field]: _stale, ...rest } = refusals;
-  return rest;
 }

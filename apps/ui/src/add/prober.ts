@@ -5,7 +5,8 @@
 import { onCleanup } from "solid-js";
 
 import type { EngineApi } from "../engine/rpc.gen";
-import { blankDraft, requestParams, requestRefusal } from "../request/model";
+import { blankDraft, requestParams, typedHeaders } from "../request/model";
+import { placeOf, refusalAt } from "../request/refusal";
 import { type Entry, probed } from "./model";
 import { probeFailure } from "./probeFailure";
 
@@ -14,10 +15,10 @@ export const PROBE_DELAY_MS = 300;
 
 export type Update = (input: string, change: (entry: Entry) => Entry) => void;
 
-/** A failed probe: the engine's refusal of an option stays on the row; any other failure fails it. */
+/** A failed probe: the refusal of an option stays on the row, whose own the probe's `options` are; any other failure fails it. */
 function failedProbe(entry: Entry, error: unknown): Entry {
-  const refusals = requestRefusal(error);
-  return refusals === undefined ? probed(entry, { kind: "failed", reason: probeFailure(error) }) : { ...probed(entry, { kind: "refused" }), refusals };
+  const place = placeOf(error);
+  return place === undefined ? probed(entry, { kind: "failed", reason: probeFailure(error) }) : { ...probed(entry, { kind: "refused" }), refusals: refusalAt({ ...place, scope: "own" }, typedHeaders(entry.request)) };
 }
 
 export function createProber(api: EngineApi, entries: () => readonly Entry[], update: Update) {

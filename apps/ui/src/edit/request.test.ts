@@ -110,16 +110,17 @@ describe("saving", () => {
 
 describe("a refused save", () => {
   it.each([
-    ["headers", { headers: { kind: "set" as const, value: [{ name: "Cookie", value: "a=1" }] } }, "the Cookie header is set with the cookies option"],
-    ["referrer", { referrer: "mailto:a@b.example" }, "the referrer must be an http or https URL"],
-    ["userAgent", { userAgent: "bad\u0007" }, "the user agent may hold only printable ASCII characters"],
-  ] satisfies [string, Partial<RequestDraft>, string][])("shows the engine's words for %s under that field and disables Save until an edit", async (field, change, message) => {
+    ["headers", { headers: { kind: "set" as const, value: [{ name: "Cookie", value: "a=1" }] } }, { header: { row: 0, part: "name" } }, "Header 1's name can't be used."],
+    ["referrer", { referrer: "mailto:a@b.example" }, {}, "This referrer can't be used: it must be an http or https address"],
+    ["userAgent", { userAgent: "bad\u0007" }, {}, "This user agent can't be used: it must be printable ASCII"],
+  ] satisfies [string, Partial<RequestDraft>, object, string][])("words a refused %s from the engine's field and path, under that field, and disables Save until an edit", async (field, change, place, start) => {
     const { form } = await open(NO_OPTIONS);
     form.request.change(change);
 
     await form.submit();
 
-    expect(form.refused()).toEqual({ field, text: message });
+    expect(form.refused()).toMatchObject({ field, text: expect.stringContaining(start), ...place });
+    expect(form.refused()?.text).not.toMatch(/set with the|printable ASCII characters|must be an http or https URL/);
     expect(form.canSave()).toBe(false);
     form.request.change({ referrer: "" });
     expect(form.refused()).toBeUndefined();
@@ -140,6 +141,17 @@ describe("a refused save", () => {
 
     expect(form.canSave()).toBe(false);
     expect(form.request.problem()).toBe("Enter a whole number from 1 to 32.");
+  });
+
+  it("words a keychain failure from its detail, never from the engine's message", async () => {
+    const failing: Intercept = (method) =>
+      method === "job.update" ? new EngineError({ code: 1301, message: "the credential store could not be reached: locked", data: { kind: "storage", error: { kind: "storage", detail: "credentials_unavailable" } } }) : undefined;
+    const { form } = await open(NO_OPTIONS, failing);
+    form.request.change({ cookies: { kind: "set", value: "a=1" } });
+
+    await form.submit();
+
+    expect(form.refused()).toEqual({ field: "sheet", text: "Couldn't save the changes: keychain unavailable." });
   });
 
   it("words a failure with no field as a failed save, not a failed move", async () => {

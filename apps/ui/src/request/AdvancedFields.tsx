@@ -8,7 +8,8 @@ import { createUniqueId, type JSX, Show } from "solid-js";
 import { FieldMessage, Stepper } from "../components";
 import type { OptionField } from "../engine/rpc.gen";
 import { HeaderList } from "./HeaderList";
-import { CONNECTIONS, connectionsOf, connectionsProblem, type RequestDraft, type RequestRefusals, type SavedRequest } from "./model";
+import { CONNECTIONS, connectionsOf, connectionsProblem, type RequestDraft, type SavedRequest } from "./model";
+import type { RequestRefusals } from "./refusal";
 import { SecretInput } from "./SecretInput";
 import "./request.css";
 
@@ -25,7 +26,7 @@ export interface RequestFieldsProps {
 /** Connections, in the add dialog's Advanced section and as the editor's own field. */
 export function ConnectionsField(props: RequestFieldsProps & { fallback: number | undefined }) {
   const id = createUniqueId();
-  const problem = () => connectionsProblem(props.draft) ?? props.refusals.maxConnections;
+  const problem = () => connectionsProblem(props.draft) ?? props.refusals.maxConnections?.text;
   const value = () => {
     const checked = connectionsOf(props.draft.connections);
     return ("value" in checked ? checked.value : undefined) ?? props.fallback ?? CONNECTIONS.min;
@@ -187,7 +188,7 @@ function CookiesOption(props: RequestFieldsProps) {
       <div class="bw-field">
         <label for={id}>Cookies</label>
         <SecretInput id={id} label="Cookies" placeholder="name=value; name=value" value={text()} isInvalid={props.refusals.cookies !== undefined} describedBy={props.refusals.cookies === undefined ? undefined : `${id}-message`} onInput={edit} />
-        <Show when={props.refusals.cookies}>{(message) => <FieldMessage id={`${id}-message`} severity="danger" text={message()} />}</Show>
+        <Show when={props.refusals.cookies}>{(refusal) => <FieldMessage id={`${id}-message`} severity="danger" text={refusal().text} />}</Show>
       </div>
     </SavedChoice>
   );
@@ -213,7 +214,7 @@ function TextOption(props: RequestFieldsProps & { field: "userAgent" | "referrer
           props.onEdit(props.field);
         }}
       />
-      <Show when={refusal()}>{(message) => <FieldMessage id={`${id}-message`} severity="danger" text={message()} />}</Show>
+      <Show when={refusal()}>{(shown) => <FieldMessage id={`${id}-message`} severity="danger" text={shown().text} />}</Show>
       <Show when={props.field === "referrer" && (props.saved?.referrer ?? "") !== ""}>
         <FieldMessage id={`${id}-note`} severity="info" text="Only its site is shown; the page is kept unless you change it." />
       </Show>

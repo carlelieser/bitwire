@@ -10,7 +10,7 @@ import type { EngineApi, JobView, OptionField } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { AdvancedFields, ConnectionsField } from "../request/AdvancedFields";
 import { createDefaultConnections } from "../request/defaults";
-import type { RequestRefusals } from "../request/model";
+import type { RequestRefusals } from "../request/refusal";
 import { createEditForm, type EditForm } from "./form";
 import { fieldsFor, isMixed, remainingBytes, spaceWarning } from "./model";
 import "./edit.css";
@@ -130,7 +130,10 @@ function QueueField(props: { form: EditForm; sheet: EditSheetProps }) {
 /** The request options a refusal names, under their fields. */
 function refusalsOf(form: EditForm): RequestRefusals {
   const refused = form.refused();
-  return refused === undefined || refused.field === "sheet" || !REQUEST_FIELDS.has(refused.field) ? {} : { [refused.field]: refused.text };
+  if (refused === undefined || refused.field === "sheet" || !REQUEST_FIELDS.has(refused.field)) {
+    return {};
+  }
+  return { [refused.field]: { text: refused.text, ...(refused.header === undefined ? {} : { header: refused.header }) } };
 }
 
 const REQUEST_FIELDS: ReadonlySet<string> = new Set<OptionField>(["headers", "cookies", "userAgent", "referrer", "maxConnections"]);

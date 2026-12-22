@@ -5,6 +5,7 @@ import { SegmentedControl } from "../components";
 import { formatSize, type SizeBase, VIEW_LABELS, viewState } from "../jobs/format";
 import { FileIcon } from "../jobs/icons";
 import type { AddForm } from "./form";
+import { entryOptions } from "../request/model";
 import { blocksAdding, displayName, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
@@ -46,6 +47,9 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
           <div class="add-entry-duplicate">
             <span>Already in downloads ({VIEW_LABELS[viewState(duplicate().of.state)].toLowerCase()})</span>
             <SegmentedControl label={`What to do with ${name()}`} value={duplicate().choice} options={CHOICES} onChange={(choice) => props.form.choose(props.entry.input, choice)} />
+            <Show when={duplicate().choice === "skip" && entryOptions(props.entry.request) !== undefined}>
+              <span class="secondary">Its options won't be applied while it is skipped.</span>
+            </Show>
           </div>
         )}
       </Show>
