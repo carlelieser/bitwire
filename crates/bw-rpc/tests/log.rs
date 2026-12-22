@@ -4,7 +4,7 @@
 mod support;
 
 use bw_core::ports::VerifyPort;
-use bw_testkit::fakes::{FNV1A_64, FnvVerifier};
+use bw_testkit::fakes::{FNV1A_64, FnvVerifier, MemoryStorage};
 use serde_json::{Value, json};
 use support::{HANGING, MOVED, Peer, URL};
 
@@ -83,6 +83,41 @@ async fn a_failure_is_logged_as_an_error_with_its_kind() {
     assert_eq!(failed["level"], "error");
     assert_eq!(failed["error"], "http_status");
     assert_eq!(failed["message"], "404 not found");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failure_on_disk_is_logged_with_its_kind_and_file_name_but_no_folder() {
+    let locked = support::folder().join("private-folder");
+    let storage = MemoryStorage::default()
+        .with_folder(support::folder())
+        .with_read_only_folder(&locked);
+    let mut peer = Peer::ready_on(storage).await;
+    peer.serve(URL, BODY);
+    peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
+        .await;
+    let options = json!({ "directory": locked });
+    let added = peer
+        .ok("job.add", json!({ "inputs": [URL], "options": options }))
+        .await;
+    let id = added["jobs"][0]["id"].as_str().expect("id").to_owned();
+    until_state(&mut peer, &id, "failed").await;
+
+    let log = log(&mut peer, json!({ "id": id, "include": ["log"] })).await;
+
+    let failed = log["entries"]
+        .as_array()
+        .expect("entries")
+        .last()
+        .expect("an entry")
+        .clone();
+    assert_eq!(failed["kind"], "failed");
+    assert_eq!(failed["error"], "storage");
+    assert_eq!(
+        failed["storage"],
+        json!({ "kind": "permission_denied", "file": "file.bin" })
+    );
+    assert_eq!(failed["message"], "PermissionDenied");
+    assert!(!log.to_string().contains("private-folder"), "{log}");
 }
 
 #[tokio::test(start_paused = true)]

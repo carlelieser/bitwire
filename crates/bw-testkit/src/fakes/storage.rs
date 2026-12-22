@@ -107,6 +107,11 @@ impl StoragePort for MemoryStorage {
         _preallocate: Preallocate,
     ) -> Result<PartHandle, StorageError> {
         let mut state = self.lock();
+        let folder = target.as_path().parent().unwrap_or(target.as_path());
+        if state.folders.get(folder) == Some(&false) {
+            let path = Some(target.as_path());
+            return Err(error(StorageErrorKind::PermissionDenied, "prepare", path));
+        }
         state.next_part += 1;
         let id = state.next_part;
         let data = state.closed.remove(target.as_path()).unwrap_or_default();

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::job::{JobErrorKind, PauseReason};
+use crate::ports::StorageFault;
 use crate::time::Timestamp;
 
 /// The most entries kept per job; an append past it drops the job's oldest.
@@ -82,10 +83,13 @@ pub enum LogEvent {
         algorithm: String,
     },
     Completed,
+    /// `message` is the reason alone; a failure on disk adds `storage`.
     Failed {
         error: JobErrorKind,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         message: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        storage: Option<StorageFault>,
     },
     /// `job.retry` queued the failed job again.
     Retried,

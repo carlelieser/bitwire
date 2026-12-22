@@ -477,6 +477,7 @@ export type LogEntryView = {
   error: JobErrorKind;
   kind: "failed";
   message?: string;
+  storage?: StorageFault;
 } | {
   kind: "retried";
 } | {
@@ -696,6 +697,15 @@ export interface SettingsView {
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
  */
 export type StorageErrorKind = "no_space" | "permission_denied" | "not_found" | "unknown_part" | "other" | "already_exists";
+
+/**
+ * A failure on disk as a client is told it: what went wrong, and the
+ * name of the file without its folder.
+ */
+export interface StorageFault {
+  file?: string;
+  kind: StorageErrorKind;
+}
 
 export interface SubscribeResult {
   subscription: number;

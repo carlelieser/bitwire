@@ -38,6 +38,7 @@ fn failed() -> LogEvent {
     LogEvent::Failed {
         error: JobErrorKind::HttpStatus,
         message: Some("HTTP 404".to_owned()),
+        storage: None,
     }
 }
 

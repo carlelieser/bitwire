@@ -4,6 +4,7 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::StorageFault;
 use crate::job::JobErrorKind;
 
 /// How the core retries after an adapter error. Retry policy lives in the
@@ -40,6 +41,8 @@ pub struct AdapterFailure {
     /// The HTTP status the server answered with, when it answered.
     pub status: Option<u16>,
     pub detail: Option<FailureDetail>,
+    /// What went wrong on disk, for a failure of kind `storage`.
+    pub storage: Option<StorageFault>,
 }
 
 impl AdapterFailure {
@@ -50,6 +53,7 @@ impl AdapterFailure {
             message: message.into(),
             status: None,
             detail: None,
+            storage: None,
         }
     }
 
@@ -65,6 +69,14 @@ impl AdapterFailure {
     pub fn with_detail(self, detail: FailureDetail) -> Self {
         Self {
             detail: Some(detail),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_storage(self, storage: StorageFault) -> Self {
+        Self {
+            storage: Some(storage),
             ..self
         }
     }

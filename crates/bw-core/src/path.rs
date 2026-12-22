@@ -20,14 +20,25 @@ pub struct PathError {
     pub kind: PathErrorKind,
 }
 
-impl fmt::Display for PathError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let reason = match self.kind {
+impl PathError {
+    /// What is wrong with the path, without the path.
+    pub fn reason(&self) -> &'static str {
+        match self.kind {
             PathErrorKind::NotAbsolute => "is not absolute",
             PathErrorKind::NotNormal => "contains `.` or `..`",
             PathErrorKind::NoFileName => "has no file name",
-        };
-        write!(formatter, "invalid target path {}: {reason}", self.path.display())
+        }
+    }
+}
+
+impl fmt::Display for PathError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "invalid target path {}: {}",
+            self.path.display(),
+            self.reason()
+        )
     }
 }
 

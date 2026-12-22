@@ -59,8 +59,7 @@ impl Shared {
         let mut attempt = 0;
         while self.is_taken(&candidate, claimed).await? {
             attempt += 1;
-            candidate = TargetPath::new(numbered(wanted.as_path(), attempt))
-                .map_err(|error| AppError::InvalidInput(error.to_string()))?;
+            candidate = TargetPath::new(numbered(wanted.as_path(), attempt)).map_err(AppError::from)?;
         }
         Ok(candidate)
     }

@@ -1172,6 +1172,7 @@
             "type": "object"
           },
           {
+            "description": "`message` is the reason alone; a failure on disk adds `storage`.",
             "properties": {
               "error": {
                 "$ref": "#/components/schemas/JobErrorKind"
@@ -1184,6 +1185,16 @@
                 "type": [
                   "string",
                   "null"
+                ]
+              },
+              "storage": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StorageFault"
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               }
             },
@@ -1798,6 +1809,24 @@
             "type": "string"
           }
         ]
+      },
+      "StorageFault": {
+        "description": "A failure on disk as a client is told it: what went wrong, and the\nname of the file without its folder.",
+        "properties": {
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/StorageErrorKind"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
       },
       "SubscribeResult": {
         "properties": {
