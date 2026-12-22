@@ -41,6 +41,10 @@ pub trait StatePort: Send + Sync {
     /// counted without reading them.
     async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError>;
 
+    /// The highest place in the completion order any job holds; `None`
+    /// when none holds one.
+    async fn highest_completion(&self) -> Result<Option<u64>, StateError>;
+
     /// Starts at most `limit` of the jobs [`HistoryCut::Unaged`] picks
     /// ageing, each at `at` or its completion time where that is later, in
     /// one transaction; says how many it started.

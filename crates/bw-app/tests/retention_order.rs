@@ -8,6 +8,7 @@ mod support;
 use std::time::Duration;
 
 use bw_core::ids::JobId;
+use bw_core::ports::{StatePort, StateWrite};
 use bw_core::retention::Retention;
 use support::history::{Begin, DAY, EVERY, History, START};
 
@@ -237,5 +238,36 @@ async fn only_a_job_that_completes_takes_a_place_in_the_order() {
         second.completion,
         first.completion.map(|place| place + 1),
         "the steps before completing take none"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_completion_count_the_store_cannot_read_goes_on_after_the_highest_job() {
+    let history = History::start(Retention::Items(2), 100).await;
+    let old = [history.complete(3).await, history.complete(2).await];
+    let corrupt = StateWrite::PutSetting {
+        key: "history.completions".to_owned(),
+        value: "12 jobs".to_owned(),
+    };
+    history
+        .fixture
+        .state
+        .commit(vec![corrupt])
+        .await
+        .expect("corrupt");
+
+    let new = [history.download().await, history.download().await];
+    history.pass_after(EVERY).await;
+
+    assert!(!history.is_listed(old[0]).await, "completed before the new ones");
+    assert!(!history.is_listed(old[1]).await);
+    assert!(history.is_listed(new[0].id).await);
+    assert!(history.is_listed(new[1].id).await);
+    let warnings = history.warnings();
+    let is_about_the_count = |line: &&String| line.contains("history.completions");
+    assert_eq!(
+        warnings.iter().filter(is_about_the_count).count(),
+        1,
+        "{warnings:?}"
     );
 }

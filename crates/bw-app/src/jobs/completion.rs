@@ -3,7 +3,7 @@
 //! it starts to age, by the time the engine trusts.
 
 use bw_core::job::State;
-use bw_core::ports::{JobRecord, StateError, StateErrorKind, StateWrite};
+use bw_core::ports::{JobRecord, StateWrite};
 use bw_core::time::Timestamp;
 
 use super::{Jobs, stamp};
@@ -74,13 +74,20 @@ impl Jobs {
         Ok(self.state.start_ageing(at, limit).await?)
     }
 
+    /// The last place handed out. One the store cannot read goes on from
+    /// the highest place a job holds, which the engine log reports; the
+    /// write that hands out the next place mends the mark.
     async fn last_completion(&self) -> Result<u64, AppError> {
         let Some(stored) = self.state.setting(COMPLETIONS_SETTING).await? else {
             return Ok(0);
         };
-        stored.parse().map_err(|_| {
-            let detail = format!("{COMPLETIONS_SETTING} holds {stored:?}, which is not a count");
-            AppError::State(StateError::new(StateErrorKind::Corrupt, detail))
-        })
+        if let Ok(last) = stored.parse() {
+            return Ok(last);
+        }
+        let highest = self.state.highest_completion().await?.unwrap_or(0);
+        let _ = self.warnings.send(format!(
+            "{COMPLETIONS_SETTING} holds {stored:?}, which is not a count; the completion order goes on after {highest}, the highest place a job holds"
+        ));
+        Ok(highest)
     }
 }

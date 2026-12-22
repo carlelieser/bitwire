@@ -134,6 +134,11 @@ impl StatePort for SqliteStore {
         self.run(move |connection| history::count(connection, cut)).await
     }
 
+    async fn highest_completion(&self) -> Result<Option<u64>, StateError> {
+        self.run(|connection| history::highest_completion(connection))
+            .await
+    }
+
     async fn start_ageing(&self, at: Timestamp, limit: u32) -> Result<u64, StateError> {
         self.run(move |connection| history::start_ageing(connection, at, limit))
             .await

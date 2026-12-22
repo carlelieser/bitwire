@@ -190,6 +190,10 @@ impl StatePort for FaultyState {
         self.inner.count_history(cut).await
     }
 
+    async fn highest_completion(&self) -> Result<Option<u64>, StateError> {
+        self.inner.highest_completion().await
+    }
+
     async fn start_ageing(&self, at: Timestamp, limit: u32) -> Result<u64, StateError> {
         self.inner.start_ageing(at, limit).await
     }

@@ -87,6 +87,12 @@ pub(crate) fn count(connection: &Connection, cut: HistoryCut) -> rusqlite::Resul
     Ok(from_sql_int(counted))
 }
 
+pub(crate) fn highest_completion(connection: &Connection) -> rusqlite::Result<Option<u64>> {
+    let highest: Option<i64> =
+        connection.query_row("SELECT MAX(completion_seq) FROM jobs", [], |row| row.get(0))?;
+    Ok(highest.map(from_sql_int))
+}
+
 pub(crate) fn start_ageing(connection: &Connection, at: Timestamp, limit: u32) -> rusqlite::Result<u64> {
     let mut statement = connection.prepare_cached(START_AGEING)?;
     let started = statement.execute(params![at.0, i64::from(limit)])?;

@@ -12,7 +12,7 @@ use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, ProtocolPort,
 use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::{Reading, TrustedTime};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, broadcast};
 
 use crate::bandwidth::{Bandwidth, Paced};
 use crate::progress::Progress;
@@ -26,6 +26,9 @@ mod running;
 pub(crate) use arrange::Edit;
 pub use arrange::Placement;
 use running::{Running, Waiting};
+
+/// Warnings kept for a log writer that falls behind.
+const WARNINGS_KEPT: usize = 16;
 
 /// A state change with the edits and writes that go with it.
 pub(crate) struct Change<F> {
@@ -46,6 +49,8 @@ pub(crate) struct Jobs {
     /// What the wall clock is believed to read; the retention pass loads
     /// it from the store and keeps it. `None` until loaded.
     pub trust: std::sync::Mutex<Option<TrustedTime>>,
+    /// Lines for the engine's log, sent as they happen.
+    pub warnings: broadcast::Sender<String>,
     lock: Mutex<()>,
     running: Running,
 }
@@ -58,6 +63,7 @@ impl Jobs {
             events,
             clock,
             trust: std::sync::Mutex::default(),
+            warnings: broadcast::Sender::new(WARNINGS_KEPT),
             lock: Mutex::new(()),
             running: Running::default(),
         }

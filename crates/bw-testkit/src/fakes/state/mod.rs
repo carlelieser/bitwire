@@ -112,6 +112,10 @@ impl StatePort for MemoryState {
         Ok(u64::try_from(counted).unwrap_or(u64::MAX))
     }
 
+    async fn highest_completion(&self) -> Result<Option<u64>, StateError> {
+        self.read(|data| data.jobs.iter().filter_map(|job| job.completion).max())
+    }
+
     async fn start_ageing(&self, at: Timestamp, limit: u32) -> Result<u64, StateError> {
         let mut data = self.data.lock().expect("state lock");
         let started = history::start_ageing(&mut data.jobs, at, limit);

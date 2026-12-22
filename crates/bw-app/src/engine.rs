@@ -98,9 +98,6 @@ pub(crate) struct Core {
     pub(crate) warnings: broadcast::Sender<String>,
 }
 
-/// Warnings kept for a log writer that falls behind.
-const WARNINGS_KEPT: usize = 16;
-
 /// The running engine. Cloning shares it.
 #[derive(Clone)]
 pub struct Engine {
@@ -146,6 +143,7 @@ impl Engine {
             removals: Removals::default(),
         };
         let core = Arc::new(Core {
+            warnings: shared.jobs.warnings.clone(),
             shared,
             running: Mutex::new(HashMap::new()),
             kick,
@@ -154,7 +152,6 @@ impl Engine {
             retention: Arc::default(),
             retention_pass: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
-            warnings: broadcast::Sender::new(WARNINGS_KEPT),
         });
         run_beside(&core, kicks, default_queue);
         core.kick();

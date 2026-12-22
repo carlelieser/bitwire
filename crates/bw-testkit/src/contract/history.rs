@@ -25,6 +25,8 @@ pub async fn run(state: &dyn StatePort) {
     let unaged = history(state, HistoryCut::Unaged).await;
     assert_eq!(unaged, vec![entry(&jobs, 704)], "the complete job not yet ageing");
     ageing_starts_a_batch_at_a_time(state).await;
+    let highest = state.highest_completion().await.expect("highest");
+    assert_eq!(highest, Some(28), "of any job, complete or not");
     let deletes = jobs.iter().map(|job| StateWrite::DeleteJob(job.id));
     commit(state, deletes.chain([StateWrite::DeleteQueue(AGED)]).collect()).await;
 }
