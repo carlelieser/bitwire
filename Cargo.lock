@@ -758,6 +758,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "md-5",
+ "percent-encoding",
  "rcgen",
  "rustls",
  "serde_json",

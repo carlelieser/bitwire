@@ -1,5 +1,6 @@
 //! A path that asks for a sign-in before serving it: Basic, Digest (RFC
-//! 7616, `qop=auth`), or Bearer. A Digest nonce answers a set number of
+//! 7616, with `qop=auth` or as a server of RFC 2069 without it, and the
+//! `-sess` forms), or Bearer. A Digest nonce answers a set number of
 //! requests, each with a count it has not seen; past that, the server
 //! names a new nonce and calls the old one stale.
 
@@ -10,7 +11,7 @@ mod digest;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
-use self::digest::{Answer, digest_params};
+use self::digest::{Answer, OPAQUE};
 
 /// A way the server asks to be signed in to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,6 +19,8 @@ pub enum Scheme {
     Basic,
     DigestMd5,
     DigestSha256,
+    DigestMd5Sess,
+    DigestSha256Sess,
     Bearer,
 }
 
@@ -35,6 +38,9 @@ pub struct SignIn {
     /// How many right Digest answers are refused first, each with a new
     /// nonce and the old one called stale, as when it expired on the way.
     pub stale_answers: u32,
+    /// Whether Digest asks for `qop=auth`; without it the server is of RFC
+    /// 2069 and takes no `nc` or `cnonce`.
+    pub has_qop: bool,
 }
 
 impl SignIn {
@@ -49,6 +55,7 @@ impl SignIn {
             token: secret.to_owned(),
             nonce_uses: None,
             stale_answers: 0,
+            has_qop: true,
         }
     }
 }
@@ -61,6 +68,9 @@ pub(super) struct Guard {
     uses: u32,
     counts: HashSet<String>,
     stale_left: u32,
+    /// The `cnonce` of the nonce's first answer, which a `-sess` session
+    /// key is made with (RFC 7616 §3.4.2).
+    session_cnonce: Option<String>,
 }
 
 /// What the server does with a request to a protected path.
@@ -87,6 +97,7 @@ impl Guard {
             nonce: 1,
             uses: 0,
             counts: HashSet::new(),
+            session_cnonce: None,
         }
     }
 
@@ -111,6 +122,7 @@ impl Guard {
         self.sign_in.schemes.contains(&scheme)
     }
 
+    /// The pair in UTF-8, as RFC 7617 sends it.
     fn is_basic(&self, encoded: &str) -> bool {
         let expected = format!("{}:{}", self.sign_in.user_name, self.sign_in.password);
         STANDARD
@@ -119,37 +131,19 @@ impl Guard {
     }
 
     fn check_digest(&mut self, rest: &str, uri: &str) -> Verdict {
-        let params = digest_params(rest);
-        let param = |name: &str| {
-            params
-                .iter()
-                .find(|(key, _)| key == name)
-                .map(|(_, value)| value.as_str())
-        };
+        let answer = Answer::read(rest);
         let nonce = self.nonce_text();
-        if param("nonce") != Some(nonce.as_str()) {
-            return self.challenge(param("nonce").is_some());
+        if answer.param("nonce") != Some(nonce.as_str()) {
+            return self.challenge(answer.param("nonce").is_some());
         }
-        let count = param("nc").unwrap_or_default().to_owned();
-        let algorithm = param("algorithm").unwrap_or("MD5").to_ascii_uppercase();
-        let is_offered = match algorithm.as_str() {
-            "MD5" => self.offers(Scheme::DigestMd5),
-            "SHA-256" => self.offers(Scheme::DigestSha256),
-            _ => false,
-        };
-        let answer = Answer {
-            algorithm: &algorithm,
-            nonce: &nonce,
-            count: &count,
-            cnonce: param("cnonce").unwrap_or_default(),
-            uri,
-        };
-        let expected = digest::response(&self.sign_in, &answer);
-        let is_right = param("username") == Some(self.sign_in.user_name.as_str())
-            && param("uri") == Some(uri)
-            && param("response") == Some(expected.as_str());
-        let is_accepted = is_offered && is_right;
-        if !is_accepted || !self.counts.insert(count) {
+        if answer.is_session() && self.session_cnonce.is_none() {
+            self.session_cnonce = answer.param("cnonce").map(ToOwned::to_owned);
+        }
+        let expected = answer.expected(&self.sign_in, &nonce, self.session_cnonce.as_deref());
+        let is_accepted = self.offers_algorithm(&answer) && answer.is_right(&self.sign_in, uri, &expected);
+        let count = answer.param("nc").unwrap_or_default().to_owned();
+        let is_new_count = !self.sign_in.has_qop || self.counts.insert(count);
+        if !is_accepted || !is_new_count {
             return self.challenge(false);
         }
         if self.stale_left > 0 {
@@ -164,10 +158,22 @@ impl Guard {
         Verdict::Pass
     }
 
+    fn offers_algorithm(&self, answer: &Answer) -> bool {
+        let scheme = match answer.algorithm().as_str() {
+            "MD5" => Scheme::DigestMd5,
+            "SHA-256" => Scheme::DigestSha256,
+            "MD5-SESS" => Scheme::DigestMd5Sess,
+            "SHA-256-SESS" => Scheme::DigestSha256Sess,
+            _ => return false,
+        };
+        self.offers(scheme)
+    }
+
     fn renew(&mut self) {
         self.nonce += 1;
         self.uses = 0;
         self.counts.clear();
+        self.session_cnonce = None;
     }
 
     fn nonce_text(&self) -> String {
@@ -178,15 +184,16 @@ impl Guard {
         let realm = &self.sign_in.realm;
         let nonce = self.nonce_text();
         let stale = if is_stale { ", stale=true" } else { "" };
+        let qop = if self.sign_in.has_qop { r#", qop="auth""# } else { "" };
         let digest = |algorithm: &str| {
-            format!(
-                r#"Digest realm="{realm}", qop="auth", algorithm={algorithm}, nonce="{nonce}", opaque="o"{stale}"#
-            )
+            format!(r#"Digest realm="{realm}"{qop}, algorithm={algorithm}, nonce="{nonce}", opaque="{OPAQUE}"{stale}"#)
         };
         let lines = self.sign_in.schemes.iter().map(|scheme| match scheme {
             Scheme::Basic => format!(r#"Basic realm="{realm}", charset="UTF-8""#),
             Scheme::DigestMd5 => digest("MD5"),
             Scheme::DigestSha256 => digest("SHA-256"),
+            Scheme::DigestMd5Sess => digest("MD5-sess"),
+            Scheme::DigestSha256Sess => digest("SHA-256-sess"),
             Scheme::Bearer => format!(r#"Bearer realm="{realm}""#),
         });
         Verdict::Challenge(lines.collect())
