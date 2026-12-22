@@ -61,4 +61,12 @@ describe("the folder the add dialog says rows go to", () => {
     expect(trigger().textContent).toContain("Automatic (Anime)");
     expect(folder().placeholder).toBe("/Volumes/Media/Anime");
   });
+
+  it("claims no category folder when the queues could not be read, as one may have a folder of its own", async () => {
+    await open(FILM, { fails: "queue.list" });
+
+    expect(screen.getByText(/couldn't load your queues/)).toBeTruthy();
+    expect(screen.queryByText(/^From the/)).toBeNull();
+    expect(folder().placeholder).toBe("/Users/preview/Downloads");
+  });
 });

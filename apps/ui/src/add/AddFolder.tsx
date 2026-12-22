@@ -9,9 +9,9 @@ import type { AddForm } from "./form";
 import { folderSource } from "./queues";
 import { sortedFolders, type SortedFolders } from "./sorted";
 
-/** The category folders the checked rows go to: only while no folder is typed and the queue has none. */
+/** The category folders the checked rows go to: only while no folder is typed and the queue is known to have none (it is not, while the queues are unread or failed to load). */
 function sortedFor(form: AddForm, queue: QueueView | undefined, categories: LiveCategories): SortedFolders | undefined {
-  const isOpen = form.folder().trim() === "" && queue?.directory === undefined;
+  const isOpen = form.folder().trim() === "" && queue !== undefined && queue.directory === undefined;
   return isOpen ? sortedFolders(form.entries(), categories) : undefined;
 }
 
