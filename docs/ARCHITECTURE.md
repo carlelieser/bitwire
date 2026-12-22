@@ -693,10 +693,16 @@ implementations where available.
 - One database per engine: `<data_dir>/bitwire.db`, WAL mode,
   `synchronous=NORMAL`, checkpoint on idle. After power loss the database may
   roll back to its last WAL sync; this only under-reports progress.
-  `secure_delete=ON` overwrites what a delete frees, so a removed job's
-  sealed request context leaves the database file at once and the WAL at
-  its next checkpoint; backups written before the delete still hold it,
-  sealed. The cost is within noise on the checkpoint benchmark.
+  `secure_delete=ON` overwrites what a delete frees in the database file,
+  but the WAL keeps the older frames until a checkpoint, so a commit that
+  deletes a sealed request context then runs `wal_checkpoint(TRUNCATE)`,
+  and so does every open, for a deletion a crash cut off before its
+  checkpoint. The removed context then leaves the database file and the
+  WAL before the commit returns; backups written before the delete still
+  hold it, sealed. `secure_delete` costs nothing measurable on the
+  checkpoint benchmark; the checkpoint adds about 0.6 ms to removing a job
+  with a context (0.83–0.93 ms against 0.21–0.24 ms without, release build,
+  macOS, 200 removals).
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.

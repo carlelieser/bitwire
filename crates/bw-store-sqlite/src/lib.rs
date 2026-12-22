@@ -54,6 +54,7 @@ impl SqliteStore {
             .map_err(codec::state_error)?;
         migrate::migrate(&mut connection, path)?;
         log::recount(&mut connection).map_err(codec::state_error)?;
+        queries::truncate_wal(&connection).map_err(codec::state_error)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
