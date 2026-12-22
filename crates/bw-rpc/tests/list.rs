@@ -127,23 +127,15 @@ async fn filters_keep_the_jobs_that_match_every_one_given() {
     }
 }
 
-#[tokio::test(start_paused = true)]
-async fn malformed_filters_and_sorts_are_refused_naming_the_field() {
-    let mut peer = Peer::ready().await;
+/// A malformed filter or sort, the kind it is refused with, and the
+/// field the refusal names (none for a param no client words its refusal by).
+fn refused_lists() -> [(Value, ErrorKind, Value); 8] {
     let unknown_queue = "01HF8Q2K0000000000000000QQ";
-
-    let cases = [
-        (json!({ "states": [] }), ErrorKind::InvalidParams, json!("states")),
-        (
-            json!({ "states": ["downloading"] }),
-            ErrorKind::InvalidParams,
-            json!("states"),
-        ),
-        (
-            json!({ "queue": "not a queue" }),
-            ErrorKind::InvalidParams,
-            json!("queue"),
-        ),
+    let invalid = ErrorKind::InvalidParams;
+    [
+        (json!({ "states": [] }), invalid, json!("states")),
+        (json!({ "states": ["downloading"] }), invalid, json!("states")),
+        (json!({ "queue": "not a queue" }), invalid, json!("queue")),
         (
             json!({ "queue": unknown_queue }),
             ErrorKind::NotFound,
@@ -156,17 +148,18 @@ async fn malformed_filters_and_sorts_are_refused_naming_the_field() {
         ),
         (
             json!({ "sort": { "by": "speed", "direction": "ascending" } }),
-            ErrorKind::InvalidParams,
+            invalid,
             json!("sort"),
         ),
-        (json!({ "minSize": -1 }), ErrorKind::InvalidParams, Value::Null),
-        (
-            json!({ "state": "failed" }),
-            ErrorKind::InvalidParams,
-            Value::Null,
-        ),
-    ];
-    for (params, kind, field) in cases {
+        (json!({ "minSize": -1 }), invalid, Value::Null),
+        (json!({ "state": "failed" }), invalid, Value::Null),
+    ]
+}
+
+#[tokio::test(start_paused = true)]
+async fn malformed_filters_and_sorts_are_refused_naming_the_field() {
+    let mut peer = Peer::ready().await;
+    for (params, kind, field) in refused_lists() {
         let response = peer.call("job.list", params.clone()).await;
         let error = response.error.expect("a refusal");
         assert_eq!(error.kind(), Some(kind), "params {params}");
