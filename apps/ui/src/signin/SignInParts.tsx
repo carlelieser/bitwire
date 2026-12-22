@@ -3,8 +3,9 @@
 
 import { type JSX, Show } from "solid-js";
 
-import { InlineAlert, SegmentedControl } from "../components";
+import { Checkbox, FieldMessage, InlineAlert, SegmentedControl } from "../components";
 import type { Ask, CredentialKind } from "./ask";
+import type { SignInForm } from "./signInForm";
 
 /** Who receives the sign-in, which is always the link's own site, then who asked when that is its https upgrade. */
 export function Receiver(props: { ask: Ask }): JSX.Element {
@@ -41,12 +42,33 @@ function Realm(props: { ask: Ask }): JSX.Element {
   );
 }
 
+/** The words of the add dialog's sign-in for an `http` link, and of its box. */
+export const UNENCRYPTED_WARNING = "This link uses http, so anyone on the network could read the sign-in. It is sent only if you allow it.";
+export const ALLOW_UNENCRYPTED = "Allow sending it unencrypted";
+
 /** The warning about an unencrypted link. */
 export function Warnings(props: { ask: Ask }): JSX.Element {
   return (
     <Show when={props.ask.isUnencrypted}>
-      <InlineAlert severity="warning">This link isn't encrypted. Anyone on the network could read a sign-in sent to it.</InlineAlert>
+      <InlineAlert severity="warning">{UNENCRYPTED_WARNING}</InlineAlert>
     </Show>
+  );
+}
+
+/** The box an `http` link's sign-in waits on, and why **Sign in** is off without it. */
+export function UnencryptedChoice(props: { form: SignInForm; gateId: string; refusalId: string }): JSX.Element {
+  const refusal = () => {
+    const found = props.form.refusal();
+    return found?.place === "unencrypted" ? found.text : undefined;
+  };
+  return (
+    <div class="bw-field">
+      <Checkbox label={ALLOW_UNENCRYPTED} isChecked={props.form.isAllowed()} onChange={props.form.allow} />
+      <Show when={!props.form.isAllowed()}>
+        <FieldMessage id={props.gateId} severity="info" text={`Sign in stays off until “${ALLOW_UNENCRYPTED}” is on.`} />
+      </Show>
+      <Show when={refusal()}>{(text) => <FieldMessage id={props.refusalId} severity="danger" text={text()} />}</Show>
+    </div>
   );
 }
 

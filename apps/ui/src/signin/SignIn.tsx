@@ -1,11 +1,11 @@
 import { createEffect, createMemo, createUniqueId, type JSX, Show } from "solid-js";
 
-import { Button, Checkbox, FieldMessage, InlineAlert, Sheet } from "../components";
+import { Button, InlineAlert, Sheet, SheetDescription } from "../components";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { type Ask, askOf } from "./ask";
 import { CredentialFields } from "./CredentialFields";
 import { createSignInForm } from "./signInForm";
-import { KindChoice, Receiver, Warnings } from "./SignInParts";
+import { KindChoice, Receiver, UnencryptedChoice, Warnings } from "./SignInParts";
 import "./signin.css";
 
 export interface SignInProps {
@@ -24,26 +24,27 @@ export function SignIn(props: SignInProps): JSX.Element {
 
 function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
   const form = createSignInForm(props);
-  const unencryptedMessageId = createUniqueId();
+  const gateId = createUniqueId();
+  const refusalId = createUniqueId();
+  const isGated = () => props.ask.isUnencrypted && !form.isAllowed();
   const footer = (
     <>
       <Button onClick={() => props.onClose()}>Cancel</Button>
-      <Button variant="primary" disabled={!form.canSend()} onClick={() => void form.send()}>
+      <Button variant="primary" disabled={!form.canSend()} describedBy={isGated() ? gateId : undefined} onClick={() => void form.send()}>
         Sign in
       </Button>
     </>
   );
   return (
     <Sheet title="Sign in" width={480} isOpen={true} onClose={() => props.onClose()} footer={footer}>
-      <Receiver ask={props.ask} />
-      <Warnings ask={props.ask} />
+      <SheetDescription>
+        <Receiver ask={props.ask} />
+        <Warnings ask={props.ask} />
+      </SheetDescription>
       <KindChoice ask={props.ask} kind={form.kind()} onChange={form.choose} />
-      <CredentialFields kind={form.kind()} draft={form.draft()} refusal={form.refusal()} onEdit={form.edit} onSubmit={() => void form.send()} />
+      <CredentialFields editor={form} />
       <Show when={props.ask.isUnencrypted}>
-        <div class="bw-field">
-          <Checkbox label="Send it without encryption" isChecked={form.isAllowed()} onChange={form.allow} />
-          <Show when={form.refusal()?.place === "unencrypted" ? form.refusal() : undefined}>{(found) => <FieldMessage id={unencryptedMessageId} severity="danger" text={found().text} />}</Show>
-        </div>
+        <UnencryptedChoice form={form} gateId={gateId} refusalId={refusalId} />
       </Show>
       <Show when={form.refusal()?.place === undefined ? form.refusal() : undefined}>{(found) => <InlineAlert severity="danger">{found().text}</InlineAlert>}</Show>
     </Sheet>

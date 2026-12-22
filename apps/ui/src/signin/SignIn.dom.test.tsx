@@ -93,7 +93,7 @@ describe("the Sign in sheet over an http link", () => {
     const { methods } = await plain();
     await fill("ann", "pw");
 
-    expect(screen.getByRole("status").textContent).toContain("This link isn't encrypted.");
+    expect(screen.getByRole("status").textContent).toBe("This link uses http, so anyone on the network could read the sign-in. It is sent only if you allow it.");
     expect((screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement).disabled).toBe(true);
     await person().keyboard("{Enter}");
     await settleReads();
@@ -104,7 +104,7 @@ describe("the Sign in sheet over an http link", () => {
     const { calls } = await plain();
     await fill("ann", "pw");
 
-    await person().click(screen.getByRole("checkbox", { name: "Send it without encryption" }));
+    await person().click(screen.getByRole("checkbox", { name: "Allow sending it unencrypted" }));
     await person().click(screen.getByRole("button", { name: "Sign in" }));
     await settleReads();
 
