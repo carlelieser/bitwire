@@ -1319,7 +1319,17 @@ fourth one from Node, ends when the client does. On Windows the client
 starts it with `CreateProcessW` and a handle list
 (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`) naming those three handles, the
 arguments quoted as the C runtime reads them back, and a bare program
-name looked up on `PATH` only, never in the working folder. A running
+name looked up on `PATH` only, never in the working folder. On Unix,
+between fork and exec, the engine's process marks every descriptor above
+2 close-on-exec, with async-signal-safe calls only: on Linux (5.11 and
+later) and FreeBSD (13.1 and later) one
+`close_range(3, ~0, CLOSE_RANGE_CLOEXEC)`; where that is refused, Linux
+marks the descriptors `/proc/self/fd` listed before the fork, and
+FreeBSD, whose `/dev/fd` lists only 0 to 2 without fdescfs, every number
+below the descriptor limit; macOS and other systems mark those `/dev/fd`
+lists. Where no listing can be read, every number below the limit (at
+most 2^20) is marked, so the start never fails for it. Descriptors are
+marked rather than closed, as std reports a failed exec through one. A running
 engine records the endpoint it listens on in `<data_dir>/rpc.endpoint`
 (`socket <path>` or `pipe <name>`, owner-only), and a client connects there
 before trying the endpoint it would compute, so a client whose environment

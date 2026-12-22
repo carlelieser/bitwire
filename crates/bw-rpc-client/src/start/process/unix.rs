@@ -19,7 +19,7 @@ pub(super) fn spawn(launcher: &Launcher<'_>) -> io::Result<(Process, ChildStderr
     if launcher.parent == Parent::Terminal {
         command.process_group(0);
     }
-    inherit::standard_streams_only(&mut command)?;
+    inherit::standard_streams_only(&mut command);
     let mut child = command.spawn()?;
     let stderr = child.stderr.take().expect("stderr is piped");
     Ok((Process(child), stderr))
