@@ -30,7 +30,7 @@ export function Select<Value extends string>(props: SelectProps<Value>) {
       onChange={(option) => option !== null && option.value !== props.value && props.onChange(option.value)}
       itemComponent={(item) => (
         <Primitive.Item item={item.item} class="bw-menu-item bw-select-item">
-          <Primitive.ItemLabel>{item.item.rawValue.label}</Primitive.ItemLabel>
+          <Primitive.ItemLabel title={item.item.rawValue.label}>{item.item.rawValue.label}</Primitive.ItemLabel>
           <Primitive.ItemIndicator class="bw-select-check">
             <Check size={14} stroke-width={1.75} aria-hidden={true} />
           </Primitive.ItemIndicator>

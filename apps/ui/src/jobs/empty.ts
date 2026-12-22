@@ -36,6 +36,8 @@ export function emptyContent(view: View, facts: EmptyFacts): EmptyContent {
       return facts.hasHadJobs ? only("No downloads", ["add"]) : { message: "No downloads yet", actions: ["add"], hasPasteHint: true };
     case "queue":
       return only("No downloads in this queue", ["addToQueue"]);
+    case "category":
+      return only("No downloads in this category");
     case "state": {
       const canResume = view.state === "downloading" && facts.hasPaused;
       return only(STATE_MESSAGES[view.state], canResume ? ["resumeAll"] : []);

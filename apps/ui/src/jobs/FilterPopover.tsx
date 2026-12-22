@@ -5,7 +5,8 @@ import { ListFilter } from "lucide-solid";
 import { createSignal } from "solid-js";
 
 import { Button, Popover } from "../components";
-import { DateField, QueueField, SizeField, StateField } from "./FilterFields";
+import type { CategoryItem } from "../categories/list";
+import { CategoryField, DateField, QueueField, SizeField, StateField } from "./FilterFields";
 import { isUnfiltered, type JobFilters, type ResolvedFilters } from "./filters";
 import "./filter.css";
 
@@ -13,8 +14,11 @@ export interface FilterPopoverProps {
   filters: JobFilters;
   resolved: ResolvedFilters;
   queues: ReadonlyMap<string, string>;
+  categories: readonly CategoryItem[];
   /** The sidebar view is itself one state, which a state filter cannot narrow. */
   isStateView: boolean;
+  /** The sidebar view is itself one category, which a category filter cannot narrow. */
+  isCategoryView: boolean;
   onChange: (filters: JobFilters) => void;
   onClear: () => void;
 }
@@ -51,6 +55,7 @@ export function FilterPopover(props: FilterPopoverProps) {
       <div class="filter-panel" ref={panel}>
         {props.isStateView ? null : <StateField {...fields()} />}
         {props.queues.size > 0 ? <QueueField {...fields()} queues={props.queues} /> : null}
+        {props.isCategoryView ? null : <CategoryField {...fields()} categories={props.categories} />}
         <DateField {...fields()} problems={props.resolved.problems} />
         <SizeField {...fields()} problems={props.resolved.problems} />
         <div class="filter-footer">
