@@ -54,6 +54,8 @@ pub struct Setup {
     pub piece: u64,
     /// `retry.max_attempts`.
     pub max_attempts: u32,
+    /// The download limit in bytes per second, when there is one.
+    pub download_limit: Option<u64>,
 }
 
 impl Setup {
@@ -67,6 +69,7 @@ impl Setup {
             hold_reads_from: u64::MAX,
             piece: Tuning::default().checked_piece,
             max_attempts: super::settings().max_attempts,
+            download_limit: None,
         }
     }
 }
@@ -107,6 +110,7 @@ impl Fixture {
             hold_reads_from,
             piece,
             max_attempts,
+            download_limit,
         } = setup;
         let events = Arc::new(Events::default());
         let reads = Arc::new(HeldReads::new(storage.clone()));
@@ -124,6 +128,9 @@ impl Fixture {
         let engine = Engine::start(ports, settings, Layers::default())
             .await
             .expect("engine starts");
+        if download_limit.is_some() {
+            engine.set_download_limit(download_limit).await.expect("limit");
+        }
         Self {
             engine,
             events,
