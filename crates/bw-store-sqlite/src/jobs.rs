@@ -12,9 +12,7 @@ use crate::codec::{
     encode_options, encode_state, from_sql_int, parsed, to_sql_int,
 };
 
-pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
-    transaction.execute(
-        "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail)
+const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)
          ON CONFLICT (id) DO UPDATE SET
              queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
@@ -27,7 +25,11 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
              retry_at = excluded.retry_at, mismatch_restarts = excluded.mismatch_restarts,
              ignores_content_digest = excluded.ignores_content_digest,
              has_seen_content_digest = excluded.has_seen_content_digest,
-             error_detail = excluded.error_detail",
+             error_detail = excluded.error_detail";
+
+pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
+    transaction.execute(
+        PUT_JOB,
         params![
             job.id.to_string(),
             job.queue.to_string(),

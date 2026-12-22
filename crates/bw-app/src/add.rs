@@ -157,14 +157,7 @@ impl Engine {
     /// The job `add` asks for, without its position, and its id when the
     /// name was chosen.
     async fn record(&self, new: NewJob) -> Result<(JobRecord, Option<JobId>), AppError> {
-        let NewJob {
-            job: add,
-            name,
-            checksums,
-            max_connections,
-            ..
-        } = new;
-        let name = name.as_deref().map(valid_name).transpose()?;
+        let (add, name) = (new.job, new.name.as_deref().map(valid_name).transpose()?);
         self.check(&add)?;
         let shared = &self.core.shared;
         let queue = self.queue(add.queue.unwrap_or(self.default_queue)).await?;
@@ -190,9 +183,9 @@ impl Engine {
             retry_at: None,
             elapsed_seconds: 0,
             position: 0,
-            checksums,
+            checksums: new.checksums,
             mismatch_restarts: 0,
-            max_connections,
+            max_connections: new.max_connections,
             context_revision: FIRST_REVISION,
             ignores_content_digest: false,
             has_seen_content_digest: false,
