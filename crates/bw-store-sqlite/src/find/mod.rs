@@ -9,6 +9,7 @@ mod page;
 #[cfg(test)]
 mod plan_tests;
 
+use bw_core::job::JobState;
 use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord, SortBy};
 use bw_core::search::SearchText;
 use rusqlite::types::Value;
@@ -165,9 +166,7 @@ fn is_held_in_order(filter: &JobMatch, order: JobOrder) -> bool {
 
 /// The filters other than the text. With `walked`, the column a walked
 /// page reads in order, every other filter column is written `+column`,
-/// so SQLite reads none of their indexes; a page walked in state order
-/// tests the states on `state_rank`, so it reads only their part of the
-/// rank index.
+/// so SQLite reads none of their indexes.
 fn conditions(filter: &JobMatch, walked: Option<&str>) -> Conditions {
     let column = |name: &str| match walked {
         Some(order) if order != name => format!("+{name}"),
@@ -175,9 +174,11 @@ fn conditions(filter: &JobMatch, walked: Option<&str>) -> Conditions {
     };
     let mut conditions = Conditions::default();
     if !filter.states.is_empty() {
-        let is_by_rank = walked == Some("state_rank");
-        let state = if is_by_rank { "state_rank" } else { "state_name" };
-        add_states(&mut conditions, filter, (&column(state), is_by_rank));
+        let states = match walked {
+            Some("state_rank") => StateColumn::Rank,
+            _ => StateColumn::Name(column("state_name")),
+        };
+        add_states(&mut conditions, filter, &states);
     }
     let queue = filter.queue.map(|queue| queue.to_string());
     conditions.add_optional(&format!("{} = ?", column("queue_id")), queue);
@@ -193,15 +194,36 @@ fn conditions(filter: &JobMatch, walked: Option<&str>) -> Conditions {
     conditions
 }
 
+/// The column a filter's states are tested on: a page walked in state
+/// order tests their ranks on `state_rank`, so it reads only their part of
+/// the rank index; any other read tests their names, as written.
+enum StateColumn {
+    Rank,
+    Name(String),
+}
+
+impl StateColumn {
+    fn sql(&self) -> &str {
+        match self {
+            Self::Rank => "state_rank",
+            Self::Name(column) => column,
+        }
+    }
+
+    fn value(&self, state: JobState) -> Value {
+        match self {
+            Self::Rank => Value::Integer(i64::from(state.rank())),
+            Self::Name(_) => Value::from(state.name().to_owned()),
+        }
+    }
+}
+
 /// One parameter a state, so a single state is an equality the state
-/// index reads in id order; each state's rank when `is_by_rank`.
-fn add_states(conditions: &mut Conditions, filter: &JobMatch, (column, is_by_rank): (&str, bool)) {
+/// index reads in id order.
+fn add_states(conditions: &mut Conditions, filter: &JobMatch, column: &StateColumn) {
     let marks = vec!["?"; filter.states.len()].join(", ");
-    conditions.clauses.push(format!("{column} IN ({marks})"));
-    let values = filter.states.iter().map(|state| match is_by_rank {
-        true => Value::Integer(i64::from(state.rank())),
-        false => Value::from(state.name().to_owned()),
-    });
+    conditions.clauses.push(format!("{} IN ({marks})", column.sql()));
+    let values = filter.states.iter().map(|&state| column.value(state));
     conditions.values.extend(values);
 }
 
