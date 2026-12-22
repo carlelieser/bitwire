@@ -69,6 +69,7 @@ impl Engine {
         if let Some(sealed) = shared.jobs.state.request_context(job.id).await? {
             stored.push(StateWrite::PutRequestContext { job: job.id, sealed });
         }
+        let log = shared.jobs.state.job_log(job.id, None).await?.entries;
         let is_complete = job.state == State::Complete;
         let target = if is_complete {
             shared.target(&job, &job.name)?
@@ -84,6 +85,7 @@ impl Engine {
             job,
             resources,
             stored,
+            log,
             target,
             trashed,
         })

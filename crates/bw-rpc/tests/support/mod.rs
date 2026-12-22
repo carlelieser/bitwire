@@ -35,12 +35,17 @@ impl EventSink for Broadcast {
 }
 
 /// Claims every `https://example.com` URL: serves registered bodies,
-/// answers 404 for the rest, and never answers a probe under `/hang/`, so
-/// those jobs stay running until a command stops them.
+/// answers 404 for the rest, never answers a probe under `/hang/`, so
+/// those jobs stay running until a command stops them, and reports a probe
+/// under `/moved/` as redirected to [`MOVED_TO`].
 #[derive(Default)]
 pub struct Example(MemoryProtocol);
 
 pub const HANGING: &str = "https://example.com/hang/file.bin";
+pub const MOVED: &str = "https://example.com/moved/file.bin";
+/// Where [`MOVED`] ends, with credentials and a signature in the URL.
+pub const MOVED_TO: &str =
+    "https://user:hunter2@mirror.example.net:8443/t0ken/file.bin?signature=s3cr3t#part";
 
 fn hangs(locator: &Locator) -> bool {
     matches!(locator, Locator::Url(url) if url.path().starts_with("/hang/"))
@@ -66,7 +71,13 @@ impl ProtocolPort for Example {
         if hangs(&source.locator) {
             std::future::pending::<()>().await;
         }
-        self.0.probe(source, context, options).await
+        let probe = self.0.probe(source, context, options).await?;
+        let is_moved = matches!(&source.locator, Locator::Url(url) if url.path().starts_with("/moved/"));
+        let redirected_to = is_moved.then(|| Locator::parse(MOVED_TO).expect("test URL"));
+        Ok(Probe {
+            redirected_to,
+            ..probe
+        })
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {

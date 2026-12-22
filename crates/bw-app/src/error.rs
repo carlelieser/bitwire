@@ -3,6 +3,7 @@ use std::fmt;
 use bw_core::api::job::JobState;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
+use bw_core::path::PathError;
 use bw_core::ports::{AdapterFailure, StateError, StorageError};
 use bw_core::request_rules::RequestRefusal;
 
@@ -38,6 +39,13 @@ pub enum AppError {
     /// The request context could not be sealed: the credential store is
     /// unavailable, or the key is missing; the failure's detail says which.
     Credentials(AdapterFailure),
+}
+
+/// The reason alone, so a failure's message names no folder.
+impl From<PathError> for AppError {
+    fn from(error: PathError) -> Self {
+        Self::InvalidInput(format!("the file's path {}", error.reason()))
+    }
 }
 
 impl From<StateError> for AppError {

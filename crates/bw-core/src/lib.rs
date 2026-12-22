@@ -8,6 +8,7 @@ pub mod ids;
 pub mod insecure_hosts;
 pub mod job;
 pub mod locator;
+pub mod log;
 pub mod path;
 pub mod paths;
 pub mod ports;

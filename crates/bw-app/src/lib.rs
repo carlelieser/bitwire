@@ -22,6 +22,7 @@ mod inspect;
 mod jobs;
 mod lifecycle;
 mod live;
+mod log;
 mod name;
 mod plan;
 mod progress;

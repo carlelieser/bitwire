@@ -8,6 +8,7 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
+use bw_core::log::LogEvent;
 use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::request::RequestContext;
 use bw_core::request_rules;
@@ -15,7 +16,7 @@ use bw_core::request_rules;
 use crate::contexts::FIRST_REVISION;
 use crate::edit::valid_name;
 use crate::engine::absolute;
-use crate::{AppError, Data, Engine, fresh, history, jobs, name};
+use crate::{AppError, Data, Engine, fresh, history, jobs, log, name};
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -229,7 +230,10 @@ impl Engine {
         }
         let mut writes: Vec<StateWrite> = records
             .iter()
-            .flat_map(|record| jobs::stored(record, &[]))
+            .flat_map(|record| {
+                let added = log::note(record.id, record.created_at, LogEvent::Added);
+                jobs::stored(record, &[]).into_iter().chain([added])
+            })
             .collect();
         let chosen = records.iter().filter(|record| extras.named.contains(&record.id));
         writes.extend(chosen.map(|record| {

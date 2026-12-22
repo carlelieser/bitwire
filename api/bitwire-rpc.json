@@ -556,6 +556,11 @@
             "const": "connections",
             "description": "The running connections.",
             "type": "string"
+          },
+          {
+            "const": "log",
+            "description": "The job's stored events, oldest first.",
+            "type": "string"
           }
         ]
       },
@@ -651,6 +656,26 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "JobLogView": {
+        "properties": {
+          "entries": {
+            "description": "Oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/LogEntryView"
+            },
+            "type": "array"
+          },
+          "hasEarlier": {
+            "description": "Older entries were dropped to keep the log within its bounds.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entries",
+          "hasEarlier"
+        ],
         "type": "object"
       },
       "JobProgress": {
@@ -858,6 +883,17 @@
             "description": "The URL, magnet link, or file the job was added with.",
             "type": "string"
           },
+          "log": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobLogView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only from `job.get` with `include: [\"log\"]`."
+          },
           "mime": {
             "description": "The media type the source reported.",
             "type": [
@@ -983,6 +1019,372 @@
         ],
         "type": "object"
       },
+      "LogEntryView": {
+        "description": "One thing that happened to a job.",
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "added",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The job got a queue slot.",
+            "properties": {
+              "kind": {
+                "const": "started",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The probe was redirected; `to` is where the redirects ended, its\nscheme, host, and port alone.",
+            "properties": {
+              "kind": {
+                "const": "redirected",
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "to"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The probe succeeded and bytes are on their way.",
+            "properties": {
+              "hasRanges": {
+                "type": "boolean"
+              },
+              "kind": {
+                "const": "downloading",
+                "type": "string"
+              },
+              "totalBytes": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "hasRanges"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A connection failed while others ran, and its range is retried;\n`count` failures of this `error` in a row, the first at `firstAt`\n(Unix seconds), the last at the entry's time, with its `message`.",
+            "properties": {
+              "count": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "error": {
+                "$ref": "#/components/schemas/JobErrorKind"
+              },
+              "firstAt": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "kind": {
+                "const": "connection_failed",
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "error",
+              "message",
+              "count",
+              "firstAt"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The attempt failed and the next starts at `retryAt` (Unix seconds).",
+            "properties": {
+              "error": {
+                "$ref": "#/components/schemas/JobErrorKind"
+              },
+              "kind": {
+                "const": "retrying",
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryAt": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "error",
+              "message",
+              "retryAt"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The network is down; the job waits for it.",
+            "properties": {
+              "kind": {
+                "const": "offline",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The host asked for no requests until `retryAt` (Unix seconds).",
+            "properties": {
+              "kind": {
+                "const": "host_busy",
+                "type": "string"
+              },
+              "retryAt": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "retryAt"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "paused",
+                "type": "string"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/PausedReason"
+              }
+            },
+            "required": [
+              "kind",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "resumed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Hashing the file against its checksums.",
+            "properties": {
+              "kind": {
+                "const": "verifying",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The file matched these algorithms' checksums.",
+            "properties": {
+              "algorithms": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "const": "verified",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "algorithms"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The file did not match its `algorithm` checksum; the download starts over.",
+            "properties": {
+              "algorithm": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "checksum_mismatch",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "algorithm"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "completed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`message` is the reason alone; a failure on disk adds `storage`.",
+            "properties": {
+              "error": {
+                "$ref": "#/components/schemas/JobErrorKind"
+              },
+              "kind": {
+                "const": "failed",
+                "type": "string"
+              },
+              "message": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "storage": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StorageFault"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "error"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The engine quit while the job ran; it queues again at the next start.",
+            "properties": {
+              "kind": {
+                "const": "stopped",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The engine stopped without stopping the job, as in a crash; the\njob was queued again as the engine started.",
+            "properties": {
+              "kind": {
+                "const": "interrupted",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`job.retry` queued the failed job again.",
+            "properties": {
+              "kind": {
+                "const": "retried",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`job.refreshSource` gave the failed job a new link.",
+            "properties": {
+              "kind": {
+                "const": "link_updated",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "at": {
+            "description": "Unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "level": {
+            "$ref": "#/components/schemas/LogLevel"
+          },
+          "seq": {
+            "description": "Grows with every entry; `logAfter` takes it to fetch only newer ones.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "at",
+          "level"
+        ],
+        "type": "object"
+      },
+      "LogLevel": {
+        "enum": [
+          "info",
+          "warning",
+          "error"
+        ],
+        "type": "string"
+      },
       "OnDuplicate": {
         "description": "What `job.add` does with an input an existing job already has. An input\ngiven twice in one call counts once, except with `add`.",
         "oneOf": [
@@ -1009,7 +1411,7 @@
         ]
       },
       "PausedReason": {
-        "description": "Why a job is paused.",
+        "description": "Why a job is paused. Resume scopes match on it, so `engine.resumeAll`\nnever resumes a job the user paused individually.",
         "oneOf": [
           {
             "enum": [
@@ -1035,7 +1437,7 @@
           },
           {
             "const": "input_required",
-            "description": "A plugin needs answers; `job.answer` resumes the job.",
+            "description": "A plugin returned `needs-input`; `job.answer` resumes the job.",
             "type": "string"
           }
         ]
@@ -1554,6 +1956,24 @@
           }
         ]
       },
+      "StorageFault": {
+        "description": "A failure on disk as a client is told it: what went wrong, and the\nname of the file without its folder.",
+        "properties": {
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/StorageErrorKind"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
       "SubscribeResult": {
         "properties": {
           "subscription": {
@@ -1662,6 +2082,19 @@
               "$ref": "#/components/schemas/Include"
             },
             "type": "array"
+          }
+        },
+        {
+          "name": "logAfter",
+          "required": false,
+          "schema": {
+            "description": "With `include: [\"log\"]`: only entries whose `seq` is greater.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         }
       ],
