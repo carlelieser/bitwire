@@ -4,12 +4,15 @@
 //! search words are quoted FTS5 strings, so none of them is read as query
 //! syntax.
 
+mod ids;
+#[cfg(test)]
+mod ids_plan_tests;
 mod order;
 mod page;
 #[cfg(test)]
 mod plan_tests;
 
-use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord, SortBy};
+use bw_core::ports::{JobCursor, JobMatch, JobOrder, JobPage, JobQuery, JobRecord, SortBy};
 use bw_core::search::SearchText;
 use rusqlite::types::Value;
 use rusqlite::{Connection, params, params_from_iter};
@@ -56,8 +59,34 @@ pub fn find(connection: &Connection, query: &JobQuery) -> rusqlite::Result<Vec<J
     }
 }
 
+/// The page [`find`] reads, as each job's id and sort key; it reads no
+/// job row past the order's index and the filters' columns.
+pub fn find_ids(connection: &Connection, query: &JobQuery) -> rusqlite::Result<Vec<JobCursor>> {
+    match page_conditions(connection, query)? {
+        Some(conditions) => ids::read(connection, &conditions, query),
+        None => Ok(Vec::new()),
+    }
+}
+
 /// How many jobs `filter` matches in all. The index holds one row a job,
 /// so a search without other filters is counted from it alone.
+/// A page `read` reads and, without a cursor, its filter's total, in one
+/// transaction so the two agree.
+pub fn listed<T>(
+    connection: &mut Connection,
+    query: &JobQuery,
+    read: fn(&Connection, &JobQuery) -> rusqlite::Result<Vec<T>>,
+) -> rusqlite::Result<JobPage<T>> {
+    let transaction = connection.transaction()?;
+    let items = read(&transaction, query)?;
+    let total = match query.after {
+        None => Some(count(&transaction, &query.filter)?),
+        Some(_) => None,
+    };
+    transaction.commit()?;
+    Ok(JobPage { items, total })
+}
+
 pub fn count(connection: &Connection, filter: &JobMatch) -> rusqlite::Result<u64> {
     let Some(conditions) = filtered(connection, filter, Plan::Lookup)? else {
         return Ok(0);
@@ -190,7 +219,18 @@ fn conditions(filter: &JobMatch, walked: Option<&str>) -> Conditions {
     conditions.add_optional(&format!("{size} BETWEEN 0 AND ?"), max);
     let category = filter.category.clone();
     conditions.add_optional(&format!("{} = ?", column("category")), category);
+    if !filter.ids.is_empty() {
+        add_ids(&mut conditions, filter);
+    }
     conditions
+}
+
+/// One parameter an id, looked up in the primary key.
+fn add_ids(conditions: &mut Conditions, filter: &JobMatch) {
+    let marks = vec!["?"; filter.ids.len()].join(", ");
+    conditions.clauses.push(format!("id IN ({marks})"));
+    let ids = filter.ids.iter().map(|id| Value::from(id.to_string()));
+    conditions.values.extend(ids);
 }
 
 /// One parameter a state, so a single state is an equality the state

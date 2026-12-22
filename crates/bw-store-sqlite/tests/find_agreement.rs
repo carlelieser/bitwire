@@ -1,9 +1,9 @@
 //! The SQLite store and the memory fake page through the same jobs in the
-//! same order, and count the same total, for generated jobs, filters, and
-//! orders: ids out of step with the time added, ties in every field,
-//! every state with its details and steps, unknown sizes, checksums in
-//! every status, and jobs renamed, given checksums, and deleted after
-//! they were added.
+//! same order, as jobs and as ids, and count the same total, for generated
+//! jobs, filters, and orders: ids out of step with the time added, ties in
+//! every field, every state with its details and steps, unknown sizes,
+//! checksums in every status, jobs renamed, given checksums, and deleted
+//! after they were added, and lists of ids with one of no job.
 
 mod support;
 
@@ -143,7 +143,17 @@ fn states(draw: &mut Draw) -> Vec<JobState> {
     (0..count).map(|_| *draw.pick(&JOB_STATES)).collect()
 }
 
-fn filter(draw: &mut Draw) -> JobMatch {
+/// A few of `jobs`' ids and one of no job, a third of the time.
+fn ids(draw: &mut Draw, jobs: &[JobRecord]) -> Vec<JobId> {
+    if draw.below(3) != 0 {
+        return Vec::new();
+    }
+    let mut ids: Vec<JobId> = (0..draw.below(60)).map(|_| draw.pick(jobs).id).collect();
+    ids.push(JobId::from_parts(5_000, 1));
+    ids
+}
+
+fn filter(draw: &mut Draw, jobs: &[JobRecord]) -> JobMatch {
     let times = [Timestamp(5), Timestamp(10), Timestamp(15)];
     JobMatch {
         text: bound(draw, &WORDS).map(|word| SearchText::parse(word).expect("query within limits")),
@@ -158,6 +168,7 @@ fn filter(draw: &mut Draw) -> JobMatch {
             max: bound(draw, &[0, 10, 1 << 40]),
         },
         category: bound(draw, &["other", "video", "zzz"]).map(str::to_owned),
+        ids: ids(draw, jobs),
     }
 }
 
@@ -195,6 +206,19 @@ async fn pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>> {
     }
 }
 
+/// Every page of `query` as ids, each ending where the next starts.
+async fn id_pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>> {
+    let mut pages = Vec::new();
+    loop {
+        let page = state.list_job_ids(&query).await.expect("find job ids").items;
+        let Some(last) = page.last() else {
+            return pages;
+        };
+        query.after = Some(last.clone());
+        pages.push(page.iter().map(|cursor| cursor.id).collect());
+    }
+}
+
 #[tokio::test]
 async fn sqlite_and_the_memory_fake_page_through_the_same_jobs_in_every_order() {
     let mut draw = Draw(0x2545_F491_4F6C_DD1D);
@@ -217,13 +241,18 @@ async fn sqlite_and_the_memory_fake_page_through_the_same_jobs_in_every_order() 
     let mut found_any = 0;
     for _ in 0..QUERIES {
         let query = JobQuery {
-            filter: filter(&mut draw),
+            filter: filter(&mut draw, &jobs),
             order: order(&mut draw),
             after: None,
             limit: 1 + draw.below(40),
         };
         let expected = pages(&memory, query.clone()).await;
         assert_eq!(pages(&sqlite, query.clone()).await, expected, "{query:?}");
+        assert_eq!(
+            id_pages(&sqlite, query.clone()).await,
+            expected,
+            "ids of {query:?}"
+        );
         let total = memory.count_jobs(&query.filter).await.expect("count");
         assert_eq!(
             sqlite.count_jobs(&query.filter).await.expect("count"),

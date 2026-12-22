@@ -2,7 +2,8 @@
 
 use bw_app::AppError;
 use bw_core::api::settings::SettingLocked;
-use bw_core::api::{ErrorCause, ErrorData, ErrorKind, RpcError};
+use bw_core::api::{ErrorCause, ErrorData, ErrorField, ErrorKind, RpcError};
+use bw_core::ports::StateErrorKind;
 
 pub fn invalid_params(message: impl Into<String>) -> RpcError {
     RpcError::new(ErrorKind::InvalidParams, message)
@@ -25,6 +26,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
         AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
+        AppError::State(state) if state.kind == StateErrorKind::InvalidQuery => ErrorKind::InvalidParams,
         AppError::State(_) => ErrorKind::Internal,
     }
 }
@@ -60,6 +62,11 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::Limit(refusal) => {
             data.field = Some(refusal.field.into());
             data.rule = Some(refusal.rule);
+        }
+        // Only a cursor of another order makes a query invalid; the wire
+        // refuses those first, so this is the store's own check.
+        AppError::State(state) if state.kind == StateErrorKind::InvalidQuery => {
+            data.field = Some(ErrorField::Cursor);
         }
         _ => {}
     }

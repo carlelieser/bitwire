@@ -22,7 +22,7 @@ const RARE_QUEUE: QueueId = QueueId::from_parts(1, 2);
 /// Twice `FEW_MATCHES` jobs and one more: all `complete` in the common
 /// queue and category and named `common`, but for ten `paused` and ten
 /// `failed` ones, ten in the rare queue and category, and one named `rare`.
-fn filled(connection: &Connection) {
+pub(super) fn filled(connection: &Connection) {
     connection
         .execute_batch(&format!(
             "INSERT INTO queues (id, name, max_active) VALUES ('{COMMON_QUEUE}', 'Common', 3), ('{RARE_QUEUE}', 'Rare', 3);
@@ -39,7 +39,7 @@ fn filled(connection: &Connection) {
 
 /// Each line of the plan, with whether it reads for the page itself (the
 /// `page` subquery) rather than for its checksums.
-fn plan(connection: &Connection, sql: &str, values: Vec<Value>) -> Vec<(String, bool)> {
+pub(super) fn plan(connection: &Connection, sql: &str, values: Vec<Value>) -> Vec<(String, bool)> {
     let mut statement = connection
         .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
         .expect("explain");
@@ -84,7 +84,7 @@ fn first_page(filter: JobMatch, order: JobOrder) -> JobQuery {
     }
 }
 
-fn by(by: SortBy, direction: Direction) -> JobOrder {
+pub(super) fn by(by: SortBy, direction: Direction) -> JobOrder {
     JobOrder { by, direction }
 }
 
@@ -118,7 +118,7 @@ fn queue(queue: QueueId) -> JobMatch {
 
 /// The page itself reads `index` and no index whose name starts with it,
 /// and sorts only when `index` does not hold the order.
-fn assert_reads(plan: &[(String, bool)], index: &str, is_sorted_by_index: bool) {
+pub(super) fn assert_reads(plan: &[(String, bool)], index: &str, is_sorted_by_index: bool) {
     let page: Vec<&str> = plan
         .iter()
         .filter(|line| line.1)

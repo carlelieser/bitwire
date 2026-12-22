@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 
-use super::{JobMatch, JobQuery};
+use super::{JobCursor, JobMatch, JobPage, JobQuery};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
@@ -44,6 +44,15 @@ pub trait StatePort: Send + Sync {
     /// A page of the jobs `query` matches, with their checksums, in its
     /// order.
     async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError>;
+
+    /// The page [`find_jobs`](Self::find_jobs) reads and, without a
+    /// cursor, the total [`count_jobs`](Self::count_jobs) gives, in one
+    /// read.
+    async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, StateError>;
+
+    /// As [`list_jobs`](Self::list_jobs), each job as its id and the key it
+    /// sorted at, without reading the jobs.
+    async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError>;
 
     /// How many jobs `filter` matches in all.
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError>;

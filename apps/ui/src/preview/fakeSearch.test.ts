@@ -189,6 +189,28 @@ describe("job.list order in the fake engine", () => {
     expect(sizes.slice(firstKnown)).toEqual([...sizes.slice(firstKnown)].sort((left, right) => (left ?? 0) - (right ?? 0)));
   });
 
+  it("sorts states by their place in a job's life and checksums by what they found", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+    const states = (await engine.jobList({ sort: { by: "state", direction: "ascending" } })).jobs.map((entry) => entry.state);
+    const life = ["queued", "starting", "resolving", "active", "waiting", "paused", "verifying", "post_processing", "failed", "complete"];
+    await engine.jobAdd({ inputs: [{ input: "https://example.com/checked.iso", checksum: `sha256:${"a".repeat(64)}` }] });
+    const found = (await engine.jobList({ sort: { by: "checksum", direction: "ascending" } })).jobs.map((entry) => (entry.checksums ?? []).filter((checksum) => checksum.status !== "ignored"));
+    const rank = (list: readonly { status: string }[]) => (list.length === 0 ? 3 : list.some((checksum) => checksum.status === "mismatch") ? 0 : list.every((checksum) => checksum.status === "verified") ? 2 : 1);
+    const ranks = found.map(rank);
+
+    expect(states.map((state) => life.indexOf(state))).toEqual(states.map((state) => life.indexOf(state)).sort((left, right) => left - right));
+    expect(new Set(states).size).toBeGreaterThan(2);
+    expect(ranks).toEqual([...ranks].sort((left, right) => left - right));
+    expect(new Set(ranks).size).toBeGreaterThan(1);
+  });
+
+  it("refuses a cursor of the same sort in the other direction", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+    const first = await engine.jobList({ limit: 1, sort: byName });
+
+    await expect(engine.jobList({ cursor: first.nextCursor ?? "", sort: { ...byName, direction: "descending" } })).rejects.toMatchObject({ data: { field: "cursor" } });
+  });
+
   it("tells the total on the first page only and refuses a cursor of another order", async () => {
     const engine = new FakeEngine(SCENARIOS.all, NOW);
     const first = await engine.jobList({ limit: 1, sort: byName });
@@ -198,5 +220,36 @@ describe("job.list order in the fake engine", () => {
     expect(second.total).toBeUndefined();
     await expect(engine.jobList({ cursor: first.nextCursor ?? "" })).rejects.toMatchObject({ data: { field: "cursor" } });
     await expect(engine.jobList({ cursor: first.nextCursor ?? "", sort: { by: "size", direction: "ascending" } })).rejects.toMatchObject({ data: { field: "cursor" } });
+  });
+});
+
+describe("job.list ids in the fake engine", () => {
+  const bySize = { by: "size", direction: "descending" } as const;
+
+  it("answers with the ids of each page alone, in its order and paged by its cursor", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+    const jobs = (await engine.jobList({ sort: bySize })).jobs.map((entry) => entry.id);
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await engine.jobList({ sort: bySize, fields: "ids", limit: 2, ...(cursor === undefined ? {} : { cursor }) });
+      expect(page.jobs).toEqual([]);
+      ids.push(...(page.ids ?? []));
+      cursor = page.nextCursor;
+    } while (cursor !== undefined);
+
+    expect(ids).toEqual(jobs);
+  });
+
+  it("keeps only the jobs an ids filter names, and refuses a list of none or too many", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+    const jobs = (await engine.jobList({})).jobs.map((entry) => entry.id);
+    const named = [jobs[2] ?? "", "01J00000000000000000000000", jobs[0] ?? ""];
+    const page = await engine.jobList({ ids: named });
+
+    expect(page.jobs.map((entry) => entry.id)).toEqual([jobs[0], jobs[2]]);
+    expect(page.total).toBe(2);
+    await expect(engine.jobList({ ids: [] })).rejects.toMatchObject({ data: { field: "ids" } });
+    await expect(engine.jobList({ ids: Array.from({ length: 1_001 }, () => named[1] ?? "") })).rejects.toMatchObject({ data: { field: "ids" } });
   });
 });

@@ -1,14 +1,41 @@
 // The fake engine's `job.list` orders and cursors, by the engine's rules
 // (FEATURES §5 "Sorting and order", ARCHITECTURE §9.2): a key, then the
 // id, both in the sort's direction; an unknown size below every known
-// one; names folded as search words are and compared by code point; a
-// cursor of another order refused.
+// one; names folded as search words are and compared by code point;
+// states by their place in a job's life; checksums by what they found;
+// a cursor of another order refused.
 
-import type { JobView, ListSort, SortField } from "../engine/rpc.gen";
+import type { JobState, JobView, ListSort, SortField } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 import { folded } from "./searchWords";
 
 type Key = string | number | null;
+
+/** Where each state comes in a job's life, as `JobState::rank`. */
+const STATE_RANK: Readonly<Record<JobState, number>> = {
+  queued: 0,
+  starting: 1,
+  resolving: 2,
+  active: 3,
+  waiting: 4,
+  paused: 5,
+  verifying: 6,
+  post_processing: 7,
+  failed: 8,
+  complete: 9,
+};
+
+/** As `checksum_rank`: a mismatch 0, unverified 1, verified 2, none 3; an ignored piece checksum does not count. */
+function checksumRank(entry: JobView): number {
+  const counted = (entry.checksums ?? []).filter((checksum) => checksum.status !== "ignored");
+  if (counted.length === 0) {
+    return 3;
+  }
+  if (counted.some((checksum) => checksum.status === "mismatch")) {
+    return 0;
+  }
+  return counted.every((checksum) => checksum.status === "verified") ? 2 : 1;
+}
 
 function keyOf(entry: JobView, by: SortField): Key {
   switch (by) {
@@ -19,7 +46,9 @@ function keyOf(entry: JobView, by: SortField): Key {
     case "size":
       return entry.totalBytes ?? null;
     case "state":
-      return entry.state;
+      return STATE_RANK[entry.state];
+    case "checksum":
+      return checksumRank(entry);
   }
 }
 
@@ -72,7 +101,7 @@ export function cursorOf(entry: JobView, sort: ListSort | undefined): string {
 }
 
 function decodedKey(by: SortField, text: string): Key {
-  const isNumber = by === "added" || by === "size";
+  const isNumber = by !== "name";
   if (!isNumber) {
     return text;
   }

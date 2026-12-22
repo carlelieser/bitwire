@@ -7,8 +7,8 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    HostProfile, JobMatch, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError,
-    StateErrorKind, StatePort, StateWrite,
+    HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord,
+    SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use tokio::sync::watch;
 
@@ -246,22 +246,40 @@ impl StatePort for MemoryState {
             ));
         }
         self.job_list_reads.fetch_add(1, Ordering::SeqCst);
-        self.read(|data| {
-            let mut found: Vec<&JobRecord> = data
-                .jobs
-                .iter()
-                .filter(|job| query.is_after_cursor(job))
-                .filter(|job| job_match::matches(job, &query.filter))
-                .collect();
-            found.sort_by(|left, right| query.order.compare(left, right));
-            found.into_iter().take(query.limit).cloned().collect()
+        self.read(|data| job_match::page(&data.jobs, query))
+    }
+
+    async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, StateError> {
+        if !query.has_cursor_of_order() {
+            return Err(StateError::new(
+                StateErrorKind::InvalidQuery,
+                "the cursor is of another order",
+            ));
+        }
+        self.job_list_reads.fetch_add(1, Ordering::SeqCst);
+        self.read(|data| JobPage {
+            items: job_match::page(&data.jobs, query),
+            total: query
+                .after
+                .is_none()
+                .then(|| job_match::count(&data.jobs, &query.filter)),
+        })
+    }
+
+    async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError> {
+        let page = self.list_jobs(query).await?;
+        let items = page
+            .items
+            .iter()
+            .map(|job| JobCursor::after(job, query.order))
+            .collect();
+        Ok(JobPage {
+            items,
+            total: page.total,
         })
     }
 
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
-        self.read(|data| {
-            let matching = data.jobs.iter().filter(|job| job_match::matches(job, filter));
-            u64::try_from(matching.count()).expect("job count fits u64")
-        })
+        self.read(|data| job_match::count(&data.jobs, filter))
     }
 }

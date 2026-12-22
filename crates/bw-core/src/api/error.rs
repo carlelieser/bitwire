@@ -179,6 +179,9 @@ pub enum ErrorField {
     /// `job.list`'s `cursor`: malformed, or from a list in another order.
     #[serde(rename = "cursor")]
     Cursor,
+    /// `job.list`'s `ids`: empty, past its bound, or not job ids.
+    #[serde(rename = "ids")]
+    Ids,
 }
 
 impl From<CategoryField> for ErrorField {

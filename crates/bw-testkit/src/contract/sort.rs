@@ -2,11 +2,13 @@
 //! any case and accent, the size with unknown below every known one, the
 //! state's rank in a job's life, and what the checksums found, ties by id,
 //! descending the exact reverse; pages follow their cursor, and a cursor
-//! of another sort or direction is refused.
+//! of another sort or direction is refused. Its ids alone (`list_job_ids`)
+//! come in the same pages, each with the cursor the job would give, and a
+//! list of ids keeps only those jobs.
 
 use bw_core::checksum::{Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::ids::{JobId, QueueId};
-use bw_core::job::{Failure, JobErrorKind, State};
+use bw_core::job::{Failure, JobErrorKind, JobState, State};
 use bw_core::ports::{
     Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SortBy, StateErrorKind, StatePort,
     StateWrite,
@@ -43,10 +45,18 @@ pub async fn run(state: &dyn StatePort) {
             let ids: Vec<JobId> = expected.iter().map(|&pick| jobs[pick].id).collect();
             assert_eq!(listed(state, order, 100).await, ids, "{order:?}");
             assert_eq!(listed(state, order, 2).await, ids, "{order:?} two at a time");
+            assert_eq!(
+                listed_ids(state, order, 2).await,
+                ids,
+                "ids {order:?} two at a time"
+            );
+            ids_carry_the_cursor_of_their_job(state, order).await;
         }
     }
     found_jobs_keep_their_checksums(state, &jobs).await;
     a_cursor_of_another_order_is_refused(state, &jobs).await;
+    a_list_of_ids_keeps_only_those_jobs(state, &jobs).await;
+    only_the_first_page_carries_its_total(state).await;
 }
 
 /// A job of the sorted queue: `n`, its name, and its size, added at
@@ -137,6 +147,74 @@ async fn listed(state: &dyn StatePort, order: JobOrder, limit: usize) -> Vec<Job
     }
 }
 
+/// Every job id in the queue, `limit` at a time, each page after the last.
+async fn listed_ids(state: &dyn StatePort, order: JobOrder, limit: usize) -> Vec<JobId> {
+    let mut query = in_queue(order, limit);
+    let mut ids = Vec::new();
+    loop {
+        assert!(ids.len() <= JOBS, "pages never end: {ids:?}");
+        let page = state.list_job_ids(&query).await.expect("find job ids").items;
+        let Some(last) = page.last() else {
+            return ids;
+        };
+        query.after = Some(last.clone());
+        ids.extend(page.iter().map(|cursor| cursor.id));
+    }
+}
+
+async fn ids_carry_the_cursor_of_their_job(state: &dyn StatePort, order: JobOrder) {
+    let query = in_queue(order, 100);
+    let found = state.find_jobs(&query).await.expect("find jobs");
+    let expected: Vec<JobCursor> = found.iter().map(|job| JobCursor::after(job, order)).collect();
+
+    let cursors = state.list_job_ids(&query).await.expect("find job ids").items;
+    assert_eq!(cursors, expected, "{order:?}");
+}
+
+async fn a_list_of_ids_keeps_only_those_jobs(state: &dyn StatePort, jobs: &[JobRecord]) {
+    let by_name = JobOrder {
+        by: SortBy::Name,
+        direction: Direction::Ascending,
+    };
+    let unknown = JobId::from_parts(899, 1);
+    let named = |ids: Vec<JobId>| JobMatch {
+        ids,
+        ..in_queue(by_name, 100).filter
+    };
+    let cases = [
+        (
+            named(vec![jobs[4].id, jobs[0].id, unknown]),
+            vec![jobs[0].id, jobs[4].id],
+        ),
+        (named(vec![unknown]), Vec::new()),
+        (
+            JobMatch {
+                states: vec![JobState::Complete],
+                ..named(vec![jobs[0].id, jobs[3].id])
+            },
+            vec![jobs[0].id],
+        ),
+    ];
+    for (filter, expected) in cases {
+        let query = JobQuery {
+            filter: filter.clone(),
+            ..in_queue(by_name, 100)
+        };
+        let found = state.list_job_ids(&query).await.expect("find job ids").items;
+        let total = state.count_jobs(&filter).await.expect("count jobs");
+        assert_eq!(
+            found.iter().map(|cursor| cursor.id).collect::<Vec<_>>(),
+            expected,
+            "{filter:?}"
+        );
+        assert_eq!(
+            total,
+            u64::try_from(expected.len()).expect("small"),
+            "total of {filter:?}"
+        );
+    }
+}
+
 async fn found_jobs_keep_their_checksums(state: &dyn StatePort, jobs: &[JobRecord]) {
     let order = JobOrder {
         by: SortBy::Name,
@@ -173,5 +251,36 @@ async fn a_cursor_of_another_order_is_refused(state: &dyn StatePort, jobs: &[Job
             .await
             .expect_err("a cursor of another order");
         assert_eq!(error.kind, StateErrorKind::InvalidQuery, "{from:?} for {order:?}");
+        let error = state
+            .list_job_ids(&query)
+            .await
+            .expect_err("a cursor of another order");
+        assert_eq!(
+            error.kind,
+            StateErrorKind::InvalidQuery,
+            "ids, {from:?} for {order:?}"
+        );
     }
+}
+
+/// The first page of a list, of jobs or of ids, carries how many jobs the
+/// filter matches; a page after a cursor carries none.
+async fn only_the_first_page_carries_its_total(state: &dyn StatePort) {
+    let by_name = JobOrder {
+        by: SortBy::Name,
+        direction: Direction::Ascending,
+    };
+    let first = in_queue(by_name, 2);
+    let jobs = state.list_jobs(&first).await.expect("list jobs");
+    let ids = state.list_job_ids(&first).await.expect("list job ids");
+    let next = JobQuery {
+        after: ids.items.last().cloned(),
+        ..first.clone()
+    };
+
+    let total = Some(u64::try_from(JOBS).expect("small"));
+    assert_eq!((jobs.items.len(), jobs.total), (2, total));
+    assert_eq!((ids.items.len(), ids.total), (2, total));
+    assert_eq!(state.list_jobs(&next).await.expect("list jobs").total, None);
+    assert_eq!(state.list_job_ids(&next).await.expect("list job ids").total, None);
 }

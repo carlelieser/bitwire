@@ -2,7 +2,7 @@
 
 use bw_core::ids::{JobId, ResourceId, SourceId};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobMatch, JobQuery, JobRecord, Probe, ProtocolError};
+use bw_core::ports::{JobCursor, JobMatch, JobPage, JobQuery, JobRecord, Probe, ProtocolError};
 use bw_core::request::{RequestContext, SourceRef};
 use bw_core::request_rules;
 
@@ -21,6 +21,18 @@ impl Engine {
     /// A page of the jobs `query` matches, in its order (FEATURES F-3.4).
     pub async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, AppError> {
         Ok(self.core.shared.jobs.state.find_jobs(query).await?)
+    }
+
+    /// The page [`find_jobs`](Self::find_jobs) reads and, without a cursor,
+    /// its filter's total, read together.
+    pub async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, AppError> {
+        Ok(self.core.shared.jobs.state.list_jobs(query).await?)
+    }
+
+    /// As [`list_jobs`](Self::list_jobs), each job as its id and the key it
+    /// sorted at.
+    pub async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, AppError> {
+        Ok(self.core.shared.jobs.state.list_job_ids(query).await?)
     }
 
     /// How many jobs `filter` matches in all.

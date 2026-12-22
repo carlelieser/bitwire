@@ -22,6 +22,14 @@ pub struct JobQuery {
     pub limit: usize,
 }
 
+/// A page of a [`JobQuery`] and, for the first page (no cursor), how many
+/// jobs its filter matches in all, read together so the two agree.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobPage<T> {
+    pub items: Vec<T>,
+    pub total: Option<u64>,
+}
+
 /// Jobs by `by`, then by id, both in `direction`; the default is by id,
 /// so oldest first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -208,6 +216,8 @@ pub struct JobMatch {
     pub size: SizeRange,
     /// Jobs in this category, by id (FEATURES F-3.3).
     pub category: Option<String>,
+    /// Only these jobs; empty for any job. An id of no job matches none.
+    pub ids: Vec<JobId>,
 }
 
 /// Added at or after `since`, and before `before`.

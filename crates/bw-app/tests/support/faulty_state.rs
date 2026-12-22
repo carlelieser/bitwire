@@ -10,8 +10,8 @@ use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{
-    HostProfile, JobMatch, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError,
-    StateErrorKind, StatePort, StateWrite,
+    HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord, QueueRecord, ResourceRecord,
+    SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::Semaphore;
@@ -129,6 +129,14 @@ impl StatePort for FaultyState {
 
     async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError> {
         self.inner.find_jobs(query).await
+    }
+
+    async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, StateError> {
+        self.inner.list_jobs(query).await
+    }
+
+    async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError> {
+        self.inner.list_job_ids(query).await
     }
 
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {

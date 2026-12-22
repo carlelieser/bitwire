@@ -1314,8 +1314,8 @@ Conventions:
   removed job can come back.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query` (FEATURES F-3.4), and filters that each narrow the page: `states`
-  (any of them, at least one), `queue` (an unknown queue is `not_found`, as
-  in a command's `filter`), `addedSince` and `addedBefore` (Unix seconds, the
+  (any of them, at least one), `queue` and `category` (an unknown one is
+  `not_found`, as in a command's `filter`), `addedSince` and `addedBefore` (Unix seconds, the
   first included), and `minSize` and `maxSize` (bytes of the total size, both
   included). A `query` past 1,024 bytes or 16 search words is
   `invalid_params` with `data.field` `query` and `data.queryLimit`
@@ -1323,17 +1323,26 @@ Conventions:
   store answers the page itself, from `jobs_fts` and the job
   rows: a page reads about a page of jobs, and a search also reads its
   matches from the index (the cost and the supported size are in F-3.4). `sort` is
-  `{ by, direction }`, `by` one of `added`, `name`, `size`, `state` and
-  `direction` `ascending` or `descending` (FEATURES §5 "Sorting and
+  `{ by, direction }`, `by` one of `added`, `name`, `size`, `state`,
+  `checksum` and `direction` `ascending` or `descending` (FEATURES §5 "Sorting and
   order"); without it jobs go by id, oldest first. The cursor is opaque: in
-  the default order it stays the last job's id; sorted, it holds the sort,
-  the last job's id, and the key it sorted at, so a page starts after that
+  the default order it stays the last job's id; sorted, it holds the sort
+  and its direction, the last job's id, and the key it sorted at, so a page starts after that
   key even when the job changed or went. A cursor from a list in another
-  order, or none `job.list` sent, is `invalid_params` with `data.field`
-  `cursor`. A job whose state or sort key changes between pages may move
-  into or out of a view. The page asked for without a cursor carries
-  `total`, how many jobs the query and filters match in all; later pages
-  leave it out, so each costs a page. A client cannot apply a `query` itself,
+  sort or direction, or none `job.list` sent, is `invalid_params` with `data.field`
+  `cursor`; the store checks it again and answers the same refusal. A job
+  whose state or sort key changes between pages may move into or out of a
+  view (FEATURES §5). The page asked for without a cursor carries `total`,
+  how many jobs the query and filters match in all, read in one store
+  transaction with the page so the two agree; later pages leave it out, so
+  each costs a page. `fields: "ids"` answers with `ids`,
+  the page's job ids in its order, and an empty `jobs`, paged by the same
+  cursor and with the same `total`, so a client holding the jobs learns
+  which match and in what order without reading them again; it reads no
+  checksum and, by name, the name index alone. `ids`, 1 to 1,000 job ids,
+  keeps only those jobs, so a client re-checks a few changed jobs against
+  its query and filters; an id of no job matches none, and an empty, longer,
+  or malformed list is `invalid_params` with `data.field` `ids`. A client cannot apply a `query` itself,
   as only the engine's search words decide what it matches, so a client
   that shows a list with a query reads `job.list` again, debounced, when
   `job.*` events arrive. Filters it may apply itself, to the jobs it holds

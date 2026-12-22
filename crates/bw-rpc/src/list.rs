@@ -3,9 +3,12 @@
 //! (FEATURES F-3.4, §5 "Sorting and order").
 
 use bw_app::Engine;
-use bw_core::api::job::{DEFAULT_PAGE, ListParams, ListResult, ListSort, MAX_PAGE, SortDirection, SortField};
+use bw_core::api::job::{
+    DEFAULT_PAGE, ListFields, ListParams, ListResult, ListSort, MAX_IDS, MAX_PAGE, SortDirection, SortField,
+};
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
-use bw_core::ports::{Direction, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, TimeRange};
+use bw_core::ids::JobId;
+use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, TimeRange};
 use bw_core::search::{QueryLimit, SearchText};
 use bw_core::time::Timestamp;
 use serde_json::Value;
@@ -25,28 +28,67 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
         .as_deref()
         .map(|text| cursor::decode(text, order))
         .transpose()?;
+    let is_ids_only = params.fields == Some(ListFields::Ids);
     let filter = job_match(engine, params).await?;
-    let total = match after {
-        None => Some(engine.count_jobs(&filter).await.map_err(app_error)?),
-        Some(_) => None,
-    };
     let query = JobQuery {
         filter,
         order,
         after,
         limit: limit + 1,
     };
-    let jobs = engine.find_jobs(&query).await.map_err(app_error)?;
-    let has_more = jobs.len() > limit;
-    let page = &jobs[..jobs.len().min(limit)];
-    let next_cursor = has_more
-        .then(|| page.last().map(|job| cursor::encode(job, order)))
-        .flatten();
-    reply(&ListResult {
-        jobs: page.iter().map(|job| job_view(engine, job)).collect(),
+    let page = if is_ids_only {
+        ids_page(engine, &query).await?
+    } else {
+        jobs_page(engine, &query).await?
+    };
+    reply(&page)
+}
+
+/// The page of `query`, one past its limit, as jobs.
+async fn jobs_page(engine: &Engine, query: &JobQuery) -> Result<ListResult, RpcError> {
+    let page = engine.list_jobs(query).await.map_err(app_error)?;
+    let cursors: Vec<JobCursor> = page
+        .items
+        .iter()
+        .map(|job| JobCursor::after(job, query.order))
+        .collect();
+    let (shown, next_cursor) = page_of(&cursors, query);
+    Ok(ListResult {
+        jobs: page.items[..shown]
+            .iter()
+            .map(|job| job_view(engine, job))
+            .collect(),
+        ids: None,
         next_cursor,
-        total,
+        total: page.total,
     })
+}
+
+/// The page of `query`, one past its limit, as job ids.
+async fn ids_page(engine: &Engine, query: &JobQuery) -> Result<ListResult, RpcError> {
+    let page = engine.list_job_ids(query).await.map_err(app_error)?;
+    let (shown, next_cursor) = page_of(&page.items, query);
+    let ids = page.items[..shown]
+        .iter()
+        .map(|cursor| cursor.id.to_string())
+        .collect();
+    Ok(ListResult {
+        jobs: Vec::new(),
+        ids: Some(ids),
+        next_cursor,
+        total: page.total,
+    })
+}
+
+/// How many of `read`, which is one past the limit when more follow, the
+/// page shows, and the cursor after its last when more follow.
+fn page_of(read: &[JobCursor], query: &JobQuery) -> (usize, Option<String>) {
+    let shown = read.len().min(query.limit - 1);
+    let has_more = read.len() > shown;
+    let next = has_more
+        .then(|| read[..shown].last().map(|last| cursor::encode(last, query.order)))
+        .flatten();
+    (shown, next)
 }
 
 fn job_order(sort: ListSort) -> JobOrder {
@@ -80,6 +122,12 @@ async fn job_match(engine: &Engine, params: ListParams) -> Result<JobMatch, RpcE
     }
     let text = params.query.as_deref().map(search_text).transpose()?;
     let states = params.states.unwrap_or_default();
+    let ids = params
+        .ids
+        .as_deref()
+        .map(job_ids)
+        .transpose()?
+        .unwrap_or_default();
     let queue = params.queue.as_deref().map(queue_id).transpose()?;
     if let Some(queue) = queue {
         engine.queue(queue).await.map_err(app_error)?;
@@ -100,7 +148,25 @@ async fn job_match(engine: &Engine, params: ListParams) -> Result<JobMatch, RpcE
             max: params.max_size,
         },
         category: params.category,
+        ids,
     })
+}
+
+/// 1 to [`MAX_IDS`] job ids, so a client re-checks a few jobs at a time.
+fn job_ids(texts: &[String]) -> Result<Vec<JobId>, RpcError> {
+    let refused = |message: String| {
+        let mut data = ErrorData::of(ErrorKind::InvalidParams);
+        data.field = Some(ErrorField::Ids);
+        RpcError::with_data(data, message)
+    };
+    if !(1..=MAX_IDS).contains(&texts.len()) {
+        return Err(refused(format!("ids must name 1 to {MAX_IDS} jobs")));
+    }
+    let parsed = texts.iter().map(|text| {
+        text.parse()
+            .map_err(|_| refused(format!("{text:?} is not a job id")))
+    });
+    parsed.collect()
 }
 
 /// The query's words; a query past a limit is refused with the limit, so

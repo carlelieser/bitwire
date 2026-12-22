@@ -6,22 +6,22 @@
 
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
 use bw_core::job::JobState;
-use bw_core::ports::{Direction, JobCursor, JobOrder, JobRecord, SortBy, SortKey};
+use bw_core::ports::{Direction, JobCursor, JobOrder, SortBy, SortKey};
 use bw_core::time::Timestamp;
 
 use crate::jobs::job_id;
 
-pub fn encode(job: &JobRecord, order: JobOrder) -> String {
-    let cursor = JobCursor::after(job, order);
-    let key = match cursor.key {
-        SortKey::Id => return job.id.to_string(),
+/// The cursor of a page that ends at `last`, whose key is of `order.by`.
+pub fn encode(last: &JobCursor, order: JobOrder) -> String {
+    let key = match &last.key {
+        SortKey::Id => return last.id.to_string(),
         SortKey::Added(at) => at.0.to_string(),
-        SortKey::Name(name) => name,
+        SortKey::Name(name) => name.clone(),
         SortKey::Size(size) => size.map(|size| size.to_string()).unwrap_or_default(),
         SortKey::State(state) => state.name().to_owned(),
         SortKey::Checksum(rank) => rank.to_string(),
     };
-    format!("{}.{}.{key}", prefix(order), job.id)
+    format!("{}.{}.{key}", prefix(order), last.id)
 }
 
 pub fn decode(text: &str, order: JobOrder) -> Result<JobCursor, RpcError> {
