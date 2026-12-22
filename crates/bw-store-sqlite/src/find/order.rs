@@ -1,6 +1,6 @@
 //! A [`JobOrder`] in SQL: each sort's column, then id, both in its
 //! direction, and where a page after a cursor starts. Every column is in
-//! an index that ends in id (schema v16).
+//! an index that ends in id (schema v17).
 
 use bw_core::ports::{Direction, JobCursor, JobOrder, SortBy, SortKey};
 use rusqlite::types::Value;

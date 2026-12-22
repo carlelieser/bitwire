@@ -41,7 +41,7 @@ impl JobState {
     /// Where the state comes in a job's life, as the job list sorts states
     /// (FEATURES §5 "Sorting and order"): waiting to start, starting,
     /// downloading, held, finishing, then ended. The store keeps the same
-    /// ranks in `state_rank` (schema v16).
+    /// ranks in `state_rank` (schema v17).
     pub fn rank(self) -> u8 {
         match self {
             Self::Queued => 0,
