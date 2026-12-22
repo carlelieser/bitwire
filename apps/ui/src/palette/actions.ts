@@ -4,6 +4,7 @@ import { toasts, type ToastQueue } from "../components/toasts";
 import type { EngineApi, JobsResult } from "../engine/rpc.gen";
 import { reasonOf } from "../engine/errors";
 import type { ClientSettingsStore } from "../settings/client";
+import { limitRefusal } from "../limits/refusal";
 import { limitParams } from "../limits/speedLimit";
 import type { Shell } from "../shell";
 import type { Actions } from "./commands";
@@ -18,9 +19,11 @@ export interface ActionDeps {
 }
 
 /** Runs `call`; a failure shows as a toast, and the promise settles either way. */
-function failing(queue: ToastQueue, what: string, call: () => Promise<unknown>) {
-  return () => call().then(() => undefined, (error: unknown) => void queue.show({ message: `Bitwire couldn't ${what}: ${reasonOf(error)}` }));
+function failing(queue: ToastQueue, what: string, call: () => Promise<unknown>, reason: (error: unknown) => string = reasonOf) {
+  return () => call().then(() => undefined, (error: unknown) => void queue.show({ message: `Bitwire couldn't ${what}: ${reason(error)}` }));
 }
+
+const limitReason = (error: unknown) => limitRefusal(error) ?? reasonOf(error);
 
 export function paletteActions(deps: ActionDeps): Actions {
   const queue = deps.queue ?? toasts;
@@ -33,6 +36,6 @@ export function paletteActions(deps: ActionDeps): Actions {
     resumeAll: failing(queue, "resume the downloads", all(() => api.engineResumeAll())),
     patchSettings: (changes) => deps.client.patch(changes),
     checkForUpdates: failing(queue, "check for updates", () => shell.checkForUpdate()),
-    setSpeedLimit: (bytesPerSecond) => failing(queue, "set the speed limit", () => api.engineSetLimits(limitParams(bytesPerSecond)))(),
+    setSpeedLimit: (bytesPerSecond) => failing(queue, "set the speed limit", () => api.engineSetLimits(limitParams(bytesPerSecond)), limitReason)(),
   };
 }

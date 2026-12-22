@@ -5,6 +5,7 @@ import { createEffect, createSignal, on } from "solid-js";
 
 import { engineData, reasonOf } from "../engine/errors";
 import { fieldsFor, readEntry, type RateUnit } from "./entry";
+import { limitRefusal } from "./refusal";
 
 /** Why the limit was not set: a value the engine refused belongs to the field, anything else to the form. */
 export type Refusal = { kind: "field" | "form"; text: string };
@@ -47,7 +48,7 @@ export function createLimitForm(deps: LimitFormDeps) {
       await deps.apply(wanted.bytesPerSecond);
       deps.onDone();
     } catch (error) {
-      setRefusal({ kind: engineData(error)?.kind === "invalid_input" ? "field" : "form", text: reasonOf(error) });
+      setRefusal({ kind: engineData(error)?.kind === "invalid_input" ? "field" : "form", text: limitRefusal(error) ?? reasonOf(error) });
     } finally {
       setBusy(false);
     }

@@ -11,7 +11,12 @@ function formOf(apply: (bytesPerSecond: number) => Promise<void>, initial: numbe
   return { form, done, setCurrent };
 }
 
-const refusal = new EngineError({ code: 1104, message: "a speed limit of 5 bytes per second is outside 1KB to 100GB per second", data: { kind: "invalid_input" } });
+const refusal = new EngineError({ code: 1104, message: "limits.download is set by BITWIRE_LIMITS_DOWNLOAD", data: { kind: "invalid_input" } });
+const outOfRange = new EngineError({
+  code: 1104,
+  message: "the engine's own words",
+  data: { kind: "invalid_input", field: "download", rule: { name: "outOfRange", min: 1_000, max: 100_000_000_000 } },
+});
 
 describe("createLimitForm", () => {
   it("starts from the limit in effect once it is known", async () => {
@@ -55,7 +60,16 @@ describe("createLimitForm", () => {
     expect([rates, done, form.canSubmit()]).toEqual([[], [], false]);
   });
 
-  it("gives the field the engine's refusal of the value, as sent", async () => {
+  it("words a refused value from the rule it broke, not the engine's text", async () => {
+    const { form } = formOf(async () => Promise.reject(outOfRange));
+    form.setAmount("5");
+
+    await form.submit();
+
+    expect(form.refusal()).toEqual({ kind: "field", text: "A speed limit must be from 1 KB/s to 100 GB/s." });
+  });
+
+  it("gives the field the engine's text for a refusal with no rule, such as a fixed limit", async () => {
     const { form, done } = formOf(async () => Promise.reject(refusal));
     form.setAmount("5");
 

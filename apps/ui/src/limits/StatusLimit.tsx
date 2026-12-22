@@ -8,6 +8,7 @@ import { Button, Popover, toasts } from "../components";
 import { reasonOf } from "../engine/errors";
 import { createLimitForm } from "./createLimitForm";
 import { LimitFields } from "./LimitFields";
+import { limitRefusal } from "./refusal";
 import { formatRate } from "./rate";
 import type { SpeedLimit } from "./speedLimit";
 import "./limits.css";
@@ -36,7 +37,7 @@ export function StatusLimit(props: { limit: SpeedLimit; isDimmed: boolean }) {
   const set = (rate: number | null) =>
     props.limit.set(rate).then(
       () => setOpen(false),
-      (error: unknown) => void toasts.show({ message: `Bitwire couldn't set the speed limit: ${reasonOf(error)}` }),
+      (error: unknown) => void toasts.show({ message: `Bitwire couldn't set the speed limit: ${limitRefusal(error) ?? reasonOf(error)}` }),
     );
   const form = createLimitForm({ initial: props.limit.current, apply: props.limit.set, onDone: () => setOpen(false) });
   const current = () => props.limit.current();
