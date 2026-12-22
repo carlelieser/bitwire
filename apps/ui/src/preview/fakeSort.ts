@@ -3,7 +3,7 @@
 // id, both in the sort's direction; an unknown size below every known
 // one; names folded as search words are and compared by code point;
 // states by their place in a job's life; checksums by what they found;
-// places in the queues' order lowest first; without a sort, by id; a cursor of another order refused, and one that
+// places in the one order every job holds, lowest first; without a sort, by id; a cursor of another order refused, and one that
 // names no job paging from where it would sort.
 
 import type { JobState, JobView, ListSort, SortField } from "../engine/rpc.gen";
@@ -12,9 +12,6 @@ import { refused } from "./refusals";
 import { folded } from "./searchWords";
 
 type Key = string | number | null;
-
-/** The fake leaves a finished job without a place; it sorts after every placed one. */
-const UNPLACED = Number.MAX_SAFE_INTEGER;
 
 /** Where each state comes in a job's life, as `JobState::rank`. */
 const STATE_RANK: Readonly<Record<JobState, number>> = {
@@ -42,6 +39,11 @@ function checksumRank(entry: JobView): number {
   return counted.every((checksum) => checksum.status === "verified") ? 2 : 1;
 }
 
+/** The engine always sends a position; only the generated type marks it optional. */
+export function positionOf(entry: JobView): number {
+  return entry.position ?? 0;
+}
+
 function keyOf(entry: JobView, by: SortField): Key {
   switch (by) {
     case "added":
@@ -55,7 +57,7 @@ function keyOf(entry: JobView, by: SortField): Key {
     case "checksum":
       return checksumRank(entry);
     case "position":
-      return entry.position ?? UNPLACED;
+      return positionOf(entry);
   }
 }
 

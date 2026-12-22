@@ -1678,8 +1678,10 @@ Conventions:
   so it costs as its matches do, not as the history does (FEATURES
   F-3.4). `sort` is
   `{ by, direction }`, `by` one of `added`, `name`, `size`, `state`,
-  `checksum`, `position` (the job's place in the queues' order, which a
-  queue view lists by and a queue starts its jobs in) and `direction`
+  `checksum`, `position` (the job's place in the one sequence every job holds,
+  finished and failed ones too, which a queue view lists by and a queue
+  starts its jobs in: sorting by it in All or across queues interleaves
+  them, and `job.move` renumbers every job below the move point) and `direction`
   `ascending` or `descending` (FEATURES §5 "Sorting and
   order"); without it jobs go by id, oldest first. The cursor is opaque: in
   the default order it stays the last job's id; sorted, it holds the sort
@@ -1691,8 +1693,9 @@ Conventions:
   where that job or key would sort. The store refuses a cursor of another order too, but `job.list`
   decodes one only in the order it reads, so that refusal never reaches a
   client. A job
-  whose state or sort key changes between pages may move into or out of a
-  view (FEATURES §5). The page asked for without a cursor or `ids` carries `total`,
+  whose state or sort key changes between pages, or whose position a
+  reorder (`job.move`) changed, may move into or out of a view or be
+  skipped or repeated (FEATURES §5). The page asked for without a cursor or `ids` carries `total`,
   how many jobs the query and filters match in all, read in one store
   transaction with the page so the two agree; later pages leave it out, so
   each costs a page. `fields: "ids"` answers with `ids`,
