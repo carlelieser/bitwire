@@ -1431,9 +1431,12 @@ the code and data.
   shorten it.
 - A read the engine refuses for what it asks (`invalid_params`,
   `invalid_input`, or `not_found`) is not tried again until the view,
-  filters, search, or sort change: a refused sort shows "Bitwire couldn't
-  sort your downloads by {column}: {reason}" in a banner, and any other
-  refusal "Bitwire couldn't list your downloads: {reason}". A cursor the
+  filters, search, or sort change. The banner words it by the field the
+  engine names (`data.field`, ARCHITECTURE §9.2): a refused sort "Bitwire
+  couldn't sort your downloads by {column}: {reason}", a refused state or
+  category filter "Bitwire couldn't filter your downloads: {reason}", a
+  refused queue "Bitwire couldn't list this queue's downloads: {reason}",
+  and any other refusal "Bitwire couldn't list your downloads: {reason}". A cursor the
   engine no longer takes reads the list again from the top and goes back to
   the row the view was on. Any other failure shows "Bitwire couldn't load
   your downloads: {reason}" and is tried again after 1 s, then 2 s, doubling

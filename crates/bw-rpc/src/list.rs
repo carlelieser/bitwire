@@ -17,10 +17,10 @@ use crate::cursor;
 use crate::errors::{app_error, invalid_params};
 use crate::jobs::job_view;
 use crate::queues::queue_id;
-use crate::{Outcome, parse, reply};
+use crate::{Outcome, parse_naming, reply};
 
 pub async fn list(engine: &Engine, params: Value) -> Outcome {
-    let params: ListParams = parse(params)?;
+    let params: ListParams = parse_naming(params, list_field)?;
     let limit = page_limit(params.limit)?;
     let order = params.sort.map(job_order).unwrap_or_default();
     let after = params
@@ -97,11 +97,33 @@ fn page_limit(limit: Option<u32>) -> Result<usize, RpcError> {
     Ok(limit as usize)
 }
 
+/// The fields a refusal of `job.list` names, for the choices a client
+/// words a refusal by: the sort and the filters.
+fn list_field(key: &str) -> Option<ErrorField> {
+    match key {
+        "sort" => Some(ErrorField::Sort),
+        "states" => Some(ErrorField::States),
+        "queue" => Some(ErrorField::Queue),
+        "category" => Some(ErrorField::Category),
+        _ => None,
+    }
+}
+
+/// The refusal, naming `field` as what it is about.
+fn naming(mut error: RpcError, field: ErrorField) -> RpcError {
+    if let Value::Object(data) = &mut error.data {
+        let name = serde_json::to_value(field).expect("a field is a name");
+        data.insert("field".to_owned(), name);
+    }
+    error
+}
+
 /// The filters of `params`; a queue and a category must exist, as in a
 /// command's filter.
 async fn job_match(engine: &Engine, params: ListParams) -> Result<JobMatch, RpcError> {
     if params.states.as_ref().is_some_and(Vec::is_empty) {
-        return Err(invalid_params("states must name at least one state"));
+        let refusal = invalid_params("states must name at least one state");
+        return Err(naming(refusal, ErrorField::States));
     }
     let text = params.query.as_deref().map(search_text).transpose()?;
     let states = params.states.unwrap_or_default();
@@ -111,9 +133,11 @@ async fn job_match(engine: &Engine, params: ListParams) -> Result<JobMatch, RpcE
         .map(job_ids)
         .transpose()?
         .unwrap_or_default();
-    let queue = params.queue.as_deref().map(queue_id).transpose()?;
+    let queue = params.queue.as_deref().map(queue_id).transpose();
+    let queue = queue.map_err(|error| naming(error, ErrorField::Queue))?;
     if let Some(queue) = queue {
-        engine.queue(queue).await.map_err(app_error)?;
+        let known = engine.queue(queue).await.map_err(app_error);
+        known.map_err(|error| naming(error, ErrorField::Queue))?;
     }
     if let Some(category) = &params.category {
         engine.check_category(category).map_err(app_error)?;

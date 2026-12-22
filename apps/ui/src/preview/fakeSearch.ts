@@ -29,10 +29,16 @@ function checkIds(ids: readonly string[] | undefined): void {
   }
 }
 
-/** The query's words; a query past a limit, `states` naming none, or a malformed `ids`, is refused. */
+/** The sorts the engine knows. */
+const SORTS: ReadonlySet<string> = new Set(["added", "name", "size", "state", "checksum", "position"]);
+
+/** The query's words; a query past a limit, a sort the engine does not know, `states` naming none, or a malformed `ids`, is refused, naming the field. */
 export function queryWords(params: JobListParams): string[] | undefined {
   if (params.states?.length === 0) {
-    throw refused({ kind: "invalid_params" }, "states must name at least one state");
+    throw refused({ kind: "invalid_params", field: "states" }, "states must name at least one state");
+  }
+  if (params.sort !== undefined && !SORTS.has(params.sort.by)) {
+    throw refused({ kind: "invalid_params", field: "sort" }, "`sort.by` is not valid");
   }
   checkIds(params.ids);
   if (params.query === undefined) {

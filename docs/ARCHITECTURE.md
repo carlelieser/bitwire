@@ -1670,7 +1670,10 @@ Conventions:
   (any of them, at least one), `queue` and `category` (an unknown one is
   `not_found`, as in a command's `filter`), `addedSince` and `addedBefore` (Unix seconds, the
   first included), and `minSize` and `maxSize` (bytes of the total size, both
-  included). A `query` past 1,024 bytes or 16 search words is
+  included). A refusal of the sort or of a filter names it in `data.field`:
+  `sort` for a sort the engine does not know, `states` for states that are
+  empty or name no state, `queue` for a queue id that is malformed or names
+  no queue, and `category` for an unknown category. A `query` past 1,024 bytes or 16 search words is
   `invalid_params` with `data.field` `query` and `data.queryLimit`
   `{ name: "tooLong", maxBytes }` or `{ name: "tooManyWords", max }`. The
   store answers the page itself, from `jobs_fts` and the job
