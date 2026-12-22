@@ -10,8 +10,11 @@ function hasWords(entry: JobView, wanted: string[]): boolean {
   return wanted.length > 0 && wanted.every((word) => words.some((candidate) => candidate.startsWith(word)));
 }
 
-/** The query's words; a query past a limit is refused. */
+/** The query's words; a query past a limit, or `states` naming none, is refused. */
 export function queryWords(params: JobListParams): string[] | undefined {
+  if (params.states?.length === 0) {
+    throw refused({ kind: "invalid_params" }, "states must name at least one state");
+  }
   if (params.query === undefined) {
     return undefined;
   }

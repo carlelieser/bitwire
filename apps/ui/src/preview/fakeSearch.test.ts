@@ -59,4 +59,10 @@ describe("job.list refusals in the fake engine", () => {
     await expect(engine.jobList({ query: words })).rejects.toMatchObject({ data: { field: "query", queryLimit: { name: "tooManyWords", max: 16 } } });
     await expect(engine.jobList({ query: "a".repeat(1_025) })).rejects.toMatchObject({ data: { queryLimit: { name: "tooLong", maxBytes: 1_024 } } });
   });
+
+  it("refuses states that name none, as the engine does", async () => {
+    const engine = new FakeEngine(SCENARIOS.all, NOW);
+
+    await expect(engine.jobList({ states: [] })).rejects.toMatchObject({ data: { kind: "invalid_params" } });
+  });
 });
