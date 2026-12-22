@@ -6,7 +6,7 @@
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bw_core::api::history::{CountExpiredResult, PendingExpiry};
 use bw_core::ids::QueueId;
@@ -28,6 +28,10 @@ pub struct Pace {
     pub batch: usize,
     /// How long the pass waits between batches.
     pub pause: Duration,
+    /// How often, between passes while a wall clock reading is watched,
+    /// the engine stores the running time watched, so a crash loses at
+    /// most this much of it.
+    pub mark: Duration,
 }
 
 impl Default for Pace {
@@ -36,6 +40,7 @@ impl Default for Pace {
             every: Duration::from_secs(15 * 60),
             batch: 100,
             pause: Duration::from_secs(1),
+            mark: Duration::from_secs(60),
         }
     }
 }
@@ -68,6 +73,18 @@ impl Engine {
         Ok(CountExpiredResult { count, pending })
     }
 
+    /// Takes in the wall clock and stores the belief it leaves, as the
+    /// engine stops; the caller holds the pass lock. One that cannot be
+    /// stored leaves the last pass's or mark's, so the next start watches
+    /// for longer.
+    pub(crate) async fn note_the_time(&self) {
+        if let Err(error) = pass::mark(self).await {
+            self.warn(format!(
+                "history could not store the time as the engine stopped: {error}"
+            ));
+        }
+    }
+
     /// Wakes the pass when the policy is not the one it was.
     pub(crate) fn recheck_retention_if_changed(&self, was: Retention) {
         if self.retention() != was {
@@ -77,8 +94,9 @@ impl Engine {
 }
 
 /// Runs the pass at start, every `Pace::every`, and whenever the policy is
-/// set; while the wall clock is held, also as the hold ends. Ends as the
-/// engine stops, which waits for a pass under way (ARCHITECTURE §2).
+/// set; while the wall clock is held, also as the hold ends, and stores the
+/// running time watched every `Pace::mark` between. Ends as the engine
+/// stops, which waits for a pass under way (ARCHITECTURE §2).
 pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
     let Some(strong) = core.upgrade() else {
         return;
@@ -89,6 +107,10 @@ pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
     );
     drop(strong);
     let mut failing = pass::Failing::default();
+    let mut turn = Turn {
+        due: clock.now(),
+        is_watching: false,
+    };
     loop {
         let Some(core) = core.upgrade() else {
             return;
@@ -98,13 +120,48 @@ pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
         if engine.core.is_stopping.load(Ordering::SeqCst) {
             return;
         }
-        let next = pass::sweep(&engine, &mut failing).await;
+        turn = take_turn(&engine, turn, &mut failing).await;
+        let wait = turn.wait(&engine);
         drop(pass);
         drop(engine);
         tokio::select! {
-            () = clock.sleep(next) => {}
-            () = wake.notified() => {}
+            () = clock.sleep(wait) => {}
+            () = wake.notified() => turn.due = clock.now(),
         }
+    }
+}
+
+/// When the next pass is due, and whether a reading is watched meanwhile.
+#[derive(Clone, Copy)]
+struct Turn {
+    due: Instant,
+    is_watching: bool,
+}
+
+impl Turn {
+    /// How long until the next pass, or the next mark while watching.
+    fn wait(self, engine: &Engine) -> Duration {
+        let left = self
+            .due
+            .saturating_duration_since(engine.core.shared.jobs.clock.now());
+        let mark = engine.core.shared.settings.get().retention_pace.mark;
+        if self.is_watching { left.min(mark) } else { left }
+    }
+}
+
+/// Runs the pass once it is due; before, stores the running time watched,
+/// and runs the pass at once should that have the reading believed.
+async fn take_turn(engine: &Engine, turn: Turn, failing: &mut pass::Failing) -> Turn {
+    let clock = &engine.core.shared.jobs.clock;
+    // A mark that fails is made again at the next.
+    let is_early = clock.now() < turn.due;
+    if is_early && pass::mark(engine).await.unwrap_or(true) {
+        return turn;
+    }
+    let next = pass::sweep(engine, failing).await;
+    Turn {
+        due: clock.now() + next.pass_in,
+        is_watching: next.is_watching,
     }
 }
 

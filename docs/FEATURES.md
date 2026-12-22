@@ -759,11 +759,12 @@ User-editable.
   its first reading the same way and stores it, as does one whose
   `history.seen` or `history.pending` cannot be read, which the engine log
   reports; neither is read as the wall clock. `history.seen` keeps the
-  trusted time after each pass. The running time from a run's last pass to
-  its end is not counted, so a person who runs the app 20 minutes a day,
-  with passes every 15, has a new day's reading believed in the fourth
-  session after it began, and the history ages by the lower bound in
-  between.
+  trusted time after each pass. Every stop, idle exit's included, takes in
+  the wall clock as passes do, after the pass under way, so a run's running
+  time counts to its end; and while a reading is watched the engine stores
+  the belief every minute between passes (a write of these marks, not a
+  pass), so a crash loses at most the minute since. A mark that has the
+  reading believed runs a pass at once.
 - "Clear completed" action.
 - The 100 ms bound holds up to 100,000 jobs, the history size search
   supports. A filter that keeps 2,000 jobs or fewer reads its own index
@@ -794,7 +795,7 @@ User-editable.
   that word reads only those jobs and tests the word on each, about
   0.6 ms over 100k jobs and over 1M, and a list of ids carries no total
   (store benchmark, release build, macOS, one run on 2026-12-22).
-- **Accept:** search over 100k history rows returns in < 100 ms; while the engine runs, rows past the retention policy are gone within one hour while the wall clock keeps step with the trusted time; after a forward jump, a first start, or a start after a shutdown, rows past the policy by the lower bound are gone at the next pass and the rest once the reading has kept step for an hour of running time in all, across restarts (20 minutes a day under `7d`: from the fourth session on, and again every fourth session after); `<N> items` goes by the completion order at every pass, the first after a restart included; a wall clock wrong at a start and set right in that run, or reset to a firmware date at every start, is never believed and removes nothing by its reading.
+- **Accept:** search over 100k history rows returns in < 100 ms; while the engine runs, rows past the retention policy are gone within one hour while the wall clock keeps step with the trusted time; after a forward jump, a first start, or a start after a shutdown, rows past the policy by the lower bound are gone at the next pass and the rest once the reading has kept step for an hour of running time in all, across restarts (20 minutes a day under `7d`: every third session, a download going at most 6 days less 115 minutes after it was due; 13 minutes a day: from the fifth session); `<N> items` goes by the completion order at every pass, the first after a restart included; a wall clock wrong at a start and set right in that run, or reset to a firmware date at every start, is never believed and removes nothing by its reading.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
 

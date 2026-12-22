@@ -23,6 +23,7 @@ pub const START: i64 = 1_700_000_000;
 pub const DAY: i64 = 86_400;
 pub const EVERY: Duration = Duration::from_secs(900);
 pub const PAUSE: Duration = Duration::from_secs(1);
+const MINUTE: Duration = Duration::from_secs(60);
 pub const SEEN: &str = "history.seen";
 
 pub struct History {
@@ -32,6 +33,7 @@ pub struct History {
     started: i64,
     policy: Retention,
     batch: usize,
+    mark: Duration,
     next: AtomicU64,
     /// The engine's log from its start.
     log: Mutex<broadcast::Receiver<String>>,
@@ -42,6 +44,8 @@ pub struct Begin {
     pub setup: Setup,
     pub policy: Retention,
     pub batch: usize,
+    /// How often the running time watched is stored between passes.
+    pub mark: Duration,
     /// The real time the machine starts at.
     pub started: i64,
     /// How many seconds the wall clock reads off from the start.
@@ -60,6 +64,7 @@ impl Begin {
             setup: Setup::default(),
             policy,
             batch: 100,
+            mark: EVERY,
             started: START,
             skew: 0,
             seen: Some(START.to_string()),
@@ -68,11 +73,12 @@ impl Begin {
     }
 }
 
-fn pace(batch: usize) -> Pace {
+fn pace(batch: usize, mark: Duration) -> Pace {
     Pace {
         every: EVERY,
         batch,
         pause: PAUSE,
+        mark,
     }
 }
 
@@ -115,7 +121,7 @@ impl History {
             clock: clock.clone(),
             settings: Settings {
                 history_retention: begin.policy,
-                retention_pace: pace(begin.batch),
+                retention_pace: pace(begin.batch, begin.mark),
                 ..settings()
             },
             ..begin.setup
@@ -130,6 +136,7 @@ impl History {
             started: begin.started,
             policy: begin.policy,
             batch: begin.batch,
+            mark: begin.mark,
             next: AtomicU64::new(10),
             log,
         };
@@ -142,23 +149,34 @@ impl History {
     /// starts. Ids the next seeds take go on from this history's.
     pub async fn restart(self, off: Duration, skew: i64) -> Self {
         self.fixture.engine.stop().await;
+        self.start_again(off, skew).await
+    }
+
+    /// As [`Self::restart`], with no stop: the engine ends as a crash
+    /// ends it, keeping only what it stored before.
+    pub async fn restart_after_crash(self, off: Duration, skew: i64) -> Self {
+        self.start_again(off, skew).await
+    }
+
+    async fn start_again(self, off: Duration, skew: i64) -> Self {
         let setup = Setup {
             state: Arc::clone(&self.fixture.state),
             storage: Arc::clone(&self.fixture.storage),
             ..Setup::default()
         };
-        let restarted = Self::begin(Begin {
+        let begin = Begin {
             setup,
             batch: self.batch,
+            mark: self.mark,
             started: self.now() + i64::try_from(off.as_secs()).expect("seconds"),
             skew,
             seen: None,
             ..Begin::new(self.policy)
-        })
-        .await;
-        restarted
-            .next
-            .store(self.next.load(Ordering::SeqCst), Ordering::SeqCst);
+        };
+        let next = self.next.load(Ordering::SeqCst);
+        drop(self);
+        let restarted = Self::begin(begin).await;
+        restarted.next.store(next, Ordering::SeqCst);
         restarted
     }
 
@@ -173,10 +191,29 @@ impl History {
         self.fixture.state.setting(key).await.expect("read")
     }
 
-    /// Waits for the pass that began `at` after the clock's start to end:
-    /// it sets its next timer.
+    /// Waits for the pass or mark that began `at` after the clock's start
+    /// to end: it sets its next timer, for the next pass, the end of a
+    /// hold, or the next mark, a minute or more away; no other timer of
+    /// the engine's is that long.
     pub async fn finished_pass(&self, at: Duration) {
-        self.waits(at, EVERY).await;
+        let is_next = |sleeper: &Sleeper| {
+            let length = sleeper.due.saturating_sub(sleeper.started);
+            sleeper.started == at && length >= MINUTE
+        };
+        let seen = within(self.clock.sleeping(is_next)).await;
+        assert!(seen.is_some(), "no pass or mark ended at {at:?}");
+    }
+
+    /// Waits until the pass and the marks due by now have run: every sleep
+    /// of theirs, at least a minute long, is due later.
+    pub async fn settled(&self) {
+        let now = self.clock.elapsed();
+        let is_later = |sleeper: &Sleeper| {
+            let length = sleeper.due.saturating_sub(sleeper.started);
+            sleeper.due > now && length >= MINUTE
+        };
+        let seen = within(self.clock.sleeping(is_later)).await;
+        assert!(seen.is_some(), "nothing due by {now:?} ended");
     }
 
     /// Waits until a sleep of `length` began `at` after the clock's start.

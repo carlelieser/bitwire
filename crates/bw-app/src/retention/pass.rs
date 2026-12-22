@@ -27,14 +27,29 @@ struct Listing {
     expired: Vec<HistoryEntry>,
 }
 
-/// Runs one pass, and says how long until the next.
-pub(super) async fn sweep(engine: &Engine, failing: &mut Failing) -> Duration {
+/// When the pass after one is due, and whether a reading is watched.
+pub(super) struct Next {
+    pub(super) pass_in: Duration,
+    pub(super) is_watching: bool,
+}
+
+/// Runs one pass, and says when the next is due.
+pub(super) async fn sweep(engine: &Engine, failing: &mut Failing) -> Next {
     let every = engine.core.shared.settings.get().retention_pace.every;
     // A failed pass is tried again at the next one.
-    match pass(engine, failing).await {
-        Ok(Some(watched)) => every.min(watched),
-        Ok(None) | Err(_) => every,
+    let watched = pass(engine, failing).await.ok().flatten();
+    Next {
+        pass_in: watched.map_or(every, |remaining| every.min(remaining)),
+        is_watching: watched.is_some(),
     }
+}
+
+/// Takes in the wall clock between passes and stores the belief it
+/// leaves, which is not a pass: says whether a reading is still watched.
+pub(super) async fn mark(engine: &Engine) -> Result<bool, AppError> {
+    let now = engine.core.shared.jobs.reading();
+    let (verdict, _) = trust::observe(engine, now).await?;
+    Ok(matches!(verdict, Verdict::Pending(_)))
 }
 
 /// Starts the age of the jobs that completed while no time was trusted,

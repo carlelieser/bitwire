@@ -24,10 +24,12 @@ fn last_ran_a_day_ago(policy: Retention) -> Begin {
     }
 }
 
-/// The pass 15 minutes into the session, then the rest of its 20 minutes.
+/// The pass 15 minutes into the session, then the rest of its 20 minutes
+/// and any pass due by then.
 async fn use_for_a_session(history: &History) {
     history.pass_after(EVERY).await;
     history.clock.advance(SESSION - EVERY);
+    history.settled().await;
 }
 
 /// The next day's session, on a clock that reads right.
@@ -35,34 +37,6 @@ async fn next_day(history: History) -> History {
     history
         .restart(Duration::from_secs(DAY as u64) - SESSION, 0)
         .await
-}
-
-#[tokio::test(start_paused = true)]
-async fn twenty_minutes_a_day_removes_from_the_fourth_session_on() {
-    let mut history = History::begin(last_ran_a_day_ago(Retention::Days(7))).await;
-    // Due before the first session, between the fifth and sixth, and never:
-    // each fourth session believes the reading watched since the last.
-    let due_first = history.seed(State::Complete, Some(START - 7 * DAY - 7_200)).await;
-    let due_fifth = history.seed(State::Complete, Some(START - 3 * DAY + 3_600)).await;
-    let young = history.seed(State::Complete, Some(START + 2 * DAY)).await;
-
-    for session in 1..=12 {
-        if session > 1 {
-            history = next_day(history).await;
-        }
-        use_for_a_session(&history).await;
-        assert_eq!(
-            history.is_listed(due_first).await,
-            session < 4,
-            "session {session}"
-        );
-        assert_eq!(
-            history.is_listed(due_fifth).await,
-            session < 12,
-            "session {session}"
-        );
-        assert!(history.is_listed(young).await, "session {session}");
-    }
 }
 
 /// The wall clock is ahead of the time last trusted at every start, so a
@@ -119,7 +93,8 @@ async fn a_clock_reset_at_every_start_is_never_believed_and_ages_by_the_lower_bo
         history.pass_after(EVERY - 5 * MINUTE).await;
         history.clock.advance(SESSION - EVERY);
 
-        let ran = session * 15 * 60;
+        // Each stop took in the time to its session's end.
+        let ran = (session - 1) * 20 * 60 + 15 * 60;
         let seen = history.seen().await.expect("seen");
         assert_eq!(seen, (START - DAY + ran).to_string(), "never believed");
         assert_eq!(
@@ -132,21 +107,21 @@ async fn a_clock_reset_at_every_start_is_never_believed_and_ages_by_the_lower_bo
     }
 }
 
-/// Three sessions watched the clock for 45 minutes; the fourth starts on
-/// a clock that reads 2000 and stays there.
+/// Three sessions of 15 minutes watched the clock for 45 minutes; the
+/// fourth starts on a clock that reads 2000 and stays there.
 #[tokio::test(start_paused = true)]
 async fn a_start_behind_the_watched_reading_drops_it() {
     let mut history = History::begin(last_ran_a_day_ago(Retention::Days(7))).await;
+    let off = Duration::from_secs(DAY as u64) - EVERY;
     for _ in 1..=2 {
-        use_for_a_session(&history).await;
-        history = next_day(history).await;
+        history.pass_after(EVERY).await;
+        history = history.restart(off, 0).await;
     }
-    use_for_a_session(&history).await;
-    let off = Duration::from_secs(DAY as u64) - SESSION;
+    history.pass_after(EVERY).await;
     let skew = FIRMWARE - history.now() - i64::try_from(off.as_secs()).expect("seconds");
 
     let history = history.restart(off, skew).await;
-    use_for_a_session(&history).await;
+    history.pass_after(EVERY).await;
 
     let seen = history.seen().await.expect("seen");
     assert_eq!(
@@ -192,11 +167,12 @@ async fn an_upgrade_with_no_trusted_time_watches_across_sessions() {
     );
     let old = history.complete(30).await;
 
-    for session in 1..=4 {
+    // An hour is watched at the end of the third session.
+    for session in 1..=3 {
         if session > 1 {
             history = next_day(history).await;
         }
         use_for_a_session(&history).await;
-        assert_eq!(history.is_listed(old).await, session < 4, "session {session}");
+        assert_eq!(history.is_listed(old).await, session < 3, "session {session}");
     }
 }
