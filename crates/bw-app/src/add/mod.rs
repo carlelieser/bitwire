@@ -17,7 +17,7 @@ use crate::contexts::FIRST_REVISION;
 use crate::edit::valid_name;
 use crate::engine::absolute;
 use crate::request::check_connections;
-use crate::{AppError, Engine, fresh, history, jobs, log, name};
+use crate::{AppError, Engine, fresh, history, jobs, link_logins, log, name};
 
 mod duplicates;
 
@@ -83,9 +83,7 @@ fn unsealed(contexts: &HashMap<JobId, (usize, RequestContext)>, extras: &Extras)
 fn login_moved(mut new: NewJob) -> Result<NewJob, RequestRefusal> {
     let (input, login) = request_rules::take_login(new.job.input)?;
     new.job.input = input;
-    if new.context.credentials.is_none() {
-        new.context.credentials = login;
-    }
+    link_logins::adopt(&mut new.context, login);
     Ok(new)
 }
 

@@ -625,6 +625,19 @@ offers no validator).
 `link_expired`). Progress is kept when size and validator match the stored
 ones; otherwise `resume.on_remote_change` applies.
 
+A job stored before a link's user name and password moved into its
+credentials still holds them in its link. As the engine opens, a pass
+apart from its start moves each into the job's sealed context, unless it
+has credentials of its own, strips the link, bumps the context revision,
+in one commit, and then purges the store's files; it stops at the first
+job the credential store does not answer for. An attempt moves its own
+job's login before it plans a request, and fails with
+`credentials_unavailable` while the store does not answer, sending
+nothing; the login then stays only in the stored link, and every view,
+event, and message shows the link without it. A login no job could send
+is dropped with it. The pre-migration copy of the database is left as it
+was.
+
 ### 7.4 Bandwidth control
 
 Hierarchical token buckets, one tree for download and one for upload:

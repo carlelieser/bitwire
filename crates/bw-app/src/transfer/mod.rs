@@ -19,8 +19,8 @@ use tokio::sync::watch;
 use crate::actor::{Halt, Stop};
 use crate::bandwidth::Paced;
 use crate::engine::Shared;
-use crate::halt::storage_halt;
-use crate::hosts;
+use crate::halt::{app_failure, storage_halt};
+use crate::{hosts, link_logins};
 use crate::plan::{Plan, Previous};
 use crate::progress::Progress;
 use crate::segmented::Connections;
@@ -49,7 +49,11 @@ impl Attempt<'_> {
     /// Runs the attempt, then lets the adapter forget what it kept for the
     /// attempt's source.
     pub async fn run(&mut self) -> Result<(), Halt> {
-        let job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
+        let mut job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
+        if job.input.has_login() {
+            let moving = link_logins::move_one(self.shared, self.id);
+            job = self.until_stopped(moving).await?.map_err(app_failure)?;
+        }
         let (previous, source) = self.source(&job).await?;
         let source_id = source.id;
         let outcome = self.fetch(&job, previous, source).await;

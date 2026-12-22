@@ -423,7 +423,9 @@ Bearer), TLS insecure opt-out (explicit, per host).
   own user name and password (`https://user:pass@host/`) gives them as
   credentials, which may go over `http` only when the link itself is
   `http`; they leave the link the job stores and reports. A
-  `job.refreshSource` link that holds them is refused.
+  `job.refreshSource` link that holds them is refused. A job added
+  before this keeps its link's login only until the engine next opens or
+  tries it, which moves the login into its credentials.
 - **Upgrades.** Credentials of an `http` link also go where a redirect
   only upgrades it: `https` on the same host, both on their scheme's
   default port (`http://host/` to `https://host/`). No other origin gets

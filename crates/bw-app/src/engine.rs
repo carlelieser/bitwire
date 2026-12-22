@@ -25,7 +25,7 @@ use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, requeue_interrupted};
 use crate::undo::Removals;
 use crate::{AppError, Ports, Settings};
-use crate::{limits, schedule};
+use crate::{limits, link_logins, schedule};
 
 /// What the job actors share.
 pub(crate) struct Shared {
@@ -141,6 +141,7 @@ impl Engine {
             is_stopping: AtomicBool::new(false),
             adding: tokio::sync::Mutex::default(),
         });
+        tokio::spawn(link_logins::on_open(Arc::downgrade(&core)));
         tokio::spawn(schedule::on_kick(Arc::downgrade(&core), kicks));
         let interval = core.shared.settings.get().checkpoint_interval;
         tokio::spawn(checkpoint::run(Arc::downgrade(&core), interval));

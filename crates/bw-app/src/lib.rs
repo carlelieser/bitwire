@@ -23,6 +23,7 @@ mod inspect;
 mod jobs;
 mod lifecycle;
 mod limits;
+mod link_logins;
 mod live;
 mod log;
 mod name;
