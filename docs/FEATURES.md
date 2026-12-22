@@ -2046,7 +2046,9 @@ An empty query lists the 5 most recent commands, then **Commands**. No
 match shows one row, "Search downloads for '{query}'", which closes the
 palette and fills the job list's search field.
 
-The row's text is the trimmed query. Choosing it, by `Enter` or a click,
+The row's text is the trimmed query, and a query of only characters that
+draw nothing is empty, as in the search field. The palette's own count says
+"No matches" while the row is all that is offered. Choosing it, by `Enter` or a click,
 closes the palette, gives focus back as for any item, then replaces whatever
 the field held with that text and puts the focus in the field, so the next
 key edits the search. It keeps the sidebar view and the filters as they are,

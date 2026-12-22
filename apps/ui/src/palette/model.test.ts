@@ -69,6 +69,13 @@ describe("results", () => {
     expect(results("  zzzz ", sources, [])[0]?.label).toBe("Search downloads for 'zzzz'");
   });
 
+  it("takes a query of nothing a person can see as empty, as the search field does", () => {
+    for (const text of ["\u200b", "  \u200b\u200c\u200d\u2060\ufeff ", "\u00ad\u3000"]) {
+      expect(ids(text)).toEqual(ids(""));
+      expect(ids(text)).not.toContain("search-downloads");
+    }
+  });
+
   it("offers no search row when anything matches, or for an empty query", () => {
     expect(ids("pau")).not.toContain("search-downloads");
     expect(ids("https://example.com/file.zip")).not.toContain("search-downloads");
