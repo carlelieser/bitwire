@@ -1,7 +1,7 @@
 // The virtualized job list (FEATURES §5 "Job list", DESIGN §4.2): only rows
 // in view exist in the DOM, so 10,000 jobs scroll like 10.
 
-import { type Accessor, createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
@@ -84,7 +84,7 @@ function observeSize(element: () => HTMLDivElement | undefined, setHeight: (heig
   });
 }
 
-/** The rows in view, told to the list as they change, and those drawn: every index up to the list's extent, with the id read for it if any. */
+/** The rows in view, told to the list as they change, and those drawn: the ids read from `first` on. */
 function createRowsInView(list: ListRows, place: { scrollTop: Accessor<number>; height: Accessor<number>; rowHeight: Accessor<number> }) {
   const inView = createMemo(() => {
     const first = Math.floor(place.scrollTop() / place.rowHeight());
@@ -95,7 +95,7 @@ function createRowsInView(list: ListRows, place: { scrollTop: Accessor<number>; 
     const ids = list.ids();
     const first = Math.max(0, inView().first - OVERSCAN);
     const last = Math.min(ids.length, inView().last + 1 + OVERSCAN);
-    return ids.slice(first, last).map((id, offset) => ({ id, index: first + offset }));
+    return { first, ids: ids.slice(first, last) };
   });
 }
 
@@ -196,11 +196,9 @@ export function JobList(props: JobListProps) {
           <Show when={drag.line() !== null}>
             <div class="row-drop-line" style={{ transform: `translateY(${(drag.line() ?? 0) * props.rowHeight - 1}px)` }} />
           </Show>
-          <Index each={view.visible()}>
-            {(item) => (
-              <Slot list={props} pointer={pointer} id={item().id} index={item().index} isSelected={selection().selected.has(item().id)} />
-            )}
-          </Index>
+          <For each={view.visible().ids}>
+            {(id, at) => <Slot list={props} pointer={pointer} id={id} index={view.visible().first + at()} isSelected={selection().selected.has(id)} />}
+          </For>
         </div>
       </div>
     </div>
@@ -214,9 +212,13 @@ function startDrag(pointer: Pointer, id: string, event: PointerEvent) {
   }
 }
 
-/** One visible position; shows whichever job scrolled into it. */
+/**
+ * One job's row, drawn at its index: keyed by the job, not the position, so
+ * what a press began on stays that job's though checks move rows meanwhile.
+ */
 function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: number; isSelected: boolean }) {
-  const { row, isOutside } = createRowSignals(props.list.list, props.list.revision, () => props.id);
+  const id = props.id;
+  const { row, isOutside } = createRowSignals(props.list.list, props.list.revision, () => id);
   return (
     <>
       {row() === undefined ? null : (
@@ -230,11 +232,11 @@ function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: 
           isDimmed={props.list.isDimmed()}
           now={props.list.now()}
           sizeBase={props.list.sizeBase}
-          onPointer={(event) => props.pointer.select(props.id, event)}
-          onDragStart={props.list.reorder.isAllowed() ? (event) => startDrag(props.pointer, props.id, event) : undefined}
-          isDragged={props.pointer.drag.moving().includes(props.id)}
-          onContextMenu={(event) => props.pointer.openMenu(props.id, event)}
-          onAction={(action) => props.list.onAction(action, [props.id])}
+          onPointer={(event) => props.pointer.select(id, event)}
+          onDragStart={props.list.reorder.isAllowed() ? (event) => startDrag(props.pointer, id, event) : undefined}
+          isDragged={props.pointer.drag.moving().includes(id)}
+          onContextMenu={(event) => props.pointer.openMenu(id, event)}
+          onAction={(action) => props.list.onAction(action, [id])}
           onActivate={props.list.onEnter}
         />
       )}
