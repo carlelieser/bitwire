@@ -10,6 +10,7 @@ mod counting;
 pub mod faulty_state;
 pub mod flowing;
 mod gated;
+pub mod gated_state;
 pub mod held;
 pub mod held_reads;
 pub mod limited;

@@ -37,7 +37,7 @@ describe("searching the job list", () => {
 
     expect(rowNames().every((name) => name.includes("queued"))).toBe(true);
     expect(rowNames().length).toBeGreaterThan(0);
-    expect(title()).toMatch(/^All· \d+ of \d+Add$/);
+    expect(title()).toMatch(/^All· \d+ of \d+FilterAdd$/);
   });
 
   it("shows the whole list again when the search is cleared, and keeps what was selected", async () => {

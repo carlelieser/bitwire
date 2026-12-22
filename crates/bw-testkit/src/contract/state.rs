@@ -65,6 +65,7 @@ pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         checksums: Vec::new(),
         mismatch_restarts: 0,
         max_connections: None,
+        download_limit: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
         category: bw_core::category::OTHER.to_owned(),

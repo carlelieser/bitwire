@@ -84,6 +84,10 @@ pub struct JobView {
     /// The job's own connection limit; absent when it uses `connections.per_job`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_connections: Option<u16>,
+    /// The job's own download limit in bytes per second; absent when it
+    /// has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_limit: Option<u64>,
     /// Only from `job.get` with `include: ["segments"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<SegmentsView>,
@@ -155,6 +159,15 @@ impl DiskFullView {
     }
 }
 
+/// The job's checksums as clients see them; one whose algorithm
+/// `is_supported` refuses shows as unsupported.
+fn checksum_views(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Vec<ChecksumView> {
+    job.checksums
+        .iter()
+        .map(|checksum| ChecksumView::new(checksum, &is_supported, job.ignores_content_digest))
+        .collect()
+}
+
 impl JobView {
     /// The view of `job`; a checksum whose algorithm `is_supported` refuses
     /// shows as unsupported.
@@ -185,12 +198,9 @@ impl JobView {
                 .map(|at| at.0),
             elapsed_seconds: job.elapsed_seconds,
             position: job.position,
-            checksums: job
-                .checksums
-                .iter()
-                .map(|checksum| ChecksumView::new(checksum, &is_supported, job.ignores_content_digest))
-                .collect(),
+            checksums: checksum_views(job, is_supported),
             max_connections: job.max_connections,
+            download_limit: job.download_limit,
             segments: None,
             connections: None,
             request: None,

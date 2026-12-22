@@ -194,18 +194,21 @@ export class FakeJobs {
   }
 
   update(id: string, changes: JobChanges): JobView {
-    const { checksum, headers, cookies, userAgent, referrer, maxConnections, category, ...fields } = changes;
+    const { checksum, headers, cookies, userAgent, referrer, maxConnections, downloadLimit, category, ...fields } = changes;
     const isChangingOptions = [headers, cookies, userAgent, referrer].some((given) => given !== undefined);
     if (isChangingOptions) {
       checkKeychain(this.require(id), "save");
     }
     const request = updatedView(this.requests.get(id), { headers, cookies, userAgent, referrer });
     this.keepRequest(id, request);
-    const limit = maxConnections === undefined ? {} : { maxConnections: maxConnections ?? undefined };
+    const limits = {
+      ...(maxConnections === undefined ? {} : { maxConnections: maxConnections ?? undefined }),
+      ...(downloadLimit === undefined ? {} : { downloadLimit: downloadLimit ?? undefined }),
+    };
     const checksums = checksum === undefined ? {} : { checksums: withUser(this.require(id).checksums, checksum) };
     checkCategory(category, this.categories(), "category");
     const sorted = categoryChange(category, fields.name ?? this.require(id).name, this.categories());
-    return this.change(id, { ...fields, ...checksums, ...limit, ...sorted });
+    return this.change(id, { ...fields, ...checksums, ...limits, ...sorted });
   }
 
   /** `job.update`: a name another download has in the folder, or a folder with `read-only` in its path, is refused as the engine refuses them: a new folder is checked before anything moves. */
@@ -279,8 +282,11 @@ export class FakeJobs {
     const id = `j${this.nextId++}`;
     const name = given.name ?? probe.suggestedName ?? input;
     const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(checksums.length === 0 ? {} : { checksums }) };
-    const limit = plan.maxConnections === undefined ? {} : { maxConnections: plan.maxConnections };
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known, ...limit, ...categoryFields(given.category, name, this.categories()) };
+    const limits = {
+      ...(plan.maxConnections === undefined ? {} : { maxConnections: plan.maxConnections }),
+      ...(plan.downloadLimit === undefined ? {} : { downloadLimit: plan.downloadLimit }),
+    };
+    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known, ...limits, ...categoryFields(given.category, name, this.categories()) };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
     this.starting.add(id);

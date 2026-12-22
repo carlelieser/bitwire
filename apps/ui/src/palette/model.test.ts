@@ -11,6 +11,7 @@ const sources: Sources = {
   downloads: (query) => (query === "pau" ? [item("job:1", "Downloads", "pause-video.mp4")] : []),
   addLink: (url) => item("add-link", "Top", `Add ${url}`),
   speedLimit: (rate) => item(`limit:${rate ?? "off"}`, "Top", rate === null ? "Remove speed limit" : `Set speed limit to ${rate}`),
+  searchDownloads: (query) => item("search-downloads", "Top", `Search downloads for '${query}'`),
 };
 
 const ids = (query: string, recent: string[] = []) => results(query, sources, recent).map((found) => found.id);
@@ -63,7 +64,21 @@ describe("results", () => {
     expect(results("limit 5", withLimit, []).map((found) => found.id).filter((id) => id === "limit:5000000")).toHaveLength(1);
   });
 
-  it("lists nothing when nothing matches", () => {
-    expect(ids("zzzz")).toEqual([]);
+  it("offers the one search row, with the trimmed text, when nothing matches", () => {
+    expect(ids("zzzz")).toEqual(["search-downloads"]);
+    expect(results("  zzzz ", sources, [])[0]?.label).toBe("Search downloads for 'zzzz'");
+  });
+
+  it("takes a query of nothing a person can see as empty, as the search field does", () => {
+    for (const text of ["\u200b", "  \u200b\u200c\u200d\u2060\ufeff ", "\u00ad\u3000"]) {
+      expect(ids(text)).toEqual(ids(""));
+      expect(ids(text)).not.toContain("search-downloads");
+    }
+  });
+
+  it("offers no search row when anything matches, or for an empty query", () => {
+    expect(ids("pau")).not.toContain("search-downloads");
+    expect(ids("https://example.com/file.zip")).not.toContain("search-downloads");
+    expect(ids("")).not.toContain("search-downloads");
   });
 });

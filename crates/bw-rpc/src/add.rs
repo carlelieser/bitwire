@@ -8,6 +8,7 @@ use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, AddResult};
 use bw_core::api::request::OptionsChange;
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::Checksum;
+use bw_core::limit_rules::{LimitField, LimitRefusal, check_limit};
 use bw_core::request::RequestContext;
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use serde_json::Value;
@@ -15,7 +16,7 @@ use serde_json::Value;
 use crate::errors::{app_error, invalid_params};
 use crate::jobs::{OPTIONS, job_view, locator, published_checksum, user_checksum};
 use crate::queues::queue_id;
-use crate::request::{app_error_within, refused, request_change, request_context};
+use crate::request::{app_error_within, limit_refused, refused, request_change, request_context, within};
 use crate::{Outcome, parse, reply};
 
 /// Checks every input before adding any, so one bad input adds nothing.
@@ -25,7 +26,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
         return Err(invalid_params("inputs must not be empty"));
     }
     check_categories(engine, &params)?;
-    let shared = Shared::new(&params.options).map_err(|refusal| refused(refusal.within(OPTIONS)))?;
+    let shared = Shared::new(&params.options).map_err(|error| error.within(OPTIONS))?;
     let directory = directory(&params.options)?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
     let inputs = params
@@ -43,7 +44,8 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
             directory: directory.clone(),
             queue,
         };
-        adds.push(new_job(job, input, &shared).map_err(|error| error.within_entry(index))?);
+        let options = format!("inputs[{index}].options");
+        adds.push(new_job(job, input, &shared).map_err(|error| error.within(&options))?);
     }
     let added = engine
         .add_all(adds, params.on_duplicate)
@@ -111,44 +113,74 @@ fn check_categories(engine: &Engine, params: &AddParams) -> Result<(), RpcError>
 struct Shared {
     context: RequestContext,
     max_connections: Option<u16>,
+    download_limit: Option<u64>,
     category: Option<String>,
 }
 
 impl Shared {
-    fn new(options: &AddOptions) -> Result<Self, RequestRefusal> {
+    fn new(options: &AddOptions) -> Result<Self, EntryError> {
         let context = request_context(&options.request())?;
         request_rules::check(&context)?;
         check_connections(options.max_connections)?;
+        check_limit(options.download_limit, LimitField::DownloadLimit)?;
         Ok(Self {
             context,
             max_connections: options.max_connections,
+            download_limit: options.download_limit,
             category: options.category.clone(),
         })
     }
 }
 
-/// Why one entry was refused.
+/// Why the shared options or one entry were refused.
 enum EntryError {
-    /// One of its own options, by its path from the entry's options.
+    /// A request option or connection limit, by its path from the options.
     Option(RequestRefusal),
+    /// The download limit.
+    Limit(LimitRefusal),
     Other(RpcError),
 }
 
+impl From<RequestRefusal> for EntryError {
+    fn from(refusal: RequestRefusal) -> Self {
+        Self::Option(refusal)
+    }
+}
+
+impl From<LimitRefusal> for EntryError {
+    fn from(refusal: LimitRefusal) -> Self {
+        Self::Limit(refusal)
+    }
+}
+
 impl EntryError {
-    fn within_entry(self, index: usize) -> RpcError {
+    /// The refusal, its path under `options`, where the options are.
+    fn within(self, options: &str) -> RpcError {
         match self {
-            Self::Option(refusal) => refused(refusal.within(&format!("inputs[{index}].options"))),
+            Self::Option(refusal) => refused(refusal.within(options)),
+            Self::Limit(refusal) => limit_refused(refusal, within(options, "downloadLimit")),
             Self::Other(error) => error,
         }
     }
 }
 
+/// An entry's own options in place of the shared ones of the same name.
+struct Own {
+    context: RequestContext,
+    max_connections: Option<u16>,
+    download_limit: Option<u64>,
+}
+
 /// `job`, with the name, checksum, and options `input` gives it, and the
 /// shared options it does not replace.
 fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, EntryError> {
-    let (context, max_connections) = match input.own_options() {
-        Some(options) => own_options(options, shared).map_err(EntryError::Option)?,
-        None => (shared.context.clone(), shared.max_connections),
+    let own = match input.own_options() {
+        Some(options) => own_options(options, shared)?,
+        None => Own {
+            context: shared.context.clone(),
+            max_connections: shared.max_connections,
+            download_limit: shared.download_limit,
+        },
     };
     let (name, checksums, category) = match input {
         AddInput::Input(_) => (None, Vec::new(), None),
@@ -162,26 +194,28 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
         job,
         name,
         checksums,
-        context,
-        max_connections,
+        context: own.context,
+        max_connections: own.max_connections,
+        download_limit: own.download_limit,
         category: category.or_else(|| shared.category.clone()),
     })
 }
 
 /// The shared options with an entry's own in place of those of the same
 /// name, each checked as the shared ones are.
-fn own_options(
-    options: &OptionsChange,
-    shared: &Shared,
-) -> Result<(RequestContext, Option<u16>), RequestRefusal> {
+fn own_options(options: &OptionsChange, shared: &Shared) -> Result<Own, EntryError> {
     let change = request_change(options)?;
     change.check()?;
     check_connections(options.max_connections.flatten())?;
+    check_limit(options.download_limit.flatten(), LimitField::DownloadLimit)?;
     let mut context = shared.context.clone();
     change.apply(&mut context);
     request_rules::check(&context)?;
-    let max_connections = options.max_connections.unwrap_or(shared.max_connections);
-    Ok((context, max_connections))
+    Ok(Own {
+        context,
+        max_connections: options.max_connections.unwrap_or(shared.max_connections),
+        download_limit: options.download_limit.unwrap_or(shared.download_limit),
+    })
 }
 
 /// Whether `input` takes the shared `field` rather than its own.

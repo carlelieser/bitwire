@@ -2,8 +2,9 @@
 //! send with their requests, and what `job.update` changes of them.
 
 use bw_app::{AppError, RequestChange};
-use bw_core::api::RpcError;
 use bw_core::api::request::{OptionsChange, RequestHeader, RequestParams};
+use bw_core::api::{ErrorData, ErrorKind, RpcError};
+use bw_core::limit_rules::{LimitField, LimitRefusal};
 use bw_core::request::{RequestContext, Secret};
 use bw_core::request_rules::{self, RequestRefusal};
 
@@ -52,12 +53,36 @@ pub fn refused(refusal: RequestRefusal) -> RpcError {
     app_error(AppError::RequestOption(refusal))
 }
 
-/// `error`, with a refused option's or category's path placed under
-/// `prefix`, where its options object is in the params.
+/// A refused job download limit, with `path`, where it is in the params.
+pub fn limit_refused(refusal: LimitRefusal, path: String) -> RpcError {
+    let mut data = ErrorData::of(ErrorKind::InvalidInput);
+    data.field = Some(refusal.field.into());
+    data.rule = Some(refusal.rule);
+    data.path = Some(path);
+    RpcError::with_data(data, refusal.to_string())
+}
+
+/// `error`, with a refused option's, category's, or download limit's path
+/// placed under `prefix`, where its options object is in the params; `""`
+/// when the options are the params.
 pub fn app_error_within(prefix: &str, error: AppError) -> RpcError {
     match error {
+        AppError::RequestOption(refusal) if prefix.is_empty() => refused(refusal),
         AppError::RequestOption(refusal) => refused(refusal.within(prefix)),
-        AppError::Category(refusal) => app_error(AppError::Category(refusal.within(prefix))),
+        AppError::Category(refusal) if !prefix.is_empty() => {
+            app_error(AppError::Category(refusal.within(prefix)))
+        }
+        AppError::Limit(refusal) if refusal.field == LimitField::DownloadLimit => {
+            limit_refused(refusal, within(prefix, "downloadLimit"))
+        }
         other => app_error(other),
     }
+}
+
+/// `field`'s path under `prefix`.
+pub fn within(prefix: &str, field: &str) -> String {
+    if prefix.is_empty() {
+        return field.to_owned();
+    }
+    format!("{prefix}.{field}")
 }

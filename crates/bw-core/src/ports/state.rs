@@ -221,6 +221,9 @@ pub struct JobRecord {
     pub mismatch_restarts: u32,
     /// The job's own `connections.per_job`; `None` uses the setting.
     pub max_connections: Option<u16>,
+    /// The job's own download limit in bytes per second, under its
+    /// queue's and the engine's; `None` has none.
+    pub download_limit: Option<u64>,
     /// The server's `Content-Digest` was found wrong, so the job no longer
     /// checks responses against it, until it is re-downloaded.
     pub ignores_content_digest: bool,

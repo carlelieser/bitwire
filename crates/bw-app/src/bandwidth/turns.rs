@@ -7,13 +7,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 
 use bw_core::ids::JobId;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 
 use super::Bandwidth;
 use super::credit::Credit;
 
-/// Bytes a connection paid for and has not passed, under the limiter's
-/// rates version they were paid at.
+/// Bytes a connection paid for and has not passed, under the version of
+/// the levels above its job they were paid at.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Quantum {
     pub version: u64,
@@ -21,7 +21,7 @@ pub(super) struct Quantum {
 }
 
 impl Quantum {
-    /// What is left of it while the rates are still at `version`.
+    /// What is left of it while the levels are still at `version`.
     fn left(&self, version: u64) -> u64 {
         if self.version == version { self.bytes } else { 0 }
     }
@@ -45,10 +45,12 @@ pub(super) struct Reader {
 pub(super) struct Turns {
     bandwidth: Arc<Bandwidth>,
     job: JobId,
+    /// Counts the changes to the levels above the job.
+    changes: watch::Receiver<u64>,
     line: Mutex<Credit>,
     spare: StdMutex<Quantum>,
     /// Whether a bucket above the job has a rate, in the low bit, under
-    /// the rates version in the others; [`NOT_LOOKED`] before the first
+    /// the levels' version in the others; [`NOT_LOOKED`] before the first
     /// look. Kept so a chunk takes the limiter's lock only after a change.
     limited_at: AtomicU64,
 }
@@ -63,10 +65,11 @@ impl Drop for Turns {
 }
 
 impl Turns {
-    pub fn new(bandwidth: &Arc<Bandwidth>, job: JobId) -> Self {
+    pub fn new(bandwidth: &Arc<Bandwidth>, job: JobId, changes: watch::Receiver<u64>) -> Self {
         Self {
             bandwidth: Arc::clone(bandwidth),
             job,
+            changes,
             line: Mutex::new(Credit::default()),
             spare: StdMutex::new(Quantum::default()),
             limited_at: AtomicU64::new(NOT_LOOKED),
@@ -83,7 +86,7 @@ impl Turns {
     }
 
     async fn paid(&self, available: u64, reader: &mut Reader) -> u64 {
-        let version = self.bandwidth.version();
+        let version = *self.changes.borrow();
         if !self.has_limit(version) {
             return available;
         }
@@ -102,7 +105,7 @@ impl Turns {
     }
 
     /// Whether a bucket above the job has a rate, looked up again only
-    /// once the rates moved on from `version`.
+    /// once the levels moved on from `version`.
     fn has_limit(&self, version: u64) -> bool {
         let looked = self.limited_at.load(Ordering::Acquire);
         if looked != NOT_LOOKED && looked >> 1 == version {

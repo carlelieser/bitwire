@@ -7,6 +7,7 @@ use bw_core::api::add::OnDuplicate;
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
+use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
 use bw_core::ports::{ClockPort, DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
@@ -45,6 +46,8 @@ pub struct NewJob {
     pub max_connections: Option<u16>,
     /// The category the person chose; `None` takes the one its name gives.
     pub category: Option<String>,
+    /// Its own download limit in bytes per second; `None` has none.
+    pub download_limit: Option<u64>,
 }
 
 impl From<AddJob> for NewJob {
@@ -56,6 +59,7 @@ impl From<AddJob> for NewJob {
             context: RequestContext::default(),
             max_connections: None,
             category: None,
+            download_limit: None,
         }
     }
 }
@@ -116,6 +120,7 @@ impl Engine {
             let new: NewJob = add.into();
             request_rules::check(&new.context).map_err(AppError::RequestOption)?;
             check_connections(new.max_connections).map_err(AppError::RequestOption)?;
+            check_limit(new.download_limit, LimitField::DownloadLimit)?;
             let context = new.context.clone();
             let (record, chosen_name) = self.record(new).await?;
             extras.named.extend(chosen_name);
@@ -179,6 +184,7 @@ impl Engine {
             directory: Some(directory.unwrap_or_else(|| settings.default_dir.clone())),
             checksums: new.checksums,
             max_connections: new.max_connections,
+            download_limit: new.download_limit,
             is_category_chosen: new.category.is_some(),
             category: new.category.unwrap_or_default(),
             is_folder_by_category: is_placed && settings.sort_by_category,
@@ -286,6 +292,7 @@ fn untouched(id: JobId, queue: QueueId, input: Locator) -> JobRecord {
         checksums: Vec::new(),
         mismatch_restarts: 0,
         max_connections: None,
+        download_limit: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
         category: String::new(),

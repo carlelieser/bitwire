@@ -62,6 +62,11 @@ export interface AddOptions {
    */
   directory?: string;
   /**
+   * Bytes per second each job downloads at most, 1,000 to
+   * 100,000,000,000, under its queue's and the engine's limits.
+   */
+  downloadLimit?: number;
+  /**
    * Extra request headers, in order; a name may repeat.
    */
   headers?: RequestHeader[];
@@ -305,10 +310,10 @@ export interface ErrorData {
    */
   locked?: SettingLocked;
   /**
-   * `invalid_input` with a request option's or a category's `field`:
-   * where in the params the refused value is, such as
-   * `inputs[1].options.headers[0].value` or `categories.user[2].name`;
-   * never the value.
+   * `invalid_input` with a request option's or a category's `field`, or
+   * a job's `downloadLimit`: where in the params the refused value is,
+   * such as `inputs[1].options.headers[0].value` or
+   * `categories.user[2].name`; never the value.
    */
   path?: string;
   /**
@@ -503,6 +508,11 @@ export interface JobView {
    * which volume ran out.
    */
   diskFull?: DiskFullView;
+  /**
+   * The job's own download limit in bytes per second; absent when it
+   * has none.
+   */
+  downloadLimit?: number;
   /**
    * Seconds spent running, not counting the run in progress.
    */
@@ -703,17 +713,22 @@ export type LogLevel = "info" | "warning" | "error";
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
 
 /**
- * Request options and connection limit, each given one in place of the
- * one of the same name: in a `job.add` entry, the shared one for that job
- * alone. `null`, and for `headers` an empty list, leaves the job none of
- * it; a field left out keeps the shared one. Cookies, headers, and the
- * referrer go only to the entry's own origin.
+ * Request options, connection limit, and download limit, each given one
+ * in place of the one of the same name: in a `job.add` entry, the shared
+ * one for that job alone. `null`, and for `headers` an empty list, leaves
+ * the job none of it; a field left out keeps the shared one. Cookies,
+ * headers, and the referrer go only to the entry's own origin.
  */
 export interface OptionsChange {
   /**
    * Replaces the shared `Cookie` value, or `null` to send none.
    */
   cookies?: Secret | null;
+  /**
+   * 1,000 to 100,000,000,000 bytes per second for this job alone, or
+   * `null` for none.
+   */
+  downloadLimit?: number | null;
   /**
    * Replaces the shared headers; an empty list sends none.
    */
@@ -1308,6 +1323,11 @@ export interface JobUpdateParams {
    * Absolute folder; the partial file moves there.
    */
   directory?: string;
+  /**
+   * 1,000 to 100,000,000,000 bytes per second, or `null` to remove the
+   * job's own limit. Applies to a running download at once.
+   */
+  downloadLimit?: number | null;
   /**
    * Replaces the job's extra headers; an empty list removes them.
    */

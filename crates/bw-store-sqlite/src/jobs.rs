@@ -9,8 +9,8 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::checksums;
 use crate::codec::{
-    corrupt, decode_directory, decode_max_connections, decode_state, encode_locator, encode_options,
-    encode_state, from_sql_int, parsed, to_sql_int,
+    corrupt, decode_directory, decode_download_limit, decode_max_connections, decode_state, encode_locator,
+    encode_options, encode_state, from_sql_int, parsed, to_sql_int,
 };
 
 const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category)
@@ -91,6 +91,7 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         checksums: Vec::new(),
         mismatch_restarts: row.get(19)?,
         max_connections: parsed(row, 9, "job options", decode_max_connections)?,
+        download_limit: parsed(row, 9, "job options", decode_download_limit)?,
         ignores_content_digest: row.get(20)?,
         has_seen_content_digest: row.get(21)?,
         context_revision: row.get(23)?,

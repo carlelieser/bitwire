@@ -15,7 +15,7 @@ export interface ActionDeps {
   client: Pick<ClientSettingsStore, "patch">;
   queue?: ToastQueue;
   /** The window's own actions. */
-  window: Pick<Actions, "jobAction" | "showJob" | "showView" | "add" | "restartEngine">;
+  window: Pick<Actions, "jobAction" | "showJob" | "showView" | "add" | "searchDownloads" | "restartEngine">;
 }
 
 /** Runs `call`; a failure shows as a toast, and the promise settles either way. */
