@@ -17,8 +17,10 @@ use crate::update;
 use crate::{clipboard, notify, settings_file};
 
 mod calls;
+mod slot;
 
 pub use calls::{call, request, settings};
+pub use slot::{OnClient, Slot};
 
 /// Each engine notification, as `{ method, params }`.
 const ENGINE_EVENT: &str = "engine-event";
@@ -29,7 +31,7 @@ const NO_FOLDERS: &str = "Bitwire can't find its folders.";
 pub struct Connection {
     /// Where the engine keeps its data and settings.
     folders: Option<Folders>,
-    session: Mutex<Option<Session>>,
+    session: Slot<Session>,
     /// The engine process this shell started, kept past its session so its
     /// exit is collected once it stops.
     engine: Mutex<Option<Child>>,
@@ -40,7 +42,7 @@ impl Connection {
     pub fn new(folders: Option<Folders>) -> Self {
         Self {
             folders,
-            session: Mutex::default(),
+            session: Slot::default(),
             engine: Mutex::default(),
         }
     }
@@ -59,6 +61,12 @@ struct Session {
     events: JoinHandle<()>,
     /// Keeps the tray current.
     tray: JoinHandle<()>,
+}
+
+impl OnClient for Session {
+    fn client(&self) -> &Arc<Client> {
+        &self.client
+    }
 }
 
 impl Drop for Session {
