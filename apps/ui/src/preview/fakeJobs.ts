@@ -106,7 +106,9 @@ export class FakeJobs {
 
   select(selection: Selection): JobView[] {
     const { ids, filter } = selection;
-    const isChosen = (entry: JobView) => ids === undefined || ids.includes(entry.id);
+    // A set, as the engine's: a call naming every job of 100,000 stays linear.
+    const chosen = ids === undefined ? undefined : new Set(ids);
+    const isChosen = (entry: JobView) => chosen === undefined || chosen.has(entry.id);
     const isInQueue = (entry: JobView) => filter?.queue === undefined || entry.queue === filter.queue;
     const isInState = (entry: JobView) => filter?.state === undefined || entry.state === filter.state;
     const isInCategory = (entry: JobView) => filter?.category === undefined || entry.category === filter.category;
