@@ -1,7 +1,7 @@
 // The Request tab: the options the job's requests carry, read-only (FEATURES §5
 // "Detail pane", Request).
 
-import { For, Show } from "solid-js";
+import { createEffect, For, on, Show } from "solid-js";
 
 import { Button, InlineAlert } from "../components";
 import type { EngineApi } from "../engine/rpc.gen";
@@ -25,6 +25,7 @@ export interface RequestTabProps {
 const copyText = copier();
 
 export function RequestTab(props: RequestTabProps) {
+  let tab!: HTMLDivElement;
   const job = () => props.row.job;
   const live = createRequest(props.api, () => props.row, { isVisible: createVisibility(), isConnected: () => props.isConnected });
   const rows = () => {
@@ -34,14 +35,15 @@ export function RequestTab(props: RequestTabProps) {
   /** A finished download can't be edited, and an edit needs the engine. */
   const canEdit = () => job().state !== "complete" && props.isConnected;
   const isLoading = () => !live.isLoaded() && live.failure() === undefined;
+  createEffect(on(live.recoveries, () => settleFocus(tab), { defer: true }));
   return (
-    <div class="request-tab">
+    <div ref={tab} class="request-tab" tabIndex={-1}>
       <Show when={live.failure()}>
-        {(failure) => (
-          <InlineAlert severity="danger" action={{ label: "Retry", onClick: live.retry }}>
-            Bitwire couldn't read this download's saved options: {failureReason(failure())}
-          </InlineAlert>
-        )}
+        <InlineAlert severity="danger" action={{ label: "Retry", onClick: live.retry, isBusy: live.isRetrying() }}>
+          <Show when={live.failureRun()} keyed>
+            {(_run) => <span>Bitwire couldn't read this download's saved options: {failureReason(live.failure())}</span>}
+          </Show>
+        </InlineAlert>
       </Show>
       <Show when={isLoading()}>
         <p class="detail-muted" role="status">
@@ -73,4 +75,12 @@ export function RequestTab(props: RequestTabProps) {
       </div>
     </div>
   );
+}
+
+/** The alert's Retry went with the failure, and the focus with it; the tab's content takes it, unless the person has put it elsewhere. */
+function settleFocus(tab: HTMLElement): void {
+  const active = document.activeElement;
+  if (active === document.body || active === null) {
+    tab.focus();
+  }
 }

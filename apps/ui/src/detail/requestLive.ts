@@ -1,7 +1,7 @@
 // Solid's side of the Request tab: the selected job's saved options, read
 // while the tab shows.
 
-import { type Accessor, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { type Accessor, batch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
 import type { EngineApi, RequestView } from "../engine/rpc.gen";
 import type { Row } from "../jobs/table";
@@ -27,35 +27,84 @@ function isSameReason(first: Reason | undefined, second: Reason): boolean {
   return first?.id === second.id && first.revision === second.revision && first.attempt === second.attempt;
 }
 
-/** What the tab shows: the options once read, and why the last read failed. */
-export function createRequest(api: EngineApi, row: Accessor<Row>, environment: RequestEnvironment) {
+/** What reads have told so far: the options, or why the last read failed, and how a retry the person asked for went. */
+function createOutcome() {
   const [request, setRequest] = createSignal<RequestView>();
   const [failure, setFailure] = createSignal<unknown>();
+  const [isRetrying, setRetrying] = createSignal(false);
+  const [failureRun, setFailureRun] = createSignal(0);
+  const [recoveries, setRecoveries] = createSignal(0);
+  return {
+    request,
+    failure,
+    isRetrying,
+    failureRun,
+    recoveries,
+    reset: () =>
+      batch(() => {
+        setRequest(undefined);
+        setFailure(undefined);
+        setRetrying(false);
+      }),
+    asked: () => setRetrying(true),
+    stopped: () => setRetrying(false),
+    onRequest: (next: RequestView) =>
+      batch(() => {
+        setRecoveries(recoveries() + (isRetrying() && failure() !== undefined ? 1 : 0));
+        setRequest(next);
+        setFailure(undefined);
+        setRetrying(false);
+      }),
+    /** A failure the person has not seen yet, or one that answers their retry, is a new run: it is announced again. */
+    onFailure: (error: unknown) =>
+      batch(() => {
+        setFailureRun(failureRun() + (failure() === undefined || isRetrying() ? 1 : 0));
+        setFailure(() => error);
+        setRetrying(false);
+      }),
+  };
+}
+
+/** What the tab shows: the options once read, and why the last read failed. */
+export function createRequest(api: EngineApi, row: Accessor<Row>, environment: RequestEnvironment) {
+  const outcome = createOutcome();
   const [attempt, setAttempt] = createSignal(0);
   const reason = createMemo(() => ({ id: row().job.id, revision: row().revision, attempt: attempt() }), undefined, { equals: isSameReason });
   let read: Reason | undefined;
   let shownId: string | undefined;
-  const reset = () => {
-    setRequest(undefined);
-    setFailure(undefined);
-  };
+  let askedAttempt = 0;
   createEffect(
     on([reason, environment.isConnected, environment.isVisible], ([current, isConnected, isVisible]) => {
       if (shownId !== current.id) {
         shownId = current.id;
-        reset();
+        outcome.reset();
       }
       if (!isConnected) {
         read = undefined;
       }
-      const isCurrent = isSameReason(read, current) && request() !== undefined && failure() === undefined;
+      const isCurrent = isSameReason(read, current) && outcome.request() !== undefined && outcome.failure() === undefined;
       if (!isConnected || !isVisible || isCurrent) {
         return;
       }
+      if (current.attempt !== askedAttempt) {
+        askedAttempt = current.attempt;
+        outcome.asked();
+      }
       read = current;
-      const listener = { onRequest: (next: RequestView) => (setRequest(next), setFailure(undefined)), onFailure: setFailure };
-      onCleanup(watchRequest(api, current.id, listener));
+      onCleanup(watchRequest(api, current.id, { onRequest: outcome.onRequest, onFailure: outcome.onFailure }));
+      onCleanup(outcome.stopped);
     }),
   );
-  return { request, isLoaded: () => request() !== undefined, failure, retry: () => setAttempt(attempt() + 1) };
+  return {
+    request: outcome.request,
+    isLoaded: () => outcome.request() !== undefined,
+    failure: outcome.failure,
+    /** A retry the person asked for is waiting for its read. */
+    isRetrying: outcome.isRetrying,
+    /** Counts the failures to announce. */
+    failureRun: outcome.failureRun,
+    /** Counts the retries that ended a failure. */
+    recoveries: outcome.recoveries,
+    retry: () => setAttempt(attempt() + 1),
+  };
 }
