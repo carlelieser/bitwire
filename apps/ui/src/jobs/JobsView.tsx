@@ -27,7 +27,7 @@ import { createSelected } from "./selected";
 import type { RowMoves } from "./rowDrag";
 import { canReorder } from "./rowOrder";
 import { sendMove } from "./runners";
-import { createJobSearch, type SearchText } from "./searchLive";
+import { createJobSearch, type SearchInput } from "./searchLive";
 import { createSearchFocus } from "./searchFocus";
 import "./joblist.css";
 import "./listtitle.css";
@@ -44,13 +44,13 @@ export interface JobsViewProps {
   onRestartEngine: () => void;
   isDimmed: () => boolean;
   /** What the search field holds; the window keeps it across the engine's restarts. */
-  searchText: SearchText;
+  searchInput: SearchInput;
 }
 
 export function JobsView(props: JobsViewProps) {
   const data = createJobsData(props.transport, props.sidebar);
   const { api, table } = data;
-  const search = createJobSearch(data, { text: props.searchText, isDimmed: props.isDimmed });
+  const search = createJobSearch(data, { input: props.searchInput, isDimmed: props.isDimmed });
   const isMac = /mac/i.test(navigator.platform);
   const base = sizeBase(navigator.platform);
   const findJob = (input: string) => table.withInput(input)?.job;
@@ -76,7 +76,8 @@ export function JobsView(props: JobsViewProps) {
   };
   const chosen = createSelected(table, data.refresh);
   const focus = createSearchFocus(table, chosen, search);
-  const window = { jobAction: onAction, showJob: reveal.showId, showView: props.sidebar.select, add: (text: string) => adder.open(text), restartEngine: props.onRestartEngine };
+  const searchDownloads = (text: string) => (search.change(text), focus.focusField());
+  const window = { jobAction: onAction, showJob: reveal.showId, showView: props.sidebar.select, add: (text: string) => adder.open(text), searchDownloads, restartEngine: props.onRestartEngine };
   const palette = createPaletteContext({ api, shell: props.shell, client: props.client, limit: props.limit, window, data, chosen, isDimmed: props.isDimmed, isMac });
   const list = { chosen, reorder, searchKey: search.query, isBusy: search.isReading, attachGrid: focus.attachGrid, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
   return (

@@ -17,6 +17,11 @@ const NOW = 1_800_000_000;
 /** The list redraws on this beat (FEATURES §5 "Live updates"). */
 const REFRESH_MS = 250;
 
+/** The list shows what events changed at its next beat. */
+export async function redrawn(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(REFRESH_MS);
+}
+
 const CHANNEL = { postMessage: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined };
 
 /** jsdom has no layout, so nothing resizes; the list reads its box once, as 0 by 0. */
@@ -40,6 +45,6 @@ export async function mountMainWindow(scenario: Scenario = SCENARIOS.all) {
   const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, []);
   render(() => <App transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
   await settleReads();
-  await vi.advanceTimersByTimeAsync(REFRESH_MS);
+  await redrawn();
   return { engine, transport };
 }

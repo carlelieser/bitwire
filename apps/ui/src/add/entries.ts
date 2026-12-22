@@ -81,6 +81,14 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
     parse();
   };
   const edits = entryEdits(update);
+  /** A refused row lost its probe with the refusal, so the edit that clears the last refusal checks it again. */
+  const edited = (input: string, field: OptionField) => {
+    const entry = entries().find((row) => row.input === input);
+    edits.edited(input, field);
+    if (entry?.status.kind === "refused" && Object.keys(withoutRefusal(entry.refusals, field)).length === 0) {
+      reprobe(input);
+    }
+  };
   /** Changes a row's options; those the probe sends make it probe again. */
   const changeRequest = (input: string, change: Partial<RequestDraft>) => {
     edits.setRequest(input, change);
@@ -88,5 +96,5 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
       reprobe(input);
     }
   };
-  return { text, edit, append, entries, rejected, probe, ...rowActions(setEntries), ...edits, changeRequest };
+  return { text, edit, append, entries, rejected, probe, ...rowActions(setEntries), ...edits, edited, changeRequest };
 }

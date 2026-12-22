@@ -640,7 +640,10 @@ limiter (`bw-app`) paces what each connection reads, after the adapter
 hands a chunk over and before it is written, so the job's speed and ETA
 measure what passed and `connections.read_timeout` never counts time spent
 waiting for it. Probes and sidecar files are not paced; they read no body
-or a few bytes.
+or a few bytes. A job's bucket holds its own `downloadLimit`
+([§9.2](#92-protocol)), unlimited when it has none; it exists while an
+attempt of the job runs, starts with no credit, and stays with the job
+when it moves to another queue.
 
 - **Pieces.** A chunk passes a piece at a time: a quarter second of the
   tightest rate above the job, but no more than 64 KiB or a millisecond of
@@ -659,17 +662,26 @@ or a few bytes.
 - **Changes.** A rate change applies at once: the bucket keeps what it
   earned and drops every reservation beyond that, the jobs under it forfeit
   what they paid and reserved in it at the old rate (credit in other
-  buckets stays), every waiting piece looks again, and a piece is sized at
-  the rate in effect after each wait. A
+  buckets stays) and what their connections paid and have not passed,
+  their waiting pieces look again, and a piece is sized at the rate in
+  effect after each wait. Jobs under other buckets keep their credit and
+  are not woken. A
   job moved to another queue waits on that queue's bucket from its next
-  piece. What a job paid or reserved and will not pass goes back to the
+  piece. A job's queue and own limit reach the limiter under the lock its
+  record's commit takes, and a transfer joins the limiter from the record
+  read under that lock, so no change lands between and the limiter never
+  holds an older value than the store. What a job paid or reserved and will not pass goes back to the
   bucket when its attempt ends, a read waiting for it is dropped with it,
   or the job leaves the bucket's queue, so the next reservation gets it.
 - **Connections.** Under a limit a job runs no more connections than its
   share keeps receiving: its share is each limited bucket's rate split
-  evenly among the jobs under it, the smallest of these, and each
-  connection receives a piece at least every half of
-  `connections.stall_after`, so none shows as stalled; at least one runs.
+  among the jobs under it, the smallest of these (its own bucket has it
+  alone). A job under the bucket takes an even share or its own limit,
+  whichever is less, and what one leaves goes to the others: a queue at
+  64 KB/s with one job held at 1 KB/s by its own limit gives another
+  63 KB/s. It runs as many as still each receive a piece at least every
+  half of `connections.stall_after`, so none shows as stalled; at least
+  one runs.
   While a piece of the job waits for the limiter its speeds are the
   limit's, so no connection is replaced as slow, the endgame races none,
   and the adaptive count holds; once no piece waits the count probes
@@ -1216,12 +1228,18 @@ Conventions:
   that adds nothing makes no key. `maxConnections` (1 to 32, the range of
   `connections.per_job`) replaces `connections.per_job` for the job; the
   per-host and total caps still bound it ([§7.2](#72-segmentation)).
+  `downloadLimit` (1,000 to 100,000,000,000 bytes per second, as a
+  queue's) is the job's own download limit, a level under its queue's and
+  the engine's: the tightest of the three holds ([§7.4](#74-bandwidth-control)).
+  A job reports its own `maxConnections` and `downloadLimit` in its view,
+  each absent when it has none.
 - An entry's `options` take `headers`, `cookies`, `userAgent`, `referrer`,
-  and `maxConnections`. Each one given replaces the shared option of the
-  same name for that entry's job alone, field by field: `headers` replaces
-  the whole list and `[]` sends none; `null` for any other leaves the job
-  none of it (`connections.per_job` for `maxConnections`); a field left out
-  keeps the shared one. The result is checked by the same rules and limits
+  `maxConnections`, and `downloadLimit`. Each one given replaces the shared
+  option of the same name for that entry's job alone, field by field:
+  `headers` replaces the whole list and `[]` sends none; `null` for any
+  other leaves the job none of it (`connections.per_job` for
+  `maxConnections`, no limit of its own for `downloadLimit`); a field left
+  out keeps the shared one. The result is checked by the same rules and limits
   as the shared options, and the whole call stays atomic: one refused entry
   adds nothing, seals nothing, and makes no key. Shared cookies and
   headers reach one origin only, as above. `requestOptionsNotApplied`
@@ -1235,15 +1253,25 @@ Conventions:
   `options.headers[1].value` for `job.add` and `job.probe`,
   `inputs[2].options.cookies` for an entry, `headers[0].name` for
   `job.update`. A header's `name` or `value` is named by the header's index.
+  A refused job `downloadLimit` is refused as a queue's, with `data.field`
+  and `data.rule`, and with `data.path` as well (`options.downloadLimit`,
+  `inputs[2].options.downloadLimit`, `downloadLimit`).
 - `job.update` takes `headers` (replaces the list; `[]` removes them),
   `cookies`, `userAgent`, and `referrer` (each replaced, or removed with
-  `null`), and `maxConnections` (`null` returns to `connections.per_job`),
-  checked as in `job.add` before anything changes. The secrets stay bound
+  `null`), `maxConnections` (`null` returns to `connections.per_job`), and
+  `downloadLimit` (`null` removes it), checked as in `job.add` before
+  anything changes. The secrets stay bound
   to the job's own input's origin. The changed context is sealed under its
   next revision ([§5](#5-domain-model)), or the row is deleted when nothing
   is left. Like settings, these apply from the job's next attempt: a
   running attempt keeps the options and connection limit it started with
-  and is not restarted; pausing and resuming starts a new one.
+  and is not restarted; pausing and resuming starts a new one. The
+  download limit is the exception: like a queue's, it applies to a running
+  download at once. A `job.update` is all or nothing: every part is
+  checked first, the file moves next, and the record then takes every
+  part in one batch, the queue's new positions included. When the batch
+  fails the file is put back, so nothing applies and no `job.updated` is
+  sent; a job paused for the move stays paused.
 - `job.refreshSource` keeps the job's request context. Its secrets stay
   bound to the origin they were given for ([§5](#5-domain-model)), so a
   new link on that origin keeps them, and one on any other origin, while
@@ -1277,8 +1305,9 @@ Conventions:
   into or out of a filtered view. A client cannot apply a `query` itself,
   as only the engine's search words decide what it matches, so a client
   that shows a list with a query reads `job.list` again, debounced, when
-  `job.*` events arrive; one with filters alone may apply them to the
-  events.
+  `job.*` events arrive. Filters it may apply itself, to the jobs it holds
+  and to the events, with a query or without one, and then asks the engine
+  for the query alone.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
   `request` adds `request { userAgent?, referrerOrigin?, headerNames,
   cookies? { count, names } }`: the stored options with no header or
@@ -1328,7 +1357,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`; `data.path`, where it is in the params); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit`, `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`; `data.path`, where it is in the params); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |

@@ -16,7 +16,6 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::actor::Stop;
-use crate::bandwidth::Bandwidth;
 use crate::caps::ConnectionCaps;
 use crate::checkpoint::{self, Checkpointer};
 use crate::contexts::Contexts;
@@ -35,7 +34,6 @@ pub(crate) struct Shared {
     pub settings: LiveSettings,
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
-    pub bandwidth: Arc<Bandwidth>,
     pub net_env: Arc<dyn NetEnvPort>,
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     pub contexts: Contexts,
@@ -118,8 +116,8 @@ impl Engine {
         requeue_interrupted(&jobs).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
         let caps = ConnectionCaps::new(&settings.get());
+        limits::configure(&jobs, &settings).await?;
         let shared = Shared {
-            bandwidth: limits::limiter(&jobs, &settings).await?,
             contexts: Contexts::new(ports.credentials, Arc::clone(&jobs.state)),
             jobs,
             storage: ports.storage,

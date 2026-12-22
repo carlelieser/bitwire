@@ -3,12 +3,13 @@
 // where in the call it sits (`data.path`), never the value; the sentences are
 // the window's own, built from those two.
 
-import { engineData } from "../engine/errors";
+import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { ErrorField } from "../engine/rpc.gen";
+import { limitProblem, limitRefusal } from "../limits/refusal";
 import { type HeaderRow, isFilled } from "./model";
 
 /** The request options a refusal can name; `ErrorField` also holds the limits' and the download's. */
-export type OptionField = Extract<ErrorField, "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections">;
+export type OptionField = Extract<ErrorField, "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "downloadLimit">;
 
 export type HeaderPart = "name" | "value";
 
@@ -36,11 +37,16 @@ export interface Place {
   entry?: number;
   /** The header, by its index in the list that was sent. */
   header?: { index: number; part?: HeaderPart };
+  /** For a speed limit: its wording, from the refusal's rule, or the engine's message for a rule the window does not know. */
+  limitText?: string;
 }
 
-const OPTION_FIELDS: ReadonlySet<string> = new Set<OptionField>(["headers", "cookies", "userAgent", "referrer", "maxConnections"]);
+const OPTION_FIELDS: ReadonlySet<string> = new Set<OptionField>(["headers", "cookies", "userAgent", "referrer", "maxConnections", "downloadLimit"]);
 
-const isOptionField = (field: string | undefined): field is OptionField => field !== undefined && OPTION_FIELDS.has(field);
+/** Whether `field` names a request option the Advanced section holds. */
+export const isOptionField = (field: string | undefined): field is OptionField => field !== undefined && OPTION_FIELDS.has(field);
+
+const limitTextOf = (error: unknown): string => limitRefusal(error) ?? endSentence(reasonOf(error));
 
 const PATH = /^(?:inputs\[(\d+)\]\.)?(options\.)?(\w+)(?:\[(\d+)\](?:\.(name|value))?)?$/;
 
@@ -58,13 +64,15 @@ export function placeOf(error: unknown): Place | undefined {
     return undefined;
   }
   const found = data.path === undefined ? null : PATH.exec(data.path);
+  const limit = data.field === "downloadLimit" ? { limitText: limitTextOf(error) } : {};
   if (found === null || found[3] !== data.field) {
-    return { field: data.field, scope: "own" };
+    return { field: data.field, scope: "own", ...limit };
   }
   const [, entry, options, , index, part] = found;
   return {
     field: data.field,
     scope: scopeOf(entry !== undefined, options !== undefined),
+    ...limit,
     ...(entry === undefined ? {} : { entry: Number(entry) }),
     ...(index === undefined ? {} : { header: { index: Number(index), ...(part === undefined ? {} : { part: part as HeaderPart }) } }),
   };
@@ -81,6 +89,7 @@ const FIELD_TEXT: Readonly<Record<OptionField, string>> = {
   userAgent: "This user agent can't be used: it must be printable ASCII, at most 8 KiB.",
   referrer: "This referrer can't be used: it must be an http or https address without a user name or password, at most 8 KiB.",
   maxConnections: "Enter a whole number from 1 to 32.",
+  downloadLimit: limitProblem("downloadLimit", { name: "notARate" }),
 };
 
 const HEADER_TEXT: Readonly<Record<HeaderPart | "row", (number: number) => string>> = {
@@ -102,6 +111,9 @@ export function refusalAt(place: Place, rows: readonly HeaderRow[] = []): Reques
   if (place.header !== undefined && row !== undefined) {
     const text = HEADER_TEXT[place.header.part ?? "row"](row + 1);
     return { headers: { text, header: { row, ...(place.header.part === undefined ? {} : { part: place.header.part }) } } };
+  }
+  if (place.limitText !== undefined) {
+    return { [place.field]: { text: place.limitText } };
   }
   return { [place.field]: { text: (place.scope === "shared" ? SHARED_TEXT[place.field] : undefined) ?? FIELD_TEXT[place.field] } };
 }
