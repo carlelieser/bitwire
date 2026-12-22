@@ -63,25 +63,28 @@ async fn a_refused_option_names_its_field_and_adds_nothing() {
     let refusals = [
         (
             json!({ "headers": [{ "name": "Range", "value": TOKEN }] }),
-            "headers",
+            ("headers", "headers[0].name"),
         ),
         (
             json!({ "headers": [{ "name": "X-Token", "value": format!("{TOKEN}\r\n") }] }),
-            "headers",
+            ("headers", "headers[0].value"),
         ),
-        (json!({ "cookies": format!("{COOKIE}\n") }), "cookies"),
-        (json!({ "userAgent": "" }), "userAgent"),
-        (json!({ "referrer": "ftp://example.com/" }), "referrer"),
+        (json!({ "cookies": format!("{COOKIE}\n") }), ("cookies", "cookies")),
+        (json!({ "userAgent": "" }), ("userAgent", "userAgent")),
+        (json!({ "referrer": "ftp://example.com/" }), ("referrer", "referrer")),
+        (json!({ "maxConnections": 0 }), ("maxConnections", "maxConnections")),
     ];
 
-    for (options, field) in refusals {
+    for (options, (field, path)) in refusals {
         let response = peer
             .call("job.add", json!({ "inputs": [URL], "options": options }))
             .await;
 
         let error = response.error.expect("refused");
         assert_eq!(error.code, 1104, "{options}");
-        assert_eq!(error.data, json!({ "kind": "invalid_input", "field": field }));
+        let path = format!("options.{path}");
+        let data = json!({ "kind": "invalid_input", "field": field, "path": path });
+        assert_eq!(error.data, data);
         assert_hidden("the refusal", &json!(error.message));
     }
     let listed = peer.ok("job.list", json!({})).await;

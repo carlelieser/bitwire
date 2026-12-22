@@ -11,7 +11,7 @@ use bw_core::request_rules::{self, RequestRefusal};
 use crate::jobs::app_error;
 
 /// The request context `params` give; the engine checks the rest of it.
-pub fn request_context(params: &RequestParams) -> Result<RequestContext, RpcError> {
+pub fn request_context(params: &RequestParams) -> Result<RequestContext, RequestRefusal> {
     let referrer = params
         .referrer
         .as_ref()
@@ -19,7 +19,7 @@ pub fn request_context(params: &RequestParams) -> Result<RequestContext, RpcErro
     Ok(RequestContext {
         cookies: params.cookies.clone(),
         headers: header_pairs(&params.headers),
-        referrer: referrer.transpose().map_err(refused)?,
+        referrer: referrer.transpose()?,
         user_agent: params.user_agent.clone(),
         ..RequestContext::default()
     })
@@ -50,4 +50,13 @@ fn header_pairs(headers: &[RequestHeader]) -> Vec<(String, Secret)> {
 
 pub fn refused(refusal: RequestRefusal) -> RpcError {
     app_error(AppError::RequestOption(refusal))
+}
+
+/// `error`, with a refused option's path placed under `prefix`, where its
+/// options object is in the params.
+pub fn app_error_within(prefix: &str, error: AppError) -> RpcError {
+    match error {
+        AppError::RequestOption(refusal) => refused(refusal.within(prefix)),
+        other => app_error(other),
+    }
 }

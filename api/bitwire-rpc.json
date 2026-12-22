@@ -463,6 +463,13 @@
             "$ref": "#/components/schemas/ErrorKind",
             "description": "Repeats the code's name."
           },
+          "path": {
+            "description": "`invalid_input` with `field`: where in the params the refused value\nis, such as `inputs[1].options.headers[0].value`; never the value.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "storage": {
             "anyOf": [
               {

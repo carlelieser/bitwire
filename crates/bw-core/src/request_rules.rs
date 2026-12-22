@@ -24,19 +24,48 @@ pub enum RequestField {
     MaxConnections,
 }
 
-/// Why a request option was refused.
+impl RequestField {
+    /// The option's name in the params.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Headers => "headers",
+            Self::Cookies => "cookies",
+            Self::UserAgent => "userAgent",
+            Self::Referrer => "referrer",
+            Self::MaxConnections => "maxConnections",
+        }
+    }
+}
+
+/// Why a request option was refused, and where it is: `path` starts at the
+/// options object, such as `headers[2].value`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RequestRefusal {
     pub field: RequestField,
+    pub path: String,
     pub reason: String,
 }
 
 impl RequestRefusal {
-    fn new(field: RequestField, reason: impl Into<String>) -> Self {
+    pub fn new(field: RequestField, reason: impl Into<String>) -> Self {
         Self {
             field,
+            path: field.name().to_owned(),
             reason: reason.into(),
         }
+    }
+
+    /// The same refusal with `prefix`, the path of the options object in
+    /// the params, before its path.
+    #[must_use]
+    pub fn within(mut self, prefix: &str) -> Self {
+        self.path = format!("{prefix}.{}", self.path);
+        self
+    }
+
+    fn at_header(mut self, index: usize, part: &str) -> Self {
+        self.path = format!("headers[{index}].{part}");
+        self
     }
 }
 
@@ -97,8 +126,8 @@ pub fn check(context: &RequestContext) -> Result<(), RequestRefusal> {
         let reason = format!("at most {MAX_HEADERS} headers may be given");
         return Err(RequestRefusal::new(RequestField::Headers, reason));
     }
-    for (name, value) in &context.headers {
-        check_header(name, value.expose())?;
+    for (index, (name, value)) in context.headers.iter().enumerate() {
+        check_header(name, value.expose()).map_err(|(part, refusal)| refusal.at_header(index, part))?;
     }
     check_total(context)?;
     if let Some(cookies) = &context.cookies {
@@ -155,8 +184,9 @@ fn check_referrer(url: &Url) -> Result<(), RequestRefusal> {
     Ok(())
 }
 
-fn check_header(name: &str, value: &str) -> Result<(), RequestRefusal> {
-    let refuse = |reason: String| Err(RequestRefusal::new(RequestField::Headers, reason));
+/// Refuses a header, saying whether its `name` or `value` is at fault.
+fn check_header(name: &str, value: &str) -> Result<(), (&'static str, RequestRefusal)> {
+    let refuse = |reason: String| Err(("name", RequestRefusal::new(RequestField::Headers, reason)));
     if name.is_empty() || !name.bytes().all(is_token) {
         return refuse("a header name may hold only letters, digits, and !#$%&'*+-.^_`|~".to_owned());
     }
@@ -171,6 +201,7 @@ fn check_header(name: &str, value: &str) -> Result<(), RequestRefusal> {
         return refuse(format!("the {name} header would keep the file from being sent"));
     }
     check_printable(RequestField::Headers, &format!("the {name} header"), value)
+        .map_err(|refusal| ("value", refusal))
 }
 
 fn check_filled(field: RequestField, what: &str, value: &str) -> Result<(), RequestRefusal> {

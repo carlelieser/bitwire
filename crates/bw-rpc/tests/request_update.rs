@@ -110,24 +110,26 @@ async fn refusals_name_the_field_and_quote_no_value() {
     let (mut peer, id) = with_job().await;
     let header = |value: &str| json!([{ "name": "X-Token", "value": value }]);
     let updates = [
-        (json!({ "headers": header("n3w-s3cret\r\n") }), "headers"),
-        (json!({ "cookies": "n3w-s3cret\n" }), "cookies"),
-        (json!({ "userAgent": " " }), "userAgent"),
-        (json!({ "referrer": "ftp://n3w-s3cret.example/" }), "referrer"),
-        (json!({ "maxConnections": 33 }), "maxConnections"),
+        (json!({ "headers": header("n3w-s3cret\r\n") }), ("headers", "headers[0].value")),
+        (json!({ "cookies": "n3w-s3cret\n" }), ("cookies", "cookies")),
+        (json!({ "userAgent": " " }), ("userAgent", "userAgent")),
+        (json!({ "referrer": "ftp://n3w-s3cret.example/" }), ("referrer", "referrer")),
+        (json!({ "maxConnections": 33 }), ("maxConnections", "maxConnections")),
     ];
 
-    for (mut change, field) in updates {
+    for (mut change, (field, path)) in updates {
         change["id"] = id.clone();
         let response = peer.call("job.update", change.clone()).await;
         let error = response.error.expect("refused");
         assert_eq!(error.code, 1104, "{change}");
-        assert_eq!(error.data, json!({ "kind": "invalid_input", "field": field }));
+        let data = json!({ "kind": "invalid_input", "field": field, "path": path });
+        assert_eq!(error.data, data);
         assert_hidden("the refusal", &json!(error.message));
     }
     let probe = json!({ "input": URL, "options": { "headers": header("t0ken-s3cret\n") } });
     let error = peer.call("job.probe", probe).await.error.expect("refused");
-    assert_eq!(error.data, json!({ "kind": "invalid_input", "field": "headers" }));
+    let data = json!({ "kind": "invalid_input", "field": "headers", "path": "options.headers[0].value" });
+    assert_eq!(error.data, data);
     assert_hidden("the probe's refusal", &json!(error.message));
     let view = request_view(&mut peer, &id).await;
     assert_eq!(view["cookies"]["names"], json!(["session", "theme"]), "unchanged");

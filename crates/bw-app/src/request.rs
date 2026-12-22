@@ -77,10 +77,13 @@ pub(crate) fn check(change: &RequestChange) -> Result<(), AppError> {
 /// The per-host and total caps still bound the job.
 pub(crate) fn check_connections(count: Option<u16>) -> Result<(), AppError> {
     match count {
-        Some(count) if !PER_JOB.contains(&count) => Err(AppError::RequestOption(RequestRefusal {
-            field: RequestField::MaxConnections,
-            reason: format!("connections must be {} to {}", PER_JOB.start(), PER_JOB.end()),
-        })),
+        Some(count) if !PER_JOB.contains(&count) => {
+            let reason = format!("connections must be {} to {}", PER_JOB.start(), PER_JOB.end());
+            Err(AppError::RequestOption(RequestRefusal::new(
+                RequestField::MaxConnections,
+                reason,
+            )))
+        }
         _ => Ok(()),
     }
 }

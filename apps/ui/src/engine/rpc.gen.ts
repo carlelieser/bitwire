@@ -237,6 +237,11 @@ export interface ErrorData {
    */
   kind: ErrorKind;
   /**
+   * `invalid_input` with `field`: where in the params the refused value
+   * is, such as `inputs[1].options.headers[0].value`; never the value.
+   */
+  path?: string;
+  /**
    * `storage`: what went wrong on disk.
    */
   storage?: StorageErrorKind;

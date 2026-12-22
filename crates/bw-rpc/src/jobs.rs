@@ -20,9 +20,12 @@ use serde_json::Value;
 
 use crate::commands::jobs_result;
 use crate::queues::queue_id;
-use crate::request::request_context;
+use crate::request::{app_error_within, request_context};
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
+
+/// Where a call's shared options are in its params.
+const OPTIONS: &str = "options";
 
 pub async fn status(engine: &Engine, version: &str) -> Outcome {
     let jobs = engine.jobs().await.map_err(app_error)?;
@@ -77,11 +80,12 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
 
 pub async fn probe(engine: &Engine, params: Value) -> Outcome {
     let params: ProbeParams = parse(params)?;
-    let context = request_context(&params.options)?;
+    let within = |error| app_error_within(OPTIONS, error);
+    let context = request_context(&params.options).map_err(|refusal| within(AppError::RequestOption(refusal)))?;
     let probe = engine
         .probe(locator(&params.input)?, context)
         .await
-        .map_err(app_error)?;
+        .map_err(within)?;
     reply(&ProbeResult::from(&probe))
 }
 
@@ -92,7 +96,8 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
         return Err(invalid_params("inputs must not be empty"));
     }
     let shared = Shared {
-        context: request_context(&params.options.request())?,
+        context: request_context(&params.options.request())
+            .map_err(|refusal| app_error_within(OPTIONS, AppError::RequestOption(refusal)))?,
         max_connections: params.options.max_connections,
     };
     let directory = params.options.directory.map(PathBuf::from);
@@ -118,7 +123,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     let added = engine
         .add_all(adds, params.on_duplicate)
         .await
-        .map_err(app_error)?;
+        .map_err(|error| app_error_within(OPTIONS, error))?;
     reply(&AddResult {
         jobs: added.jobs.iter().map(|job| job_view(engine, job)).collect(),
         skipped: added.skipped.iter().map(|job| job_view(engine, job)).collect(),
@@ -263,7 +268,10 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
-        AppError::RequestOption(refusal) => data.field = Some(refusal.field.into()),
+        AppError::RequestOption(refusal) => {
+            data.field = Some(refusal.field.into());
+            data.path = Some(refusal.path.clone());
+        }
         _ => {}
     }
     RpcError::with_data(data, error.to_string())

@@ -107,6 +107,10 @@ pub struct ErrorData {
     /// `invalid_input`: the parameter that was refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<ErrorField>,
+    /// `invalid_input` with `field`: where in the params the refused value
+    /// is, such as `inputs[1].options.headers[0].value`; never the value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
 }
 
 /// The parameter a refusal is about (`data.field`), by the name the caller
@@ -152,6 +156,7 @@ impl ErrorData {
             taken_name: None,
             storage: None,
             field: None,
+            path: None,
         }
     }
 }
