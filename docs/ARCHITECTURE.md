@@ -554,10 +554,13 @@ measure what passed and `connections.read_timeout` never counts time spent
 waiting for it. Probes and sidecar files are not paced; they read no body
 or a few bytes.
 
-- **Pieces.** A chunk passes a piece at a time: at most 64 KiB and a
-  quarter second of the tightest rate above the job, so a connection under
-  1 KB/s still receives four times a second and does not show as stalled.
-  An idle bucket keeps credit for one piece of its own.
+- **Pieces.** A chunk passes a piece at a time: a quarter second of the
+  tightest rate above the job, but no more than 64 KiB or a millisecond of
+  that rate, whichever is larger, since a wait lasts whole milliseconds; so
+  a connection under 1 KB/s still receives four times a second and does
+  not show as stalled. An idle bucket keeps credit for one piece or 20 ms
+  of its rate, whichever is larger, so a wait that ends late loses nothing
+  and the full range up to 100 GB/s holds.
 - **Fairness.** A job's connections take turns, one piece each. Each
   bucket is paid in blocks of its own piece size, the same for every job
   under it, so jobs share it by bytes whatever their connection count; the

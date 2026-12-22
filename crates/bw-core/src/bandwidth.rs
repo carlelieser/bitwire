@@ -11,8 +11,14 @@ use std::time::{Duration, Instant};
 /// The rates a limit may take, in bytes per second: 1 KB/s to 100 GB/s.
 pub const RATES: RangeInclusive<u64> = 1_000..=100_000_000_000;
 
-/// The most one reservation takes, so bursts stay small.
+/// The most one reservation takes, so bursts stay small, unless a
+/// millisecond of the rate is more: a sleep lasts whole milliseconds.
 const MAX_PIECE: u64 = 64 * 1024;
+const PIECES_AT_MOST_PER_SECOND: u64 = 1_000;
+/// The share of a second an idle bucket keeps, when that is more than a
+/// piece: a sleep can wake this late without the bucket losing what it
+/// earned meanwhile.
+const IDLE_PER_SECOND: u64 = 50;
 /// At low rates a piece is this share of a second, so a connection still
 /// delivers several times a second.
 const PIECES_PER_SECOND: u64 = 4;
@@ -20,10 +26,16 @@ const NANOS_PER_SECOND: u128 = 1_000_000_000;
 /// The furthest ahead [`Bucket::ready_at`] looks; a caller looks again then.
 const LONGEST_WAIT: Duration = Duration::from_secs(86_400);
 
-/// The most bytes one reservation takes at `rate`; also the credit an idle
-/// bucket keeps.
+/// The most bytes one reservation takes at `rate`.
 pub fn piece(rate: NonZeroU64) -> u64 {
-    (rate.get() / PIECES_PER_SECOND).clamp(1, MAX_PIECE)
+    let most = MAX_PIECE.max(rate.get() / PIECES_AT_MOST_PER_SECOND);
+    (rate.get() / PIECES_PER_SECOND).clamp(1, most)
+}
+
+/// The credit an idle bucket keeps at `rate`: a piece, or 20 ms of the
+/// rate when that is more.
+pub fn idle_credit(rate: NonZeroU64) -> u64 {
+    piece(rate).max(rate.get() / IDLE_PER_SECOND)
 }
 
 /// One level of the limiter: the engine, or a queue.
@@ -62,11 +74,11 @@ impl Bucket {
     }
 
     /// Reserves `bytes` and returns the position they reach; `None` when
-    /// unlimited, so nothing waits. Credit left unused keeps one piece at
-    /// most.
+    /// unlimited, so nothing waits. Credit left unused keeps
+    /// [`idle_credit`] at most.
     pub fn reserve(&mut self, bytes: u64, now: Instant) -> Option<u64> {
         let rate = self.rate?;
-        let floor = self.earned_at(now).saturating_sub(piece(rate));
+        let floor = self.earned_at(now).saturating_sub(idle_credit(rate));
         self.granted = self.granted.max(floor).saturating_add(bytes);
         Some(self.granted)
     }

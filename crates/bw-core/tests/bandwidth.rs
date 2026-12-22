@@ -1,7 +1,7 @@
 use std::num::NonZeroU64;
 use std::time::{Duration, Instant};
 
-use bw_core::bandwidth::{Bucket, piece};
+use bw_core::bandwidth::{Bucket, idle_credit, piece};
 use bw_core::ports::ClockPort;
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::FakeClock;
@@ -31,6 +31,26 @@ fn passed_within(bucket: &mut Bucket, start: Instant, window: Duration) -> u64 {
     }
 }
 
+/// Like [`passed_within`], but the reader sleeps whole milliseconds, as a
+/// timer does, and wakes `late` after that.
+fn passed_waking_on_a_timer(bucket: &mut Bucket, start: Instant, late: Duration) -> u64 {
+    let (mut now, mut passed) = (start, 0);
+    loop {
+        let size = piece(bucket.rate().expect("limited"));
+        let position = bucket.reserve(size, now).expect("limited");
+        let ready = bucket.ready_at(position).expect("limited");
+        if ready > now {
+            let millis = (ready - start).as_nanos().div_ceil(1_000_000);
+            let millis = u64::try_from(millis).expect("within the window");
+            now = start + Duration::from_millis(millis) + late;
+        }
+        if now > start + WINDOW {
+            return passed;
+        }
+        passed += size;
+    }
+}
+
 /// F-2.4: within 3% of the limit over 30 s.
 fn assert_held(passed: u64, bytes_per_second: u64, window: Duration) {
     let expected = u128::from(bytes_per_second) * window.as_millis() / 1_000;
@@ -52,6 +72,37 @@ fn a_reader_gets_the_rate_over_a_window_at_any_limit() {
             bytes_per_second,
             WINDOW,
         );
+    }
+}
+
+#[test]
+fn a_reader_woken_on_whole_milliseconds_gets_the_rate_up_to_100_gb_per_second() {
+    for bytes_per_second in [
+        1_000,
+        64_000,
+        10_000_000,
+        65_000_000,
+        1_000_000_000,
+        100_000_000_000,
+    ] {
+        let start = origin();
+        let mut bucket = Bucket::new(rate(bytes_per_second), start);
+
+        let passed = passed_waking_on_a_timer(&mut bucket, start, Duration::ZERO);
+
+        assert_held(passed, bytes_per_second, WINDOW);
+    }
+}
+
+#[test]
+fn a_reader_that_wakes_15_ms_late_loses_nothing() {
+    for bytes_per_second in [10_000_000, 1_000_000_000] {
+        let start = origin();
+        let mut bucket = Bucket::new(rate(bytes_per_second), start);
+
+        let passed = passed_waking_on_a_timer(&mut bucket, start, Duration::from_millis(15));
+
+        assert_held(passed, bytes_per_second, WINDOW);
     }
 }
 
@@ -99,6 +150,21 @@ fn an_unlimited_bucket_holds_nothing_back_and_owes_nothing_once_limited() {
 }
 
 #[test]
+fn an_idle_fast_bucket_keeps_20_ms_of_its_rate() {
+    let start = origin();
+    let fast = rate(1_000_000_000).expect("nonzero");
+    let mut bucket = Bucket::new(Some(fast), start);
+    let later = start + Duration::from_secs(60);
+
+    let credit = bucket.reserve(20_000_000, later).expect("limited");
+    let beyond = bucket.reserve(1_000_000, later).expect("limited");
+
+    assert_eq!(idle_credit(fast), 20_000_000);
+    assert_eq!(bucket.ready_at(credit), Some(later));
+    assert_eq!(bucket.ready_at(beyond), Some(later + Duration::from_millis(1)));
+}
+
+#[test]
 fn an_idle_bucket_lets_one_piece_through_at_once_and_no_more() {
     let start = origin();
     let mut bucket = Bucket::new(rate(1_000), start);
@@ -113,8 +179,13 @@ fn an_idle_bucket_lets_one_piece_through_at_once_and_no_more() {
 }
 
 #[test]
-fn pieces_are_a_quarter_second_at_low_rates_and_at_most_64_kib() {
+fn pieces_are_a_quarter_second_at_low_rates_and_64_kib_or_a_millisecond_at_most() {
     assert_eq!(piece(NonZeroU64::new(1_000).expect("nonzero")), 250);
     assert_eq!(piece(NonZeroU64::new(1).expect("nonzero")), 1);
     assert_eq!(piece(NonZeroU64::new(10_000_000).expect("nonzero")), 64 * 1024);
+    assert_eq!(piece(NonZeroU64::new(1_000_000_000).expect("nonzero")), 1_000_000);
+    assert_eq!(
+        piece(NonZeroU64::new(100_000_000_000).expect("nonzero")),
+        100_000_000
+    );
 }
