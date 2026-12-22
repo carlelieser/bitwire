@@ -73,13 +73,14 @@ The engine runs as a per-user background process and holds an exclusive lock
 ├──────────────────────────────────────────────────────────────┤
 │ Domain core          bw-core       Entities, state machines, │
 │                                    scheduler, segmentation,  │
-│                                    port traits (no I/O)      │
+│                                    rate buckets, port traits │
+│                                    (no I/O)                  │
 ├──────────────────────────────────────────────────────────────┤
 │ Adapters             bw-adapter-*  HTTP, FTP, BT, storage,   │
 │                      bw-store-*    state, OS, plugins        │
 ├──────────────────────────────────────────────────────────────┤
 │ Runtime              bw-runtime    Tokio, I/O executor,      │
-│                                    rate limiter, clocks      │
+│                                    clocks                    │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -98,7 +99,7 @@ bitwire/
 ├── crates/
 │   ├── bw-core/              domain types, ports, state machines (no tokio, no I/O)
 │   ├── bw-app/               use cases: AddJob, Pause, Reorder, Verify, ...
-│   ├── bw-runtime/           async runtime glue, rate limiter, disk writer
+│   ├── bw-runtime/           async runtime glue, clocks, disk writer
 │   ├── bw-engine/            composition root: wires adapters into bw-app + bw-rpc
 │   ├── bw-store-sqlite/      StatePort adapter (SQLite, WAL)
 │   ├── bw-rpc/               JSON-RPC server, method registry, schema export
@@ -145,28 +146,58 @@ Job *───1 Profile
 | `Job`         | `id: JobId (ULID)`, `gid: u64` (random; aria2 shim handle), `queue_id`, `input: Locator`, `options`, `state`, `priority`, `is_private`, `tags`, `meta` (namespaced key/value set by adapters), `created_at`, `error` |
 | `Resource`    | `id`, `job_id`, `name`, `relative_path`, `size: Option<u64>`, `mime`, `validator`, `state`, `is_selected` |
 | `Source`      | `id`, `resource_id`, `locator`, `protocol` (adapter id), `health` (EWMA speed, error count), `request_context` ref |
-| `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges               |
-| `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `resource` (none for the job's only resource; jobs with several, such as torrents in v0.3, name theirs), `origin` (user, header, metalink, sidecar, plugin), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists |
+| `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges, and a bitmap of blocks whose bytes failed a per-chunk checksum and are not written again yet (never complete) |
+| `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `resource` (none for the job's only resource; jobs with several, such as torrents in v0.3, name theirs), `origin` (user, header, body, metalink, sidecar, plugin; `job.get` shows body as header), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists |
 | `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
 
 **Request context.** Cookies, headers, referrer, user agent, and credential
 references are stored in `request_ctx`, encrypted per row with
-XChaCha20-Poly1305 (random nonce, job id as associated data). A job whose
-context is empty has no row. The 256-bit key is generated the first time the
-engine seals or opens a context, so an engine that never stores one never
-reaches the keychain, and held in the OS keychain through `CredentialPort`
-(or the file vault, [§12.3](#123-security)) as hex under the service
-`Bitwire` and the name `request-context-key`, one key per OS user. Rows are
+XChaCha20-Poly1305 under a random 24-byte nonce (the `nonce` column). The
+`ciphertext` column is a 5-byte header, the format version (`1`) and the
+context's revision (a big-endian `u32`, `0` as `job.add` stores it), then
+the sealed JSON of the context. The associated data is
+`bitwire/request-context`, a zero byte, the header, and the job id as text,
+so a row opens only for its own job and revision, and a changed header
+fails like changed ciphertext. A call that changes a stored context seals
+the next revision and opens the job's row only under it. A version above
+the engine's is reported as written by a newer Bitwire; every field of the
+JSON is optional, so a field added later leaves older rows readable. A job
+whose context is empty has no row. The 256-bit key is held in the OS keychain
+through `CredentialPort` (or the file vault, [§12.3](#123-security)) as hex
+under the service `Bitwire` and the name `request-context-key-{key id}`,
+one key per data folder. The key id is 128 random bits in hex, stored in the
+database as the setting `contexts.key_id` when the first context is sealed.
+Because the id lives inside the data folder rather than coming from its
+path, a moved data folder keeps its key, while a second install, portable
+mode, `bitwired --data-dir`, and debug and release builds each have their
+own; `engine.lock` keeps a second engine off a data folder, so no two
+engines make one key at once. The key is made only when a context is sealed
+while `request_ctx` holds no row; opening a context never makes one, and
+sealing with rows stored and the key missing is refused, so a keychain that
+wrongly reports no key never replaces the one the rows were sealed under.
+An engine that never stores a context never reaches the keychain. Deleting
+a data folder leaves its key in the keychain, unused: no other folder has
+its id, and Bitwire cannot tell the folder is gone, so removing the entry
+is left to the uninstaller or the user. A copied data folder shares its
+original's key, which both copies open. Rows are
 deleted when the job is removed or forgotten; while `job.restore` can bring
 a removed job back, the engine holds its sealed row in memory with it. If
-the key is lost, or the keychain cannot be read when an attempt starts,
-contexts are unreadable and affected jobs fail with `auth_required` before
-any request is sent. A `job.add` whose context the keychain cannot seal adds
-nothing and fails with `internal`. `job.update` opens the row, applies its
-change, and seals the result again under a fresh nonce in place of the old
-row, or deletes the row when nothing is left; the job's associated data
-does not change, so a row copied to another job still fails to open.
+the keychain cannot be reached when an attempt starts, the job fails with
+`storage` and `detail: credentials_unavailable` before any request is sent,
+and **Retry** runs it once the keychain is available; if the key is lost or
+the row does not open, it fails the same way with
+`credentials_unreadable` ([§9.3](#93-errors)). A `job.add` whose context
+the keychain cannot seal adds nothing and fails with `storage` and the same
+`data.error.detail`. `job.update` opens the job's row under the revision
+stored with the job, applies its change, and seals the result under the
+next revision and a fresh nonce, storing that revision with the job in the
+same transaction (in the job's `options` JSON as `contextRevision` until
+the job has a column for it), so a row from before the change no longer
+opens. A change that leaves nothing deletes the row and still advances the
+revision. `job.update` makes a key only as `job.add` does, while
+`request_ctx` holds no row, and fails like `job.add` when the keychain
+cannot open or seal; it then changes nothing.
 
 ### 5.1 Job state machine
 
@@ -211,7 +242,9 @@ does not change, so a row copied to another job still fails to open.
 | (row deleted)                 | `job.restore` within the undo window               | Its state before; a state that holds a slot becomes `Queued` |
 
 - Per-connection retries happen inside `Active`; `Waiting` means the whole
-  job is idle on a timer.
+  job is idle on a timer. A connection's failure ends the attempt only
+  when no other connection runs and no range a connection gave back to
+  wait out a quiet period ([§7.6](#76-verification)) is still in line.
 - `Paused` carries one reason: `user` (`job.pause`), `all`
   (`engine.pauseAll`), `queue` (`queue.pause`), `disk_full`,
   `adapter_disabled`, or `input_required` (a plugin returned `needs-input`;
@@ -305,13 +338,19 @@ pub struct Probe {
     pub validator: Option<Validator>,
     pub suggested_name: Option<String>,
     pub mime: Option<Mime>,
-    pub digests: Vec<Checksum>,                  // Repr-Digest, Content-MD5, ...
+    pub digests: Vec<Checksum>,                  // whole file: Repr-Digest, else Digest
     pub max_connections_hint: Option<u16>,
 }
 
 #[async_trait]
 pub trait ByteStream: Send {
     async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError>;
+    /// This response's own digests and the bytes of the resource they
+    /// cover: Content-Digest, else Content-MD5.
+    fn content_digests(&self) -> Option<&ContentDigests> { None }
+    /// The URL that answered, after redirects; `None` when the adapter
+    /// cannot tell. A sidecar file is labelled with it.
+    fn answered_by(&self) -> Option<&Url> { None }
 }
 ```
 
@@ -412,6 +451,7 @@ pub trait VerifyPort: Send + Sync {
     fn algorithms(&self) -> &[String];
     fn signature_schemes(&self) -> &[String];
     async fn hasher(&self, algorithm: &str) -> Result<Box<dyn Hasher>, VerifyError>;
+    async fn hash(&self, hasher: Box<dyn Hasher>, chunks: Vec<Bytes>) -> Box<dyn Hasher>;
     async fn verify_signature(&self, check: SignatureCheck) -> Result<Signer, VerifyError>;
 }
 ```
@@ -427,7 +467,10 @@ scopes in [§5.3](PLUGINS.md#53-post-processing-scopes).
 
 The built-in `http` adapter consults `RequestSignerPort` adapters for
 matching sources before each range request and on 401, 403, or 410. The
-verifier (§7.6) uses `VerifyPort` for every algorithm and signature scheme.
+verifier (§7.6) uses `VerifyPort` for every algorithm and signature scheme,
+and feeds each hasher through `hash` on the adapter that made it, so the
+adapter decides where the CPU work runs: the built-in `digest` adapter runs
+it on the blocking pool.
 
 **Streams.** The `hls` and `dash` resolvers turn a manifest into one resource
 per media segment of the chosen variant. Each is an ordinary HTTP resource,
@@ -495,17 +538,25 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    it. Every hop carries the same `Range` and `If-Range`. An eleventh redirect
    fails the request with a fatal `http_status` error; a loop ends the same
    way. Cookies and extra headers go only to the origin they were captured
-   for ([§12.3](#123-security)); the user agent and referrer go to every
-   hop, as a browser sends them.
+   for ([§12.3](#123-security)), so a hop to the same host over `http`
+   carries none. The user agent goes to every hop, and the referrer as a
+   browser's default policy, `strict-origin-when-cross-origin`, sends it:
+   whole to its own origin, only its origin (`https://example.com/`) to
+   any other, and nothing from an `https` referrer to an `http` URL.
 2. **Initial plan**: `n = min(per_job, host_budget, ceil(size / min_segment))`,
    where `per_job` is the job's own `maxConnections`, else `connections.per_job`
    equal segments. If ranges are unsupported, the size is unknown, or the
-   server applies a content coding anyway, the job uses a single stream that
-   restarts from zero after an interruption.
+   server applies a content coding anyway, the job uses a single stream.
+   After an interruption it restarts from zero, unless the source serves
+   ranges and the stored validator still matches: then it resumes from
+   the last byte written ([§7.3](#73-resume-and-validation)).
 3. **Work stealing**: when a connection finishes, it takes the second half of
    the largest unfinished segment (largest *remaining time* when per-segment
-   speed is known). The donor stops at the split point: an HTTP/2 or HTTP/3
-   stream is reset there; an HTTP/1.1 connection is closed there.
+   speed is known), both measured past the pieces its connections' requests
+   may hold under a content check ([§7.6](#76-verification)), so a segment
+   held whole leaves the next largest to split. The donor stops at the split point: an
+   HTTP/2 or HTTP/3 stream is reset there; an HTTP/1.1 connection is
+   closed there.
 4. **Slow-connection replacement**: a connection below 25% of the job median
    speed for 10 s is closed and its range is re-split.
 5. **Silent connections**: a connection that has received nothing for
@@ -557,12 +608,55 @@ Global bucket ─┬─ Queue "default" bucket ─┬─ Job bucket ─┬─ co
                └─ Queue "night" bucket    └─ Job bucket
 ```
 
-Tokens are requested at chunk granularity (16–64 KiB) to keep bursts small.
-Unlimited levels short-circuit. Limits update live through a `watch` channel.
+The buckets (`bw-core`) keep byte positions: a reservation is the position
+its last byte reaches and passes once the bucket has earned that far. The
+limiter (`bw-app`) paces what each connection reads, after the adapter
+hands a chunk over and before it is written, so the job's speed and ETA
+measure what passed and `connections.read_timeout` never counts time spent
+waiting for it. Probes and sidecar files are not paced; they read no body
+or a few bytes.
 
-- **Plugin protocol adapters** are paced where the host pulls: the host
-  acquires tokens before each `transfer.read`
-  ([PLUGINS.md §5](PLUGINS.md#5-host-integration)).
+- **Pieces.** A chunk passes a piece at a time: a quarter second of the
+  tightest rate above the job, but no more than 64 KiB or a millisecond of
+  that rate, whichever is larger, since a wait lasts whole milliseconds.
+  An idle bucket keeps credit for one piece or 20 ms
+  of its rate, whichever is larger, so a wait that ends late loses nothing
+  and the full range up to 100 GB/s holds.
+- **Fairness.** A job's connections take turns, one piece each, and a
+  connection passes the piece it paid for over as many chunks as it takes,
+  so they share the job's rate by bytes whatever their chunk sizes; what a
+  stream that ended had paid for and not passed goes to the others. Each
+  bucket is paid in blocks of its own piece size, the same for every job
+  under it, so jobs share it by bytes whatever their connection count; the
+  next block is reserved ahead, so waiting at one level overlaps the pace
+  of another and a job limited by its queue still gets its queue's rate.
+- **Changes.** A rate change applies at once: the bucket keeps what it
+  earned and drops every reservation beyond that, the jobs under it forfeit
+  what they paid and reserved in it at the old rate (credit in other
+  buckets stays), every waiting piece looks again, and a piece is sized at
+  the rate in effect after each wait. A
+  job moved to another queue waits on that queue's bucket from its next
+  piece. What a job paid or reserved and will not pass goes back to the
+  bucket when its attempt ends, a read waiting for it is dropped with it,
+  or the job leaves the bucket's queue, so the next reservation gets it.
+- **Connections.** Under a limit a job runs no more connections than its
+  share keeps receiving: its share is each limited bucket's rate split
+  evenly among the jobs under it, the smallest of these, and each
+  connection receives a piece at least every half of
+  `connections.stall_after`, so none shows as stalled; at least one runs.
+  While a piece of the job waits for the limiter its speeds are the
+  limit's, so no connection is replaced as slow, the endgame races none,
+  and the adaptive count holds; once no piece waits the count probes
+  upward again ([§7.2](#72-segmentation)).
+- **No limit.** Unlimited levels short-circuit; with no limit anywhere a
+  chunk passes without taking a lock.
+- **Learning.** An attempt that waited for the limiter does not store its
+  connection count in the host's profile ([§7.2](#72-segmentation)): it
+  says nothing about the host.
+
+- **Plugin protocol adapters** are paced by the same wrapper as the
+  built-in ones: the limiter wraps the protocol port an attempt uses,
+  whichever adapter is behind it, so `bw-plugin-host` takes no part.
 - **Swarm sessions** receive a rate, not tokens ([§6.3](#63-swarmport)).
 - **Auto mode** (F-2.12, v1.0) yields to interactive traffic: the engine
   times a TCP handshake to an active download host every 2 s, tracks the
@@ -622,13 +716,186 @@ a download resumed after the engine restarts is still verified whole. While
 hashing, the job is `verifying` and `job.progress` reports `verifiedBytes`. BLAKE3 uses its SIMD path; SHA-2 uses platform-accelerated
 implementations where available.
 
-- `Repr-Digest` covers the whole file; `Content-Digest` covers one response
-  and so verifies a single segment on a `206`. Probes send
-  `Want-Repr-Digest: sha-256=10, sha-512=5`. Each member's parameters are
-  ignored, and its byte sequence is read with or without `=` padding, as
-  RFC 8941 §4.2.7 asks.
-- A mismatch with per-chunk hashes (Metalink pieces, torrent pieces,
-  `Content-Digest`) re-fetches only the bad chunk and demotes its source.
+- Digest fields, one parser for all:
+  - `Repr-Digest` (RFC 9530) and the obsolete `Digest` (RFC 3230, an
+    instance digest) describe the whole file and join the probe's
+    checksums. `Content-Digest` (RFC 9530) and the obsolete `Content-MD5`
+    (RFC 1864) describe the content of one response, so on a `206` they
+    cover only its `Content-Range`, and on a `200` its whole body, to the
+    end of the stream when it gives no `Content-Length` (checked when the
+    stream ends). They cover the content as sent, any `Content-Encoding`
+    included; the adapter asks for `identity` and decodes nothing, so
+    that is what is written and checked.
+  - An obsolete field is read only when its replacement is absent:
+    `Digest` without `Repr-Digest`, `Content-MD5` without
+    `Content-Digest`.
+  - Several field lines are joined with `,` (RFC 9110 §5.3). `Repr-Digest`
+    and `Content-Digest` are parsed as RFC 8941 dictionaries: one that
+    does not parse (an upper-case key, a stray character, a trailing
+    comma) is ignored whole; of duplicate keys the last counts; members
+    that are not byte sequences, and every parameter, are skipped. Byte
+    sequences are read with or without `=` padding, as RFC 8941 §4.2.7
+    asks. `Digest` is read only
+    for `md5`, `sha`, `sha-256`, `sha-512`, and their `id-` forms, whose
+    values are digests too; `sha` is SHA-1.
+  - Probes send `Want-Repr-Digest` and ranges send `Want-Content-Digest`,
+    both `sha-256=10, sha-512=5`.
+- A response with a content digest is hashed as it is read, every byte,
+  on the verifier's hashers in batches of up to 1 MiB, each fed through
+  the verifier's `hash` (on the blocking pool, for the built-in one), and
+  checked when its last covered byte is read. Its bytes are written as
+  they arrive, but none of them counts as complete, in memory or in any
+  checkpoint, until the check passes. A response that ends sooner, for
+  any reason (pause, stop, crash, a failed connection, a racer that took
+  its segment's last bytes, a slow connection replaced, another range
+  failing the job while its check still hashes), leaves its bytes
+  to be fetched again: within the attempt they go back in line, once any
+  write to them has landed; a later attempt finds them missing. Each
+  connection counts only the bytes it wrote itself, after its own
+  response passed, so what is on disk is what was hashed. A stream that
+  ends before the last byte its digests cover, unless they cover a body
+  to its end, was cut short rather than failed: it is retried as a
+  dropped connection and uses none of the check's budget.
+- So that a held response is never large, checked ranges are asked for in
+  pieces. Pieces lie on a grid of `Tuning::checked_piece` bytes from the
+  file's start (a tuning value like the other §7.2 tunables, not a
+  setting; a whole, non-zero number of segment-map blocks, or the engine
+  refuses to start, so every piece ends on a block boundary; 16 MiB, 256
+  segment-map blocks: a drop costs at most 16 MiB,
+  and at the 12 MB/s one of eight connections gets on a 100 MB/s link a
+  piece lasts over a second, so its one extra request costs a few
+  percent). Once any response of the attempt gives a content digest worth
+  checking, each request of a source that serves ranges asks for the rest
+  of the piece it starts in. A job that already holds a checksum its
+  server sent (a piece, or a whole-file digest from its headers) and
+  still checks content digests asks so from its first request, since its
+  server is expected to send them again. A response that still covers more than a
+  piece, such as the first of a segment, is closed once its headers
+  arrive, before any body byte is read, and asked for again a piece at a
+  time. Each piece that passes counts at once, so it is progress: it
+  resets the connection's retries as any written byte does, a pause
+  keeps it, and the segment map and `job.progress` move a piece at a
+  time. Each piece is a new request: a connection that would send the
+  next one, or its first, or ask again after a response closed at its
+  headers, while
+  the job or its host is quiet after a `Retry-After` (F-2.3) ends
+  instead, and the rest of its range waits in line, holding no
+  connection permit, until the period is over. A `Retry-After` in reply
+  to a piece request quiets the job and its host the moment it arrives,
+  so no other connection's next piece goes out; one in reply to a whole
+  segment does so when the coordinator handles the failed connection,
+  as before content checks, so a connection that finished just before
+  still takes half of the refused range. Once requests go by piece, a connection keeps the piece it asks
+  for from a split from the moment the request goes out until its
+  headers show no content check, and for the whole of a checked
+  response; an idle connection splits only what lies past it. Before
+  that, and always for a server that sends no digest, a request is
+  split like any other (§7.2), headers or not, so such a download makes
+  the requests it made before content checks; a checked response whose
+  segment a split shortened before its headers came is read only to
+  where the segment now ends, and its bytes are fetched again. Racing and slow-connection
+  replacement follow §7.2 alike for checked and unchecked connections;
+  either costs a checked connection at most the piece under way. A
+  racer claims only bytes no connection has claimed, and each byte is
+  judged by the response that delivered it: a racer whose response gives
+  no digest, as a node of a CDN that mixes them may send, counts its
+  bytes as any unchecked response does, even inside a piece another
+  connection holds under check, while that connection's own claims
+  still wait for its check. Keeping a racer out of a held piece would
+  leave the stalled piece the race exists for unraced.
+- A source that cannot be asked for pieces (no ranges, or no known size)
+  sends one body per attempt, on one connection. A body from byte 0
+  covers the whole file, so its content digest is kept as a whole-file
+  checksum (origin `body`), stored on the job before any byte of the
+  body counts; the bytes count as they arrive, as without the header,
+  and the file is checked when it verifies, with the restart rule below.
+  A body resumed from a later byte, which only a source that serves
+  ranges of unknown size sends, covers the rest of the file alone: its
+  digest is neither kept nor checked, and its bytes count as they arrive.
+  Each attempt's probe replaces the header checksums of the attempt
+  before, except after a whole-file mismatch restart (below). The first
+  body's digest stays while an attempt resumes the file, since a resume
+  needs the validator to still match, so the resumed file is checked
+  against it as well as against the checksums the job holds besides,
+  such as the user's, a sidecar's, or the probe's; an attempt that
+  starts again from byte 0 drops it for the new body's. A job paused while it
+  verifies keeps the first body's digest, since it resumes without a
+  probe. On a source that serves ranges of a known size the whole-file
+  response is checked as one piece when it is no larger than one, and
+  closed at its headers otherwise: a whole-file checksum there would have
+  to outlive later probes that do not report it, while the resumed bytes
+  it covers stay on disk. By source and attempt:
+
+  | Source | First attempt | Resume (pause, stop, drop, crash) | Restart after a mismatch | Re-download |
+  | --- | --- | --- | --- | --- |
+  | Size known, ranges | pieces, each checked | the missing pieces, each checked | from byte 0, in checked pieces | from byte 0, in checked pieces |
+  | Size known, no ranges | one body from byte 0, its digest kept as the file's | from byte 0 again, its digest kept as the file's | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
+  | Size unknown, ranges | one body from byte 0, its digest kept as the file's | from the last byte written, its digest neither kept nor checked; the file checked against the first body's | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
+  | Size unknown, no ranges | one body from byte 0, its digest kept as the file's | from byte 0 again, its digest kept as the file's | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
+
+- A response
+  whose digests cover bytes outside the range asked for (a `200` to a
+  closed range, a larger `206`) cannot be checked from what is read; it
+  is closed at its headers, nothing of it counts, and the same request is
+  sent again at once, using no retry. A second such reply to a request
+  from the same byte shows the server answers so: as for a digest found
+  wrong, the job stops checking `Content-Digest` and `Content-MD5`
+  (`ignores_content_digest`), stored with the digest, scoped to the bytes
+  it covers and with no computed digest, before any byte counts, and
+  reads its responses unchecked, as it would without them, with or
+  without a whole-file checksum, which still applies. Requests stop
+  going by piece once the job ignores content digests.
+- When the check fails, only the bytes the failing connection claimed
+  from that response are queued again, to the byte, at once; the blocks
+  they touch that are not complete are marked failed in the segment map.
+  A complete block holds bytes that passed their own check and is never
+  dropped, so a refetch never reaches into a neighbouring range another
+  connection holds. The refetch asks for those bytes in one request, and
+  no connection takes part of them first, so its check covers the bytes
+  of the one that failed. A content check has its own budget, apart from the
+  retry policy and the attempt's, kept on bytes, not on the ranges digests
+  cover: bytes that fail a digest are fetched again once within an
+  attempt. A failure of any response that covers some of them again is
+  their second, however a split, racer or handover has cut the range
+  since, and decides, on any number of connections:
+  - anything but the same range, digest algorithm and hash as before
+    (another range over them, or the same range hashing otherwise): the
+    server is sending bad bytes; the job fails with
+    `checksum_mismatch` (fatal), without the job-level retry loop;
+  - the same range hashing as before in the same algorithm, so the same
+    bytes served again, on a job with a whole-file
+    checksum a verifier computes: the digest is taken to be what is
+    wrong. The job stops checking `Content-Digest` and `Content-MD5`
+    (`ignores_content_digest`), and that flag and the failed piece are
+    stored on the job before those bytes, or any byte after them, count;
+    the whole-file checksum still applies, so a wrong file still fails
+    verification;
+  - the same range hashing as before, on a job without one: a cache or
+    proxy serving one bad copy twice looks the same, and nothing would
+    catch it later, so the job fails with `checksum_mismatch` (fatal).
+  Either way the job keeps the failed digest as a `Range`-scoped
+  checksum with what the bytes hashed to, for the Integrity tab; a
+  verdict on the whole file looks only at whole-file checksums. On part
+  of the file, a content digest equal to a whole-file checksum of the
+  same algorithm is a mislabeled `Repr-Digest` and is not checked.
+  Re-download, and the restart after a whole-file mismatch, check
+  content digests again and drop the piece checksums: the file failed,
+  so a digest the job ignored may have been right. A plain retry drops the pieces that failed, since their
+  bytes are fetched and checked again, and keeps an ignored digest and
+  its pieces. The file never takes its final
+  name with failed blocks: they are missing, so the transfer is not
+  complete. Failed blocks are cleared as they are written again, and by
+  Re-download, which starts from an empty map. Hashing during the
+  transfer reads only bytes that count as complete, so it never hashes
+  bytes a check rejects.
+- Sidecar discovery (F-4.1) answers within the `job.probe` reply rather
+  than in a later notification: the reply already carries the probe, and
+  the add dialog fills its field from it. So the lookup has an overall
+  deadline of 2 seconds on the injected clock, and `job.probe` waits for
+  it no longer. Its requests take connection permits and honor the
+  host's quiet period as a job's requests do.
+- Metalink and torrent piece hashes, and demoting the source of a failed
+  chunk among several sources, come with multi-source jobs (F-2.2).
 - A whole-file mismatch restarts the resource once. A second mismatch fails
   the job with `checksum_mismatch`; the part file is kept for inspection and
   never renamed to the final path. The computed digest is stored as
@@ -660,6 +927,10 @@ implementations where available.
 - One database per engine: `<data_dir>/bitwire.db`, WAL mode,
   `synchronous=NORMAL`, checkpoint on idle. After power loss the database may
   roll back to its last WAL sync; this only under-reports progress.
+  `secure_delete=ON` overwrites what a delete frees, so a removed job's
+  sealed request context leaves the database file at once and the WAL at
+  its next checkpoint; backups written before the delete still hold it,
+  sealed. The cost is within noise on the checkpoint benchmark.
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
@@ -667,17 +938,19 @@ implementations where available.
   engine that finds a matching backup offers to restore it
   (`bitwired --restore-backup`); part files then resume from the older map.
 - Segment maps are stored as Roaring bitmaps of block indices in a `BLOB`
-  column, updated by the Checkpointer.
+  column, updated by the Checkpointer: the completed blocks and, only when
+  there are any, the failed blocks after them, so a map without failures is
+  stored as before.
 
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, and whether the job ignores `Content-Digest` (§7.6) |
 | `jobs_fts`      | FTS5 index over name, URL, host (history search)      |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
-| `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one); written only when they change, never by a checkpoint |
+| `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins, granted capabilities, settings     |
@@ -685,6 +958,74 @@ implementations where available.
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
 | `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`) |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
+
+**Job log.** Every entry in `events` today belongs to a job and makes up
+its log (FEATURES F-5.1, Log): a typed entry with the wall time from
+`ClockPort`, ordered by `seq`, which only grows and is never reused. An
+entry of a job references it (`job_id`, `ON DELETE CASCADE`), so
+`job.remove` and `job.forget` take the job's log along, and Undo puts it
+back with its `seq`; `job_id` may be empty, for an entry that belongs to no
+job, though none is written yet.
+
+- **Bounds.** The ring's default size, and today its only one, is 10,000
+  rows in all; each job keeps its newest 500. No setting changes either
+  yet. An entry appended or put back past either bound drops the oldest
+  rows, the job's first, then the ring's. Triggers keep the row counts in
+  `event_counts`, so neither bound scans the table, and opening the store
+  counts them again from `events`, so a count that drifted never drops
+  rows the bounds keep.
+- **Repeated failures.** Consecutive `connection_failed` entries of one
+  job with the same `error` become one entry: `count` failures, the first
+  at `firstAt`, the last at the entry's `at`, with the newest `message`.
+  The merged entry replaces the job's newest and takes a new `seq`, so a
+  flaky link fills one entry, not the job's 500.
+- **Earlier entries.** Every log starts with `added`; the migration that
+  made the log gave the newest 10,000 existing jobs one at their creation
+  time. A log whose oldest entry is another kind, or that is empty, lost
+  earlier entries (`hasEarlier`).
+- **Durability.** A state change is logged in the transaction that stores
+  it, at the time the change stamps on the job. A connection's failure,
+  which does not change the state, waits in memory for the job's next
+  checkpoint, so a transfer never waits on the log; a change to the job
+  stores the waiting entries first, in its own transaction, so they are
+  never logged after the change that followed them. A failed checkpoint
+  keeps those entries for the next one, and a crash loses them along with
+  the progress since the last. Stopping the engine leaves running jobs in
+  their state and logs `stopped` for each; at the next start the engine
+  queues them again, and logs `interrupted` for a job whose newest entry
+  is not `stopped`, which only a crash leaves.
+- **Redaction.** A URL is logged as its scheme, host, and port alone,
+  never its path, query, fragment, or credentials. A failure's message is
+  the reason alone and names no file-system path: a failure on disk is
+  `error: storage` with `storage { kind, file? }`, the storage error kind
+  and the file's name without its folder.
+- **Stored shape.** `data` holds the entry's kind and fields as JSON in
+  the shape `job.get` sends, so that shape is a stored format: a kind or
+  field is never renamed or removed and keeps its meaning, a field added
+  later is optional, and a client shows a kind it does not know as an
+  unknown event and never fails on it.
+
+| Kind | Level | When | Fields |
+| --- | --- | --- | --- |
+| `added` | info | `job.add` | — |
+| `started` | info | The job got a queue slot | — |
+| `redirected` | info | The probe was redirected | `to` |
+| `downloading` | info | The probe succeeded | `totalBytes?`, `hasRanges` |
+| `connection_failed` | warning | Connections failed while others ran | `error`, `message`, `count`, `firstAt` |
+| `retrying` | warning | The attempt failed and waits for the next | `error`, `message`, `retryAt` |
+| `offline` | warning | The network went down | — |
+| `host_busy` | warning | The host's `Retry-After` holds the probe back | `retryAt` |
+| `paused` | info; warning unless `user`, `all`, `queue` | Paused | `reason` |
+| `resumed` | info | Resumed | — |
+| `verifying` | info | Every byte is on disk and the job has checksums | — |
+| `verified` | info | The file matched | `algorithms` |
+| `checksum_mismatch` | warning | The first mismatch; the download starts over | `algorithm` |
+| `completed` | info | Complete | — |
+| `failed` | error | Failed | `error` (a job error kind), `message?`, `storage?` |
+| `stopped` | info | The engine stopped cleanly while the job ran; the next start queues it again | — |
+| `interrupted` | warning | The engine started after a run that ended without stopping the job, as in a crash; the job is queued again | — |
+| `retried` | info | `job.retry` | — |
+| `link_updated` | info | `job.refreshSource` | — |
 
 ### 8.2 Platform directories
 
@@ -765,9 +1106,21 @@ Conventions:
   which is how bulk actions and "clear completed" work. A filtered command
   passes over jobs it does not apply to. Category and tag filters come with
   those features.
+- `engine.setLimits { download? }` sets `limits.download` in bytes per
+  second, `null` for unlimited, as `settings.patch` would; an absent field
+  leaves its limit as it is. It answers the limits in effect, absent being
+  unlimited; it lets a `control` client change the limit. A value
+  outside 1,000 to 100,000,000,000, or one a variable or flag fixes, is
+  `invalid_input`. A queue's limit is `downloadLimit` in `queue.create`,
+  `queue.update` (`null` removes it), and the queue view; absent is
+  unlimited in what the engine answers. Clients read the
+  engine's limit from `settings.get` and see it change in
+  `engine.limits` and `settings.changed`, and a queue's in
+  `queue.changed`.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
-  `{ input, name?, checksum? }` for the options only its own job takes. A
+  `{ input, name?, checksum?, options? }` for the options only its own job
+  takes. A
   checksum is `algorithm:hex`, or bare hex named by its length (32 digits
   MD5, 40 SHA-1, 64 SHA-256, 128 SHA-512); anything else is `invalid_input`
   and adds no jobs. `job.update` takes the same `checksum`, or `null` to
@@ -786,28 +1139,56 @@ Conventions:
   `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `TE`,
   `Trailer`, `Upgrade`, `Proxy-Authorization`, `Proxy-Connection`, which
   Bitwire or the connection sets, nor `Cookie`, `User-Agent`, `Referer`,
-  which have their own options. Values hold only printable ASCII and tabs;
+  which have their own options, nor `If-None-Match`, `If-Modified-Since`,
+  `If-Match`, `If-Unmodified-Since`, `Expect`, with which a server could
+  answer `304`, `412`, or `417` instead of the file. Values hold only printable ASCII and tabs;
   `cookies` and `userAgent` are not blank. `referrer` is an `http` or
   `https` URL without a user name or password; its fragment is dropped.
+  A header value, `cookies`, `userAgent`, and `referrer` each hold at most
+  8 KiB, all of them with the header names at most 64 KiB, and at most 64
+  headers are given, so a sealed row and every request stay small.
   Anything else is `invalid_input` with `data.field` and adds no jobs; the
   message never quotes a value. The options are stored sealed
-  ([§5](#5-domain-model)), and no result or event reports a header or
-  cookie value. `maxConnections` (1 to 32, the range of
+  ([§5](#5-domain-model)), and no result or event reports a value of them
+  (`job.get` names them, below). An input
+  that `onDuplicate: "skip"` leaves out, or that repeats one of the same
+  call, takes no options: the existing job keeps its own, the result lists
+  the input in `requestOptionsNotApplied`, and nothing is sealed for it, so an add
+  that adds nothing makes no key. `maxConnections` (1 to 32, the range of
   `connections.per_job`) replaces `connections.per_job` for the job; the
   per-host and total caps still bound it ([§7.2](#72-segmentation)).
-  `job.probe` takes the same request options under `options`, checked and
-  sent as `job.add` sends them (cookies and headers to the input's origin
-  only) and never stored.
+- An entry's `options` take `headers`, `cookies`, `userAgent`, `referrer`,
+  and `maxConnections`. Each one given replaces the shared option of the
+  same name for that entry's job alone, field by field: `headers` replaces
+  the whole list and `[]` sends none; `null` for any other leaves the job
+  none of it (`connections.per_job` for `maxConnections`); a field left out
+  keeps the shared one. The result is checked by the same rules and limits
+  as the shared options, and the whole call stays atomic: one refused entry
+  adds nothing, seals nothing, and makes no key. Cookies, headers, and the
+  referrer are bound to one origin (scheme, host, and port): shared ones
+  are refused with `invalid_input` and `data.field` when the inputs that
+  would take them, those whose entry does not replace that option, span
+  more than one origin, so no site receives another's secrets as its own;
+  an entry's own go only to its own input's origin. `requestOptionsNotApplied`
+  lists, by index in `inputs`, the inputs left out as duplicates whose
+  options, shared or their own, no job took.
+- `job.probe` takes the same request options under `options`, checked and
+  sent as `job.add` sends them, bound to the probed input's origin, and
+  never stored.
+- A refused request option or connection limit is `invalid_input` with
+  `data.field` and `data.path`, where the refused value is in the params:
+  `options.headers[1].value` for `job.add` and `job.probe`,
+  `inputs[2].options.cookies` for an entry, `headers[0].name` for
+  `job.update`. A header's `name` or `value` is named by the header's index.
 - `job.update` takes `headers` (replaces the list; `[]` removes them),
   `cookies`, `userAgent`, and `referrer` (each replaced, or removed with
   `null`), and `maxConnections` (`null` returns to `connections.per_job`),
-  checked as in `job.add` before anything changes. The changed context is
-  sealed again under a fresh nonce, replacing the row, or the row is
-  deleted when nothing is left. Like settings, these apply from the job's
-  next attempt: a running attempt keeps the options and connection limit
-  it started with and is not restarted; pausing and resuming starts a new
-  one. A change to a job whose stored context cannot be opened fails with
-  `internal` and changes nothing.
+  checked as in `job.add` before anything changes. The secrets stay bound
+  to the job's own input's origin. The changed context is sealed under its
+  next revision ([§5](#5-domain-model)), or the row is deleted when nothing
+  is left. Like settings, these apply from the job's next attempt: a
+  running attempt keeps the options and connection limit it started with
+  and is not restarted; pausing and resuming starts a new one.
 - `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
   back with their ids, places, and files from the Trash (FEATURES §5.1
   "Confirmation dialogs"). The engine holds removed jobs in
@@ -817,13 +1198,25 @@ Conventions:
   removed job can come back.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query`.
-- `job.get` takes `include` (`segments`, `connections`, `request`).
-  `request` adds `request { userAgent?, referrer?, headerNames, cookies?
-  { count, names } }`: the stored options with no header or cookie value,
-  and the referrer without its query. It is built from a type that has no
-  field for a value, so redaction is by type ([§12.2](#122-observability)).
-  Opening the context needs the key, so a lost key or locked keychain
-  fails the call with `internal`. `connections` also
+- `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
+  `request` adds `request { userAgent?, referrerOrigin?, headerNames,
+  cookies? { count, names } }`: the stored options with no header or
+  cookie value, and of the referrer only its origin, which every other
+  site is sent anyway; its path and query stay sealed. It is built from a
+  type that has no field for a value, so redaction is by type
+  ([§12.2](#122-observability)). Opening the context needs the key, so a
+  lost key or locked keychain fails the call with `storage` and
+  `data.error.detail`, as an attempt would fail. `log` adds
+  `log { entries, hasEarlier }`, oldest first, each entry `seq`, `at`,
+  `level`, `kind`, and the kind's fields ([§8.1](#81-engine-state-sqlite));
+  with `logAfter`, a `seq`, only newer entries, so a client following the
+  log fetches what is new; `logAfter` without `log` is refused
+  (`invalid_params`). The job and its log are read in one store read, so
+  they agree. `at`, `firstAt`, and `retryAt` are Unix seconds, which the
+  client formats. The client applies entries in `seq` order; only then is
+  the next rule deterministic. A `connection_failed` entry whose `count`
+  is above 1 replaces the client's newest entry of the job when that is a
+  `connection_failed` with the same `error`. `connections` also
   adds `targetConnections`, the count the job aims for now, and
   `hostConnectionLimit`, the `HostProfile` count for its host; each is
   absent when unknown.
@@ -841,7 +1234,10 @@ RPC errors use the JSON-RPC reserved codes (`-32700`, `-32600`, `-32601`,
 `message` is the reason alone, for people: the kind is in `code` and `data`
 and is never repeated in it as a prefix or an internal name. Clients tell
 refusals apart by `code` and `data`, never by the message;
-`api/bitwire-rpc.json` describes the error under `x-error`.
+`api/bitwire-rpc.json` describes the error under `x-error`. An
+`invalid_params` message says where the params went wrong
+(`` `options.headers[0].value` is not valid``) and names a missing field,
+but never quotes a value, as params may hold cookies and tokens.
 
 | Code | Kind                  | Meaning                                              |
 | ---- | --------------------- | ---------------------------------------------------- |
@@ -851,18 +1247,25 @@ refusals apart by `code` and `data`, never by the message;
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`; `data.path`, where it is in the params); a refused speed limit (`data.field`: `download`, `downloadLimit`, `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
-| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`) |
+| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the key is missing or malformed) |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
 
-A failed job carries `error { kind, message, source_id? }` with one of:
+A failed job carries `error { kind, message, detail?, source_id? }` with one of:
 `network`, `http_status`, `tls`, `auth_required`, `link_expired`,
 `remote_changed`, `no_source`, `checksum_mismatch`, `storage`,
 `signature_invalid`, `post_process`, `archive_password`,
 `archive_incomplete`, `scan_rejected`, `plugin_fault`, `host_key_unknown`.
+`detail` says what the failure was beyond its kind, when the engine could
+tell: `unresolved_host`, `untrusted_certificate`, and for `storage`,
+`credentials_unavailable` (the credential store was locked, refused, or
+missing; **Retry** runs the job once it is available) or
+`credentials_unreadable` (the request-context key is missing or malformed,
+or the job's saved context does not open with it). Neither is
+`auth_required`, which means the server asked for a sign-in.
 
 ### 9.4 Events
 
@@ -873,7 +1276,11 @@ deltas rather than full snapshots:
 - `job.progress` — batched every 250 ms per subscriber (configurable 100 ms–2 s),
   containing only changed jobs.
 - `job.added`, `job.removed`, `job.state`, `job.updated`, `queue.changed`,
-  `engine.limits`, `settings.changed`, `plugin.changed`.
+  `settings.changed`, `plugin.changed`.
+- `engine.limits` `{ seq, download? }`: the engine's download limit in
+  effect, in bytes per second (absent is unlimited), sent only when it
+  changes: by `engine.setLimits`, `settings.patch` or `settings.reset`, and
+  by auto mode once it exists (v1.0).
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`.
@@ -1044,7 +1451,9 @@ request meant for the other.
 without a keychain), secrets live in `<data_dir>/vault`, encrypted with
 XChaCha20-Poly1305 under a key read from the file named by
 `credentials.vault_key_file`. The engine never falls back to the vault
-silently.
+silently. Portable mode (F-7.2, not built) must not use the OS keychain:
+a key left there would outlive the portable folder on every host it ran
+on, so its secrets, the request-context key included, go in the vault.
 
 ### 12.4 Configuration
 
@@ -1065,8 +1474,9 @@ is the empty list.
 | `connections.min_segment`      | `"1MiB"`      | Smallest range worth a connection                    |
 | `connections.read_timeout`     | `"30s"`       | Silence, 5 s to 10 min, after which a request fails and is retried ([§7.2](#72-segmentation)) |
 | `connections.stall_after`      | `"10s"`       | Silence, 1 s to 10 min and shorter than the read timeout, after which a connection shows as stalled |
-| `limits.download`, `limits.upload` | unlimited | Global rate caps                                     |
-| `limits.presets`               | `["1MB", "5MB", "10MB"]` | Speed limit presets for tray and status bar (per second) |
+| `limits.download`              | unlimited     | Global download cap per second, 1KB to 100GB, such as `"5MB"`; `null` or `"unlimited"` is none. Running downloads take a change at once ([§7.4](#74-bandwidth-control)) |
+| `limits.upload`                | unlimited     | Global upload cap, the same way; with torrents       |
+| `limits.presets`               | `["1MB", "5MB", "10MB"]` | Speed limit presets for tray and status bar (per second): at most 8, each 1KB to 100GB, kept slowest first and each once |
 | `limits.auto`                  | `false`       | Delay-based yield ([§7.4](#74-bandwidth-control))    |
 | `retry.max_attempts`           | `10`          | Per source, before it is dropped                     |
 | `retry.base`, `retry.cap`      | `"1s"`, `"5m"`| Backoff bounds (full jitter)                         |
@@ -1076,7 +1486,7 @@ is the empty list.
 | `storage.conflict`             | `"rename"`    | `rename`, `overwrite`, `skip`, `fail`                |
 | `storage.default_dir`          | OS Downloads folder | Download folder when no queue or category folder applies |
 | `storage.sort_by_category`     | `false`       | Use category folders (F-3.3)                         |
-| `checksum.sidecar_discovery`   | `false`       | Probe for `.sha256` / `SHA256SUMS` next to the URL   |
+| `checksum.sidecar_discovery`   | `false`       | `job.probe` looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder (FEATURES F-4.1) |
 | `history.retention`            | `"forever"`   | `forever`, `"<N>d"`, `"<N> items"`                   |
 | `capture.min_size`             | `"1MiB"`      | Browser downloads below this stay in the browser     |
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |

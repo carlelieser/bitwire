@@ -14,6 +14,7 @@ pub mod contexts;
 pub mod credentials;
 pub mod events;
 pub mod hosts;
+pub mod log;
 pub mod protocol;
 pub mod queues;
 pub mod records;

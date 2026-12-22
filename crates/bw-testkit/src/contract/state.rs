@@ -14,6 +14,7 @@ pub async fn run(state: &dyn StatePort) {
     super::records::run(state).await;
     super::checksums::run(state).await;
     super::contexts::run(state).await;
+    super::log::run(state).await;
     resources_read_back_exactly(state).await;
     failed_batches_change_nothing(state).await;
     deleting_a_job_removes_its_resources(state).await;
@@ -34,6 +35,7 @@ pub(super) fn queue(id: QueueId, name: &str) -> QueueRecord {
         directory: None,
         is_paused: false,
         position: 0,
+        download_limit: None,
     }
 }
 
@@ -50,6 +52,7 @@ pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         created_at: Timestamp(1_700_000_000 + i64::try_from(n).expect("small n")),
         completed_at: None,
         error_message: None,
+        error_detail: None,
         disk_full: None,
         mime: None,
         has_ranges: None,
@@ -60,6 +63,9 @@ pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         checksums: Vec::new(),
         mismatch_restarts: 0,
         max_connections: None,
+        context_revision: 0,
+        ignores_content_digest: false,
+        has_seen_content_digest: false,
     }
 }
 

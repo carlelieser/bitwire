@@ -5,16 +5,24 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use async_trait::async_trait;
 use bw_core::ports::{CredentialError, CredentialPort};
 use bw_core::request::{CredentialRef, Secret};
+use tokio::sync::watch;
 
 /// A keychain in memory. It can be made unavailable, as a locked or
-/// missing keychain is, and emptied, as a reset one is.
+/// missing keychain is, emptied, as a reset one is, and held, as one
+/// waiting on a system prompt is.
 #[derive(Debug, Default)]
 pub struct MemoryCredentials {
     secrets: Mutex<HashMap<String, Secret>>,
     is_unavailable: AtomicBool,
+    is_held: watch::Sender<bool>,
 }
 
 impl MemoryCredentials {
+    /// Makes every later fetch wait until released, or releases them.
+    pub fn set_held(&self, is_held: bool) {
+        self.is_held.send_replace(is_held);
+    }
+
     /// Makes every later call fail, or work again.
     pub fn set_unavailable(&self, is_unavailable: bool) {
         self.is_unavailable.store(is_unavailable, Ordering::SeqCst);
@@ -28,6 +36,18 @@ impl MemoryCredentials {
     /// The secret stored under `reference`, as the test sees it.
     pub fn secret(&self, reference: &str) -> Option<Secret> {
         self.lock().get(reference).cloned()
+    }
+
+    /// The names of every stored secret, in order.
+    pub fn names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.lock().keys().cloned().collect();
+        names.sort();
+        names
+    }
+
+    /// Stores `secret` under `reference` as a keychain the user changed would.
+    pub fn put(&self, reference: &str, secret: &str) {
+        self.lock().insert(reference.to_owned(), Secret::new(secret));
     }
 
     fn check(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
@@ -45,6 +65,8 @@ impl MemoryCredentials {
 #[async_trait]
 impl CredentialPort for MemoryCredentials {
     async fn fetch(&self, reference: &CredentialRef) -> Result<Option<Secret>, CredentialError> {
+        let mut is_held = self.is_held.subscribe();
+        let _ = is_held.wait_for(|is_held| !is_held).await;
         self.check(reference)?;
         Ok(self.lock().get(&reference.0).cloned())
     }

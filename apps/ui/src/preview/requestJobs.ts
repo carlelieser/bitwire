@@ -18,7 +18,7 @@ const VIEWS: Readonly<Record<string, RequestView>> = {
     headerNames: ["Authorization", "X-Api-Key"],
     cookies: { count: 2, names: ["session", "theme"] },
     userAgent: "Mozilla/5.0 (preview)",
-    referrer: "https://example.com/downloads",
+    referrerOrigin: "https://example.com",
   },
   [ONLY_HEADERS]: { headerNames: ["Authorization"] },
   [WITH_COOKIE]: { cookies: { count: 1, names: ["session"] } },

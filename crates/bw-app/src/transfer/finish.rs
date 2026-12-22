@@ -2,8 +2,9 @@
 //! then move the part into place and run the remaining steps, or after a
 //! mismatch start over once and then fail (ARCHITECTURE §5.1, §7.6).
 
-use bw_core::checksum::Checksum;
+use bw_core::checksum::{Checksum, ChecksumScope};
 use bw_core::job::{Event, JobErrorKind};
+use bw_core::log::LogEvent;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite};
 use bw_core::segment::SegmentMap;
@@ -39,7 +40,7 @@ impl Attempt<'_> {
             return Err(self.release(prepared, Halt::from(failure)).await);
         }
         let checkpointer = &self.shared.checkpointer;
-        checkpointer.untrack(self.id).await;
+        checkpointer.untrack(&self.shared.jobs, self.id).await;
         if let Err(error) = checkpointer.checkpoint_one(self.shared, progress).await {
             prefix.abort();
             return Err(self.release(prepared, storage_halt(error)).await);
@@ -90,6 +91,7 @@ impl Attempt<'_> {
             command: COMMAND,
             edit: |job: &mut JobRecord| job.checksums = checksums,
             extra: Vec::new(),
+            notes: Vec::new(),
         };
         jobs.apply_change(self.id, verified)
             .await
@@ -113,17 +115,25 @@ impl Attempt<'_> {
             }
             Coverage::Prefix(_) => None,
         };
+        let mismatched = checksums.iter().find(|checksum| checksum.is_mismatch());
+        let mismatch = mismatched.map(|checksum| LogEvent::ChecksumMismatch {
+            algorithm: checksum.algorithm.to_string(),
+        });
         let change = Change {
             event: Event::DigestMismatch { has_restarted: false },
             command: COMMAND,
             edit: |job: &mut JobRecord| {
                 // The next download is not checked yet; the count, not a
-                // stored mismatch, says this one was the restart.
-                job.checksums = checksums.into_iter().map(unchecked).collect();
+                // stored mismatch, says this one was the restart. The file
+                // failed, so a server digest it ignored may have been right
+                // and is checked again.
+                job.checksums = checksums.into_iter().filter_map(unchecked).collect();
+                job.ignores_content_digest = false;
                 job.mismatch_restarts += 1;
                 job.completed_bytes = 0;
             },
             extra: empty_map.into_iter().collect(),
+            notes: mismatch.into_iter().collect(),
         };
         if self.shared.jobs.apply_change(self.id, change).await.is_err() {
             return Halt::Gone;
@@ -139,7 +149,7 @@ impl Attempt<'_> {
     async fn reject(&self, progress: &Progress, checksums: Vec<Checksum>) -> Halt {
         let message = checksums
             .iter()
-            .find(|checksum| checksum.is_mismatch())
+            .find(|checksum| checksum.scope == ChecksumScope::WholeFile && checksum.is_mismatch())
             .map(mismatch_message);
         let change = Change {
             event: Event::DigestMismatch { has_restarted: true },
@@ -149,6 +159,7 @@ impl Attempt<'_> {
                 job.error_message = message;
             },
             extra: Vec::new(),
+            notes: Vec::new(),
         };
         if self.shared.jobs.apply_change(self.id, change).await.is_err() {
             return Halt::Gone;
@@ -160,12 +171,14 @@ impl Attempt<'_> {
     }
 }
 
-fn unchecked(checksum: Checksum) -> Checksum {
-    Checksum {
+/// A whole-file checksum as not yet hashed; a piece goes, since its bytes
+/// are fetched and checked again.
+fn unchecked(checksum: Checksum) -> Option<Checksum> {
+    (checksum.scope == ChecksumScope::WholeFile).then_some(Checksum {
         actual: None,
         verified_at: None,
         ..checksum
-    }
+    })
 }
 
 fn mismatch_message(checksum: &Checksum) -> String {

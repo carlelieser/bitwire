@@ -3,7 +3,7 @@
 import { isAbsoluteFolder } from "../add/model";
 import { MALFORMED_TEXT, readChecksum, trimEdge } from "../checksum/text";
 import { endSentence, engineData, reasonOf } from "../engine/errors";
-import type { EngineApi, JobUpdateParams, JobView, RequestField } from "../engine/rpc.gen";
+import type { EngineApi, JobUpdateParams, JobView, OptionField } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "../jobs/format";
 import { requestRefusal } from "../request/model";
 
@@ -107,7 +107,7 @@ export function touched(draft: Draft): Field[] {
 }
 
 /** A refused check shows under the field it concerns when that is the one field that changed; anything else at the top of the sheet. */
-export type Refusal = { field: Field | RequestField | "sheet"; text: string };
+export type Refusal = { field: Field | OptionField | "sheet"; text: string };
 
 /** A refused check in the sheet's words: `clause` is how the alert's "{reason}" says it, and `field` the field it concerns when the data says which. */
 type Check = { field?: Field; clause: string };
@@ -132,7 +132,7 @@ function asSentence(clause: string): string {
 /** What a refused save says: an option under its field in the engine's words, a failure of options alone as such, else as `refusal` words a move. */
 export function saveRefusal(draft: Draft, error: unknown): Refusal {
   const options = requestRefusal(error);
-  const [field] = Object.keys(options ?? {}) as RequestField[];
+  const [field] = Object.keys(options ?? {}) as OptionField[];
   if (field !== undefined) {
     return { field, text: options?.[field] ?? reasonOf(error) };
   }

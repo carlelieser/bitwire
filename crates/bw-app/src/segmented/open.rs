@@ -26,7 +26,7 @@ impl Connections {
 
     fn wants_connection(&self, now: Instant) -> bool {
         let has_work = !self.unassigned.is_empty() || self.running() > 0;
-        let has_room = self.running() < self.adapt.target;
+        let has_room = self.running() < self.allowed();
         let can_open = self.acquiring.is_none() && !self.is_quiet(now);
         has_work && has_room && can_open
     }
@@ -41,21 +41,18 @@ impl Connections {
         };
         let link = Link {
             retries: pending.retries,
-            ..Link::new(
-                Arc::new(Segment::resumed(pending.first, pending.range)),
-                now,
-                false,
-            )
+            is_recheck: pending.is_recheck,
+            ..Link::new(Arc::new(Segment::new(pending.range)), now, false)
         };
         self.open(link, permit);
         true
     }
 
+    /// Half of the largest range a connection still fetches, counted past
+    /// the bytes its response may hold under a content check: a held range
+    /// that cannot split leaves the next one to split.
     fn steal(&self) -> Option<std::ops::Range<u64>> {
-        let (_, largest) = self.active().max_by_key(|(_, link)| {
-            let rest = link.segment.remaining();
-            rest.end - rest.start
-        })?;
+        let (_, largest) = self.active().max_by_key(|(_, link)| link.segment.free())?;
         largest.segment.give_away(self.min_segment)
     }
 }

@@ -3,11 +3,12 @@
 
 use bw_core::ids::QueueId;
 use bw_core::job::State;
+use bw_core::log::LogEvent;
 use bw_core::ports::{JobRecord, QueueRecord, StateWrite};
 use bw_core::scheduler::holds_slot;
 
 use crate::jobs::Jobs;
-use crate::{AppError, fresh};
+use crate::{AppError, fresh, log};
 
 const DEFAULT_QUEUE_SETTING: &str = "queues.default";
 const DEFAULT_QUEUE_SLOTS: u16 = 3;
@@ -24,6 +25,7 @@ pub(crate) async fn default_queue(jobs: &Jobs) -> Result<QueueId, AppError> {
         directory: None,
         is_paused: false,
         position: 0,
+        download_limit: None,
     };
     let setting = StateWrite::PutSetting {
         key: DEFAULT_QUEUE_SETTING.to_owned(),
@@ -34,8 +36,9 @@ pub(crate) async fn default_queue(jobs: &Jobs) -> Result<QueueId, AppError> {
     Ok(id)
 }
 
-/// Work in flight died with the previous process; such jobs queue again and
-/// resume from their last checkpoint. This is recovery, not a transition.
+/// Work in flight ended with the previous process; such jobs queue again
+/// and resume from their last checkpoint. This is recovery, not a
+/// transition. A job the engine did not log as stopped was interrupted.
 pub(crate) async fn requeue_interrupted(jobs: &Jobs) -> Result<(), AppError> {
     let interrupted = jobs
         .state
@@ -43,16 +46,26 @@ pub(crate) async fn requeue_interrupted(jobs: &Jobs) -> Result<(), AppError> {
         .await?
         .into_iter()
         .filter(|job| holds_slot(job.state));
-    let writes: Vec<StateWrite> = interrupted
-        .map(|job| {
-            StateWrite::put_job(JobRecord {
-                state: State::Queued,
-                // When the crash ended the run is unknown, so it adds no time.
-                started_at: None,
-                retry_at: None,
-                ..job
-            })
-        })
-        .collect();
+    let at = jobs.clock.wall();
+    let mut writes = Vec::new();
+    for job in interrupted {
+        if !was_stopped(jobs, &job).await? {
+            writes.push(log::note(job.id, at, LogEvent::Interrupted));
+        }
+        writes.push(StateWrite::put_job(JobRecord {
+            state: State::Queued,
+            // When the run ended is unknown, so it adds no time.
+            started_at: None,
+            retry_at: None,
+            ..job
+        }));
+    }
     jobs.commit(writes).await
+}
+
+/// Whether the engine logged quitting as the job's newest entry.
+async fn was_stopped(jobs: &Jobs, job: &JobRecord) -> Result<bool, AppError> {
+    let log = jobs.state.job_log(job.id, None).await?;
+    let newest = log.entries.last().map(|logged| &logged.entry.event);
+    Ok(newest == Some(&LogEvent::Stopped))
 }

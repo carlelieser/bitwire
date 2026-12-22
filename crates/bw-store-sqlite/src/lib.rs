@@ -5,6 +5,7 @@
 mod checksums;
 mod codec;
 mod jobs;
+mod log;
 mod migrate;
 mod queries;
 
@@ -13,6 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
+use bw_core::log::JobLog;
 use bw_core::ports::{
     HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
     StatePort, StateWrite,
@@ -46,10 +48,12 @@ impl SqliteStore {
                 "PRAGMA journal_mode = WAL;
                  PRAGMA synchronous = NORMAL;
                  PRAGMA foreign_keys = ON;
-                 PRAGMA busy_timeout = 5000;",
+                 PRAGMA busy_timeout = 5000;
+                 PRAGMA secure_delete = ON;",
             )
             .map_err(codec::state_error)?;
         migrate::migrate(&mut connection, path)?;
+        log::recount(&mut connection).map_err(codec::state_error)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
@@ -116,6 +120,10 @@ impl StatePort for SqliteStore {
             .await
     }
 
+    async fn has_request_contexts(&self) -> Result<bool, StateError> {
+        self.run(queries::has_request_contexts).await
+    }
+
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
         let host = host.to_owned();
         self.run(move |connection| queries::host_profile(connection, &host))
@@ -125,6 +133,20 @@ impl StatePort for SqliteStore {
     async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError> {
         let query = query.to_owned();
         self.run(move |connection| queries::search(connection, &query))
+            .await
+    }
+
+    async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {
+        self.run(move |connection| log::of_job(connection, job, after))
+            .await
+    }
+
+    async fn job_with_log(
+        &self,
+        job: JobId,
+        after: Option<u64>,
+    ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
+        self.run(move |connection| log::with_job(connection, job, after))
             .await
     }
 

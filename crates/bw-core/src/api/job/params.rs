@@ -8,6 +8,7 @@ use crate::api::commands::Edge;
 use crate::api::request::RequestParams;
 use crate::api::select::Selection;
 use crate::ports::Probe;
+use crate::sidecar::Published;
 
 /// The most jobs one `job.list` page holds.
 pub const MAX_PAGE: u32 = 1_000;
@@ -81,6 +82,29 @@ pub struct ProbeResult {
     pub suggested_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mime: Option<String>,
+    /// A checksum found in a sidecar file next to the URL; looked for only
+    /// while `checksum.sidecar_discovery` is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_checksum: Option<PublishedChecksum>,
+}
+
+/// A checksum published next to a download.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PublishedChecksum {
+    /// `algorithm:hex`, as `job.add` takes it in `publishedChecksum`.
+    pub checksum: String,
+    /// The sidecar file it was read from.
+    pub url: String,
+}
+
+impl From<&Published> for PublishedChecksum {
+    fn from(published: &Published) -> Self {
+        let checksum = &published.checksum;
+        Self {
+            checksum: format!("{}:{}", checksum.algorithm, checksum.expected.to_hex()),
+            url: published.url.to_string(),
+        }
+    }
 }
 
 impl From<&Probe> for ProbeResult {
@@ -90,6 +114,7 @@ impl From<&Probe> for ProbeResult {
             has_ranges: probe.has_ranges,
             suggested_name: probe.suggested_name.clone(),
             mime: probe.mime.as_ref().map(ToString::to_string),
+            published_checksum: None,
         }
     }
 }

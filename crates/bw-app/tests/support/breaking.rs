@@ -7,12 +7,13 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use bw_core::ids::AdapterId;
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort};
+use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bytes::Bytes;
 use tokio::time::Instant;
 
 use super::GatedProtocol;
+use url::Url;
 
 /// Streams that reach `offset` fail there with `failure`, `times` times.
 pub struct Break {
@@ -138,6 +139,13 @@ impl ByteStream for BreakingStream {
         let chunk = self.inner.next_chunk().await?;
         self.position += chunk.as_ref().map_or(0, |bytes| bytes.len() as u64);
         Ok(chunk)
+    }
+    fn content_digests(&self) -> Option<&ContentDigests> {
+        self.inner.content_digests()
+    }
+
+    fn answered_by(&self) -> Option<&Url> {
+        self.inner.answered_by()
     }
 }
 

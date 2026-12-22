@@ -9,11 +9,15 @@ use std::time::Duration;
 
 use bw_app::Settings;
 use bw_core::job::{JobErrorKind, State};
+use bw_core::log::LogEvent;
 use bw_core::ports::{AdapterFailure, Retry};
+use bw_testkit::fakes::{FNV1A_32, MemoryState, MemoryStorage};
 use support::quiet_host::{
     GATE, SAME_HOST, add, at, busy_for, complete, failure, requests_to, settings, start_with,
 };
-use support::{BLOCK, GatedProtocol, PausedClock, URL};
+use support::served::{BUSY_FOR, EndGates, Fixture, Served, Setup, UNIT, body, storage};
+use support::{BLOCK, GatedProtocol, PausedClock, URL, idle, within};
+use tokio::sync::watch;
 
 fn probes_of_second_file(breaking: &support::Breaking) -> Vec<tokio::time::Instant> {
     let requests = requests_to(breaking, SAME_HOST).into_iter();
@@ -48,6 +52,9 @@ async fn a_retry_after_past_the_limit_holds_the_host_only_for_the_limit() {
     tokio::time::sleep_until(replied + Duration::from_secs(61)).await;
     complete(&fixture, &[added]).await;
 
+    let logged = fixture.logged(added).await;
+    let is_busy = |event: &LogEvent| matches!(event, LogEvent::HostBusy { .. });
+    assert!(logged.iter().any(is_busy), "{logged:?}");
     let probes = probes_of_second_file(&breaking);
     assert!(
         probes
@@ -120,4 +127,141 @@ async fn a_new_retry_after_to_the_retried_job_quiets_the_host_again() {
             .all(|probe| **probe >= replied + Duration::from_secs(30)),
         "{probes:?}"
     );
+}
+
+/// Two connections asking piece by piece, as content digests make them.
+/// A piece request is answered `503` with `Retry-After: 30`; the other
+/// connection finishes the piece it is in but asks for no other until the
+/// 30 s are over.
+#[tokio::test(start_paused = true)]
+async fn a_retry_after_holds_back_the_next_piece_of_every_connection() {
+    let protocol = Arc::new(Served {
+        content_digest: Some(FNV1A_32.clone()),
+        gate_at: 6 * UNIT,
+        ..Served::new(body(8 * UNIT), Vec::new())
+    });
+    protocol.busy_at.lock().expect("busy").push(2 * UNIT);
+    let setup = Setup {
+        connections: 2,
+        piece: UNIT,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+    let mut reached = protocol.reached.subscribe();
+    assert!(within(reached.wait_for(|is_held| *is_held)).await.is_some());
+    idle().await;
+
+    protocol.gate.send_replace(true);
+
+    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    let requested = protocol.requested.lock().expect("requests").clone();
+    let busy = requested.iter().position(|(_, start)| *start == 2 * UNIT);
+    let (replied, _) = requested[busy.expect("the busy request")];
+    let later = &requested[busy.expect("the busy request") + 1..];
+    assert!(
+        later.iter().all(|(at, _)| *at >= replied + BUSY_FOR),
+        "{requested:?}"
+    );
+    let placed = fixture.storage.file(&fixture.target());
+    assert_eq!(placed.as_deref(), Some(&body(8 * UNIT)[..]));
+}
+
+/// `Retry-After: 0` still holds back the job's next request for the
+/// retry gap (NFR-R3): the other connection, past its piece, waits too.
+#[tokio::test(start_paused = true)]
+async fn a_retry_after_of_zero_holds_back_the_next_piece_for_the_retry_gap() {
+    let gap = Duration::from_millis(250);
+    let protocol = Arc::new(Served {
+        content_digest: Some(FNV1A_32.clone()),
+        gate_at: 6 * UNIT,
+        busy_for: Duration::ZERO,
+        ..Served::new(body(8 * UNIT), Vec::new())
+    });
+    protocol.busy_at.lock().expect("busy").push(2 * UNIT);
+    let setup = Setup {
+        connections: 2,
+        piece: UNIT,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    let id = fixture.add().await;
+    let mut reached = protocol.reached.subscribe();
+    assert!(within(reached.wait_for(|is_held| *is_held)).await.is_some());
+    idle().await;
+
+    protocol.gate.send_replace(true);
+
+    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    let requested = protocol.requested.lock().expect("requests").clone();
+    let busy = requested.iter().position(|(_, start)| *start == 2 * UNIT);
+    let (replied, _) = requested[busy.expect("the busy request")];
+    let later = &requested[busy.expect("the busy request") + 1..];
+    assert!(!later.is_empty());
+    assert!(later.iter().all(|(at, _)| *at >= replied + gap), "{requested:?}");
+}
+
+/// What an engine left when it stopped a three-connection job of `len`
+/// bytes whose responses gave content digests, before any counted.
+async fn stopped_with_digests(len: u64) -> (bw_core::ids::JobId, Arc<MemoryState>, Arc<MemoryStorage>) {
+    let (state, storage) = (Arc::new(MemoryState::default()), storage());
+    let protocol = Arc::new(Served {
+        content_digest: Some(FNV1A_32.clone()),
+        gate_at: UNIT,
+        ..Served::new(body(len), Vec::new())
+    });
+    let first = Fixture::start(Setup {
+        state: state.clone(),
+        storage: storage.clone(),
+        connections: 3,
+        ..Setup::new(protocol.clone())
+    })
+    .await;
+    let id = first.add().await;
+    let mut reached = protocol.reached.subscribe();
+    assert!(within(reached.wait_for(|is_held| *is_held)).await.is_some());
+    first.engine.stop().await;
+    (id, state, storage)
+}
+
+/// A job whose server sent digests before asks in pieces. The first
+/// range's request waits for its headers, and the second range's first
+/// piece for its last byte; the third connection takes half of the second
+/// range, and its request is refused `503`, `Retry-After: 30`. The second
+/// connection, past its first piece, then gives the rest back, and the
+/// first range's request, answered only then, is refused too. No connection runs, but the given-back range
+/// still waits in line, so the attempt goes on.
+#[tokio::test(start_paused = true)]
+async fn a_range_given_back_in_a_quiet_period_keeps_the_attempt_going() {
+    let (id, state, storage) = stopped_with_digests(12 * UNIT).await;
+    let protocol = Arc::new(Served {
+        content_digest: Some(FNV1A_32.clone()),
+        held_open_at: 0,
+        open_gate: Some(watch::Sender::new(false)),
+        end_gates: EndGates::at(&[6 * UNIT]),
+        ..Served::new(body(12 * UNIT), Vec::new())
+    });
+    protocol.busy_at.lock().expect("busy").extend([0, 9 * UNIT]);
+    let setup = Setup {
+        state,
+        storage,
+        connections: 3,
+        piece: UNIT,
+        ..Setup::new(protocol.clone())
+    };
+    let fixture = Fixture::start(setup).await;
+    // The third connection's request, half of the second range, has been refused.
+    idle().await;
+    assert!(protocol.end_gates.end_in(&[6 * UNIT]).await);
+
+    let open_gate = protocol.open_gate.as_ref().expect("an open gate");
+    open_gate.send_replace(true);
+    idle().await;
+
+    let job = fixture.engine.job(id).await.expect("job");
+    assert_eq!(job.state, State::Active, "the attempt ended");
+    assert_eq!(fixture.settled(id).await.state, State::Complete);
+    assert_eq!(protocol.probes(), 1, "the attempt ended");
+    let placed = fixture.storage.file(&fixture.target());
+    assert_eq!(placed.as_deref(), Some(&body(12 * UNIT)[..]));
 }

@@ -1,10 +1,14 @@
 //! Wire types of `job.add`.
 
+use std::fmt;
+
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::de::{self, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::job::JobView;
-use super::request::RequestParams;
+use super::request::{OptionsChange, RequestHeader, RequestParams};
+use crate::request::Secret;
 
 /// `job.add`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -20,17 +24,50 @@ pub struct AddParams {
 }
 
 /// One input of `job.add`: the input alone, or with options of its own.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// An entry is read field by field, so a refusal names the path inside it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum AddInput {
     Input(String),
     Entry(AddEntry),
 }
 
+impl<'de> Deserialize<'de> for AddInput {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(InputVisitor)
+    }
+}
+
+struct InputVisitor;
+
+impl<'de> Visitor<'de> for InputVisitor {
+    type Value = AddInput;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("an input or an entry with one")
+    }
+
+    fn visit_str<E: de::Error>(self, input: &str) -> Result<AddInput, E> {
+        Ok(AddInput::Input(input.to_owned()))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<AddInput, A::Error> {
+        AddEntry::deserialize(de::value::MapAccessDeserializer::new(map)).map(AddInput::Entry)
+    }
+}
+
 impl AddInput {
     pub fn input(&self) -> &str {
         match self {
             Self::Input(input) | Self::Entry(AddEntry { input, .. }) => input,
+        }
+    }
+
+    /// The options the input gives its own job, if any.
+    pub fn own_options(&self) -> Option<&OptionsChange> {
+        match self {
+            Self::Input(_) => None,
+            Self::Entry(entry) => entry.options.as_ref(),
         }
     }
 }
@@ -43,7 +80,7 @@ impl From<&str> for AddInput {
 
 /// An input with the options only its own job takes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AddEntry {
     pub input: String,
     /// The file's name, instead of the one the server suggests.
@@ -53,6 +90,14 @@ pub struct AddEntry {
     /// SHA-1, 64 SHA-256, 128 SHA-512. BLAKE3 needs its prefix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checksum: Option<String>,
+    /// Request options and connection limit for this job alone, each in
+    /// place of the shared one of the same name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<OptionsChange>,
+    /// A checksum `job.probe` found published next to the URL, written as
+    /// `checksum` is; kept with the sidecar file as its origin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_checksum: Option<String>,
 }
 
 /// What `job.add` does with an input an existing job already has. An input
@@ -78,10 +123,20 @@ pub struct AddResult {
     /// The existing jobs `onDuplicate: "skip"` left in place.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<JobView>,
+    /// The indices in `inputs` of the inputs left out as duplicates that
+    /// carried request options, shared or their own, which no job took:
+    /// the existing job keeps its own. Absent when none.
+    #[serde(
+        rename = "requestOptionsNotApplied",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub request_options_not_applied: Vec<u32>,
 }
 
 /// Options shared by every input of one `job.add`. The request options are
-/// stored encrypted; no result reports a header or cookie value.
+/// stored encrypted; no result reports a header or cookie value. Cookies
+/// and headers go only to each input's own origin (scheme, host, and port).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddOptions {
@@ -95,6 +150,29 @@ pub struct AddOptions {
     /// `connections.per_job`; the per-host and total caps still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_connections: Option<u16>,
-    #[serde(flatten)]
-    pub request: RequestParams,
+    /// Extra request headers, in order; a name may repeat.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub headers: Vec<RequestHeader>,
+    /// The `Cookie` header's value, such as `session=abc; theme=dark`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cookies: Option<Secret>,
+    /// Replaces Bitwire's own `User-Agent`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_agent: Option<String>,
+    /// An `http` or `https` URL sent as `Referer`, without its fragment.
+    /// It can name a private page, so it is a secret like the cookies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub referrer: Option<Secret>,
+}
+
+impl AddOptions {
+    /// The request options alone.
+    pub fn request(&self) -> RequestParams {
+        RequestParams {
+            headers: self.headers.clone(),
+            cookies: self.cookies.clone(),
+            user_agent: self.user_agent.clone(),
+            referrer: self.referrer.clone(),
+        }
+    }
 }

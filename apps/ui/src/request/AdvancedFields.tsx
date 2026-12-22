@@ -6,7 +6,7 @@
 import { createUniqueId, type JSX, Show } from "solid-js";
 
 import { FieldMessage, Stepper } from "../components";
-import type { RequestField } from "../engine/rpc.gen";
+import type { OptionField } from "../engine/rpc.gen";
 import { HeaderList } from "./HeaderList";
 import { CONNECTIONS, connectionsOf, connectionsProblem, type RequestDraft, type RequestRefusals, type SavedRequest } from "./model";
 import { SecretInput } from "./SecretInput";
@@ -19,7 +19,7 @@ export interface RequestFieldsProps {
   refusals: RequestRefusals;
   onChange: (change: Partial<RequestDraft>) => void;
   /** Lets a stale refusal go when its field is edited. */
-  onEdit: (field: RequestField) => void;
+  onEdit: (field: OptionField) => void;
 }
 
 /** Connections, in the add dialog's Advanced section and as the editor's own field. */
@@ -215,7 +215,7 @@ function TextOption(props: RequestFieldsProps & { field: "userAgent" | "referrer
       />
       <Show when={refusal()}>{(message) => <FieldMessage id={`${id}-message`} severity="danger" text={message()} />}</Show>
       <Show when={props.field === "referrer" && (props.saved?.referrer ?? "") !== ""}>
-        <FieldMessage id={`${id}-note`} severity="info" text="Shown without its query." />
+        <FieldMessage id={`${id}-note`} severity="info" text="Only its site is shown; the page is kept unless you change it." />
       </Show>
     </div>
   );

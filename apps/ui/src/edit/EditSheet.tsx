@@ -6,7 +6,7 @@ import { createSignal, Show } from "solid-js";
 import { createFreeSpace } from "../add/space";
 import { ChecksumField } from "../checksum/ChecksumField";
 import { Button, Disclosure, FieldMessage, InlineAlert, Select, Sheet } from "../components";
-import type { EngineApi, JobView, RequestField } from "../engine/rpc.gen";
+import type { EngineApi, JobView, OptionField } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { AdvancedFields, ConnectionsField } from "../request/AdvancedFields";
 import { createDefaultConnections } from "../request/defaults";
@@ -133,7 +133,7 @@ function refusalsOf(form: EditForm): RequestRefusals {
   return refused === undefined || refused.field === "sheet" || !REQUEST_FIELDS.has(refused.field) ? {} : { [refused.field]: refused.text };
 }
 
-const REQUEST_FIELDS: ReadonlySet<string> = new Set<RequestField>(["headers", "cookies", "userAgent", "referrer", "maxConnections"]);
+const REQUEST_FIELDS: ReadonlySet<string> = new Set<OptionField>(["headers", "cookies", "userAgent", "referrer", "maxConnections"]);
 
 function fieldProps(form: EditForm) {
   return { draft: form.request.draft(), saved: form.request.saved(), refusals: refusalsOf(form), onChange: form.request.change, onEdit: () => undefined };

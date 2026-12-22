@@ -8,14 +8,16 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
+use bw_core::log::LogEvent;
 use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::request::RequestContext;
 use bw_core::request_rules;
 
+use crate::contexts::FIRST_REVISION;
 use crate::edit::valid_name;
 use crate::engine::absolute;
 use crate::request::check_connections;
-use crate::{AppError, Data, Engine, fresh, history, jobs, name};
+use crate::{AppError, Data, Engine, fresh, history, jobs, log, name};
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,8 +35,9 @@ pub struct NewJob {
     pub job: AddJob,
     /// The file's name, which no server suggestion replaces.
     pub name: Option<String>,
-    /// What the user says the file's digest is.
-    pub checksum: Option<Checksum>,
+    /// What the user says the file's digest is, and one published next to
+    /// it, each with its origin.
+    pub checksums: Vec<Checksum>,
     /// What its requests carry; stored sealed, and only when not empty.
     pub context: RequestContext,
     /// Its own connection limit; `None` uses `connections.per_job`.
@@ -46,7 +49,7 @@ impl From<AddJob> for NewJob {
         Self {
             job,
             name: None,
-            checksum: None,
+            checksums: Vec::new(),
             context: RequestContext::default(),
             max_connections: None,
         }
@@ -61,12 +64,27 @@ struct Extras {
     sealed: HashMap<JobId, SealedContext>,
 }
 
+/// The positions of the adds whose context no job took, in order.
+fn unsealed(contexts: &HashMap<JobId, (usize, RequestContext)>, extras: &Extras) -> Vec<usize> {
+    let mut positions: Vec<usize> = contexts
+        .iter()
+        .filter(|(id, _)| !extras.sealed.contains_key(id))
+        .map(|(_, (position, _))| *position)
+        .collect();
+    positions.sort_unstable();
+    positions
+}
+
 /// What `Engine::add_all` did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Added {
     pub jobs: Vec<JobRecord>,
     /// Existing jobs `OnDuplicate::Skip` left in place of an input.
     pub skipped: Vec<JobRecord>,
+    /// The positions in the adds of those left out as duplicates that
+    /// carried request options, which no job took: the existing job keeps
+    /// its own. In order.
+    pub unapplied_contexts: Vec<usize>,
 }
 
 impl Engine {
@@ -87,16 +105,16 @@ impl Engine {
         let _adding = self.core.adding.lock().await;
         let mut records = Vec::with_capacity(adds.len());
         let mut extras = Extras::default();
-        for add in adds {
+        let mut contexts = HashMap::new();
+        for (index, add) in adds.into_iter().enumerate() {
             let new: NewJob = add.into();
             request_rules::check(&new.context).map_err(AppError::RequestOption)?;
-            check_connections(new.max_connections)?;
+            check_connections(new.max_connections).map_err(AppError::RequestOption)?;
             let context = new.context.clone();
             let (record, chosen_name) = self.record(new).await?;
             extras.named.extend(chosen_name);
             if context != RequestContext::default() {
-                let sealed = self.core.shared.contexts.seal(record.id, &context).await?;
-                extras.sealed.insert(record.id, sealed);
+                contexts.insert(record.id, (index, context));
             }
             records.push(record);
         }
@@ -105,26 +123,41 @@ impl Engine {
         } else {
             self.settle_duplicates(&mut records, on_duplicate).await?
         };
+        self.seal_kept(&records, &contexts, &mut extras).await?;
+        let unapplied_contexts = unsealed(&contexts, &extras);
         let _naming = self.core.shared.naming.lock().await;
         self.number_taken(&mut records).await?;
         self.store_new(&mut records, &extras).await?;
         Ok(Added {
             jobs: records,
             skipped,
+            unapplied_contexts,
         })
+    }
+
+    /// Seals the contexts of the jobs that are added, once duplicates are
+    /// settled, so no key is made for an add that adds nothing.
+    async fn seal_kept(
+        &self,
+        records: &[JobRecord],
+        contexts: &HashMap<JobId, (usize, RequestContext)>,
+        extras: &mut Extras,
+    ) -> Result<(), AppError> {
+        let sealer = &self.core.shared.contexts;
+        for record in records {
+            let Some((_, context)) = contexts.get(&record.id) else {
+                continue;
+            };
+            let sealed = sealer.seal(record.id, FIRST_REVISION, context).await?;
+            extras.sealed.insert(record.id, sealed);
+        }
+        Ok(())
     }
 
     /// The job `add` asks for, without its position, and its id when the
     /// name was chosen.
     async fn record(&self, new: NewJob) -> Result<(JobRecord, Option<JobId>), AppError> {
-        let NewJob {
-            job: add,
-            name,
-            checksum,
-            max_connections,
-            ..
-        } = new;
-        let name = name.as_deref().map(valid_name).transpose()?;
+        let (add, name) = (new.job, new.name.as_deref().map(valid_name).transpose()?);
         self.check(&add)?;
         let shared = &self.core.shared;
         let queue = self.queue(add.queue.unwrap_or(self.default_queue)).await?;
@@ -142,6 +175,7 @@ impl Engine {
             created_at: shared.jobs.clock.wall(),
             completed_at: None,
             error_message: None,
+            error_detail: None,
             disk_full: None,
             mime: None,
             has_ranges: None,
@@ -149,9 +183,12 @@ impl Engine {
             retry_at: None,
             elapsed_seconds: 0,
             position: 0,
-            checksums: checksum.into_iter().collect(),
+            checksums: new.checksums,
             mismatch_restarts: 0,
-            max_connections,
+            max_connections: new.max_connections,
+            context_revision: FIRST_REVISION,
+            ignores_content_digest: false,
+            has_seen_content_digest: false,
         };
         Ok((record, name.map(|_| id)))
     }
@@ -217,7 +254,10 @@ impl Engine {
         }
         let mut writes: Vec<StateWrite> = records
             .iter()
-            .flat_map(|record| jobs::stored(record, &[]))
+            .flat_map(|record| {
+                let added = log::note(record.id, record.created_at, LogEvent::Added);
+                jobs::stored(record, &[]).into_iter().chain([added])
+            })
             .collect();
         let chosen = records.iter().filter(|record| extras.named.contains(&record.id));
         writes.extend(chosen.map(|record| {

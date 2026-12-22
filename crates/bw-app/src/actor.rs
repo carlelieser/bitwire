@@ -5,12 +5,14 @@ use std::time::Duration;
 
 use bw_core::ids::JobId;
 use bw_core::job::{Event, PauseReason};
+use bw_core::log::LogEvent;
 use bw_core::ports::{AdapterFailure, ClockPort, JobRecord, NetEnvPort};
 use tokio::sync::watch;
 
 use crate::disk_full;
 use crate::engine::Shared;
 use crate::jobs::Change;
+use crate::log;
 use crate::retry::{Backoff, is_offline, wall_after};
 use crate::transfer::{Attempt, stopped};
 
@@ -85,7 +87,7 @@ pub(crate) async fn run(shared: &Shared, id: JobId, mut stop: watch::Receiver<Op
         let Some(delay) = backoff.delay(&failure, attempts) else {
             return fail(shared, id, failure).await;
         };
-        if !wait(&mut attempt, delay).await {
+        if !wait(&mut attempt, delay, failure).await {
             return;
         }
     }
@@ -98,13 +100,19 @@ async fn settle(shared: &Shared, id: JobId, event: Event) {
     drop(outcome);
 }
 
-/// Fails the job with `failure`, keeping its message for the detail pane.
+/// Fails the job with `failure`, keeping its message and detail for the
+/// detail pane.
 async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
+    let failed = log::failed(&failure);
     let change = Change {
         event: Event::Fatal(failure.kind),
         command: "job actor",
-        edit: |job: &mut JobRecord| job.error_message = Some(failure.message),
+        edit: |job: &mut JobRecord| {
+            job.error_message = Some(failure.message);
+            job.error_detail = failure.detail;
+        },
         extra: Vec::new(),
+        notes: vec![failed],
     };
     drop(shared.jobs.apply_change(id, change).await);
 }
@@ -114,11 +122,14 @@ async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
 /// was stopped or moved on.
 async fn wait_for_network(attempt: &mut Attempt<'_>) -> bool {
     let jobs = &attempt.shared.jobs;
-    if jobs
-        .apply(attempt.id, Event::Stalled, "network down")
-        .await
-        .is_err()
-    {
+    let change = Change {
+        event: Event::Stalled,
+        command: "network down",
+        edit: |_: &mut JobRecord| {},
+        extra: Vec::new(),
+        notes: vec![LogEvent::Offline],
+    };
+    if jobs.apply_change(attempt.id, change).await.is_err() {
         return false;
     }
     let net_env = &*attempt.shared.net_env;
@@ -138,15 +149,22 @@ async fn until_online(net_env: &dyn NetEnvPort, clock: &dyn ClockPort) {
     }
 }
 
-/// Spends `delay` in `Waiting`; false when the job was stopped or moved on.
-async fn wait(attempt: &mut Attempt<'_>, delay: Duration) -> bool {
+/// Spends `delay` in `Waiting` after `failure`; false when the job was
+/// stopped or moved on.
+async fn wait(attempt: &mut Attempt<'_>, delay: Duration, failure: AdapterFailure) -> bool {
     let jobs = &attempt.shared.jobs;
     let retry_at = wall_after(&*jobs.clock, delay);
+    let retrying = LogEvent::Retrying {
+        error: failure.kind,
+        message: failure.message,
+        retry_at: retry_at.0,
+    };
     let change = Change {
         event: Event::Stalled,
         command: "job actor",
         edit: |job: &mut JobRecord| job.retry_at = Some(retry_at),
         extra: Vec::new(),
+        notes: vec![retrying],
     };
     if jobs.apply_change(attempt.id, change).await.is_err() {
         return false;

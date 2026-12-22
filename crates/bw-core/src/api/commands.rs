@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::request::RequestHeader;
+use super::request::{OptionsChange, RequestHeader};
 use super::select::Selection;
 use crate::request::Secret;
 
@@ -15,6 +15,9 @@ pub struct GetParams {
     /// Extra parts of the job to return.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub include: Vec<Include>,
+    /// With `include: ["log"]`: only entries whose `seq` is greater.
+    #[serde(default, rename = "logAfter", skip_serializing_if = "Option::is_none")]
+    pub log_after: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -26,6 +29,8 @@ pub enum Include {
     Connections,
     /// What the job's requests carry, without a secret value.
     Request,
+    /// The job's stored events, oldest first.
+    Log,
 }
 
 /// The bytes of a job's file that are written.
@@ -36,6 +41,10 @@ pub struct SegmentsView {
     pub size: Option<u64>,
     /// `[start, end)` pairs, in order, not touching.
     pub complete: Vec<[u64; 2]>,
+    /// `[start, end)` of blocks whose bytes failed a per-chunk checksum and
+    /// are not written again yet, in order, not touching; never complete.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed: Vec<[u64; 2]>,
 }
 
 /// Where a connection is in its life.
@@ -128,7 +137,20 @@ pub struct UpdateParams {
         skip_serializing_if = "Option::is_none"
     )]
     #[schemars(extend("x-clearable" = true))]
-    pub referrer: Option<Option<String>>,
+    pub referrer: Option<Option<Secret>>,
+}
+
+impl UpdateParams {
+    /// The request options and connection limit the update changes.
+    pub fn options(&self) -> OptionsChange {
+        OptionsChange {
+            max_connections: self.max_connections,
+            headers: self.headers.clone(),
+            cookies: self.cookies.clone(),
+            user_agent: self.user_agent.clone(),
+            referrer: self.referrer.clone(),
+        }
+    }
 }
 
 /// `job.retry`: queues failed jobs again.

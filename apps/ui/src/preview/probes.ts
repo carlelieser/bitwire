@@ -16,6 +16,18 @@ const BY_WORD: readonly (readonly [string, number | undefined])[] = [
 
 const DEFAULT_SIZE = 700 * MB;
 
+/** The SHA-256 of the empty file, which the fake server publishes. */
+const PUBLISHED_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+/** A `.sha256` file beside a link with "published" in it. */
+function published(input: string, isDiscovering: boolean): Pick<ProbeResult, "publishedChecksum"> {
+  const url = URL.parse(input);
+  if (!isDiscovering || url === null || !input.includes("published")) {
+    return {};
+  }
+  return { publishedChecksum: { checksum: `sha256:${PUBLISHED_SHA256}`, url: `${url.origin}${url.pathname}.sha256` } };
+}
+
 /** How the HTTP adapter fails a probe, by a word in the link: its data, then its message for the host. */
 const FAILURES: readonly (readonly [string, ErrorCause, (host: string) => string])[] = [
   ["broken", { kind: "no_source", status: 404 }, (host) => `${host} answered 404 Not Found`],
@@ -35,7 +47,7 @@ const FAILURES: readonly (readonly [string, ErrorCause, (host: string) => string
 /** The word of a link the server answers 403 to until the probe sends a cookie. */
 const COOKIE_WALL = "needs-cookie";
 
-export function probeOf(input: string, options?: RequestParams): ProbeResult {
+export function probeOf(input: string, isDiscovering = false, options?: RequestParams): ProbeResult {
   const hasCookie = (options?.cookies ?? "") !== "";
   const failure = FAILURES.find(([word]) => input.includes(word) && !(word === COOKIE_WALL && hasCookie));
   if (failure !== undefined) {
@@ -45,5 +57,6 @@ export function probeOf(input: string, options?: RequestParams): ProbeResult {
   const found = BY_WORD.find(([word]) => input.includes(word));
   const size = found === undefined ? DEFAULT_SIZE : found[1];
   const suggestedName = URL.parse(input)?.pathname.split("/").filter((part) => part.length > 0).pop();
-  return { hasRanges: true, mime: "application/octet-stream", ...(size === undefined ? {} : { size }), ...(suggestedName === undefined ? {} : { suggestedName }) };
+  const named = suggestedName === undefined ? {} : { suggestedName };
+  return { hasRanges: true, mime: "application/octet-stream", ...(size === undefined ? {} : { size }), ...named, ...published(input, isDiscovering) };
 }

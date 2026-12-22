@@ -21,6 +21,24 @@
               "string",
               "null"
             ]
+          },
+          "options": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OptionsChange"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Request options and connection limit for this job alone, each in\nplace of the shared one of the same name."
+          },
+          "publishedChecksum": {
+            "description": "A checksum `job.probe` found published next to the URL, written as\n`checksum` is; kept with the sidecar file as its origin.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -37,10 +55,10 @@
             "$ref": "#/components/schemas/AddEntry"
           }
         ],
-        "description": "One input of `job.add`: the input alone, or with options of its own."
+        "description": "One input of `job.add`: the input alone, or with options of its own.\nAn entry is read field by field, so a refusal names the path inside it."
       },
       "AddOptions": {
-        "description": "Options shared by every input of one `job.add`. The request options are\nstored encrypted; no result reports a header or cookie value.",
+        "description": "Options shared by every input of one `job.add`. The request options are\nstored encrypted; no result reports a header or cookie value. Cookies\nand headers go only to each input's own origin (scheme, host, and port).",
         "properties": {
           "cookies": {
             "anyOf": [
@@ -85,11 +103,15 @@
             ]
           },
           "referrer": {
-            "description": "An `http` or `https` URL sent as `Referer`, without its fragment.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An `http` or `https` URL sent as `Referer`, without its fragment.\nIt can name a private page, so it is a secret like the cookies."
           },
           "userAgent": {
             "description": "Replaces Bitwire's own `User-Agent`.",
@@ -107,6 +129,15 @@
           "jobs": {
             "items": {
               "$ref": "#/components/schemas/JobView"
+            },
+            "type": "array"
+          },
+          "requestOptionsNotApplied": {
+            "description": "The indices in `inputs` of the inputs left out as duplicates that\ncarried request options, shared or their own, which no job took:\nthe existing job keeps its own. Absent when none.",
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
             },
             "type": "array"
           },
@@ -173,6 +204,11 @@
             "const": "unsupported",
             "description": "No verifier computes the algorithm, so the checksum is not enforced.",
             "type": "string"
+          },
+          {
+            "const": "ignored",
+            "description": "A piece's digest from the server that the bytes failed twice, hashing\nthe same both times: the digest is wrong, so the job stopped\nchecking `Content-Digest`; whole-file checksums still apply.",
+            "type": "string"
           }
         ]
       },
@@ -199,6 +235,20 @@
           },
           "origin": {
             "$ref": "#/components/schemas/ChecksumOriginView"
+          },
+          "range": {
+            "description": "`[start, end)` of the bytes a piece checksum covers, such as the\n`Content-Digest` of one response; absent for the whole file.",
+            "items": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/ChecksumStatus"
@@ -349,6 +399,21 @@
         ],
         "type": "string"
       },
+      "EngineLimits": {
+        "description": "The engine's limits in effect: what `engine.setLimits` answers.",
+        "properties": {
+          "download": {
+            "description": "Bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "EngineStatus": {
         "description": "`engine.status`.",
         "properties": {
@@ -436,13 +501,13 @@
           "field": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RequestField"
+                "$ref": "#/components/schemas/ErrorField"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "`invalid_input`: the request option that was refused."
+            "description": "`invalid_input`: the parameter that was refused."
           },
           "jobId": {
             "description": "`duplicate`: the job that already has the input.",
@@ -454,6 +519,24 @@
           "kind": {
             "$ref": "#/components/schemas/ErrorKind",
             "description": "Repeats the code's name."
+          },
+          "path": {
+            "description": "`invalid_input` with a request option's `field`: where in the params\nthe refused value is, such as `inputs[1].options.headers[0].value`;\nnever the value.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LimitRule"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input`: the rule the refused speed limit broke."
           },
           "storage": {
             "anyOf": [
@@ -478,6 +561,17 @@
           "kind"
         ],
         "type": "object"
+      },
+      "ErrorField": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/OptionField"
+          },
+          {
+            "$ref": "#/components/schemas/LimitField"
+          }
+        ],
+        "description": "The parameter a refusal is about (`data.field`), by the name the caller\ngave it: a request option or connection limit, or a speed limit."
       },
       "ErrorKind": {
         "description": "Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus\nBitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].",
@@ -513,6 +607,16 @@
           {
             "const": "untrusted_certificate",
             "description": "The server's certificate does not chain to a trusted root.",
+            "type": "string"
+          },
+          {
+            "const": "credentials_unavailable",
+            "description": "The credential store is locked, refused access, or missing; the job\ncan run once it is available again.",
+            "type": "string"
+          },
+          {
+            "const": "credentials_unreadable",
+            "description": "The key that seals request contexts is missing or malformed, or the\njob's saved context does not open with it.",
             "type": "string"
           }
         ]
@@ -551,6 +655,11 @@
             "const": "request",
             "description": "What the job's requests carry, without a secret value.",
             "type": "string"
+          },
+          {
+            "const": "log",
+            "description": "The job's stored events, oldest first.",
+            "type": "string"
           }
         ]
       },
@@ -578,6 +687,17 @@
       },
       "JobErrorView": {
         "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FailureDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What went wrong beyond the kind, when the engine could tell."
+          },
           "kind": {
             "description": "A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).",
             "type": "string"
@@ -635,6 +755,26 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "JobLogView": {
+        "properties": {
+          "entries": {
+            "description": "Oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/LogEntryView"
+            },
+            "type": "array"
+          },
+          "hasEarlier": {
+            "description": "Older entries were dropped to keep the log within its bounds.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entries",
+          "hasEarlier"
+        ],
         "type": "object"
       },
       "JobProgress": {
@@ -842,6 +982,17 @@
             "description": "The URL, magnet link, or file the job was added with.",
             "type": "string"
           },
+          "log": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobLogView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only from `job.get` with `include: [\"log\"]`."
+          },
           "maxConnections": {
             "description": "The job's own connection limit; absent when it uses `connections.per_job`.",
             "format": "uint16",
@@ -967,6 +1118,113 @@
         ],
         "type": "object"
       },
+      "LimitField": {
+        "description": "The value a refused limit was given as.",
+        "oneOf": [
+          {
+            "enum": [
+              "limits.download",
+              "limits.presets"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "download",
+            "description": "`engine.setLimits`'s `download`.",
+            "type": "string"
+          },
+          {
+            "const": "downloadLimit",
+            "description": "A queue's `downloadLimit` in `queue.create` or `queue.update`.",
+            "type": "string"
+          }
+        ]
+      },
+      "LimitRule": {
+        "description": "The rule a refused limit broke.",
+        "oneOf": [
+          {
+            "description": "Outside `min` to `max` bytes per second.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "outOfRange",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "min",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "More presets than `max`.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "tooManyPresets",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Not a size per second such as `\"5MB\"`.",
+            "properties": {
+              "name": {
+                "const": "notARate",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "LimitsEvent": {
+        "description": "`engine.limits`: the engine's limits in effect, sent when they change.",
+        "properties": {
+          "download": {
+            "description": "Download bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq"
+        ],
+        "type": "object"
+      },
       "ListResult": {
         "properties": {
           "jobs": {
@@ -987,6 +1245,372 @@
           "jobs"
         ],
         "type": "object"
+      },
+      "LogEntryView": {
+        "description": "One thing that happened to a job.",
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "added",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The job got a queue slot.",
+            "properties": {
+              "kind": {
+                "const": "started",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The probe was redirected; `to` is where the redirects ended, its\nscheme, host, and port alone.",
+            "properties": {
+              "kind": {
+                "const": "redirected",
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "to"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The probe succeeded and bytes are on their way.",
+            "properties": {
+              "hasRanges": {
+                "type": "boolean"
+              },
+              "kind": {
+                "const": "downloading",
+                "type": "string"
+              },
+              "totalBytes": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "hasRanges"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A connection failed while others ran, and its range is retried;\n`count` failures of this `error` in a row, the first at `firstAt`\n(Unix seconds), the last at the entry's time, with its `message`.",
+            "properties": {
+              "count": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "error": {
+                "$ref": "#/components/schemas/JobErrorKind"
+              },
+              "firstAt": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "kind": {
+                "const": "connection_failed",
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "error",
+              "message",
+              "count",
+              "firstAt"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The attempt failed and the next starts at `retryAt` (Unix seconds).",
+            "properties": {
+              "error": {
+                "$ref": "#/components/schemas/JobErrorKind"
+              },
+              "kind": {
+                "const": "retrying",
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryAt": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "error",
+              "message",
+              "retryAt"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The network is down; the job waits for it.",
+            "properties": {
+              "kind": {
+                "const": "offline",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The host asked for no requests until `retryAt` (Unix seconds).",
+            "properties": {
+              "kind": {
+                "const": "host_busy",
+                "type": "string"
+              },
+              "retryAt": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "retryAt"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "paused",
+                "type": "string"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/PausedReason"
+              }
+            },
+            "required": [
+              "kind",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "resumed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Hashing the file against its checksums.",
+            "properties": {
+              "kind": {
+                "const": "verifying",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The file matched these algorithms' checksums.",
+            "properties": {
+              "algorithms": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "const": "verified",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "algorithms"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The file did not match its `algorithm` checksum; the download starts over.",
+            "properties": {
+              "algorithm": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "checksum_mismatch",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "algorithm"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "completed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`message` is the reason alone; a failure on disk adds `storage`.",
+            "properties": {
+              "error": {
+                "$ref": "#/components/schemas/JobErrorKind"
+              },
+              "kind": {
+                "const": "failed",
+                "type": "string"
+              },
+              "message": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "storage": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StorageFault"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "error"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The engine quit while the job ran; it queues again at the next start.",
+            "properties": {
+              "kind": {
+                "const": "stopped",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The engine stopped without stopping the job, as in a crash; the\njob was queued again as the engine started.",
+            "properties": {
+              "kind": {
+                "const": "interrupted",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`job.retry` queued the failed job again.",
+            "properties": {
+              "kind": {
+                "const": "retried",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`job.refreshSource` gave the failed job a new link.",
+            "properties": {
+              "kind": {
+                "const": "link_updated",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "at": {
+            "description": "Unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "level": {
+            "$ref": "#/components/schemas/LogLevel"
+          },
+          "seq": {
+            "description": "Grows with every entry; `logAfter` takes it to fetch only newer ones.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "at",
+          "level"
+        ],
+        "type": "object"
+      },
+      "LogLevel": {
+        "enum": [
+          "info",
+          "warning",
+          "error"
+        ],
+        "type": "string"
       },
       "OnDuplicate": {
         "description": "What `job.add` does with an input an existing job already has. An input\ngiven twice in one call counts once, except with `add`.",
@@ -1013,8 +1637,98 @@
           }
         ]
       },
+      "OptionField": {
+        "description": "A request option or connection limit that was refused.",
+        "oneOf": [
+          {
+            "const": "headers",
+            "description": "`job.add`'s `options.headers`.",
+            "type": "string"
+          },
+          {
+            "const": "cookies",
+            "description": "`job.add`'s `options.cookies`.",
+            "type": "string"
+          },
+          {
+            "const": "userAgent",
+            "description": "`job.add`'s `options.userAgent`.",
+            "type": "string"
+          },
+          {
+            "const": "referrer",
+            "description": "`job.add`'s `options.referrer`.",
+            "type": "string"
+          },
+          {
+            "const": "maxConnections",
+            "description": "`job.add`'s and `job.update`'s `maxConnections`.",
+            "type": "string"
+          }
+        ]
+      },
+      "OptionsChange": {
+        "additionalProperties": false,
+        "description": "Request options and connection limit, each given one in place of the\none of the same name: in a `job.add` entry, the shared one for that job\nalone. `null`, and for `headers` an empty list, leaves the job none of\nit; a field left out keeps the shared one. Cookies, headers, and the\nreferrer go only to the entry's own origin.",
+        "properties": {
+          "cookies": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replaces the shared `Cookie` value, or `null` to send none.",
+            "x-clearable": true
+          },
+          "headers": {
+            "description": "Replaces the shared headers; an empty list sends none.",
+            "items": {
+              "$ref": "#/components/schemas/RequestHeader"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "maxConnections": {
+            "description": "1 to 32 concurrent range requests, or `null` for `connections.per_job`.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-clearable": true
+          },
+          "referrer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replaces the shared referrer, or `null` to send none.",
+            "x-clearable": true
+          },
+          "userAgent": {
+            "description": "Replaces the shared user agent, or `null` for Bitwire's own.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        "type": "object"
+      },
       "PausedReason": {
-        "description": "Why a job is paused.",
+        "description": "Why a job is paused. Resume scopes match on it, so `engine.resumeAll`\nnever resumes a job the user paused individually.",
         "oneOf": [
           {
             "enum": [
@@ -1040,7 +1754,7 @@
           },
           {
             "const": "input_required",
-            "description": "A plugin needs answers; `job.answer` resumes the job.",
+            "description": "A plugin returned `needs-input`; `job.answer` resumes the job.",
             "type": "string"
           }
         ]
@@ -1076,6 +1790,17 @@
               "string",
               "null"
             ]
+          },
+          "publishedChecksum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishedChecksum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A checksum found in a sidecar file next to the URL; looked for only\nwhile `checksum.sidecar_discovery` is on."
           },
           "size": {
             "format": "uint64",
@@ -1115,6 +1840,24 @@
         "required": [
           "seq",
           "jobs"
+        ],
+        "type": "object"
+      },
+      "PublishedChecksum": {
+        "description": "A checksum published next to a download.",
+        "properties": {
+          "checksum": {
+            "description": "`algorithm:hex`, as `job.add` takes it in `publishedChecksum`.",
+            "type": "string"
+          },
+          "url": {
+            "description": "The sidecar file it was read from.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checksum",
+          "url"
         ],
         "type": "object"
       },
@@ -1168,6 +1911,15 @@
             "description": "Folder for jobs added without one; absent uses `storage.default_dir`.",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "downloadLimit": {
+            "description": "Bytes per second its jobs download at most together; absent is\nunlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -1243,17 +1995,6 @@
         ],
         "type": "object"
       },
-      "RequestField": {
-        "description": "The per-job option a refusal is about.",
-        "enum": [
-          "headers",
-          "cookies",
-          "userAgent",
-          "referrer",
-          "maxConnections"
-        ],
-        "type": "string"
-      },
       "RequestHeader": {
         "additionalProperties": false,
         "description": "One extra request header.",
@@ -1295,11 +2036,15 @@
             "type": "array"
           },
           "referrer": {
-            "description": "An `http` or `https` URL sent as `Referer`, without its fragment.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An `http` or `https` URL sent as `Referer`, without its fragment.\nIt can name a private page, so it is a secret like the cookies."
           },
           "userAgent": {
             "description": "Replaces Bitwire's own `User-Agent`.",
@@ -1332,8 +2077,8 @@
             },
             "type": "array"
           },
-          "referrer": {
-            "description": "Without its query, where tokens and signatures travel.",
+          "referrerOrigin": {
+            "description": "The referrer's origin alone, such as `https://example.com`: its path\nand query can name a private page, so they stay sealed like the\ncookies. The origin is what every other site is sent anyway.",
             "type": [
               "string",
               "null"
@@ -1435,6 +2180,20 @@
             },
             "type": "array"
           },
+          "failed": {
+            "description": "`[start, end)` of blocks whose bytes failed a per-chunk checksum and\nare not written again yet, in order, not touching; never complete.",
+            "items": {
+              "items": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
           "size": {
             "description": "Absent while the size is unknown.",
             "format": "uint64",
@@ -1520,6 +2279,10 @@
       "SettingsView": {
         "description": "Every engine setting in effect; also the `settings.changed` payload.",
         "properties": {
+          "checksum.sidecar_discovery": {
+            "description": "Whether `job.probe` looks for a checksum file published next to the URL.",
+            "type": "boolean"
+          },
           "clipboard.enabled": {
             "description": "Whether the desktop app watches the clipboard for links to offer.",
             "type": "boolean"
@@ -1557,6 +2320,21 @@
           },
           "connections.stall_after": {
             "type": "string"
+          },
+          "limits.download": {
+            "description": "The engine's download limit per second, such as `\"5MB\"`; absent is\nunlimited.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limits.presets": {
+            "default": [],
+            "description": "The limits per second the tray and status bar offer, slowest first.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "resume.on_remote_change": {
             "$ref": "#/components/schemas/RemoteChange"
@@ -1617,6 +2395,7 @@
           "resume.on_remote_change",
           "storage.preallocate",
           "storage.default_dir",
+          "checksum.sidecar_discovery",
           "clipboard.enabled",
           "clipboard.extensions",
           "update.check",
@@ -1645,6 +2424,24 @@
             "type": "string"
           }
         ]
+      },
+      "StorageFault": {
+        "description": "A failure on disk as a client is told it: what went wrong, and the\nname of the file without its folder.",
+        "properties": {
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/StorageErrorKind"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
       },
       "SubscribeResult": {
         "properties": {
@@ -1722,6 +2519,34 @@
       "x-scope": "control"
     },
     {
+      "name": "engine.setLimits",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "download",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/EngineLimits"
+        }
+      },
+      "summary": "Sets the engine's download limit, which applies to running jobs at once.",
+      "x-scope": "control"
+    },
+    {
       "name": "engine.shutdown",
       "paramStructure": "by-name",
       "params": [],
@@ -1754,6 +2579,19 @@
               "$ref": "#/components/schemas/Include"
             },
             "type": "array"
+          }
+        },
+        {
+          "name": "logAfter",
+          "required": false,
+          "schema": {
+            "description": "With `include: [\"log\"]`: only entries whose `seq` is greater.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         }
       ],
@@ -2153,11 +2991,15 @@
           "name": "referrer",
           "required": false,
           "schema": {
-            "description": "Replaces the referrer, or `null` to send none.",
-            "type": [
-              "string",
-              "null"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
             ],
+            "description": "Replaces the referrer, or `null` to send none.",
             "x-clearable": true
           }
         },
@@ -2452,6 +3294,19 @@
           }
         },
         {
+          "name": "downloadLimit",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "maxActive",
           "required": true,
           "schema": {
@@ -2491,6 +3346,20 @@
             "description": "An absolute folder, or `null` to use `storage.default_dir`.",
             "type": [
               "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "downloadLimit",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
               "null"
             ],
             "x-clearable": true
@@ -2663,6 +3532,16 @@
       "paramStructure": "by-name",
       "params": [
         {
+          "name": "checksum.sidecar_discovery",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "clipboard.enabled",
           "required": false,
           "schema": {
@@ -2750,6 +3629,32 @@
           "schema": {
             "type": [
               "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "limits.download",
+          "required": false,
+          "schema": {
+            "description": "1KB to 100GB per second, or `null` for unlimited.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "limits.presets",
+          "required": false,
+          "schema": {
+            "description": "At most 8 limits, each 1KB to 100GB per second; the whole list,\nreplacing the one in effect.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
               "null"
             ]
           }
@@ -3007,6 +3912,12 @@
       "name": "settings.changed",
       "params": {
         "$ref": "#/components/schemas/SettingsChangedEvent"
+      }
+    },
+    {
+      "name": "engine.limits",
+      "params": {
+        "$ref": "#/components/schemas/LimitsEvent"
       }
     },
     {

@@ -1,8 +1,9 @@
 // The downloads the preview starts with: one or more for every state, pause
 // reason, and failure kind the UI words.
 
-import type { ConnectionStatus, ConnectionView, JobState, JobView, RequestView } from "../engine/rpc.gen";
+import type { ConnectionStatus, ConnectionView, JobErrorView, JobState, JobView, RequestView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
+import type { LogSeed } from "./fakeLog";
 import { QUEUE_DEFAULT, QUEUE_NIGHT, QUEUE_WORK } from "./queues";
 
 const MB = 1_000_000;
@@ -16,9 +17,20 @@ export interface SampleJobs {
   retrying: string[];
   /** Jobs that stay part-way through verifying, with the bytes hashed. */
   held: { id: string; verifiedBytes: number }[];
+  /** Logs written by hand, by job id; other jobs get one from their state. */
+  logs?: Record<string, LogSeed>;
+  /** Jobs whose logs gain an entry every second. */
+  growing?: string[];
+  /** Jobs whose log cannot be read until `engine.repairLogs()`. */
+  unreadable?: string[];
+  /** Jobs whose first log read answers after `SLOW_LOG_MS`. */
+  slow?: string[];
   /** What `job.get` reports of each job's request options, by job id; a job not listed has none. */
   requests?: ReadonlyMap<string, RequestView>;
 }
+
+/** How long a slow log takes to answer its first read. */
+export const SLOW_LOG_MS = 4_000;
 
 /** One name per state; a state added to the schema fails the check until it has one. */
 const NAME_OF_STATE: Record<JobState, string> = {
@@ -82,28 +94,30 @@ function pausedSeeds(): Seed[] {
   ];
 }
 
-/** Each kind with the message the engine would add, if any. */
-const FAILURES: readonly (readonly [string, string | undefined])[] = [
-  ["network", "Connection reset by peer"],
-  ["http_status", "HTTP 503 Service Unavailable"],
-  ["tls", undefined],
-  ["auth_required", undefined],
-  ["link_expired", undefined],
-  ["remote_changed", undefined],
-  ["no_source", undefined],
-  ["checksum_mismatch", undefined],
-  ["storage", "No space left on device"],
-  ["unrecognized_kind", "The engine said something new"],
-  ["unrecognized_kind_without_message", undefined],
+/** Each kind with the message the engine would add, if any, and its detail. */
+const FAILURES: readonly JobErrorView[] = [
+  { kind: "network", message: "Connection reset by peer" },
+  { kind: "http_status", message: "HTTP 503 Service Unavailable" },
+  { kind: "tls" },
+  { kind: "auth_required" },
+  { kind: "link_expired" },
+  { kind: "remote_changed" },
+  { kind: "no_source" },
+  { kind: "checksum_mismatch" },
+  { kind: "storage", message: "No space left on device" },
+  { kind: "storage", message: "the credential store could not be reached: User interaction is not allowed.", detail: "credentials_unavailable" },
+  { kind: "storage", message: "the saved request context cannot be read: the key is missing", detail: "credentials_unreadable" },
+  { kind: "unrecognized_kind", message: "The engine said something new" },
+  { kind: "unrecognized_kind_without_message" },
 ];
 
 function failedSeeds(): Seed[] {
-  return FAILURES.map(([kind, message]) => ({
-    name: `failed-${kind.replaceAll("_", "-")}.bin`,
+  return FAILURES.map((error) => ({
+    name: `failed-${[error.kind, error.detail].filter((part) => part !== undefined).join("-").replaceAll("_", "-")}.bin`,
     state: "failed",
     totalBytes: GB,
     completedBytes: 100 * MB,
-    error: message === undefined ? { kind } : { kind, message },
+    error,
   }));
 }
 
@@ -152,10 +166,27 @@ const CONNECTION_SAMPLES: Record<ConnectionStatus, Omit<ConnectionView, "remaini
   retrying: { bytesPerSecond: 0, host: "cdn4.example.com", isRacer: true, retries: 2, status: "retrying" },
 };
 
-/** What `job.get` adds with `include`: the segments written and the connections open. */
+/** The bytes written from the start, around the blocks that failed verification, which count as not written. */
+function written(completedBytes: number, failed: readonly number[][]): number[][] {
+  const complete: number[][] = [];
+  let start = 0;
+  let left = completedBytes;
+  for (const [from = 0, to = 0] of failed) {
+    const length = Math.min(left, from - start);
+    if (length > 0) {
+      complete.push([start, start + length]);
+    }
+    left -= length;
+    start = to;
+  }
+  return left > 0 ? [...complete, [start, start + left]] : complete;
+}
+
+/** What `job.get` adds with `include`: the segments written and the connections open. A seed's failed blocks stay until the job completes or downloads again. */
 export function detailOf(entry: JobView): Pick<JobView, "connections" | "segments"> {
   const size = entry.totalBytes;
-  const segments = size === undefined ? undefined : { size, complete: [[0, entry.completedBytes]] };
+  const failed = entry.state === "complete" ? [] : (entry.segments?.failed ?? []);
+  const segments = size === undefined ? undefined : { size, complete: written(entry.completedBytes, failed), ...(failed.length === 0 ? {} : { failed }) };
   if (entry.state !== "active" || size === undefined) {
     return { segments };
   }

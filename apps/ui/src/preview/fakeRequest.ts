@@ -1,200 +1,154 @@
-// The fake engine's per-job request options: the checks bw-core's request
-// rules make, the limits, and what `job.get` reports of them. Only names and
-// counts are kept, as the real engine reports; a value is checked and let go.
+// The fake engine's request options: checked as `job.add`, `job.probe`, and
+// `job.update` check them, each entry's own in place of the shared ones,
+// and kept only as `job.get` shows them, so no value is ever held.
 
-import type { JobUpdateParams, RequestField, RequestHeader, RequestParams, RequestView } from "../engine/rpc.gen";
-import { refused } from "./refusals";
+import type { AddInput, AddOptions, ErrorField, OptionsChange, RequestParams, RequestView } from "../engine/rpc.gen";
+import { Refusal, type Values, check, checkConnections, referrerOf } from "./requestRules";
 
-const KIB = 1024;
-export const MAX_VALUE_BYTES = 8 * KIB;
-export const MAX_TOTAL_BYTES = 64 * KIB;
-export const MAX_HEADERS = 64;
-export const MAX_CONNECTIONS = 32;
-
-const OWN_OPTION: Readonly<Record<string, string>> = { cookie: "cookies", "user-agent": "userAgent", referer: "referrer" };
-
-const SET_BY_BITWIRE: ReadonlySet<string> = new Set([
-  "host",
-  "range",
-  "if-range",
-  "accept-encoding",
-  "want-repr-digest",
-  "content-length",
-  "transfer-encoding",
-  "connection",
-  "keep-alive",
-  "te",
-  "trailer",
-  "upgrade",
-  "proxy-authorization",
-  "proxy-connection",
-]);
-
-const CONDITIONAL: ReadonlySet<string> = new Set(["if-match", "if-none-match", "if-modified-since", "if-unmodified-since"]);
-
-const TOKEN = /^[A-Za-z0-9!#$%&'*+\-.^_`|~]+$/;
-const PRINTABLE = /^[\t\x20-\x7e]*$/;
-
-function refuse(field: RequestField, reason: string): never {
-  throw refused({ kind: "invalid_input", field }, reason);
+/** What one job of a `job.add` takes: its request view and connection limit. */
+export interface Planned {
+  request?: RequestView;
+  maxConnections?: number;
 }
 
-function checkValue(field: RequestField, what: string, value: string): void {
-  if (!PRINTABLE.test(value)) {
-    refuse(field, `${what} may hold only printable ASCII characters`);
-  }
-  if (value.length > MAX_VALUE_BYTES) {
-    refuse(field, `${what} may hold at most 8 KiB`);
+/** Runs `step`, placing a refusal's path under `prefix`. */
+function within<T>(prefix: string | undefined, step: () => T): T {
+  try {
+    return step();
+  } catch (error) {
+    throw error instanceof Refusal ? error.toError(prefix) : error;
   }
 }
 
-function checkHeader(header: RequestHeader): void {
-  const { name } = header;
-  const lowercase = name.toLowerCase();
-  if (!TOKEN.test(name)) {
-    refuse("headers", "a header name may hold only letters, digits, and !#$%&'*+-.^_`|~");
-  }
-  if (OWN_OPTION[lowercase] !== undefined) {
-    refuse("headers", `the ${name} header is set with the ${OWN_OPTION[lowercase]} option`);
-  }
-  if (SET_BY_BITWIRE.has(lowercase)) {
-    refuse("headers", `the ${name} header is set by Bitwire`);
-  }
-  if (CONDITIONAL.has(lowercase)) {
-    refuse("headers", `the ${name} header makes the request conditional, which a download cannot use`);
-  }
-  checkValue("headers", `the ${name} header`, header.value);
+function valuesOf(params: RequestParams): Values {
+  return {
+    headers: params.headers ?? [],
+    ...(params.cookies === undefined ? {} : { cookies: params.cookies }),
+    ...(params.userAgent === undefined ? {} : { userAgent: params.userAgent }),
+    ...(params.referrer === undefined ? {} : { referrer: referrerOf(params.referrer) }),
+  };
 }
 
-function checkFilled(field: RequestField, what: string, value: string): void {
-  if (value.trim() === "") {
-    refuse(field, `${what} must not be empty`);
-  }
-  checkValue(field, what, value);
+/** A field of `change`: kept when absent, removed when `null`. */
+function replaced<T>(current: T | undefined, given: T | null | undefined): T | undefined {
+  return given === undefined ? current : (given ?? undefined);
 }
 
-function checkReferrer(text: string): void {
-  const url = URL.parse(text.trim());
-  if (url === null) {
-    refuse("referrer", "the referrer is not a URL");
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    refuse("referrer", "the referrer must be an http or https URL");
-  }
-  if (url.username !== "" || url.password !== "") {
-    refuse("referrer", "the referrer must not hold a user name or password");
-  }
+function changed(values: Values, change: OptionsChange): Values {
+  const referrer = change.referrer === undefined || change.referrer === null ? change.referrer : referrerOf(change.referrer);
+  const merged = {
+    headers: change.headers ?? values.headers,
+    cookies: replaced(values.cookies, change.cookies),
+    userAgent: replaced(values.userAgent, change.userAgent),
+    referrer: replaced(values.referrer, referrer),
+  };
+  return Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== undefined)) as unknown as Values;
 }
 
-function checkSizes(params: RequestParams): void {
-  const headers = params.headers ?? [];
-  if (headers.length > MAX_HEADERS) {
-    refuse("headers", "at most 64 headers may be set");
-  }
-  const total = headers.reduce((sum, header) => sum + header.name.length + header.value.length, 0) + (params.cookies?.length ?? 0) + (params.userAgent?.length ?? 0) + (params.referrer?.length ?? 0);
-  if (total > MAX_TOTAL_BYTES) {
-    refuse("headers", "the request options may hold at most 64 KiB in all");
-  }
+/** The new values of `change` alone, checked before anything changes. */
+function checkChange(change: OptionsChange): void {
+  check(changed({ headers: [] }, change));
+  checkConnections(change.maxConnections);
 }
 
-/** Refuses what the engine would, before anything is stored or sent. */
-export function checkRequest(params: RequestParams): void {
-  checkSizes(params);
-  params.headers?.forEach(checkHeader);
-  if (params.cookies !== undefined) {
-    checkFilled("cookies", "cookies", params.cookies);
-  }
-  if (params.userAgent !== undefined) {
-    checkFilled("userAgent", "the user agent", params.userAgent);
-  }
-  if (params.referrer !== undefined) {
-    checkReferrer(params.referrer);
-  }
-}
-
-export function checkConnections(count: number | null | undefined): void {
-  if (typeof count === "number" && (!Number.isInteger(count) || count < 1 || count > MAX_CONNECTIONS)) {
-    refuse("maxConnections", "maxConnections must be from 1 to 32");
-  }
-}
-
-/** The names in a `Cookie` value; a pair without a name is counted only. */
-function cookieView(cookies: string): RequestView["cookies"] {
-  const pairs = cookies.split(";").map((pair) => pair.trim()).filter((pair) => pair !== "");
-  const names = pairs.map((pair) => pair.split("=")[0]?.trim() ?? "").filter((name) => name !== "");
+function cookieNames(cookies: string): RequestView["cookies"] {
+  const pairs = cookies
+    .split(";")
+    .map((pair) => pair.trim())
+    .filter((pair) => pair.length > 0);
+  const names = pairs.flatMap((pair) => {
+    const name = pair.split("=", 1)[0]?.trim() ?? "";
+    return pair.includes("=") && name.length > 0 ? [name] : [];
+  });
   return { count: pairs.length, names };
 }
 
-/** A referrer as `job.get` shows it: without its query, where tokens travel. */
-function referrerView(text: string): string {
-  const url = new URL(text.trim());
-  url.search = "";
-  url.hash = "";
-  return url.toString();
-}
-
-export function viewOf(params: RequestParams): RequestView {
-  const headers = params.headers ?? [];
-  return {
-    ...(headers.length === 0 ? {} : { headerNames: headers.map((header) => header.name) }),
-    ...(params.cookies === undefined ? {} : { cookies: cookieView(params.cookies) }),
-    ...(params.userAgent === undefined ? {} : { userAgent: params.userAgent.trim() }),
-    ...(params.referrer === undefined ? {} : { referrer: referrerView(params.referrer) }),
+/** `job.get`'s view of `values`: names and counts, and the referrer's origin alone. */
+function viewOf(values: Values): RequestView | undefined {
+  const view: RequestView = {
+    ...(values.userAgent === undefined ? {} : { userAgent: values.userAgent }),
+    ...(values.referrer === undefined ? {} : { referrerOrigin: new URL(values.referrer).origin }),
+    ...(values.headers.length === 0 ? {} : { headerNames: values.headers.map((header) => header.name) }),
+    ...(values.cookies === undefined ? {} : { cookies: cookieNames(values.cookies) }),
   };
+  return Object.keys(view).length === 0 ? undefined : view;
 }
 
-function without(view: RequestView, key: keyof RequestView): RequestView {
-  const { [key]: _removed, ...rest } = view;
-  return rest;
+/** `job.probe`'s options, refused as the engine refuses them. */
+export function checkProbe(options: RequestParams | undefined): void {
+  within("options", () => check(valuesOf(options ?? {})));
 }
 
-/** What `job.update` does to one option: replace it, or remove it with `null`; absent leaves it. */
-function applied(view: RequestView, key: "cookies" | "userAgent" | "referrer", next: string | null | undefined): RequestView {
-  if (next === undefined) {
-    return view;
-  }
-  return next === null ? without(view, key) : { ...view, ...viewOf({ [key]: next }) };
+const SECRETS: readonly (readonly [ErrorField, (options: AddOptions) => boolean, (own: OptionsChange) => boolean])[] = [
+  ["headers", (options) => (options.headers?.length ?? 0) > 0, (own) => own.headers !== undefined],
+  ["cookies", (options) => options.cookies !== undefined, (own) => own.cookies !== undefined],
+  ["referrer", (options) => options.referrer !== undefined, (own) => own.referrer !== undefined],
+];
+
+const ownOf = (input: AddInput): OptionsChange | undefined => (typeof input === "string" ? undefined : input.options);
+const inputOf = (input: AddInput): string => (typeof input === "string" ? input : input.input);
+
+/** A link's origin; anything without one is its own. */
+function originOf(input: string): string | symbol {
+  const origin = URL.parse(input)?.origin;
+  return origin === undefined || origin === "null" ? Symbol(input) : origin;
 }
 
-/** The view after an update; the headers list is replaced whole. */
-export function updatedView(view: RequestView, changes: JobUpdateParams): RequestView {
-  const { headers } = changes;
-  const withHeaders = headers === undefined ? view : { ...without(view, "headerNames"), ...viewOf({ headers }) };
-  const withCookies = applied(withHeaders, "cookies", changes.cookies);
-  return applied(applied(withCookies, "userAgent", changes.userAgent), "referrer", changes.referrer);
+/** Refuses shared secrets that inputs of more than one origin would take. */
+function checkOrigins(inputs: readonly AddInput[], options: AddOptions): void {
+  for (const [field, isShared, isReplaced] of SECRETS) {
+    const inheriting = inputs.filter((input) => isShared(options) && !isReplaced(ownOf(input) ?? {}));
+    if (new Set(inheriting.map((input) => originOf(inputOf(input)))).size > 1) {
+      throw new Refusal(field, field, `the shared ${field} would reach more than one site; give each input its own`);
+    }
+  }
 }
 
-/** The request options of an update, as `RequestParams` for checking. */
-export function paramsOf(changes: JobUpdateParams): RequestParams {
-  return {
-    ...(changes.headers === undefined ? {} : { headers: changes.headers }),
-    ...(typeof changes.cookies === "string" ? { cookies: changes.cookies } : {}),
-    ...(typeof changes.userAgent === "string" ? { userAgent: changes.userAgent } : {}),
-    ...(typeof changes.referrer === "string" ? { referrer: changes.referrer } : {}),
-  };
+function planned(values: Values, maxConnections: number | undefined): Planned {
+  const request = viewOf(values);
+  return { ...(request === undefined ? {} : { request }), ...(maxConnections === undefined ? {} : { maxConnections }) };
 }
 
-/** What each job's request options look like to `job.get`, by job id. */
-export class RequestViews {
-  private readonly views = new Map<string, RequestView>();
+/** What each input of a `job.add` takes, or the refusal the engine would send for the first it refuses. */
+export function planAdd(inputs: readonly AddInput[], options: AddOptions = {}): Planned[] {
+  const shared = within("options", () => {
+    const values = valuesOf(options);
+    check(values);
+    checkConnections(options.maxConnections);
+    checkOrigins(inputs, options);
+    return values;
+  });
+  return inputs.map((input, index) =>
+    within(`inputs[${index}].options`, () => {
+      const own = ownOf(input);
+      if (own === undefined) {
+        return planned(shared, options.maxConnections);
+      }
+      checkChange(own);
+      const values = changed(shared, own);
+      check(values);
+      return planned(values, replaced(options.maxConnections, own.maxConnections));
+    }),
+  );
+}
 
-  seed(views: ReadonlyMap<string, RequestView>): void {
-    views.forEach((view, id) => this.views.set(id, view));
-  }
+/** Refuses `job.update`'s request options and connection limit as the engine does, before anything changes. */
+export function checkUpdate(change: OptionsChange): void {
+  within(undefined, () => checkChange(change));
+}
 
-  put(id: string, params: RequestParams): void {
-    this.views.set(id, viewOf(params));
-  }
-
-  update(id: string, changes: JobUpdateParams): void {
-    this.views.set(id, updatedView(this.of(id), changes));
-  }
-
-  of(id: string): RequestView {
-    return this.views.get(id) ?? {};
-  }
-
-  forget(id: string): void {
-    this.views.delete(id);
-  }
+/** A job's view after `job.update`'s `change`; the fake keeps no values, so a kept option keeps its names. */
+export function updatedView(current: RequestView | undefined, change: OptionsChange): RequestView | undefined {
+  checkUpdate(change);
+  const values = changed({ headers: [] }, change);
+  const fresh = viewOf(values) ?? {};
+  const keep = <Key extends keyof RequestView>(key: Key, given: unknown) => (given === undefined ? current?.[key] : fresh[key]);
+  const view: RequestView = {
+    userAgent: keep("userAgent", change.userAgent),
+    referrerOrigin: keep("referrerOrigin", change.referrer),
+    headerNames: keep("headerNames", change.headers),
+    cookies: keep("cookies", change.cookies),
+  } as RequestView;
+  const shown = Object.fromEntries(Object.entries(view).filter(([, value]) => value !== undefined)) as RequestView;
+  return Object.keys(shown).length === 0 ? undefined : shown;
 }

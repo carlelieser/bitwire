@@ -4,6 +4,7 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::StorageFault;
 use crate::job::JobErrorKind;
 
 /// How the core retries after an adapter error. Retry policy lives in the
@@ -29,6 +30,36 @@ pub enum FailureDetail {
     UnresolvedHost,
     /// The server's certificate does not chain to a trusted root.
     UntrustedCertificate,
+    /// The credential store is locked, refused access, or missing; the job
+    /// can run once it is available again.
+    CredentialsUnavailable,
+    /// The key that seals request contexts is missing or malformed, or the
+    /// job's saved context does not open with it.
+    CredentialsUnreadable,
+}
+
+impl FailureDetail {
+    pub const ALL: [Self; 4] = [
+        Self::UnresolvedHost,
+        Self::UntrustedCertificate,
+        Self::CredentialsUnavailable,
+        Self::CredentialsUnreadable,
+    ];
+
+    /// The wire name used by the RPC API.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::UnresolvedHost => "unresolved_host",
+            Self::UntrustedCertificate => "untrusted_certificate",
+            Self::CredentialsUnavailable => "credentials_unavailable",
+            Self::CredentialsUnreadable => "credentials_unreadable",
+        }
+    }
+
+    /// The detail with this wire name.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|detail| detail.name() == name)
+    }
 }
 
 /// An adapter error: what the job fails with if retries run out, and how to retry.
@@ -40,6 +71,8 @@ pub struct AdapterFailure {
     /// The HTTP status the server answered with, when it answered.
     pub status: Option<u16>,
     pub detail: Option<FailureDetail>,
+    /// What went wrong on disk, for a failure of kind `storage`.
+    pub storage: Option<StorageFault>,
 }
 
 impl AdapterFailure {
@@ -50,6 +83,7 @@ impl AdapterFailure {
             message: message.into(),
             status: None,
             detail: None,
+            storage: None,
         }
     }
 
@@ -65,6 +99,14 @@ impl AdapterFailure {
     pub fn with_detail(self, detail: FailureDetail) -> Self {
         Self {
             detail: Some(detail),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_storage(self, storage: StorageFault) -> Self {
+        Self {
+            storage: Some(storage),
             ..self
         }
     }

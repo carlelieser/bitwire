@@ -36,6 +36,7 @@ impl Client {
         let params = GetParams {
             id: id.to_owned(),
             include: Vec::new(),
+            log_after: None,
         };
         self.job_get_including(&params).await
     }

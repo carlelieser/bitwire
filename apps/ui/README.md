@@ -7,7 +7,7 @@ in this folder.
 | --- | --- |
 | `pnpm dev` | Vite dev server on port 1420, for the desktop shell |
 | `pnpm check` | Type-check, including the preview |
-| `pnpm test` | Unit tests |
+| `pnpm test` | Unit tests, and the DOM tests (see Testing components) |
 | `pnpm build` | Type-check and production build into `dist/` |
 | `pnpm preview:fake` | Browser preview over a fake engine, on port 1421 or the next free one |
 | `pnpm gen:rpc` | Regenerate `src/engine/rpc.gen.ts` from `api/bitwire-rpc.json` |
@@ -42,18 +42,26 @@ Every load starts from empty browser storage, so an address always shows the sam
 thing. The add dialog is probed with fake links: a link containing `big` is
 4.7 GB, `huge` 40 GB, `small` 3 MB, `unknown-size` has no size; `broken`
 answers 404, `unresolvable` has a host that does not resolve, `untrusted` has a
-certificate that is not trusted, and `needs-cookie` answers 403 until the probe sends a cookie, `unsupported` is refused when added; a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
+certificate that is not trusted, `needs-cookie` answers 403 until the probe sends a cookie, `unsupported` is refused when added, and `keychain-locked` is refused as an engine whose keychain is locked refuses an add with cookies; a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
 does, with the same codes, data, and wording: renaming a download to another's
 name, moving one to a folder with `read-only` in its path or renaming
 `paused-all.bin`, which sits in such a folder, and setting the download folder
-to a path with `missing` or `read-only` in it. Request options (headers, cookies, user agent, referrer, connections) are checked by the engine's rules and refused under the field they concern, in `job.probe`, `job.add`, and `job.update`.
+to a path with `missing` or `read-only` in it. Request options given to `job.add`, `job.probe`, and
+`job.update` (shared, or an entry's own) are checked by the engine's rules
+and refused with its words, `data.field`, and `data.path`; shared cookies,
+headers, or referrer that links of two sites would take are refused; the
+fake keeps only what `job.get` with `include: ["request"]` shows (names,
+counts, and the referrer's origin), never a value.
 
 Scenarios (`src/preview/scenario.ts`):
 
 | Scenario | Shows |
 | --- | --- |
-| `all` | A job in every state, pause reason, and failure kind; each disk-full message; running jobs with and without a connection target and host limit; every connection status; four queues, one paused; settings from every layer, including environment and `--set`; a left-over `config.toml`; 200 GB free |
-| `integrity` | Checksums in every state on the Integrity tab: unverified, verifying 63% (held there), verified from two origins, mismatch on a failed job, an unsupported plugin algorithm, weak MD5 and SHA-1, and none; two running downloads go on to verify, one matching and one not |
+| `all` | A job in every state, pause reason, and failure kind; each disk-full message; a keychain that was locked and saved cookies that can't be read; running jobs with and without a connection target and host limit; every connection status; four queues, one paused; settings from every layer, including environment and `--set`; a left-over `config.toml`; 200 GB free |
+| `integrity` | Checksums in every state on the Integrity tab: unverified, verifying 63% (held there), verified from two origins, mismatch on a failed job, an unsupported plugin algorithm, weak MD5 and SHA-1, and none; two running downloads go on to verify, one matching and one not; two jobs with blocks that failed a Content-Digest, red in the segment map; two jobs whose server digest is ignored under your whole-file checksum, one verified and one not yet; one whose server digest is ignored for covering more than was asked for |
+| `published-checksums` | The `integrity` jobs with **Look for published checksums** on: in the add dialog a link with `published` in it has a `.sha256` file beside it, so the Checksum field offers **Use published checksum** |
+| `log` | The Log tab: a job with every entry kind, one with 500 entries over three days, one with earlier entries removed, an empty log, a log with only the removal notice, and a running download gaining an entry a second, its connection failures merging into one entry; the every-kind job has merged failures from yesterday, an interrupted entry, a stopped one between two starts, and storage failures, and an entry of a kind no version knows; one job's log refuses to read until `bitwirePreview.engine.repairLogs()` (the tab's alert, then its clearing), and one's first read takes 4 s (the loading line) |
+| `log-reconnects` | The `log` scenario with the engine going away after 10 s and answering the first reconnect |
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
@@ -66,6 +74,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
 | `start-failed`, `start-failed-config`, `start-failed-newer` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update |
+| `limits-stored`, `limits-file`, `limits-variable` | Settings > Limits with a stored limit and 8 presets (a ninth is refused), a limit and presets from `config.toml`, and ones a variable fixes; the queues Work and Overnight carry speed limits in every scenario |
 | `clipboard-on` | The clipboard monitor on, with its extension list |
 | `clipboard-blocked`, `clipboard-focused-only`, `clipboard-unreadable` | The monitor on where the system refuses every look, shows the clipboard to a focused window only, or can't be asked |
 | `notifications-denied`, `notifications-unknown`, `notifications-unreported`, `notifications-screen-only`, `notifications-unreadable` | The Notifications section where the system has turned notifications off, has not been asked, does not say (Linux), answers them only on the screen (Windows, run as administrator), or can't be asked |
@@ -143,3 +152,36 @@ in `docs/TODO.md`. The figures are not a CI gate.
 The refresh that runs four times a second used to redraw every visible row; it
 cost about 5 ms of script in a scrolling page. It now redraws only the rows whose
 job changed (`src/jobs/rowSignals.ts`) and costs about 1.7 ms.
+
+## Testing components
+
+`pnpm test` runs two vitest projects (`vite.config.ts`). `*.test.ts` files run in
+node and test pure code: models, reducers, formatting. `*.dom.test.tsx` files
+run in jsdom and render a component with `@solidjs/testing-library`. The split
+is by file name, so a pure test never pays for a DOM, and a test that needs one
+cannot forget to ask for it.
+
+A test belongs in the DOM environment when what it checks exists only once a
+component is rendered: the order Tab moves focus, where focus goes after a
+dialog closes, what a tab unmounts, an effect that reruns when a prop changes.
+It does not when the behaviour is a function of its inputs: move that logic out
+of the component (as `queueForm.ts` is out of `QueueSheet.tsx`) and test it in
+node. jsdom does no layout, so scrolling, sizes, and CSS are not testable there;
+render those in the preview.
+
+To write one, name the file `Thing.dom.test.tsx` next to `Thing.tsx`, render a
+small host with `render(() => ...)` (give a dialog a trigger button, a tab a
+parent holding the signal), and drive it with `person()` from `src/testing/user.ts`,
+which is `user-event` set up for the fake clock. Query as a user would: by role,
+label, and text, and assert on `document.activeElement` or what is in the
+document. What a test rendered is unmounted after it.
+
+Time is fake in every DOM test (`src/testing/dom.ts`). Never wait on the clock:
+a component that defers work to the next task (a sheet focusing its first field,
+a dialog giving focus back) is run with `settle()`, which advances the fake
+clock by nothing more than that task. No `sleep`, no `waitFor`, no real timers.
+
+A component that reads from the engine is given an `EngineApi` over a stub
+caller, and `await settleReads()` lets the reads it started answer. jsdom lays
+nothing out, so a test of scrolling gives the element its `scrollHeight`,
+`clientHeight`, and a `scrollTop` that stays where it is put (`LogTab.dom.test.tsx`).

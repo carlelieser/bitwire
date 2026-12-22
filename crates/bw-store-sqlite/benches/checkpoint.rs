@@ -27,6 +27,7 @@ fn job(completed_bytes: u64) -> JobRecord {
         created_at: Timestamp(1_700_000_000),
         completed_at: None,
         error_message: None,
+        error_detail: None,
         disk_full: None,
         mime: None,
         has_ranges: None,
@@ -37,6 +38,9 @@ fn job(completed_bytes: u64) -> JobRecord {
         checksums: Vec::new(),
         mismatch_restarts: 0,
         max_connections: None,
+        context_revision: 0,
+        ignores_content_digest: false,
+        has_seen_content_digest: false,
     }
 }
 
@@ -59,6 +63,7 @@ fn setup(store: &SqliteStore, runtime: &tokio::runtime::Runtime) {
         directory: None,
         is_paused: false,
         position: 0,
+        download_limit: None,
     };
     let mut writes = vec![StateWrite::PutQueue(queue), StateWrite::put_job(job(0))];
     writes.extend((0..RESOURCES).map(|n| {

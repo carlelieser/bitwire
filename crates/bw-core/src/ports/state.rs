@@ -7,6 +7,8 @@ use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
+use crate::log::{JobLog, LogEntry, LoggedEntry};
+use crate::ports::FailureDetail;
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -35,11 +37,26 @@ pub trait StatePort: Send + Sync {
     /// The job's request context as stored, sealed; `None` when it has none.
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError>;
 
+    /// Whether any job has a request context stored.
+    async fn has_request_contexts(&self) -> Result<bool, StateError>;
+
     /// What was learned about `host` (`scheme://host:port`), however old.
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError>;
 
     /// Jobs whose name or URL matches every word of `query`, newest first.
     async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError>;
+
+    /// The log of a job that exists, oldest first; with `after`, only
+    /// entries after that `seq`.
+    async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError>;
+
+    /// The job with its log as [`StatePort::job_log`] reads it, in one
+    /// read, so no commit lands between the two; `None` for no such job.
+    async fn job_with_log(
+        &self,
+        job: JobId,
+        after: Option<u64>,
+    ) -> Result<Option<(JobRecord, JobLog)>, StateError>;
 
     /// Overwrites what deleted records left behind in the store's files, so
     /// a forgotten job cannot be read back from them (F-7.3).
@@ -69,8 +86,21 @@ pub enum StateWrite {
     },
     /// Removes a job's request context, if it has one.
     DeleteRequestContext(JobId),
-    /// Removes a job with its resources, segment maps, and request context.
+    /// Removes a job with its resources, segment maps, request context, and
+    /// log.
     DeleteJob(JobId),
+    /// Adds an entry to the job's log, which must exist, and drops the
+    /// oldest rows past the bounds (`ENTRIES_PER_JOB`, `ENTRIES_KEPT`).
+    AppendLog {
+        job: JobId,
+        entry: LogEntry,
+    },
+    /// Puts back entries a removal took, with their `seq`, and drops the
+    /// oldest rows past the bounds.
+    PutLog {
+        job: JobId,
+        entries: Vec<LoggedEntry>,
+    },
     /// Inserts or replaces a resource; its job must exist.
     PutResource(ResourceRecord),
     PutSegmentMap {
@@ -134,6 +164,9 @@ pub struct QueueRecord {
     pub is_paused: bool,
     /// Order among queues; lower is listed first.
     pub position: i64,
+    /// Bytes per second its jobs download at most together; `None` is
+    /// unlimited (F-2.4).
+    pub download_limit: Option<u64>,
 }
 
 /// The volume a job found full and how much more room it needs.
@@ -155,6 +188,8 @@ pub struct JobRecord {
     /// What the engine said about the failure the job is in; `None` in
     /// any other state, or when the failure came without a message.
     pub error_message: Option<String>,
+    /// What the failure the job is in was, beyond its kind, when known.
+    pub error_detail: Option<FailureDetail>,
     /// What a `disk_full` pause ran into; `None` in any other state, or
     /// when the volume could not be read.
     pub disk_full: Option<DiskFull>,
@@ -185,6 +220,15 @@ pub struct JobRecord {
     pub mismatch_restarts: u32,
     /// The job's own `connections.per_job`; `None` uses the setting.
     pub max_connections: Option<u16>,
+    /// The revision of the job's sealed request context; a row opens only
+    /// under it (ARCHITECTURE §5).
+    pub context_revision: u32,
+    /// The server's `Content-Digest` was found wrong, so the job no longer
+    /// checks responses against it, until it is re-downloaded.
+    pub ignores_content_digest: bool,
+    /// A response gave a `Content-Digest` worth checking, so the next
+    /// attempt asks for pieces from its first request.
+    pub has_seen_content_digest: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

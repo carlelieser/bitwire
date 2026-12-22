@@ -2,9 +2,9 @@
 
 import { createSignal } from "solid-js";
 
-import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { requestRefusal } from "../request/model";
+import { addFailure } from "./addFailure";
 import { createEntries, createSelection, type FindJob } from "./entries";
 import { createFolderField } from "./folderField";
 import { AddFailure, blocksAdding, submit, toAdd } from "./model";
@@ -23,7 +23,7 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob)
     list.drop((failure?.added ?? []).map((job) => job.input));
     const refusals = requestRefusal(cause);
     if (refusals === undefined) {
-      setFailure(reasonOf(cause));
+      setFailure(addFailure(cause));
       return;
     }
     list.refuse((failure?.failed ?? []).map((entry) => entry.input), refusals);

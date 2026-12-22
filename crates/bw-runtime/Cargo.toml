@@ -1,6 +1,6 @@
 [package]
 name = "bw-runtime"
-description = "Async runtime glue: clocks, rate limiter, disk writer."
+description = "Async runtime glue: clocks, disk writer."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

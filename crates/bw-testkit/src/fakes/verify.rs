@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use bw_core::checksum::{Algorithm, Digest};
 use bw_core::ids::AdapterId;
 use bw_core::ports::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};
+use bytes::Bytes;
 
 /// 64-bit FNV-1a, which [`FnvVerifier`] computes. Not cryptographic; it
 /// only exercises the verifier plumbing.
@@ -81,6 +82,15 @@ impl VerifyPort for FnvVerifier {
             return Ok(Box::new(Fnv32(OFFSET_BASIS_32)));
         }
         Err(VerifyError::UnsupportedAlgorithm(algorithm.clone()))
+    }
+
+    /// Hashes at once, on the caller's task: on a single-threaded runtime,
+    /// hashes finish in the order their tasks ask for them.
+    async fn hash(&self, mut hasher: Box<dyn Hasher>, chunks: Vec<Bytes>) -> Box<dyn Hasher> {
+        for chunk in &chunks {
+            hasher.update(chunk);
+        }
+        hasher
     }
 
     async fn verify_signature(&self, check: SignatureCheck) -> Result<Signer, VerifyError> {

@@ -43,13 +43,13 @@ describe("requestParams", () => {
 });
 
 describe("what a saved job shows", () => {
-  const view = { headerNames: ["Authorization"], cookies: { count: 2, names: ["session"] }, userAgent: "Agent/1", referrer: "https://a.example/page" };
+  const view = { headerNames: ["Authorization"], cookies: { count: 2, names: ["session"] }, userAgent: "Agent/1", referrerOrigin: "https://a.example" };
 
   it("holds names and counts only, and keeps what is saved until it is replaced or removed", () => {
     const read = savedOf(6, view);
 
-    expect(read).toEqual({ headerNames: ["Authorization"], cookieNames: ["session"], cookieCount: 2, userAgent: "Agent/1", referrer: "https://a.example/page", maxConnections: 6 });
-    expect(draftOf(read)).toEqual({ headers: { kind: "keep" }, cookies: { kind: "keep" }, userAgent: "Agent/1", referrer: "https://a.example/page", connections: "6" });
+    expect(read).toEqual({ headerNames: ["Authorization"], cookieNames: ["session"], cookieCount: 2, userAgent: "Agent/1", referrer: "https://a.example", maxConnections: 6 });
+    expect(draftOf(read)).toEqual({ headers: { kind: "keep" }, cookies: { kind: "keep" }, userAgent: "Agent/1", referrer: "https://a.example", connections: "6" });
   });
 
   it("starts empty fields for what the job does not have", () => {

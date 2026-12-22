@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use support::{Peer, URL};
 
 const BODY: &[u8] = b"twelve bytes";
-const SECRETS: [&str; 3] = ["c00k1e-s3cret", "t0ken-s3cret", "n3w-s3cret"];
+const SECRETS: [&str; 4] = ["c00k1e-s3cret", "t0ken-s3cret", "n3w-s3cret", "pr1vate-page"];
 
 fn assert_hidden(what: &str, value: &Value) {
     let text = value.to_string();
@@ -26,7 +26,7 @@ async fn with_job() -> (Peer, Value) {
         "cookies": "session=c00k1e-s3cret; theme=dark",
         "headers": [{ "name": "Authorization", "value": "Bearer t0ken-s3cret" }],
         "userAgent": "Agent/1",
-        "referrer": "https://example.com/page?sig=abc#top",
+        "referrer": "https://example.com/pr1vate-page?sig=abc#top",
         "maxConnections": 3,
     });
     let queue = peer.ok("queue.list", json!({})).await["queues"][0]["id"].clone();
@@ -58,7 +58,7 @@ async fn the_request_view_names_options_without_their_values() {
         view,
         json!({
             "userAgent": "Agent/1",
-            "referrer": "https://example.com/page",
+            "referrerOrigin": "https://example.com",
             "headerNames": ["Authorization"],
             "cookies": { "count": 2, "names": ["session", "theme"] },
         })
@@ -110,24 +110,35 @@ async fn refusals_name_the_field_and_quote_no_value() {
     let (mut peer, id) = with_job().await;
     let header = |value: &str| json!([{ "name": "X-Token", "value": value }]);
     let updates = [
-        (json!({ "headers": header("n3w-s3cret\r\n") }), "headers"),
-        (json!({ "cookies": "n3w-s3cret\n" }), "cookies"),
-        (json!({ "userAgent": " " }), "userAgent"),
-        (json!({ "referrer": "ftp://n3w-s3cret.example/" }), "referrer"),
-        (json!({ "maxConnections": 33 }), "maxConnections"),
+        (
+            json!({ "headers": header("n3w-s3cret\r\n") }),
+            ("headers", "headers[0].value"),
+        ),
+        (json!({ "cookies": "n3w-s3cret\n" }), ("cookies", "cookies")),
+        (json!({ "userAgent": " " }), ("userAgent", "userAgent")),
+        (
+            json!({ "referrer": "ftp://n3w-s3cret.example/" }),
+            ("referrer", "referrer"),
+        ),
+        (
+            json!({ "maxConnections": 33 }),
+            ("maxConnections", "maxConnections"),
+        ),
     ];
 
-    for (mut change, field) in updates {
+    for (mut change, (field, path)) in updates {
         change["id"] = id.clone();
         let response = peer.call("job.update", change.clone()).await;
         let error = response.error.expect("refused");
         assert_eq!(error.code, 1104, "{change}");
-        assert_eq!(error.data, json!({ "kind": "invalid_input", "field": field }));
+        let data = json!({ "kind": "invalid_input", "field": field, "path": path });
+        assert_eq!(error.data, data);
         assert_hidden("the refusal", &json!(error.message));
     }
     let probe = json!({ "input": URL, "options": { "headers": header("t0ken-s3cret\n") } });
     let error = peer.call("job.probe", probe).await.error.expect("refused");
-    assert_eq!(error.data, json!({ "kind": "invalid_input", "field": "headers" }));
+    let data = json!({ "kind": "invalid_input", "field": "headers", "path": "options.headers[0].value" });
+    assert_eq!(error.data, data);
     assert_hidden("the probe's refusal", &json!(error.message));
     let view = request_view(&mut peer, &id).await;
     assert_eq!(view["cookies"]["names"], json!(["session", "theme"]), "unchanged");

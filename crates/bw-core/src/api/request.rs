@@ -3,7 +3,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use url::Url;
 
 use crate::request::{RequestContext, Secret};
 
@@ -23,8 +22,54 @@ pub struct RequestParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_agent: Option<String>,
     /// An `http` or `https` URL sent as `Referer`, without its fragment.
+    /// It can name a private page, so it is a secret like the cookies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub referrer: Option<String>,
+    pub referrer: Option<Secret>,
+}
+
+/// Request options and connection limit, each given one in place of the
+/// one of the same name: in a `job.add` entry, the shared one for that job
+/// alone. `null`, and for `headers` an empty list, leaves the job none of
+/// it; a field left out keeps the shared one. Cookies, headers, and the
+/// referrer go only to the entry's own origin.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OptionsChange {
+    /// 1 to 32 concurrent range requests, or `null` for `connections.per_job`.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub max_connections: Option<Option<u16>>,
+    /// Replaces the shared headers; an empty list sends none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<Vec<RequestHeader>>,
+    /// Replaces the shared `Cookie` value, or `null` to send none.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub cookies: Option<Option<Secret>>,
+    /// Replaces the shared user agent, or `null` for Bitwire's own.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub user_agent: Option<Option<String>>,
+    /// Replaces the shared referrer, or `null` to send none.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub referrer: Option<Option<Secret>>,
 }
 
 /// One extra request header.
@@ -47,9 +92,11 @@ pub struct RequestView {
     /// Absent when Bitwire sends its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_agent: Option<String>,
-    /// Without its query, where tokens and signatures travel.
+    /// The referrer's origin alone, such as `https://example.com`: its path
+    /// and query can name a private page, so they stay sealed like the
+    /// cookies. The origin is what every other site is sent anyway.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub referrer: Option<String>,
+    pub referrer_origin: Option<String>,
     /// The extra headers' names, in order; a repeated name repeats.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub header_names: Vec<String>,
@@ -71,7 +118,10 @@ impl From<&RequestContext> for RequestView {
     fn from(context: &RequestContext) -> Self {
         Self {
             user_agent: context.user_agent.clone(),
-            referrer: context.referrer.as_ref().map(without_query),
+            referrer_origin: context
+                .referrer
+                .as_deref()
+                .map(|referrer| referrer.origin().ascii_serialization()),
             header_names: context.headers.iter().map(|(name, _)| name.clone()).collect(),
             cookies: context
                 .cookies
@@ -79,12 +129,6 @@ impl From<&RequestContext> for RequestView {
                 .map(|cookies| cookie_names(cookies.expose())),
         }
     }
-}
-
-fn without_query(url: &Url) -> String {
-    let mut shown = url.clone();
-    shown.set_query(None);
-    shown.to_string()
 }
 
 /// The pairs of a `Cookie` value; a pair's name is what comes before `=`.

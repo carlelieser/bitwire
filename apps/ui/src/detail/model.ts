@@ -1,6 +1,6 @@
 // What the detail pane says about the selected jobs (FEATURES §5 "Detail pane").
 
-import type { ConnectionView, JobView } from "../engine/rpc.gen";
+import type { ConnectionView, FailureDetail, JobView } from "../engine/rpc.gen";
 import type { Command } from "../jobs/commands";
 import { formatSize, type SizeBase, type ViewState, viewState } from "../jobs/format";
 import type { Row } from "../jobs/table";
@@ -26,6 +26,12 @@ const FAILED: Partial<Record<string, Problem>> = {
   no_source: { text: "The link no longer works.", action: UPDATE_LINK },
   checksum_mismatch: { text: "The file doesn't match its checksum.", action: { label: "Re-download", does: "restart" } },
   remote_changed: { text: "The file changed on the server.", action: { label: "Re-download", does: "restart" } },
+};
+
+/** Failures worded from their detail, whatever their kind. */
+const FAILED_DETAIL: Partial<Record<FailureDetail, Problem>> = {
+  credentials_unavailable: { text: "Bitwire couldn't reach the system keychain. Unlock it, then retry.", action: RETRY },
+  credentials_unreadable: { text: "This download's saved cookies and headers can't be read." },
 };
 
 /** What to say about the other failures when the engine gave no message. */
@@ -58,7 +64,9 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull"
     return undefined;
   }
   const kind = job.error?.kind ?? "";
-  return FAILED[kind] ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };
+  const detail = job.error?.detail;
+  const worded = (detail === undefined ? undefined : FAILED_DETAIL[detail]) ?? FAILED[kind];
+  return worded ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };
 }
 
 /** The Resumable row: "Yes" or "No" from range support, absent until the source answered. */

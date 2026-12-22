@@ -1,12 +1,13 @@
 //! `job.*` and `engine.status`, answered from the engine.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use bw_app::{AddJob, AppError, Data, Engine, NewJob};
-use bw_core::api::add::{AddInput, AddParams, AddResult};
+use bw_app::{AppError, Data, Engine};
 use bw_core::api::engine::EngineStatus;
-use bw_core::api::job::{DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult};
+use bw_core::api::job::{
+    DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult, PublishedChecksum,
+};
 use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
 use bw_core::api::{ErrorCause, ErrorData, ErrorKind, RpcError};
 use bw_core::checksum::{Checksum, ChecksumOrigin};
@@ -14,15 +15,16 @@ use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
-use bw_core::request::RequestContext;
 use bw_core::scheduler::holds_slot;
 use serde_json::Value;
 
 use crate::commands::jobs_result;
-use crate::queues::queue_id;
-use crate::request::request_context;
+use crate::request::{app_error_within, request_context};
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
+
+/// Where a call's shared options are in its params.
+pub const OPTIONS: &str = "options";
 
 pub async fn status(engine: &Engine, version: &str) -> Outcome {
     let jobs = engine.jobs().await.map_err(app_error)?;
@@ -75,53 +77,21 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
     })
 }
 
+/// Probes the input and, while discovery is on, looks for a published
+/// checksum at the same time.
 pub async fn probe(engine: &Engine, params: Value) -> Outcome {
     let params: ProbeParams = parse(params)?;
-    let context = request_context(&params.options)?;
-    let probe = engine
-        .probe(locator(&params.input)?, context)
-        .await
-        .map_err(app_error)?;
-    reply(&ProbeResult::from(&probe))
-}
-
-/// Checks every input before adding any, so one bad input adds nothing.
-pub async fn add(engine: &Engine, params: Value) -> Outcome {
-    let params: AddParams = parse(params)?;
-    if params.inputs.is_empty() {
-        return Err(invalid_params("inputs must not be empty"));
-    }
-    let shared = Shared {
-        context: request_context(&params.options.request)?,
-        max_connections: params.options.max_connections,
-    };
-    let directory = params.options.directory.map(PathBuf::from);
-    if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
-        return Err(RpcError::new(
-            ErrorKind::InvalidInput,
-            "directory must be an absolute path",
-        ));
-    }
-    let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
-    let adds = params
-        .inputs
-        .iter()
-        .map(|input| {
-            let job = AddJob {
-                input: locator(input.input())?,
-                directory: directory.clone(),
-                queue,
-            };
-            new_job(job, input, &shared)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let added = engine
-        .add_all(adds, params.on_duplicate)
-        .await
-        .map_err(app_error)?;
-    reply(&AddResult {
-        jobs: added.jobs.iter().map(|job| job_view(engine, job)).collect(),
-        skipped: added.skipped.iter().map(|job| job_view(engine, job)).collect(),
+    let within = |error| app_error_within(OPTIONS, error);
+    let context =
+        request_context(&params.options).map_err(|refusal| within(AppError::RequestOption(refusal)))?;
+    let input = locator(&params.input)?;
+    let (probe, published) = tokio::join!(
+        engine.probe(input.clone(), context),
+        engine.published_checksum(&input)
+    );
+    reply(&ProbeResult {
+        published_checksum: published.as_ref().map(PublishedChecksum::from),
+        ..ProbeResult::from(&probe.map_err(within)?)
     })
 }
 
@@ -185,36 +155,21 @@ pub fn job_view(engine: &Engine, job: &JobRecord) -> JobView {
     JobView::new(job, |algorithm| engine.supports(algorithm))
 }
 
-/// What every job of one `job.add` takes from its shared options.
-struct Shared {
-    context: RequestContext,
-    max_connections: Option<u16>,
-}
-
-/// `job`, with the name and checksum `input` gives it and the shared options.
-fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, RpcError> {
-    let (name, checksum) = match input {
-        AddInput::Input(_) => (None, None),
-        AddInput::Entry(entry) => (
-            entry.name.clone(),
-            entry.checksum.as_deref().map(user_checksum).transpose()?,
-        ),
-    };
-    Ok(NewJob {
-        job,
-        name,
-        checksum,
-        context: shared.context.clone(),
-        max_connections: shared.max_connections,
-    })
-}
-
 /// A checksum as `job.add` and `job.update` take it.
 pub fn user_checksum(text: &str) -> Result<Checksum, RpcError> {
     Checksum::from_text(text, ChecksumOrigin::User).map_err(|_| {
         RpcError::new(
             ErrorKind::InvalidInput,
             format!("{text:?} is not a recognized checksum"),
+        )
+    })
+}
+
+pub fn published_checksum(text: &str) -> Result<Checksum, RpcError> {
+    Checksum::from_text(text, ChecksumOrigin::Sidecar).map_err(|_| {
+        RpcError::new(
+            ErrorKind::InvalidInput,
+            format!("{text:?} is not a recognized published checksum"),
         )
     })
 }
@@ -244,15 +199,16 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
         AppError::InvalidInput(_)
         | AppError::RequestOption(_)
+        | AppError::Limit(_)
         | AppError::NameTaken(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
-        AppError::Storage(_) => ErrorKind::Storage,
-        AppError::State(_) | AppError::Credentials(_) | AppError::Unreadable(_) => ErrorKind::Internal,
+        AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
+        AppError::State(_) => ErrorKind::Internal,
     };
     let mut data = ErrorData::of(kind);
     match &error {
-        AppError::Adapter(failure) => {
+        AppError::Adapter(failure) | AppError::Credentials(failure) => {
             data.error = Some(ErrorCause {
                 kind: failure.kind,
                 status: failure.status,
@@ -262,7 +218,14 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
-        AppError::RequestOption(refusal) => data.field = Some(refusal.field),
+        AppError::RequestOption(refusal) => {
+            data.field = Some(refusal.field.into());
+            data.path = Some(refusal.path.clone());
+        }
+        AppError::Limit(refusal) => {
+            data.field = Some(refusal.field.into());
+            data.rule = Some(refusal.rule);
+        }
         _ => {}
     }
     RpcError::with_data(data, error.to_string())

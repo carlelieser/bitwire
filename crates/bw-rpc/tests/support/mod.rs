@@ -4,20 +4,28 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use bw_app::{Engine, Layers, Ports, Settings};
 use bw_core::api::{Id, Request, Response, frame_header, frame_len};
+use bw_core::checksum::Digest;
 use bw_core::ids::AdapterId;
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{ByteStream, DomainEvent, EventSink, Probe, ProtocolError, ProtocolPort};
+use bw_core::ports::{
+    ByteStream, ContentDigests, DomainEvent, EventSink, Probe, ProtocolError, ProtocolPort,
+};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_rpc::{ServerConfig, serve_connection};
-use bw_testkit::fakes::{MemoryProtocol, MemoryState, MemoryStorage, PausedClock};
+use bw_testkit::fakes::{
+    FNV1A_64, MemoryCredentials, MemoryProtocol, MemoryState, MemoryStorage, PausedClock,
+};
+use bytes::Bytes;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::sync::broadcast;
+use url::Url;
 
 pub const TOKEN: &str = "0123456789abcdef";
 pub const URL: &str = "https://example.com/file.bin";
@@ -35,12 +43,22 @@ impl EventSink for Broadcast {
 }
 
 /// Claims every `https://example.com` URL: serves registered bodies,
-/// answers 404 for the rest, and never answers a probe under `/hang/`, so
-/// those jobs stay running until a command stops them.
+/// answers 404 for the rest, never answers a probe under `/hang/`, so
+/// those jobs stay running until a command stops them, never answers a
+/// request for a file under `/slow/` other than [`SLOW`] itself, and
+/// reports a probe under `/moved/` as redirected to [`MOVED_TO`]. Each
+/// response under `/bad/` sends other bytes than the last, under a content
+/// digest none of them match.
 #[derive(Default)]
-pub struct Example(MemoryProtocol);
+pub struct Example(MemoryProtocol, AtomicU8);
 
 pub const HANGING: &str = "https://example.com/hang/file.bin";
+pub const SLOW: &str = "https://example.com/slow/file.bin";
+pub const BAD: &str = "https://example.com/bad/file.bin";
+pub const MOVED: &str = "https://example.com/moved/file.bin";
+/// Where [`MOVED`] ends, with credentials and a signature in the URL.
+pub const MOVED_TO: &str =
+    "https://user:hunter2@mirror.example.net:8443/t0ken/file.bin?signature=s3cr3t#part";
 
 fn hangs(locator: &Locator) -> bool {
     matches!(locator, Locator::Url(url) if url.path().starts_with("/hang/"))
@@ -66,11 +84,70 @@ impl ProtocolPort for Example {
         if hangs(&source.locator) {
             std::future::pending::<()>().await;
         }
-        self.0.probe(source, context, options).await
+        let probe = self.0.probe(source, context, options).await?;
+        let is_moved = matches!(&source.locator, Locator::Url(url) if url.path().starts_with("/moved/"));
+        let redirected_to = is_moved.then(|| Locator::parse(MOVED_TO).expect("test URL"));
+        Ok(Probe {
+            redirected_to,
+            ..probe
+        })
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {
-        self.0.open(request).await
+        let locator = &request.source.locator;
+        let is_slow =
+            matches!(locator, Locator::Url(url) if url.path().starts_with("/slow/") && url.as_str() != SLOW);
+        if is_slow {
+            std::future::pending::<()>().await;
+        }
+        let is_bad = matches!(locator, Locator::Url(url) if url.path().starts_with("/bad/"));
+        let range = request.range.clone();
+        let stream = self.0.open(request).await?;
+        if !is_bad {
+            return Ok(stream);
+        }
+        let first = self.1.fetch_add(1, Ordering::SeqCst);
+        Ok(Box::new(Spoiled {
+            stream,
+            first: Some(first),
+            digests: wrong_digest(range),
+        }))
+    }
+}
+
+/// A stream whose first byte is replaced, under a digest of no bytes.
+struct Spoiled {
+    stream: Box<dyn ByteStream>,
+    first: Option<u8>,
+    digests: ContentDigests,
+}
+
+fn wrong_digest(range: std::ops::Range<u64>) -> ContentDigests {
+    ContentDigests {
+        covers: range,
+        digests: vec![(FNV1A_64.clone(), Digest::from_bytes(vec![0; 8]))],
+    }
+}
+
+#[async_trait]
+impl ByteStream for Spoiled {
+    async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError> {
+        let Some(chunk) = self.stream.next_chunk().await? else {
+            return Ok(None);
+        };
+        let Some(first) = self.first.take() else {
+            return Ok(Some(chunk));
+        };
+        let mut bytes = chunk.to_vec();
+        bytes[0] = first;
+        Ok(Some(bytes.into()))
+    }
+
+    fn content_digests(&self) -> Option<&ContentDigests> {
+        Some(&self.digests)
+    }
+    fn answered_by(&self) -> Option<&Url> {
+        self.stream.answered_by()
     }
 }
 
@@ -80,6 +157,7 @@ pub struct Peer {
     notifications: VecDeque<Request>,
     pub protocol: Arc<Example>,
     pub storage: Arc<MemoryStorage>,
+    pub credentials: Arc<MemoryCredentials>,
     /// What `engine.shutdown` sets.
     pub shutdown: tokio::sync::watch::Receiver<bool>,
 }
@@ -94,6 +172,15 @@ pub fn folder() -> PathBuf {
 
 /// A server for an engine over `protocol` and `storage`.
 pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<ServerConfig> {
+    server_with(protocol, storage, Arc::default()).await
+}
+
+/// A server whose engine keeps its request-context key in `credentials`.
+pub async fn server_with(
+    protocol: Arc<Example>,
+    storage: Arc<MemoryStorage>,
+    credentials: Arc<MemoryCredentials>,
+) -> Arc<ServerConfig> {
     let (sender, _) = broadcast::channel(1_024);
     let ports = Ports {
         state: Arc::new(MemoryState::default()),
@@ -103,7 +190,7 @@ pub async fn server(protocol: Arc<Example>, storage: Arc<MemoryStorage>) -> Arc<
         events: Arc::new(Broadcast(sender.clone())),
         net_env: Arc::new(bw_testkit::fakes::FakeNetEnv::default()),
         verifiers: vec![Arc::new(bw_testkit::fakes::FnvVerifier::default())],
-        credentials: Arc::new(bw_testkit::fakes::MemoryCredentials::default()),
+        credentials,
     };
     let engine = Engine::start(ports, Settings::new(folder()), Layers::default())
         .await
@@ -125,7 +212,8 @@ impl Peer {
     pub async fn start_on(storage: MemoryStorage) -> Self {
         let protocol = Arc::new(Example::default());
         let storage = Arc::new(storage);
-        let config = server(protocol.clone(), storage.clone()).await;
+        let credentials = Arc::new(MemoryCredentials::default());
+        let config = server_with(protocol.clone(), storage.clone(), credentials.clone()).await;
         let shutdown = config.shutdown.subscribe();
         let (client, server) = tokio::io::duplex(64 * 1024);
         tokio::spawn(serve_connection(server, config));
@@ -135,6 +223,7 @@ impl Peer {
             notifications: VecDeque::new(),
             protocol,
             storage,
+            credentials,
             shutdown,
         }
     }

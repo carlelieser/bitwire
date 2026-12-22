@@ -4,7 +4,7 @@
 // only while its form is open and are never read back from the engine.
 
 import { engineData, reasonOf } from "../engine/errors";
-import type { JobUpdateParams, RequestField, RequestHeader, RequestParams, RequestView } from "../engine/rpc.gen";
+import type { JobUpdateParams, OptionField, RequestHeader, RequestParams, RequestView } from "../engine/rpc.gen";
 import { wholeNumber } from "../settings/values";
 
 export const CONNECTIONS = { min: 1, max: 32 } as const;
@@ -47,7 +47,7 @@ export function savedOf(maxConnections: number | undefined, view: RequestView | 
     cookieNames: view?.cookies?.names ?? [],
     cookieCount: view?.cookies?.count ?? 0,
     userAgent: view?.userAgent ?? "",
-    referrer: view?.referrer ?? "",
+    referrer: view?.referrerOrigin ?? "",
     maxConnections,
   };
 }
@@ -162,7 +162,7 @@ export function requestUpdate(draft: RequestDraft, saved: SavedRequest): Omit<Jo
 }
 
 /** The engine's refusals of request options, by the option they concern, in its own words. */
-export type RequestRefusals = Partial<Record<RequestField, string>>;
+export type RequestRefusals = Partial<Record<OptionField, string>>;
 
 /** The option a refusal is about, with the engine's message as sent; `undefined` for any other failure. */
 export function requestRefusal(error: unknown): RequestRefusals | undefined {
@@ -171,7 +171,7 @@ export function requestRefusal(error: unknown): RequestRefusals | undefined {
 }
 
 /** The refusals left after a field is edited: its own is stale. */
-export function withoutRefusal(refusals: RequestRefusals, field: RequestField): RequestRefusals {
+export function withoutRefusal(refusals: RequestRefusals, field: OptionField): RequestRefusals {
   const { [field]: _stale, ...rest } = refusals;
   return rest;
 }

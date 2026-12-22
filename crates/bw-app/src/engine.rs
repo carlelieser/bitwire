@@ -16,24 +16,26 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::actor::Stop;
+use crate::bandwidth::Bandwidth;
 use crate::caps::ConnectionCaps;
 use crate::checkpoint::{self, Checkpointer};
 use crate::contexts::Contexts;
 use crate::jobs::Jobs;
-use crate::schedule;
 use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, requeue_interrupted};
 use crate::undo::Removals;
 use crate::{AppError, Ports, Settings};
+use crate::{limits, schedule};
 
 /// What the job actors share.
 pub(crate) struct Shared {
-    pub jobs: Jobs,
+    pub jobs: Arc<Jobs>,
     pub storage: Arc<dyn StoragePort>,
     pub protocols: Vec<Arc<dyn ProtocolPort>>,
     pub settings: LiveSettings,
     pub checkpointer: Checkpointer,
     pub caps: ConnectionCaps,
+    pub bandwidth: Arc<Bandwidth>,
     pub net_env: Arc<dyn NetEnvPort>,
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
     pub contexts: Contexts,
@@ -70,7 +72,7 @@ impl Shared {
     pub fn target(&self, job: &JobRecord, file_name: &str) -> Result<TargetPath, AppError> {
         let settings = self.settings.get();
         let folder = job.directory.as_ref().unwrap_or(&settings.default_dir);
-        TargetPath::new(folder.join(file_name)).map_err(|error| AppError::InvalidInput(error.to_string()))
+        TargetPath::new(folder.join(file_name)).map_err(AppError::from)
     }
 }
 
@@ -96,17 +98,28 @@ pub struct Engine {
     pub(crate) default_queue: QueueId,
 }
 
+/// Refuses built-in settings no engine can start with.
+fn check_defaults(settings: &Settings) -> Result<(), AppError> {
+    absolute(&settings.default_dir)?;
+    match settings.tuning.invalid() {
+        Some(problem) => Err(AppError::InvalidInput(problem)),
+        None => Ok(()),
+    }
+}
+
 impl Engine {
     /// Recovers jobs a previous run left mid-transfer and starts scheduling.
     /// `settings` are the built-in defaults, under `layers`.
     pub async fn start(ports: Ports, settings: Settings, layers: Layers) -> Result<Self, AppError> {
-        absolute(&settings.default_dir)?;
-        let jobs = Jobs::new(ports.state, ports.events, ports.clock);
+        check_defaults(&settings)?;
+        let jobs = Arc::new(Jobs::new(ports.state, ports.events, ports.clock));
         let settings = LiveSettings::load(&jobs, settings, layers).await?;
         let default_queue = default_queue(&jobs).await?;
         requeue_interrupted(&jobs).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
         let caps = ConnectionCaps::new(&settings.get());
+        let contexts = Contexts::new(ports.credentials, Arc::clone(&jobs.state));
+        let bandwidth = limits::limiter(&jobs, &settings).await?;
         let shared = Shared {
             jobs,
             storage: ports.storage,
@@ -114,9 +127,10 @@ impl Engine {
             settings,
             checkpointer: Checkpointer::default(),
             caps,
+            bandwidth,
             net_env: ports.net_env,
             verifiers: ports.verifiers,
-            contexts: Contexts::new(ports.credentials),
+            contexts,
             naming: tokio::sync::Mutex::default(),
             queues: tokio::sync::Mutex::default(),
             placing: tokio::sync::Mutex::default(),
@@ -151,19 +165,23 @@ impl Engine {
     /// Puts `keys`, or every setting, back to its default.
     pub async fn reset_settings(&self, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;
+        let before = self.download_limit();
         let next = shared.settings.reset(&shared.jobs, keys).await?;
         shared.caps.sync(&shared.settings);
+        limits::sync(shared, before);
         Ok(next)
     }
 
     /// Applies `patch` to the settings, or changes nothing if any value is invalid.
     pub async fn patch_settings(&self, patch: &SettingsPatch) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;
+        let before = self.download_limit();
         let next = shared
             .settings
             .patch(&shared.jobs, shared.storage.as_ref(), patch)
             .await?;
         shared.caps.sync(&shared.settings);
+        limits::sync(shared, before);
         Ok(next)
     }
 

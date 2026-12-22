@@ -11,25 +11,35 @@ use crate::actor::Halt;
 use crate::halt::protocol_failure;
 use crate::hosts;
 use crate::jobs::Change;
+use crate::log;
+use crate::plan::Plan;
 use crate::retry::Backoff;
 
 impl Attempt<'_> {
     /// Stores what the probe found and moves the job to `Active`. After a
-    /// mismatch restart, the checksums the file failed stay.
-    pub(super) async fn store_probe(&self, probe: &Probe) -> Result<JobRecord, Halt> {
+    /// mismatch restart, the checksums the file failed stay. A body's
+    /// digest of the whole file stays while `plan` resumes that file,
+    /// which its validator still matches.
+    pub(super) async fn store_probe(&self, probe: &Probe, plan: &Plan) -> Result<JobRecord, Halt> {
+        let is_resumed = plan.coverage.completed_bytes() > 0;
+        let redirected = probe.redirected_to.as_ref().and_then(log::redirected);
         let change = Change {
             event: Event::ProbeSucceeded,
             command: "probe",
             edit: |job: &mut JobRecord| {
                 job.mime = probe.mime.as_ref().map(ToString::to_string);
                 job.has_ranges = Some(probe.has_ranges);
-                job.checksums = if job.mismatch_restarts == 0 {
+                job.checksums = if job.mismatch_restarts > 0 {
+                    with_added(&job.checksums, &probe.digests)
+                } else if is_resumed {
                     with_found(&job.checksums, &probe.digests, ChecksumOrigin::Header)
                 } else {
-                    with_added(&job.checksums, &probe.digests)
+                    let found = with_found(&job.checksums, &probe.digests, ChecksumOrigin::Header);
+                    with_found(&found, &[], ChecksumOrigin::Body)
                 };
             },
             extra: Vec::new(),
+            notes: redirected.into_iter().collect(),
         };
         let jobs = &self.shared.jobs;
         jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)

@@ -16,6 +16,7 @@ fn queue(id: QueueId, max_active: u16) -> QueueRecord {
         directory: None,
         is_paused: false,
         position: 0,
+        download_limit: None,
     }
 }
 
@@ -32,6 +33,7 @@ fn job(n: u128, queue: QueueId, state: State) -> JobRecord {
         created_at: Timestamp(0),
         completed_at: None,
         error_message: None,
+        error_detail: None,
         disk_full: None,
         mime: None,
         has_ranges: None,
@@ -42,6 +44,9 @@ fn job(n: u128, queue: QueueId, state: State) -> JobRecord {
         checksums: Vec::new(),
         mismatch_restarts: 0,
         max_connections: None,
+        context_revision: 0,
+        ignores_content_digest: false,
+        has_seen_content_digest: false,
     }
 }
 

@@ -4,6 +4,7 @@
 import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
+import { limitRefusal } from "../limits/refusal";
 import type { EngineApi, SettingSource, SettingsChangedEvent, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 
@@ -51,7 +52,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
       setView(await call);
       return undefined;
     } catch (error) {
-      return reasonOf(error);
+      return limitRefusal(error) ?? reasonOf(error);
     }
   };
   const isReady = () => isConnected() && view() !== undefined;

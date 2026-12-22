@@ -2,9 +2,9 @@
 
 import { createSignal, onCleanup } from "solid-js";
 
-import type { EngineApi, JobView, RequestField } from "../engine/rpc.gen";
+import type { EngineApi, JobView, OptionField } from "../engine/rpc.gen";
 import { blankDraft, type RequestDraft, type RequestRefusals, withoutRefusal } from "../request/model";
-import { checking, type DuplicateChoice, type Entry, parseInputs } from "./model";
+import { checking, type DuplicateChoice, type Entry, parseInputs, publishedChecksum } from "./model";
 import { createProber, PROBE_DELAY_MS, type Update } from "./prober";
 
 /** The job that already has an input, if any. */
@@ -20,10 +20,15 @@ function entryEdits(update: Update) {
     update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice } }));
   const setName = (input: string, name: string) => update(input, (entry) => ({ ...entry, name }));
   const setChecksum = (input: string, checksum: string) => update(input, (entry) => ({ ...entry, checksum }));
+  const usePublished = (input: string) =>
+    update(input, (entry) => {
+      const published = publishedChecksum(entry)?.checksum;
+      return published === undefined ? entry : { ...entry, checksum: published, usedPublished: published };
+    });
   const setRequest = (input: string, change: Partial<RequestDraft>) => update(input, (entry) => ({ ...entry, request: { ...entry.request, ...change } }));
   /** An edited option's old refusal no longer stands. */
-  const edited = (input: string, field: RequestField) => update(input, (entry) => ({ ...entry, refusals: withoutRefusal(entry.refusals, field) }));
-  return { toggle, choose, setName, setChecksum, setRequest, edited };
+  const edited = (input: string, field: OptionField) => update(input, (entry) => ({ ...entry, refusals: withoutRefusal(entry.refusals, field) }));
+  return { toggle, choose, setName, setChecksum, usePublished, setRequest, edited };
 }
 
 /** What the dialog does to the list as a whole. */

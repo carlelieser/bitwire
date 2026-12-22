@@ -1,10 +1,10 @@
-//! Every method the server answers after `api.hello`, with the scope it
-//! needs and the schemas the OpenRPC document is built from.
+//! The methods themselves, in the order the OpenRPC document lists them.
 
+use super::{Method, inline, method, reference};
 use bw_core::api::Scope;
 use bw_core::api::add::{AddParams, AddResult};
 use bw_core::api::commands::{GetParams, RefreshParams, RetryParams, UpdateParams};
-use bw_core::api::engine::EngineStatus;
+use bw_core::api::engine::{EngineLimits, EngineStatus, SetLimitsParams};
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
 use bw_core::api::job::{JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult};
@@ -14,41 +14,8 @@ use bw_core::api::queue::{
 use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
 use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
-use schemars::{JsonSchema, Schema, SchemaGenerator};
 
-type SchemaFn = fn(&mut SchemaGenerator) -> Schema;
-
-pub struct Method {
-    pub name: &'static str,
-    pub summary: &'static str,
-    pub scope: Scope,
-    /// Also callable with the `capture` scope (ARCHITECTURE §9.1).
-    pub is_capture: bool,
-    /// `None` for methods without params.
-    pub params: Option<SchemaFn>,
-    pub result: SchemaFn,
-}
-
-fn inline<T: JsonSchema>(generator: &mut SchemaGenerator) -> Schema {
-    generator.root_schema_for::<T>()
-}
-
-fn reference<T: JsonSchema>(generator: &mut SchemaGenerator) -> Schema {
-    generator.subschema_for::<T>()
-}
-
-const fn method(name: &'static str, summary: &'static str, scope: Scope) -> Method {
-    Method {
-        name,
-        summary,
-        scope,
-        is_capture: false,
-        params: None,
-        result: reference::<()>,
-    }
-}
-
-pub const METHODS: [Method; 30] = [
+pub const METHODS: [Method; 31] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
@@ -67,6 +34,15 @@ pub const METHODS: [Method; 30] = [
         ..method(
             "engine.resumeAll",
             "Queues again the jobs engine.pauseAll paused.",
+            Scope::Control,
+        )
+    },
+    Method {
+        params: Some(inline::<SetLimitsParams>),
+        result: reference::<EngineLimits>,
+        ..method(
+            "engine.setLimits",
+            "Sets the engine's download limit, which applies to running jobs at once.",
             Scope::Control,
         )
     },
@@ -283,16 +259,3 @@ pub const METHODS: [Method; 30] = [
         ..method("events.unsubscribe", "Stops a subscription.", Scope::Read)
     },
 ];
-
-pub fn find(name: &str) -> Option<&'static Method> {
-    METHODS.iter().find(|method| method.name == name)
-}
-
-/// Whether a connection granted `granted` may call `method`.
-pub fn allows(granted: Scope, method: &Method) -> bool {
-    match granted {
-        Scope::Admin => true,
-        Scope::Capture => method.is_capture,
-        _ => granted >= method.scope,
-    }
-}

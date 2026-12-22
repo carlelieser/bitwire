@@ -21,6 +21,10 @@ pub struct QueueView {
     pub is_paused: bool,
     /// The default queue, which cannot be removed.
     pub is_default: bool,
+    /// Bytes per second its jobs download at most together; absent is
+    /// unlimited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_limit: Option<u64>,
 }
 
 /// `queue.list` and `queue.move`: the default queue first, then the others
@@ -41,6 +45,9 @@ pub struct QueueCreateParams {
     /// Absolute folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub directory: Option<String>,
+    /// 1,000 to 100,000,000,000 bytes per second; absent is unlimited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_limit: Option<u64>,
 }
 
 /// `queue.update`: absent fields stay as they are.
@@ -60,6 +67,14 @@ pub struct QueueUpdateParams {
     )]
     #[schemars(extend("x-clearable" = true))]
     pub directory: Option<Option<String>>,
+    /// 1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub download_limit: Option<Option<u64>>,
 }
 
 /// `queue.remove`, `queue.pause`, `queue.resume`.

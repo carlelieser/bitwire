@@ -551,6 +551,7 @@ dependencies = [
  "blake3",
  "bw-core",
  "bw-testkit",
+ "bytes",
  "md-5",
  "sha1",
  "sha2",
@@ -596,6 +597,7 @@ dependencies = [
  "percent-encoding",
  "rustls",
  "rustls-platform-verifier",
+ "sha2",
  "tokio",
  "tower-service",
  "url",
@@ -631,6 +633,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "url",
+ "zeroize",
 ]
 
 [[package]]
@@ -641,6 +644,7 @@ dependencies = [
  "bw-testkit",
  "bytes",
  "mime",
+ "percent-encoding",
  "pollster",
  "proptest",
  "roaring",
@@ -650,6 +654,7 @@ dependencies = [
  "ulid",
  "unicode-normalization",
  "url",
+ "zeroize",
 ]
 
 [[package]]
@@ -669,6 +674,7 @@ dependencies = [
  "dirs",
  "getrandom 0.4.4",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "toml",
@@ -682,10 +688,13 @@ dependencies = [
  "bw-app",
  "bw-core",
  "bw-testkit",
+ "bytes",
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "serde_path_to_error",
  "tokio",
+ "url",
 ]
 
 [[package]]
@@ -729,6 +738,7 @@ name = "bw-testkit"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "bw-core",
  "bw-runtime",
  "bytes",
@@ -736,9 +746,11 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "md-5",
  "rcgen",
  "rustls",
  "serde_json",
+ "sha2",
  "time",
  "tokio",
  "tokio-rustls",
@@ -4220,6 +4232,17 @@ dependencies = [
  "serde",
  "serde_core",
  "zmij",
+]
+
+[[package]]
+name = "serde_path_to_error"
+version = "0.1.20"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10a9ff822e371bb5403e391ecd83e182e0e77ba7f6fe0160b795797109d1b457"
+dependencies = [
+ "itoa",
+ "serde",
+ "serde_core",
 ]
 
 [[package]]

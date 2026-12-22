@@ -3,7 +3,7 @@
 
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
-use bw_core::ports::{DiskFull, StatePort, StateWrite};
+use bw_core::ports::{DiskFull, FailureDetail, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 
 use super::state::{MAIN, OTHER, commit, job, queue};
@@ -103,12 +103,16 @@ async fn detail_fields_read_back(state: &dyn StatePort) {
         failed_step: None,
     });
     failed.error_message = Some("request to example.com failed: reset".to_owned());
+    failed.error_detail = Some(FailureDetail::CredentialsUnavailable);
     failed.mime = Some("application/zip".to_owned());
     failed.has_ranges = Some(false);
     failed.started_at = Some(Timestamp(1_700_000_500));
     failed.elapsed_seconds = 75;
     failed.mismatch_restarts = 1;
     failed.max_connections = Some(32);
+    failed.context_revision = 7;
+    failed.ignores_content_digest = true;
+    failed.has_seen_content_digest = true;
     commit(state, vec![StateWrite::put_job(failed.clone())]).await;
 
     let stored = state.job(failed.id).await.expect("job");

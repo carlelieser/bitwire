@@ -11,11 +11,12 @@ import { AppearanceChoice, SwitchSetting } from "./ClientFields";
 import { ClipboardSetting } from "./ClipboardFields";
 import { NotificationSwitch, PermissionNotice, SystemSettingsLink } from "./NotificationFields";
 import { DurationSetting } from "./DurationSetting";
-import { ChoiceSetting, FolderSetting, NumberSetting } from "./EngineFields";
+import { ChoiceSetting, EngineSwitchSetting, FolderSetting, NumberSetting } from "./EngineFields";
 import { InsecureHostsSetting } from "./InsecureHosts";
+import { DownloadLimitSetting, PresetsSetting } from "./LimitFields";
 import { LeftOverNotice, TrayNotice } from "./Notices";
 import { RestoreDefaults } from "./RestoreDefaults";
-import { CHANNELS, CheckNow, UpdateCheckSetting } from "./UpdateFields";
+import { CHANNELS, CheckNow } from "./UpdateFields";
 import type { Section } from "./catalog";
 import { PREALLOCATE, REMOTE_CHANGE, segmentSizes } from "./values";
 
@@ -41,7 +42,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("folder", (label) => <FolderSetting engine={props.engine} label={label} chooseFolder={props.shell.chooseFolder} />)}
           {row("skipAddDialog", (label) => <SwitchSetting client={props.client} label={label} setting="skipAddDialog" />)}
           {row("clipboard", (label) => <ClipboardSetting engine={props.engine} shell={props.shell} label={label} />)}
-          {row("updateCheck", (label) => <UpdateCheckSetting engine={props.engine} label={label} />)}
+          {row("updateCheck", (label) => <EngineSwitchSetting engine={props.engine} setting="update.check" label={label} />)}
           {row("updateChannel", (label) => <ChoiceSetting engine={props.engine} setting="update.channel" label={label} options={() => CHANNELS} />)}
           {row("updateNow", (label) => <CheckNow shell={props.shell} engine={props.engine} label={label} />)}
           {row("showSpeed", (label) => <SwitchSetting client={props.client} label={label} setting="showSpeed" />)}
@@ -59,7 +60,10 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("clipboard", (label) => <NotificationSwitch client={props.client} label={label} setting="notifyClipboard" />)}
           {row("system", (label) => <SystemSettingsLink shell={props.shell} label={label} />)}
         </Match>
-        <Match when={props.section.id === "downloads"}>{row("clear", (label) => <ClearCompleted {...props} label={label} />)}</Match>
+        <Match when={props.section.id === "downloads"}>
+          {row("publishedChecksums", (label) => <EngineSwitchSetting engine={props.engine} setting="checksum.sidecar_discovery" label={label} />)}
+          {row("clear", (label) => <ClearCompleted {...props} label={label} />)}
+        </Match>
         <Match when={props.section.id === "connections"}>
           {row("perJob", (label) => <NumberSetting engine={props.engine} setting="connections.per_job" label={label} min={1} max={32} />)}
           {row("perHost", (label) => <NumberSetting engine={props.engine} setting="connections.per_host" label={label} min={1} max={64} />)}
@@ -69,6 +73,10 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("stallAfter", (label) => <DurationSetting engine={props.engine} setting="connections.stall_after" label={label} />)}
           {row("maxAttempts", (label) => <NumberSetting engine={props.engine} setting="retry.max_attempts" label={label} min={0} max={50} />)}
           {row("maxAfter", (label) => <DurationSetting engine={props.engine} setting="retry.max_after" label={label} />)}
+        </Match>
+        <Match when={props.section.id === "limits"}>
+          {row("download", (label) => <DownloadLimitSetting engine={props.engine} label={label} />)}
+          {row("presets", (label) => <PresetsSetting engine={props.engine} label={label} />)}
         </Match>
         <Match when={props.section.id === "advanced"}>
           {row("preallocate", (label) => <ChoiceSetting engine={props.engine} setting="storage.preallocate" label={label} options={() => PREALLOCATE} />)}

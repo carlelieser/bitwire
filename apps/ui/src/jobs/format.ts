@@ -3,6 +3,7 @@
 
 import type { JobState, JobView, PausedReason } from "../engine/rpc.gen";
 import errorDetails from "./errorDetails.json";
+import failureDetails from "./failureDetails.json";
 
 /** Sizes follow the OS: decimal on macOS, binary on Windows and Linux. */
 export type SizeBase = 1000 | 1024;
@@ -156,6 +157,9 @@ const PAUSE_DETAILS: Partial<Record<PausedReason, string>> = {
 /** The detail of each job error kind, which the shell's notifications use too; any other kind reads as its words. */
 const ERROR_DETAILS: Record<string, string> = errorDetails;
 
+/** The detail of a failure whose `error.detail` has words of its own, before its kind's; the shell's notifications use these too. */
+const FAILURE_DETAILS: Record<string, string> = failureDetails;
+
 export type Tone = "normal" | "warning" | "danger";
 
 /** The waiting label, with the countdown while the retry time is still ahead; `now` is Unix seconds. */
@@ -179,7 +183,7 @@ export function stateText(job: Pick<JobView, "state" | "pausedReason" | "error" 
   const label = VIEW_LABELS[viewState(job.state)];
   if (job.state === "failed") {
     const kind = job.error?.kind ?? "";
-    const detail = ERROR_DETAILS[kind] ?? kind.replaceAll("_", " ");
+    const detail = FAILURE_DETAILS[job.error?.detail ?? ""] ?? ERROR_DETAILS[kind] ?? kind.replaceAll("_", " ");
     return { label: detail === "" ? label : `${label} · ${detail}`, tone: "danger" };
   }
   const detail = job.pausedReason === undefined ? undefined : PAUSE_DETAILS[job.pausedReason];

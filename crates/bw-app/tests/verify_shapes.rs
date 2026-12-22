@@ -12,7 +12,7 @@ use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, Digest};
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::ports::VerifyPort;
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64, FnvVerifier};
-use support::served::{Fixture, MIB, Served, Setup, body, checksum, fnv};
+use support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv};
 
 async fn digest(algorithm: &Algorithm, bytes: &[u8]) -> Digest {
     let mut hasher = FnvVerifier::default().hasher(algorithm).await.expect("fnv");
@@ -26,7 +26,7 @@ fn mine(expected: &Digest) -> Checksum {
 
 #[tokio::test(start_paused = true)]
 async fn the_users_checksum_and_the_servers_are_both_verified() {
-    let body = body(MIB);
+    let body = body(UNIT);
     let server = checksum(FNV1A_64.clone(), fnv(&body).await);
     let protocol = Arc::new(Served::new(body.clone(), vec![server]));
     let fixture = Fixture::start(Setup::new(protocol)).await;
@@ -48,7 +48,7 @@ async fn the_users_checksum_and_the_servers_are_both_verified() {
 
 #[tokio::test(start_paused = true)]
 async fn a_right_checksum_from_the_user_does_not_excuse_a_wrong_one_from_the_server() {
-    let body = body(MIB);
+    let body = body(UNIT);
     let wrong = checksum(FNV1A_64.clone(), Digest::from_bytes(vec![0; 8]));
     let protocol = Arc::new(Served {
         expires_after: 2,
@@ -107,7 +107,7 @@ async fn an_empty_file_with_a_wrong_digest_is_not_placed() {
 
 #[tokio::test(start_paused = true)]
 async fn a_file_of_unknown_size_is_verified_once_it_ends() {
-    let body = body(3 * MIB);
+    let body = body(3 * UNIT);
     let protocol = Arc::new(Served {
         is_size_known: false,
         ..Served::new(body.clone(), vec![checksum(FNV1A_64.clone(), fnv(&body).await)])
@@ -125,7 +125,7 @@ async fn a_file_of_unknown_size_is_verified_once_it_ends() {
 
 #[tokio::test(start_paused = true)]
 async fn an_undone_removal_brings_the_checksums_back() {
-    let body = body(MIB);
+    let body = body(UNIT);
     let protocol = Arc::new(Served::new(body.clone(), Vec::new()));
     let fixture = Fixture::start(Setup::new(protocol)).await;
     let id = fixture

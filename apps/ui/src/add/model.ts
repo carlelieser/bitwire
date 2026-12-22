@@ -1,7 +1,7 @@
 // The add dialog's state, apart from the screen (FEATURES §5 "Add dialog").
 
 import { readChecksum, trimEdge } from "../checksum/text";
-import type { AddInput, AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult } from "../engine/rpc.gen";
+import type { AddEntry, AddInput, AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
 import { addedConnections, blankDraft, connectionsProblem, optionsKey, requestParams, type RequestDraft, type RequestRefusals } from "../request/model";
 
 /** What the input box held: entries to probe, and lines that aren't inputs. */
@@ -43,6 +43,8 @@ export interface Entry {
   checksum?: string;
   /** Set when a failed probe unchecked the row, so a probe that then succeeds checks it again. */
   isHeldBack?: boolean;
+  /** What **Use published checksum** put in the Checksum field; once edited, the field is the person's own. */
+  usedPublished?: string;
   /** Set when a job already has this input. */
   duplicate?: { of: JobView; choice: DuplicateChoice };
   /** The Advanced section's options for this row; their values are secrets and live only while the dialog is open. */
@@ -71,14 +73,38 @@ export function blocksAdding(entry: Entry): boolean {
   return toAdd([entry]).length > 0 && (hasBadChecksum(entry) || isRefused);
 }
 
+/** The checksum published next to the row's URL, which the probe found. */
+export function publishedChecksum(entry: Entry): PublishedChecksum | undefined {
+  return entry.status.kind === "ready" ? entry.status.probe.publishedChecksum : undefined;
+}
+
+/** Whether the Checksum field holds what **Use published checksum** put there, unedited. */
+export function isPublishedInUse(entry: Entry): boolean {
+  return entry.usedPublished !== undefined && entry.checksum === entry.usedPublished;
+}
+
+/** Whether **Use published checksum** is offered: there is one, and the field is empty, so using it replaces nothing the person typed. */
+export function canUsePublished(entry: Entry): boolean {
+  return publishedChecksum(entry) !== undefined && trimEdge(entry.checksum ?? "") === "";
+}
+
+/** The checksum the row carries: the published one, kept as found, or the person's own. */
+function checksumField(entry: Entry): Pick<AddEntry, "checksum" | "publishedChecksum"> {
+  const checksum = trimEdge(entry.checksum ?? "");
+  if (checksum === "") {
+    return {};
+  }
+  return isPublishedInUse(entry) ? { publishedChecksum: checksum } : { checksum };
+}
+
 /** The input alone, or with the name and checksum its row carries. */
 export function addInput(entry: Entry): AddInput {
   const name = (entry.name ?? "").trim();
-  const checksum = trimEdge(entry.checksum ?? "");
-  if (name === "" && checksum === "") {
+  const checksum = checksumField(entry);
+  if (name === "" && Object.keys(checksum).length === 0) {
     return entry.input;
   }
-  return { input: entry.input, ...(name === "" ? {} : { name }), ...(checksum === "" ? {} : { checksum }) };
+  return { input: entry.input, ...(name === "" ? {} : { name }), ...checksum };
 }
 
 /** A failed probe unchecks its row (FEATURES §5 "Probe failed"); a later probe that succeeds checks it again. */

@@ -5,7 +5,7 @@ import type { SizeBase } from "../jobs/format";
 import { formatRange } from "./model";
 import { cellCapacity, cellRange, cells, type CellStatus, summary } from "./segments";
 
-const STATUS: Record<CellStatus, string> = { done: "Complete", active: "In progress", missing: "Not downloaded yet" };
+const STATUS: Record<CellStatus, string> = { done: "Complete", active: "In progress", missing: "Not downloaded yet", failed: "Failed verification" };
 
 export interface SegmentMapProps {
   segments: SegmentsView;

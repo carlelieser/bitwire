@@ -5,12 +5,12 @@
 //! `etag:<tag>`, `modified:<seconds>`, `btih:<hex>`, `btmh:<hex>`, or
 //! `opaque:<value>`; job options are a JSON object.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bw_core::checksum::Digest;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
-use bw_core::ports::{HostProfile, QueueRecord, StateError, StateErrorKind};
+use bw_core::ports::{HostProfile, JobRecord, QueueRecord, StateError, StateErrorKind};
 use bw_core::time::Timestamp;
 use bw_core::validator::{InfoHash, Validator};
 use rusqlite::Row;
@@ -95,18 +95,33 @@ pub fn decode_validator(text: &str) -> Option<Validator> {
     }
 }
 
-/// `{"directory": "...", "maxConnections": 4}`, each key only when set.
-/// Directories arrive as JSON strings over RPC, so they are UTF-8.
-pub fn encode_options(directory: Option<&Path>, max_connections: Option<u16>) -> String {
+/// `{"directory": "...", "maxConnections": 4, "contextRevision": 2}`, each
+/// key only when set. Directories arrive as JSON strings over RPC, so they
+/// are UTF-8.
+pub fn encode_options(job: &JobRecord) -> String {
     let mut options = serde_json::Map::new();
-    if let Some(directory) = directory {
+    if let Some(directory) = &job.directory {
         let text = directory.to_string_lossy().into_owned();
         options.insert("directory".to_owned(), serde_json::Value::String(text));
     }
-    if let Some(count) = max_connections {
+    if let Some(count) = job.max_connections {
         options.insert("maxConnections".to_owned(), serde_json::Value::from(count));
     }
+    if job.context_revision != 0 {
+        let revision = serde_json::Value::from(job.context_revision);
+        options.insert("contextRevision".to_owned(), revision);
+    }
     serde_json::Value::Object(options).to_string()
+}
+
+/// The revision of the job's sealed request context from stored options;
+/// `None` when the JSON is damaged.
+pub fn decode_context_revision(text: &str) -> Option<u32> {
+    let options: serde_json::Value = serde_json::from_str(text).ok()?;
+    match options.get("contextRevision") {
+        None => Some(0),
+        Some(revision) => u32::try_from(revision.as_u64()?).ok(),
+    }
 }
 
 /// The job's own connection limit from stored options; `None` when the
@@ -192,15 +207,29 @@ pub fn encode_queue_policy(queue: &QueueRecord) -> String {
         .directory
         .as_deref()
         .map(|folder| folder.to_string_lossy().into_owned());
-    serde_json::json!({ "directory": directory, "paused": queue.is_paused }).to_string()
+    let policy = serde_json::json!({
+        "directory": directory,
+        "paused": queue.is_paused,
+        "download_limit": queue.download_limit,
+    });
+    policy.to_string()
 }
 
-pub fn decode_queue_policy(text: &str) -> rusqlite::Result<(Option<PathBuf>, bool)> {
+/// What a queue's `policy` column holds.
+pub struct QueuePolicy {
+    pub directory: Option<PathBuf>,
+    pub is_paused: bool,
+    pub download_limit: Option<u64>,
+}
+
+pub fn decode_queue_policy(text: &str) -> rusqlite::Result<QueuePolicy> {
     let value: serde_json::Value =
         serde_json::from_str(text).map_err(|_| corrupt(3, "queue policy", text))?;
-    let directory = value["directory"].as_str().map(PathBuf::from);
-    let is_paused = value["paused"].as_bool().unwrap_or(false);
-    Ok((directory, is_paused))
+    Ok(QueuePolicy {
+        directory: value["directory"].as_str().map(PathBuf::from),
+        is_paused: value["paused"].as_bool().unwrap_or(false),
+        download_limit: value["download_limit"].as_u64(),
+    })
 }
 
 /// Parses a text column with `parse`, reporting what failed to decode.

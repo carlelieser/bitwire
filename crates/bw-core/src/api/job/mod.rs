@@ -2,6 +2,7 @@
 //! `job.*` methods.
 
 mod checksum;
+mod log;
 mod params;
 mod state;
 
@@ -9,15 +10,17 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub use self::checksum::{ChecksumOriginView, ChecksumStatus, ChecksumView};
+pub use self::log::{JobLogView, LogEntryView};
 pub use self::params::{
     DEFAULT_PAGE, JobsResult, ListParams, ListResult, MAX_PAGE, MoveParams, ProbeParams, ProbeResult,
+    PublishedChecksum,
 };
 pub use self::state::{JobState, PausedReason};
 use super::commands::{ConnectionView, SegmentsView};
 use super::request::RequestView;
 use crate::checksum::Algorithm;
 use crate::job::{Failure, State};
-use crate::ports::JobRecord;
+use crate::ports::{FailureDetail, JobRecord};
 
 /// A job as clients see it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -93,6 +96,9 @@ pub struct JobView {
     /// for the job's host; absent when none is stored or it expired.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_connection_limit: Option<u32>,
+    /// Only from `job.get` with `include: ["log"]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log: Option<JobLogView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -102,6 +108,9 @@ pub struct JobErrorView {
     /// What the engine said about it; absent when it gave no message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// What went wrong beyond the kind, when the engine could tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<FailureDetail>,
 }
 
 /// The volume a `disk_full` pause found full.
@@ -119,12 +128,13 @@ pub struct DiskFullView {
 /// Why a paused job waits, or what a failed one failed with.
 fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
     match job.state {
-        State::Paused { reason, .. } => (Some(reason.into()), None),
+        State::Paused { reason, .. } => (Some(reason), None),
         State::Failed(Failure { kind, .. }) => (
             None,
             Some(JobErrorView {
                 kind: kind.name().to_owned(),
                 message: job.error_message.clone(),
+                detail: job.error_detail,
             }),
         ),
         _ => (None, None),
@@ -165,7 +175,7 @@ impl JobView {
             checksums: job
                 .checksums
                 .iter()
-                .map(|checksum| ChecksumView::new(checksum, &is_supported))
+                .map(|checksum| ChecksumView::new(checksum, &is_supported, job.ignores_content_digest))
                 .collect(),
             max_connections: job.max_connections,
             segments: None,
@@ -173,6 +183,7 @@ impl JobView {
             request: None,
             target_connections: None,
             host_connection_limit: None,
+            log: None,
         }
     }
 }

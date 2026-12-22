@@ -82,6 +82,7 @@ fn stale_waiting_job(queue: QueueId) -> JobRecord {
         created_at: Timestamp(1),
         completed_at: None,
         error_message: None,
+        error_detail: None,
         disk_full: None,
         mime: None,
         has_ranges: None,
@@ -92,6 +93,9 @@ fn stale_waiting_job(queue: QueueId) -> JobRecord {
         checksums: Vec::new(),
         mismatch_restarts: 0,
         max_connections: None,
+        context_revision: 0,
+        ignores_content_digest: false,
+        has_seen_content_digest: false,
     }
 }
 
@@ -105,6 +109,7 @@ async fn a_job_waiting_when_the_engine_stopped_queues_again_with_no_retry_time()
         directory: None,
         is_paused: true,
         position: 0,
+        download_limit: None,
     };
     let stale = stale_waiting_job(queue.id);
     let id = stale.id;

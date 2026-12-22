@@ -14,11 +14,14 @@ bw-core.workspace = true
 schemars = "1"
 serde = "1"
 serde_json = "1"
+serde_path_to_error = "0.1"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 
 [dev-dependencies]
 async-trait = "0.1"
 bw-testkit.workspace = true
+bytes = "1"
+url = "2"
 tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "test-util"] }
 
 [lints]

@@ -8,7 +8,7 @@ use crate::codec::{
     corrupt, decode_profile, decode_queue_policy, decode_validator, encode_profile, encode_queue_policy,
     encode_validator, from_sql_int, parsed, to_sql_int,
 };
-use crate::{checksums, jobs};
+use crate::{checksums, jobs, log};
 
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
@@ -20,18 +20,7 @@ pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite:
 
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
     match write {
-        StateWrite::PutQueue(queue) => transaction.execute(
-            "INSERT INTO queues (id, name, max_active, policy, position) VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT (id) DO UPDATE SET name = excluded.name, max_active = excluded.max_active,
-             policy = excluded.policy, position = excluded.position",
-            params![
-                queue.id.to_string(),
-                queue.name,
-                queue.max_active,
-                encode_queue_policy(&queue),
-                queue.position
-            ],
-        ),
+        StateWrite::PutQueue(queue) => put_queue(transaction, &queue),
         StateWrite::DeleteQueue(id) => transaction.execute("DELETE FROM queues WHERE id = ?1", [id.to_string()]),
         StateWrite::PutJob(job) => jobs::put(transaction, &job),
         StateWrite::PutChecksums { job, checksums } => {
@@ -40,6 +29,8 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::PutRequestContext { job, sealed } => put_request_context(transaction, job, &sealed),
         StateWrite::DeleteRequestContext(job) => delete_request_context(transaction, job),
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
+        StateWrite::AppendLog { job, entry } => log::append(transaction, job, &entry).map(|()| 1),
+        StateWrite::PutLog { job, entries } => log::put(transaction, job, &entries).map(|()| entries.len()),
         StateWrite::PutResource(resource) => put_resource(transaction, &resource),
         StateWrite::PutSegmentMap { resource, map } => transaction.execute(
             "INSERT INTO segment_maps (resource_id, map) VALUES (?1, ?2)
@@ -58,6 +49,21 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         ),
     }
     .map(|_| ())
+}
+
+fn put_queue(transaction: &Transaction<'_>, queue: &QueueRecord) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO queues (id, name, max_active, policy, position) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, max_active = excluded.max_active,
+         policy = excluded.policy, position = excluded.position",
+        params![
+            queue.id.to_string(),
+            queue.name,
+            queue.max_active,
+            encode_queue_policy(queue),
+            queue.position
+        ],
+    )
 }
 
 fn put_request_context(
@@ -105,14 +111,15 @@ pub fn queues(connection: &mut Connection) -> rusqlite::Result<Vec<QueueRecord>>
         .prepare("SELECT id, name, max_active, policy, position FROM queues ORDER BY position, id")?;
     let rows = statement.query_map([], |row| {
         let policy: String = row.get(3)?;
-        let (directory, is_paused) = decode_queue_policy(&policy)?;
+        let policy = decode_queue_policy(&policy)?;
         Ok(QueueRecord {
             id: parsed(row, 0, "queue id", |text| text.parse().ok())?,
             name: row.get(1)?,
             max_active: row.get(2)?,
-            directory,
-            is_paused,
+            directory: policy.directory,
+            is_paused: policy.is_paused,
             position: row.get(4)?,
+            download_limit: policy.download_limit,
         })
     })?;
     rows.collect()
@@ -156,6 +163,10 @@ pub fn request_context(connection: &mut Connection, job: JobId) -> rusqlite::Res
             },
         )
         .optional()
+}
+
+pub fn has_request_contexts(connection: &mut Connection) -> rusqlite::Result<bool> {
+    connection.query_row("SELECT EXISTS (SELECT 1 FROM request_ctx)", [], |row| row.get(0))
 }
 
 pub fn setting(connection: &mut Connection, key: &str) -> rusqlite::Result<Option<String>> {

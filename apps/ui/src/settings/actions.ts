@@ -13,6 +13,7 @@ import type { SectionId } from "./catalog";
 /** The engine settings each section's **Restore defaults** resets. */
 const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
   general: ["storage.default_dir", "clipboard.enabled", "clipboard.extensions", "update.check", "update.channel"],
+  downloads: ["checksum.sidecar_discovery"],
   connections: [
     "connections.per_job",
     "connections.per_host",
@@ -23,6 +24,7 @@ const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
     "retry.max_attempts",
     "retry.max_after",
   ],
+  limits: ["limits.download", "limits.presets"],
   advanced: ["storage.preallocate", "resume.on_remote_change", "tls.insecure_hosts"],
 };
 

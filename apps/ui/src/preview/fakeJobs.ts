@@ -1,19 +1,19 @@
 // The fake engine's downloads: what each job method does to them.
 
-import type { AddEntry, AddResult, AddOptions, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobUpdateParams, JobView, ListResult, JobProbeParams, ProbeResult, RequestView } from "../engine/rpc.gen";
+import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, OptionsChange, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
-import { cleared, viewOf, withUser } from "./fakeChecksums";
-import { checkConnections, checkRequest, paramsOf, RequestViews } from "./fakeRequest";
+import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
+import { type Planned, checkProbe, checkUpdate, planAdd, updatedView } from "./fakeRequest";
 import { refused } from "./refusals";
 
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
 const PAGE = 1000;
 
 /** What `job.update` changes, apart from the job. */
-export type JobChanges = Partial<Pick<JobView, "name" | "directory" | "queue" | "input">> & { checksum?: string | null } & Omit<JobUpdateParams, "id" | "name" | "directory" | "queue" | "checksum">;
+export type JobChanges = Partial<Pick<JobView, "name" | "directory" | "queue" | "input">> & { checksum?: string | null } & OptionsChange;
 
 /** A removed job and its place among the others. */
 export interface Taken {
@@ -26,22 +26,16 @@ interface Selection {
   filter?: JobFilter;
 }
 
-/** What a new job starts with besides its input. */
-interface Added {
-  queue: string;
-  checksum: ChecksumView | undefined;
-  options: AddOptions | undefined;
-}
-
 export class FakeJobs {
   private readonly jobs = new Map<string, JobView>();
+  /** What each job's requests carry, as `job.get` shows it; never a value. */
+  private readonly requests = new Map<string, RequestView>();
   private readonly bus: EventBus;
   private readonly defaultQueue: string;
   private nextId: number;
   private readonly firstNewId: number;
   /** Jobs that start downloading on the next tick. */
   readonly starting = new Set<string>();
-  private readonly requests = new RequestViews();
 
   constructor(jobs: readonly JobView[], bus: EventBus, defaultQueue: string) {
     this.bus = bus;
@@ -55,7 +49,9 @@ export class FakeJobs {
 
   /** The request options jobs start with, as the scenario describes them. */
   seedRequests(views: ReadonlyMap<string, RequestView>): void {
-    this.requests.seed(views);
+    for (const [id, view] of views) {
+      this.requests.set(id, view);
+    }
   }
 
   /** Whether a job was added through `job.add`, even if it is gone now. */
@@ -81,7 +77,7 @@ export class FakeJobs {
     if (params.include === undefined) {
       return entry;
     }
-    const request = params.include.includes("request") ? { request: this.requests.of(entry.id) } : {};
+    const request = params.include.includes("request") ? { request: this.requests.get(entry.id) ?? {} } : {};
     return { ...entry, ...detailOf(entry), ...request };
   }
 
@@ -115,31 +111,37 @@ export class FakeJobs {
 
   add(params: JobAddParams): AddResult {
     const entries = params.inputs.map((given): AddEntry => (typeof given === "string" ? { input: given } : given));
-    const checksums = new Map(entries.flatMap((entry) => (entry.checksum === undefined ? [] : [[entry.input, viewOf(entry.checksum, "user")] as const])));
+    const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
     const added: JobView[] = [];
     const skipped: JobView[] = [];
     const policy = params.onDuplicate ?? "error";
     const queue = params.options?.queue ?? this.defaultQueue;
-    checkRequest(params.options ?? {});
-    checkConnections(params.options?.maxConnections);
     const unsupported = entries.find((entry) => entry.input.includes("unsupported"));
     if (unsupported !== undefined) {
       throw refused({ kind: "unsupported_locator" }, `no adapter downloads ${unsupported.input}`);
     }
-    for (const entry of entries) {
+    const plans = planAdd(params.inputs, params.options);
+    const notApplied: number[] = [];
+    if (entries.some((entry) => entry.input.includes("keychain-locked"))) {
+      const error = { kind: "storage", detail: "credentials_unavailable" } as const;
+      throw refused({ kind: "storage", error }, "the credential store could not be reached: User interaction is not allowed.");
+    }
+    for (const [index, entry] of entries.entries()) {
       const existing = this.all().find((job) => job.input === entry.input);
+      const plan = plans[index] ?? {};
       if (existing === undefined || policy === "add") {
-        added.push(this.create(entry, { queue, checksum: checksums.get(entry.input), options: params.options }));
+        added.push(this.create(entry, queue, checksums.get(entry.input) ?? [], plan));
       } else if (policy === "skip") {
         skipped.push(existing);
+        notApplied.push(...(plan.request === undefined ? [] : [index]));
       } else if (policy === "replace") {
         this.remove([existing.id]);
-        added.push(this.create(entry, { queue, checksum: checksums.get(entry.input), options: params.options }));
+        added.push(this.create(entry, queue, checksums.get(entry.input) ?? [], plan));
       } else {
         throw refused({ kind: "duplicate", jobId: existing.id }, `job ${existing.id} already downloads this`);
       }
     }
-    return skipped.length === 0 ? { jobs: added } : { jobs: added, skipped };
+    return { jobs: added, ...(skipped.length === 0 ? {} : { skipped }), ...(notApplied.length === 0 ? {} : { requestOptionsNotApplied: notApplied }) };
   }
 
   pause(selection: Selection): JobView[] {
@@ -157,7 +159,7 @@ export class FakeJobs {
   retry(selection: Selection, isRestart: boolean): JobView[] {
     return this.select(selection)
       .filter((entry) => entry.state === "failed")
-      .map((entry) => this.start(entry.id, isRestart ? { completedBytes: 0, checksums: cleared(entry.checksums) } : {}));
+      .map((entry) => this.start(entry.id, isRestart ? { completedBytes: 0, checksums: cleared(entry.checksums), segments: undefined } : { checksums: withoutFailedPieces(entry.checksums) }));
   }
 
   remove(ids: readonly string[]): string[] {
@@ -194,17 +196,17 @@ export class FakeJobs {
 
   update(id: string, changes: JobChanges): JobView {
     const { checksum, headers, cookies, userAgent, referrer, maxConnections, ...fields } = changes;
-    const checksums = checksum === undefined ? {} : { checksums: withUser(this.require(id).checksums, checksum) };
+    const request = updatedView(this.requests.get(id), { headers, cookies, userAgent, referrer });
+    this.keepRequest(id, request);
     const limit = maxConnections === undefined ? {} : { maxConnections: maxConnections ?? undefined };
-    this.requests.update(id, { id, headers, cookies, userAgent, referrer });
+    const checksums = checksum === undefined ? {} : { checksums: withUser(this.require(id).checksums, checksum) };
     return this.change(id, { ...fields, ...checksums, ...limit });
   }
 
   /** `job.update`: a name another download has in the folder, or a folder with `read-only` in its path, is refused as the engine refuses them: a new folder is checked before anything moves. */
   edit(id: string, changes: JobChanges): JobView {
     const current = this.require(id);
-    checkRequest(paramsOf({ id, ...changes }));
-    checkConnections(changes.maxConnections);
+    checkUpdate(changes);
     const name = changes.name ?? current.name;
     const directory = changes.directory ?? current.directory;
     const isMoving = changes.name !== undefined || changes.directory !== undefined;
@@ -237,10 +239,10 @@ export class FakeJobs {
       .map((entry) => entry.id);
   }
 
-  /** `job.probe`: the options are checked as `job.add` checks them, and a link that needs a cookie answers only to one. */
-  probe(params: JobProbeParams): ProbeResult {
-    checkRequest(params.options ?? {});
-    return probeOf(params.input, params.options);
+  /** With discovery on, a link with "published" in it has a checksum file beside it. */
+  probe(params: JobProbeParams, isDiscovering: boolean): ProbeResult {
+    checkProbe(params.options);
+    return probeOf(params.input, isDiscovering, params.options);
   }
 
   /** Puts the job to work now; the next tick runs it. */
@@ -258,17 +260,24 @@ export class FakeJobs {
     });
   }
 
-  private create(given: AddEntry, add: Added): JobView {
-    const { queue, checksum, options } = add;
+  private keepRequest(id: string, request: RequestView | undefined): void {
+    if (request === undefined) {
+      this.requests.delete(id);
+    } else {
+      this.requests.set(id, request);
+    }
+  }
+
+  private create(given: AddEntry, queue: string, checksums: ChecksumView[], plan: Planned): JobView {
     const { input } = given;
     const probe = probeOf(input);
     const id = `j${this.nextId++}`;
     const name = given.name ?? probe.suggestedName ?? input;
-    const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(checksum === undefined ? {} : { checksums: [checksum] }) };
-    const limit = options?.maxConnections === undefined ? {} : { maxConnections: options.maxConnections };
+    const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(checksums.length === 0 ? {} : { checksums }) };
+    const limit = plan.maxConnections === undefined ? {} : { maxConnections: plan.maxConnections };
     const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known, ...limit };
     this.jobs.set(id, entry);
-    this.requests.put(id, options ?? {});
+    this.keepRequest(id, plan.request);
     this.starting.add(id);
     this.bus.emit("job.added", { job: entry });
     return entry;
