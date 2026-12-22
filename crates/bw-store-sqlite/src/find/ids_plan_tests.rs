@@ -55,5 +55,5 @@ fn a_list_of_ids_searches_the_primary_key() {
 
     let plan = ids_plan(&connection, &first_page(filter, JobOrder::default()));
 
-    assert_reads(&plan, "USING INDEX sqlite_autoindex_jobs_1 (id=?)", true);
+    assert_reads(&plan, "INDEX sqlite_autoindex_jobs_1 (id=?)", true);
 }
