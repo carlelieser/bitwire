@@ -46,7 +46,7 @@ describe("the fake engine's categories", () => {
     expect(builtin).toEqual(builtinTable.map(({ id, name, extensions }) => ({ id, name, extensions })));
     for (const { id, extensions } of builtinTable) {
       for (const extension of extensions) {
-        expect(categoryOf(`file.${extension.toUpperCase()}`, builtin), extension).toBe(id);
+        expect(categoryOf({ name: `file.${extension.toUpperCase()}` }, builtin), extension).toBe(id);
       }
     }
   });
@@ -78,5 +78,40 @@ describe("the fake engine's categories", () => {
       await expect(call).rejects.toMatchObject({ data: { kind: "invalid_input", field: "category", path } });
     }
     expect((await engine.jobList({})).jobs).toHaveLength(1);
+  });
+});
+
+describe("the fake engine sorting into folders", () => {
+  const added = async (engine: FakeEngine, input: string, options = {}) => (await engine.jobAdd({ inputs: [input], options })).jobs[0];
+
+  it("puts a job added with no folder in its category's folder while sorting is on, a category of a person's in its own", async () => {
+    const engine = new FakeEngine(SCENARIOS.categories, NOW);
+
+    expect((await added(engine, "https://example.com/film.mkv"))?.directory).toBe("/Volumes/Media/Anime");
+    expect((await added(engine, "https://example.com/report.pdf"))?.directory).toBe("/Users/preview/Downloads/Documents");
+    expect((await added(engine, "https://example.com/report.zip", { category: "audio" }))?.directory).toBe("/Users/preview/Downloads/Audio");
+  });
+
+  it("never replaces a folder given with the add, and leaves a job without one while sorting is off", async () => {
+    const sorting = new FakeEngine(SCENARIOS.categories, NOW);
+    const off = new FakeEngine(SCENARIOS.empty, NOW);
+
+    expect((await added(sorting, "https://example.com/film.mkv", { directory: "/tmp/mine" }))?.directory).toBe("/tmp/mine");
+    expect((await added(off, "https://example.com/film.mkv"))?.directory).toBeUndefined();
+  });
+
+  it("sorts a name without an extension by the media type its probe reports", async () => {
+    const engine = new FakeEngine(SCENARIOS.categories, NOW);
+
+    expect((await added(engine, "https://example.com/by-type-pdf"))?.category).toBe("documents");
+    expect((await added(engine, "https://example.com/plain"))?.category).toBe("other");
+  });
+
+  it("refuses the category the settings list but the engine no longer knows, where it was given", async () => {
+    const engine = new FakeEngine(SCENARIOS.categories, NOW);
+
+    const refusal = engine.jobAdd({ inputs: ["https://example.com/a.zip", { input: "https://example.com/b.zip", category: "retired" }] });
+
+    await expect(refusal).rejects.toMatchObject({ data: { kind: "invalid_input", field: "category", path: "inputs[1].category" } });
   });
 });

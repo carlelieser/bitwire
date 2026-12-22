@@ -2,6 +2,7 @@
 
 import type { SettingSource, SettingsView } from "../engine/rpc.gen";
 import { BUILTIN_CATEGORIES } from "./categories";
+import { ANIME, RETIRED } from "./categoryJobs";
 
 export type SettingsValues = Omit<SettingsView, "sources">;
 export type SettingsKey = keyof SettingsValues;
@@ -115,4 +116,17 @@ export function withPolicy(): SettingsView {
   const settings = sampleSettings();
   const locked = Object.keys(POLICY_VALUES).map((key) => [key, { layer: "policy", origin: POLICY_FILE }]);
   return { ...settings, ...POLICY_VALUES, sources: { ...settings.sources, ...Object.fromEntries(locked) } };
+}
+
+/** The sample settings with sorting by category on and a category of the person's, which the engine knows, and one it no longer does. */
+export function withCategoryFolders(): SettingsView {
+  const settings = sampleSettings();
+  const stored = { layer: "stored" } as const;
+  return {
+    ...settings,
+    "storage.default_dir": "/Users/preview/Downloads",
+    "storage.sort_by_category": true,
+    "categories.user": [ANIME, RETIRED],
+    sources: { ...settings.sources, "storage.default_dir": stored, "storage.sort_by_category": stored, "categories.user": stored },
+  };
 }
