@@ -77,3 +77,27 @@ async fn a_released_source_forgets_how_its_server_asked() {
     assert_eq!(sent.len(), 4);
     assert_eq!(sent[2], None, "the released source answers only once asked again");
 }
+
+#[tokio::test]
+async fn a_sess_session_keeps_the_key_of_its_first_answer() {
+    for scheme in [Scheme::DigestMd5Sess, Scheme::DigestSha256Sess] {
+        let answers = three_requests(SignIn::new(&[scheme], "ann", "right")).await;
+
+        assert_eq!(answers.len(), 3, "{scheme:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_sess_challenge_without_qop_is_not_answered() {
+    let signed = plain().await;
+    let sign_in = SignIn {
+        has_qop: false,
+        ..SignIn::new(&[Scheme::DigestSha256Sess], "ann", "right")
+    };
+    signed.server.protect(support::PATH, sign_in);
+
+    let failure = signed.probe_failure(&password("ann", "right")).await;
+
+    assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
+    assert_eq!(signed.authorizations(), [None]);
+}

@@ -2,11 +2,13 @@
 //! answer at once: the scheme, and for Digest the nonce and its count.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use http::HeaderValue;
 use url::{Position, Url};
+use zeroize::Zeroizing;
 
 use bw_core::ids::SourceId;
 use bw_core::request::{Credentials, Login};
@@ -19,7 +21,6 @@ use super::plain;
 /// which costs each only one more challenge.
 const MAX_SESSIONS: usize = 1024;
 
-#[derive(Debug)]
 pub(crate) enum Session {
     Basic,
     Bearer,
@@ -27,7 +28,23 @@ pub(crate) enum Session {
         challenge: DigestChallenge,
         /// The nonce's uses so far.
         uses: AtomicU32,
+        /// The key its answers are made with, made once with the first
+        /// answer's `cnonce` (RFC 7616 §3.4.2).
+        key: OnceLock<Zeroizing<String>>,
     },
+}
+
+/// Names the scheme only: a Digest session holds a key as good as the
+/// password.
+impl fmt::Debug for Session {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let scheme = match self {
+            Self::Basic => "Basic",
+            Self::Bearer => "Bearer",
+            Self::Digest { .. } => "Digest",
+        };
+        formatter.write_str(scheme)
+    }
 }
 
 impl Session {
@@ -46,6 +63,7 @@ impl Session {
             Some(challenge) => Some(Self::Digest {
                 challenge,
                 uses: AtomicU32::new(0),
+                key: OnceLock::new(),
             }),
             None => offers("basic").then_some(Self::Basic),
         }
@@ -58,13 +76,17 @@ impl Session {
             (Self::Basic, login @ Login::Password { .. }) | (Self::Bearer, login @ Login::Bearer(_)) => {
                 plain(login)
             }
-            (Self::Digest { challenge, uses }, Login::Password { user_name, password }) => {
+            (Self::Digest { challenge, uses, key }, Login::Password { user_name, password }) => {
+                let cnonce = cnonce();
+                let key = key.get_or_init(|| {
+                    digest::session_key(challenge, user_name.expose(), password.expose(), &cnonce)
+                });
                 let answer = Answer {
                     user_name: user_name.expose(),
-                    password: password.expose(),
+                    key,
                     method: "GET",
                     uri: &url[Position::BeforePath..Position::AfterQuery],
-                    cnonce: &cnonce(),
+                    cnonce: &cnonce,
                     count: uses.fetch_add(1, Ordering::Relaxed).wrapping_add(1),
                 };
                 digest::authorization(challenge, &answer)

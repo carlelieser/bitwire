@@ -77,7 +77,10 @@ impl DigestChallenge {
         let qop = challenge.param("qop");
         let has_qop = qop.is_some();
         let takes_auth = qop.is_none_or(|qop| qop.split(',').any(|option| option.trim() == "auth"));
-        if !takes_auth {
+        // RFC 7616 §3.4.2 makes the session key with the client's cnonce,
+        // which only an answer with `qop` carries.
+        let is_session_without_qop = algorithm.is_session() && !has_qop;
+        if !takes_auth || is_session_without_qop {
             return None;
         }
         let opaque = match challenge.param("opaque") {
@@ -100,7 +103,8 @@ impl DigestChallenge {
 /// One answer's inputs beside the challenge.
 pub(crate) struct Answer<'a> {
     pub user_name: &'a str,
-    pub password: &'a str,
+    /// The session's key, from [`session_key`].
+    pub key: &'a str,
     pub method: &'a str,
     /// The request target, such as `/dir/index.html?x=1`.
     pub uri: &'a str,
@@ -109,27 +113,38 @@ pub(crate) struct Answer<'a> {
     pub count: u32,
 }
 
+/// The key every answer to `challenge` is made with (`A1` hashed, RFC
+/// 7616 §3.4.2); a `-sess` one with the nonce and `cnonce`, the one its
+/// first answer sent.
+pub(crate) fn session_key(
+    challenge: &DigestChallenge,
+    user_name: &str,
+    password: &str,
+    cnonce: &str,
+) -> Zeroizing<String> {
+    let algorithm = challenge.algorithm;
+    let secret = Zeroizing::new(format!("{user_name}:{}:{password}", challenge.realm));
+    let key = Zeroizing::new(algorithm.hash(&secret));
+    if !algorithm.is_session() {
+        return key;
+    }
+    Zeroizing::new(algorithm.hash(&format!("{}:{}:{cnonce}", *key, challenge.nonce)))
+}
+
 /// The `Authorization` value answering `challenge`.
 pub(crate) fn authorization(challenge: &DigestChallenge, answer: &Answer<'_>) -> Zeroizing<String> {
     let algorithm = challenge.algorithm;
-    let secret = Zeroizing::new(format!(
-        "{}:{}:{}",
-        answer.user_name, challenge.realm, answer.password
-    ));
-    let mut first = Zeroizing::new(algorithm.hash(&secret));
-    if algorithm.is_session() {
-        first = Zeroizing::new(algorithm.hash(&format!("{}:{}:{}", *first, challenge.nonce, answer.cnonce)));
-    }
+    let first = answer.key;
     let second = algorithm.hash(&format!("{}:{}", answer.method, answer.uri));
     let count = format!("{:08x}", answer.count);
     let response = if challenge.has_qop {
         let nonce = &challenge.nonce;
         algorithm.hash(&format!(
-            "{}:{nonce}:{count}:{}:auth:{second}",
-            *first, answer.cnonce
+            "{first}:{nonce}:{count}:{}:auth:{second}",
+            answer.cnonce
         ))
     } else {
-        algorithm.hash(&format!("{}:{}:{second}", *first, challenge.nonce))
+        algorithm.hash(&format!("{first}:{}:{second}", challenge.nonce))
     };
     let mut header = format!(
         "Digest username={}, realm={}, uri={}, algorithm={}, nonce={}",
@@ -180,20 +195,24 @@ mod tests {
         }
     }
 
-    fn answer() -> Answer<'static> {
-        Answer {
+    const CNONCE: &str = "f2/wE4q74E6zIJEtWaHKaf5wv/H5QzzpXusqGemxURZJ";
+
+    fn answered(challenge: &DigestChallenge) -> Zeroizing<String> {
+        let key = session_key(challenge, "Mufasa", "Circle of Life", CNONCE);
+        let answer = Answer {
             user_name: "Mufasa",
-            password: "Circle of Life",
+            key: &key,
             method: "GET",
             uri: "/dir/index.html",
-            cnonce: "f2/wE4q74E6zIJEtWaHKaf5wv/H5QzzpXusqGemxURZJ",
+            cnonce: CNONCE,
             count: 1,
-        }
+        };
+        authorization(challenge, &answer)
     }
 
     #[test]
     fn md5_answers_as_the_rfc_does() {
-        let header = authorization(&challenge(Algorithm::Md5), &answer());
+        let header = answered(&challenge(Algorithm::Md5));
 
         assert!(
             header.contains(r#"response="8ca523f5e9506fed4657c9700eebdbec""#),
@@ -205,7 +224,7 @@ mod tests {
 
     #[test]
     fn sha256_answers_as_the_rfc_does() {
-        let header = authorization(&challenge(Algorithm::Sha256), &answer());
+        let header = answered(&challenge(Algorithm::Sha256));
 
         assert!(
             header.contains(r#"response="753927fa0e85d155564e2e272a28d1802ca10daf4496794697cf8db5856cb6c1""#),
