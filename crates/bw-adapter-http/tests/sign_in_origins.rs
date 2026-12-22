@@ -98,6 +98,9 @@ async fn an_http_link_moved_to_https_on_another_port_carries_no_credentials() {
     let failure = signed.probe_failure(&password("ann", "right")).await;
 
     assert_eq!(failure.detail, Some(FailureDetail::SignInNotSent));
-    assert!(signed.authorizations()[1].is_some(), "the link's own origin is signed in to");
+    assert!(
+        signed.authorizations()[1].is_some(),
+        "the link's own origin is signed in to"
+    );
     assert_eq!(authorizations(&secure), [None]);
 }

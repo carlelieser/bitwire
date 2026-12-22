@@ -154,6 +154,9 @@ async fn a_link_login_with_a_colon_is_refused_at_the_link() {
     for (params, path) in cases {
         refused(peer.call("job.add", params).await.error, path);
     }
-    refused(peer.call("job.probe", json!({ "input": link })).await.error, "input");
+    refused(
+        peer.call("job.probe", json!({ "input": link })).await.error,
+        "input",
+    );
     assert_eq!(peer.ok("job.list", json!({})).await["jobs"], json!([]));
 }

@@ -20,10 +20,10 @@ use crate::actor::{Halt, Stop};
 use crate::bandwidth::Paced;
 use crate::engine::Shared;
 use crate::halt::{app_failure, storage_halt};
-use crate::{hosts, link_logins};
 use crate::plan::{Plan, Previous};
 use crate::progress::Progress;
 use crate::segmented::Connections;
+use crate::{hosts, link_logins};
 use remote::Remote;
 
 /// A plan with its part file open and its progress tracked.

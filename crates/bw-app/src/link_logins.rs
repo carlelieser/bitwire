@@ -69,9 +69,10 @@ pub(crate) async fn move_one(shared: &Shared, id: JobId) -> Result<JobRecord, Ap
         .and_then(|(_, login)| login);
     let mut context = stored_context(shared, &job).await?;
     adopt(&mut context, login);
-    let revision = job.context_revision.checked_add(1).ok_or_else(|| {
-        AppError::InvalidInput("the job's request options cannot change again".to_owned())
-    })?;
+    let revision = job
+        .context_revision
+        .checked_add(1)
+        .ok_or_else(|| AppError::InvalidInput("the job's request options cannot change again".to_owned()))?;
     let write = if context == RequestContext::default() {
         StateWrite::DeleteRequestContext(id)
     } else {

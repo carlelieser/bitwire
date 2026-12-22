@@ -41,7 +41,9 @@ fn stored_before(path: &Path, link: &Url, state: &str) {
     // The search triggers call the store's function; its words do not
     // matter here.
     connection
-        .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| Ok(String::new()))
+        .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
+            Ok(String::new())
+        })
         .expect("search words");
     connection
         .execute_batch("ALTER TABLE jobs DROP COLUMN error_challenge;")
@@ -85,7 +87,11 @@ impl Opened {
         let engine = Engine::start(ports, settings, Layers::default())
             .await
             .expect("engine starts");
-        Self { store, events, engine }
+        Self {
+            store,
+            events,
+            engine,
+        }
     }
 
     /// Waits, event by event, until the job's stored link holds no login.
@@ -138,7 +144,10 @@ fn assert_hidden(what: &str, text: &str) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stored_link_login_moves_into_the_credentials_once_at_open() {
     let (server, link) = protected().await;
-    let (data, folder) = (tempfile::tempdir().expect("data"), tempfile::tempdir().expect("folder"));
+    let (data, folder) = (
+        tempfile::tempdir().expect("data"),
+        tempfile::tempdir().expect("folder"),
+    );
     stored_before(&data.path().join("bitwire.db"), &link, "paused:user");
     let credentials = Arc::new(MemoryCredentials::default());
 
@@ -173,7 +182,9 @@ fn assert_not_stored(data: &Path) {
         .flat_map(|path| std::fs::read(path).expect("readable"))
         .collect();
     for secret in [USER, PASSWORD] {
-        let is_held = stored.windows(secret.len()).any(|window| window == secret.as_bytes());
+        let is_held = stored
+            .windows(secret.len())
+            .any(|window| window == secret.as_bytes());
         assert!(!is_held, "{secret} is stored in plain text");
     }
 }
@@ -181,7 +192,10 @@ fn assert_not_stored(data: &Path) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_login_waits_in_its_link_until_the_credential_store_answers() {
     let (server, link) = protected().await;
-    let (data, folder) = (tempfile::tempdir().expect("data"), tempfile::tempdir().expect("folder"));
+    let (data, folder) = (
+        tempfile::tempdir().expect("data"),
+        tempfile::tempdir().expect("folder"),
+    );
     stored_before(&data.path().join("bitwire.db"), &link, "queued");
     let credentials = Arc::new(MemoryCredentials::default());
     credentials.set_unavailable(true);
@@ -201,6 +215,9 @@ async fn a_login_waits_in_its_link_until_the_credential_store_answers() {
     let job = opened.engine.job(JOB).await.expect("job");
     assert!(!job.input.has_login());
     let sent = server.requests().pop().expect("a request");
-    assert!(sent.header("authorization").is_some_and(|value| value.starts_with("Basic ")));
+    assert!(
+        sent.header("authorization")
+            .is_some_and(|value| value.starts_with("Basic "))
+    );
     opened.engine.stop().await;
 }

@@ -54,7 +54,9 @@ impl Answer {
         let is_qop_right = if sign_in.has_qop {
             self.param("qop") == Some("auth") && self.param("nc").is_some_and(is_count)
         } else {
-            ["qop", "nc", "cnonce"].iter().all(|name| self.param(name).is_none())
+            ["qop", "nc", "cnonce"]
+                .iter()
+                .all(|name| self.param(name).is_none())
         };
         let is_echoed = self.param("uri") == Some(uri) && self.param("opaque") == Some(OPAQUE);
         let is_answered = self.user_name().as_deref() == Some(sign_in.user_name.as_str())

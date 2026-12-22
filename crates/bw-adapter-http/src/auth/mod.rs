@@ -106,7 +106,10 @@ fn sign_in_failure(url: &Url, detail: FailureDetail, challenge: AuthChallenge) -
     let message = match detail {
         FailureDetail::SignInRejected => format!("{} refused the sign-in", host(url)),
         FailureDetail::SignInNotSent => {
-            format!("{} asked for a sign-in the job's credentials may not go to", host(url))
+            format!(
+                "{} asked for a sign-in the job's credentials may not go to",
+                host(url)
+            )
         }
         _ => format!("{} asked for a sign-in", host(url)),
     };

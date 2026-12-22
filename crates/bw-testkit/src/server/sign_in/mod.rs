@@ -184,9 +184,15 @@ impl Guard {
         let realm = &self.sign_in.realm;
         let nonce = self.nonce_text();
         let stale = if is_stale { ", stale=true" } else { "" };
-        let qop = if self.sign_in.has_qop { r#", qop="auth""# } else { "" };
+        let qop = if self.sign_in.has_qop {
+            r#", qop="auth""#
+        } else {
+            ""
+        };
         let digest = |algorithm: &str| {
-            format!(r#"Digest realm="{realm}"{qop}, algorithm={algorithm}, nonce="{nonce}", opaque="{OPAQUE}"{stale}"#)
+            format!(
+                r#"Digest realm="{realm}"{qop}, algorithm={algorithm}, nonce="{nonce}", opaque="{OPAQUE}"{stale}"#
+            )
         };
         let lines = self.sign_in.schemes.iter().map(|scheme| match scheme {
             Scheme::Basic => format!(r#"Basic realm="{realm}", charset="UTF-8""#),

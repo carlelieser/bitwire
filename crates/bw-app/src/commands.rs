@@ -50,9 +50,15 @@ impl Engine {
         // and the new link.
         let _editing = self.core.shared.contexts.editing.lock().await;
         let job = self.core.shared.jobs.get(id).await?;
-        if job.input.origin() != input.origin() && link_logins::holds_credentials(&self.core.shared, &job).await? {
-            let reason = "the job's credentials may not go to another site; the new link must keep its origin";
-            return Err(AppError::RequestOption(RequestRefusal::new(RequestField::Credentials, reason)));
+        if job.input.origin() != input.origin()
+            && link_logins::holds_credentials(&self.core.shared, &job).await?
+        {
+            let reason =
+                "the job's credentials may not go to another site; the new link must keep its origin";
+            return Err(AppError::RequestOption(RequestRefusal::new(
+                RequestField::Credentials,
+                reason,
+            )));
         }
         let change = Change {
             event: Event::RefreshSource,

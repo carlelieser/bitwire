@@ -35,7 +35,11 @@ fn a_link_login_may_cross_unencrypted_only_when_the_link_is_http() {
 fn an_https_link_login_never_goes_to_http_on_its_host() {
     let login = link_login("https://ann:s3cret@example.com/a");
 
-    assert!(!may_send_to(&login, &url("https://example.com/a"), &url("http://example.com/a")));
+    assert!(!may_send_to(
+        &login,
+        &url("https://example.com/a"),
+        &url("http://example.com/a")
+    ));
 }
 
 #[test]
@@ -45,7 +49,11 @@ fn http_credentials_follow_an_upgrade_to_https_on_the_same_host() {
     for hop in ["https://example.com/b", "https://example.com:443/b"] {
         assert!(may_send_to(&credentials(true), &bound, &url(hop)), "{hop}");
     }
-    assert!(may_send_to(&credentials(true), &url("http://example.com:80/a"), &url("https://example.com/b")));
+    assert!(may_send_to(
+        &credentials(true),
+        &url("http://example.com:80/a"),
+        &url("https://example.com/b")
+    ));
 }
 
 #[test]
@@ -65,7 +73,10 @@ fn an_upgrade_off_the_default_ports_carries_no_credentials() {
         ("http://example.com/a", "https://example.com:8443/a"),
     ];
     for (bound, hop) in cases {
-        assert!(!may_send_to(&credentials(true), &url(bound), &url(hop)), "{bound} to {hop}");
+        assert!(
+            !may_send_to(&credentials(true), &url(bound), &url(hop)),
+            "{bound} to {hop}"
+        );
     }
 }
 
@@ -73,9 +84,21 @@ fn an_upgrade_off_the_default_ports_carries_no_credentials() {
 fn credentials_go_to_their_own_origin_over_http_only_when_allowed() {
     let bound = url("http://example.com/a");
 
-    assert!(may_send_to(&credentials(true), &bound, &url("http://example.com/b")));
-    assert!(!may_send_to(&credentials(false), &bound, &url("http://example.com/b")));
-    assert!(!may_send_to(&credentials(true), &url("https://example.com/a"), &url("http://example.com/a")));
+    assert!(may_send_to(
+        &credentials(true),
+        &bound,
+        &url("http://example.com/b")
+    ));
+    assert!(!may_send_to(
+        &credentials(false),
+        &bound,
+        &url("http://example.com/b")
+    ));
+    assert!(!may_send_to(
+        &credentials(true),
+        &url("https://example.com/a"),
+        &url("http://example.com/a")
+    ));
 }
 
 #[test]

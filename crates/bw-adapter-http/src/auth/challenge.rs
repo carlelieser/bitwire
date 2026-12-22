@@ -62,7 +62,9 @@ impl<'a> Cursor<'a> {
     /// anything that cannot start one.
     fn next_token(&mut self) -> Option<&'a str> {
         let start = self.rest.trim_start_matches([' ', '\t', ',']);
-        let end = start.find(|letter: char| !is_tchar(letter)).unwrap_or(start.len());
+        let end = start
+            .find(|letter: char| !is_tchar(letter))
+            .unwrap_or(start.len());
         let (token, rest) = start.split_at(end);
         self.rest = rest;
         (!token.is_empty()).then_some(token)
@@ -78,7 +80,9 @@ impl<'a> Cursor<'a> {
             self.rest = rest;
             return Some(text);
         }
-        let end = value.find(|letter: char| !is_tchar(letter)).unwrap_or(value.len());
+        let end = value
+            .find(|letter: char| !is_tchar(letter))
+            .unwrap_or(value.len());
         if end == 0 {
             return None;
         }

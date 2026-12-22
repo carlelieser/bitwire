@@ -73,7 +73,11 @@ impl Session {
 
     /// The `Authorization` for a request to `url`, marked sensitive;
     /// `None` when the session's scheme does not fit the credentials.
-    pub fn authorize(&self, credentials: &Credentials, url: &Url) -> Result<Option<HeaderValue>, AdapterFailure> {
+    pub fn authorize(
+        &self,
+        credentials: &Credentials,
+        url: &Url,
+    ) -> Result<Option<HeaderValue>, AdapterFailure> {
         let value = match (self, &credentials.login) {
             (Self::Basic, login @ Login::Password { .. }) | (Self::Bearer, login @ Login::Bearer(_)) => {
                 plain(login)
@@ -175,11 +179,19 @@ mod tests {
         for index in 0..MAX_SESSIONS {
             sessions.put(source(index), &url, Session::Basic).expect("kept");
         }
-        assert!(sessions.get(source(0), &url).expect("read").is_some(), "at the cap");
+        assert!(
+            sessions.get(source(0), &url).expect("read").is_some(),
+            "at the cap"
+        );
 
-        sessions.put(source(MAX_SESSIONS), &url, Session::Basic).expect("kept");
+        sessions
+            .put(source(MAX_SESSIONS), &url, Session::Basic)
+            .expect("kept");
 
-        assert!(sessions.get(source(0), &url).expect("read").is_none(), "past the cap");
+        assert!(
+            sessions.get(source(0), &url).expect("read").is_none(),
+            "past the cap"
+        );
         let newest = sessions.get(source(MAX_SESSIONS), &url).expect("read");
         assert!(newest.is_some(), "the newest stays");
     }

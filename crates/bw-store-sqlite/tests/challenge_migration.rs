@@ -15,7 +15,9 @@ fn before_challenges(path: &std::path::Path, job: JobId, detail: &str) {
     // The search triggers call the store's function; the words do not
     // matter here.
     connection
-        .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| Ok(String::new()))
+        .create_scalar_function("bw_search_words", 2, FunctionFlags::SQLITE_UTF8, |_| {
+            Ok(String::new())
+        })
         .expect("search words");
     connection
         .execute_batch("ALTER TABLE jobs DROP COLUMN error_challenge;")

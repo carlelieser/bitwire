@@ -263,19 +263,31 @@ async fn a_new_link_on_another_site_is_refused_while_the_job_has_credentials() {
     let server = protected(&[Scheme::Basic], PASSWORD).await;
     let elsewhere = protected(&[Scheme::Basic], PASSWORD).await;
     let setup = Setup::new().await;
-    let id = setup.add(Locator::Url(server.url("/gone.bin")), Some(password(PASSWORD))).await;
+    let id = setup
+        .add(Locator::Url(server.url("/gone.bin")), Some(password(PASSWORD)))
+        .await;
     assert!(matches!(setup.ended(id).await, State::Failed(_)));
 
-    let refused = setup.engine.refresh_source(id, Locator::Url(elsewhere.url(PATH))).await;
+    let refused = setup
+        .engine
+        .refresh_source(id, Locator::Url(elsewhere.url(PATH)))
+        .await;
 
     let Err(bw_app::AppError::RequestOption(refusal)) = refused else {
         panic!("a new link on another site is taken: {refused:?}");
     };
     assert_eq!(refusal.field.name(), "credentials");
     assert!(elsewhere.requests().is_empty(), "the other site is never asked");
-    setup.engine.refresh_source(id, Locator::Url(server.url(PATH))).await.expect("the same site");
+    setup
+        .engine
+        .refresh_source(id, Locator::Url(server.url(PATH)))
+        .await
+        .expect("the same site");
     assert_eq!(setup.ended(id).await, State::Complete);
     let sent = server.requests().pop().expect("a request");
-    assert!(sent.header("authorization").is_some(), "the job's own site is signed in to");
+    assert!(
+        sent.header("authorization").is_some(),
+        "the job's own site is signed in to"
+    );
     assert!(elsewhere.requests().is_empty(), "the other site is never asked");
 }
