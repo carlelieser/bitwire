@@ -34,77 +34,70 @@ pub(crate) fn read(headers: &HeaderMap) -> Vec<Challenge> {
 fn parse(line: &str) -> Vec<Challenge> {
     let mut cursor = Cursor { rest: line };
     let mut challenges: Vec<Challenge> = Vec::new();
-    let mut is_after_scheme = false;
-    while let Some((token, is_after_comma)) = cursor.next_token() {
-        let after = cursor.after_token();
-        let is_token68 = is_after_scheme && !is_after_comma;
-        is_after_scheme = false;
-        match (after, challenges.last_mut()) {
-            (After::Value(value), Some(challenge)) => {
-                challenge.params.push((token.to_ascii_lowercase(), value));
-            }
-            (After::Value(_), None) => return challenges,
-            (After::Nothing, _) if !is_token68 => {
-                challenges.push(Challenge {
-                    scheme: token.to_ascii_lowercase(),
-                    params: Vec::new(),
-                });
-                is_after_scheme = true;
-            }
-            (After::Nothing | After::Padding, _) => {}
-        }
+    while let Some(token) = cursor.next_token() {
+        let Some(value) = cursor.value() else {
+            challenges.push(Challenge {
+                scheme: token.to_ascii_lowercase(),
+                params: Vec::new(),
+            });
+            cursor.skip_token68();
+            continue;
+        };
+        let Some(challenge) = challenges.last_mut() else {
+            return challenges;
+        };
+        challenge.params.push((token.to_ascii_lowercase(), value));
     }
     challenges
 }
 
-/// What follows a token: `=` and a value, so it named a parameter; the
-/// `=` that end a `token68`; or neither, so it is a scheme or a `token68`.
-enum After {
-    Value(String),
-    Padding,
-    Nothing,
-}
-
-/// Walks a header line: tokens, `=`, and quoted strings, skipping the
-/// spaces and commas between them.
+/// Walks a header line: tokens, `=`, quoted strings, and `token68`s,
+/// skipping the spaces and commas between them.
 struct Cursor<'a> {
     rest: &'a str,
 }
 
 impl<'a> Cursor<'a> {
-    /// The next token, after spaces and commas, and whether a comma came
-    /// before it; `None` at the end or at anything that cannot start one.
-    fn next_token(&mut self) -> Option<(&'a str, bool)> {
+    /// The next token, after spaces and commas; `None` at the end or at
+    /// anything that cannot start one.
+    fn next_token(&mut self) -> Option<&'a str> {
         let start = self.rest.trim_start_matches([' ', '\t', ',']);
-        let is_after_comma = self.rest[..self.rest.len() - start.len()].contains(',');
-        let end = start
-            .find(|letter: char| !is_tchar(letter))
-            .unwrap_or(start.len());
+        let end = start.find(|letter: char| !is_tchar(letter)).unwrap_or(start.len());
         let (token, rest) = start.split_at(end);
         self.rest = rest;
-        (!token.is_empty()).then_some((token, is_after_comma))
+        (!token.is_empty()).then_some(token)
     }
 
-    fn after_token(&mut self) -> After {
-        let after = self.rest.trim_start_matches([' ', '\t']);
-        let Some(value) = after.strip_prefix('=') else {
-            return After::Nothing;
-        };
-        let value = value.trim_start_matches([' ', '\t']);
+    /// The value after `=` when the token just read names a parameter;
+    /// otherwise `None`, and nothing is read.
+    fn value(&mut self) -> Option<String> {
+        let after = self.rest.trim_start_matches([' ', '\t']).strip_prefix('=')?;
+        let value = after.trim_start_matches([' ', '\t']);
         if let Some(quoted) = value.strip_prefix('"') {
             let (text, rest) = unquote(quoted);
             self.rest = rest;
-            return After::Value(text);
+            return Some(text);
         }
-        let end = value
-            .find(|letter: char| !is_tchar(letter))
-            .unwrap_or(value.len());
+        let end = value.find(|letter: char| !is_tchar(letter)).unwrap_or(value.len());
         if end == 0 {
-            self.rest = value.trim_start_matches('=');
-            return After::Padding;
+            return None;
         }
         self.rest = &value[end..];
-        After::Value(value[..end].to_owned())
+        Some(value[..end].to_owned())
+    }
+
+    /// Skips the `token68` of RFC 9110 §11.2 that may follow a scheme: its
+    /// letters, then any `=`, then the end of the line or a comma.
+    fn skip_token68(&mut self) {
+        let start = self.rest.trim_start_matches([' ', '\t']);
+        let body = start.trim_start_matches(is_token68);
+        if body.len() == start.len() {
+            return;
+        }
+        let after = body.trim_start_matches('=').trim_start_matches([' ', '\t']);
+        if after.is_empty() || after.starts_with(',') {
+            self.rest = after;
+        }
     }
 }
 
@@ -126,6 +119,11 @@ fn unquote(quoted: &str) -> (String, &str) {
 /// A `tchar` of RFC 9110 §5.6.2.
 fn is_tchar(letter: char) -> bool {
     letter.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(letter)
+}
+
+/// A letter of a `token68` before its `=` padding (RFC 9110 §11.2).
+fn is_token68(letter: char) -> bool {
+    letter.is_ascii_alphanumeric() || "-._~+/".contains(letter)
 }
 
 #[cfg(test)]
@@ -160,7 +158,13 @@ mod tests {
 
     #[test]
     fn a_token68_is_not_read_as_a_parameter() {
-        for line in ["Negotiate abc==, Basic realm=x", "Negotiate abc, Basic realm=x"] {
+        let lines = [
+            "Negotiate abc==, Basic realm=x",
+            "Negotiate abc, Basic realm=x",
+            "Negotiate YII/ab+c9==, Basic realm=x",
+            "Negotiate a/b, Basic realm=x",
+        ];
+        for line in lines {
             let challenges = parse(line);
 
             let schemes: Vec<&str> = challenges
@@ -170,5 +174,21 @@ mod tests {
             assert_eq!(schemes, ["negotiate", "basic"], "{line}");
             assert_eq!(challenges[1].param("realm"), Some("x"));
         }
+    }
+
+    #[test]
+    fn challenges_after_a_token68_are_read_with_their_parameters() {
+        let line = r#"Negotiate YII/ab+c9==, Digest realm="r", nonce="n", Basic realm=x"#;
+
+        let challenges = parse(line);
+
+        let schemes: Vec<&str> = challenges
+            .iter()
+            .map(|challenge| challenge.scheme.as_str())
+            .collect();
+        assert_eq!(schemes, ["negotiate", "digest", "basic"]);
+        assert!(challenges[0].params.is_empty());
+        assert_eq!(params(&challenges[1]), [("realm", "r"), ("nonce", "n")]);
+        assert_eq!(params(&challenges[2]), [("realm", "x")]);
     }
 }
