@@ -7,9 +7,14 @@ import failureDetails from "../jobs/failureDetails.json";
 
 const WORDS: Readonly<Record<string, string>> = failureDetails;
 
+/** The engine's detail of a failure of the credential store, when it gave one. */
+export function failureDetail(error: unknown): string | undefined {
+  return engineData(error)?.error?.detail;
+}
+
 /** The words for a failure whose detail the window knows, else `undefined` and the caller shows the engine's reason. */
 export function failureWords(error: unknown): string | undefined {
-  const detail = engineData(error)?.error?.detail;
+  const detail = failureDetail(error);
   return detail === undefined ? undefined : WORDS[detail];
 }
 

@@ -1268,9 +1268,14 @@ first read answers it says "Loading the request." A read that fails shows
 "Bitwire couldn't read this download's saved options: {reason}" (the editor's
 alert, with the same reason: "keychain unavailable" or "saved cookies
 unreadable" for a keychain failure, else the engine's) with a **Retry**
-link-button, and is tried again after 1 s, then 2 s, doubling up to 30 s, and
-at once when **Retry** is pressed; the alert goes with the next read that
-answers.
+link-button, and at once when **Retry** is pressed; the alert goes with the
+next read that answers. Whether it is tried again on its own depends on why it
+failed, so a failing keychain is not touched again and again: "saved cookies
+unreadable" is never tried again on its own; "keychain unavailable" is tried
+again three times, after 1 s, 2 s, then 4 s, and then waits. A read that is
+waiting is made again by **Retry**, by the window shown again, by the engine
+connection returning, and by another job being selected. Any other failure is
+tried again after 1 s, then 2 s, doubling up to 30 s, as the Log tab does.
 
 **Two or more jobs selected**: no tabs; "{n} selected", combined size,
 "{done} of {total}" with a combined progress bar, a count per sidebar

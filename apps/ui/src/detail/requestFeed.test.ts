@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EngineApi, type JobView, type RequestView } from "../engine/rpc.gen";
-import { watchRequest } from "./requestFeed";
+import { refused } from "../preview/refusals";
+import { KEYCHAIN_RETRIES, watchRequest } from "./requestFeed";
 import { RETRY_FIRST_MS, RETRY_LAST_MS } from "./retry";
 
 const ANSWER: RequestView = { headerNames: ["Authorization"], cookies: { count: 1, names: ["session"] } };
@@ -28,6 +29,10 @@ const failing = (times: number, then: Partial<JobView>) => (call: number) => {
     throw new Error("keychain locked");
   }
   return then;
+};
+
+const keychain = (detail: "credentials_unavailable" | "credentials_unreadable") => () => {
+  throw refused({ kind: "storage", error: { kind: "storage", detail } }, "the credential store could not be reached");
 };
 
 describe("watchRequest", () => {
@@ -104,5 +109,38 @@ describe("watchRequest", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(heard.onRequest).not.toHaveBeenCalled();
+  });
+
+  it("never tries a key that cannot be read again on its own", async () => {
+    const fake = engine(keychain("credentials_unreadable"));
+    const heard = listener();
+    watchRequest(fake.api, "j1", heard);
+
+    await vi.advanceTimersByTimeAsync(RETRY_LAST_MS * 4);
+
+    expect(fake.calls).toHaveLength(1);
+    expect(heard.onFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it("tries a locked keychain again three times on the delays, then waits", async () => {
+    const fake = engine(keychain("credentials_unavailable"));
+    const heard = listener();
+    watchRequest(fake.api, "j1", heard);
+
+    await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS + 2_000 + 4_000);
+    expect(fake.calls).toHaveLength(KEYCHAIN_RETRIES + 1);
+    await vi.advanceTimersByTimeAsync(RETRY_LAST_MS * 4);
+
+    expect(fake.calls).toHaveLength(KEYCHAIN_RETRIES + 1);
+    expect(heard.onFailure).toHaveBeenCalledTimes(KEYCHAIN_RETRIES + 1);
+  });
+
+  it("keeps trying any other failure while it fails", async () => {
+    const fake = engine(failing(20, { request: ANSWER }));
+    watchRequest(fake.api, "j1", listener());
+
+    await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS + 2_000 + 4_000 + 8_000 + 16_000 + RETRY_LAST_MS * 3);
+
+    expect(fake.calls.length).toBeGreaterThan(KEYCHAIN_RETRIES + 2);
   });
 });

@@ -2,6 +2,7 @@ import { createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EngineApi, type JobView, type RequestView } from "../engine/rpc.gen";
+import { refused } from "../preview/refusals";
 import { JobTable, type Row } from "../jobs/table";
 import { job } from "../sidebar/fixtures";
 import { createRequest } from "./requestLive";
@@ -11,28 +12,35 @@ const FIRST: RequestView = { headerNames: ["Authorization"] };
 const SECOND: RequestView = { cookies: { count: 1, names: ["session"] } };
 
 /** An engine holding `views` by job id, whose keychain is locked while `isLocked` is set. */
-function engine(views: Record<string, RequestView>, isLocked: boolean) {
+function engine(views: Record<string, RequestView>, start: Start) {
   const reads: string[] = [];
-  const keychain = { isLocked };
+  const keychain: { isLocked: boolean; detail?: Detail } = { isLocked: start.isLocked === true, ...(start.detail === undefined ? {} : { detail: start.detail }) };
   const api = new EngineApi({
     call: (_method, params) => {
       const { id } = params as { id: string };
       reads.push(id);
-      return keychain.isLocked ? Promise.reject(new Error("locked")) : Promise.resolve({ request: views[id] ?? {} });
+      if (!keychain.isLocked) {
+        return Promise.resolve({ request: views[id] ?? {} });
+      }
+      const { detail } = keychain;
+      return Promise.reject(detail === undefined ? new Error("locked") : refused({ kind: "storage", error: { kind: "storage", detail } }, "the credential store could not be reached"));
     },
   });
   return { api, reads, keychain };
 }
 
+type Detail = "credentials_unavailable" | "credentials_unreadable";
+
 interface Start {
   isLocked?: boolean;
+  detail?: Detail;
   isHidden?: boolean;
   isAway?: boolean;
 }
 
 /** A job table the tab's row comes from, as in the window: events change it, progress included. */
 function harness(views: Record<string, RequestView>, first: JobView = job("j1", { state: "paused" }), start: Start = {}) {
-  const fake = engine(views, start.isLocked === true);
+  const fake = engine(views, start);
   const table = new JobTable();
   table.load([first]);
   return createRoot((dispose) => {
@@ -269,5 +277,71 @@ describe("createRequest", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(fake.reads).toHaveLength(4);
     fake.dispose();
+  });
+
+  it("reads again when the engine returns while a read has failed", async () => {
+    const fake = harness({ j1: FIRST }, undefined, { isLocked: true });
+    await settle();
+    expect(fake.live.failure()).toBeDefined();
+
+    fake.keychain.isLocked = false;
+    fake.setConnected(false);
+    fake.setConnected(true);
+    await settle();
+
+    expect(fake.live.request()).toEqual(FIRST);
+    expect(fake.live.failure()).toBeUndefined();
+    expect(fake.reads).toEqual(["j1", "j1"]);
+    fake.dispose();
+  });
+
+  it("reads an unreadable key again only for Retry, the window shown again, a reconnect, or another job", async () => {
+    const fake = harness({ j1: FIRST, j2: SECOND }, undefined, { isLocked: true, detail: "credentials_unreadable" });
+    await settle();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fake.reads).toEqual(["j1"]);
+
+    fake.setVisible(false);
+    fake.setVisible(true);
+    await settle();
+    expect(fake.reads).toEqual(["j1", "j1"]);
+
+    fake.setConnected(false);
+    fake.setConnected(true);
+    await settle();
+    expect(fake.reads).toEqual(["j1", "j1", "j1"]);
+
+    fake.live.retry();
+    await settle();
+    expect(fake.reads).toEqual(["j1", "j1", "j1", "j1"]);
+
+    fake.select(job("j2", { state: "paused" }));
+    await settle();
+    expect(fake.reads).toEqual(["j1", "j1", "j1", "j1", "j2"]);
+    fake.dispose();
+  });
+
+  it("shows nothing of job A when its answer arrives after job B was selected", async () => {
+    const answers = new Map<string, (view: RequestView) => void>();
+    const api = new EngineApi({
+      call: (_method, params) => new Promise((resolve) => answers.set((params as { id: string }).id, (request) => resolve({ request }))),
+    });
+    const table = new JobTable();
+    table.load([job("j1", { state: "paused" })]);
+    const [row, setRow] = createSignal<Row>(table.row("j1") as Row);
+    const live = createRoot(() => createRequest(api, row, { isVisible: () => true, isConnected: () => true }));
+    await settle();
+
+    table.load([job("j2", { state: "paused" })]);
+    setRow(table.row("j2") as Row);
+    await settle();
+    answers.get("j1")?.(FIRST);
+    await settle();
+    expect(live.request()).toBeUndefined();
+    expect(live.isLoaded()).toBe(false);
+
+    answers.get("j2")?.(SECOND);
+    await settle();
+    expect(live.request()).toEqual(SECOND);
   });
 });
