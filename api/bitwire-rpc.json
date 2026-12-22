@@ -143,6 +143,13 @@
             },
             "type": "array"
           },
+          "notAdded": {
+            "description": "The inputs that added no job, each with why. Absent when none.",
+            "items": {
+              "$ref": "#/components/schemas/NotAdded"
+            },
+            "type": "array"
+          },
           "requestOptionsNotApplied": {
             "description": "The indices in `inputs` of the inputs left out as duplicates that\ncarried request options, shared or their own, which no job took:\nthe existing job keeps its own. Absent when none.",
             "items": {
@@ -697,6 +704,16 @@
           {
             "const": "credentials_unreadable",
             "description": "The key that seals request contexts is missing or malformed, the\nstore holds it in a form it cannot hand back, or the job's saved\ncontext does not open with it.",
+            "type": "string"
+          },
+          {
+            "const": "conflict_skip",
+            "description": "A file has the job's name, and the job's `skip` policy keeps it.",
+            "type": "string"
+          },
+          {
+            "const": "conflict_fail",
+            "description": "A file has the job's name, and the job's `fail` policy keeps it.",
             "type": "string"
           }
         ]
@@ -1693,6 +1710,35 @@
           "error"
         ],
         "type": "string"
+      },
+      "NotAdded": {
+        "description": "An input `job.add` added no job for.",
+        "properties": {
+          "index": {
+            "description": "Its index in `inputs`.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/NotAddedReason"
+          }
+        },
+        "required": [
+          "index",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "NotAddedReason": {
+        "description": "Why an input added no job.",
+        "oneOf": [
+          {
+            "const": "file_exists",
+            "description": "The entry's own name is a file's, and its policy is `skip`.",
+            "type": "string"
+          }
+        ]
       },
       "OnDuplicate": {
         "description": "What `job.add` does with an input an existing job already has. An input\ngiven twice in one call counts once, except with `add`.",

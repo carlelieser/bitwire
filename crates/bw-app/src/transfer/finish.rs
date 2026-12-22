@@ -5,6 +5,7 @@
 use bw_core::checksum::{Checksum, ChecksumScope};
 use bw_core::job::{Event, JobErrorKind};
 use bw_core::log::LogEvent;
+use bw_core::path::ConflictPolicy;
 use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite, StorageError, StorageErrorKind};
 use bw_core::segment::SegmentMap;
 
@@ -78,7 +79,7 @@ impl Attempt<'_> {
             .storage
             .finalize(progress.part, job.conflict.policy)
             .await
-            .map_err(not_placed)?;
+            .map_err(|error| not_placed(error, job.conflict.policy))?;
         let final_name = placed
             .as_path()
             .file_name()
@@ -173,9 +174,9 @@ impl Attempt<'_> {
     }
 }
 
-fn not_placed(error: StorageError) -> Halt {
+fn not_placed(error: StorageError, policy: ConflictPolicy) -> Halt {
     if error.kind == StorageErrorKind::AlreadyExists {
-        return file_exists();
+        return file_exists(policy);
     }
     storage_halt(error)
 }

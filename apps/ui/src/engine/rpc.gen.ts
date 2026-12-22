@@ -85,6 +85,10 @@ export interface AddOptions {
 export interface AddResult {
   jobs: JobView[];
   /**
+   * The inputs that added no job, each with why. Absent when none.
+   */
+  notAdded?: NotAdded[];
+  /**
    * The indices in `inputs` of the inputs left out as duplicates that
    * carried request options, shared or their own, which no job took:
    * the existing job keeps its own. Absent when none.
@@ -311,7 +315,7 @@ export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" |
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail";
 
 export interface FreeSpaceResult {
   freeBytes: number;
@@ -634,6 +638,22 @@ export type LogEntryView = {
 });
 
 export type LogLevel = "info" | "warning" | "error";
+
+/**
+ * An input `job.add` added no job for.
+ */
+export interface NotAdded {
+  /**
+   * Its index in `inputs`.
+   */
+  index: number;
+  reason: NotAddedReason;
+}
+
+/**
+ * Why an input added no job.
+ */
+export type NotAddedReason = "file_exists";
 
 /**
  * What `job.add` does with an input an existing job already has. An input

@@ -11,6 +11,7 @@ mod remote;
 use std::sync::Arc;
 
 use bw_core::ids::JobId;
+use bw_core::path::TargetPath;
 use bw_core::ports::{JobRecord, Preallocate, ProtocolPort, ResourceRecord};
 use bw_core::request::RangeRequest;
 use bw_core::segment::initial;
@@ -35,6 +36,7 @@ struct Prepared {
     /// Whether the source serves ranges of a known size, so several
     /// connections can share the work.
     can_split: bool,
+    watched: Option<TargetPath>,
 }
 
 pub(crate) struct Attempt<'a> {
@@ -112,6 +114,7 @@ impl Attempt<'_> {
             progress,
             initial_bytes,
             can_split: plan.can_split,
+            watched: plan.watched,
         })
     }
 
@@ -130,7 +133,8 @@ impl Attempt<'_> {
         let mut connections = Connections::new(fetch, &limits, now);
         let count = connections.allowed();
         connections.start(initial(&missing, count, limits.min_segment), now);
-        let (outcome, settled) = self.run_connections(connections).await;
+        let watched = prepared.watched.as_ref();
+        let (outcome, settled) = self.run_connections(connections, watched).await;
         // A count learned under a limit says nothing about the host.
         if let Some(host) = host.filter(|_| pace.waits() == 0) {
             hosts::remember(self.shared, &host, settled).await;

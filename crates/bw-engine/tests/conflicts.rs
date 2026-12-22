@@ -70,17 +70,20 @@ async fn skip_leaves_the_file_and_fetches_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn fail_leaves_the_file_and_a_retry_places_the_kept_part() {
+async fn fail_leaves_the_file_fetches_nothing_and_a_retry_downloads_once_the_name_is_free() {
     let download = over_their_file(ConflictPolicy::Fail).await;
     let id = add(&download).await;
     assert_eq!(settled(&download, id).await, file_exists());
     assert_eq!(read(&download, "data.bin"), THEIRS);
-    let asked = download.ranges_asked();
+    assert_eq!(
+        download.ranges_asked(),
+        [Some("bytes=0-0".to_owned())],
+        "only the probe"
+    );
     std::fs::remove_file(download.folder.path().join("data.bin")).expect("remove their file");
 
     download.engine.retry(id, false).await.expect("retry");
 
     assert_eq!(settled(&download, id).await, State::Complete);
     assert_eq!(read(&download, "data.bin"), download.body);
-    assert_eq!(download.ranges_asked(), asked, "the file was fetched again");
 }

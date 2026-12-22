@@ -3,8 +3,8 @@
 
 use std::path::PathBuf;
 
-use bw_app::{AddJob, Engine, NewJob, check_connections};
-use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, AddResult};
+use bw_app::{AddJob, Added, Engine, NewJob, check_connections};
+use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, AddResult, NotAdded, NotAddedReason};
 use bw_core::api::request::OptionsChange;
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::Checksum;
@@ -51,7 +51,13 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
         .add_all(adds, params.on_duplicate)
         .await
         .map_err(app_error)?;
-    reply(&AddResult {
+    reply(&result(engine, &added))
+}
+
+/// What `job.add` replies: the jobs added, and what each input left out
+/// did instead.
+fn result(engine: &Engine, added: &Added) -> AddResult {
+    AddResult {
         jobs: added.jobs.iter().map(|job| job_view(engine, job)).collect(),
         skipped: added.skipped.iter().map(|job| job_view(engine, job)).collect(),
         request_options_not_applied: added
@@ -59,7 +65,15 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
             .iter()
             .map(|&index| wire_index(index))
             .collect(),
-    })
+        not_added: added
+            .not_added
+            .iter()
+            .map(|&index| NotAdded {
+                index: wire_index(index),
+                reason: NotAddedReason::FileExists,
+            })
+            .collect(),
+    }
 }
 
 /// The call's folder, which must be absolute.

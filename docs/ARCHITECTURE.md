@@ -728,12 +728,17 @@ or a few bytes.
   part name, nor a name whose part name another job holds, and a name
   whose part name a file already has is numbered, so a new job never
   opens or deletes that file as a stale part; these hold under every
-  policy. Under `Skip`, each attempt checks the name after the
-  probe and, when a file has it, fails the job with `file_exists` before
-  fetching. Finalize applies the policy again, so a file that appears
-  during the download is numbered around (`Rename`), replaced once the
-  download is complete and verified (`Overwrite`), or kept with the job
-  failed as `file_exists` (`Skip`, `Fail`). A refused finalize keeps the
+  policy. `job.add` leaves out an entry under `Skip` whose own name a
+  file has, listing it in `notAdded` (reason `file_exists`). Under `Skip`
+  and `Fail`, each attempt checks the name after the probe and, when a
+  file has it, fails the job with `file_exists` before fetching; under
+  `Skip` the attempt checks again at each progress sample and stops
+  fetching once a file has the name. Finalize applies the policy again,
+  so a file that appears during the download is numbered around
+  (`Rename`), replaced once the download is complete and verified
+  (`Overwrite`), or kept with the job failed as `file_exists` (`Skip`,
+  `Fail`). The failure's `detail` names the policy that stopped the job:
+  `conflict_skip` or `conflict_fail`. A refused finalize keeps the
   part, so `job.retry` once the name is free, or after a rename, places it
   without fetching it again.
 - Finalize renames without clobbering under `Rename`, `Skip`, and `Fail`
@@ -1235,6 +1240,10 @@ Conventions:
   headers reach one origin only, as above. `requestOptionsNotApplied`
   lists, by index in `inputs`, the inputs left out as duplicates whose
   options, shared or their own, no job took.
+- `notAdded` lists the other inputs that added no job, as
+  `{ index, reason }`: reason `file_exists` for an entry with its own
+  `name` and policy `skip` whose name a file already has
+  ([§7.5](#75-disk-io)). Such an input seals nothing and makes no key.
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored.
@@ -1335,7 +1344,8 @@ A failed job carries `error { kind, message, detail?, source_id? }` with one of:
 `archive_incomplete`, `scan_rejected`, `plugin_fault`, `host_key_unknown`,
 `file_exists` (a file has the job's name under `skip` or `fail`).
 `detail` says what the failure was beyond its kind, when the engine could
-tell: `unresolved_host`, `untrusted_certificate`, and for `storage`,
+tell: `unresolved_host`, `untrusted_certificate`, for `file_exists` the
+policy that kept the file (`conflict_skip`, `conflict_fail`), and for `storage`,
 `credentials_unavailable` (the credential store was locked, refused, or
 missing; **Retry** runs the job once it is available) or
 `credentials_unreadable` (the request-context key is missing or malformed,

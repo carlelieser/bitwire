@@ -23,6 +23,9 @@ pub(crate) struct Plan {
     /// The bytes already on disk.
     pub coverage: Coverage,
     pub can_split: bool,
+    /// The name a job under `Skip` checks while it fetches, to stop once a
+    /// file takes it.
+    pub watched: Option<TargetPath>,
 }
 
 /// What a previous attempt left: the resource as stored, and its id.
@@ -71,7 +74,7 @@ impl Attempt<'_> {
             }
             None => self.first_name(job, probe).await?,
         };
-        self.refuse_skipped(job, &target).await?;
+        self.refuse_known_clash(job, &target).await?;
         let resource = ResourceRecord {
             id,
             job: self.id,
@@ -79,8 +82,10 @@ impl Attempt<'_> {
             size: probe.size,
             validator: probe.validator.clone(),
         };
+        let is_skip = job.conflict.policy == ConflictPolicy::Skip;
         Ok(Plan {
             resource,
+            watched: is_skip.then(|| target.clone()),
             target,
             coverage,
             can_split: probe.has_ranges && probe.size.is_some(),
@@ -113,6 +118,7 @@ impl Attempt<'_> {
             target,
             coverage: Coverage::Blocks(map),
             can_split: false,
+            watched: None,
         }))
     }
 
@@ -129,13 +135,19 @@ impl Attempt<'_> {
         Ok((name.to_string_lossy().into_owned(), target))
     }
 
-    /// Fails a job under `Skip` whose name a file has, before it fetches.
-    async fn refuse_skipped(&self, job: &JobRecord, target: &TargetPath) -> Result<(), Halt> {
-        if job.conflict.policy != ConflictPolicy::Skip {
+    /// Fails a job under `Skip` or `Fail` whose name a file has, before it
+    /// fetches; a part it kept stays for a retry once the name is free.
+    async fn refuse_known_clash(&self, job: &JobRecord, target: &TargetPath) -> Result<(), Halt> {
+        let policy = job.conflict.policy;
+        if !matches!(policy, ConflictPolicy::Skip | ConflictPolicy::Fail) {
             return Ok(());
         }
         let is_taken = self.shared.storage.exists(target).await.map_err(storage_halt)?;
-        if is_taken { Err(file_exists()) } else { Ok(()) }
+        if is_taken {
+            Err(file_exists(policy))
+        } else {
+            Ok(())
+        }
     }
 
     /// The stored resource whose bytes this attempt reuses, or `None` when

@@ -669,10 +669,18 @@ Free-form tags on jobs; filter and rules can match on tags.
   it is then), so changing the setting never changes what a queued or
   running download does to an existing file.
   Results: rename saves under the first free numbered name; overwrite
-  replaces the file once the download is complete and verified; skip
-  fetches nothing and fails the job with `file_exists`; fail downloads,
-  keeps the existing file, and fails the job with `file_exists`, keeping
-  the download so **Retry** places it once the name is free. A name
+  replaces the file once the download is complete and verified. Skip with
+  a name the row gives adds no job when a file has it, and `job.add`
+  lists the row in `notAdded` with reason `file_exists`; when the file is
+  found later, the job fails with `file_exists`, before fetching when it
+  is found after the probe, or as soon as it is seen while fetching, which
+  then stops. Fail adds the job, which fails with `file_exists` before
+  fetching when the file is there before it fetches; a file that appears
+  while it fetches fails it at the end, keeping the download so **Retry**
+  places it once the name is free. Every **Retry** checks the name again.
+  A job stopped this way reads "Failed · skipped, a file has this name"
+  under skip and "Failed · stopped, a file has this name" under fail
+  (detail `conflict_skip`, `conflict_fail`). A name
   another job holds is numbered under every policy, and a numbered name
   never lands on an existing file. Names are compared as the folder's
   volume compares them, so `Report.pdf` clashes with `report.pdf` where

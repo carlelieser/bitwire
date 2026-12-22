@@ -93,10 +93,12 @@ async fn skip_fails_before_fetching_and_leaves_the_file() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn fail_keeps_the_download_and_a_retry_places_it_once_the_name_is_free() {
-    let fixture = under(ConflictPolicy::Fail, GatedProtocol::open()).await;
-    put_theirs(&fixture);
+async fn fail_keeps_a_download_a_file_meets_at_finalize_and_a_retry_places_it_once_the_name_is_free() {
+    let fixture = under(ConflictPolicy::Fail, GatedProtocol::gated_at(2 * BLOCK)).await;
     let job = fixture.engine.add(download()).await.expect("add");
+    fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await;
+    put_theirs(&fixture);
+    fixture.protocol.release();
     let failed = settled(&fixture, &job).await;
     assert_eq!(failed.state, file_exists());
     assert_eq!(file(&fixture, "file.bin").as_deref(), Some(THEIRS));
@@ -112,26 +114,6 @@ async fn fail_keeps_the_download_and_a_retry_places_it_once_the_name_is_free() {
     assert_eq!(done.name, "file.bin");
     assert_eq!(file(&fixture, "file.bin").as_deref(), Some(&body()[..]));
     assert_eq!(fixture.protocol.opens(), fetched, "the bytes were fetched again");
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_file_that_takes_the_name_during_the_download_is_kept_under_skip_and_fail() {
-    for policy in [ConflictPolicy::Skip, ConflictPolicy::Fail] {
-        let fixture = under(policy, GatedProtocol::gated_at(2 * BLOCK)).await;
-        let job = fixture.engine.add(download()).await.expect("add");
-        fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await;
-        put_theirs(&fixture);
-
-        fixture.protocol.release();
-
-        let done = settled(&fixture, &job).await;
-        assert_eq!(done.state, file_exists(), "under {policy:?}");
-        assert_eq!(
-            file(&fixture, "file.bin").as_deref(),
-            Some(THEIRS),
-            "under {policy:?}"
-        );
-    }
 }
 
 #[tokio::test(start_paused = true)]

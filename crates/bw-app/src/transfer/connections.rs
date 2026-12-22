@@ -2,10 +2,13 @@
 
 use std::sync::Arc;
 
+use bw_core::path::{ConflictPolicy, TargetPath};
+
 use super::remote::Remote;
 use super::{Attempt, Prepared, stopped};
 use crate::actor::Halt;
 use crate::bandwidth::{Pace, Paced};
+use crate::halt::{file_exists, storage_halt};
 use crate::hosts;
 use crate::retry::Backoff;
 use crate::segmented::{Connections, Fetch, Limits, Quiet};
@@ -82,6 +85,7 @@ impl Attempt<'_> {
     pub(super) async fn run_connections(
         &mut self,
         mut connections: Connections,
+        watched: Option<&TargetPath>,
     ) -> (Result<(), Halt>, usize) {
         let clock = Arc::clone(&self.shared.jobs.clock);
         let every = self.shared.settings.get().tuning.sample_every;
@@ -101,6 +105,9 @@ impl Attempt<'_> {
                     }
                 }
                 () = clock.sleep(wait) => {
+                    if let Err(halt) = self.refuse_taken(watched).await {
+                        break Err(halt);
+                    }
                     connections.sample(clock.now());
                     next_sample = clock.now() + every;
                     // A clock whose sleep never waits must not starve the connections.
@@ -111,5 +118,18 @@ impl Attempt<'_> {
         let settled = connections.target();
         connections.close().await;
         (outcome, settled)
+    }
+
+    /// Stops a job under `Skip` once a file takes its name, so it fetches
+    /// no more.
+    async fn refuse_taken(&self, watched: Option<&TargetPath>) -> Result<(), Halt> {
+        let Some(target) = watched else {
+            return Ok(());
+        };
+        let is_taken = self.shared.storage.exists(target).await.map_err(storage_halt)?;
+        if is_taken {
+            return Err(file_exists(ConflictPolicy::Skip));
+        }
+        Ok(())
     }
 }
