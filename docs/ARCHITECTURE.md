@@ -641,6 +641,18 @@ or a few bytes.
 - The part file is synced before each checkpoint commit (`fdatasync` on
   Linux, `fsync` on macOS and FreeBSD, `FlushFileBuffers` on Windows), so the
   persisted segment map never claims bytes the OS has not accepted as durable.
+- A job's conflict policy is its own from `job.add`, else
+  `storage.conflict` as it is when the policy is applied. Two jobs never
+  share a name: a name another job holds is numbered under every policy.
+  A name a file has is numbered at add, and again after the probe, only
+  under `Rename`. Under `Skip`, each attempt checks the name after the
+  probe and, when a file has it, fails the job with `file_exists` before
+  fetching. Finalize applies the policy again, so a file that appears
+  during the download is numbered around (`Rename`), replaced once the
+  download is complete and verified (`Overwrite`), or kept with the job
+  failed as `file_exists` (`Skip`, `Fail`). A refused finalize keeps the
+  part, so `job.retry` once the name is free, or after a rename, places it
+  without fetching it again.
 - Finalize renames without clobbering under `Rename`, `Skip`, and `Fail`
   (`renameat2(RENAME_NOREPLACE)`, `renamex_np(RENAME_EXCL)`, `MoveFileExW`
   without `MOVEFILE_REPLACE_EXISTING`; `link` + `unlink` where neither
@@ -1070,7 +1082,9 @@ Conventions:
   `queue.changed`.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
-  `{ input, name?, checksum? }` for the options only its own job takes. A
+  `{ input, name?, checksum?, conflict? }` for the options only its own
+  job takes; `conflict` (`rename`, `overwrite`, `skip`, `fail`) is used
+  instead of `storage.conflict` ([§7.5](#75-disk-io)). A
   checksum is `algorithm:hex`, or bare hex named by its length (32 digits
   MD5, 40 SHA-1, 64 SHA-256, 128 SHA-512); anything else is `invalid_input`
   and adds no jobs. `job.update` takes the same `checksum`, or `null` to
@@ -1139,7 +1153,8 @@ A failed job carries `error { kind, message, source_id? }` with one of:
 `network`, `http_status`, `tls`, `auth_required`, `link_expired`,
 `remote_changed`, `no_source`, `checksum_mismatch`, `storage`,
 `signature_invalid`, `post_process`, `archive_password`,
-`archive_incomplete`, `scan_rejected`, `plugin_fault`, `host_key_unknown`.
+`archive_incomplete`, `scan_rejected`, `plugin_fault`, `host_key_unknown`,
+`file_exists` (a file has the job's name under `skip` or `fail`).
 
 ### 9.4 Events
 
@@ -1355,7 +1370,7 @@ is the empty list.
 | `retry.max_after`              | `"1h"`        | Longest `Retry-After` honored; a longer one is cut to it (F-2.3) |
 | `resume.on_remote_change`      | `"restart"`   | `restart`, `fail`, `trust`                           |
 | `storage.preallocate`          | `"auto"`      | `auto`, `full`, `none`                               |
-| `storage.conflict`             | `"rename"`    | `rename`, `overwrite`, `skip`, `fail`                |
+| `storage.conflict`             | `"rename"`    | `rename`, `overwrite`, `skip`, `fail`: what a job without its own policy does when a file has its name ([§7.5](#75-disk-io)) |
 | `storage.default_dir`          | OS Downloads folder | Download folder when no queue or category folder applies |
 | `storage.sort_by_category`     | `false`       | Use category folders (F-3.3)                         |
 | `checksum.sidecar_discovery`   | `false`       | `job.probe` looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder (FEATURES F-4.1) |

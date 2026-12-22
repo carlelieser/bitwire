@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use bw_core::checksum::Digest;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
+use bw_core::path::ConflictPolicy;
 use bw_core::ports::{HostProfile, QueueRecord, StateError, StateErrorKind};
 use bw_core::time::Timestamp;
 use bw_core::validator::{InfoHash, Validator};
@@ -95,15 +96,28 @@ pub fn decode_validator(text: &str) -> Option<Validator> {
     }
 }
 
-/// `{"directory": "..."}`, or `{}` without a directory. Directories arrive
-/// as JSON strings over RPC, so they are UTF-8.
-pub fn encode_options(directory: Option<&Path>) -> String {
+/// `{"directory": "...", "conflict": "..."}`, each key only when set.
+/// Directories arrive as JSON strings over RPC, so they are UTF-8.
+pub fn encode_options(directory: Option<&Path>, conflict: Option<ConflictPolicy>) -> String {
     let mut options = serde_json::Map::new();
     if let Some(directory) = directory {
         let text = directory.to_string_lossy().into_owned();
         options.insert("directory".to_owned(), serde_json::Value::String(text));
     }
+    if let Some(conflict) = conflict {
+        let value = serde_json::to_value(conflict).expect("a conflict policy is a JSON string");
+        options.insert("conflict".to_owned(), value);
+    }
     serde_json::Value::Object(options).to_string()
+}
+
+/// The conflict policy from stored options; `None` when the JSON is damaged.
+pub fn decode_conflict(text: &str) -> Option<Option<ConflictPolicy>> {
+    let options: serde_json::Value = serde_json::from_str(text).ok()?;
+    match options.get("conflict") {
+        None => Some(None),
+        Some(conflict) => serde_json::from_value(conflict.clone()).ok().map(Some),
+    }
 }
 
 /// The directory from stored options; `None` when the JSON is damaged.

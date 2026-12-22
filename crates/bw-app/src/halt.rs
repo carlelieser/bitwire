@@ -14,6 +14,15 @@ pub(crate) fn no_adapter() -> Halt {
     ))
 }
 
+/// A file has the job's name, and the job's policy keeps that file.
+pub(crate) fn file_exists() -> Halt {
+    Halt::from(AdapterFailure::new(
+        JobErrorKind::FileExists,
+        Retry::Fatal,
+        "a file already has this name",
+    ))
+}
+
 pub(crate) fn protocol_failure(error: ProtocolError) -> Halt {
     match error {
         ProtocolError::Failed(failure) => Halt::from(failure),

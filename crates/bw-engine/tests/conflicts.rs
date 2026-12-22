@@ -1,0 +1,82 @@
+//! Conflict policies over real files: what finalize does to a file that
+//! already has the job's name (FEATURES F-4.2). The file is written before
+//! the job is added, so no order is left to chance.
+
+mod support;
+
+use bw_app::{AddJob, Settings};
+use bw_core::ids::JobId;
+use bw_core::job::{Failure, JobErrorKind, State};
+use bw_core::path::ConflictPolicy;
+use support::{Download, PATH, until};
+
+const THEIRS: &[u8] = b"someone else's file";
+
+/// An engine under `conflict`, with someone else's file at the job's name.
+async fn over_their_file(conflict: ConflictPolicy) -> Download {
+    let download = Download::start(|settings| Settings { conflict, ..settings }).await;
+    std::fs::write(download.folder.path().join("data.bin"), THEIRS).expect("write their file");
+    download
+}
+
+async fn add(download: &Download) -> JobId {
+    let job = AddJob {
+        input: download.locator(PATH),
+        directory: None,
+        queue: None,
+    };
+    download.engine.add(job).await.expect("add").id
+}
+
+async fn settled(download: &Download, id: JobId) -> State {
+    until(|| async { download.state(id).await.is_terminal() }).await;
+    download.state(id).await
+}
+
+fn file_exists() -> State {
+    State::Failed(Failure {
+        kind: JobErrorKind::FileExists,
+        failed_step: None,
+    })
+}
+
+fn read(download: &Download, name: &str) -> Vec<u8> {
+    std::fs::read(download.folder.path().join(name)).expect("read file")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn overwrite_replaces_the_file_on_disk() {
+    let download = over_their_file(ConflictPolicy::Overwrite).await;
+
+    let id = add(&download).await;
+
+    assert_eq!(settled(&download, id).await, State::Complete);
+    assert_eq!(read(&download, "data.bin"), download.body);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn skip_leaves_the_file_and_fetches_nothing() {
+    let download = over_their_file(ConflictPolicy::Skip).await;
+
+    let id = add(&download).await;
+
+    assert_eq!(settled(&download, id).await, file_exists());
+    assert_eq!(read(&download, "data.bin"), THEIRS);
+    assert_eq!(download.ranges_asked(), [Some("bytes=0-0".to_owned())], "only the probe");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn fail_leaves_the_file_and_a_retry_places_the_kept_part() {
+    let download = over_their_file(ConflictPolicy::Fail).await;
+    let id = add(&download).await;
+    assert_eq!(settled(&download, id).await, file_exists());
+    assert_eq!(read(&download, "data.bin"), THEIRS);
+    let asked = download.ranges_asked();
+    std::fs::remove_file(download.folder.path().join("data.bin")).expect("remove their file");
+
+    download.engine.retry(id, false).await.expect("retry");
+
+    assert_eq!(settled(&download, id).await, State::Complete);
+    assert_eq!(read(&download, "data.bin"), download.body);
+    assert_eq!(download.ranges_asked(), asked, "the file was fetched again");
+}

@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::path::ConflictPolicy;
 use crate::ports::Preallocate;
 
 /// Which releases the desktop app offers (`update.channel`).
@@ -89,6 +90,9 @@ pub struct SettingsView {
     pub on_remote_change: RemoteChange,
     #[serde(rename = "storage.preallocate")]
     pub preallocate: Preallocate,
+    /// What a job does when a file already has its name.
+    #[serde(rename = "storage.conflict")]
+    pub conflict: ConflictPolicy,
     #[serde(rename = "storage.default_dir")]
     pub default_dir: String,
     /// Whether `job.probe` looks for a checksum file published next to the URL.
@@ -185,6 +189,8 @@ pub struct SettingsPatch {
         skip_serializing_if = "Option::is_none"
     )]
     pub preallocate: Option<Preallocate>,
+    #[serde(rename = "storage.conflict", default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<ConflictPolicy>,
     #[serde(
         rename = "storage.default_dir",
         default,

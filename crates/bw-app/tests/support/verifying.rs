@@ -154,6 +154,7 @@ impl Fixture {
             job,
             name: None,
             checksums: checksum.into_iter().collect(),
+            conflict: None,
         };
         self.engine.add(new).await.expect("add").id
     }

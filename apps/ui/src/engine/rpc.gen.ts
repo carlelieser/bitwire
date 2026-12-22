@@ -13,6 +13,11 @@ export interface AddEntry {
    * SHA-1, 64 SHA-256, 128 SHA-512. BLAKE3 needs its prefix.
    */
   checksum?: string;
+  /**
+   * What the job does when a file already has its name, instead of
+   * `storage.conflict`; the add dialog's **Overwrite** is `overwrite`.
+   */
+  conflict?: ConflictPolicy;
   input: string;
   /**
    * The file's name, instead of the one the server suggests.
@@ -95,6 +100,12 @@ export interface ChecksumView {
    */
   verifiedAt?: number;
 }
+
+/**
+ * What a job does when a file already has its name (`storage.conflict`,
+ * FEATURES F-4.2). Two jobs never share a name under any policy.
+ */
+export type ConflictPolicy = "rename" | "overwrite" | "skip" | "fail";
 
 /**
  * Where a connection is in its life.
@@ -252,7 +263,7 @@ export type Include = "segments" | "connections" | "log";
 /**
  * Stable kinds a failed job reports in `error.kind` (ARCHITECTURE §9.3).
  */
-export type JobErrorKind = "network" | "http_status" | "tls" | "auth_required" | "link_expired" | "remote_changed" | "no_source" | "checksum_mismatch" | "storage" | "signature_invalid" | "post_process" | "archive_password" | "archive_incomplete" | "scan_rejected" | "plugin_fault" | "host_key_unknown";
+export type JobErrorKind = "network" | "http_status" | "tls" | "auth_required" | "link_expired" | "remote_changed" | "no_source" | "checksum_mismatch" | "storage" | "signature_invalid" | "post_process" | "archive_password" | "archive_incomplete" | "scan_rejected" | "plugin_fault" | "host_key_unknown" | "file_exists";
 
 export interface JobErrorView {
   /**
@@ -783,6 +794,10 @@ export interface SettingsView {
    * The layer each setting above comes from, by its key.
    */
   sources: Record<string, SettingSource>;
+  /**
+   * What a job does when a file already has its name.
+   */
+  "storage.conflict": ConflictPolicy;
   "storage.default_dir": string;
   "storage.preallocate": Preallocate;
   /**
@@ -1153,6 +1168,7 @@ export interface SettingsPatchParams {
   "retry.cap"?: string;
   "retry.max_after"?: string;
   "retry.max_attempts"?: number;
+  "storage.conflict"?: ConflictPolicy;
   "storage.default_dir"?: string;
   "storage.preallocate"?: Preallocate;
   /**

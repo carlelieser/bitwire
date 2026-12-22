@@ -3,6 +3,9 @@
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use crate::filename::{MAX_NAME_BYTES, cut_to};
 
 /// Why a path cannot be a download target.
@@ -103,13 +106,21 @@ impl FinalPath {
     }
 }
 
-/// What finalize does when the target already exists (`storage.conflict`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+/// What a job does when a file already has its name (`storage.conflict`,
+/// FEATURES F-4.2). Two jobs never share a name under any policy.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
 pub enum ConflictPolicy {
+    /// Takes the first free name of `name (1).ext`, `name (2).ext`, ...
     #[default]
     Rename,
+    /// Replaces the file once the download is complete and verified.
     Overwrite,
+    /// Keeps the file and fails with `file_exists` before fetching anything.
     Skip,
+    /// Downloads, then keeps the file and fails with `file_exists`; the
+    /// part stays, so a retry once the name is free, or after a rename,
+    /// places it without fetching it again.
     Fail,
 }
 

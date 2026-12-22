@@ -5,14 +5,14 @@ use bw_core::api::settings::RemoteChange;
 use bw_core::filename::sanitize;
 use bw_core::ids::{ResourceId, SourceId};
 use bw_core::job::JobErrorKind;
-use bw_core::path::TargetPath;
+use bw_core::path::{ConflictPolicy, TargetPath};
 use bw_core::ports::{AdapterFailure, JobRecord, Probe, ResourceRecord, Retry, StateWrite};
 use bw_core::request::SourceRef;
 use bw_core::segment::SegmentMap;
 
 use crate::actor::Halt;
 use crate::fresh;
-use crate::halt::{app_failure, invalid_target, state_failure};
+use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
 use crate::progress::Coverage;
 use crate::transfer::Attempt;
 
@@ -71,6 +71,7 @@ impl Attempt<'_> {
             }
             None => self.first_name(job, probe).await?,
         };
+        self.refuse_skipped(job, &target).await?;
         let resource = ResourceRecord {
             id,
             job: self.id,
@@ -126,6 +127,15 @@ impl Attempt<'_> {
             .map_err(invalid_target)?;
         let name = target.as_path().file_name().unwrap_or_default();
         Ok((name.to_string_lossy().into_owned(), target))
+    }
+
+    /// Fails a job under `Skip` whose name a file has, before it fetches.
+    async fn refuse_skipped(&self, job: &JobRecord, target: &TargetPath) -> Result<(), Halt> {
+        if self.shared.conflict(job) != ConflictPolicy::Skip {
+            return Ok(());
+        }
+        let is_taken = self.shared.storage.exists(target).await.map_err(storage_halt)?;
+        if is_taken { Err(file_exists()) } else { Ok(()) }
     }
 
     /// The stored resource whose bytes this attempt reuses, or `None` when

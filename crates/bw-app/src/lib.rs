@@ -49,6 +49,7 @@ use std::time::Duration;
 
 use bw_core::api::settings::{RemoteChange, UpdateChannel};
 use bw_core::insecure_hosts::InsecureHosts;
+use bw_core::path::ConflictPolicy;
 use bw_core::ports::{
     ClockPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort, VerifyPort,
 };
@@ -122,6 +123,8 @@ pub struct Settings {
     pub on_remote_change: RemoteChange,
     /// `storage.preallocate`.
     pub preallocate: Preallocate,
+    /// `storage.conflict`: what a job does when a file already has its name.
+    pub conflict: ConflictPolicy,
     /// `checksum.sidecar_discovery`: whether `job.probe` looks for a
     /// checksum file published next to the URL.
     pub sidecar_discovery: bool,
@@ -212,6 +215,7 @@ impl Settings {
             stall_after: Duration::from_secs(10),
             on_remote_change: RemoteChange::Restart,
             preallocate: Preallocate::Auto,
+            conflict: ConflictPolicy::Rename,
             sidecar_discovery: false,
             clipboard_enabled: false,
             clipboard_extensions: DEFAULT_CLIPBOARD_EXTENSIONS.map(str::to_owned).to_vec(),

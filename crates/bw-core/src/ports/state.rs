@@ -7,6 +7,7 @@ use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
+use crate::path::ConflictPolicy;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::time::Timestamp;
 use crate::validator::Validator;
@@ -188,6 +189,9 @@ pub struct JobRecord {
     /// A response gave a `Content-Digest` worth checking, so the next
     /// attempt asks for pieces from its first request.
     pub has_seen_content_digest: bool,
+    /// What the job does when a file has its name; `None` follows
+    /// `storage.conflict`.
+    pub conflict: Option<ConflictPolicy>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

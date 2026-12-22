@@ -27,6 +27,9 @@ pub trait StoragePort: Send + Sync {
     /// Releases the handle and keeps the part file; `prepare` on the same
     /// target reopens it with its bytes (a paused or interrupted job).
     async fn close(&self, part: PartHandle) -> Result<(), StorageError>;
+    /// Moves the part to `target` as `policy` says and releases the handle.
+    /// A target taken under `Skip` or `Fail` fails with `AlreadyExists` and
+    /// keeps the part, which `prepare` reopens as `close` leaves it.
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError>;
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError>;
     /// Moves the closed part of `from` to `to`, creating `to`'s folder; does

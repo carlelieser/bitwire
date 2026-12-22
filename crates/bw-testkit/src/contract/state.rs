@@ -61,6 +61,7 @@ pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         mismatch_restarts: 0,
         ignores_content_digest: false,
         has_seen_content_digest: false,
+        conflict: None,
     }
 }
 

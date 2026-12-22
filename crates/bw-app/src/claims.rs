@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::path::{TargetPath, numbered};
+use bw_core::path::{ConflictPolicy, TargetPath, numbered};
 use bw_core::ports::JobRecord;
 
 use crate::engine::Shared;
@@ -26,13 +26,13 @@ impl Engine {
     }
 
     /// Gives each record the first name, from its own and then `name (1).ext`
-    /// on, that no file or other job holds in its folder.
+    /// on, that no other job holds in its folder, nor a file under `Rename`.
     pub(crate) async fn number_taken(&self, records: &mut [JobRecord]) -> Result<(), AppError> {
         let shared = &self.core.shared;
         let mut claimed = shared.claimed_targets(None).await?;
         for record in records {
             let wanted = shared.target(record, &record.name)?;
-            let free = shared.first_free(wanted, &claimed).await?;
+            let free = shared.first_free(wanted, &claimed, shared.conflict(record)).await?;
             if let Some(name) = free.as_path().file_name() {
                 record.name = name.to_string_lossy().into_owned();
             }
@@ -43,30 +43,46 @@ impl Engine {
 }
 
 impl Shared {
-    /// The first of `name`, `name (1).ext`, ... that no file or job other
-    /// than `job` holds in `job`'s folder.
+    /// What `job` does when a file has its name: its own policy, else
+    /// `storage.conflict` as it is now.
+    pub(crate) fn conflict(&self, job: &JobRecord) -> ConflictPolicy {
+        job.conflict.unwrap_or_else(|| self.settings.get().conflict)
+    }
+
+    /// The first of `name`, `name (1).ext`, ... that no job other than
+    /// `job` holds in `job`'s folder, nor a file under `Rename`.
     pub(crate) async fn free_target(&self, job: &JobRecord, name: &str) -> Result<TargetPath, AppError> {
         let claimed = self.claimed_targets(Some(job.id)).await?;
-        self.first_free(self.target(job, name)?, &claimed).await
+        self.first_free(self.target(job, name)?, &claimed, self.conflict(job)).await
     }
 
     async fn first_free(
         &self,
         wanted: TargetPath,
         claimed: &HashSet<TargetPath>,
+        policy: ConflictPolicy,
     ) -> Result<TargetPath, AppError> {
         let mut candidate = wanted.clone();
         let mut attempt = 0;
-        while self.is_taken(&candidate, claimed).await? {
+        while self.is_taken(&candidate, claimed, policy).await? {
             attempt += 1;
             candidate = TargetPath::new(numbered(wanted.as_path(), attempt)).map_err(AppError::from)?;
         }
         Ok(candidate)
     }
 
-    async fn is_taken(&self, target: &TargetPath, claimed: &HashSet<TargetPath>) -> Result<bool, AppError> {
+    /// Whether another job holds `target`, or, under `Rename`, a file has it.
+    async fn is_taken(
+        &self,
+        target: &TargetPath,
+        claimed: &HashSet<TargetPath>,
+        policy: ConflictPolicy,
+    ) -> Result<bool, AppError> {
         if claimed.contains(target) {
             return Ok(true);
+        }
+        if policy != ConflictPolicy::Rename {
+            return Ok(false);
         }
         self.storage.exists(target).await.map_err(AppError::Storage)
     }

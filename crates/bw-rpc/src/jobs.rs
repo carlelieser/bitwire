@@ -183,7 +183,7 @@ pub fn job_view(engine: &Engine, job: &JobRecord) -> JobView {
     JobView::new(job, |algorithm| engine.supports(algorithm))
 }
 
-/// `job`, with the name and checksum `input` gives it.
+/// `job`, with the name, checksum, and conflict policy `input` gives it.
 fn new_job(job: AddJob, input: &AddInput) -> Result<NewJob, RpcError> {
     let AddInput::Entry(entry) = input else {
         return Ok(job.into());
@@ -198,6 +198,7 @@ fn new_job(job: AddJob, input: &AddInput) -> Result<NewJob, RpcError> {
         job,
         name: entry.name.clone(),
         checksums: user.into_iter().chain(published).collect(),
+        conflict: entry.conflict,
     })
 }
 

@@ -12,6 +12,17 @@
               "null"
             ]
           },
+          "conflict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the job does when a file already has its name, instead of\n`storage.conflict`; the add dialog's **Overwrite** is `overwrite`."
+          },
           "input": {
             "type": "string"
           },
@@ -204,6 +215,31 @@
           "isWeak"
         ],
         "type": "object"
+      },
+      "ConflictPolicy": {
+        "description": "What a job does when a file already has its name (`storage.conflict`,\nFEATURES F-4.2). Two jobs never share a name under any policy.",
+        "oneOf": [
+          {
+            "const": "rename",
+            "description": "Takes the first free name of `name (1).ext`, `name (2).ext`, ...",
+            "type": "string"
+          },
+          {
+            "const": "overwrite",
+            "description": "Replaces the file once the download is complete and verified.",
+            "type": "string"
+          },
+          {
+            "const": "skip",
+            "description": "Keeps the file and fails with `file_exists` before fetching anything.",
+            "type": "string"
+          },
+          {
+            "const": "fail",
+            "description": "Downloads, then keeps the file and fails with `file_exists`; the\npart stays, so a retry once the name is free, or after a rename,\nplaces it without fetching it again.",
+            "type": "string"
+          }
+        ]
       },
       "ConnectionStatus": {
         "description": "Where a connection is in its life.",
@@ -543,25 +579,34 @@
       },
       "JobErrorKind": {
         "description": "Stable kinds a failed job reports in `error.kind` (ARCHITECTURE §9.3).",
-        "enum": [
-          "network",
-          "http_status",
-          "tls",
-          "auth_required",
-          "link_expired",
-          "remote_changed",
-          "no_source",
-          "checksum_mismatch",
-          "storage",
-          "signature_invalid",
-          "post_process",
-          "archive_password",
-          "archive_incomplete",
-          "scan_rejected",
-          "plugin_fault",
-          "host_key_unknown"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "network",
+              "http_status",
+              "tls",
+              "auth_required",
+              "link_expired",
+              "remote_changed",
+              "no_source",
+              "checksum_mismatch",
+              "storage",
+              "signature_invalid",
+              "post_process",
+              "archive_password",
+              "archive_incomplete",
+              "scan_rejected",
+              "plugin_fault",
+              "host_key_unknown"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "file_exists",
+            "description": "A file has the job's name and `storage.conflict` is `skip` or `fail`.",
+            "type": "string"
+          }
+        ]
       },
       "JobErrorView": {
         "properties": {
@@ -2013,6 +2058,10 @@
             "description": "The layer each setting above comes from, by its key.",
             "type": "object"
           },
+          "storage.conflict": {
+            "$ref": "#/components/schemas/ConflictPolicy",
+            "description": "What a job does when a file already has its name."
+          },
           "storage.default_dir": {
             "type": "string"
           },
@@ -2047,6 +2096,7 @@
           "retry.max_after",
           "resume.on_remote_change",
           "storage.preallocate",
+          "storage.conflict",
           "storage.default_dir",
           "checksum.sidecar_discovery",
           "clipboard.enabled",
@@ -3283,6 +3333,20 @@
             "type": [
               "integer",
               "null"
+            ]
+          }
+        },
+        {
+          "name": "storage.conflict",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },

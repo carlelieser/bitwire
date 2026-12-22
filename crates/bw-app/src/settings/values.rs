@@ -139,6 +139,14 @@ pub(crate) const KEYS: &[Key] = &[
         },
     },
     Key {
+        name: "storage.conflict",
+        kind: Kind::Text,
+        set: |settings, value| {
+            settings.conflict = choice(value)?;
+            Ok(())
+        },
+    },
+    Key {
         name: "storage.default_dir",
         kind: Kind::Text,
         set: |settings, value| {
@@ -230,6 +238,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         retry_max_after: format_duration(settings.retry_max_after),
         on_remote_change: settings.on_remote_change,
         preallocate: settings.preallocate,
+        conflict: settings.conflict,
         default_dir: settings.default_dir.display().to_string(),
         sidecar_discovery: settings.sidecar_discovery,
         clipboard_enabled: settings.clipboard_enabled,

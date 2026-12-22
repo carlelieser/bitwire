@@ -160,10 +160,17 @@ impl StoragePort for MemoryStorage {
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError> {
         let mut state = self.lock();
         let target = state.part(&part, "finalize")?.target.clone();
-        let destination = state.destination(&target, policy)?;
         let part = state.parts.remove(&part.id()).expect("part checked above");
-        state.files.insert(destination.clone(), part.data);
-        Ok(FinalPath::new(destination))
+        match state.destination(&target, policy) {
+            Ok(destination) => {
+                state.files.insert(destination.clone(), part.data);
+                Ok(FinalPath::new(destination))
+            }
+            Err(refused) => {
+                state.closed.insert(target, part.data);
+                Err(refused)
+            }
+        }
     }
 
     async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError> {

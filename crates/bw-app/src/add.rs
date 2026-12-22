@@ -9,6 +9,7 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
+use bw_core::path::ConflictPolicy;
 use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite};
 
 use crate::edit::valid_name;
@@ -34,6 +35,9 @@ pub struct NewJob {
     /// What the user says the file's digest is, and one published next to
     /// it, each with its origin.
     pub checksums: Vec<Checksum>,
+    /// What the job does when a file has its name; `None` follows
+    /// `storage.conflict`.
+    pub conflict: Option<ConflictPolicy>,
 }
 
 impl From<AddJob> for NewJob {
@@ -42,6 +46,7 @@ impl From<AddJob> for NewJob {
             job,
             name: None,
             checksums: Vec::new(),
+            conflict: None,
         }
     }
 }
@@ -61,8 +66,9 @@ impl Engine {
         Ok(added.jobs.remove(0))
     }
 
-    /// Adds every job or, when one is refused, none. A job whose name is
-    /// taken in its folder is numbered. A job's folder is fixed now, so a
+    /// Adds every job or, when one is refused, none. A job whose name
+    /// another job holds in its folder is numbered, and so is one whose name
+    /// a file has under `ConflictPolicy::Rename`. A job's folder is fixed now, so a
     /// later change to `storage.default_dir` leaves its part file where it is.
     pub async fn add_all(
         &self,
@@ -98,6 +104,7 @@ impl Engine {
             job: add,
             name,
             checksums,
+            conflict,
         } = new;
         let name = name.as_deref().map(valid_name).transpose()?;
         self.check(&add)?;
@@ -129,6 +136,7 @@ impl Engine {
             mismatch_restarts: 0,
             ignores_content_digest: false,
             has_seen_content_digest: false,
+            conflict,
         };
         Ok((record, name.map(|_| id)))
     }

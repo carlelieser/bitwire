@@ -49,6 +49,7 @@ fn job(queue: QueueId) -> JobRecord {
         mismatch_restarts: 0,
         ignores_content_digest: false,
         has_seen_content_digest: false,
+        conflict: None,
     }
 }
 

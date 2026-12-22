@@ -5,13 +5,12 @@
 use bw_core::checksum::{Checksum, ChecksumScope};
 use bw_core::job::{Event, JobErrorKind};
 use bw_core::log::LogEvent;
-use bw_core::path::ConflictPolicy;
-use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite};
+use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite, StorageError, StorageErrorKind};
 use bw_core::segment::SegmentMap;
 
 use super::{Attempt, Prepared};
 use crate::actor::Halt;
-use crate::halt::{app_failure, storage_halt};
+use crate::halt::{app_failure, file_exists, storage_halt};
 use crate::jobs::Change;
 use crate::plan::Plan;
 use crate::progress::{Coverage, Progress};
@@ -68,15 +67,18 @@ impl Attempt<'_> {
         }
     }
 
-    /// Moves the part into place and runs the remaining steps.
+    /// Moves the part into place under the job's conflict policy and runs
+    /// the remaining steps. A name taken under `Skip` or `Fail` leaves the
+    /// part where it is.
     async fn place(&self, progress: &Progress, checksums: Vec<Checksum>) -> Result<(), Halt> {
         let jobs = &self.shared.jobs;
+        let job = jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         let placed = self
             .shared
             .storage
-            .finalize(progress.part, ConflictPolicy::Rename)
+            .finalize(progress.part, self.shared.conflict(&job))
             .await
-            .map_err(storage_halt)?;
+            .map_err(not_placed)?;
         let final_name = placed
             .as_path()
             .file_name()
@@ -169,6 +171,13 @@ impl Attempt<'_> {
             Err(error) => storage_halt(error),
         }
     }
+}
+
+fn not_placed(error: StorageError) -> Halt {
+    if error.kind == StorageErrorKind::AlreadyExists {
+        return file_exists();
+    }
+    storage_halt(error)
 }
 
 /// A whole-file checksum as not yet hashed; a piece goes, since its bytes

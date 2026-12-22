@@ -59,7 +59,7 @@ Job data the API doesn't report, which the detail pane needs:
 | --- | --- | --- |
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
-| Keys for features not built yet, such as upload speed limits and file conflicts | Their features | With each feature |
+| Keys for features not built yet, such as upload speed limits | Their features | With each feature |
 
 Running downloads keep the settings they started with, except speed limits, which apply to them at once. This is by design for now.
 

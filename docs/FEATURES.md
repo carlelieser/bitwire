@@ -662,6 +662,14 @@ Free-form tags on jobs; filter and rules can match on tags.
 - Files appear at their final name only when complete and verified.
 - Conflict policy when the name exists: rename (`name (1).ext`, default),
   overwrite, skip, fail. The add dialog warns when the target already exists.
+  Results: rename saves under the first free numbered name; overwrite
+  replaces the file once the download is complete and verified; skip
+  fetches nothing and fails the job with `file_exists`; fail downloads,
+  keeps the existing file, and fails the job with `file_exists`, keeping
+  the download so **Retry** places it once the name is free. A name
+  another job holds is numbered under every policy. A file that appears
+  during the download meets the same policy at finalize
+  ([ARCHITECTURE §7.5](ARCHITECTURE.md#75-disk-io)).
 - OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL.
 - **Accept:** no file exists at the final path at any point before
   verification; each conflict policy yields its documented result; the

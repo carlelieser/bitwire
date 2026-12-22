@@ -4,6 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::job::JobView;
+use crate::path::ConflictPolicy;
 
 /// `job.add`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -56,6 +57,10 @@ pub struct AddEntry {
     /// `checksum` is; kept with the sidecar file as its origin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_checksum: Option<String>,
+    /// What the job does when a file already has its name, instead of
+    /// `storage.conflict`; the add dialog's **Overwrite** is `overwrite`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<ConflictPolicy>,
 }
 
 /// What `job.add` does with an input an existing job already has. An input
