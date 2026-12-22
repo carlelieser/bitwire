@@ -41,6 +41,10 @@ pub struct SegmentsView {
     pub size: Option<u64>,
     /// `[start, end)` pairs, in order, not touching.
     pub complete: Vec<[u64; 2]>,
+    /// `[start, end)` of blocks whose bytes failed a per-chunk checksum and
+    /// are not written again yet, in order, not touching; never complete.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed: Vec<[u64; 2]>,
 }
 
 /// Where a connection is in its life.

@@ -2,6 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::job::JobErrorKind;
+use crate::limit_rules::{LimitField, LimitRule};
 use crate::ports::{FailureDetail, StorageErrorKind};
 use crate::request_rules::RequestField;
 
@@ -107,17 +108,28 @@ pub struct ErrorData {
     /// `invalid_input`: the parameter that was refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<ErrorField>,
-    /// `invalid_input` with `field`: where in the params the refused value
-    /// is, such as `inputs[1].options.headers[0].value`; never the value.
+    /// `invalid_input` with a request option's `field`: where in the params
+    /// the refused value is, such as `inputs[1].options.headers[0].value`;
+    /// never the value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// `invalid_input`: the rule the refused speed limit broke.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<LimitRule>,
 }
 
 /// The parameter a refusal is about (`data.field`), by the name the caller
-/// gave it. Each value is named on its own, so fields of other methods and
-/// settings join the list as they are, whatever their spelling.
+/// gave it: a request option or connection limit, or a speed limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
 pub enum ErrorField {
+    Option(OptionField),
+    Limit(LimitField),
+}
+
+/// A request option or connection limit that was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum OptionField {
     /// `job.add`'s `options.headers`.
     #[serde(rename = "headers")]
     Headers,
@@ -137,13 +149,19 @@ pub enum ErrorField {
 
 impl From<RequestField> for ErrorField {
     fn from(field: RequestField) -> Self {
-        match field {
-            RequestField::Headers => Self::Headers,
-            RequestField::Cookies => Self::Cookies,
-            RequestField::UserAgent => Self::UserAgent,
-            RequestField::Referrer => Self::Referrer,
-            RequestField::MaxConnections => Self::MaxConnections,
-        }
+        Self::Option(match field {
+            RequestField::Headers => OptionField::Headers,
+            RequestField::Cookies => OptionField::Cookies,
+            RequestField::UserAgent => OptionField::UserAgent,
+            RequestField::Referrer => OptionField::Referrer,
+            RequestField::MaxConnections => OptionField::MaxConnections,
+        })
+    }
+}
+
+impl From<LimitField> for ErrorField {
+    fn from(field: LimitField) -> Self {
+        Self::Limit(field)
     }
 }
 
@@ -157,6 +175,7 @@ impl ErrorData {
             storage: None,
             field: None,
             path: None,
+            rule: None,
         }
     }
 }

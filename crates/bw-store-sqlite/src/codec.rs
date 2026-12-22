@@ -207,15 +207,29 @@ pub fn encode_queue_policy(queue: &QueueRecord) -> String {
         .directory
         .as_deref()
         .map(|folder| folder.to_string_lossy().into_owned());
-    serde_json::json!({ "directory": directory, "paused": queue.is_paused }).to_string()
+    let policy = serde_json::json!({
+        "directory": directory,
+        "paused": queue.is_paused,
+        "download_limit": queue.download_limit,
+    });
+    policy.to_string()
 }
 
-pub fn decode_queue_policy(text: &str) -> rusqlite::Result<(Option<PathBuf>, bool)> {
+/// What a queue's `policy` column holds.
+pub struct QueuePolicy {
+    pub directory: Option<PathBuf>,
+    pub is_paused: bool,
+    pub download_limit: Option<u64>,
+}
+
+pub fn decode_queue_policy(text: &str) -> rusqlite::Result<QueuePolicy> {
     let value: serde_json::Value =
         serde_json::from_str(text).map_err(|_| corrupt(3, "queue policy", text))?;
-    let directory = value["directory"].as_str().map(PathBuf::from);
-    let is_paused = value["paused"].as_bool().unwrap_or(false);
-    Ok((directory, is_paused))
+    Ok(QueuePolicy {
+        directory: value["directory"].as_str().map(PathBuf::from),
+        is_paused: value["paused"].as_bool().unwrap_or(false),
+        download_limit: value["download_limit"].as_u64(),
+    })
 }
 
 /// Parses a text column with `parse`, reporting what failed to decode.

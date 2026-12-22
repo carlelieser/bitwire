@@ -54,8 +54,8 @@ describe("resizeColumn", () => {
 
 describe("moveColumn", () => {
   it("moves a column to where another is, and the ones between shift", () => {
-    expect(keys(moveColumn(defaultLayout(), "name", "progress"))).toEqual(["size", "progress", "name", "speed", "eta", "state", "added", "connections"]);
-    expect(keys(moveColumn(defaultLayout(), "added", "size"))).toEqual(["name", "added", "size", "progress", "speed", "eta", "state", "connections"]);
+    expect(keys(moveColumn(defaultLayout(), "name", "progress"))).toEqual(["size", "progress", "name", "speed", "eta", "state", "added", "connections", "checksum"]);
+    expect(keys(moveColumn(defaultLayout(), "added", "size"))).toEqual(["name", "added", "size", "progress", "speed", "eta", "state", "connections", "checksum"]);
   });
 
   it("keeps every column and its width", () => {
@@ -104,6 +104,15 @@ describe("fitColumns", () => {
     expect(keys(fitColumns(layout, 10))).toEqual(["name", "progress", "state"]);
   });
 
+  it("drops Checksum before Connections when both were turned on", () => {
+    const layout = toggleColumn(toggleColumn(defaultLayout(), "connections"), "checksum");
+    const kept = ["name", "progress", "state", "connections", "checksum"] as const;
+    const keptWidth = kept.reduce((sum, key) => sum + (widthOf(layout, key) ?? 0), 0);
+
+    expect(keys(fitColumns(layout, keptWidth))).toEqual(kept);
+    expect(keys(fitColumns(layout, keptWidth - 1))).toEqual(["name", "progress", "state", "connections"]);
+  });
+
   it("never drops name, progress, or state", () => {
     expect(keys(fitColumns(defaultLayout(), 10))).toEqual(["name", "progress", "state"]);
   });
@@ -145,13 +154,14 @@ describe("stored layouts", () => {
   });
 
   it("keeps a layout stored before a column existed, and adds that column hidden at the end", () => {
-    const old = defaultLayout().filter((column) => column.key !== "connections");
+    const old = defaultLayout().filter((column) => column.key !== "connections" && column.key !== "checksum");
     const stored = JSON.stringify({ version: 1, columns: moveColumn(resizeColumn(old, "size", 90), "state", "name") });
     const parsed = parseLayout(stored) as ColumnLayout;
 
-    expect(keys(parsed)).toEqual(["state", "name", "size", "progress", "speed", "eta", "added", "connections"]);
+    expect(keys(parsed)).toEqual(["state", "name", "size", "progress", "speed", "eta", "added", "connections", "checksum"]);
     expect(widthOf(parsed, "size")).toBe(90);
     expect(isShown(parsed, "connections")).toBe(false);
+    expect(isShown(parsed, "checksum")).toBe(false);
   });
 
   it("clamps stored widths into range", () => {
@@ -162,9 +172,10 @@ describe("stored layouts", () => {
 });
 
 describe("hiding columns", () => {
-  it("hides Connections by default and shows the other seven", () => {
+  it("hides Connections and Checksum by default and shows the other seven", () => {
     expect(keys(shownColumns(defaultLayout()))).toEqual(["name", "size", "progress", "speed", "eta", "state", "added"]);
     expect(isShown(defaultLayout(), "connections")).toBe(false);
+    expect(isShown(defaultLayout(), "checksum")).toBe(false);
   });
 
   it("shows a hidden column where it was and hides a shown one", () => {

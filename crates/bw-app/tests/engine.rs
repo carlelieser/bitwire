@@ -208,6 +208,8 @@ fn active_job(queue: bw_core::ids::QueueId) -> JobRecord {
         mismatch_restarts: 0,
         max_connections: None,
         context_revision: 0,
+        ignores_content_digest: false,
+        has_seen_content_digest: false,
     }
 }
 
@@ -221,6 +223,7 @@ async fn a_job_left_active_by_a_crash_runs_again() {
         directory: None,
         is_paused: false,
         position: 0,
+        download_limit: None,
     };
     let interrupted = active_job(queue.id);
     let setting = StateWrite::PutSetting {

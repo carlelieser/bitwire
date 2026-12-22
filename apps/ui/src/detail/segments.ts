@@ -1,9 +1,9 @@
 // The segment map's cells (DESIGN §4.4): equal byte slices of the file, each
-// complete, in flight, or missing.
+// complete, in flight, missing, or failed.
 
 import type { ConnectionView, SegmentsView } from "../engine/rpc.gen";
 
-export type CellStatus = "done" | "active" | "missing";
+export type CellStatus = "done" | "active" | "missing" | "failed";
 
 const CELL = 6;
 const GAP = 1;
@@ -33,14 +33,27 @@ function heads(segments: SegmentsView, connections: readonly ConnectionView[]): 
   });
 }
 
-/** A cell is complete once every byte is written, and in flight while a connection writes into it. */
+/** Whether any byte of `[start, end)` lies in one of `ranges`. */
+function touches(ranges: readonly number[][], start: number, end: number): boolean {
+  return ranges.some(([from = 0, to = 0]) => from < end && to > start);
+}
+
+/**
+ * A cell is failed while any of its bytes failed a per-chunk checksum and
+ * is not written again, complete once every byte is written, and in flight
+ * while a connection writes into it.
+ */
 export function cells(segments: SegmentsView, connections: readonly ConnectionView[], capacity: number): CellStatus[] {
   const size = segments.size ?? 0;
   const count = Math.min(capacity, size);
   const writing = heads(segments, connections);
+  const failed = segments.failed ?? [];
   let next = 0;
   return Array.from({ length: count }, (_, index) => {
     const [start, end] = cellRange(index, count, size);
+    if (touches(failed, start, end)) {
+      return "failed";
+    }
     while (next < segments.complete.length && (segments.complete[next]?.[1] ?? 0) <= start) {
       next += 1;
     }
@@ -56,6 +69,10 @@ export function cells(segments: SegmentsView, connections: readonly ConnectionVi
 export function summary(all: readonly CellStatus[]): string {
   const count = (status: CellStatus) => all.filter((cell) => cell === status).length;
   const blocks = `${countFormat.format(count("done"))} of ${countFormat.format(all.length)} blocks complete`;
-  const active = count("active");
-  return active === 0 ? blocks : `${blocks}, ${countFormat.format(active)} in progress`;
+  const extra = [
+    [count("active"), "in progress"],
+    [count("failed"), "failed"],
+  ] as const;
+  const parts = extra.filter(([counted]) => counted > 0).map(([counted, label]) => `${countFormat.format(counted)} ${label}`);
+  return [blocks, ...parts].join(", ");
 }

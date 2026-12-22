@@ -3,7 +3,7 @@
 import { createSignal, onCleanup } from "solid-js";
 
 import type { EngineApi, JobView } from "../engine/rpc.gen";
-import { checking, type DuplicateChoice, type Entry, parseInputs, probed } from "./model";
+import { checking, type DuplicateChoice, type Entry, parseInputs, probed, publishedChecksum } from "./model";
 import { probeFailure } from "./probeFailure";
 
 /** Typing settles this long before the dialog probes what changed. */
@@ -21,7 +21,12 @@ function entryEdits(update: Update) {
     update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice } }));
   const setName = (input: string, name: string) => update(input, (entry) => ({ ...entry, name }));
   const setChecksum = (input: string, checksum: string) => update(input, (entry) => ({ ...entry, checksum }));
-  return { toggle, choose, setName, setChecksum };
+  const usePublished = (input: string) =>
+    update(input, (entry) => {
+      const published = publishedChecksum(entry)?.checksum;
+      return published === undefined ? entry : { ...entry, checksum: published, usedPublished: published };
+    });
+  return { toggle, choose, setName, setChecksum, usePublished };
 }
 
 /** The row whose name and checksum show: the one picked, or the only one. */

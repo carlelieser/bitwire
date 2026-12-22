@@ -73,10 +73,12 @@ async fn add_connections(engine: &Engine, id: JobId, view: &mut JobView) -> Resu
 
 async fn segments(engine: &Engine, id: JobId) -> Result<SegmentsView, RpcError> {
     let segments = engine.segments(id).await.map_err(app_error)?;
-    let complete = segments.complete.iter().map(|range| [range.start, range.end]);
+    let pairs =
+        |ranges: &[std::ops::Range<u64>]| ranges.iter().map(|range| [range.start, range.end]).collect();
     Ok(SegmentsView {
         size: segments.size,
-        complete: complete.collect(),
+        complete: pairs(&segments.complete),
+        failed: pairs(&segments.failed),
     })
 }
 

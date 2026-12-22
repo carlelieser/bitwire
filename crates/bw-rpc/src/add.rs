@@ -4,7 +4,8 @@
 use std::path::PathBuf;
 
 use bw_app::{AddJob, Engine, NewJob, check_connections};
-use bw_core::api::add::{AddInput, AddOptions, AddParams, AddResult};
+use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, AddResult};
+use bw_core::checksum::Checksum;
 use bw_core::api::request::OptionsChange;
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::locator::Locator;
@@ -12,7 +13,9 @@ use bw_core::request::RequestContext;
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use serde_json::Value;
 
-use crate::jobs::{OPTIONS, app_error, invalid_params, job_view, locator, user_checksum};
+use crate::jobs::{
+    OPTIONS, app_error, invalid_params, job_view, locator, published_checksum, user_checksum,
+};
 use crate::queues::queue_id;
 use crate::request::{refused, request_change, request_context};
 use crate::{Outcome, parse, reply};
@@ -68,6 +71,17 @@ fn directory(options: &AddOptions) -> Result<Option<PathBuf>, RpcError> {
     Ok(directory)
 }
 
+/// The checksum the user gave and the one `job.probe` found published.
+fn entry_checksums(entry: &AddEntry) -> Result<Vec<Checksum>, RpcError> {
+    let user = entry.checksum.as_deref().map(user_checksum).transpose()?;
+    let published = entry
+        .published_checksum
+        .as_deref()
+        .map(published_checksum)
+        .transpose()?;
+    Ok(user.into_iter().chain(published).collect())
+}
+
 fn wire_index(index: usize) -> u32 {
     u32::try_from(index).unwrap_or(u32::MAX)
 }
@@ -114,22 +128,17 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
         Some(options) => own_options(options, shared).map_err(EntryError::Option)?,
         None => (shared.context.clone(), shared.max_connections),
     };
-    let (name, checksum) = match input {
-        AddInput::Input(_) => (None, None),
+    let (name, checksums) = match input {
+        AddInput::Input(_) => (None, Vec::new()),
         AddInput::Entry(entry) => (
             entry.name.clone(),
-            entry
-                .checksum
-                .as_deref()
-                .map(user_checksum)
-                .transpose()
-                .map_err(EntryError::Other)?,
+            entry_checksums(entry).map_err(EntryError::Other)?,
         ),
     };
     Ok(NewJob {
         job,
         name,
-        checksum,
+        checksums,
         context,
         max_connections,
     })

@@ -35,8 +35,9 @@ pub struct NewJob {
     pub job: AddJob,
     /// The file's name, which no server suggestion replaces.
     pub name: Option<String>,
-    /// What the user says the file's digest is.
-    pub checksum: Option<Checksum>,
+    /// What the user says the file's digest is, and one published next to
+    /// it, each with its origin.
+    pub checksums: Vec<Checksum>,
     /// What its requests carry; stored sealed, and only when not empty.
     pub context: RequestContext,
     /// Its own connection limit; `None` uses `connections.per_job`.
@@ -48,7 +49,7 @@ impl From<AddJob> for NewJob {
         Self {
             job,
             name: None,
-            checksum: None,
+            checksums: Vec::new(),
             context: RequestContext::default(),
             max_connections: None,
         }
@@ -156,8 +157,13 @@ impl Engine {
     /// The job `add` asks for, without its position, and its id when the
     /// name was chosen.
     async fn record(&self, new: NewJob) -> Result<(JobRecord, Option<JobId>), AppError> {
-        let (add, name, checksum) = (new.job, new.name, new.checksum);
-        let max_connections = new.max_connections;
+        let NewJob {
+            job: add,
+            name,
+            checksums,
+            max_connections,
+            ..
+        } = new;
         let name = name.as_deref().map(valid_name).transpose()?;
         self.check(&add)?;
         let shared = &self.core.shared;
@@ -184,10 +190,12 @@ impl Engine {
             retry_at: None,
             elapsed_seconds: 0,
             position: 0,
-            checksums: checksum.into_iter().collect(),
+            checksums,
             mismatch_restarts: 0,
             max_connections,
             context_revision: FIRST_REVISION,
+            ignores_content_digest: false,
+            has_seen_content_digest: false,
         };
         Ok((record, name.map(|_| id)))
     }

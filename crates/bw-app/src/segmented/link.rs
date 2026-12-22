@@ -1,18 +1,21 @@
-//! One connection: a range request whose bytes are claimed from a segment
-//! and written as they arrive.
+//! One connection: the range requests it makes for its segment.
 
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use bw_core::checksum::{Checksum, with_added};
 use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, ByteStream, Retry};
+use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, JobRecord, Retry};
 use bw_core::request::RangeRequest;
 
 use super::Fetch;
+use super::content_check::{ContentCheck, Opened};
 use super::received::Received;
-use super::segment::Segment;
+use super::response::Connection;
+use super::segment::{Hold, Segment};
 use crate::actor::Halt;
-use crate::halt::{protocol_failure, storage_halt};
+use crate::halt::protocol_failure;
 use crate::live::ConnectionStatus;
 
 /// What the coordinator knows about a running connection.
@@ -31,6 +34,9 @@ pub(super) struct Link {
     pub is_racer: bool,
     /// How often its range was retried before it opened.
     pub retries: u32,
+    /// Its range failed a content digest: it is kept from a split and
+    /// asked for whole, so its check covers the bytes the failed one did.
+    pub is_recheck: bool,
 }
 
 impl Link {
@@ -45,6 +51,7 @@ impl Link {
             is_retired: false,
             is_racer,
             retries: 0,
+            is_recheck: false,
         }
     }
 
@@ -53,83 +60,159 @@ impl Link {
     pub fn status(&self, now: Instant, stall_after: Duration) -> ConnectionStatus {
         if now.saturating_duration_since(self.read.last_at()) >= stall_after {
             ConnectionStatus::Stalled
-        } else if self.has_progressed() {
+        } else if self.read.bytes() > 0 {
             ConnectionStatus::Downloading
         } else {
             ConnectionStatus::Connecting
         }
     }
 
-    /// Its stream delivered bytes before it ended.
+    /// Bytes it fetched count as on disk: they were written, and passed
+    /// any check of their response.
     pub fn has_progressed(&self) -> bool {
-        self.read.bytes() > 0
+        self.read.settled() > 0
     }
 }
 
-pub(super) async fn run(fetch: Arc<Fetch>, segment: Arc<Segment>, read: Arc<Received>) -> Result<(), Halt> {
-    let range = segment.remaining();
-    // A racer that starts after the last bytes were claimed has nothing to ask for.
-    if range.is_empty() {
-        return Ok(());
+/// Fetches the segment, one request at a time: the whole of it, or, once
+/// the job has seen a content digest, one piece at a time, so a dropped
+/// response costs at most a piece and each piece that passes counts.
+/// A `Retry-After` in reply to a piece quiets the job, and its host, at
+/// once, before another connection asks for its next piece; otherwise the
+/// coordinator does when it handles the failure, as without pieces.
+pub(super) async fn run(fetch: Arc<Fetch>, hold: Hold, read: Arc<Received>) -> Result<(), Halt> {
+    let fetched = fetch_segment(&fetch, &hold, &read).await;
+    if let Err(Halt::Failure { failure, .. }) = &fetched
+        && is_by_piece(&fetch)
+    {
+        fetch.quiet.hold_back(failure, fetch.clock.now());
     }
-    let request = RangeRequest {
-        source: fetch.source.clone(),
-        context: fetch.context.clone(),
-        options: fetch.options.clone(),
-        range: range.clone(),
-        validator: (range.start > 0).then(|| fetch.validator.clone()).flatten(),
-    };
-    let stream = fetch.protocol.open(request).await.map_err(protocol_failure)?;
-    let opened = Opened {
-        stream,
-        position: range.start,
-    };
-    copy(&fetch, &segment, opened, &read).await
+    fetched
 }
 
-/// A stream and the offset of the first byte it delivers: where the request
-/// asked to start, though other streams on the segment may since have
-/// written past it.
-struct Opened {
-    stream: Box<dyn ByteStream>,
-    position: u64,
-}
-
-/// Writes what this stream is first to deliver, until the segment is done
-/// or the stream ends.
-async fn copy(fetch: &Fetch, segment: &Segment, opened: Opened, read: &Received) -> Result<(), Halt> {
-    let Opened {
-        mut stream,
-        mut position,
-    } = opened;
-    loop {
-        let Some(bytes) = stream.next_chunk().await.map_err(protocol_failure)? else {
-            return ended(fetch, segment);
-        };
-        let length = bytes.len() as u64;
-        read.add(length, fetch.clock.now());
-        let claimed = segment.claim(position, length);
-        position += length;
-        if !claimed.is_empty() {
-            let slice = usize::try_from(claimed.start - (position - length)).expect("within the chunk")
-                ..usize::try_from(claimed.end - (position - length)).expect("within the chunk");
-            let progress = &fetch.progress;
-            // A claim that fails to write stays unfinished, so no later write
-            // marks its bytes as on disk.
-            fetch
-                .storage
-                .write_at(&progress.part, claimed.start, bytes.slice(slice))
-                .await
-                .map_err(storage_halt)?;
-            let fresh_bytes = claimed.end - claimed.start;
-            progress.wrote(segment.first..segment.written(&claimed), fresh_bytes);
-            if let Some(error) = progress.failure() {
-                return Err(storage_halt(error));
-            }
+async fn fetch_segment(fetch: &Fetch, hold: &Hold, read: &Received) -> Result<(), Halt> {
+    let segment = hold.segment();
+    let connection = Connection { fetch, segment, read };
+    // Bytes kept from the start are a recheck's, asked for whole at first.
+    let mut rechecked = hold.kept();
+    for sent in 0_u64.. {
+        // By piece, its first request too: a reply to another connection's
+        // piece quiets the job at once, maybe after this one opened.
+        let is_new = sent > 0 || is_by_piece(fetch);
+        if is_new && fetch.quiet.until(fetch.clock.now()).is_some() {
+            read.give_back(segment.take_rest());
+            return Ok(());
         }
+        let rest = segment.remaining();
+        // A racer that starts after the last bytes were claimed has nothing to ask for.
+        if rest.is_empty() {
+            return Ok(());
+        }
+        let is_piece = is_by_piece(fetch);
+        let asked = rechecked.take().map_or_else(
+            || asked(fetch, &rest, is_piece),
+            |end| rest.start..end.min(rest.end),
+        );
+        if is_piece {
+            // Kept from a split until the headers show whether a check covers it.
+            hold.keep(asked.end);
+        }
+        let stream = open(fetch, &asked).await?;
+        let opened = connection.opened(hold, stream.content_digests(), &asked).await?;
+        let Opened::Read(check) = opened else { continue };
+        connection.copy(stream, asked.start, check).await?;
         if segment.is_done() {
             return Ok(());
         }
+        if segment.remaining().start < asked.end {
+            return ended(fetch, segment);
+        }
+    }
+    Ok(())
+}
+
+impl Connection<'_> {
+    /// What to do with a response to a request for `asked`, from its headers.
+    async fn opened(
+        &self,
+        hold: &Hold,
+        digests: Option<&ContentDigests>,
+        asked: &Range<u64>,
+    ) -> Result<Opened, Halt> {
+        let fetch = self.fetch;
+        let Opened::Read(mut check) = ContentCheck::start(fetch, digests, asked).await? else {
+            return Ok(Opened::AskAgain);
+        };
+        if check.is_some() {
+            fetch.range_checks.saw_digests();
+        }
+        // Only a body from byte 0 holds the whole file; a resumed one holds its
+        // rest, whose digest is neither kept nor checked.
+        if let Some(whole) = check.take_if(|_| !fetch.can_split)
+            && asked.start == 0
+        {
+            keep_whole_file(fetch, whole.as_whole_file()).await?;
+        }
+        let Some(check) = check else {
+            hold.release();
+            return Ok(Opened::Read(None));
+        };
+        if is_beyond_a_piece(fetch, &check) {
+            return Ok(Opened::AskAgain);
+        }
+        hold.keep(asked.end);
+        Ok(Opened::Read(Some(check)))
+    }
+}
+
+/// Keeps the digests of a body that cannot be asked for in pieces as
+/// checksums of the whole file, before any of its bytes count: they are
+/// written as they arrive and the file is checked when it verifies.
+async fn keep_whole_file(fetch: &Fetch, found: Vec<Checksum>) -> Result<(), Halt> {
+    let keep = |job: &mut JobRecord| job.checksums = with_added(&job.checksums, &found);
+    let jobs = &fetch.jobs;
+    jobs.update(fetch.job, keep, Vec::new())
+        .await
+        .map(drop)
+        .map_err(|_| Halt::Gone)
+}
+
+/// What to ask for of `rest`: the piece it starts in, or all of it.
+fn asked(fetch: &Fetch, rest: &Range<u64>, is_piece: bool) -> Range<u64> {
+    if !is_piece {
+        return rest.clone();
+    }
+    let end = (rest.start / fetch.piece + 1).saturating_mul(fetch.piece);
+    rest.start..end.min(rest.end)
+}
+
+/// Whether requests ask for one piece each: the job has seen a content
+/// digest, still checks them, and can ask for ranges. Otherwise a request
+/// is split like one with no check, as every request of a server that
+/// sends no digest is.
+fn is_by_piece(fetch: &Fetch) -> bool {
+    fetch.can_split && fetch.range_checks.is_by_piece()
+}
+
+/// A checked response that covers more than a piece is closed before its
+/// body is read, and asked for again a piece at a time: none of its bytes
+/// would count before its end.
+fn is_beyond_a_piece(fetch: &Fetch, check: &ContentCheck) -> bool {
+    check.covered() > fetch.piece
+}
+
+async fn open(fetch: &Fetch, asked: &Range<u64>) -> Result<Box<dyn ByteStream>, Halt> {
+    let request = request(fetch, asked);
+    fetch.protocol.open(request).await.map_err(protocol_failure)
+}
+
+fn request(fetch: &Fetch, asked: &Range<u64>) -> RangeRequest {
+    RangeRequest {
+        source: fetch.source.clone(),
+        context: fetch.context.clone(),
+        options: fetch.options.clone(),
+        range: asked.clone(),
+        validator: (asked.start > 0).then(|| fetch.validator.clone()).flatten(),
     }
 }
 

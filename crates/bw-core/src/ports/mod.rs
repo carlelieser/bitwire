@@ -21,7 +21,7 @@ pub use credentials::{CredentialError, CredentialPort};
 pub use events::{DomainEvent, EventSink};
 pub use failure::{AdapterFailure, FailureDetail, InputForm, Retry};
 pub use net_env::NetEnvPort;
-pub use protocol::{ByteStream, Probe, ProtocolError, ProtocolPort};
+pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{
     DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,

@@ -5,7 +5,9 @@ use std::path::Path;
 
 use bw_app::{AppError, Data, Engine};
 use bw_core::api::engine::EngineStatus;
-use bw_core::api::job::{DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult};
+use bw_core::api::job::{
+    DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult, PublishedChecksum,
+};
 use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
 use bw_core::api::{ErrorCause, ErrorData, ErrorKind, RpcError};
 use bw_core::checksum::{Checksum, ChecksumOrigin};
@@ -75,16 +77,22 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
     })
 }
 
+/// Probes the input and, while discovery is on, looks for a published
+/// checksum at the same time.
 pub async fn probe(engine: &Engine, params: Value) -> Outcome {
     let params: ProbeParams = parse(params)?;
     let within = |error| app_error_within(OPTIONS, error);
     let context =
         request_context(&params.options).map_err(|refusal| within(AppError::RequestOption(refusal)))?;
-    let probe = engine
-        .probe(locator(&params.input)?, context)
-        .await
-        .map_err(within)?;
-    reply(&ProbeResult::from(&probe))
+    let input = locator(&params.input)?;
+    let (probe, published) = tokio::join!(
+        engine.probe(input.clone(), context),
+        engine.published_checksum(&input)
+    );
+    reply(&ProbeResult {
+        published_checksum: published.as_ref().map(PublishedChecksum::from),
+        ..ProbeResult::from(&probe.map_err(within)?)
+    })
 }
 
 pub async fn pause(engine: &Engine, params: Value) -> Outcome {
@@ -157,6 +165,15 @@ pub fn user_checksum(text: &str) -> Result<Checksum, RpcError> {
     })
 }
 
+pub fn published_checksum(text: &str) -> Result<Checksum, RpcError> {
+    Checksum::from_text(text, ChecksumOrigin::Sidecar).map_err(|_| {
+        RpcError::new(
+            ErrorKind::InvalidInput,
+            format!("{text:?} is not a recognized published checksum"),
+        )
+    })
+}
+
 pub fn job_id(text: &str) -> Result<JobId, RpcError> {
     text.parse()
         .map_err(|_| invalid_params(format!("{text:?} is not a job id")))
@@ -182,6 +199,7 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
         AppError::InvalidInput(_)
         | AppError::RequestOption(_)
+        | AppError::Limit(_)
         | AppError::NameTaken(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
@@ -203,6 +221,10 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::RequestOption(refusal) => {
             data.field = Some(refusal.field.into());
             data.path = Some(refusal.path.clone());
+        }
+        AppError::Limit(refusal) => {
+            data.field = Some(refusal.field.into());
+            data.rule = Some(refusal.rule);
         }
         _ => {}
     }

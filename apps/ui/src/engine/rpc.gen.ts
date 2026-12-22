@@ -23,6 +23,11 @@ export interface AddEntry {
    * place of the shared one of the same name.
    */
   options?: OptionsChange;
+  /**
+   * A checksum `job.probe` found published next to the URL, written as
+   * `checksum` is; kept with the sidecar file as its origin.
+   */
+  publishedChecksum?: string;
 }
 
 /**
@@ -94,7 +99,7 @@ export type ChecksumOriginView = "metalink" | "plugin" | "user" | "header" | "si
 /**
  * What verifying against a checksum found.
  */
-export type ChecksumStatus = "verified" | "unverified" | "mismatch" | "unsupported";
+export type ChecksumStatus = "verified" | "unverified" | "mismatch" | "unsupported" | "ignored";
 
 export interface ChecksumView {
   /**
@@ -115,6 +120,11 @@ export interface ChecksumView {
    */
   isWeak: boolean;
   origin: ChecksumOriginView;
+  /**
+   * `[start, end)` of the bytes a piece checksum covers, such as the
+   * `Content-Digest` of one response; absent for the whole file.
+   */
+  range?: number[];
   status: ChecksumStatus;
   /**
    * Unix seconds the file was found to match.
@@ -187,6 +197,16 @@ export interface DiskFullView {
 export type Edge = "top" | "bottom";
 
 /**
+ * The engine's limits in effect: what `engine.setLimits` answers.
+ */
+export interface EngineLimits {
+  /**
+   * Bytes per second; absent is unlimited.
+   */
+  download?: number;
+}
+
+/**
  * `engine.status`.
  */
 export interface EngineStatus {
@@ -244,10 +264,15 @@ export interface ErrorData {
    */
   kind: ErrorKind;
   /**
-   * `invalid_input` with `field`: where in the params the refused value
-   * is, such as `inputs[1].options.headers[0].value`; never the value.
+   * `invalid_input` with a request option's `field`: where in the params
+   * the refused value is, such as `inputs[1].options.headers[0].value`;
+   * never the value.
    */
   path?: string;
+  /**
+   * `invalid_input`: the rule the refused speed limit broke.
+   */
+  rule?: LimitRule;
   /**
    * `storage`: what went wrong on disk.
    */
@@ -260,10 +285,9 @@ export interface ErrorData {
 
 /**
  * The parameter a refusal is about (`data.field`), by the name the caller
- * gave it. Each value is named on its own, so fields of other methods and
- * settings join the list as they are, whatever their spelling.
+ * gave it: a request option or connection limit, or a speed limit.
  */
-export type ErrorField = "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections";
+export type ErrorField = OptionField | LimitField;
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -488,6 +512,36 @@ export interface JobsResult {
   jobs: JobView[];
 }
 
+/**
+ * The value a refused limit was given as.
+ */
+export type LimitField = "limits.download" | "limits.presets" | "download" | "downloadLimit";
+
+/**
+ * The rule a refused limit broke.
+ */
+export type LimitRule = {
+  max: number;
+  min: number;
+  name: "outOfRange";
+} | {
+  max: number;
+  name: "tooManyPresets";
+} | {
+  name: "notARate";
+};
+
+/**
+ * `engine.limits`: the engine's limits in effect, sent when they change.
+ */
+export interface LimitsEvent {
+  /**
+   * Download bytes per second; absent is unlimited.
+   */
+  download?: number;
+  seq: number;
+}
+
 export interface ListResult {
   jobs: JobView[];
   /**
@@ -575,6 +629,11 @@ export type LogLevel = "info" | "warning" | "error";
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
 
 /**
+ * A request option or connection limit that was refused.
+ */
+export type OptionField = "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections";
+
+/**
  * Request options and connection limit, each given one in place of the
  * one of the same name: in a `job.add` entry, the shared one for that job
  * alone. `null`, and for `headers` an empty list, leaves the job none of
@@ -621,6 +680,11 @@ export interface ProbeResult {
    */
   hasRanges: boolean;
   mime?: string;
+  /**
+   * A checksum found in a sidecar file next to the URL; looked for only
+   * while `checksum.sidecar_discovery` is on.
+   */
+  publishedChecksum?: PublishedChecksum;
   size?: number;
   suggestedName?: string;
 }
@@ -632,6 +696,20 @@ export interface ProbeResult {
 export interface ProgressEvent {
   jobs: JobProgress[];
   seq: number;
+}
+
+/**
+ * A checksum published next to a download.
+ */
+export interface PublishedChecksum {
+  /**
+   * `algorithm:hex`, as `job.add` takes it in `publishedChecksum`.
+   */
+  checksum: string;
+  /**
+   * The sidecar file it was read from.
+   */
+  url: string;
 }
 
 /**
@@ -659,6 +737,11 @@ export interface QueueView {
    * Folder for jobs added without one; absent uses `storage.default_dir`.
    */
   directory?: string;
+  /**
+   * Bytes per second its jobs download at most together; absent is
+   * unlimited.
+   */
+  downloadLimit?: number;
   /**
    * ULID.
    */
@@ -805,6 +888,11 @@ export interface SegmentsView {
    */
   complete: number[][];
   /**
+   * `[start, end)` of blocks whose bytes failed a per-chunk checksum and
+   * are not written again yet, in order, not touching; never complete.
+   */
+  failed?: number[][];
+  /**
    * Absent while the size is unknown.
    */
   size?: number;
@@ -840,6 +928,10 @@ export interface SettingsChangedEvent {
  */
 export interface SettingsView {
   /**
+   * Whether `job.probe` looks for a checksum file published next to the URL.
+   */
+  "checksum.sidecar_discovery": boolean;
+  /**
    * Whether the desktop app watches the clipboard for links to offer.
    */
   "clipboard.enabled": boolean;
@@ -853,6 +945,15 @@ export interface SettingsView {
   "connections.per_job": number;
   "connections.read_timeout": string;
   "connections.stall_after": string;
+  /**
+   * The engine's download limit per second, such as `"5MB"`; absent is
+   * unlimited.
+   */
+  "limits.download"?: string;
+  /**
+   * The limits per second the tray and status bar offer, slowest first.
+   */
+  "limits.presets"?: string[];
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
@@ -898,6 +999,16 @@ export interface SubscribeResult {
  * Which releases the desktop app offers (`update.channel`).
  */
 export type UpdateChannel = "stable" | "beta";
+
+/**
+ * `engine.setLimits` params.
+ */
+export interface EngineSetLimitsParams {
+  /**
+   * 1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.
+   */
+  download?: number | null;
+}
 
 /**
  * `job.get` params.
@@ -1156,6 +1267,10 @@ export interface QueueCreateParams {
    */
   directory?: string;
   /**
+   * 1,000 to 100,000,000,000 bytes per second; absent is unlimited.
+   */
+  downloadLimit?: number;
+  /**
    * 1 to 32.
    */
   maxActive: number;
@@ -1173,6 +1288,10 @@ export interface QueueUpdateParams {
    * An absolute folder, or `null` to use `storage.default_dir`.
    */
   directory?: string | null;
+  /**
+   * 1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.
+   */
+  downloadLimit?: number | null;
   id: string;
   maxActive?: number;
   name?: string;
@@ -1215,6 +1334,7 @@ export interface QueueMoveParams {
  * `settings.patch` params.
  */
 export interface SettingsPatchParams {
+  "checksum.sidecar_discovery"?: boolean;
   "clipboard.enabled"?: boolean;
   "clipboard.extensions"?: string[];
   "connections.global"?: number;
@@ -1223,6 +1343,15 @@ export interface SettingsPatchParams {
   "connections.per_job"?: number;
   "connections.read_timeout"?: string;
   "connections.stall_after"?: string;
+  /**
+   * 1KB to 100GB per second, or `null` for unlimited.
+   */
+  "limits.download"?: string | null;
+  /**
+   * At most 8 limits, each 1KB to 100GB per second; the whole list,
+   * replacing the one in effect.
+   */
+  "limits.presets"?: string[];
   "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;
   "retry.cap"?: string;
@@ -1275,6 +1404,7 @@ export interface EngineEvents {
   "job.progress": ProgressEvent;
   "queue.changed": QueueChangedEvent;
   "settings.changed": SettingsChangedEvent;
+  "engine.limits": LimitsEvent;
   "events.resync": ResyncEvent;
 }
 
@@ -1305,6 +1435,13 @@ export class EngineApi {
    */
   engineResumeAll(): Promise<JobsResult> {
     return this.caller.call("engine.resumeAll") as Promise<JobsResult>;
+  }
+
+  /**
+   * Sets the engine's download limit, which applies to running jobs at once.
+   */
+  engineSetLimits(params: EngineSetLimitsParams = {}): Promise<EngineLimits> {
+    return this.caller.call("engine.setLimits", params) as Promise<EngineLimits>;
   }
 
   /**

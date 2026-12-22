@@ -13,6 +13,7 @@ pub use self::checksum::{ChecksumOriginView, ChecksumStatus, ChecksumView};
 pub use self::log::{JobLogView, LogEntryView};
 pub use self::params::{
     DEFAULT_PAGE, JobsResult, ListParams, ListResult, MAX_PAGE, MoveParams, ProbeParams, ProbeResult,
+    PublishedChecksum,
 };
 pub use self::state::{JobState, PausedReason};
 use super::commands::{ConnectionView, SegmentsView};
@@ -174,7 +175,7 @@ impl JobView {
             checksums: job
                 .checksums
                 .iter()
-                .map(|checksum| ChecksumView::new(checksum, &is_supported))
+                .map(|checksum| ChecksumView::new(checksum, &is_supported, job.ignores_content_digest))
                 .collect(),
             max_connections: job.max_connections,
             segments: None,

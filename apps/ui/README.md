@@ -58,7 +58,8 @@ Scenarios (`src/preview/scenario.ts`):
 | Scenario | Shows |
 | --- | --- |
 | `all` | A job in every state, pause reason, and failure kind; each disk-full message; a keychain that was locked and saved cookies that can't be read; running jobs with and without a connection target and host limit; every connection status; four queues, one paused; settings from every layer, including environment and `--set`; a left-over `config.toml`; 200 GB free |
-| `integrity` | Checksums in every state on the Integrity tab: unverified, verifying 63% (held there), verified from two origins, mismatch on a failed job, an unsupported plugin algorithm, weak MD5 and SHA-1, and none; two running downloads go on to verify, one matching and one not |
+| `integrity` | Checksums in every state on the Integrity tab: unverified, verifying 63% (held there), verified from two origins, mismatch on a failed job, an unsupported plugin algorithm, weak MD5 and SHA-1, and none; two running downloads go on to verify, one matching and one not; two jobs with blocks that failed a Content-Digest, red in the segment map; two jobs whose server digest is ignored under your whole-file checksum, one verified and one not yet; one whose server digest is ignored for covering more than was asked for |
+| `published-checksums` | The `integrity` jobs with **Look for published checksums** on: in the add dialog a link with `published` in it has a `.sha256` file beside it, so the Checksum field offers **Use published checksum** |
 | `log` | The Log tab: a job with every entry kind, one with 500 entries over three days, one with earlier entries removed, an empty log, a log with only the removal notice, and a running download gaining an entry a second, its connection failures merging into one entry; the every-kind job has merged failures from yesterday, an interrupted entry, a stopped one between two starts, and storage failures, and an entry of a kind no version knows; one job's log refuses to read until `bitwirePreview.engine.repairLogs()` (the tab's alert, then its clearing), and one's first read takes 4 s (the loading line) |
 | `log-reconnects` | The `log` scenario with the engine going away after 10 s and answering the first reconnect |
 | `empty` | First run: no downloads, none ever added |
@@ -72,6 +73,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
 | `start-failed`, `start-failed-config`, `start-failed-newer` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update |
+| `limits-stored`, `limits-file`, `limits-variable` | Settings > Limits with a stored limit and 8 presets (a ninth is refused), a limit and presets from `config.toml`, and ones a variable fixes; the queues Work and Overnight carry speed limits in every scenario |
 | `clipboard-on` | The clipboard monitor on, with its extension list |
 | `clipboard-blocked`, `clipboard-focused-only`, `clipboard-unreadable` | The monitor on where the system refuses every look, shows the clipboard to a focused window only, or can't be asked |
 | `notifications-denied`, `notifications-unknown`, `notifications-unreported`, `notifications-screen-only`, `notifications-unreadable` | The Notifications section where the system has turned notifications off, has not been asked, does not say (Linux), answers them only on the screen (Windows, run as administrator), or can't be asked |
@@ -177,3 +179,8 @@ Time is fake in every DOM test (`src/testing/dom.ts`). Never wait on the clock:
 a component that defers work to the next task (a sheet focusing its first field,
 a dialog giving focus back) is run with `settle()`, which advances the fake
 clock by nothing more than that task. No `sleep`, no `waitFor`, no real timers.
+
+A component that reads from the engine is given an `EngineApi` over a stub
+caller, and `await settleReads()` lets the reads it started answer. jsdom lays
+nothing out, so a test of scrolling gives the element its `scrollHeight`,
+`clientHeight`, and a `scrollTop` that stays where it is put (`LogTab.dom.test.tsx`).

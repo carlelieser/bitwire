@@ -35,6 +35,7 @@ pub(super) fn queue(id: QueueId, name: &str) -> QueueRecord {
         directory: None,
         is_paused: false,
         position: 0,
+        download_limit: None,
     }
 }
 
@@ -63,6 +64,8 @@ pub(super) fn job(n: u64, queue: QueueId, name: &str, url: &str) -> JobRecord {
         mismatch_restarts: 0,
         max_connections: None,
         context_revision: 0,
+        ignores_content_digest: false,
+        has_seen_content_digest: false,
     }
 }
 

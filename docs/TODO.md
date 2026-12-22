@@ -32,8 +32,8 @@ has decided yet.
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Per-queue speed limits, and the palette's speed-limit commands (**Set speed limit**, `limit 5`) | Bandwidth limiter | Phase 3 |
-| The rest of checksum verification (F-4.1): `Content-Digest` checked on each `206`, with the bad chunk fetched again and its source demoted; the obsolete `Digest` and `Content-MD5` headers; sidecar discovery (`checksum.sidecar_discovery`) with **Use published checksum** in the add dialog; and the checksum status column in the job list | — | Phase 4 |
+| The palette's speed-limit commands (**Set speed limit**, `limit 5`) | — | Phase 3 |
+| Demote the source of a chunk that fails its `Content-Digest` | Multi-source jobs (F-2.2) | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
 
@@ -58,9 +58,9 @@ Job data the API doesn't report, which the detail pane needs:
 | --- | --- | --- |
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
-| Keys for features not built yet, such as speed limits and file conflicts | Their features | With each feature |
+| Keys for features not built yet, such as upload speed limits and file conflicts | Their features | With each feature |
 
-Running downloads keep the settings they started with. This is by design for now.
+Running downloads keep the settings they started with, except speed limits, which apply to them at once. This is by design for now.
 
 ## Desktop
 
@@ -70,7 +70,6 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Sidebar **Categories** group (FEATURES §5 "Sidebar"); the sidebar lists All, the states, and the queues | Categories in the engine (F-3.3) | Unscheduled |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
-| **Speed limit** field in the queue sheet (FEATURES §5 "Sidebar") | Bandwidth limiter | Phase 3 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
 | Plugin actions in the job context menu and the command palette (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
 | Search and filter, and the palette's "Search downloads for…" row | History search | Phase 4 |
@@ -80,15 +79,15 @@ Running downloads keep the settings they started with. This is by design for now
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | General: category folders, open at login, language | Their features | With each feature |
-| Downloads: file conflicts, checksum discovery, history retention; only **Clear completed** is there | Their features | With each feature |
+| Downloads: file conflicts, history retention; only **Look for published checksums** and **Clear completed** are there | Their features | With each feature |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
-| Sections for Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
+| Sections for Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 
 ### Tray and menu bar
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| **Speed limit** submenu and its **Custom…** window | Bandwidth limiter | Phase 3 |
+| **Speed limit** submenu and its **Custom…** window | — | Phase 3 |
 | Upload speed while seeding | Torrents | Unscheduled |
 | Stop an idle engine after **Quit Bitwire** | Idle exit | With the feature |
 
@@ -115,7 +114,6 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Request tab | `include`: `request` | Unscheduled |
 | Sources tab | Source data in the API | Unscheduled |
-| Failed blocks in the segment map | Per-chunk checksums (`Content-Digest` on each `206`, F-4.1) | Phase 4 |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
 | **Sign in…** for `auth_required`; it offers Retry today | Credentials | Phase 3 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |

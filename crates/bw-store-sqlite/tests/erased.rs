@@ -35,6 +35,8 @@ fn job(queue: QueueId) -> JobRecord {
         mismatch_restarts: 0,
         max_connections: None,
         context_revision: 0,
+        ignores_content_digest: false,
+        has_seen_content_digest: false,
     }
 }
 
@@ -56,6 +58,7 @@ async fn a_deleted_context_is_overwritten_once_the_store_closes() {
         directory: None,
         is_paused: false,
         position: 0,
+        download_limit: None,
     };
     let job = job(queue.id);
     let sealed = SealedContext {

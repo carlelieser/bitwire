@@ -38,7 +38,7 @@ fn every_method_names_its_scope_and_result() {
             .as_array()
             .expect("notifications")
             .len(),
-        8
+        9
     );
     for method in methods {
         assert!(method["x-scope"].is_string(), "{} has no scope", method["name"]);
@@ -91,6 +91,8 @@ fn the_error_shape_is_described_and_resolves() {
         "FailureDetail",
         "StorageErrorKind",
         "ErrorField",
+        "OptionField",
+        "LimitField",
     ] {
         assert!(
             seen.iter().any(|found| found == name),

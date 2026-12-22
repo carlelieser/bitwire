@@ -2,7 +2,7 @@
 
 import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, OptionsChange, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
-import { cleared, viewOf, withUser } from "./fakeChecksums";
+import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
@@ -104,7 +104,7 @@ export class FakeJobs {
 
   add(params: JobAddParams): AddResult {
     const entries = params.inputs.map((given): AddEntry => (typeof given === "string" ? { input: given } : given));
-    const checksums = new Map(entries.flatMap((entry) => (entry.checksum === undefined ? [] : [[entry.input, viewOf(entry.checksum, "user")] as const])));
+    const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
     const added: JobView[] = [];
     const skipped: JobView[] = [];
     const policy = params.onDuplicate ?? "error";
@@ -123,13 +123,13 @@ export class FakeJobs {
       const existing = this.all().find((job) => job.input === entry.input);
       const plan = plans[index] ?? {};
       if (existing === undefined || policy === "add") {
-        added.push(this.create(entry, queue, checksums.get(entry.input), plan));
+        added.push(this.create(entry, queue, checksums.get(entry.input) ?? [], plan));
       } else if (policy === "skip") {
         skipped.push(existing);
         notApplied.push(...(plan.request === undefined ? [] : [index]));
       } else if (policy === "replace") {
         this.remove([existing.id]);
-        added.push(this.create(entry, queue, checksums.get(entry.input), plan));
+        added.push(this.create(entry, queue, checksums.get(entry.input) ?? [], plan));
       } else {
         throw refused({ kind: "duplicate", jobId: existing.id }, `job ${existing.id} already downloads this`);
       }
@@ -152,7 +152,7 @@ export class FakeJobs {
   retry(selection: Selection, isRestart: boolean): JobView[] {
     return this.select(selection)
       .filter((entry) => entry.state === "failed")
-      .map((entry) => this.start(entry.id, isRestart ? { completedBytes: 0, checksums: cleared(entry.checksums) } : {}));
+      .map((entry) => this.start(entry.id, isRestart ? { completedBytes: 0, checksums: cleared(entry.checksums), segments: undefined } : { checksums: withoutFailedPieces(entry.checksums) }));
   }
 
   remove(ids: readonly string[]): string[] {
@@ -232,9 +232,10 @@ export class FakeJobs {
       .map((entry) => entry.id);
   }
 
-  probe(params: JobProbeParams): ProbeResult {
+  /** With discovery on, a link with "published" in it has a checksum file beside it. */
+  probe(params: JobProbeParams, isDiscovering: boolean): ProbeResult {
     checkProbe(params.options);
-    return probeOf(params.input);
+    return probeOf(params.input, isDiscovering);
   }
 
   /** Puts the job to work now; the next tick runs it. */
@@ -260,12 +261,12 @@ export class FakeJobs {
     }
   }
 
-  private create(given: AddEntry, queue: string, checksum: ChecksumView | undefined, plan: Planned): JobView {
+  private create(given: AddEntry, queue: string, checksums: ChecksumView[], plan: Planned): JobView {
     const { input } = given;
     const probe = probeOf(input);
     const id = `j${this.nextId++}`;
     const name = given.name ?? probe.suggestedName ?? input;
-    const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(checksum === undefined ? {} : { checksums: [checksum] }) };
+    const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(checksums.length === 0 ? {} : { checksums }) };
     const limit = plan.maxConnections === undefined ? {} : { maxConnections: plan.maxConnections };
     const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known, ...limit };
     this.jobs.set(id, entry);

@@ -32,6 +32,13 @@
               }
             ],
             "description": "Request options and connection limit for this job alone, each in\nplace of the shared one of the same name."
+          },
+          "publishedChecksum": {
+            "description": "A checksum `job.probe` found published next to the URL, written as\n`checksum` is; kept with the sidecar file as its origin.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -197,6 +204,11 @@
             "const": "unsupported",
             "description": "No verifier computes the algorithm, so the checksum is not enforced.",
             "type": "string"
+          },
+          {
+            "const": "ignored",
+            "description": "A piece's digest from the server that the bytes failed twice, hashing\nthe same both times: the digest is wrong, so the job stopped\nchecking `Content-Digest`; whole-file checksums still apply.",
+            "type": "string"
           }
         ]
       },
@@ -223,6 +235,20 @@
           },
           "origin": {
             "$ref": "#/components/schemas/ChecksumOriginView"
+          },
+          "range": {
+            "description": "`[start, end)` of the bytes a piece checksum covers, such as the\n`Content-Digest` of one response; absent for the whole file.",
+            "items": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/ChecksumStatus"
@@ -373,6 +399,21 @@
         ],
         "type": "string"
       },
+      "EngineLimits": {
+        "description": "The engine's limits in effect: what `engine.setLimits` answers.",
+        "properties": {
+          "download": {
+            "description": "Bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "EngineStatus": {
         "description": "`engine.status`.",
         "properties": {
@@ -480,11 +521,22 @@
             "description": "Repeats the code's name."
           },
           "path": {
-            "description": "`invalid_input` with `field`: where in the params the refused value\nis, such as `inputs[1].options.headers[0].value`; never the value.",
+            "description": "`invalid_input` with a request option's `field`: where in the params\nthe refused value is, such as `inputs[1].options.headers[0].value`;\nnever the value.",
             "type": [
               "string",
               "null"
             ]
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LimitRule"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input`: the rule the refused speed limit broke."
           },
           "storage": {
             "anyOf": [
@@ -511,34 +563,15 @@
         "type": "object"
       },
       "ErrorField": {
-        "description": "The parameter a refusal is about (`data.field`), by the name the caller\ngave it. Each value is named on its own, so fields of other methods and\nsettings join the list as they are, whatever their spelling.",
-        "oneOf": [
+        "anyOf": [
           {
-            "const": "headers",
-            "description": "`job.add`'s `options.headers`.",
-            "type": "string"
+            "$ref": "#/components/schemas/OptionField"
           },
           {
-            "const": "cookies",
-            "description": "`job.add`'s `options.cookies`.",
-            "type": "string"
-          },
-          {
-            "const": "userAgent",
-            "description": "`job.add`'s `options.userAgent`.",
-            "type": "string"
-          },
-          {
-            "const": "referrer",
-            "description": "`job.add`'s `options.referrer`.",
-            "type": "string"
-          },
-          {
-            "const": "maxConnections",
-            "description": "`job.add`'s and `job.update`'s `maxConnections`.",
-            "type": "string"
+            "$ref": "#/components/schemas/LimitField"
           }
-        ]
+        ],
+        "description": "The parameter a refusal is about (`data.field`), by the name the caller\ngave it: a request option or connection limit, or a speed limit."
       },
       "ErrorKind": {
         "description": "Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus\nBitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].",
@@ -1085,6 +1118,113 @@
         ],
         "type": "object"
       },
+      "LimitField": {
+        "description": "The value a refused limit was given as.",
+        "oneOf": [
+          {
+            "enum": [
+              "limits.download",
+              "limits.presets"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "download",
+            "description": "`engine.setLimits`'s `download`.",
+            "type": "string"
+          },
+          {
+            "const": "downloadLimit",
+            "description": "A queue's `downloadLimit` in `queue.create` or `queue.update`.",
+            "type": "string"
+          }
+        ]
+      },
+      "LimitRule": {
+        "description": "The rule a refused limit broke.",
+        "oneOf": [
+          {
+            "description": "Outside `min` to `max` bytes per second.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "outOfRange",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "min",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "More presets than `max`.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "tooManyPresets",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Not a size per second such as `\"5MB\"`.",
+            "properties": {
+              "name": {
+                "const": "notARate",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "LimitsEvent": {
+        "description": "`engine.limits`: the engine's limits in effect, sent when they change.",
+        "properties": {
+          "download": {
+            "description": "Download bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq"
+        ],
+        "type": "object"
+      },
       "ListResult": {
         "properties": {
           "jobs": {
@@ -1497,6 +1637,36 @@
           }
         ]
       },
+      "OptionField": {
+        "description": "A request option or connection limit that was refused.",
+        "oneOf": [
+          {
+            "const": "headers",
+            "description": "`job.add`'s `options.headers`.",
+            "type": "string"
+          },
+          {
+            "const": "cookies",
+            "description": "`job.add`'s `options.cookies`.",
+            "type": "string"
+          },
+          {
+            "const": "userAgent",
+            "description": "`job.add`'s `options.userAgent`.",
+            "type": "string"
+          },
+          {
+            "const": "referrer",
+            "description": "`job.add`'s `options.referrer`.",
+            "type": "string"
+          },
+          {
+            "const": "maxConnections",
+            "description": "`job.add`'s and `job.update`'s `maxConnections`.",
+            "type": "string"
+          }
+        ]
+      },
       "OptionsChange": {
         "additionalProperties": false,
         "description": "Request options and connection limit, each given one in place of the\none of the same name: in a `job.add` entry, the shared one for that job\nalone. `null`, and for `headers` an empty list, leaves the job none of\nit; a field left out keeps the shared one. Cookies, headers, and the\nreferrer go only to the entry's own origin.",
@@ -1621,6 +1791,17 @@
               "null"
             ]
           },
+          "publishedChecksum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishedChecksum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A checksum found in a sidecar file next to the URL; looked for only\nwhile `checksum.sidecar_discovery` is on."
+          },
           "size": {
             "format": "uint64",
             "minimum": 0,
@@ -1659,6 +1840,24 @@
         "required": [
           "seq",
           "jobs"
+        ],
+        "type": "object"
+      },
+      "PublishedChecksum": {
+        "description": "A checksum published next to a download.",
+        "properties": {
+          "checksum": {
+            "description": "`algorithm:hex`, as `job.add` takes it in `publishedChecksum`.",
+            "type": "string"
+          },
+          "url": {
+            "description": "The sidecar file it was read from.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checksum",
+          "url"
         ],
         "type": "object"
       },
@@ -1712,6 +1911,15 @@
             "description": "Folder for jobs added without one; absent uses `storage.default_dir`.",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "downloadLimit": {
+            "description": "Bytes per second its jobs download at most together; absent is\nunlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -1972,6 +2180,20 @@
             },
             "type": "array"
           },
+          "failed": {
+            "description": "`[start, end)` of blocks whose bytes failed a per-chunk checksum and\nare not written again yet, in order, not touching; never complete.",
+            "items": {
+              "items": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
           "size": {
             "description": "Absent while the size is unknown.",
             "format": "uint64",
@@ -2057,6 +2279,10 @@
       "SettingsView": {
         "description": "Every engine setting in effect; also the `settings.changed` payload.",
         "properties": {
+          "checksum.sidecar_discovery": {
+            "description": "Whether `job.probe` looks for a checksum file published next to the URL.",
+            "type": "boolean"
+          },
           "clipboard.enabled": {
             "description": "Whether the desktop app watches the clipboard for links to offer.",
             "type": "boolean"
@@ -2094,6 +2320,21 @@
           },
           "connections.stall_after": {
             "type": "string"
+          },
+          "limits.download": {
+            "description": "The engine's download limit per second, such as `\"5MB\"`; absent is\nunlimited.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limits.presets": {
+            "default": [],
+            "description": "The limits per second the tray and status bar offer, slowest first.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "resume.on_remote_change": {
             "$ref": "#/components/schemas/RemoteChange"
@@ -2154,6 +2395,7 @@
           "resume.on_remote_change",
           "storage.preallocate",
           "storage.default_dir",
+          "checksum.sidecar_discovery",
           "clipboard.enabled",
           "clipboard.extensions",
           "update.check",
@@ -2274,6 +2516,34 @@
         }
       },
       "summary": "Queues again the jobs engine.pauseAll paused.",
+      "x-scope": "control"
+    },
+    {
+      "name": "engine.setLimits",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "download",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/EngineLimits"
+        }
+      },
+      "summary": "Sets the engine's download limit, which applies to running jobs at once.",
       "x-scope": "control"
     },
     {
@@ -3024,6 +3294,19 @@
           }
         },
         {
+          "name": "downloadLimit",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "maxActive",
           "required": true,
           "schema": {
@@ -3063,6 +3346,20 @@
             "description": "An absolute folder, or `null` to use `storage.default_dir`.",
             "type": [
               "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "downloadLimit",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
               "null"
             ],
             "x-clearable": true
@@ -3235,6 +3532,16 @@
       "paramStructure": "by-name",
       "params": [
         {
+          "name": "checksum.sidecar_discovery",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "clipboard.enabled",
           "required": false,
           "schema": {
@@ -3322,6 +3629,32 @@
           "schema": {
             "type": [
               "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "limits.download",
+          "required": false,
+          "schema": {
+            "description": "1KB to 100GB per second, or `null` for unlimited.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "limits.presets",
+          "required": false,
+          "schema": {
+            "description": "At most 8 limits, each 1KB to 100GB per second; the whole list,\nreplacing the one in effect.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
               "null"
             ]
           }
@@ -3579,6 +3912,12 @@
       "name": "settings.changed",
       "params": {
         "$ref": "#/components/schemas/SettingsChangedEvent"
+      }
+    },
+    {
+      "name": "engine.limits",
+      "params": {
+        "$ref": "#/components/schemas/LimitsEvent"
       }
     },
     {

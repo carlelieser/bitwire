@@ -7,6 +7,7 @@ export type SettingsKey = keyof SettingsValues;
 
 /** The engine's defaults; a setting added to the schema fails the check until it has one. */
 export const SETTING_DEFAULTS: SettingsValues = {
+  "checksum.sidecar_discovery": false,
   "clipboard.enabled": false,
   "clipboard.extensions": ["iso", "zip", "dmg", "exe", "msi", "7z", "rar"],
   "connections.global": 64,
@@ -15,6 +16,8 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "connections.per_job": 8,
   "connections.read_timeout": "30s",
   "connections.stall_after": "10s",
+  "limits.download": undefined,
+  "limits.presets": ["1MB", "5MB", "10MB"],
   "resume.on_remote_change": "restart",
   "retry.base": "1s",
   "retry.cap": "5m",
@@ -65,4 +68,18 @@ export function withInsecureHosts(hosts: string[], source: SettingSource): () =>
     const settings = sampleSettings();
     return { ...settings, "tls.insecure_hosts": hosts, sources: { ...settings.sources, "tls.insecure_hosts": source } };
   };
+}
+
+/** The sample settings with a download limit and presets, both set by `source`. */
+export function withLimits(download: string | undefined, presets: string[], source: SettingSource): () => SettingsView {
+  return () => {
+    const settings = sampleSettings();
+    return { ...settings, "limits.download": download, "limits.presets": presets, sources: { ...settings.sources, "limits.download": source, "limits.presets": source } };
+  };
+}
+
+/** The sample settings with checksum discovery turned on in Settings. */
+export function withSidecarDiscovery(): SettingsView {
+  const settings = sampleSettings();
+  return { ...settings, "checksum.sidecar_discovery": true, sources: { ...settings.sources, "checksum.sidecar_discovery": { layer: "stored" } } };
 }

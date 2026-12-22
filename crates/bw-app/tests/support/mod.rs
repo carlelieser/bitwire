@@ -8,11 +8,16 @@
 mod breaking;
 mod counting;
 pub mod faulty_state;
+pub mod flowing;
 mod gated;
 pub mod held;
 pub mod held_reads;
+pub mod limited;
 pub mod quiet_host;
 pub mod served;
+mod served_ends;
+mod served_faults;
+mod served_stream;
 pub mod splitting;
 mod streams;
 pub mod verifying;

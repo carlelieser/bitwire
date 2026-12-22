@@ -1,9 +1,9 @@
 // The sections of the settings window and the settings in each, which the
 // search field filters.
 
-export type SectionId = "general" | "appearance" | "notifications" | "downloads" | "connections" | "advanced";
+export type SectionId = "general" | "appearance" | "notifications" | "downloads" | "connections" | "limits" | "advanced";
 
-const SECTION_IDS: readonly SectionId[] = ["general", "appearance", "notifications", "downloads", "connections", "advanced"];
+const SECTION_IDS: readonly SectionId[] = ["general", "appearance", "notifications", "downloads", "connections", "limits", "advanced"];
 
 /** The section a name stands for, or `undefined` when it names none. */
 export function parseSection(name: string | null): SectionId | undefined {
@@ -44,7 +44,7 @@ export const SECTIONS: readonly Section[] = [
       system: "Open system notification settings",
     },
   },
-  { id: "downloads", label: "Downloads", settings: { clear: "Clear completed" } },
+  { id: "downloads", label: "Downloads", settings: { publishedChecksums: "Look for published checksums", clear: "Clear completed" } },
   {
     id: "connections",
     label: "Connections",
@@ -59,6 +59,7 @@ export const SECTIONS: readonly Section[] = [
       maxAfter: "Longest requested wait",
     },
   },
+  { id: "limits", label: "Limits", settings: { download: "Limit download speed", presets: "Presets" } },
   {
     id: "advanced",
     label: "Advanced",

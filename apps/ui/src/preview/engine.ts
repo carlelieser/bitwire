@@ -5,6 +5,7 @@
 import type { EngineApi, EngineStatus, FreeSpaceResult, JobsResult, QueueView, SettingsView } from "../engine/rpc.gen";
 import { EventBus } from "./events";
 import { FakeJobs } from "./fakeJobs";
+import { checkedRate, parsedRate, rateText } from "./fakeLimits";
 import { FakeLogs } from "./fakeLog";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
@@ -16,6 +17,7 @@ import { Simulation } from "./simulation";
 export type EngineMethods = { [Name in keyof EngineApi]: EngineApi[Name] };
 
 const VERSION = "0.1.0-preview";
+
 const VOLUME = "Macintosh HD";
 
 export class FakeEngine implements EngineMethods {
@@ -57,6 +59,14 @@ export class FakeEngine implements EngineMethods {
   enginePauseAll = async (): Promise<JobsResult> => ({ jobs: this.jobs.pause({}) });
   engineResumeAll = async (): Promise<JobsResult> => ({ jobs: this.jobs.resume({}, this.queues.isPaused.bind(this.queues)) });
   engineShutdown = async (): Promise<null> => null;
+  engineSetLimits: EngineApi["engineSetLimits"] = async (params = {}) => {
+    if (params.download !== undefined) {
+      const download = params.download === null ? null : rateText(checkedRate(params.download, "download"));
+      this.settings.patch({ "limits.download": download });
+    }
+    const limit = this.settings.get()["limits.download"];
+    return limit === undefined ? {} : { download: parsedRate(limit, "download") };
+  };
 
   jobGet: EngineApi["jobGet"] = async (params) => {
     const job = this.jobs.get(params);
@@ -72,7 +82,7 @@ export class FakeEngine implements EngineMethods {
     this.logs.repair();
   }
   jobList: EngineApi["jobList"] = async (params = {}) => this.jobs.list(params);
-  jobProbe: EngineApi["jobProbe"] = async (params) => this.jobs.probe(params);
+  jobProbe: EngineApi["jobProbe"] = async (params) => this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);
   jobAdd: EngineApi["jobAdd"] = async (params) => this.jobs.add(params);
   jobPause: EngineApi["jobPause"] = async (params = {}) => ({ jobs: this.jobs.pause(params) });
   jobResume: EngineApi["jobResume"] = async (params = {}) => ({ jobs: this.jobs.resume(params, (queue) => this.queues.isPaused(queue)) });

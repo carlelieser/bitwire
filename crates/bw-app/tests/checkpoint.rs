@@ -66,6 +66,7 @@ fn default_queue() -> QueueRecord {
         directory: None,
         is_paused: false,
         position: 0,
+        download_limit: None,
     }
 }
 
@@ -95,6 +96,8 @@ fn active_job(queue: QueueId) -> JobRecord {
         mismatch_restarts: 0,
         max_connections: None,
         context_revision: 0,
+        ignores_content_digest: false,
+        has_seen_content_digest: false,
     }
 }
 
