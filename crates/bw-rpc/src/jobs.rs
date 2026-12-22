@@ -263,6 +263,7 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
         AppError::InvalidInput(_)
         | AppError::RequestOption(_)
+        | AppError::Limit(_)
         | AppError::NameTaken(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
@@ -282,6 +283,10 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
         AppError::RequestOption(refusal) => data.field = Some(refusal.field.into()),
+        AppError::Limit(refusal) => {
+            data.field = Some(refusal.field.into());
+            data.rule = Some(refusal.rule);
+        }
         _ => {}
     }
     RpcError::with_data(data, error.to_string())

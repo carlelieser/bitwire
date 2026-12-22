@@ -117,14 +117,15 @@ pub fn queues(connection: &mut Connection) -> rusqlite::Result<Vec<QueueRecord>>
         .prepare("SELECT id, name, max_active, policy, position FROM queues ORDER BY position, id")?;
     let rows = statement.query_map([], |row| {
         let policy: String = row.get(3)?;
-        let (directory, is_paused) = decode_queue_policy(&policy)?;
+        let policy = decode_queue_policy(&policy)?;
         Ok(QueueRecord {
             id: parsed(row, 0, "queue id", |text| text.parse().ok())?,
             name: row.get(1)?,
             max_active: row.get(2)?,
-            directory,
-            is_paused,
+            directory: policy.directory,
+            is_paused: policy.is_paused,
             position: row.get(4)?,
+            download_limit: policy.download_limit,
         })
     })?;
     rows.collect()

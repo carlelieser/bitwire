@@ -3,6 +3,7 @@ use std::fmt;
 use bw_core::api::job::JobState;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
+use bw_core::limit_rules::LimitRefusal;
 use bw_core::path::PathError;
 use bw_core::ports::{AdapterFailure, StateError, StorageError};
 use bw_core::request_rules::RequestRefusal;
@@ -26,6 +27,8 @@ pub enum AppError {
     InvalidInput(String),
     /// A request option the job could not send.
     RequestOption(RequestRefusal),
+    /// A speed limit that is not one.
+    Limit(LimitRefusal),
     /// A file of this name is already in the folder.
     NameTaken(String),
     /// This job already has the input.
@@ -39,6 +42,12 @@ pub enum AppError {
     /// The request context could not be sealed: the credential store is
     /// unavailable, or the key is missing; the failure's detail says which.
     Credentials(AdapterFailure),
+}
+
+impl From<LimitRefusal> for AppError {
+    fn from(refusal: LimitRefusal) -> Self {
+        Self::Limit(refusal)
+    }
 }
 
 /// The reason alone, so a failure's message names no folder.
@@ -67,6 +76,7 @@ impl fmt::Display for AppError {
             ),
             Self::InvalidInput(reason) => formatter.write_str(reason),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
+            Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::NameTaken(name) => {
                 write!(formatter, "a file named {name} already exists in this folder")
             }

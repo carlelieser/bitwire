@@ -5,6 +5,8 @@
 import type { EngineApi, EngineStatus, FreeSpaceResult, JobsResult, QueueView, SettingsView } from "../engine/rpc.gen";
 import { EventBus } from "./events";
 import { FakeJobs } from "./fakeJobs";
+import { checkedRate, parsedRate, rateText } from "./fakeLimits";
+import { FakeLogs } from "./fakeLog";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
 import { FakeUndo } from "./fakeUndo";
@@ -15,11 +17,13 @@ import { Simulation } from "./simulation";
 export type EngineMethods = { [Name in keyof EngineApi]: EngineApi[Name] };
 
 const VERSION = "0.1.0-preview";
+
 const VOLUME = "Macintosh HD";
 
 export class FakeEngine implements EngineMethods {
   readonly bus = new EventBus();
   private readonly jobs: FakeJobs;
+  private readonly logs: FakeLogs;
   private readonly queues: FakeQueues;
   private readonly settings: FakeSettings;
   private readonly simulation: Simulation;
@@ -31,6 +35,7 @@ export class FakeEngine implements EngineMethods {
     const sample = scenario.jobs(now);
     const queueList = scenario.queues();
     this.jobs = new FakeJobs(sample.jobs, this.bus, queueList.find((queue) => queue.isDefault)?.id ?? "");
+    this.logs = new FakeLogs(sample, (id) => this.jobs.all().find((entry) => entry.id === id));
     this.queues = new FakeQueues(queueList, this.bus, this.jobs);
     this.settings = new FakeSettings(scenario.settings(), this.bus);
     this.simulation = new Simulation(this.jobs, this.bus, sample);
@@ -42,6 +47,7 @@ export class FakeEngine implements EngineMethods {
   /** One second passes; `now` is Unix seconds. */
   tick(now: number): void {
     this.simulation.tick(now);
+    this.logs.tick(now);
   }
 
   engineStatus = async (): Promise<EngineStatus> => {
@@ -53,8 +59,28 @@ export class FakeEngine implements EngineMethods {
   enginePauseAll = async (): Promise<JobsResult> => ({ jobs: this.jobs.pause({}) });
   engineResumeAll = async (): Promise<JobsResult> => ({ jobs: this.jobs.resume({}, this.queues.isPaused.bind(this.queues)) });
   engineShutdown = async (): Promise<null> => null;
+  engineSetLimits: EngineApi["engineSetLimits"] = async (params = {}) => {
+    if (params.download !== undefined) {
+      const download = params.download === null ? null : rateText(checkedRate(params.download, "download"));
+      this.settings.patch({ "limits.download": download });
+    }
+    const limit = this.settings.get()["limits.download"];
+    return limit === undefined ? {} : { download: parsedRate(limit, "download") };
+  };
 
-  jobGet: EngineApi["jobGet"] = async (params) => this.jobs.get(params);
+  jobGet: EngineApi["jobGet"] = async (params) => {
+    const job = this.jobs.get(params);
+    if (!params.include?.includes("log")) {
+      return job;
+    }
+    await this.logs.ready(job.id);
+    return { ...job, log: this.logs.get(job, params.logAfter) };
+  };
+
+  /** For the preview's console: logs that could not be read answer from now on. */
+  repairLogs(): void {
+    this.logs.repair();
+  }
   jobList: EngineApi["jobList"] = async (params = {}) => this.jobs.list(params);
   jobProbe: EngineApi["jobProbe"] = async (params) => this.jobs.probe(params.input);
   jobAdd: EngineApi["jobAdd"] = async (params) => this.jobs.add(params);

@@ -53,6 +53,7 @@ fn queue() -> QueueRecord {
         max_active: 3,
         directory: None,
         is_paused: false,
+        download_limit: None,
         position: 0,
     }
 }

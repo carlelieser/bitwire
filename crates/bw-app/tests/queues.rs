@@ -27,6 +27,7 @@ fn new_queue(name: &str, max_active: u16) -> NewQueue {
         name: name.to_owned(),
         max_active,
         directory: None,
+        download_limit: None,
     }
 }
 
@@ -115,6 +116,7 @@ async fn queues_list_default_first_and_refuse_bad_values() {
         new_queue("Wide", 33),
         NewQueue {
             directory: Some(PathBuf::from("relative")),
+            download_limit: None,
             ..new_queue("Elsewhere", 1)
         },
     ];
@@ -231,6 +233,7 @@ async fn a_job_without_a_folder_goes_to_its_queues_folder() {
     let nightly = folder().join("nightly");
     let new = NewQueue {
         directory: Some(nightly.clone()),
+        download_limit: None,
         ..new_queue("Nightly", 1)
     };
     let queue = fixture.engine.create_queue(new).await.expect("create");

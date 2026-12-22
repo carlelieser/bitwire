@@ -63,6 +63,7 @@ async fn a_name_chosen_before_the_start_wins_over_the_servers() {
         name: "Held".to_owned(),
         max_active: 1,
         directory: None,
+        download_limit: None,
     };
     let held = fixture.engine.create_queue(new).await.expect("queue").id;
     fixture.engine.pause_queue(held).await.expect("pause");
@@ -131,6 +132,7 @@ async fn a_queued_job_cannot_take_a_name_a_file_holds() {
         name: "Held".to_owned(),
         max_active: 1,
         directory: None,
+        download_limit: None,
     };
     let held = fixture.engine.create_queue(new).await.expect("queue").id;
     fixture.engine.pause_queue(held).await.expect("pause");
@@ -176,6 +178,7 @@ async fn held_queue(fixture: &Fixture) -> QueueId {
         name: "Held".to_owned(),
         max_active: 1,
         directory: None,
+        download_limit: None,
     };
     let held = fixture.engine.create_queue(new).await.expect("queue").id;
     fixture.engine.pause_queue(held).await.expect("pause");

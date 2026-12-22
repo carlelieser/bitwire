@@ -26,36 +26,17 @@ export interface AddEntry {
 export type AddInput = string | AddEntry;
 
 /**
- * Options shared by every input of one `job.add`. The request options are
- * stored encrypted and never reported back; cookies and headers go only to
- * each input's own origin (scheme, host, and port).
+ * Options shared by every input of one `job.add`.
  */
 export interface AddOptions {
-  /**
-   * The `Cookie` header's value, such as `session=abc; theme=dark`.
-   */
-  cookies?: Secret;
   /**
    * Absolute folder for the files; defaults to the queue's, then `storage.default_dir`.
    */
   directory?: string;
   /**
-   * Extra request headers, in order; a name may repeat.
-   */
-  headers?: RequestHeader[];
-  /**
    * Queue id; defaults to the default queue.
    */
   queue?: string;
-  /**
-   * An `http` or `https` URL sent as `Referer`, without its fragment.
-   * It can name a private page, so it is a secret like the cookies.
-   */
-  referrer?: Secret;
-  /**
-   * Replaces Bitwire's own `User-Agent`.
-   */
-  userAgent?: string;
 }
 
 /**
@@ -63,11 +44,6 @@ export interface AddOptions {
  */
 export interface AddResult {
   jobs: JobView[];
-  /**
-   * An input left out as a duplicate carried request options, which no
-   * job took: the existing job keeps its own. Absent when false.
-   */
-  requestOptionsNotApplied?: boolean;
   /**
    * The existing jobs `onDuplicate: "skip"` left in place.
    */
@@ -161,6 +137,16 @@ export interface DiskFullView {
 export type Edge = "top" | "bottom";
 
 /**
+ * The engine's limits in effect: what `engine.setLimits` answers.
+ */
+export interface EngineLimits {
+  /**
+   * Bytes per second; absent is unlimited.
+   */
+  download?: number;
+}
+
+/**
  * `engine.status`.
  */
 export interface EngineStatus {
@@ -206,9 +192,9 @@ export interface ErrorData {
    */
   error?: ErrorCause;
   /**
-   * `invalid_input`: the parameter that was refused.
+   * `invalid_input`: the speed limit that was refused.
    */
-  field?: ErrorField;
+  field?: LimitField;
   /**
    * `duplicate`: the job that already has the input.
    */
@@ -217,6 +203,10 @@ export interface ErrorData {
    * Repeats the code's name.
    */
   kind: ErrorKind;
+  /**
+   * `invalid_input`: the rule the refused speed limit broke.
+   */
+  rule?: LimitRule;
   /**
    * `storage`: what went wrong on disk.
    */
@@ -228,13 +218,6 @@ export interface ErrorData {
 }
 
 /**
- * The parameter a refusal is about (`data.field`), by the name the caller
- * gave it. Each value is named on its own, so fields of other methods and
- * settings join the list as they are, whatever their spelling.
- */
-export type ErrorField = "headers" | "cookies" | "userAgent" | "referrer";
-
-/**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
  * Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
  */
@@ -244,7 +227,7 @@ export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" |
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate";
 
 export interface FreeSpaceResult {
   freeBytes: number;
@@ -262,10 +245,6 @@ export type Include = "segments" | "connections" | "log";
 export type JobErrorKind = "network" | "http_status" | "tls" | "auth_required" | "link_expired" | "remote_changed" | "no_source" | "checksum_mismatch" | "storage" | "signature_invalid" | "post_process" | "archive_password" | "archive_incomplete" | "scan_rejected" | "plugin_fault" | "host_key_unknown";
 
 export interface JobErrorView {
-  /**
-   * What went wrong beyond the kind, when the engine could tell.
-   */
-  detail?: FailureDetail;
   /**
    * A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).
    */
@@ -449,6 +428,36 @@ export interface JobsResult {
   jobs: JobView[];
 }
 
+/**
+ * The value a refused limit was given as.
+ */
+export type LimitField = "limits.download" | "limits.presets" | "download" | "downloadLimit";
+
+/**
+ * The rule a refused limit broke.
+ */
+export type LimitRule = {
+  max: number;
+  min: number;
+  name: "outOfRange";
+} | {
+  max: number;
+  name: "tooManyPresets";
+} | {
+  name: "notARate";
+};
+
+/**
+ * `engine.limits`: the engine's limits in effect, sent when they change.
+ */
+export interface LimitsEvent {
+  /**
+   * Download bytes per second; absent is unlimited.
+   */
+  download?: number;
+  seq: number;
+}
+
 export interface ListResult {
   jobs: JobView[];
   /**
@@ -513,7 +522,6 @@ export type LogEntryView = {
 } | {
   kind: "completed";
 } | {
-  detail?: FailureDetail;
   error: JobErrorKind;
   kind: "failed";
   message?: string;
@@ -592,6 +600,11 @@ export interface QueueView {
    */
   directory?: string;
   /**
+   * Bytes per second its jobs download at most together; absent is
+   * unlimited.
+   */
+  downloadLimit?: number;
+  /**
    * ULID.
    */
   id: string;
@@ -621,21 +634,6 @@ export interface RemoveResult {
    * whose unfinished data was deleted, and every forgotten job.
    */
   undo?: string;
-}
-
-/**
- * One extra request header.
- */
-export interface RequestHeader {
-  /**
-   * A token, such as `Authorization`; not a header Bitwire sets itself,
-   * nor `Cookie`, `User-Agent`, or `Referer`, which have their own options.
-   */
-  name: string;
-  /**
-   * Printable ASCII.
-   */
-  value: Secret;
 }
 
 export interface RestoreResult {
@@ -671,11 +669,6 @@ export interface RpcError {
    */
   message: string;
 }
-
-/**
- * A secret: stored encrypted, never logged or reported back.
- */
-export type Secret = string;
 
 /**
  * The bytes of a job's file that are written.
@@ -734,6 +727,15 @@ export interface SettingsView {
   "connections.per_job": number;
   "connections.read_timeout": string;
   "connections.stall_after": string;
+  /**
+   * The engine's download limit per second, such as `"5MB"`; absent is
+   * unlimited.
+   */
+  "limits.download"?: string;
+  /**
+   * The limits per second the tray and status bar offer, slowest first.
+   */
+  "limits.presets"?: string[];
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
@@ -779,6 +781,16 @@ export interface SubscribeResult {
  * Which releases the desktop app offers (`update.channel`).
  */
 export type UpdateChannel = "stable" | "beta";
+
+/**
+ * `engine.setLimits` params.
+ */
+export interface EngineSetLimitsParams {
+  /**
+   * 1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.
+   */
+  download?: number | null;
+}
 
 /**
  * `job.get` params.
@@ -1013,6 +1025,10 @@ export interface QueueCreateParams {
    */
   directory?: string;
   /**
+   * 1,000 to 100,000,000,000 bytes per second; absent is unlimited.
+   */
+  downloadLimit?: number;
+  /**
    * 1 to 32.
    */
   maxActive: number;
@@ -1030,6 +1046,10 @@ export interface QueueUpdateParams {
    * An absolute folder, or `null` to use `storage.default_dir`.
    */
   directory?: string | null;
+  /**
+   * 1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.
+   */
+  downloadLimit?: number | null;
   id: string;
   maxActive?: number;
   name?: string;
@@ -1080,6 +1100,15 @@ export interface SettingsPatchParams {
   "connections.per_job"?: number;
   "connections.read_timeout"?: string;
   "connections.stall_after"?: string;
+  /**
+   * 1KB to 100GB per second, or `null` for unlimited.
+   */
+  "limits.download"?: string | null;
+  /**
+   * At most 8 limits, each 1KB to 100GB per second; the whole list,
+   * replacing the one in effect.
+   */
+  "limits.presets"?: string[];
   "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;
   "retry.cap"?: string;
@@ -1132,6 +1161,7 @@ export interface EngineEvents {
   "job.progress": ProgressEvent;
   "queue.changed": QueueChangedEvent;
   "settings.changed": SettingsChangedEvent;
+  "engine.limits": LimitsEvent;
   "events.resync": ResyncEvent;
 }
 
@@ -1162,6 +1192,13 @@ export class EngineApi {
    */
   engineResumeAll(): Promise<JobsResult> {
     return this.caller.call("engine.resumeAll") as Promise<JobsResult>;
+  }
+
+  /**
+   * Sets the engine's download limit, which applies to running jobs at once.
+   */
+  engineSetLimits(params: EngineSetLimitsParams = {}): Promise<EngineLimits> {
+    return this.caller.call("engine.setLimits", params) as Promise<EngineLimits>;
   }
 
   /**

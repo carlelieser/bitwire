@@ -40,19 +40,8 @@
         "description": "One input of `job.add`: the input alone, or with options of its own."
       },
       "AddOptions": {
-        "description": "Options shared by every input of one `job.add`. The request options are\nstored encrypted and never reported back; cookies and headers go only to\neach input's own origin (scheme, host, and port).",
+        "description": "Options shared by every input of one `job.add`.",
         "properties": {
-          "cookies": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Secret"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The `Cookie` header's value, such as `session=abc; theme=dark`."
-          },
           "directory": {
             "description": "Absolute folder for the files; defaults to the queue's, then `storage.default_dir`.",
             "type": [
@@ -60,33 +49,8 @@
               "null"
             ]
           },
-          "headers": {
-            "description": "Extra request headers, in order; a name may repeat.",
-            "items": {
-              "$ref": "#/components/schemas/RequestHeader"
-            },
-            "type": "array"
-          },
           "queue": {
             "description": "Queue id; defaults to the default queue.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "referrer": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Secret"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "An `http` or `https` URL sent as `Referer`, without its fragment.\nIt can name a private page, so it is a secret like the cookies."
-          },
-          "userAgent": {
-            "description": "Replaces Bitwire's own `User-Agent`.",
             "type": [
               "string",
               "null"
@@ -103,10 +67,6 @@
               "$ref": "#/components/schemas/JobView"
             },
             "type": "array"
-          },
-          "requestOptionsNotApplied": {
-            "description": "An input left out as a duplicate carried request options, which no\njob took: the existing job keeps its own. Absent when false.",
-            "type": "boolean"
           },
           "skipped": {
             "description": "The existing jobs `onDuplicate: \"skip\"` left in place.",
@@ -324,6 +284,21 @@
         ],
         "type": "string"
       },
+      "EngineLimits": {
+        "description": "The engine's limits in effect: what `engine.setLimits` answers.",
+        "properties": {
+          "download": {
+            "description": "Bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "EngineStatus": {
         "description": "`engine.status`.",
         "properties": {
@@ -411,13 +386,13 @@
           "field": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ErrorField"
+                "$ref": "#/components/schemas/LimitField"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "`invalid_input`: the parameter that was refused."
+            "description": "`invalid_input`: the speed limit that was refused."
           },
           "jobId": {
             "description": "`duplicate`: the job that already has the input.",
@@ -429,6 +404,17 @@
           "kind": {
             "$ref": "#/components/schemas/ErrorKind",
             "description": "Repeats the code's name."
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LimitRule"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input`: the rule the refused speed limit broke."
           },
           "storage": {
             "anyOf": [
@@ -453,31 +439,6 @@
           "kind"
         ],
         "type": "object"
-      },
-      "ErrorField": {
-        "description": "The parameter a refusal is about (`data.field`), by the name the caller\ngave it. Each value is named on its own, so fields of other methods and\nsettings join the list as they are, whatever their spelling.",
-        "oneOf": [
-          {
-            "const": "headers",
-            "description": "`job.add`'s `options.headers`.",
-            "type": "string"
-          },
-          {
-            "const": "cookies",
-            "description": "`job.add`'s `options.cookies`.",
-            "type": "string"
-          },
-          {
-            "const": "userAgent",
-            "description": "`job.add`'s `options.userAgent`.",
-            "type": "string"
-          },
-          {
-            "const": "referrer",
-            "description": "`job.add`'s `options.referrer`.",
-            "type": "string"
-          }
-        ]
       },
       "ErrorKind": {
         "description": "Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus\nBitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].",
@@ -513,16 +474,6 @@
           {
             "const": "untrusted_certificate",
             "description": "The server's certificate does not chain to a trusted root.",
-            "type": "string"
-          },
-          {
-            "const": "credentials_unavailable",
-            "description": "The credential store is locked, refused access, or missing; the job\ncan run once it is available again.",
-            "type": "string"
-          },
-          {
-            "const": "credentials_unreadable",
-            "description": "The key that seals request contexts is missing or malformed, the\nstore holds it in a form it cannot hand back, or the job's saved\ncontext does not open with it.",
             "type": "string"
           }
         ]
@@ -588,17 +539,6 @@
       },
       "JobErrorView": {
         "properties": {
-          "detail": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FailureDetail"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What went wrong beyond the kind, when the engine could tell."
-          },
           "kind": {
             "description": "A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).",
             "type": "string"
@@ -998,6 +938,113 @@
         ],
         "type": "object"
       },
+      "LimitField": {
+        "description": "The value a refused limit was given as.",
+        "oneOf": [
+          {
+            "enum": [
+              "limits.download",
+              "limits.presets"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "download",
+            "description": "`engine.setLimits`'s `download`.",
+            "type": "string"
+          },
+          {
+            "const": "downloadLimit",
+            "description": "A queue's `downloadLimit` in `queue.create` or `queue.update`.",
+            "type": "string"
+          }
+        ]
+      },
+      "LimitRule": {
+        "description": "The rule a refused limit broke.",
+        "oneOf": [
+          {
+            "description": "Outside `min` to `max` bytes per second.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "outOfRange",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "min",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "More presets than `max`.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "tooManyPresets",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Not a size per second such as `\"5MB\"`.",
+            "properties": {
+              "name": {
+                "const": "notARate",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "LimitsEvent": {
+        "description": "`engine.limits`: the engine's limits in effect, sent when they change.",
+        "properties": {
+          "download": {
+            "description": "Download bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq"
+        ],
+        "type": "object"
+      },
       "ListResult": {
         "properties": {
           "jobs": {
@@ -1269,18 +1316,8 @@
             "type": "object"
           },
           {
-            "description": "`message` is the reason alone; a failure on disk adds `storage`, and\none a client words itself adds `detail`.",
+            "description": "`message` is the reason alone; a failure on disk adds `storage`.",
             "properties": {
-              "detail": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/FailureDetail"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
               "error": {
                 "$ref": "#/components/schemas/JobErrorKind"
               },
@@ -1578,6 +1615,15 @@
               "null"
             ]
           },
+          "downloadLimit": {
+            "description": "Bytes per second its jobs download at most together; absent is\nunlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "id": {
             "description": "ULID.",
             "type": "string"
@@ -1650,25 +1696,6 @@
         ],
         "type": "object"
       },
-      "RequestHeader": {
-        "additionalProperties": false,
-        "description": "One extra request header.",
-        "properties": {
-          "name": {
-            "description": "A token, such as `Authorization`; not a header Bitwire sets itself,\nnor `Cookie`, `User-Agent`, or `Referer`, which have their own options.",
-            "type": "string"
-          },
-          "value": {
-            "$ref": "#/components/schemas/Secret",
-            "description": "Printable ASCII."
-          }
-        },
-        "required": [
-          "name",
-          "value"
-        ],
-        "type": "object"
-      },
       "RestoreResult": {
         "properties": {
           "filesNotRestored": {
@@ -1733,10 +1760,6 @@
           "message"
         ],
         "type": "object"
-      },
-      "Secret": {
-        "description": "A secret: stored encrypted, never logged or reported back.",
-        "type": "string"
       },
       "SegmentsView": {
         "description": "The bytes of a job's file that are written.",
@@ -1877,6 +1900,21 @@
           },
           "connections.stall_after": {
             "type": "string"
+          },
+          "limits.download": {
+            "description": "The engine's download limit per second, such as `\"5MB\"`; absent is\nunlimited.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limits.presets": {
+            "default": [],
+            "description": "The limits per second the tray and status bar offer, slowest first.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "resume.on_remote_change": {
             "$ref": "#/components/schemas/RemoteChange"
@@ -2057,6 +2095,34 @@
         }
       },
       "summary": "Queues again the jobs engine.pauseAll paused.",
+      "x-scope": "control"
+    },
+    {
+      "name": "engine.setLimits",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "download",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/EngineLimits"
+        }
+      },
+      "summary": "Sets the engine's download limit, which applies to running jobs at once.",
       "x-scope": "control"
     },
     {
@@ -2725,6 +2791,19 @@
           }
         },
         {
+          "name": "downloadLimit",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "maxActive",
           "required": true,
           "schema": {
@@ -2764,6 +2843,20 @@
             "description": "An absolute folder, or `null` to use `storage.default_dir`.",
             "type": [
               "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "downloadLimit",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
               "null"
             ],
             "x-clearable": true
@@ -3028,6 +3121,32 @@
           }
         },
         {
+          "name": "limits.download",
+          "required": false,
+          "schema": {
+            "description": "1KB to 100GB per second, or `null` for unlimited.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "limits.presets",
+          "required": false,
+          "schema": {
+            "description": "At most 8 limits, each 1KB to 100GB per second; the whole list,\nreplacing the one in effect.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "resume.on_remote_change",
           "required": false,
           "schema": {
@@ -3280,6 +3399,12 @@
       "name": "settings.changed",
       "params": {
         "$ref": "#/components/schemas/SettingsChangedEvent"
+      }
+    },
+    {
+      "name": "engine.limits",
+      "params": {
+        "$ref": "#/components/schemas/LimitsEvent"
       }
     },
     {

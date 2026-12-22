@@ -1,6 +1,7 @@
 //! One attempt at a job: probe, find what is still missing, fetch it while
 //! the checkpointer records progress, finalize (ARCHITECTURE §7.3, §7.5).
 
+mod connections;
 mod finish;
 mod host_wait;
 mod probe;
@@ -9,19 +10,19 @@ mod remote;
 use std::sync::Arc;
 
 use bw_core::ids::JobId;
-use bw_core::ports::{Preallocate, ResourceRecord};
-use bw_core::request::{RangeRequest, SourceRef};
+use bw_core::ports::{JobRecord, Preallocate, ProtocolPort, ResourceRecord};
+use bw_core::request::RangeRequest;
 use bw_core::segment::initial;
 use tokio::sync::watch;
 
 use crate::actor::{Halt, Stop};
+use crate::bandwidth::Paced;
 use crate::engine::Shared;
 use crate::halt::storage_halt;
 use crate::hosts;
 use crate::plan::Plan;
 use crate::progress::Progress;
-use crate::retry::Backoff;
-use crate::segmented::{Connections, Fetch, Limits};
+use crate::segmented::{Connections, Fetch};
 use remote::Remote;
 
 /// A plan with its part file open and its progress tracked.
@@ -52,6 +53,8 @@ impl Attempt<'_> {
         }
         let remote = self.remote(&job, source).await?;
         let probe = self.probe(&remote).await?;
+        // Held past the transfer, which asks the limiter whether it waited.
+        let paced = self.paced(&job, Arc::clone(&remote.protocol)).await?;
         let plan = {
             let _naming = self.shared.naming.lock().await;
             let plan = self.plan(&job, previous, &probe).await?;
@@ -64,11 +67,21 @@ impl Attempt<'_> {
             Ok(prefix) => prefix,
             Err(halt) => return Err(self.release(&prepared, halt).await),
         };
-        if let Err(halt) = self.transfer(remote, &prepared).await {
+        if let Err(halt) = self.transfer(remote, paced, &prepared).await {
             prefix.abort();
             return Err(halt);
         }
         self.finish(&prepared, prefix).await
+    }
+
+    /// The job's protocol with its streams paced under the queue the job
+    /// is in now: it may have moved while it probed. Joined first, so a
+    /// move after the look is applied by the move itself.
+    async fn paced(&self, job: &JobRecord, protocol: Arc<dyn ProtocolPort>) -> Result<Arc<Paced>, Halt> {
+        let paced = Paced::new(&self.shared.bandwidth, job, protocol);
+        let now = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
+        self.shared.bandwidth.moved(self.id, now.queue);
+        Ok(Arc::new(paced))
     }
 
     /// Opens the part file and tracks it; a fresh start first drops stale bytes.
@@ -103,13 +116,14 @@ impl Attempt<'_> {
 
     /// Fetches every missing range over the job's connections; on a halt,
     /// releases the part.
-    async fn transfer(&mut self, remote: Remote, prepared: &Prepared) -> Result<(), Halt> {
+    async fn transfer(&mut self, remote: Remote, paced: Arc<Paced>, prepared: &Prepared) -> Result<(), Halt> {
         let host = hosts::key(&remote.source.locator).filter(|_| prepared.can_split);
-        let limits = self.limits(prepared, &remote.source).await;
+        let pace = paced.pace();
+        let limits = self.limits(prepared, &remote.source, pace.clone()).await;
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
         let missing = prepared.progress.coverage().missing(open_end);
         let fetch = Fetch {
-            protocol: remote.protocol,
+            protocol: paced,
             storage: Arc::clone(&self.shared.storage),
             progress: Arc::clone(&prepared.progress),
             source: remote.source,
@@ -121,82 +135,17 @@ impl Attempt<'_> {
         };
         let now = self.shared.jobs.clock.now();
         let mut connections = Connections::new(fetch, &limits, now);
-        connections.start(initial(&missing, limits.start, limits.min_segment), now);
+        let count = connections.allowed();
+        connections.start(initial(&missing, count, limits.min_segment), now);
         let (outcome, settled) = self.run_connections(connections).await;
-        if let Some(host) = host {
+        // A count learned under a limit says nothing about the host.
+        if let Some(host) = host.filter(|_| pace.waits() == 0) {
             hosts::remember(self.shared, &host, settled).await;
         }
         match outcome {
             Ok(()) => Ok(()),
             Err(halt) => Err(self.release(prepared, halt).await),
         }
-    }
-
-    /// One connection unless the source serves ranges of a known size;
-    /// otherwise start from what was learned about the host. Either way the
-    /// connections count against the host's caps.
-    async fn limits(&self, prepared: &Prepared, source: &SourceRef) -> Limits {
-        let server = hosts::key(&source.locator);
-        let host = server.as_deref().filter(|_| prepared.can_split);
-        let settings = self.shared.settings.get();
-        let max = if prepared.can_split {
-            settings.connections_per_job
-        } else {
-            1
-        };
-        let learned = match host {
-            Some(host) => hosts::learned_connections(self.shared, host).await,
-            None => None,
-        };
-        let caps = self.shared.caps.for_host(server.as_deref());
-        Limits {
-            start: learned.unwrap_or(max).min(max),
-            max,
-            min_segment: settings.min_segment,
-            tuning: settings.tuning,
-            stall_after: settings.stall_after,
-            caps: if self.is_quiet_waived {
-                caps.ignoring_quiet()
-            } else {
-                caps
-            },
-            backoff: Backoff::from(&*settings),
-            clock: Arc::clone(&self.shared.jobs.clock),
-            net_env: Arc::clone(&self.shared.net_env),
-        }
-    }
-
-    /// Runs the connections until all are done, one fails, or a stop comes,
-    /// sampling their speeds as it goes. Returns the count they settled on.
-    async fn run_connections(&mut self, mut connections: Connections) -> (Result<(), Halt>, usize) {
-        let clock = Arc::clone(&self.shared.jobs.clock);
-        let every = self.shared.settings.get().tuning.sample_every;
-        let mut next_sample = clock.now() + every;
-        let outcome = loop {
-            let wait = next_sample.saturating_duration_since(clock.now());
-            tokio::select! {
-                biased;
-                stop = stopped(self.stop) => break Err(Halt::Stopped(stop)),
-                turn = connections.next() => {
-                    let Some(turn) = turn else { break Ok(()) };
-                    if let Err(halt) = connections.on_turn(turn, clock.now()) {
-                        break Err(halt);
-                    }
-                    if connections.is_finished() {
-                        break Ok(());
-                    }
-                }
-                () = clock.sleep(wait) => {
-                    connections.sample(clock.now());
-                    next_sample = clock.now() + every;
-                    // A clock whose sleep never waits must not starve the connections.
-                    tokio::task::yield_now().await;
-                }
-            }
-        };
-        let settled = connections.target();
-        connections.close().await;
-        (outcome, settled)
     }
 
     /// Checkpoints what was written, then lets go of the part. Removal

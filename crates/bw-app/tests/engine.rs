@@ -219,6 +219,7 @@ async fn a_job_left_active_by_a_crash_runs_again() {
         directory: None,
         is_paused: false,
         position: 0,
+        download_limit: None,
     };
     let interrupted = active_job(queue.id);
     let setting = StateWrite::PutSetting {

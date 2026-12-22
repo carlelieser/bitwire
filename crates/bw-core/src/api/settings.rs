@@ -106,6 +106,13 @@ pub struct SettingsView {
     /// addresses in canonical form, sorted.
     #[serde(rename = "tls.insecure_hosts")]
     pub insecure_hosts: Vec<String>,
+    /// The engine's download limit per second, such as `"5MB"`; absent is
+    /// unlimited.
+    #[serde(rename = "limits.download", default, skip_serializing_if = "Option::is_none")]
+    pub download_limit: Option<String>,
+    /// The limits per second the tray and status bar offer, slowest first.
+    #[serde(rename = "limits.presets", default)]
+    pub limit_presets: Vec<String>,
     /// The layer each setting above comes from, by its key.
     pub sources: SettingSources,
 }
@@ -204,6 +211,19 @@ pub struct SettingsPatch {
         skip_serializing_if = "Option::is_none"
     )]
     pub insecure_hosts: Option<Vec<String>>,
+    /// 1KB to 100GB per second, or `null` for unlimited.
+    #[serde(
+        rename = "limits.download",
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub download_limit: Option<Option<String>>,
+    /// At most 8 limits, each 1KB to 100GB per second; the whole list,
+    /// replacing the one in effect.
+    #[serde(rename = "limits.presets", default, skip_serializing_if = "Option::is_none")]
+    pub limit_presets: Option<Vec<String>>,
 }
 
 /// `settings.reset`: back to the defaults.

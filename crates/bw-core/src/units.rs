@@ -35,6 +35,12 @@ pub fn format_size(bytes: u64) -> String {
     format_exact(bytes, binary)
 }
 
+/// A rate in bytes per second, written like a size in the largest unit,
+/// binary or decimal, that holds it exactly: `5MB`, `512KiB`.
+pub fn format_rate(bytes_per_second: u64) -> String {
+    format_exact(bytes_per_second, SIZE_UNITS.iter())
+}
+
 /// A duration from a number and a unit: `ms`, `s`, `m`, or `h`.
 pub fn parse_duration(text: &str) -> Option<Duration> {
     let (number, unit) = split_number(text.trim());
@@ -81,6 +87,14 @@ mod tests {
         assert_eq!(format_size(1536 << 10), "1536KiB");
         assert_eq!(format_size(1000), "1000B");
         assert_eq!(format_size(0), "0B");
+    }
+
+    #[test]
+    fn rates_read_back_in_the_unit_they_were_written_in() {
+        assert_eq!(format_rate(5_000_000), "5MB");
+        assert_eq!(format_rate(500_000), "500KB");
+        assert_eq!(format_rate(1 << 20), "1MiB");
+        assert_eq!(format_rate(1_234), "1234B");
     }
 
     #[test]

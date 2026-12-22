@@ -8,7 +8,7 @@ import type { EngineTransport } from "../engine/transport";
 import { viewState } from "../jobs/format";
 import { watchJob } from "./poll";
 
-function createVisibility(): Accessor<boolean> {
+export function createVisibility(): Accessor<boolean> {
   const [isVisible, setVisible] = createSignal(!document.hidden);
   const update = () => setVisible(!document.hidden);
   document.addEventListener("visibilitychange", update);

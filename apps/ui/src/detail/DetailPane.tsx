@@ -19,6 +19,7 @@ import { Connections } from "./Connections";
 import { Integrity } from "./Integrity";
 import { type Layout, MAX_WIDTH, MIN_WIDTH } from "./layout";
 import { createDetail } from "./live";
+import { LogTab } from "./LogTab";
 import { ManyJobs } from "./ManyJobs";
 import { Overview } from "./Overview";
 import "./detail.css";
@@ -81,10 +82,12 @@ function OneJob(props: { pane: DetailPaneProps; row: Row }) {
   const connections = () => <Connections detail={isRunning() ? live.detail() : undefined} sizeBase={props.pane.sizeBase} />;
   const isRunning = () => viewState(job().state) === "downloading";
   const integrity = () => <Integrity row={props.row} isDisabled={props.pane.isDimmed} onAdd={() => props.pane.onAction("addChecksum", [job().id])} />;
+  const log = () => <LogTab api={props.pane.api} row={props.row} sizeBase={props.pane.sizeBase} isConnected={!props.pane.isDimmed} />;
   const tabs = [
     { value: "overview" as const, label: "Overview", content: overview },
     { value: "connections" as const, label: "Connections", content: connections },
     { value: "integrity" as const, label: "Integrity", content: integrity },
+    { value: "log" as const, label: "Log", content: log },
   ];
   return (
     <>
