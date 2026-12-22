@@ -10,8 +10,11 @@ use bw_core::ports::{CredentialError, CredentialPort};
 use bw_core::request::{CredentialRef, Secret};
 use keyring_core::{CredentialStore, Entry, Error};
 
+#[cfg(test)]
+mod tests;
+
 /// Opens a credential store.
-pub type OpenStore = fn() -> keyring_core::Result<Arc<CredentialStore>>;
+type OpenStore = fn() -> keyring_core::Result<Arc<CredentialStore>>;
 
 /// Secrets under one service name, each by its reference.
 pub struct Keychain {
@@ -27,7 +30,7 @@ impl Keychain {
     }
 
     /// The store `open` gives, opened on first use.
-    pub fn on(service: impl Into<String>, open: OpenStore) -> Self {
+    fn on(service: impl Into<String>, open: OpenStore) -> Self {
         Self {
             service: service.into(),
             open,
