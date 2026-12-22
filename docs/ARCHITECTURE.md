@@ -1834,6 +1834,12 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   (default 5 × 10 MB). Secrets and cookies are redacted by type, not by regex.
 - `engine.diagnostics` RPC returns a redacted bundle for bug reports.
 - Prometheus endpoint (`/metrics`) in remote mode.
+- Engine and library code never prints: its stderr may be a pipe whose
+  reader, the `bitwire` that started it, has ended. What it must say goes
+  to `Engine::warnings()`, which the process running the engine writes
+  without failing (`bitwired` drops a line nobody reads). Every library
+  crate denies `clippy::print_stdout`, `clippy::print_stderr`, and
+  `clippy::dbg_macro` outside its tests.
 
 ### 12.3 Security
 

@@ -1,6 +1,9 @@
 //! A client for the engine's local JSON-RPC interface, used by the CLI,
 //! the native-messaging host, and tests.
 
+// An engine's stderr may be a pipe nobody reads; it says what it must through its warnings.
+#![cfg_attr(not(test), deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro))]
+
 use std::collections::VecDeque;
 use std::fmt;
 use std::io;
