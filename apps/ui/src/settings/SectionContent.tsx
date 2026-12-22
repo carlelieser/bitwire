@@ -19,7 +19,7 @@ import { RestoreDefaults } from "./RestoreDefaults";
 import { CategoriesRows } from "./categories/CategoriesSection";
 import { CHANNELS, CheckNow } from "./UpdateFields";
 import type { Section } from "./catalog";
-import { PREALLOCATE, REMOTE_CHANGE, segmentSizes } from "./values";
+import { CONFLICT, PREALLOCATE, REMOTE_CHANGE, segmentSizes } from "./values";
 
 export interface SectionsProps extends Stores {
   api: EngineApi;
@@ -63,6 +63,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("system", (label) => <SystemSettingsLink shell={props.shell} label={label} />)}
         </Match>
         <Match when={props.section.id === "downloads"}>
+          {row("conflict", (label) => <ChoiceSetting engine={props.engine} setting="storage.conflict" label={label} options={() => CONFLICT} />)}
           {row("publishedChecksums", (label) => <EngineSwitchSetting engine={props.engine} setting="checksum.sidecar_discovery" label={label} />)}
           {row("clear", (label) => <ClearCompleted {...props} label={label} />)}
         </Match>

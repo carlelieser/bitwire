@@ -19,6 +19,7 @@ import {
   sampleSettings,
   withDownloadLimit,
   withCategoryFolders,
+  withConflict,
   withInsecureHosts,
   withLimits,
   withPolicy,
@@ -165,8 +166,18 @@ export const SCENARIOS = {
   },
   "policy-locked": {
     ...EVERYTHING,
-    description: "The managed policy locks the connections per download, update checks, the update channel, the download folder, the insecure hosts, and the speed limits; the window cannot change them.",
+    description: "The managed policy locks the connections per download, the file-conflict policy (Fail), update checks, the update channel, the download folder, the insecure hosts, and the speed limits; the window cannot change them.",
     settings: withPolicy,
+  },
+  "conflict-setting-stored": {
+    ...EVERYTHING,
+    description: "Settings → Downloads: **When a file already exists** is Overwrite, set in the window.",
+    settings: withConflict("overwrite", { layer: "stored" }),
+  },
+  "conflict-setting-variable": {
+    ...EVERYTHING,
+    description: "Settings → Downloads: **When a file already exists** is Skip, set by a variable, so the window cannot change it.",
+    settings: withConflict("skip", { layer: "environment", origin: "BITWIRE_STORAGE_CONFLICT" }),
   },
   "limits-stored": {
     ...EVERYTHING,

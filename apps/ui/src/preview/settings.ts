@@ -92,6 +92,14 @@ export function withLimits(download: string | undefined, presets: string[], sour
   };
 }
 
+/** The sample settings with `storage.conflict` set to `policy` by `source`. */
+export function withConflict(policy: SettingsValues["storage.conflict"], source: SettingSource): () => SettingsView {
+  return () => {
+    const settings = sampleSettings();
+    return { ...settings, "storage.conflict": policy, sources: { ...settings.sources, "storage.conflict": source } };
+  };
+}
+
 /** The sample settings with checksum discovery turned on in Settings. */
 export function withSidecarDiscovery(): SettingsView {
   const settings = sampleSettings();
@@ -101,9 +109,10 @@ export function withSidecarDiscovery(): SettingsView {
 /** Where the preview's managed policy lives, as the engine names it on Linux. */
 const POLICY_FILE = "/etc/bitwire/policy.toml";
 
-/** What the policy sets in the sample settings: a number, a switch, a choice, a folder, a list, and the speed limits. */
+/** What the policy sets in the sample settings: a number, a switch, choices, a folder, a list, and the speed limits. */
 const POLICY_VALUES: Partial<SettingsValues> = {
   "connections.per_job": 6,
+  "storage.conflict": "fail",
   "update.check": false,
   "update.channel": "stable",
   "storage.default_dir": "/Users/preview/Managed",

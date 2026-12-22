@@ -20,6 +20,13 @@ export const PREALLOCATE: { value: SettingsView["storage.preallocate"]; label: s
   { value: "none", label: "Never" },
 ];
 
+export const CONFLICT: { value: SettingsView["storage.conflict"]; label: string }[] = [
+  { value: "rename", label: "Rename" },
+  { value: "overwrite", label: "Overwrite" },
+  { value: "skip", label: "Skip" },
+  { value: "fail", label: "Fail" },
+];
+
 export const REMOTE_CHANGE: { value: SettingsView["resume.on_remote_change"]; label: string }[] = [
   { value: "restart", label: "Restart" },
   { value: "fail", label: "Fail" },
