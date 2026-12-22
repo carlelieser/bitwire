@@ -67,6 +67,15 @@ pub(crate) fn is_held(path: &Path) -> io::Result<bool> {
     Ok(!is_own && !is_orphaned(path)?)
 }
 
+/// Whether `path` is a folder itself; a link is not followed.
+pub(crate) fn is_folder(path: &Path) -> io::Result<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) => Ok(metadata.is_dir()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// Whether `one` and `other` are one file under two names; links are not
 /// followed.
 fn is_same_file(one: &Path, other: &Path) -> io::Result<bool> {

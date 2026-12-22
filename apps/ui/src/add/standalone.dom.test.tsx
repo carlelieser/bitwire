@@ -10,12 +10,13 @@ const KNOWN = "https://files.example/known.iso";
 const NEW = "https://files.example/new.iso";
 
 async function open(text: string) {
-  const { api } = await fakeApi("request-options");
+  const { api, transport } = await fakeApi("request-options");
   await api.jobAdd({ inputs: [KNOWN] });
   const shell = { closeAddWindow: vi.fn(async () => undefined), notifyAdded: vi.fn() };
   render(() => (
     <AddDialog
       api={api}
+      transport={transport}
       isStandalone
       initial={text}
       findJob={() => undefined}

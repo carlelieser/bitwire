@@ -1,6 +1,9 @@
 //! `job.add`: new downloads, and what happens to inputs that already have a job.
 
 mod existing;
+mod preview;
+mod record;
+pub use preview::PreviewRow;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -16,11 +19,8 @@ use bw_core::ports::{ClockPort, DomainEvent, JobRecord, ResourceRecord, SealedCo
 use bw_core::request::RequestContext;
 use bw_core::request_rules::{self, RequestRefusal};
 
-use crate::edit::valid_name;
-use crate::engine::absolute;
 use crate::request::check_connections;
-use crate::untouched::untouched;
-use crate::{AppError, Engine, category, fresh, history, jobs, link_logins, log, name};
+use crate::{AppError, Engine, category, fresh, history, jobs, link_logins, log};
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -149,7 +149,7 @@ impl Engine {
             check_connections(new.max_connections).map_err(AppError::RequestOption)?;
             check_limit(new.download_limit, LimitField::DownloadLimit)?;
             let context = new.context.clone();
-            let (record, chosen_name) = self.record(new).await?;
+            let (record, chosen_name) = self.record(new).await.map_err(|error| error.at_row(index))?;
             extras.named.extend(chosen_name);
             extras.positions.insert(record.id, index);
             if !context.is_empty() {
@@ -191,49 +191,6 @@ impl Engine {
             };
             let sealed = sealer.seal(record, record.context_revision, context).await?;
             extras.sealed.insert(record.id, sealed);
-        }
-        Ok(())
-    }
-
-    /// The job `add` asks for, without its position, and its id when the
-    /// name was chosen.
-    async fn record(&self, new: NewJob) -> Result<(JobRecord, Option<JobId>), AppError> {
-        let (add, name) = (new.job, new.name.as_deref().map(valid_name).transpose()?);
-        self.check(&add)?;
-        let shared = &self.core.shared;
-        let settings = shared.settings.get();
-        if let Some(category) = &new.category {
-            category::check(&settings.categories, category)?;
-        }
-        let queue = self.queue(add.queue.unwrap_or(self.default_queue)).await?;
-        let is_placed = add.directory.is_none() && queue.directory.is_none();
-        let directory = add.directory.or(queue.directory);
-        let id = fresh::id(&*shared.jobs.clock, JobId::from_parts);
-        let mut record = JobRecord {
-            name: name.clone().unwrap_or_else(|| name::from_locator(&add.input)),
-            directory: Some(directory.unwrap_or_else(|| settings.default_dir.clone())),
-            checksums: new.checksums,
-            max_connections: new.max_connections,
-            download_limit: new.download_limit,
-            conflict: new.conflict.unwrap_or(settings.conflict).into(),
-            is_category_chosen: new.category.is_some(),
-            category: new.category.unwrap_or_default(),
-            is_folder_by_category: is_placed && settings.sort_by_category,
-            created_at: shared.jobs.clock.wall(),
-            ..untouched(id, queue.id, add.input)
-        };
-        category::assign(&mut record, &settings.categories, None);
-        category::place(&mut record, &settings);
-        Ok((record, name.map(|_| id)))
-    }
-
-    /// Refuses a relative folder and an input no protocol takes.
-    fn check(&self, add: &AddJob) -> Result<(), AppError> {
-        if let Some(directory) = &add.directory {
-            absolute(directory)?;
-        }
-        if self.core.shared.protocol_for_input(&add.input).is_none() {
-            return Err(AppError::Unsupported(add.input.to_string()));
         }
         Ok(())
     }

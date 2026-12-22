@@ -13,10 +13,10 @@ use bw_core::request::SourceRef;
 use bw_core::segment::SegmentMap;
 
 use crate::actor::Halt;
+use crate::fresh;
 use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
 use crate::progress::Coverage;
 use crate::transfer::Attempt;
-use crate::{category, fresh};
 
 /// What this attempt downloads and where.
 pub(crate) struct Plan {
@@ -69,16 +69,13 @@ impl Attempt<'_> {
         let Previous { resource: stored, id } = previous;
         let resume = self.resume_with(stored.as_ref(), job, probe)?;
         let coverage = self.coverage(job, probe.size, resume).await?;
-        let (file_name, target) = match stored {
-            // Its folder may have moved since the name was checked.
-            Some(stored) if job.is_folder_by_category => self.free_name(job, &stored.name, probe).await?,
-            Some(stored) => {
-                let target = self.shared.target(job, &stored.name);
-                (stored.name, target.map_err(invalid_target)?)
-            }
+        let stored_name = stored.map(|stored| stored.name);
+        let (file_name, target) = match name_to_settle(job, stored_name.as_deref(), probe) {
+            Some(wanted) => self.free_name(job, &wanted, probe).await?,
             None => {
-                let wanted = sanitize(probe.suggested_name.as_deref().unwrap_or(&job.name));
-                self.free_name(job, &wanted, probe).await?
+                let name = stored_name.unwrap_or_default();
+                let target = self.shared.target(job, &name);
+                (name, target.map_err(invalid_target)?)
             }
         };
         self.refuse_known_clash(job, &target).await?;
@@ -139,7 +136,7 @@ impl Attempt<'_> {
     ) -> Result<(String, TargetPath), Halt> {
         let target = self
             .shared
-            .free_target(&self.placed(job, wanted, probe), wanted)
+            .free_target(&self.shared.placed(job, wanted, probe), wanted)
             .await
             .map_err(invalid_target)?;
         let name = target.as_path().file_name().unwrap_or_default();
@@ -159,20 +156,6 @@ impl Attempt<'_> {
         } else {
             Ok(())
         }
-    }
-
-    /// The job as category sorting places a file named `name` of the
-    /// probe's media type; as it is unless sorting chose its folder.
-    fn placed(&self, job: &JobRecord, name: &str, probe: &Probe) -> JobRecord {
-        let mut placed = job.clone();
-        if job.is_folder_by_category {
-            let settings = self.shared.settings.get();
-            let media_type = probe.mime.as_ref().map(ToString::to_string);
-            placed.name = name.to_owned();
-            category::assign(&mut placed, &settings.categories, media_type.as_deref());
-            category::place(&mut placed, &settings);
-        }
-        placed
     }
 
     /// The stored resource whose bytes this attempt reuses, or `None` when
@@ -255,6 +238,18 @@ impl Attempt<'_> {
             .await
             .map_err(app_failure)?;
         Ok(())
+    }
+}
+
+/// The name a job's plan settles after its probe, numbering it around the
+/// other jobs: the probe's for a job without a stored name, its stored one
+/// while category sorting may still move its folder; `None` keeps the
+/// stored name where it is.
+pub(crate) fn name_to_settle(job: &JobRecord, stored: Option<&str>, probe: &Probe) -> Option<String> {
+    match stored {
+        Some(stored) if job.is_folder_by_category => Some(stored.to_owned()),
+        Some(_) => None,
+        None => Some(sanitize(probe.suggested_name.as_deref().unwrap_or(&job.name))),
     }
 }
 

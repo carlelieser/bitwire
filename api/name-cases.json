@@ -1,0 +1,13 @@
+[
+  {"about": "a free name", "name": "report.pdf", "policy": "rename", "files": [], "held": [], "expected": {"kind": "save_as", "name": "report.pdf", "numbered": false}},
+  {"about": "a file has it", "name": "report.pdf", "policy": "rename", "files": ["report.pdf"], "held": [], "expected": {"kind": "save_as", "name": "report (1).pdf", "numbered": true}},
+  {"about": "the first numbered name is taken too", "name": "report.pdf", "policy": "rename", "files": ["report.pdf", "report (1).pdf"], "held": [], "expected": {"kind": "save_as", "name": "report (2).pdf", "numbered": true}},
+  {"about": "the number goes before the first dot", "name": "archive.tar.gz", "policy": "rename", "files": ["archive.tar.gz"], "held": [], "expected": {"kind": "save_as", "name": "archive (1).tar.gz", "numbered": true}},
+  {"about": "a leading dot starts no extension", "name": ".env", "policy": "rename", "files": [".env"], "held": [], "expected": {"kind": "save_as", "name": ".env (1)", "numbered": true}},
+  {"about": "a name without an extension", "name": "README", "policy": "rename", "files": ["README"], "held": [], "expected": {"kind": "save_as", "name": "README (1)", "numbered": true}},
+  {"about": "another job's name, under fail", "name": "report.pdf", "policy": "fail", "files": [], "held": ["report.pdf"], "expected": {"kind": "save_as", "name": "report (1).pdf", "numbered": true}},
+  {"about": "a numbered name never replaces a file", "name": "report.pdf", "policy": "overwrite", "files": ["report (1).pdf"], "held": ["report.pdf"], "expected": {"kind": "save_as", "name": "report (2).pdf", "numbered": true}},
+  {"about": "a file has it, under fail", "name": "report.pdf", "policy": "fail", "files": ["report.pdf"], "held": [], "expected": {"kind": "will_fail", "policy": "fail"}},
+  {"about": "a file has it, under overwrite", "name": "report.pdf", "policy": "overwrite", "files": ["report.pdf"], "held": [], "expected": {"kind": "replace", "name": "report.pdf"}},
+  {"about": "a file has it, under skip", "name": "report.pdf", "policy": "skip", "files": ["report.pdf"], "held": [], "expected": {"kind": "left_out"}}
+]

@@ -1,0 +1,33 @@
+//! The calls every window and the shell itself make on the shared session.
+
+use bw_core::api::settings::SettingsView;
+use serde_json::Value;
+use tauri::{AppHandle, Manager, Runtime};
+
+use super::{Change, Connection, announce};
+use crate::call_failure::CallFailure;
+
+/// Calls a method without parameters whose result does not matter.
+pub async fn call<R: Runtime>(app: &AppHandle<R>, method: &str) -> Result<(), String> {
+    Ok(request(app, method, Value::Null).await.map(drop)?)
+}
+
+pub async fn settings<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsView, String> {
+    let settings = request(app, "settings.get", Value::Null).await?;
+    serde_json::from_value(settings).map_err(|error| format!("The engine's settings make no sense: {error}."))
+}
+
+/// One call on the shared session; a connection that broke during it ends
+/// the session.
+pub async fn request<R: Runtime>(
+    app: &AppHandle<R>,
+    method: &str,
+    params: Value,
+) -> Result<Value, CallFailure> {
+    let connection = app.state::<Connection>();
+    let ended = |broken| {
+        drop(broken);
+        announce(app, Change::Stopped);
+    };
+    connection.session.call(method, params, ended).await
+}

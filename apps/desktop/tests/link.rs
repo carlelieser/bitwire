@@ -89,7 +89,7 @@ async fn the_event_connection_receives_job_events() {
     let mut config = EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy));
     config.download_dir = dir.path().join("downloads");
     let engine = Engine::start(config).await.expect("engine");
-    let (mut client, _) = link::open(&Folders::in_data(data_dir.clone()), Path::new("no-such-engine"))
+    let (client, _) = link::open(&Folders::in_data(data_dir.clone()), Path::new("no-such-engine"))
         .await
         .expect("connect");
     let events = link::open_events(&data_dir).await.expect("events");

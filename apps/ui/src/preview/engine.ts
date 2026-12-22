@@ -2,7 +2,7 @@
 // `EngineMethods` is the generated client's own shape, so a method or a
 // parameter the schema adds or changes fails the type check here.
 
-import type { EngineApi, EngineStatus, FreeSpaceResult, JobErrorView, JobListParams, JobsResult, JobView, QueueView, SettingsView } from "../engine/rpc.gen";
+import type { EngineApi, EngineStatus, FreeSpaceResult, JobErrorView, JobListParams, JobsResult, JobView, PreviewInput, QueueView, SettingsView } from "../engine/rpc.gen";
 import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
@@ -17,6 +17,7 @@ import { FakeSettings } from "./fakeSettings";
 import { FakeSignIns } from "./fakeSignIn";
 import { isSignInRequest } from "../signin/ask";
 import { FakeUndo } from "./fakeUndo";
+import { previewNames } from "./fakeNames";
 import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
@@ -133,6 +134,10 @@ export class FakeEngine implements EngineMethods {
   };
   jobProbe: EngineApi["jobProbe"] = async (params) => this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);
   jobAdd: EngineApi["jobAdd"] = async (params) => this.jobs.add(params, this.settings.get()["storage.conflict"]);
+  jobPreviewNames: EngineApi["jobPreviewNames"] = async (params) => {
+    const folderOf = (row: PreviewInput) => params.options?.directory ?? this.previewFolder(params.options?.queue ?? this.jobs.defaultQueue, row);
+    return previewNames(this.jobs.all(), params, { policy: this.settings.get()["storage.conflict"], folderOf });
+  };
   jobPause: EngineApi["jobPause"] = async (params = {}) => ({ jobs: this.jobs.pause(params) });
   jobResume: EngineApi["jobResume"] = async (params = {}) => ({ jobs: this.jobs.resume(params, (queue) => this.queues.isPaused(queue)) });
   jobRemove: EngineApi["jobRemove"] = async (params = {}) => this.undo.remove(params);
@@ -183,6 +188,12 @@ export class FakeEngine implements EngineMethods {
       this.jobs.change(entry.id, categoryFields(undefined, entry, categories));
     }
     return view;
+  }
+
+  /** The folder a previewed row goes to, as an add would place it: by its category, from its own, else its name and the type its probe found. */
+  private previewFolder(queue: string, row: PreviewInput): string | undefined {
+    const name = row.name ?? row.suggestedName ?? "";
+    return this.categoryFolder(queue, categoryFields(row.category, { name, mime: row.mime }, this.jobs.categories()).category);
   }
 
   /** The folder a job added with none goes to: its category's while sorting is on and its queue has no folder of its own. */

@@ -7,6 +7,8 @@ import { FileIcon } from "../jobs/icons";
 import type { AddForm } from "./form";
 import { entryOptions } from "../request/model";
 import { linkWithoutLogin } from "../request/signIn";
+import { type NameState, previewOf } from "./namePreview";
+import { clashLine, isReplaceRuledOut } from "./nameClash";
 import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, isOverwritten, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
@@ -16,17 +18,39 @@ const CHOICES = [
 ] as const;
 
 /** One row per entry: checkbox, name, size, type, status (FEATURES §5 "Add dialog"). */
-export function EntryList(props: { form: AddForm; sizeBase: SizeBase }) {
+export function EntryList(props: { form: AddForm; sizeBase: SizeBase; names?: (() => NameState) | undefined }) {
   return (
-    <div class="add-entries" role="list" aria-label="Downloads to add">
-      <Index each={props.form.entries()}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} />}</Index>
+    <>
+      <div class="add-entries" role="list" aria-label="Downloads to add">
+        <Index each={props.form.entries()}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} names={props.names} />}</Index>
+      </div>
+      <ClashAnnouncement form={props.form} names={props.names} />
+    </>
+  );
+}
+
+/** Read aloud, never drawn: the name line of the row being edited, once the engine has answered for it; the other rows' lines stay quiet. */
+function ClashAnnouncement(props: { form: AddForm; names: (() => NameState) | undefined }) {
+  const text = () => {
+    const entry = props.form.selected();
+    if (entry === undefined || props.names === undefined) {
+      return "";
+    }
+    const line = clashLine(previewOf(props.names(), entry.input));
+    return line === undefined ? "" : `${displayName(entry)}: ${line.text}`;
+  };
+  return (
+    <div class="add-clash-announcement" role="status" aria-live="polite">
+      {text()}
     </div>
   );
 }
 
-function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
+function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; names: (() => NameState) | undefined }) {
   const name = () => displayName(props.entry);
   const probe = () => (props.entry.status.kind === "ready" ? props.entry.status.probe : undefined);
+  const preview = () => (props.names === undefined ? undefined : previewOf(props.names(), props.entry.input));
+  const clash = () => clashLine(preview());
   const extension = () => name().match(/(\.[^.]+)$/)?.[1] ?? "";
   return (
     <div class="add-entry" role="listitem" aria-current={props.form.entries().length > 1 && props.form.selected()?.input === props.entry.input} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
@@ -43,6 +67,13 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
       <Show when={props.form.entries().length > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
       </Show>
+      <Show when={clash()}>
+        {(line) => (
+          <div class="add-entry-clash" classList={{ "is-warning": line().severity === "warning" }}>
+            {line().text}
+          </div>
+        )}
+      </Show>
       <Show when={props.entry.duplicate}>
         {(duplicate) => (
           <div class="add-entry-duplicate">
@@ -51,7 +82,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
           </div>
         )}
       </Show>
-      <Show when={props.form.entries().length > 1 && isOverwritten(props.entry)}>
+      <Show when={props.form.entries().length > 1 && isOverwritten(props.entry) && !isReplaceRuledOut(preview())}>
         <div class="add-entry-note">{`Overwrite is on: an existing ${name()} is replaced.`}</div>
       </Show>
       <Show when={props.entry.duplicate?.choice === "skip" && entryOptions(props.entry.request) !== undefined}>

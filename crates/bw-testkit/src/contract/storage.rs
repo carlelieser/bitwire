@@ -20,6 +20,7 @@ pub async fn run(storage: &dyn StoragePort, root: &Path) {
     trash::run(storage, root).await;
     only_a_finished_file_takes_a_name(storage, root).await;
     only_an_existing_folder_passes_the_check(storage, root).await;
+    only_a_folder_is_a_folder(storage, root).await;
     a_folder_reports_the_space_its_volume_has_left(storage, root).await;
 }
 
@@ -142,6 +143,25 @@ async fn only_a_finished_file_takes_a_name(storage: &dyn StoragePort, root: &Pat
         storage.exists(&target).await,
         Ok(true),
         "a file did not take the name"
+    );
+}
+
+async fn only_a_folder_is_a_folder(storage: &dyn StoragePort, root: &Path) {
+    let file = target(root, "plain.iso");
+    let part = part_with(storage, &file, b"data").await;
+    storage
+        .finalize(part, ConflictPolicy::Fail)
+        .await
+        .expect("finalize");
+
+    let folder = TargetPath::new(root.to_owned()).expect("contract root must be absolute");
+    assert_eq!(storage.is_folder(&folder).await, Ok(true), "a folder was not one");
+    assert_eq!(storage.is_folder(&file).await, Ok(false), "a file was a folder");
+    let free = target(root, "nothing-here");
+    assert_eq!(
+        storage.is_folder(&free).await,
+        Ok(false),
+        "a free name was a folder"
     );
 }
 

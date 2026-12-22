@@ -60,6 +60,26 @@
   color: var(--ink-muted);
 }
 
+.add-entry-clash {
+  grid-column: 3 / -1;
+  color: var(--ink-muted);
+}
+
+.add-entry-clash.is-warning {
+  color: var(--warning);
+}
+
+/* Read aloud once the edited row's name is answered, never drawn: the line under the row shows it. */
+.add-clash-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .add-entry + .add-entry {
   border-top: 1px solid var(--border);
 }

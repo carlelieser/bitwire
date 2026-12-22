@@ -22,6 +22,7 @@ const CODES: Record<ErrorKind, number> = {
   plugin: 1401,
   capability_denied: 1402,
   busy: 1501,
+  superseded: 1502,
 };
 
 export function refused(data: ErrorData, message: string): EngineError {

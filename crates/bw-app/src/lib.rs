@@ -71,7 +71,7 @@ use bw_core::ports::{
 };
 use bw_core::request::RequestOptions;
 
-pub use add::{AddJob, Added, NewJob};
+pub use add::{AddJob, Added, NewJob, PreviewRow};
 pub use edit::JobChange;
 pub use engine::Engine;
 pub use error::AppError;
