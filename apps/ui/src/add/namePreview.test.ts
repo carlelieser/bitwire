@@ -1,6 +1,7 @@
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { EngineError } from "../engine/errors";
 import { EngineApi, type JobPreviewNamesParams, type NamePreview, type PreviewNamesResult } from "../engine/rpc.gen";
 import { NAME_DELAY_MS, createNamePreview, previewOf } from "./namePreview";
 
@@ -102,6 +103,21 @@ describe("the name preview", () => {
     await vi.advanceTimersByTimeAsync(NAME_DELAY_MS);
 
     expect(engine.asked).toHaveLength(1);
+    expect(state()).toEqual({ kind: "waiting" });
+    dispose();
+  });
+});
+
+describe("a superseded question", () => {
+  it("shows no failure and leaves the rows waiting for the next answer", async () => {
+    const engine = gatedEngine();
+    const { state, dispose } = watched(() => row("a"), engine.api);
+    await vi.advanceTimersByTimeAsync(NAME_DELAY_MS);
+    const superseded = new EngineError({ code: 1502, message: "a newer preview replaced this one", data: { kind: "superseded" } });
+
+    engine.answer(0, superseded);
+    await vi.advanceTimersByTimeAsync(0);
+
     expect(state()).toEqual({ kind: "waiting" });
     dispose();
   });

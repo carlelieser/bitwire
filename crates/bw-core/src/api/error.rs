@@ -32,10 +32,11 @@ pub enum ErrorKind {
     Plugin,
     CapabilityDenied,
     Busy,
+    Superseded,
 }
 
 impl ErrorKind {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::ParseError,
         Self::InvalidRequest,
         Self::MethodNotFound,
@@ -53,6 +54,7 @@ impl ErrorKind {
         Self::Plugin,
         Self::CapabilityDenied,
         Self::Busy,
+        Self::Superseded,
     ];
 
     pub fn code(self) -> i64 {
@@ -86,6 +88,7 @@ impl ErrorKind {
             Self::Plugin => (1401, "plugin"),
             Self::CapabilityDenied => (1402, "capability_denied"),
             Self::Busy => (1501, "busy"),
+            Self::Superseded => (1502, "superseded"),
         }
     }
 }

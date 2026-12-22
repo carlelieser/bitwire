@@ -1548,7 +1548,13 @@ Conventions:
   answers it on a task of its own, so its checks of the disk, which no
   timeout bounds (the engine has no storage timeout), hold up no
   `job.add`, Pause, or other call made after it on the same connection;
-  its response may come after theirs, matched by id as JSON-RPC allows. It needs
+  its response may come after theirs, matched by id as JSON-RPC allows.
+  A connection runs one preview at a time, and at most one more waits for
+  it: a preview sent while one runs waits, and one sent while another
+  waits takes its place, and the one replaced is answered at once with
+  `superseded` (1502), in turn with the connection's other replies, having
+  checked nothing. A client sends its next question once the last is
+  answered, and treats `superseded` as no answer, never as a failure. It needs
   `admin`, like `fs.freeSpace` and `fs.listDirs`: whether a row would be
   numbered, replaced, or fail tells whether a file or folder exists at any
   absolute path the caller names.
@@ -1715,6 +1721,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
+| 1502 | `superseded`          | A newer call of the same kind on the connection replaced this one before it ran (`job.previewNames`) |
 
 A failed job carries `error { kind, message, detail?, challenge?, source_id? }` with one of:
 `network`, `http_status`, `tls`, `auth_required`, `link_expired`,

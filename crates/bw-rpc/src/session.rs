@@ -57,8 +57,7 @@ impl Session {
             }
         };
         if self.is_apart(&request) {
-            self.apart.answer(request);
-            return None;
+            return self.apart.answer(request);
         }
         let outcome = self.dispatch(&request).await;
         Some(respond(request.id?, outcome))

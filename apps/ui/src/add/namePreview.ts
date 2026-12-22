@@ -6,7 +6,7 @@
 
 import { type Accessor, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
-import { reasonOf } from "../engine/errors";
+import { EngineError, reasonOf } from "../engine/errors";
 import type { EngineApi, JobPreviewNamesParams, NamePreview } from "../engine/rpc.gen";
 
 /** Typing settles this long before the dialog asks again. */
@@ -34,6 +34,11 @@ function answered(params: JobPreviewNamesParams, names: readonly NamePreview[]):
   return { kind: "known", previews };
 }
 
+/** A newer question on the connection, perhaps another window's, took this one's place before it ran (ARCHITECTURE §9.2): no answer, and nothing to show. */
+function isSuperseded(error: unknown): boolean {
+  return error instanceof EngineError && error.data?.kind === "superseded";
+}
+
 /** A question and the change of the dialog it was asked for. */
 interface Asked {
   params: JobPreviewNamesParams;
@@ -56,7 +61,7 @@ function createAsker(api: EngineApi, isCurrent: (ticket: number) => boolean, set
       .jobPreviewNames(params)
       .then(
         (result) => settle(answered(params, result.names)),
-        (error: unknown) => settle({ kind: "unavailable", reason: reasonOf(error) }),
+        (error: unknown) => isSuperseded(error) || settle({ kind: "unavailable", reason: reasonOf(error) }),
       )
       .finally(() => {
         isAsking = false;

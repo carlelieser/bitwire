@@ -163,3 +163,38 @@ async fn a_preview_waiting_on_the_volume_holds_up_no_later_call() {
         json!([{ "kind": "save_as", "name": "slow.pdf", "numbered": false }])
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_newer_preview_replaces_the_waiting_one_and_waits_for_the_running_one() {
+    let slow = folder().join("slow.pdf");
+    let storage = MemoryStorage::default().with_exists_rendezvous(&slow, Duration::from_secs(60));
+    let mut peer = Peer::ready_on(storage).await;
+    let params = json!({ "inputs": [{ "input": URL, "name": "slow.pdf" }] });
+    let previews = (100..103).map(|id| Request::new(Id::Number(id), "job.previewNames", params.clone()));
+    let pause = Request::new(Id::Number(103), "job.pause", json!({ "ids": [] }));
+
+    for request in previews.chain([pause]) {
+        peer.send_raw(&serde_json::to_vec(&request).expect("request"))
+            .await;
+    }
+    let mut responses = Vec::new();
+    for _ in 0..4 {
+        responses.push(peer.receive().await);
+    }
+
+    let ids: Vec<_> = responses.iter().map(|response| response.id.clone()).collect();
+    let expected = [101, 103, 100, 102].map(|id| Some(Id::Number(id)));
+    assert_eq!(ids, expected);
+    let refusal = responses[0].error.as_ref().expect("superseded");
+    assert_eq!(
+        (refusal.code, &refusal.data),
+        (1502, &json!({ "kind": "superseded" }))
+    );
+    let saved = json!([{ "kind": "save_as", "name": "slow.pdf", "numbered": false }]);
+    for answered in &responses[2..] {
+        assert_eq!(answered.result.as_ref().expect("answered")["names"], saved);
+    }
+    // The running preview waited out the volume alone: the replaced one
+    // never checked it, and the newest only once the first was answered.
+    assert_eq!(peer.storage.rendezvous_arrivals(), 2);
+}

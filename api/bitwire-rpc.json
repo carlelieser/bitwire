@@ -1056,7 +1056,8 @@
           "storage",
           "plugin",
           "capability_denied",
-          "busy"
+          "busy",
+          "superseded"
         ],
         "type": "string"
       },
