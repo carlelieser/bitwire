@@ -61,7 +61,9 @@ impl fmt::Display for CallFailure {
 /// or the managed policy fixes, from `data.locked` alone
 /// (apps/ui/src/engine/locked.ts).
 fn locked_wording(error: &RpcError) -> Option<String> {
-    let locked = serde_json::from_value::<ErrorData>(error.data.clone()).ok()?.locked?;
+    let locked = serde_json::from_value::<ErrorData>(error.data.clone())
+        .ok()?
+        .locked?;
     match locked.layer {
         SettingLayer::Environment => Some(format!("Set by the {} variable.", variable_of(&locked.key))),
         SettingLayer::Flag => Some("Set by the --set flag the engine started with.".to_owned()),
