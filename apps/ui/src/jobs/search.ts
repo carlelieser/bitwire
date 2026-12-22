@@ -37,6 +37,14 @@ export interface SearchState {
 
 export const NO_SEARCH: SearchState = { query: "", result: null, isReading: false, refusal: null, failure: null };
 
+/** Only spaces and characters that draw nothing, such as a zero-width space. */
+const INVISIBLE_ONLY = /^[\p{White_Space}\p{Default_Ignorable_Code_Point}]*$/u;
+
+/** The query a field's text is: trimmed, and none at all when it holds nothing a person can see. */
+export function queryOf(text: string): string {
+  return INVISIBLE_ONLY.test(text) ? "" : text.trim();
+}
+
 /** Where a search stands, as the list shows it. */
 export type SearchPhase = "idle" | "pending" | "results" | "refused" | "failed";
 
@@ -87,7 +95,7 @@ export class JobSearch {
 
   /** What the field holds; an empty query shows the whole list at once. */
   setText(text: string): void {
-    const query = text.trim();
+    const query = queryOf(text);
     if (query === this.query) {
       return;
     }

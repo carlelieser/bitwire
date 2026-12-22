@@ -5,7 +5,7 @@ import type { JobView } from "../engine/rpc.gen";
 import { refused } from "../preview/refusals";
 import { RETRY_FIRST_MS } from "../detail/retry";
 import { found, harness } from "../testing/searchModel";
-import { queryLimitOf } from "./search";
+import { queryLimitOf, queryOf } from "./search";
 
 describe("JobSearch", () => {
   beforeEach(() => void vi.useFakeTimers());
@@ -38,6 +38,22 @@ describe("JobSearch", () => {
     expect(latest().isReading).toBe(false);
     await pause();
     expect(calls).toHaveLength(1);
+  });
+
+  it("takes a text of nothing a person can see as no query: spaces, a zero-width space, a joiner, a byte order mark", async () => {
+    const { search, calls, latest, pause } = harness();
+
+    for (const text of ["\u200b", "  \u200b\u200c\u200d\u2060\ufeff ", "\u00ad\u3000"]) {
+      search.setText(text);
+      expect(latest()).toBeUndefined();
+    }
+    search.setText("a");
+    search.setText("\u200b");
+    await pause();
+
+    expect(latest().query).toBe("");
+    expect(calls).toEqual([]);
+    expect(queryOf("\u200b report \u200b")).toBe("\u200b report \u200b");
   });
 
   it("reads every page of the answer", async () => {
