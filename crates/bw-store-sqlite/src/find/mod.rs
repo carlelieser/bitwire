@@ -78,11 +78,9 @@ impl Conditions {
     }
 
     fn sql(&self) -> String {
-        let mut clauses: Vec<&str> = self.clauses.iter().map(|clause| clause.sql.as_str()).collect();
+        let clauses: Vec<&str> = self.clauses.iter().map(|clause| clause.sql.as_str()).collect();
         #[cfg(test)]
-        if walk_tests::is_counting() {
-            clauses.insert(0, "bw_visit()");
-        }
+        let clauses = walk_tests::counted(clauses);
         if clauses.is_empty() {
             return String::new();
         }
@@ -148,7 +146,8 @@ fn page_conditions(connection: &Connection, query: &JobQuery) -> rusqlite::Resul
 fn sorted_conditions(query: &JobQuery) -> Option<Conditions> {
     let mut conditions = sorted(&query.filter)?;
     if let Some(cursor) = &query.after {
-        conditions.push(order::after(query.order, cursor, Reading::Sorted));
+        let reading = order::seeking(query.order, &query.filter);
+        conditions.push(order::after(query.order, cursor, reading));
     }
     Some(conditions)
 }

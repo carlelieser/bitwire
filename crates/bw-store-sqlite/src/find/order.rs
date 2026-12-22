@@ -4,7 +4,9 @@
 //! each as `+column`, so SQLite cannot walk that index instead.
 
 use bw_core::job::JobState;
-use bw_core::ports::{Direction, JobCursor, JobOrder, SortBy, SortKey};
+use bw_core::ports::{
+    Direction, JobCursor, JobMatch, JobOrder, SizeRange, SortBy, SortKey, TimeRange,
+};
 use bw_core::time::Timestamp;
 use rusqlite::Row;
 use rusqlite::types::Value;
@@ -63,6 +65,21 @@ pub fn order_by(order: JobOrder, reading: Reading) -> String {
         "ORDER BY {} {direction}, {id} {direction}",
         reading.column(order.by)
     )
+}
+
+/// How a read of the filters' own index, sorting what it keeps, writes the
+/// cursor: plainly where the order's column is one that index can hold
+/// (id after equalities, or a column the filter tests), so it starts at the
+/// cursor; as `+column` otherwise, so it cannot swap the filters' index for
+/// one it would walk from the start.
+pub fn seeking(order: JobOrder, filter: &JobMatch) -> Reading {
+    let is_tested = match order.by {
+        SortBy::Id => true,
+        SortBy::Added => filter.added != TimeRange::default(),
+        SortBy::Size => filter.size != SizeRange::default(),
+        _ => false,
+    };
+    if is_tested { Reading::Indexed } else { Reading::Sorted }
 }
 
 /// Only jobs past `cursor`, whose key is of `order.by`.

@@ -45,10 +45,13 @@ thread_local! {
     static COUNTING: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Whether the statements this thread builds each call `bw_visit` on every
-/// job they read.
-pub fn is_counting() -> bool {
-    COUNTING.with(Cell::get)
+/// `clauses`, with `bw_visit()` before them while this thread counts, so
+/// every job a statement reads calls it.
+pub fn counted(mut clauses: Vec<&str>) -> Vec<&str> {
+    if COUNTING.with(Cell::get) {
+        clauses.insert(0, "bw_visit()");
+    }
+    clauses
 }
 
 /// The page of `query`, with how many jobs all the statements it ran
@@ -262,4 +265,36 @@ fn matches_all_before_the_cursor_cost_each_statement_that_reads_them() {
 
     assert!(page.is_empty());
     assert_eq!(visits, PROBE + first_round() + 2 * 3_000);
+}
+
+/// The jobs of the common queue added before the 3,000th, by id, after a
+/// cursor past all of them: the queue's index holds its jobs by id, so the
+/// count and the sorted read each read the queue's 10,009 jobs past the
+/// cursor, not the 15,010 of all of it.
+#[test]
+fn a_count_and_a_sorted_read_start_at_the_cursor_where_the_index_holds_the_order() {
+    let store = SqliteStore::in_memory().expect("open");
+    let connection = store.connection.lock().expect("connection");
+    spread(&connection);
+    let old_in_common = JobMatch {
+        added: TimeRange {
+            since: None,
+            before: Some(Timestamp(3_000)),
+        },
+        queue: Some(COMMON_QUEUE),
+        ..JobMatch::default()
+    };
+    let query = JobQuery {
+        after: Some(JobCursor {
+            id: "00000000000000000000005000".parse().expect("id"),
+            key: SortKey::Id,
+            direction: Direction::Ascending,
+        }),
+        ..first_page(old_in_common, by(SortBy::Id, Direction::Ascending))
+    };
+
+    let (page, visits) = visited(&connection, &query);
+
+    assert!(page.is_empty());
+    assert_eq!(visits, first_round() + 2 * (RARE_FROM - 5_001));
 }
