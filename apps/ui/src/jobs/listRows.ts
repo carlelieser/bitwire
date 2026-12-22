@@ -215,14 +215,18 @@ export class WindowRows {
     this.order.replace(order);
   }
 
-  /** Lets go of rows outside `keep` once more than MAX_ROWS are held; selected ones stay. */
+  /**
+   * Lets go of rows far from view once more than MAX_ROWS are held, selected
+   * or not: a selection holds ids, and a row let go is read again by id when
+   * it comes back into view.
+   */
   evict(first: number, last: number): void {
     if (this.rows.size <= MAX_ROWS) {
       return;
     }
     const keep = new Set(this.order.ids().slice(Math.max(0, first - MAX_ROWS / 4), last + MAX_ROWS / 4));
     this.meter.count(keep.size + this.rows.size);
-    [...this.rows.keys()].filter((id) => !keep.has(id) && !this.pinned.has(id)).forEach((id) => this.rows.delete(id));
+    [...this.rows.keys()].filter((id) => !keep.has(id)).forEach((id) => this.rows.delete(id));
   }
 
   private drop(id: string): void {

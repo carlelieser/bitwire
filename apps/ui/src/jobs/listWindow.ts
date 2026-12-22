@@ -145,7 +145,7 @@ export class ListWindow {
     this.pump();
   }
 
-  /** Selected jobs: their rows are held wherever they are, and they stay on screen after they leave. */
+  /** Selected jobs, by id: they stay on screen, marked, after they leave the list. */
   pin(ids: ReadonlySet<string>): void {
     if (this.held.pin(ids)) {
       this.deps.onChange();

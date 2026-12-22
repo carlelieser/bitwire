@@ -54,7 +54,7 @@ function scaled() {
 const SLOW = { timeout: 60_000 };
 
 describe("the job list over 100,000 jobs", SLOW, () => {
-  it("opens, scrolls to the end, sorts, selects all, and takes one job's event in bounded reads, holding bounded rows", async () => {
+  it("opens, scrolls to the end, sorts, selects all and scrolls, and takes one job's event in bounded reads, holding bounded rows", async () => {
     const { list, window, scheduler, cost, steps } = scaled();
 
     const open = await cost(() => (window.setQuery(queryFor(null)), window.show(0, SCREEN)));
@@ -89,6 +89,18 @@ describe("the job list over 100,000 jobs", SLOW, () => {
     expect(selectAll).toBeLessThanOrEqual(ID_PAGES);
     expect(window.ids()).toHaveLength(JOBS);
     expect(window.rows.size).toBeLessThanOrEqual(MAX_ROWS);
+
+    /** Every job selected: the selection holds ids, and scrolling through them still lets rows go far from view. */
+    window.pin(new Set(window.ids()));
+    const scrollSelected = await cost(async () => {
+      for (let top = 0; top <= JOBS - SCREEN; top += PAGE) {
+        window.show(top, top + SCREEN);
+        await drained(list, scheduler);
+      }
+    });
+    expect(scrollSelected).toBeLessThanOrEqual(2 * (JOBS / PAGE) + 2);
+    expect(window.rows.size).toBeLessThanOrEqual(MAX_ROWS);
+    window.pin(new Set());
 
     const event = await cost(async () => {
       await list.engine.jobUpdate({ id: "j50000", name: "renamed.iso" });
