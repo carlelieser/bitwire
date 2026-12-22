@@ -109,7 +109,7 @@ async fn reset(client: &mut Session, keys: &[String]) -> Result<Reply, Failure> 
     let json = as_document(&view);
     let settings = Settings::new(view)?;
     let text = match keys {
-        [] => "Reset every setting except the category lists.".to_owned(),
+        [] => render::reset_all_text(&settings),
         keys => render::lines(&settings, keys, false),
     };
     Ok(Reply { text, json })

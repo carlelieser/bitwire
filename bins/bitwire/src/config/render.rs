@@ -73,6 +73,25 @@ pub fn show_text(settings: &Settings, is_effective: bool) -> String {
     text
 }
 
+/// What a reset of every setting did, and the keys it could not reset
+/// because a variable, a flag, or the managed policy fixes them.
+pub fn reset_all_text(settings: &Settings) -> String {
+    let done = "Reset every setting except the category lists";
+    let fixed: Vec<String> = SETTING_KINDS
+        .iter()
+        .map(|(key, _)| (*key).to_owned())
+        .filter(|key| is_fixed(settings.source(key).layer))
+        .collect();
+    if fixed.is_empty() {
+        return format!("{done}.");
+    }
+    format!("{done} and these, which another layer fixes:\n{}", lines(settings, &fixed, true))
+}
+
+fn is_fixed(layer: SettingLayer) -> bool {
+    matches!(layer, SettingLayer::Environment | SettingLayer::Flag | SettingLayer::Policy)
+}
+
 fn ignored_reason(reason: IgnoredReason) -> &'static str {
     match reason {
         IgnoredReason::NoSuchSetting => "this version has no such setting",

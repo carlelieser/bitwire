@@ -210,3 +210,26 @@ async fn reset_with_no_key_keeps_the_category_lists() {
     let named = server.bitwire(&["config", "reset", "categories.user"]).await;
     assert_eq!(named.out, "categories.user = []\n");
 }
+
+#[tokio::test]
+async fn reset_with_no_key_names_what_another_layer_fixes() {
+    let server = Running::start(Setup::every_layer()).await;
+    server.bitwire(&["config", "set", "retry.base", "2s"]).await;
+    server.bitwire(&["config", "set", "retry.cap", "20m"]).await;
+
+    let ran = server.bitwire(&["config", "reset"]).await;
+
+    assert_eq!((ran.code, ran.err.as_str()), (0, ""));
+    let policy = server.policy_file();
+    assert_eq!(
+        ran.out,
+        format!(
+            "Reset every setting except the category lists and these, which another layer fixes:\n\
+             connections.per_job  = 6  (policy: {policy})\n\
+             connections.per_host = 20  (flag: --set)\n\
+             connections.global   = 100  (environment: BITWIRE_CONNECTIONS_GLOBAL)\n"
+        )
+    );
+    let after = support::pairs(&server.bitwire(&["config", "show"]).await.out);
+    assert_eq!((after["retry.base"].as_str(), after["retry.cap"].as_str()), (Some("1s"), Some("10m")));
+}
