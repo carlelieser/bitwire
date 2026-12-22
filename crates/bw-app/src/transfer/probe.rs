@@ -29,8 +29,12 @@ impl Attempt<'_> {
             command: "probe",
             edit: |job: &mut JobRecord| {
                 job.mime = probe.mime.as_ref().map(ToString::to_string);
-                let media_type = job.mime.clone();
-                category::assign(job, &settings.get().categories, media_type.as_deref());
+                // The file was named by this attempt's plan only if no
+                // probe came before.
+                if job.has_ranges.is_none() {
+                    let media_type = job.mime.clone();
+                    category::assign(job, &settings.get().categories, media_type.as_deref());
+                }
                 job.has_ranges = Some(probe.has_ranges);
                 job.checksums = if job.mismatch_restarts > 0 {
                     with_added(&job.checksums, &probe.digests)

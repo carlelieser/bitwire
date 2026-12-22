@@ -206,3 +206,19 @@ async fn an_unknown_category_adds_nothing() {
     );
     assert!(fixture.engine.jobs().await.expect("jobs").is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_resumed_jobs_probe_leaves_its_category_as_it_is() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
+    let job = fixture.engine.add(add(URL, None)).await.expect("add");
+    fixture.wait_for(job.id, |job| job.completed_bytes == BLOCK).await;
+    fixture.engine.pause(job.id).await.expect("pause");
+    fixture.protocol.suggest_typed(URL, "file.bin", "application/pdf");
+
+    fixture.engine.resume(job.id).await.expect("resume");
+    let probed = fixture
+        .wait_for(job.id, |job| job.mime.as_deref() == Some("application/pdf"))
+        .await;
+
+    assert_eq!(probed.category, "other", "named after the first probe");
+}
