@@ -112,8 +112,8 @@ async fn job_reads_do_not_load_the_response_and_a_corrupt_one_reads_as_absent() 
     fixture.wait_for_state(id, State::Complete).await;
 
     assert_eq!(fixture.engine.jobs().await.expect("list").len(), 1);
-    let found = fixture.engine.find_jobs(&everything()).await.expect("find");
-    assert_eq!(found.jobs.len(), 1);
+    let found = fixture.engine.list_jobs(&everything()).await.expect("list");
+    assert_eq!(found.items.len(), 1);
     assert_eq!(fixture.engine.last_response(id).await.expect("read"), None);
 }
 

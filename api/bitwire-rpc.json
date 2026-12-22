@@ -1034,6 +1034,16 @@
             "const": "categories.user",
             "description": "The setting `categories.user`.",
             "type": "string"
+          },
+          {
+            "const": "cursor",
+            "description": "`job.list`'s `cursor`: malformed, or from a list in another order.",
+            "type": "string"
+          },
+          {
+            "const": "ids",
+            "description": "`job.list`'s `ids`: empty, past its bound, or not job ids.",
+            "type": "string"
           }
         ]
       },
@@ -1794,9 +1804,30 @@
         ],
         "type": "object"
       },
+      "ListFields": {
+        "description": "What `job.list` answers with besides its cursor and total.",
+        "oneOf": [
+          {
+            "const": "ids",
+            "description": "Only the ids of the page's jobs, in its order.",
+            "type": "string"
+          }
+        ]
+      },
       "ListResult": {
         "properties": {
+          "ids": {
+            "description": "With `fields` `ids`, the page's job ids, in its order.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "jobs": {
+            "description": "Empty when `fields` is `ids`.",
             "items": {
               "$ref": "#/components/schemas/JobView"
             },
@@ -1808,10 +1839,36 @@
               "string",
               "null"
             ]
+          },
+          "total": {
+            "description": "How many jobs the query and filters match in all; on the first\npage only, the one asked for without a cursor, and never beside\n`ids`.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
           "jobs"
+        ],
+        "type": "object"
+      },
+      "ListSort": {
+        "additionalProperties": false,
+        "description": "`job.list`'s order: by `by`, then by id, both in `direction`.",
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/SortField"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/SortDirection"
+          }
+        },
+        "required": [
+          "by",
+          "direction"
         ],
         "type": "object"
       },
@@ -3477,6 +3534,43 @@
         ],
         "type": "object"
       },
+      "SortDirection": {
+        "enum": [
+          "ascending",
+          "descending"
+        ],
+        "type": "string"
+      },
+      "SortField": {
+        "description": "What `job.list` sorts by (FEATURES §5 \"Sorting and order\").",
+        "oneOf": [
+          {
+            "const": "added",
+            "description": "The time added.",
+            "type": "string"
+          },
+          {
+            "const": "name",
+            "description": "The name ignoring case and accents, then by code point.",
+            "type": "string"
+          },
+          {
+            "const": "size",
+            "description": "The total size; an unknown size comes before every known one.",
+            "type": "string"
+          },
+          {
+            "const": "state",
+            "description": "Where the state comes in a job's life: queued first, complete last.",
+            "type": "string"
+          },
+          {
+            "const": "checksum",
+            "description": "What the job's checksums found: a mismatch, unverified, verified,\nthen none.",
+            "type": "string"
+          }
+        ]
+      },
       "StorageErrorKind": {
         "description": "What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.",
         "oneOf": [
@@ -3724,9 +3818,38 @@
           "name": "cursor",
           "required": false,
           "schema": {
-            "description": "`nextCursor` from the previous page.",
+            "description": "`nextCursor` from the previous page of the same order.",
             "type": [
               "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "fields",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListFields"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`ids` to answer with the page's job ids instead of its jobs, paged\nby the same cursor."
+          }
+        },
+        {
+          "name": "ids",
+          "required": false,
+          "schema": {
+            "description": "Only these jobs, by id; 1 to 1,000 of them. An id of no job, as of\none removed, matches none.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
               "null"
             ]
           }
@@ -3793,6 +3916,21 @@
           }
         },
         {
+          "name": "sort",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListSort"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order; by id, so oldest first, when absent."
+          }
+        },
+        {
           "name": "states",
           "required": false,
           "schema": {
@@ -3813,7 +3951,7 @@
           "$ref": "#/components/schemas/ListResult"
         }
       },
-      "summary": "Jobs oldest first, a page at a time.",
+      "summary": "Jobs oldest first or in a sort, a page at a time.",
       "x-scope": "read"
     },
     {

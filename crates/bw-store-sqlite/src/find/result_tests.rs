@@ -97,3 +97,29 @@ fn a_walked_page_holds_the_jobs_the_fake_reads_in_order() {
         assert_eq!(ids(&found.jobs), ids(&expected.jobs), "{second:?}");
     }
 }
+
+/// A list's page, of jobs and of ids alone, its cursor and its total,
+/// against the fake's, first and after that cursor.
+#[test]
+fn a_walked_list_holds_what_the_fake_lists() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let store = SqliteStore::in_memory().expect("open");
+    let mut connection = store.connection.lock().expect("connection");
+    filled(&connection);
+    let memory = reference(&mut connection, &runtime);
+    for (filter, order) in walked_cases() {
+        let mut query = first_page(filter, order);
+        for _ in 0..2 {
+            let expected = runtime.block_on(memory.list_job_ids(&query)).expect("list");
+            let listed = super::list_job_ids(&mut connection, &query).expect("list");
+            assert_eq!(listed, expected, "{query:?}");
+            let expected = runtime.block_on(memory.list_jobs(&query)).expect("list");
+            let jobs = super::list_jobs(&mut connection, &query).expect("list");
+            assert_eq!(ids(&jobs.items), ids(&expected.items), "{query:?}");
+            assert_eq!((&jobs.next, jobs.total), (&expected.next, expected.total));
+            query.after = expected.next;
+        }
+    }
+}

@@ -1206,8 +1206,8 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, time added, size, name, checksum), so a page is read from its cursor on; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4) |
-| `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, time added, size, name, checksum), so a page is read from its cursor on; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4). A list (`job.list`) reads its page through the same walk one job past its limit, to learn whether more follow, and its cursor holds the key the store sorted its last job at; a page of ids alone (`fields: "ids"`) runs the same rounds, reading `id` and the order's column rather than the job rows and their checksums. A list with `ids` never walks and runs no probe: it reads the named rows by their primary key, in key order when listed by id and otherwise sorted in the order asked, so it reads about as many rows as it names |
+| `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again. A `job.list` with `ids` reads the named rows by id and tests each query word against `bw_search_words` of the row, the words the index holds, as FTS5 merges a prefix term's whole doclist even for one rowid |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
@@ -1633,8 +1633,8 @@ Conventions:
   removed job can come back.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query` (FEATURES F-3.4), and filters that each narrow the page: `states`
-  (any of them, at least one), `queue` (an unknown queue is `not_found`, as
-  in a command's `filter`), `addedSince` and `addedBefore` (Unix seconds, the
+  (any of them, at least one), `queue` and `category` (an unknown one is
+  `not_found`, as in a command's `filter`), `addedSince` and `addedBefore` (Unix seconds, the
   first included), and `minSize` and `maxSize` (bytes of the total size, both
   included). A `query` past 1,024 bytes or 16 search words is
   `invalid_params` with `data.field` `query` and `data.queryLimit`
@@ -1642,8 +1642,34 @@ Conventions:
   store answers the page itself, from `jobs_fts` and the job
   rows: a search reads every match from `jobs_fts`, then the page's jobs,
   so it costs as its matches do, not as the history does (FEATURES
-  F-3.4). The cursor stays the last job's id: a job whose state changes
-  between pages may move into or out of a filtered view. A client cannot apply a `query` itself,
+  F-3.4). `sort` is
+  `{ by, direction }`, `by` one of `added`, `name`, `size`, `state`,
+  `checksum` and `direction` `ascending` or `descending` (FEATURES §5 "Sorting and
+  order"); without it jobs go by id, oldest first. The cursor is opaque: in
+  the default order it stays the last job's id; sorted, it holds the sort
+  and its direction, the last job's id, and the key the store sorted it at, as stored, so a page starts after that
+  key even when the job changed or went. A malformed cursor, or one from a
+  list in another sort or direction, is `invalid_params` with `data.field`
+  `cursor`, in the default order too; a well-formed one only sets where
+  the page starts, so one naming no job, or a key no job has, pages from
+  where that job or key would sort. The store refuses a cursor of another order too, but `job.list`
+  decodes one only in the order it reads, so that refusal never reaches a
+  client. A job
+  whose state or sort key changes between pages may move into or out of a
+  view (FEATURES §5). The page asked for without a cursor or `ids` carries `total`,
+  how many jobs the query and filters match in all, read in one store
+  transaction with the page so the two agree; later pages leave it out, so
+  each costs a page. `fields: "ids"` answers with `ids`,
+  the page's job ids in its order, and an empty `jobs`, paged by the same
+  cursor and with the same `total`, so a client holding the jobs learns
+  which match and in what order without reading them again; it reads no
+  checksum and, by name, the name index alone. `ids`, 1 to 1,000 job ids,
+  keeps only those jobs, so a client re-checks a few changed jobs against
+  its query and filters; an id of no job matches none, and an empty, longer,
+  or malformed list is `invalid_params` with `data.field` `ids`. A list
+  with `ids` carries no `total`, as the client already holds the total of
+  its list, and its search is tested on each named job, so it reads about
+  as many jobs as it names however many the search matches. A client cannot apply a `query` itself,
   as only the engine's search words decide what it matches, so a client
   that shows a list with a query reads `job.list` again, debounced, when
   `job.*` events arrive. Filters it may apply itself, to the jobs it holds

@@ -18,7 +18,7 @@ use crate::SqliteStore;
 
 /// Each line of the plan, with whether it reads for the page itself (the
 /// `page` subquery) rather than for its checksums.
-fn plan(connection: &Connection, sql: &str, values: Vec<Value>) -> Vec<(String, bool)> {
+pub(super) fn plan(connection: &Connection, sql: &str, values: Vec<Value>) -> Vec<(String, bool)> {
     let mut statement = connection
         .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
         .expect("explain");
@@ -66,7 +66,7 @@ fn page_plan(connection: &Connection, query: &JobQuery) -> Vec<(String, bool)> {
 
 /// The page itself reads `index` and no index whose name starts with it,
 /// and sorts only when `index` does not hold the order.
-fn assert_reads(plan: &[(String, bool)], index: &str, is_sorted_by_index: bool) {
+pub(super) fn assert_reads(plan: &[(String, bool)], index: &str, is_sorted_by_index: bool) {
     let page: Vec<&str> = plan
         .iter()
         .filter(|line| line.1)
