@@ -1255,8 +1255,9 @@ Conventions:
   into or out of a filtered view. A client cannot apply a `query` itself,
   as only the engine's search words decide what it matches, so a client
   that shows a list with a query reads `job.list` again, debounced, when
-  `job.*` events arrive; one with filters alone may apply them to the
-  events.
+  `job.*` events arrive. Filters it may apply itself, to the jobs it holds
+  and to the events, with a query or without one, and then asks the engine
+  for the query alone.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
   `request` adds `request { userAgent?, referrerOrigin?, headerNames,
   cookies? { count, names } }`: the stored options with no header or

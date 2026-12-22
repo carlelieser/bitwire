@@ -27,7 +27,7 @@ import { createSelected } from "./selected";
 import type { RowMoves } from "./rowDrag";
 import { canReorder } from "./rowOrder";
 import { sendMove } from "./runners";
-import { createJobSearch, type SearchText } from "./searchLive";
+import { createJobSearch, type SearchInput } from "./searchLive";
 import { createSearchFocus } from "./searchFocus";
 import "./joblist.css";
 import "./listtitle.css";
@@ -44,13 +44,13 @@ export interface JobsViewProps {
   onRestartEngine: () => void;
   isDimmed: () => boolean;
   /** What the search field holds; the window keeps it across the engine's restarts. */
-  searchText: SearchText;
+  searchInput: SearchInput;
 }
 
 export function JobsView(props: JobsViewProps) {
   const data = createJobsData(props.transport, props.sidebar);
   const { api, table } = data;
-  const search = createJobSearch(data, { text: props.searchText, isDimmed: props.isDimmed });
+  const search = createJobSearch(data, { input: props.searchInput, isDimmed: props.isDimmed });
   const isMac = /mac/i.test(navigator.platform);
   const base = sizeBase(navigator.platform);
   const findJob = (input: string) => table.withInput(input)?.job;
