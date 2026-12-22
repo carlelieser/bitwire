@@ -67,12 +67,16 @@ pub fn limit_refused(refusal: LimitRefusal, path: String) -> RpcError {
     RpcError::with_data(data, refusal.to_string())
 }
 
-/// `error`, with a refused option's path placed under `prefix`, where its
-/// options object is in the params; `""` when the options are the params.
+/// `error`, with a refused option's, category's, or download limit's path
+/// placed under `prefix`, where its options object is in the params; `""`
+/// when the options are the params.
 pub fn app_error_within(prefix: &str, error: AppError) -> RpcError {
     match error {
         AppError::RequestOption(refusal) if prefix.is_empty() => refused(refusal),
         AppError::RequestOption(refusal) => refused(refusal.within(prefix)),
+        AppError::Category(refusal) if !prefix.is_empty() => {
+            app_error(AppError::Category(refusal.within(prefix)))
+        }
         AppError::Limit(refusal) if refusal.field == LimitField::DownloadLimit => {
             limit_refused(refusal, within(prefix, "downloadLimit"))
         }

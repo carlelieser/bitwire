@@ -80,6 +80,7 @@ fn conditions(filter: &JobMatch) -> Option<Conditions> {
     conditions.add_optional("created_at < ?", filter.added.before.map(|at| at.0));
     conditions.add_optional("total_bytes >= ?", filter.size.min.map(to_sql_int));
     conditions.add_optional("total_bytes <= ?", filter.size.max.map(to_sql_int));
+    conditions.add_optional("category = ?", filter.category.clone());
     Some(conditions)
 }
 

@@ -3,7 +3,10 @@
 //! stored per key as its JSON value, in the layer between `config.toml` and
 //! the `BITWIRE_*` variables; it applies to transfers that start after it.
 
+mod categories;
 mod conflicts;
+mod entries;
+mod keys;
 mod layers;
 mod parse;
 mod policy;
@@ -16,12 +19,14 @@ use bw_core::ports::{DomainEvent, StateWrite, StoragePort};
 use serde_json::{Map, Value};
 use tokio::sync::Mutex;
 
+use crate::category;
 use crate::jobs::Jobs;
 use crate::{AppError, Settings};
+pub(crate) use keys::PER_JOB;
+use keys::{KEYS, key};
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers};
-pub(crate) use values::PER_JOB;
-use values::{KEYS, invalid, key, usable_folder, view};
+use values::{invalid, usable_folder, view};
 
 /// The settings in effect and where each value comes from.
 struct Effective {
@@ -102,6 +107,7 @@ impl LiveSettings {
         if patch.default_dir.is_some() {
             usable_folder(storage, &next.default_dir).await?;
         }
+        categories::usable_folders(storage, patch, &next.categories).await?;
         self.apply(jobs, (next, self.layers.sources(&next_stored)), writes(changes))
             .await?;
         *stored = next_stored;
@@ -132,19 +138,30 @@ impl LiveSettings {
         Ok(self.view())
     }
 
+    /// Stores `writes`, and hands the jobs of a category `next` drops back
+    /// to the rules, then puts `next` in effect, all under the jobs lock:
+    /// a job stored after it is checked against `next`.
     async fn apply(
         &self,
         jobs: &Jobs,
         next: (Settings, SettingSources),
-        writes: Vec<StateWrite>,
+        mut writes: Vec<StateWrite>,
     ) -> Result<(), AppError> {
-        jobs.state.commit(writes).await?;
         let (settings, sources) = next;
+        let held = jobs.hold().await;
+        let removed = category::removed(&self.get().categories, &settings.categories);
+        let regained = category::regained(&*jobs.state, &removed, &settings).await?;
+        writes.extend(regained.iter().map(|job| StateWrite::put_job(job.clone())));
+        held.commit(writes).await?;
         *self.current.write().expect("settings lock") = Effective {
             settings: Arc::new(settings),
             sources,
         };
+        drop(held);
         jobs.events.publish(DomainEvent::SettingsChanged);
+        for job in regained {
+            jobs.events.publish(DomainEvent::JobUpdated { job: job.id });
+        }
         Ok(())
     }
 }

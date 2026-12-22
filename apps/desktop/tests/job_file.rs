@@ -8,6 +8,7 @@ fn job(state: &str, directory: &str) -> JobView {
     serde_json::from_value(json!({
         "id": "a", "queue": "main", "name": "a.zip", "input": "https://example.com/a",
         "state": state, "completedBytes": 0, "createdAt": 1, "directory": directory,
+        "category": "other", "isCategoryChosen": false,
     }))
     .expect("a job")
 }

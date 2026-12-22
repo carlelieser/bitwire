@@ -549,6 +549,67 @@ Built-in categories (Documents, Archives, Audio, Video, Images, Programs,
 Disk images, Other) mapped by extension and MIME; each has a target directory.
 User-editable.
 
+- **Ids.** Built-in categories have fixed ids: `documents`, `archives`,
+  `audio`, `video`, `images`, `programs`, `disk_images`, `other`. A
+  person's category has an id of 1 to 64 lowercase letters, digits, and
+  `-` that the client picks, so its jobs keep it when it is renamed.
+- **Settings.** `categories.builtin` lists every built-in category once;
+  its name, extensions, and folder can change, and none can be removed.
+  `categories.user` holds at most 64 of the person's own, each with a
+  name, extensions, and an optional folder. A name is 1 to 64 characters
+  that are a folder's name as they are (no `/` or `\`, control
+  characters, trailing dots or spaces, or device names such as `CON`).
+  Within a list ids are each used once, and across both lists names are,
+  compared in NFC and ignoring case, so no two categories share a default
+  folder; a person's name that repeats a built-in one is refused at the
+  person's entry. Each is replaced whole, like other
+  list settings; **Restore built-in categories** is `settings.reset` of
+  `categories.builtin`, which keeps the person's.
+- **Assignment.** A job's category is the first that lists its name's
+  extension (any case; `.tar.gz` is `gz`), the person's categories before
+  the built-in ones, each list in its order. A name without such an
+  extension goes by the media type its source reports, without parameters
+  and in any case: built-in categories match the fixed types below, where
+  `*` stands for any rest; a person's categories match extensions only.
+  Anything else is Other. `text/plain` and `application/octet-stream`
+  sort nothing, as servers send them for files of every kind.
+
+  | Id | Name | Extensions | Media types |
+  | --- | --- | --- | --- |
+  | `documents` | Documents | pdf, doc, docx, docm, odt, rtf, txt, md, xls, xlsx, xlsm, ods, csv, ppt, pptx, pptm, odp, epub, mobi, pages, numbers | `application/pdf`, `application/msword`, `application/vnd.ms-word.document.macroenabled.12`, `application/rtf`, `application/epub+zip`, `application/vnd.ms-excel`, `application/vnd.ms-excel.sheet.macroenabled.12`, `application/vnd.ms-powerpoint`, `application/vnd.ms-powerpoint.presentation.macroenabled.12`, `application/vnd.openxmlformats-officedocument.*`, `application/vnd.oasis.opendocument.*`, `text/csv`, `text/markdown` |
+  | `archives` | Archives | zip, rar, 7z, tar, gz, tgz, bz2, tbz2, xz, txz, zst, lz, lzma, cab | `application/zip`, `application/x-zip-compressed`, `application/vnd.rar`, `application/x-rar-compressed`, `application/x-7z-compressed`, `application/x-tar`, `application/gzip`, `application/x-gzip`, `application/x-bzip2`, `application/x-xz`, `application/zstd`, `application/x-lzip`, `application/vnd.ms-cab-compressed` |
+  | `audio` | Audio | mp3, m4a, aac, flac, wav, ogg, oga, opus, wma, aiff, aif, mid, midi | `audio/*`, `application/ogg` |
+  | `video` | Video | mp4, m4v, mkv, webm, avi, mov, wmv, flv, mpg, mpeg, m2ts, 3gp, ogv | `video/*` |
+  | `images` | Images | jpg, jpeg, png, gif, webp, bmp, tif, tiff, svg, heic, heif, avif, ico, psd | `image/*` |
+  | `programs` | Programs | exe, msi, msix, appx, apk, deb, rpm, pkg, appimage, flatpak, snap, jar | `application/x-msdownload`, `application/x-msi`, `application/vnd.microsoft.portable-executable`, `application/vnd.android.package-archive`, `application/vnd.debian.binary-package`, `application/x-debian-package`, `application/x-rpm`, `application/x-redhat-package-manager`, `application/vnd.apple.installer+xml` |
+  | `disk_images` | Disk images | iso, img, dmg, vhd, vhdx, vmdk, qcow2 | `application/x-iso9660-image`, `application/x-apple-diskimage` |
+  | `other` | Other | — | — |
+
+  `api/builtin-categories.json` holds the same table for clients.
+- **When.** The category is assigned at `job.add` from the name the job
+  then has, again when the first probe names the file and reports its
+  media type (a later probe, as when a paused job resumes, leaves it), and
+  again on a rename. A change to the categories leaves jobs in
+  the category they have; a job whose category is removed takes the one
+  the rules give it then.
+- **By hand.** `job.add` (`options.category`, or an entry's `category`)
+  and `job.update` set the category; then neither the name, the probe,
+  nor a rename changes it, until `job.update` sets `category: null`. A
+  finished job takes a new category, and no other change.
+- **Folder.** A category's folder is its own, else a folder of its name
+  inside `storage.default_dir`. A folder of its own must exist and be
+  writable when the setting is changed, as `storage.default_dir` must;
+  otherwise the change is refused at its place
+  (`categories.user[2].folder`). With `storage.sort_by_category` on, a job
+  added with no folder of its own and none from its queue goes to its
+  category's folder; until the file is first named after the probe, the
+  folder follows the category, so a file the probe shows to be a PDF goes
+  to Documents. A folder the person chose, at add or in `job.update`, is
+  never replaced.
+- **Earlier jobs.** Jobs stored before categories existed get theirs from
+  the built-in rules, by name and stored media type, when the engine opens
+  the database.
+
 - **Accept:** `a.mkv` lands in the Video directory; a response with `Content-Type: application/pdf` and no extension lands in Documents.
 
 ### F-3.4 History and search — `MVP` · FR-O6
@@ -578,8 +639,8 @@ User-editable.
   cannot hold the store for long.
 - Filters combine with the query and with each other: state is any of the
   states given, date is the time added, size is the total size, and a job
-  of unknown size is outside any size bound. Category filters come with
-  categories (F-3.3).
+  of unknown size is outside any size bound. Category is one category's
+  jobs, by its id (F-3.3); an id that names no category is refused.
 - Retention: keep forever / N days / N items; "clear completed" action.
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 

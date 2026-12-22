@@ -5,6 +5,13 @@
         "additionalProperties": false,
         "description": "An input with the options only its own job takes.",
         "properties": {
+          "category": {
+            "description": "Its category's id, in place of the shared one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "checksum": {
             "description": "`algorithm:hex`, or bare hex named by its length: 32 digits MD5, 40\nSHA-1, 64 SHA-256, 128 SHA-512. BLAKE3 needs its prefix.",
             "type": [
@@ -60,6 +67,13 @@
       "AddOptions": {
         "description": "Options shared by every input of one `job.add`. The request options are\nstored encrypted; no result reports a header or cookie value. Cookies\nand headers go only to each input's own origin (scheme, host, and port).",
         "properties": {
+          "category": {
+            "description": "A category's id, set by hand, so the name and media type no longer\nchange it; absent takes the one they give.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "cookies": {
             "anyOf": [
               {
@@ -83,7 +97,7 @@
             "description": "How each job signs in when its server asks; only when every input\nthat takes them shares one origin."
           },
           "directory": {
-            "description": "Absolute folder for the files; defaults to the queue's, then `storage.default_dir`.",
+            "description": "Absolute folder for the files; defaults to the queue's, then the\ncategory's while `storage.sort_by_category` is on, then\n`storage.default_dir`.",
             "type": [
               "string",
               "null"
@@ -221,6 +235,40 @@
             "type": "string"
           }
         ]
+      },
+      "CategorySetting": {
+        "additionalProperties": false,
+        "description": "One category: a built-in one, by its fixed id, or one a person made.",
+        "properties": {
+          "extensions": {
+            "default": [],
+            "description": "Extensions without the dot, matched in any case; at most 64.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "folder": {
+            "description": "Absolute; absent puts its jobs in a folder of its name inside\n`storage.default_dir`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Built in: `documents`, `archives`, `audio`, `video`, `images`,\n`programs`, `disk_images`, `other`. Made by a person: 1 to 64\nlowercase letters, digits, and `-`, starting with a letter or digit.",
+            "type": "string"
+          },
+          "name": {
+            "description": "1 to 64 characters that are a folder's name as they are, unlike\nany other category's name in NFC and ignoring case.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
       },
       "ChecksumOriginView": {
         "description": "Where a checksum came from.",
@@ -689,7 +737,7 @@
             "description": "`invalid_input`: the setting a layer above the stored ones fixes."
           },
           "path": {
-            "description": "`invalid_input` with a request option's `field`, or a job's\n`downloadLimit`: where in the params the refused value is, such as\n`inputs[1].options.headers[0].value`; never the value.",
+            "description": "`invalid_input` with a request option's or a category's `field`, or\na job's `downloadLimit`: where in the params the refused value is,\nsuch as `inputs[1].options.headers[0].value` or\n`categories.user[2].name`; never the value.",
             "type": [
               "string",
               "null"
@@ -797,6 +845,21 @@
           {
             "const": "query",
             "description": "`job.list`'s `query`.",
+            "type": "string"
+          },
+          {
+            "const": "category",
+            "description": "A job's `category` in `job.add`, `job.update`, or `job.list`.",
+            "type": "string"
+          },
+          {
+            "const": "categories.builtin",
+            "description": "The setting `categories.builtin`.",
+            "type": "string"
+          },
+          {
+            "const": "categories.user",
+            "description": "The setting `categories.user`.",
             "type": "string"
           }
         ]
@@ -1032,6 +1095,13 @@
         "additionalProperties": false,
         "description": "Jobs that match every field given; at least one is needed.",
         "properties": {
+          "category": {
+            "description": "Category id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "queue": {
             "description": "Queue id.",
             "type": [
@@ -1183,6 +1253,10 @@
       "JobView": {
         "description": "A job as clients see it.",
         "properties": {
+          "category": {
+            "description": "The id of its category (FEATURES F-3.3).",
+            "type": "string"
+          },
           "checksums": {
             "description": "The digests the file must match, in the order they were learned.",
             "items": {
@@ -1218,7 +1292,7 @@
             "type": "integer"
           },
           "directory": {
-            "description": "The folder its files go to, fixed when the job was added.",
+            "description": "The folder its files go to, fixed when the job was added; one\ncategory sorting chose follows the category until the file is named.",
             "type": [
               "string",
               "null"
@@ -1285,6 +1359,10 @@
           "input": {
             "description": "The URL, magnet link, or file the job was added with.",
             "type": "string"
+          },
+          "isCategoryChosen": {
+            "description": "The person set the category; otherwise the job's name and media\ntype give it.",
+            "type": "boolean"
           },
           "log": {
             "anyOf": [
@@ -1402,6 +1480,8 @@
           "name",
           "input",
           "state",
+          "category",
+          "isCategoryChosen",
           "completedBytes",
           "createdAt"
         ],
@@ -2670,6 +2750,20 @@
       "SettingsView": {
         "description": "Every engine setting in effect; also the `settings.changed` payload.",
         "properties": {
+          "categories.builtin": {
+            "description": "The built-in categories, each once, in the order they are matched.",
+            "items": {
+              "$ref": "#/components/schemas/CategorySetting"
+            },
+            "type": "array"
+          },
+          "categories.user": {
+            "description": "The person's categories, matched before the built-in ones.",
+            "items": {
+              "$ref": "#/components/schemas/CategorySetting"
+            },
+            "type": "array"
+          },
           "checksum.sidecar_discovery": {
             "description": "Whether `job.probe` looks for a checksum file published next to the URL.",
             "type": "boolean"
@@ -2768,6 +2862,10 @@
           "storage.preallocate": {
             "$ref": "#/components/schemas/Preallocate"
           },
+          "storage.sort_by_category": {
+            "description": "Whether a job with no folder of its own or its queue's goes to its\ncategory's folder.",
+            "type": "boolean"
+          },
           "tls.insecure_hosts": {
             "description": "Hosts whose certificates are not checked: exact host names or IP\naddresses in canonical form, sorted.",
             "items": {
@@ -2797,6 +2895,9 @@
           "resume.on_remote_change",
           "storage.preallocate",
           "storage.default_dir",
+          "storage.sort_by_category",
+          "categories.builtin",
+          "categories.user",
           "checksum.sidecar_discovery",
           "clipboard.enabled",
           "clipboard.extensions",
@@ -3030,6 +3131,17 @@
             "format": "int64",
             "type": [
               "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "category",
+          "required": false,
+          "schema": {
+            "description": "Only jobs in this category.",
+            "type": [
+              "string",
               "null"
             ]
           }
@@ -3367,6 +3479,18 @@
       "name": "job.update",
       "paramStructure": "by-name",
       "params": [
+        {
+          "name": "category",
+          "required": false,
+          "schema": {
+            "description": "A category's id, set by hand, or `null` for the one the job's name\nand media type give. The only change a finished job takes.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
         {
           "name": "checksum",
           "required": false,
@@ -4039,6 +4163,34 @@
       "paramStructure": "by-name",
       "params": [
         {
+          "name": "categories.builtin",
+          "required": false,
+          "schema": {
+            "description": "Every built-in category once, replacing the list in effect.",
+            "items": {
+              "$ref": "#/components/schemas/CategorySetting"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "categories.user",
+          "required": false,
+          "schema": {
+            "description": "At most 64 categories, replacing the list in effect.",
+            "items": {
+              "$ref": "#/components/schemas/CategorySetting"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "checksum.sidecar_discovery",
           "required": false,
           "schema": {
@@ -4243,6 +4395,16 @@
               {
                 "type": "null"
               }
+            ]
+          }
+        },
+        {
+          "name": "storage.sort_by_category",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
             ]
           }
         },

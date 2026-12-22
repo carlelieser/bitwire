@@ -18,6 +18,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         AppError::InvalidInput(_)
         | AppError::InvalidPolicy(_)
         | AppError::RequestOption(_)
+        | AppError::Category(_)
         | AppError::Locked { .. }
         | AppError::Limit(_)
         | AppError::NameTaken(_)
@@ -43,6 +44,10 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
         AppError::RequestOption(refusal) => {
+            data.field = Some(refusal.field.into());
+            data.path = Some(refusal.path.clone());
+        }
+        AppError::Category(refusal) => {
             data.field = Some(refusal.field.into());
             data.path = Some(refusal.path.clone());
         }
