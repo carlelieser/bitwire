@@ -20,7 +20,7 @@ export interface JobSheetsProps {
   adder: ReturnType<typeof createAddSession>;
   queueNames: () => ReadonlyMap<string, string>;
   findJob: FindJob;
-  onAdded: (jobs: JobView[]) => void;
+  onAdded: (jobs: JobView[], notApplied: string[]) => void;
   sizeBase: SizeBase;
   isMac: boolean;
 }

@@ -1,7 +1,7 @@
 // The downloads the preview starts with: one or more for every state, pause
 // reason, and failure kind the UI words.
 
-import type { ConnectionStatus, ConnectionView, JobErrorView, JobState, JobView } from "../engine/rpc.gen";
+import type { ConnectionStatus, ConnectionView, JobErrorView, JobState, JobView, RequestView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
 import type { LogSeed } from "./fakeLog";
 import { QUEUE_DEFAULT, QUEUE_NIGHT, QUEUE_WORK } from "./queues";
@@ -25,6 +25,8 @@ export interface SampleJobs {
   unreadable?: string[];
   /** Jobs whose first log read answers after `SLOW_LOG_MS`. */
   slow?: string[];
+  /** What `job.get` reports of each job's request options, by job id; a job not listed has none. */
+  requests?: ReadonlyMap<string, RequestView>;
 }
 
 /** How long a slow log takes to answer its first read. */

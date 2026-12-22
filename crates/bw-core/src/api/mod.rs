@@ -14,6 +14,7 @@ mod hello;
 pub mod job;
 pub mod queue;
 pub mod remove;
+pub mod request;
 pub mod select;
 pub mod settings;
 

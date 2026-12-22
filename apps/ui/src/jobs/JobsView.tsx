@@ -6,7 +6,8 @@ import { onCleanup, Show } from "solid-js";
 import { createDesktopAlerts } from "../alerts/desktopAlerts";
 import { DropHint } from "../add/DropHint";
 import { createAddFlow } from "../add/flow";
-import { Banner } from "../components";
+import { notAppliedNotice } from "../add/notApplied";
+import { Banner, toasts } from "../components";
 import type { JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import type { SpeedLimit } from "../limits/speedLimit";
@@ -53,9 +54,13 @@ export function JobsView(props: JobsViewProps) {
   const findJob = (input: string) => table.withInput(input)?.job;
   const { session: adder, route, isDropOver } = createAddFlow({ api, shell: props.shell, findJob, isMac, isSkipping: props.skipAddDialog });
   const reveal = createReveal(props.sidebar, table);
-  const added = (jobs: JobView[]) => {
+  const added = (jobs: JobView[], notApplied: string[]) => {
     adder.close();
     reveal.showJobs(jobs);
+    const notice = notAppliedNotice(notApplied);
+    if (notice !== undefined) {
+      toasts.show({ message: notice });
+    }
   };
   const onAdd = (queue?: string) => adder.open("", queue);
   onCleanup(props.shell.onShowJob(reveal.showId));

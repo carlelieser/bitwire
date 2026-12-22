@@ -15,6 +15,7 @@ pub use self::params::{
     PublishedChecksum,
 };
 use super::commands::{ConnectionView, SegmentsView};
+use super::request::RequestView;
 use crate::checksum::Algorithm;
 use crate::job::{Failure, State};
 pub use crate::job::{JobState, PauseReason as PausedReason};
@@ -74,12 +75,18 @@ pub struct JobView {
     /// The digests the file must match, in the order they were learned.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checksums: Vec<ChecksumView>,
+    /// The job's own connection limit; absent when it uses `connections.per_job`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_connections: Option<u16>,
     /// Only from `job.get` with `include: ["segments"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<SegmentsView>,
     /// Only from `job.get` with `include: ["connections"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connections: Option<Vec<ConnectionView>>,
+    /// Only from `job.get` with `include: ["request"]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<RequestView>,
     /// Only with `include: ["connections"]`: how many connections the job
     /// aims for now; absent unless it is downloading over ranges.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -169,8 +176,10 @@ impl JobView {
                 .iter()
                 .map(|checksum| ChecksumView::new(checksum, &is_supported, job.ignores_content_digest))
                 .collect(),
+            max_connections: job.max_connections,
             segments: None,
             connections: None,
+            request: None,
             target_connections: None,
             host_connection_limit: None,
             log: None,

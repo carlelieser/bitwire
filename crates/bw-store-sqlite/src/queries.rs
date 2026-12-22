@@ -11,13 +11,14 @@ use crate::codec::{
 use crate::{checksums, jobs, log};
 
 /// Applies `writes` in one transaction. One that deletes a sealed request
-/// context also empties the WAL, whose older frames still hold it.
+/// context, alone or with its job, also empties the WAL, whose older frames
+/// still hold it.
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
     let mut erased = 0;
     for write in writes {
-        if let StateWrite::DeleteJob(id) = &write {
-            erased += transaction.execute("DELETE FROM request_ctx WHERE job_id = ?1", [id.to_string()])?;
+        if let StateWrite::DeleteJob(id) | StateWrite::DeleteRequestContext(id) = &write {
+            erased += delete_request_context(&transaction, *id)?;
         }
         apply(&transaction, write)?;
     }
@@ -35,24 +36,15 @@ pub fn truncate_wal(connection: &Connection) -> rusqlite::Result<()> {
 
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
     match write {
-        StateWrite::PutQueue(queue) => transaction.execute(
-            "INSERT INTO queues (id, name, max_active, policy, position) VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT (id) DO UPDATE SET name = excluded.name, max_active = excluded.max_active,
-             policy = excluded.policy, position = excluded.position",
-            params![
-                queue.id.to_string(),
-                queue.name,
-                queue.max_active,
-                encode_queue_policy(&queue),
-                queue.position
-            ],
-        ),
+        StateWrite::PutQueue(queue) => put_queue(transaction, &queue),
         StateWrite::DeleteQueue(id) => transaction.execute("DELETE FROM queues WHERE id = ?1", [id.to_string()]),
         StateWrite::PutJob(job) => jobs::put(transaction, &job),
         StateWrite::PutChecksums { job, checksums } => {
             checksums::put(transaction, job, &checksums).map(|()| checksums.len())
         }
         StateWrite::PutRequestContext { job, sealed } => put_request_context(transaction, job, &sealed),
+        // Deleted in `commit`, which counts it to empty the WAL.
+        StateWrite::DeleteRequestContext(_) => Ok(0),
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
         StateWrite::AppendLog { job, entry } => log::append(transaction, job, &entry).map(|()| 1),
         StateWrite::PutLog { job, entries } => log::put(transaction, job, &entries).map(|()| entries.len()),
@@ -76,6 +68,21 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
     .map(|_| ())
 }
 
+fn put_queue(transaction: &Transaction<'_>, queue: &QueueRecord) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO queues (id, name, max_active, policy, position) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, max_active = excluded.max_active,
+         policy = excluded.policy, position = excluded.position",
+        params![
+            queue.id.to_string(),
+            queue.name,
+            queue.max_active,
+            encode_queue_policy(queue),
+            queue.position
+        ],
+    )
+}
+
 fn put_request_context(
     transaction: &Transaction<'_>,
     job: JobId,
@@ -86,6 +93,10 @@ fn put_request_context(
          ON CONFLICT (job_id) DO UPDATE SET nonce = excluded.nonce, ciphertext = excluded.ciphertext",
         params![job.to_string(), sealed.nonce, sealed.ciphertext],
     )
+}
+
+fn delete_request_context(transaction: &Transaction<'_>, job: JobId) -> rusqlite::Result<usize> {
+    transaction.execute("DELETE FROM request_ctx WHERE job_id = ?1", [job.to_string()])
 }
 
 fn put_resource(transaction: &Transaction<'_>, resource: &ResourceRecord) -> rusqlite::Result<usize> {

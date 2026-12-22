@@ -2,8 +2,6 @@
 
 use std::sync::Arc;
 
-use bw_core::request::SourceRef;
-
 use super::remote::Remote;
 use super::{Attempt, Prepared, stopped};
 use crate::actor::Halt;
@@ -21,7 +19,7 @@ impl Attempt<'_> {
         prepared: &Prepared,
     ) -> Result<(Fetch, Limits), Halt> {
         let range_checks = self.range_checks(prepared).await?;
-        let limits = self.limits(prepared, &remote.source, paced.pace()).await;
+        let limits = self.limits(prepared, &remote, paced.pace()).await;
         let fetch = Fetch {
             protocol: paced,
             storage: Arc::clone(&self.shared.storage),
@@ -44,15 +42,15 @@ impl Attempt<'_> {
     }
 
     /// One connection unless the source serves ranges of a known size;
-    /// otherwise start from what was learned about the host. Either way the
-    /// connections count against the host's caps, and under a limit
-    /// `pace` caps them.
-    pub(super) async fn limits(&self, prepared: &Prepared, source: &SourceRef, pace: Pace) -> Limits {
-        let server = hosts::key(&source.locator);
+    /// otherwise start from what was learned about the host, up to the
+    /// job's own limit or `connections.per_job`. Either way the connections
+    /// count against the host's caps, and under a limit `pace` caps them.
+    pub(super) async fn limits(&self, prepared: &Prepared, remote: &Remote, pace: Pace) -> Limits {
+        let server = hosts::key(&remote.source.locator);
         let host = server.as_deref().filter(|_| prepared.can_split);
         let settings = self.shared.settings.get();
         let max = if prepared.can_split {
-            settings.connections_per_job
+            remote.max_connections.unwrap_or(settings.connections_per_job)
         } else {
             1
         };

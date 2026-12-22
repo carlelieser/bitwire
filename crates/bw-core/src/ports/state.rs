@@ -82,6 +82,8 @@ pub enum StateWrite {
         job: JobId,
         sealed: SealedContext,
     },
+    /// Removes a job's request context, if it has one.
+    DeleteRequestContext(JobId),
     /// Removes a job with its resources, segment maps, request context, and
     /// log.
     DeleteJob(JobId),
@@ -217,6 +219,8 @@ pub struct JobRecord {
     /// Downloads started over after a checksum mismatch since the job was
     /// added or last re-downloaded; one is allowed (ARCHITECTURE §7.6).
     pub mismatch_restarts: u32,
+    /// The job's own `connections.per_job`; `None` uses the setting.
+    pub max_connections: Option<u16>,
     /// The server's `Content-Digest` was found wrong, so the job no longer
     /// checks responses against it, until it is re-downloaded.
     pub ignores_content_digest: bool,

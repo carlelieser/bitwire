@@ -1,0 +1,69 @@
+.request-mono {
+  font-family: var(--type-mono-family);
+}
+
+.request-headers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.request-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.request-header-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.request-secret {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+}
+
+.request-secret .bw-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.request-add {
+  display: flex;
+}
+
+.request-label,
+.request-saved-label {
+  margin-bottom: var(--space-1);
+  font: var(--type-label-weight) var(--type-label-size) / var(--type-label-line) var(--type-label-family);
+}
+
+.request-saved {
+  display: flex;
+  flex-direction: column;
+}
+
+.request-saved-text {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.request-saved-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.request-saved-text + .request-saved-actions {
+  margin-top: 0;
+}
+
+.request-connections .bw-stepper .bw-input {
+  width: 128px;
+}

@@ -5,12 +5,12 @@
 //! `etag:<tag>`, `modified:<seconds>`, `btih:<hex>`, `btmh:<hex>`, or
 //! `opaque:<value>`; job options are a JSON object.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bw_core::checksum::Digest;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
-use bw_core::ports::{HostProfile, QueueRecord, StateError, StateErrorKind};
+use bw_core::ports::{HostProfile, JobRecord, QueueRecord, StateError, StateErrorKind};
 use bw_core::time::Timestamp;
 use bw_core::validator::{InfoHash, Validator};
 use rusqlite::Row;
@@ -95,15 +95,29 @@ pub fn decode_validator(text: &str) -> Option<Validator> {
     }
 }
 
-/// `{"directory": "..."}`, or `{}` without a directory. Directories arrive
-/// as JSON strings over RPC, so they are UTF-8.
-pub fn encode_options(directory: Option<&Path>) -> String {
+/// `{"directory": "...", "maxConnections": 4}`, each
+/// key only when set. Directories arrive as JSON strings over RPC, so they
+/// are UTF-8.
+pub fn encode_options(job: &JobRecord) -> String {
     let mut options = serde_json::Map::new();
-    if let Some(directory) = directory {
+    if let Some(directory) = &job.directory {
         let text = directory.to_string_lossy().into_owned();
         options.insert("directory".to_owned(), serde_json::Value::String(text));
     }
+    if let Some(count) = job.max_connections {
+        options.insert("maxConnections".to_owned(), serde_json::Value::from(count));
+    }
     serde_json::Value::Object(options).to_string()
+}
+
+/// The job's own connection limit from stored options; `None` when the
+/// JSON is damaged.
+pub fn decode_max_connections(text: &str) -> Option<Option<u16>> {
+    let options: serde_json::Value = serde_json::from_str(text).ok()?;
+    match options.get("maxConnections") {
+        None => Some(None),
+        Some(count) => Some(Some(u16::try_from(count.as_u64()?).ok()?)),
+    }
 }
 
 /// The directory from stored options; `None` when the JSON is damaged.

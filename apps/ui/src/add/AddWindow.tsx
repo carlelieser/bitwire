@@ -12,12 +12,12 @@ import { JobSync } from "../jobs/sync";
 import { JobTable } from "../jobs/table";
 import type { Shell } from "../shell";
 import { ToastHost, toasts } from "../components";
-import type { JobView } from "../engine/rpc.gen";
 import { AddDialog } from "./AddDialog";
 import { createDropTarget } from "./drop";
 import { DropHint } from "./DropHint";
 import { receiveAddRequests } from "./incoming";
 import { createAddSession } from "./session";
+import { reportAdded } from "./standalone";
 
 export interface AddWindowProps {
   transport: EngineTransport;
@@ -52,11 +52,6 @@ function StandaloneDialog(props: AddWindowProps) {
   receiveAddRequests(props.shell, (text) => (added.isOpen() ? added.offer(text) : added.open(text)));
   const isDropOver = createDropTarget(added.offer);
   const close = () => void props.shell.closeAddWindow();
-  /** This window opens only while the main window is hidden, so the person hears of the jobs by notification. */
-  const onAdded = (jobs: JobView[]) => {
-    close();
-    props.shell.notifyAdded(jobs.map((job) => ({ id: job.id, name: job.name })));
-  };
   return (
     <Show when={added.isOpen()}>
       <DropHint isOver={isDropOver} />
@@ -69,7 +64,7 @@ function StandaloneDialog(props: AddWindowProps) {
           sizeBase={sizeBase(navigator.platform)}
           isMac={/mac/i.test(navigator.platform)}
           onClose={close}
-          onAdded={onAdded}
+          onAdded={(jobs, notApplied) => reportAdded(props.shell, jobs, notApplied)}
           chooseFolder={props.shell.chooseFolder}
         />
     </Show>

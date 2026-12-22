@@ -77,6 +77,16 @@ impl fmt::Display for Locator {
 const INFO_HASH_PREFIXES: [&str; 2] = ["urn:btih:", "urn:btmh:"];
 
 impl Locator {
+    /// The origin (scheme, host, and port) the input's cookies and headers
+    /// are bound to. A magnet link or file is an origin of its own, equal
+    /// to no other.
+    pub fn origin(&self) -> url::Origin {
+        match self {
+            Self::Url(url) => url.origin(),
+            Self::Magnet(_) | Self::File(_) => url::Origin::new_opaque(),
+        }
+    }
+
     /// Parses user or browser input: a magnet link, a `file:` URL, or any absolute URL.
     pub fn parse(input: &str) -> Result<Self, LocatorError> {
         let trimmed = input.trim();
