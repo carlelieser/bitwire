@@ -113,7 +113,7 @@ impl Engine {
             let context = new.context.clone();
             let (record, chosen_name) = self.record(new).await?;
             extras.named.extend(chosen_name);
-            if context != RequestContext::default() {
+            if !context.is_empty() {
                 contexts.insert(record.id, (index, context));
             }
             records.push(record);
@@ -148,7 +148,7 @@ impl Engine {
             let Some((_, context)) = contexts.get(&record.id) else {
                 continue;
             };
-            let sealed = sealer.seal(record.id, record.context_revision, context).await?;
+            let sealed = sealer.seal(record, record.context_revision, context).await?;
             extras.sealed.insert(record.id, sealed);
         }
         Ok(())

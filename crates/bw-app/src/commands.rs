@@ -36,16 +36,25 @@ impl Engine {
     }
 
     /// Replaces a failed job's link and queues it again; its progress stays
-    /// when the new link serves the same file (ARCHITECTURE §7.3).
+    /// when the new link serves the same file (ARCHITECTURE §7.3). A link
+    /// on another origin is refused while the job holds secrets, which stay
+    /// bound to the origin they were given for (§9.2).
     pub async fn refresh_source(&self, id: JobId, input: Locator) -> Result<JobRecord, AppError> {
         if self.core.shared.protocol_for_input(&input).is_none() {
             return Err(AppError::Unsupported(input.to_string()));
         }
+        let _editing = self.core.shared.contexts.editing.lock().await;
+        let job = self.job(id).await?;
+        let moved = self.moved_context(&job, &input).await?;
+        let revision = moved.as_ref().map(|(revision, _)| *revision);
         let change = Change {
             event: Event::RefreshSource,
             command: "job.refreshSource",
-            edit: |job: &mut JobRecord| job.input = input,
-            extra: Vec::new(),
+            edit: |job: &mut JobRecord| {
+                job.input = input;
+                job.context_revision = revision.unwrap_or(job.context_revision);
+            },
+            extra: moved.into_iter().map(|(_, write)| write).collect(),
             notes: Vec::new(),
         };
         let job = self.core.shared.jobs.apply_change(id, change).await?;

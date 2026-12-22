@@ -7,7 +7,7 @@ import { EventBus } from "./events";
 import { FakeJobs } from "./fakeJobs";
 import { checkedRate, parsedRate, rateText } from "./fakeLimits";
 import { FakeLogs } from "./fakeLog";
-import { SlowRequestReads } from "./fakeRequest";
+import { SlowRequestReads, checkMoved } from "./fakeRequest";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
 import { FakeUndo } from "./fakeUndo";
@@ -97,7 +97,11 @@ export class FakeEngine implements EngineMethods {
   jobRestore: EngineApi["jobRestore"] = async (params) => this.undo.restore(params);
   jobUpdate: EngineApi["jobUpdate"] = async ({ id, ...changes }) => this.jobs.edit(id, changes);
   jobRetry: EngineApi["jobRetry"] = async (params = {}) => ({ jobs: this.jobs.retry(params, params.isRestart === true) });
-  jobRefreshSource: EngineApi["jobRefreshSource"] = async ({ id, input }) => this.jobs.update(id, { input });
+  jobRefreshSource: EngineApi["jobRefreshSource"] = async ({ id, input }) => {
+    const job = await this.jobGet({ id, include: ["request"] });
+    checkMoved(job.request, job.input, input);
+    return this.jobs.update(id, { input });
+  };
   jobForget: EngineApi["jobForget"] = async (params = {}) => ({ removed: this.jobs.remove(this.jobs.select(params).map((entry) => entry.id)) });
   jobMove: EngineApi["jobMove"] = async (params = {}) => ({ jobs: this.jobs.move(params) });
 

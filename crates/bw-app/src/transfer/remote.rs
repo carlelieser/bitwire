@@ -28,7 +28,7 @@ impl Attempt<'_> {
         let context = match stored {
             Some(sealed) => {
                 let shared = self.shared;
-                let opening = shared.contexts.open(self.id, job.context_revision, &sealed);
+                let opening = shared.contexts.open(job, &sealed);
                 self.until_stopped(opening).await??
             }
             None => RequestContext::default(),

@@ -4,6 +4,7 @@
 //! credential store holds the keys; a row opens only with the key it names,
 //! and a key is made only to seal, never to open.
 
+mod binding;
 mod format;
 mod key;
 mod plain;
@@ -11,10 +12,9 @@ mod plain;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use bw_core::ids::JobId;
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{
-    AdapterFailure, CredentialError, CredentialPort, FailureDetail, Retry, SealedContext, StatePort,
+    AdapterFailure, JobRecord, CredentialError, CredentialPort, FailureDetail, Retry, SealedContext, StatePort,
 };
 use bw_core::request::RequestContext;
 use chacha20poly1305::aead::{Aead, Generate, Payload};
@@ -51,17 +51,19 @@ impl Contexts {
         }
     }
 
+    /// `context` sealed under `revision` for `job`, its secrets bound to
+    /// the job's link.
     pub async fn seal(
         &self,
-        job: JobId,
+        job: &JobRecord,
         revision: u32,
         context: &RequestContext,
     ) -> Result<SealedContext, AppError> {
         let (key, cipher) = self.sealing.get_or_try_init(|| self.keys.for_sealing()).await?;
-        let plain = plain::to_json(context);
+        let plain = plain::to_json(&context.clone().bound_to(&job.input));
         let nonce = XNonce::generate();
         let header = Header::current(*key, revision);
-        let aad = header.aad(job);
+        let aad = header.aad(job.id);
         let payload = Payload {
             msg: &plain,
             aad: &aad,
@@ -80,24 +82,20 @@ impl Contexts {
     /// The job's context. A credential store that cannot be reached, and a
     /// context that cannot be read back because its key is gone or the row
     /// was altered, each fail the job with `storage` and their own detail.
-    pub async fn open(
-        &self,
-        job: JobId,
-        revision: u32,
-        sealed: &SealedContext,
-    ) -> Result<RequestContext, AdapterFailure> {
+    /// Its secrets are bound as [`binding`] says.
+    pub async fn open(&self, job: &JobRecord, sealed: &SealedContext) -> Result<RequestContext, AdapterFailure> {
         let (header, ciphertext) = Header::split(&sealed.ciphertext).map_err(|unknown| match unknown {
             Unknown::Damaged => unreadable("it is damaged"),
             Unknown::Newer => unreadable("a newer Bitwire saved it"),
             Unknown::Older => unreadable("an unreleased Bitwire saved it in an older format"),
         })?;
-        if header.revision != revision {
+        if header.revision != job.context_revision {
             return Err(unreadable("it is not the job's current one"));
         }
         let cipher = self.cipher_for(header.key).await?;
         let nonce =
             XNonce::try_from(sealed.nonce.as_slice()).map_err(|_| unreadable("its nonce is damaged"))?;
-        let aad = header.aad(job);
+        let aad = header.aad(job.id);
         let payload = Payload {
             msg: ciphertext,
             aad: &aad,
@@ -107,9 +105,8 @@ impl Contexts {
             .map(Zeroizing::new)
             .map_err(|_| unreadable("the key does not open it"))?;
         let plain: Plain = serde_json::from_slice(&plain).map_err(|_| unreadable("it is damaged"))?;
-        plain
-            .into_context()
-            .ok_or_else(|| unreadable("its referrer is damaged"))
+        let context = plain.into_context().ok_or_else(|| unreadable("it is damaged"))?;
+        self.bound(job, context).await
     }
 
     /// The key `id` names, kept once read.

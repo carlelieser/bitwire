@@ -35,6 +35,23 @@ pub fn check_one_origin(
     Ok(())
 }
 
+/// Refuses `input` as a job's new link when it is on another origin than
+/// the one the job's secrets are bound to, while the job holds any, so
+/// they never reach a site they were not given for. The user agent and
+/// referrer may move. The refusal names the first secret held, which
+/// `job.update` clears.
+pub fn check_moved(context: &RequestContext, input: &Locator) -> Result<(), RequestRefusal> {
+    let is_same_origin = context.origin.as_ref() == Some(&input.origin());
+    let Some(field) = held(context).next().filter(|_| !is_same_origin) else {
+        return Ok(());
+    };
+    let reason = format!(
+        "the job's saved {} go only to the site they were given for; clear them with job.update before giving a link on another site",
+        field.name()
+    );
+    Err(RequestRefusal::new(field, reason))
+}
+
 /// The options `context` holds that only their own origin may receive,
 /// in the order a refusal names them. Every field is named here, so one
 /// added to the context is sorted into secret or not before it builds.
@@ -46,6 +63,7 @@ fn held(context: &RequestContext) -> impl Iterator<Item = RequestField> {
         user_agent: _,
         credential: _,
         answers: _,
+        origin: _,
     } = context;
     let secrets = [
         (RequestField::Cookies, cookies.is_some()),

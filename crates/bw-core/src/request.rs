@@ -87,6 +87,47 @@ pub struct RequestContext {
     pub credential: Option<CredentialRef>,
     /// Answers to a plugin's `needs-input` form, by field id.
     pub answers: Vec<(String, Secret)>,
+    /// The origin its secrets were given for, the only one they reach;
+    /// with none they reach no site.
+    pub origin: Option<url::Origin>,
+}
+
+impl RequestContext {
+    /// The context with its secrets bound to `input`'s origin.
+    #[must_use]
+    pub fn bound_to(self, input: &Locator) -> Self {
+        Self {
+            origin: Some(input.origin()),
+            ..self
+        }
+    }
+
+    /// Whether its cookies, headers, and every other secret may go to
+    /// `url`: only when it is on the origin they are bound to.
+    pub fn is_bound_to(&self, url: &Url) -> bool {
+        self.origin.as_ref() == Some(&url.origin())
+    }
+
+    /// The context with what may reach any site alone: the user agent and
+    /// the referrer, which a request to another origin cuts to its origin.
+    #[must_use]
+    pub fn without_secrets(&self) -> Self {
+        Self {
+            referrer: self.referrer.clone(),
+            user_agent: self.user_agent.clone(),
+            origin: self.origin.clone(),
+            ..Self::default()
+        }
+    }
+
+    pub fn holds_secrets(&self) -> bool {
+        *self != self.without_secrets()
+    }
+
+    /// Whether it holds nothing to send, wherever it is bound.
+    pub fn is_empty(&self) -> bool {
+        self.referrer.is_none() && self.user_agent.is_none() && !self.holds_secrets()
+    }
 }
 
 /// One way to fetch a resource.

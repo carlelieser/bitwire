@@ -135,7 +135,8 @@ pub const METHODS: [Method; 31] = [
         result: reference::<JobView>,
         ..method(
             "job.refreshSource",
-            "Gives a failed job a new link and queues it again.",
+            "Gives a failed job a new link and queues it again. A link on another origin is \
+             refused while the job has saved cookies or headers, which go only to their own.",
             Scope::Control,
         )
     },

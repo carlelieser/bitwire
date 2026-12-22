@@ -1,11 +1,13 @@
 //! A job's request options after `job.add` (ARCHITECTURE §9.2): reading
-//! them back for `job.get`, and `job.update` replacing or clearing them.
+//! them back for `job.get`, `job.update` replacing or clearing them, and
+//! `job.refreshSource` keeping them bound to their origin.
 //! A change is stored sealed under a fresh nonce and applies from the
 //! job's next attempt.
 
 use std::fmt;
 
 use bw_core::ids::JobId;
+use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, StateWrite};
 use bw_core::request::{Referrer, RequestContext, Secret};
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
@@ -100,7 +102,7 @@ impl Engine {
         match shared.jobs.state.request_context(job.id).await? {
             Some(sealed) => shared
                 .contexts
-                .open(job.id, job.context_revision, &sealed)
+                .open(job, &sealed)
                 .await
                 .map_err(AppError::Credentials),
             None => Ok(RequestContext::default()),
@@ -108,10 +110,8 @@ impl Engine {
     }
 
     /// Applies `change` to the job's stored options and checks the whole
-    /// result as `job.add` would. Returns the next revision, which the
-    /// caller stores with the job in the same commit, and the write that
-    /// stores the result: sealed under that revision and a fresh nonce, or
-    /// the row removed once nothing is left. The caller holds `editing`.
+    /// result as `job.add` would. Returns what [`Engine::resealed`] does.
+    /// The caller holds `editing`.
     pub(crate) async fn changed_context(
         &self,
         job: &JobRecord,
@@ -120,13 +120,42 @@ impl Engine {
         let mut context = self.stored_context(job).await?;
         change.apply(&mut context);
         request_rules::check(&context).map_err(AppError::RequestOption)?;
+        self.resealed(job, &context).await
+    }
+
+    /// Refuses `input` as the job's new link while the job holds secrets
+    /// bound to another origin; otherwise returns what [`Engine::resealed`]
+    /// does with the job on `input`, or nothing when it has no stored
+    /// context. The caller holds `editing`.
+    pub(crate) async fn moved_context(
+        &self,
+        job: &JobRecord,
+        input: &Locator,
+    ) -> Result<Option<(u32, StateWrite)>, AppError> {
+        if self.core.shared.jobs.state.request_context(job.id).await?.is_none() {
+            return Ok(None);
+        }
+        let context = self.stored_context(job).await?;
+        request_rules::check_moved(&context, input).map_err(AppError::RequestOption)?;
+        let moved = JobRecord {
+            input: input.clone(),
+            ..job.clone()
+        };
+        self.resealed(&moved, &context).await.map(Some)
+    }
+
+    /// The job's next context revision, which the caller stores with the
+    /// job in the same commit, and the write that stores `context`: sealed
+    /// under that revision and a fresh nonce, bound to the job's link, or
+    /// the row removed once nothing is left.
+    async fn resealed(&self, job: &JobRecord, context: &RequestContext) -> Result<(u32, StateWrite), AppError> {
         let revision = job.context_revision.checked_add(1).ok_or_else(|| {
             AppError::InvalidInput("the job's request options cannot change again".to_owned())
         })?;
-        if context == RequestContext::default() {
+        if context.is_empty() {
             return Ok((revision, StateWrite::DeleteRequestContext(job.id)));
         }
-        let sealed = self.core.shared.contexts.seal(job.id, revision, &context).await?;
+        let sealed = self.core.shared.contexts.seal(job, revision, context).await?;
         Ok((revision, StateWrite::PutRequestContext { job: job.id, sealed }))
     }
 }

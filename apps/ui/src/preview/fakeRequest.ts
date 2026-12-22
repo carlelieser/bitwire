@@ -105,6 +105,15 @@ function checkOrigins(inputs: readonly AddInput[], options: AddOptions): void {
   }
 }
 
+/** Refuses `to` as a job's new link when it is on another origin than `from` while the job holds secrets, as `job.refreshSource` does. */
+export function checkMoved(view: RequestView | undefined, from: string, to: string): void {
+  const held = view?.cookies === undefined ? (view?.headerNames === undefined ? undefined : "headers") : "cookies";
+  if (held === undefined || originOf(from) === originOf(to)) {
+    return;
+  }
+  throw new Refusal(held, held, `the job's saved ${held} go only to the site they were given for; clear them with job.update before giving a link on another site`).toError();
+}
+
 function planned(values: Values, maxConnections: number | undefined): Planned {
   const request = viewOf(values);
   return { ...(request === undefined ? {} : { request }), ...(maxConnections === undefined ? {} : { maxConnections }) };

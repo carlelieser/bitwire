@@ -17,6 +17,9 @@ pub(super) struct Plain {
     user_agent: Option<String>,
     credential: Option<String>,
     answers: Vec<(String, Secret)>,
+    /// The origin the secrets are bound to; absent from rows sealed before
+    /// contexts kept it, and for an input that is not a URL.
+    origin: Option<String>,
 }
 
 impl From<&RequestContext> for Plain {
@@ -28,6 +31,11 @@ impl From<&RequestContext> for Plain {
             user_agent: context.user_agent.clone(),
             credential: context.credential.as_ref().map(|reference| reference.0.clone()),
             answers: context.answers.clone(),
+            origin: context
+                .origin
+                .as_ref()
+                .filter(|origin| origin.is_tuple())
+                .map(url::Origin::ascii_serialization),
         }
     }
 }
@@ -47,6 +55,7 @@ impl Plain {
     pub(super) fn into_context(self) -> Option<RequestContext> {
         let referrer = self.referrer.as_deref().map(Url::parse).transpose().ok()?;
         let referrer = referrer.map(Referrer::new);
+        let origin = self.origin.as_deref().map(Url::parse).transpose().ok()?;
         Some(RequestContext {
             cookies: self.cookies,
             headers: self.headers,
@@ -54,6 +63,7 @@ impl Plain {
             user_agent: self.user_agent,
             credential: self.credential.map(CredentialRef),
             answers: self.answers,
+            origin: origin.map(|url| url.origin()),
         })
     }
 }

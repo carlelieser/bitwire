@@ -167,7 +167,16 @@ only when its header's revision matches it, so a stale row put back over a
 newer one fails. A version above
 the engine's is reported as written by a newer Bitwire; every field of the
 JSON is optional, so a field added later leaves older rows readable. A job
-whose context is empty has no row. The 256-bit key is held in the OS keychain
+whose context is empty has no row. The JSON's `origin` is the origin
+(scheme, host, and port) of the job's link when the row was sealed: the
+only one its cookies, headers, and every other secret reach
+([§9.2](#92-protocol)); the user agent and the referrer, cut as below, go
+anywhere. Every seal binds it to the job's link of that moment. A row
+sealed before the JSON held an origin is bound, when opened, to the job's
+link if the job's log reaches back to its `added` entry and holds no
+`link_updated`; otherwise the link may have moved since the secrets were
+given, so they are dropped from the opened context, never sent, and
+`job.get` reports none until `job.update` gives them again. The 256-bit key is held in the OS keychain
 through `CredentialPort` (or the file vault, [§12.3](#123-security)) as hex
 under the service `Bitwire` and the name `request-context-key-{key id}`.
 A key id is 128 random bits, in hex in the name. The setting
@@ -612,7 +621,8 @@ offers no validator).
 
 `job.refreshSource` replaces an expired URL (403/410 → `Failed` with
 `link_expired`). Progress is kept when size and validator match the stored
-ones; otherwise `resume.on_remote_change` applies.
+ones; otherwise `resume.on_remote_change` applies Saved cookies and headers
+stay on their origin ([§9.2](#92-protocol)).
 
 ### 7.4 Bandwidth control
 
@@ -1234,6 +1244,18 @@ Conventions:
   is left. Like settings, these apply from the job's next attempt: a
   running attempt keeps the options and connection limit it started with
   and is not restarted; pausing and resuming starts a new one.
+- `job.refreshSource` keeps the job's request context. Its secrets stay
+  bound to the origin they were given for ([§5](#5-domain-model)), so a
+  new link on that origin keeps them, and one on any other origin, while
+  the job holds any secret, is `invalid_input` with `data.field` and
+  `data.path` naming the saved option to clear (`cookies`, else
+  `headers`, as `job.update` takes them) and changes nothing: the client
+  clears them with `job.update`, or re-enters them for the new site after
+  the refresh. Refusing, rather than dropping them, matches `job.add`,
+  which refuses secrets that would reach more than one origin instead of
+  leaving some inputs without them. The user agent and referrer move with
+  the link. The context is sealed again under its next revision, bound to
+  the new link, in the commit that stores it.
 - `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
   back with their ids, places, and files from the Trash (FEATURES §5.1
   "Confirmation dialogs"). The engine holds removed jobs in
@@ -1485,7 +1507,7 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 | Hostile plugin                          | WASM sandbox, capability grants, resource limits, signed packages          |
 | Plugin reaching the LAN or localhost    | Private, loopback, and link-local addresses refused unless granted `local` or typed by the user; checked on each resolved connection address (defeats DNS rebinding) |
 | Plugin-driven UI abuse                  | Effects (open URL, clipboard, forms) only after a user gesture; `open-url` limited to `http(s)`; sign-in callback is a single-use loopback listener |
-| Cookie leakage                          | Request contexts encrypted at rest; sent only to the origin (scheme, host, port) they were captured for, including its own redirects; a redirect to any other origin is followed without them; deleted with job |
+| Cookie leakage                          | Request contexts encrypted at rest; sent only to the origin (scheme, host, port) they were captured for, which the sealed row records, including its own redirects; a redirect to any other origin is followed without them, and a new link on another origin is refused while they are saved; deleted with job |
 | TLS downgrade / MITM                    | `rustls` with platform verifier; insecure opt-out per host only (below)    |
 | Unknown SFTP host                       | Host keys checked against `known_hosts`; unknown keys fail the job with `host_key_unknown` until the user accepts |
 | Decompression bomb in post-processing   | Extractor enforces ratio and size limits; runs on a capped worker          |

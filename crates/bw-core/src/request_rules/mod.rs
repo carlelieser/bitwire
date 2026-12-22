@@ -15,7 +15,7 @@ use crate::request::{Referrer, RequestContext};
 
 mod origins;
 
-pub use origins::check_one_origin;
+pub use origins::{check_moved, check_one_origin};
 
 /// The per-job option a refusal is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
