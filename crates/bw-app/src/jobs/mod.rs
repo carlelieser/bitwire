@@ -2,11 +2,10 @@
 //! through here under one lock, so a command and a running transfer never
 //! overwrite each other's update.
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use bw_core::checksum::Checksum;
-use bw_core::ids::{JobId, QueueId};
+use bw_core::ids::JobId;
 use bw_core::job::{Event, State, transition};
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, StatePort, StateWrite};
@@ -14,7 +13,14 @@ use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
 use tokio::sync::Mutex;
 
+use crate::progress::Progress;
 use crate::{AppError, log};
+
+mod arrange;
+mod running;
+
+pub use arrange::Placement;
+use running::{Running, Waiting};
 
 /// A state change with the edits and writes that go with it.
 pub(crate) struct Change<F> {
@@ -26,20 +32,12 @@ pub(crate) struct Change<F> {
     pub notes: Vec<LogEvent>,
 }
 
-/// Where [`Jobs::arrange`] puts jobs: first or last of all, or just
-/// before another job.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Placement {
-    Top,
-    Bottom,
-    Before(JobId),
-}
-
 pub(crate) struct Jobs {
     pub state: Arc<dyn StatePort>,
     pub events: Arc<dyn EventSink>,
     pub clock: Arc<dyn ClockPort>,
     lock: Mutex<()>,
+    running: Running,
 }
 
 impl Jobs {
@@ -49,6 +47,7 @@ impl Jobs {
             events,
             clock,
             lock: Mutex::new(()),
+            running: Running::default(),
         }
     }
 
@@ -57,12 +56,11 @@ impl Jobs {
     }
 
     /// The job and its log as one change left them, never between a
-    /// change and its entry.
+    /// change and its entry: a change stores both in one batch, and the
+    /// store reads both at once.
     pub async fn with_log(&self, id: JobId, after: Option<u64>) -> Result<(JobRecord, JobLog), AppError> {
-        let _guard = self.lock.lock().await;
-        let job = self.get(id).await?;
-        let log = self.state.job_log(id, after).await?;
-        Ok((job, log))
+        let read = self.state.job_with_log(id, after).await?;
+        read.ok_or(AppError::UnknownJob(id))
     }
 
     /// Moves the job through `event`, stores it, and publishes the change.
@@ -97,9 +95,7 @@ impl Jobs {
             command: change.command,
         })?;
         if previous != current {
-            job.error_message = None;
-            job.disk_full = None;
-            job.retry_at = None;
+            forget_the_last_state(&mut job);
         }
         let before = job.checksums.clone();
         (change.edit)(&mut job);
@@ -107,11 +103,16 @@ impl Jobs {
         let at = self.clock.wall();
         stamp(&mut job, previous, at);
         let logged = log::transition(change.event, previous, &job);
+        let waiting = Waiting::take(self.progress(id));
         let mut writes = change.extra;
         writes.extend(stored(&job, &before));
+        writes.extend(waiting.writes(id));
         let notes = change.notes.into_iter().chain(logged);
         writes.extend(notes.map(|event| log::note(id, at, event)));
-        self.state.commit(writes).await?;
+        if let Err(error) = self.state.commit(writes).await {
+            waiting.restore();
+            return Err(error.into());
+        }
         if previous != current {
             self.events.publish(DomainEvent::JobState {
                 job: id,
@@ -166,18 +167,29 @@ impl Jobs {
     /// Stores each job's completed bytes, with its segment map when it has
     /// one and the log entries its connections noted, in one transaction.
     /// Jobs removed meanwhile are skipped.
-    pub async fn checkpoint(&self, entries: Vec<(JobId, u64, Vec<StateWrite>)>) -> Result<(), AppError> {
+    pub async fn checkpoint(
+        &self,
+        entries: Vec<(Arc<Progress>, u64, Vec<StateWrite>)>,
+    ) -> Result<(), AppError> {
         let _guard = self.lock.lock().await;
         let mut writes = Vec::new();
-        for (id, completed_bytes, extra) in entries {
-            let Some(mut job) = self.state.job(id).await? else {
+        let mut taken = Vec::new();
+        for (progress, completed_bytes, extra) in entries {
+            let Some(mut job) = self.state.job(progress.job).await? else {
                 continue;
             };
             job.completed_bytes = completed_bytes;
             writes.push(StateWrite::put_job(job));
             writes.extend(extra);
+            let waiting = Waiting::take(Some(Arc::clone(&progress)));
+            writes.extend(waiting.writes(progress.job));
+            taken.push(waiting);
         }
-        self.state.commit(writes).await.map_err(AppError::from)
+        let stored = self.state.commit(writes).await;
+        if stored.is_err() {
+            taken.into_iter().for_each(Waiting::restore);
+        }
+        stored.map_err(AppError::from)
     }
 
     /// Stores a write that does not touch a job's row, such as `DeleteJob`.
@@ -190,38 +202,6 @@ impl Jobs {
     pub async fn next_position(&self) -> Result<i64, AppError> {
         let jobs = self.state.jobs(None).await?;
         Ok(jobs.last().map_or(0, |job| job.position + 1))
-    }
-
-    /// Moves `ids`, keeping their order, to `placement`, and into `queue`
-    /// when given; numbers every job's position afresh. Returns the jobs
-    /// whose record changed; changes none when an id is unknown.
-    pub async fn arrange(
-        &self,
-        ids: &[JobId],
-        placement: Placement,
-        queue: Option<QueueId>,
-    ) -> Result<Vec<JobRecord>, AppError> {
-        let _guard = self.lock.lock().await;
-        let chosen: HashSet<JobId> = ids.iter().copied().collect();
-        let (mut moved, mut rest): (Vec<JobRecord>, Vec<JobRecord>) = self
-            .state
-            .jobs(None)
-            .await?
-            .into_iter()
-            .partition(|job| chosen.contains(&job.id));
-        if let Some(missing) = ids.iter().find(|id| !moved.iter().any(|job| job.id == **id)) {
-            return Err(AppError::UnknownJob(*missing));
-        }
-        let at = slot(&rest, placement, &chosen)?;
-        for job in &mut moved {
-            job.queue = queue.unwrap_or(job.queue);
-        }
-        rest.splice(at..at, moved);
-        let changed = renumber(rest, &chosen);
-        self.state
-            .commit(changed.iter().cloned().map(StateWrite::put_job).collect())
-            .await?;
-        Ok(changed)
     }
 }
 
@@ -238,6 +218,14 @@ pub(crate) fn stored(job: &JobRecord, before: &[Checksum]) -> Vec<StateWrite> {
     writes
 }
 
+/// Drops the previous state's failure message and shortfall, and the time
+/// of the retry it waited for.
+fn forget_the_last_state(job: &mut JobRecord) {
+    job.error_message = None;
+    job.disk_full = None;
+    job.retry_at = None;
+}
+
 /// Notes when the job completed, and when a run that holds a queue slot
 /// starts or ends; an ended run adds to the job's elapsed time.
 fn stamp(job: &mut JobRecord, previous: State, at: Timestamp) {
@@ -252,33 +240,4 @@ fn stamp(job: &mut JobRecord, previous: State, at: Timestamp) {
         }
         _ => {}
     }
-}
-
-/// The index in `rest` that `placement` names.
-fn slot(rest: &[JobRecord], placement: Placement, chosen: &HashSet<JobId>) -> Result<usize, AppError> {
-    match placement {
-        Placement::Top => Ok(0),
-        Placement::Bottom => Ok(rest.len()),
-        Placement::Before(target) if chosen.contains(&target) => Err(AppError::InvalidInput(
-            "a job cannot move before itself".to_owned(),
-        )),
-        Placement::Before(target) => rest
-            .iter()
-            .position(|job| job.id == target)
-            .ok_or(AppError::UnknownJob(target)),
-    }
-}
-
-/// Gives each job its index as position; returns the moved jobs and those
-/// whose position changed.
-fn renumber(jobs: Vec<JobRecord>, chosen: &HashSet<JobId>) -> Vec<JobRecord> {
-    let mut changed = Vec::new();
-    for (index, mut job) in jobs.into_iter().enumerate() {
-        let position = i64::try_from(index).unwrap_or(i64::MAX);
-        if job.position != position || chosen.contains(&job.id) {
-            job.position = position;
-            changed.push(job);
-        }
-    }
-    changed
 }

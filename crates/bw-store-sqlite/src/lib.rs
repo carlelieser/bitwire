@@ -51,6 +51,7 @@ impl SqliteStore {
             )
             .map_err(codec::state_error)?;
         migrate::migrate(&mut connection, path)?;
+        log::recount(&mut connection).map_err(codec::state_error)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
@@ -126,6 +127,15 @@ impl StatePort for SqliteStore {
 
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {
         self.run(move |connection| log::of_job(connection, job, after))
+            .await
+    }
+
+    async fn job_with_log(
+        &self,
+        job: JobId,
+        after: Option<u64>,
+    ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
+        self.run(move |connection| log::with_job(connection, job, after))
             .await
     }
 

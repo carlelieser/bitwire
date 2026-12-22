@@ -234,8 +234,7 @@ async fn a_job_left_active_by_a_crash_runs_again() {
 
     fixture.wait_for_state(interrupted.id, State::Complete).await;
     assert_eq!(downloaded(&fixture).as_deref(), Some(&body()[..]));
-    let log = fixture.engine.log(interrupted.id, None).await.expect("log");
-    let events: Vec<_> = log.entries.into_iter().map(|logged| logged.entry.event).collect();
+    let events = fixture.logged(interrupted.id).await;
     assert_eq!(
         events[..2],
         [LogEvent::Interrupted, LogEvent::Started],

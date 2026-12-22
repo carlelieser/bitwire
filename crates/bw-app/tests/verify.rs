@@ -64,8 +64,7 @@ async fn verifying_reports_the_bytes_hashed_up_to_the_whole_file() {
 
 /// The first mismatch logged as a restart, the second as the failure.
 async fn assert_logs_one_restart_then_the_failure(fixture: &Fixture, id: JobId, message: &str) {
-    let log = fixture.engine.log(id, None).await.expect("log");
-    let events: Vec<_> = log.entries.into_iter().map(|logged| logged.entry.event).collect();
+    let events = fixture.logged(id).await;
     let restart = LogEvent::ChecksumMismatch {
         algorithm: "fnv1a64".to_owned(),
     };

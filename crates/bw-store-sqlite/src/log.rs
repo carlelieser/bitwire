@@ -4,10 +4,12 @@
 
 use bw_core::ids::JobId;
 use bw_core::log::{ENTRIES_KEPT, ENTRIES_PER_JOB, JobLog, LogEntry, LogEvent, LoggedEntry};
+use bw_core::ports::JobRecord;
 use bw_core::time::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::codec::{corrupt, from_sql_int, to_sql_int};
+use crate::jobs;
 
 /// The `event_counts` scope that counts every row.
 const EVERY_ROW: &str = "*";
@@ -104,7 +106,35 @@ fn excess(transaction: &Transaction<'_>, scope: &str, bound: u64) -> rusqlite::R
     Ok(rows.unwrap_or(0) - to_sql_int(bound))
 }
 
-pub fn of_job(connection: &mut Connection, job: JobId, after: Option<u64>) -> rusqlite::Result<JobLog> {
+/// Counts the rows again, so a count that drifted from the table never
+/// makes the bounds drop entries they should keep.
+pub fn recount(connection: &mut Connection) -> rusqlite::Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "DELETE FROM event_counts;
+         INSERT INTO event_counts (scope, rows) SELECT '*', COUNT(*) FROM events HAVING COUNT(*) > 0;
+         INSERT INTO event_counts (scope, rows)
+             SELECT job_id, COUNT(*) FROM events WHERE job_id IS NOT NULL GROUP BY job_id;",
+    )?;
+    transaction.commit()
+}
+
+/// The job and its log in one read transaction.
+pub fn with_job(
+    connection: &mut Connection,
+    id: JobId,
+    after: Option<u64>,
+) -> rusqlite::Result<Option<(JobRecord, JobLog)>> {
+    let transaction = connection.transaction()?;
+    let Some(job) = jobs::job(&transaction, id)? else {
+        return Ok(None);
+    };
+    let log = of_job(&transaction, id, after)?;
+    transaction.finish()?;
+    Ok(Some((job, log)))
+}
+
+pub fn of_job(connection: &Connection, job: JobId, after: Option<u64>) -> rusqlite::Result<JobLog> {
     let id = job.to_string();
     let oldest: Option<String> = connection
         .query_row(

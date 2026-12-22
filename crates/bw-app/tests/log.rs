@@ -9,39 +9,25 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use bw_app::{AddJob, AppError, Data, Settings, Tuning};
+use bw_app::{AppError, Data, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
-use bw_core::locator::Locator;
 use bw_core::log::{LogEvent, LogLevel};
 use bw_core::ports::{AdapterFailure, ClockPort, Retry, StatePort};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
 use support::faulty_state::FaultyState;
-use support::{BLOCK, Break, Fixture, GatedProtocol, PausedClock, Setup, URL, idle, settings};
+use support::splitting::{CHUNK, MIDWAY, add, reset, splitting_setup};
+use support::{BLOCK, Fixture, GatedProtocol, PausedClock, Setup, idle, settings};
 
 const NOW: i64 = 5_000;
-/// Halfway through the second block.
-const MIDWAY: u64 = BLOCK + BLOCK / 2;
-/// The gated protocol's chunk size.
-const CHUNK: u64 = 4 * 1024;
-
-fn add() -> AddJob {
-    AddJob {
-        input: Locator::parse(URL).expect("fixture URL"),
-        directory: None,
-        queue: None,
-    }
-}
-
 fn busy() -> AdapterFailure {
     let retry = Retry::TransientAfter(Duration::from_secs(30));
     AdapterFailure::new(JobErrorKind::HttpStatus, retry, "HTTP 503")
 }
 
 async fn events(fixture: &Fixture, id: JobId) -> Vec<LogEvent> {
-    let log = fixture.engine.log(id, None).await.expect("log");
-    log.entries.into_iter().map(|logged| logged.entry.event).collect()
+    fixture.logged(id).await
 }
 
 #[tokio::test(start_paused = true)]
@@ -60,7 +46,7 @@ async fn a_waiting_job_logs_why_and_until_when_at_the_clock_time() {
     let id = fixture.engine.add(add()).await.expect("add").id;
     fixture.wait_for_state(id, State::Waiting).await;
 
-    let log = fixture.engine.log(id, None).await.expect("log");
+    let log = fixture.engine.job_and_log(id, None).await.expect("log").1;
 
     let last = log.entries.last().expect("entries").entry.clone();
     let retrying = LogEvent::Retrying {
@@ -71,36 +57,6 @@ async fn a_waiting_job_logs_why_and_until_when_at_the_clock_time() {
     assert_eq!(last.event, retrying);
     assert_eq!(last.event.level(), LogLevel::Warning);
     assert!(log.entries.iter().all(|logged| logged.entry.at.0 == NOW));
-}
-
-/// Four connections over single-block ranges; the last block's stream
-/// waits before its last chunk, and checkpoints come only as a transfer
-/// stops or ends.
-fn splitting_setup(state: Arc<MemoryState>) -> Setup {
-    Setup {
-        state,
-        settings: Settings {
-            connections_per_job: 4,
-            min_segment: BLOCK,
-            checkpoint_interval: Duration::from_secs(86_400),
-            tuning: Tuning {
-                slow_for: Duration::MAX,
-                endgame_permille: 0,
-                ..Tuning::default()
-            },
-            ..settings()
-        },
-        ..Setup::default()
-    }
-}
-
-fn reset() -> Break {
-    let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "reset");
-    Break {
-        offset: MIDWAY,
-        times: 1,
-        failure,
-    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -182,11 +138,35 @@ async fn a_job_and_its_log_are_read_as_one_change_left_them() {
     let (job, log) = read.await.expect("read").expect("job and log");
     resumed.await.expect("resume").expect("resumed");
     let last = log.entries.last().expect("entries").entry.event.clone();
-    assert!(matches!(job.state, State::Paused { .. }), "{:?}", job.state);
-    assert!(
-        matches!(last, LogEvent::Paused { .. }),
-        "the log ran ahead of the job: {last:?}"
-    );
+    let is_paused = matches!(job.state, State::Paused { .. });
+    let logs_paused = matches!(last, LogEvent::Paused { .. });
+    assert_eq!(is_paused, logs_paused, "{:?} with {last:?} last", job.state);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_checkpoint_goes_ahead_while_a_log_read_waits() {
+    let memory = Arc::new(MemoryState::default());
+    let held = Arc::new(FaultyState::holding_log_reads(memory.clone()));
+    let setup = Setup {
+        state: memory,
+        settings: Settings {
+            checkpoint_interval: Duration::from_secs(1),
+            ..settings()
+        },
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_over(setup, GatedProtocol::gated_at(2 * BLOCK), held.clone()).await;
+    let id = fixture.engine.add(add()).await.expect("add").id;
+    fixture.wait_for_state(id, State::Active).await;
+    let engine = fixture.engine.clone();
+    let read = tokio::spawn(async move { engine.job_and_log(id, None).await });
+    idle().await;
+
+    let stored = fixture.wait_for(id, |job| job.completed_bytes >= 2 * BLOCK).await;
+
+    held.open_log_reads();
+    read.await.expect("read").expect("job and log");
+    assert!(stored.completed_bytes >= 2 * BLOCK);
 }
 
 #[tokio::test(start_paused = true)]
@@ -195,7 +175,7 @@ async fn the_log_leaves_with_its_job_and_comes_back_with_undo() {
     let id = fixture.engine.add(add()).await.expect("add").id;
     fixture.wait_for_state(id, State::Active).await;
     fixture.engine.pause(id).await.expect("pause");
-    let before = fixture.engine.log(id, None).await.expect("log");
+    let before = fixture.engine.job_and_log(id, None).await.expect("log").1;
 
     let removed = fixture.engine.remove(id, Data::Keep).await.expect("remove");
     let gone = fixture.state.job_log(id, None).await.expect("log");
@@ -207,7 +187,7 @@ async fn the_log_leaves_with_its_job_and_comes_back_with_undo() {
         .expect("restore");
 
     assert_eq!(gone.entries, Vec::new(), "the log outlived its job");
-    assert_eq!(fixture.engine.log(id, None).await.expect("log"), before);
+    assert_eq!(fixture.engine.job_and_log(id, None).await.expect("log").1, before);
 }
 
 #[tokio::test(start_paused = true)]
@@ -218,7 +198,7 @@ async fn a_forgotten_job_leaves_no_log() {
 
     fixture.engine.forget(id).await.expect("forget");
 
-    let unknown = fixture.engine.log(id, None).await;
+    let unknown = fixture.engine.job_and_log(id, None).await;
     assert!(matches!(unknown, Err(AppError::UnknownJob(_))), "{unknown:?}");
     assert_eq!(
         fixture.state.job_log(id, None).await.expect("log").entries,
@@ -265,7 +245,7 @@ async fn a_change_is_logged_at_the_time_it_is_stamped_with() {
     fixture.wait_for_state(id, State::Complete).await;
 
     let job = fixture.engine.job(id).await.expect("job");
-    let log = fixture.engine.log(id, None).await.expect("log");
+    let log = fixture.engine.job_and_log(id, None).await.expect("log").1;
 
     let at = |event: &LogEvent| {
         let found = log.entries.iter().find(|logged| &logged.entry.event == event);

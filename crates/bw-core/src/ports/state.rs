@@ -43,6 +43,14 @@ pub trait StatePort: Send + Sync {
     /// entries after that `seq`.
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError>;
 
+    /// The job with its log as [`StatePort::job_log`] reads it, in one
+    /// read, so no commit lands between the two; `None` for no such job.
+    async fn job_with_log(
+        &self,
+        job: JobId,
+        after: Option<u64>,
+    ) -> Result<Option<(JobRecord, JobLog)>, StateError>;
+
     /// Overwrites what deleted records left behind in the store's files, so
     /// a forgotten job cannot be read back from them (F-7.3).
     async fn purge(&self) -> Result<(), StateError>;

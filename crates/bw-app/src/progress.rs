@@ -100,7 +100,6 @@ pub(crate) struct Snapshot {
     pub bytes_per_second: u64,
     /// Open connections, not counting those waiting out a backoff.
     pub connections: u32,
-    pub notes: Vec<LogEntry>,
 }
 
 impl Progress {
@@ -198,18 +197,28 @@ impl Progress {
             coverage: tracked.coverage.clone(),
             bytes_per_second,
             connections: open_count(&tracked.links),
-            notes: std::mem::take(&mut tracked.notes),
         })
     }
 
-    /// A checkpoint failed: keep the changes for the next one, with the
-    /// log entries it took, and stop the transfer.
-    pub fn fail(&self, error: StorageError, notes: Vec<LogEntry>) {
+    /// The entries noted since they were last taken, oldest first.
+    pub fn take_notes(&self) -> Vec<LogEntry> {
+        std::mem::take(&mut self.lock().notes)
+    }
+
+    /// Gives back `notes` a failed batch took, ahead of any noted since.
+    pub fn restore_notes(&self, notes: Vec<LogEntry>) {
+        let mut tracked = self.lock();
+        tracked.is_dirty = true;
+        let newer = std::mem::replace(&mut tracked.notes, notes);
+        tracked.notes.extend(newer);
+    }
+
+    /// A checkpoint failed: keep the changes for the next one, and stop
+    /// the transfer.
+    pub fn fail(&self, error: StorageError) {
         let mut tracked = self.lock();
         tracked.is_dirty = true;
         tracked.failure.get_or_insert(error);
-        let newer = std::mem::replace(&mut tracked.notes, notes);
-        tracked.notes.extend(newer);
     }
 }
 

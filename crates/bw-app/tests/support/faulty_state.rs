@@ -52,6 +52,11 @@ impl FaultyState {
     pub fn open_log_reads(&self) {
         self.log_reads.add_permits(OPEN);
     }
+
+    async fn log_read(&self) {
+        let permit = self.log_reads.acquire().await.expect("never closed");
+        drop(permit);
+    }
 }
 
 fn logs_a_connection_failure(write: &StateWrite) -> bool {
@@ -107,9 +112,17 @@ impl StatePort for FaultyState {
     }
 
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {
-        let permit = self.log_reads.acquire().await.expect("never closed");
-        drop(permit);
+        self.log_read().await;
         self.inner.job_log(job, after).await
+    }
+
+    async fn job_with_log(
+        &self,
+        job: JobId,
+        after: Option<u64>,
+    ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
+        self.log_read().await;
+        self.inner.job_with_log(job, after).await
     }
 
     async fn purge(&self) -> Result<(), StateError> {
