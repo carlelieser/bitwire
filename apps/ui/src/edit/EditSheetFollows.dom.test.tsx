@@ -52,3 +52,50 @@ describe("the editor when its job is removed", () => {
     expect(calls.filter(([method]) => method === "job.update")).toEqual([]);
   });
 });
+
+describe("the editor when a field the person changed moves elsewhere", () => {
+  async function open() {
+    const user = person();
+    const { api } = await fakeApi("request-options");
+    const job = (await api.jobList()).jobs.find((entry) => entry.name === EVERYTHING_SAVED) as JobView;
+    const [jobs, setJobs] = createSignal<readonly JobView[]>([job]);
+    const queues = new Map([["q1", "Work"], ["q2", "Night"]]);
+    render(() => <EditSheet api={api} jobs={jobs()} queues={queues} sizeBase={1000} chooseFolder={() => Promise.resolve(null)} onClose={() => undefined} />);
+    await settleReads();
+    return { user, job, setJobs };
+  }
+  const name = () => screen.getByLabelText("Name") as HTMLInputElement;
+
+  it("tells the new value under the field without blocking Save, and only for a field the person touched", async () => {
+    const { user, job, setJobs } = await open();
+    await user.clear(name());
+    await user.type(name(), "mine.bin");
+    expect(screen.queryByText(/Changed elsewhere/)).toBeNull();
+
+    setJobs([{ ...job, name: "theirs.bin", directory: "/elsewhere", downloadLimit: 9_000_000, maxConnections: 7 }]);
+
+    expect(screen.getByText("Changed elsewhere to theirs.bin")).toBeTruthy();
+    expect(screen.getAllByText(/Changed elsewhere/)).toHaveLength(1);
+    expect(name().value).toBe("mine.bin");
+    expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(false);
+  });
+
+  it("covers the speed limit and the connections, and goes when the person types the new value", async () => {
+    const { user, job, setJobs } = await open();
+    await user.clear(screen.getByLabelText("Speed limit, amount"));
+    await user.type(screen.getByLabelText("Speed limit, amount"), "1");
+    await user.clear(screen.getByRole("spinbutton", { name: "Connections" }));
+    await user.type(screen.getByRole("spinbutton", { name: "Connections" }), "3");
+    setJobs([{ ...job, downloadLimit: 9_000_000, maxConnections: 7 }]);
+
+    expect(screen.getByText("Changed elsewhere to 9 MB/s")).toBeTruthy();
+    expect(screen.getByText("Changed elsewhere to 7")).toBeTruthy();
+
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "x");
+    await user.clear(screen.getByLabelText("Speed limit, amount"));
+    await user.type(screen.getByLabelText("Speed limit, amount"), "9");
+
+    expect(screen.queryByText("Changed elsewhere to 9 MB/s")).toBeNull();
+  });
+});

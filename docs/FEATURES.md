@@ -1978,6 +1978,15 @@ sheet read when it opened, and **Save** compares with those. A job that is
 removed while the sheet is open (`job.removed`) leaves the sheet showing it as
 it was last seen, with the warning alert below and **Save** disabled.
 
+When **Save** would overwrite a value that changed elsewhere after the person
+typed (a field they changed whose job value is now neither what it had when
+they started nor what they typed), the field shows the hint "Changed elsewhere
+to {value}" in the info style, under it: for Name, Folder, Queue (the queue's
+name), Checksum, Speed limit ("no limit" when it was taken off), and
+Connections. It does not block **Save**, and goes when the field is typed back
+to the job's value. User agent, referrer, headers, and cookies are never
+shown this way; their values are secrets or not reported.
+
 **Request options.** The engine never reports a header or cookie value, so the
 sheet cannot show one. It reads the job's saved options when it opens
 (`job.get` with `include: ["request"]`) and Advanced shows them as follows:

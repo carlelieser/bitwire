@@ -6,20 +6,30 @@ import { type Accessor, createMemo, createSignal } from "solid-js";
 import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView, RequestView } from "../engine/rpc.gen";
 import { failureReason } from "../request/credentials";
-import { draftOf, draftProblem, type RequestDraft, requestUpdate, savedOf, typedHeaders } from "../request/model";
+import { formatRate } from "../limits/rate";
+import { draftOf, draftProblem, type RequestDraft, requestUpdate, type SavedRequest, savedOf, typedHeaders } from "../request/model";
+import { createBaselines } from "./moved";
 import { type Draft, type Field, isMixed, problems, type Refusal, save, saveRefusal, startValue, updates } from "./model";
 
 /** What was typed per field; a field left untouched shows the job's value as it is now, and a value equal to it is no change. */
 function createDraft(jobs: Accessor<readonly JobView[]>, onEdit: () => void) {
   const [draft, setDraft] = createSignal<Draft>({});
+  const baselines = createBaselines();
   const value = (field: Field) => draft()[field] ?? startValue(jobs(), field);
+  const moved = (field: Field) => baselines.movedTo(field, startValue(jobs(), field), draft()[field]);
   const placeholder = (field: Field) => (draft()[field] === undefined && isMixed(jobs(), field) ? "Mixed" : "");
   const set = (field: Field, next: string) => {
     const { [field]: _dropped, ...rest } = draft();
-    setDraft(next === startValue(jobs(), field) ? rest : { ...rest, [field]: next });
+    if (next === startValue(jobs(), field)) {
+      baselines.release(field);
+      setDraft(rest);
+    } else {
+      baselines.touch(field, startValue(jobs(), field));
+      setDraft({ ...rest, [field]: next });
+    }
     onEdit();
   };
-  return { draft, value, placeholder, set };
+  return { draft, value, placeholder, moved, set };
 }
 
 /** The folder picker: a cancelled pick changes nothing, a failed one is shown under the field. */
@@ -43,6 +53,18 @@ function isSameOption(first: unknown, second: unknown): boolean {
   return JSON.stringify(first) === JSON.stringify(second);
 }
 
+/** What the job's own limit or connections now are, in words, once they have moved under what the person typed. */
+function movedOption(saved: () => SavedRequest, typed: () => Partial<RequestDraft>, baselines: ReturnType<typeof createBaselines>) {
+  return (key: "connections" | "downloadLimit"): string | undefined => {
+    const now = draftOf(saved())[key];
+    if (baselines.movedTo(key, JSON.stringify(now), JSON.stringify(typed()[key])) === undefined) {
+      return undefined;
+    }
+    const { downloadLimit: limit, maxConnections: connections } = saved();
+    return key === "connections" ? (connections === undefined ? undefined : String(connections)) : limit === null || limit === undefined ? "no limit" : formatRate(limit);
+  };
+}
+
 /** The saved request options of a one-job edit, and what is typed over them. The limit and the connections follow the job as it is now; the rest were read when the sheet opened. */
 function createRequestState(api: EngineApi, jobs: Accessor<readonly JobView[]>, onEdit: () => void) {
   const job = () => (jobs().length === 1 ? jobs()[0] : undefined);
@@ -50,6 +72,7 @@ function createRequestState(api: EngineApi, jobs: Accessor<readonly JobView[]>, 
   const [typed, setTyped] = createSignal<Partial<RequestDraft>>({});
   const [isLoaded, setLoaded] = createSignal(false);
   const [failure, setFailure] = createSignal<string | undefined>(undefined);
+  const baselines = createBaselines();
   const saved = createMemo(() => savedOf(job(), view()), undefined, { equals: isSameOption });
   const draft = createMemo(() => ({ ...draftOf(saved()), ...typed() }), undefined, { equals: isSameOption });
   const first = job();
@@ -69,13 +92,16 @@ function createRequestState(api: EngineApi, jobs: Accessor<readonly JobView[]>, 
     for (const key of Object.keys(next)) {
       if (isSameOption(kept[key], start[key])) {
         delete kept[key];
+        baselines.release(key);
+      } else {
+        baselines.touch(key, JSON.stringify(start[key]));
       }
     }
     setTyped(kept as Partial<RequestDraft>);
     onEdit();
   };
   const scrub = () => setTyped({});
-  return { saved, draft, isLoaded, failure, change, scrub, update: () => requestUpdate(draft(), saved()), problem: () => draftProblem(draft()) };
+  return { saved, draft, isLoaded, failure, change, scrub, moved: movedOption(saved, typed, baselines), update: () => requestUpdate(draft(), saved()), problem: () => draftProblem(draft()) };
 }
 
 export function createEditForm(api: EngineApi, jobs: Accessor<readonly JobView[]>, onSaved: () => void) {

@@ -84,3 +84,28 @@ describe("a job that changes while the editor is open", () => {
     expect(updates(calls)).toEqual([{ id: job.id, name: "mine.iso" }]);
   });
 });
+
+describe("a touched field whose value moves elsewhere", () => {
+  it("names the queue and the checksum the job has now, until the person types it or puts the field back", async () => {
+    const { form, job, elsewhere } = await open();
+    form.set("queue", "q-mine");
+    form.set("checksum", "sha256:aa");
+    expect([form.moved("queue"), form.moved("checksum")]).toEqual([undefined, undefined]);
+
+    elsewhere({ ...job, queue: "q-theirs", checksums: [{ origin: "user", algorithm: "sha256", expected: "bb" } as never] });
+    expect([form.moved("queue"), form.moved("checksum")]).toEqual(["q-theirs", "sha256:bb"]);
+
+    form.set("queue", "q-theirs");
+    form.set("checksum", "sha256:bb");
+    expect([form.moved("queue"), form.moved("checksum")]).toEqual([undefined, undefined]);
+  });
+
+  it("says nothing of a field the person left alone, or of options that are not the limit or connections", async () => {
+    const { form, job, elsewhere } = await open();
+    form.request.change({ userAgent: "Mine/1" });
+
+    elsewhere({ ...job, name: "renamed.bin", maxConnections: 9 });
+
+    expect([form.moved("name"), form.request.moved("connections"), form.request.moved("downloadLimit")]).toEqual([undefined, undefined, undefined]);
+  });
+});

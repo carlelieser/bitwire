@@ -20,6 +20,13 @@ export interface RequestFieldsProps {
   onChange: (change: Partial<RequestDraft>) => void;
   /** Lets a stale refusal go when its field is edited. */
   onEdit: (field: OptionField) => void;
+  /** What the job's own limit or connections became elsewhere since the person typed over them, in words. */
+  movedTo?: Partial<Record<"connections" | "downloadLimit", string>>;
+}
+
+/** The quiet hint under a field whose saved value moved after the person typed. */
+export function movedHint(value: string): string {
+  return `Changed elsewhere to ${value}`;
 }
 
 /** Connections, in the add dialog's Advanced section and as the editor's own field. */
@@ -53,6 +60,7 @@ export function ConnectionsField(props: RequestFieldsProps & { fallback: number 
         />
       </div>
       <Show when={problem()}>{(text) => <FieldMessage id={`${id}-message`} severity="danger" text={text()} />}</Show>
+      <Show when={props.movedTo?.connections}>{(value) => <FieldMessage id={`${id}-moved`} severity="info" text={movedHint(value())} />}</Show>
     </div>
   );
 }

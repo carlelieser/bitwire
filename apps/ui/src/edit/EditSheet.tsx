@@ -9,7 +9,7 @@ import { Button, Disclosure, FieldMessage, InlineAlert, Select, Sheet } from "..
 import { isComposingKey } from "../components/composition";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
-import { AdvancedFields, ConnectionsField } from "../request/AdvancedFields";
+import { AdvancedFields, ConnectionsField, movedHint } from "../request/AdvancedFields";
 import { createDefaultConnections } from "../request/defaults";
 import { DownloadLimitField } from "../request/DownloadLimitField";
 import { isOptionField, type RequestRefusals } from "../request/refusal";
@@ -63,7 +63,7 @@ export function EditSheet(props: EditSheetProps) {
         <Show when={fields.includes("checksum")}>
           <LimitOption form={form} />
           <ConnectionsOption form={form} fallback={fallback()} />
-          <ChecksumField value={form.value("checksum")} refusal={form.refused()?.field === "checksum" ? form.refused()?.text : undefined} onInput={(text) => form.set("checksum", text)} autofocus={isChecksumFocused} />
+          <ChecksumField value={form.value("checksum")} hint={movedText(form.moved("checksum"))} refusal={form.refused()?.field === "checksum" ? form.refused()?.text : undefined} onInput={(text) => form.set("checksum", text)} autofocus={isChecksumFocused} />
         </Show>
         <Show when={fields.includes("checksum")}>
           <AdvancedSection form={form} job={props.jobs[0]} />
@@ -103,6 +103,7 @@ function NameField(props: { form: EditForm; isFocused: boolean }) {
       <label for="edit-name">Name</label>
       <input id="edit-name" class="bw-input" spellcheck={false} value={props.form.value("name")} aria-invalid={text() !== undefined} aria-describedby="edit-name-message" onInput={(event) => props.form.set("name", event.currentTarget.value)} autofocus={props.isFocused} />
       <Show when={text()}>{(shown) => <FieldMessage id="edit-name-message" severity="danger" text={shown()} />}</Show>
+      <Show when={props.form.moved("name")}>{(now) => <FieldMessage id="edit-name-moved" severity="info" text={movedHint(now())} />}</Show>
     </div>
   );
 }
@@ -124,6 +125,7 @@ function FolderField(props: { form: EditForm; sheet: EditSheetProps }) {
         <Button onClick={() => void form.chooseFolder(sheet.chooseFolder)}>Choose…</Button>
       </div>
       <Show when={text()}>{(shown) => <FieldMessage id="edit-folder-message" severity="danger" text={shown()} />}</Show>
+      <Show when={form.moved("folder")}>{(now) => <FieldMessage id="edit-folder-moved" severity="info" text={movedHint(now())} />}</Show>
       <Show when={warning()}>{(shown) => <InlineAlert severity="warning">{shown()}</InlineAlert>}</Show>
     </div>
   );
@@ -143,6 +145,7 @@ function QueueField(props: { form: EditForm; sheet: EditSheetProps }) {
     <div class="bw-field">
       <label for="edit-queue">Queue</label>
       <Select id="edit-queue" label="Queue" value={isMixedStart() ? MIXED : form.value("queue")} options={options()} onChange={(id) => id !== MIXED && form.set("queue", id)} />
+      <Show when={form.moved("queue")}>{(now) => <FieldMessage id="edit-queue-moved" severity="info" text={movedHint(sheet.queues.get(now()) ?? now())} />}</Show>
     </div>
   );
 }
@@ -157,7 +160,12 @@ function refusalsOf(form: EditForm): RequestRefusals {
 }
 
 function fieldProps(form: EditForm) {
-  return { draft: form.request.draft(), saved: form.request.saved(), refusals: refusalsOf(form), onChange: form.request.change, onEdit: () => undefined };
+  const movedTo = { connections: form.request.moved("connections"), downloadLimit: form.request.moved("downloadLimit") };
+  return { draft: form.request.draft(), saved: form.request.saved(), refusals: refusalsOf(form), movedTo, onChange: form.request.change, onEdit: () => undefined };
+}
+
+function movedText(value: string | undefined): string | undefined {
+  return value === undefined ? undefined : movedHint(value);
 }
 
 function LimitOption(props: { form: EditForm }) {
