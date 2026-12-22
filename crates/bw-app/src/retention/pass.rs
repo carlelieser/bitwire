@@ -74,13 +74,16 @@ async fn pass(engine: &Engine, failing: &mut Failing) -> Result<Option<Duration>
     })
 }
 
-/// Gives each complete job without an ageing start `at`, unless it left
-/// the history or completed again meanwhile.
+/// Gives each complete job without an ageing start `at`, or its own
+/// completion time where that is later, unless it left the history or
+/// completed again meanwhile: a trusted time that was wrong in the past
+/// never makes a job older than its completion time says.
 async fn start_ageing(jobs: &Jobs, at: Timestamp) -> Result<(), AppError> {
     for entry in jobs.state.history(HistoryCut::Unaged).await? {
         let start = |stored: &mut JobRecord| {
             if stored.state == State::Complete && stored.completion == Some(entry.completion) {
-                stored.ages_from = stored.ages_from.or(Some(at));
+                let start = stored.completed_at.map_or(at, |completed| completed.max(at));
+                stored.ages_from = stored.ages_from.or(Some(start));
             }
         };
         match jobs.update(entry.job, start, Vec::new()).await {

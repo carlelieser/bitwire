@@ -157,8 +157,11 @@ async fn a_download_finished_while_the_clock_is_held_ages_from_when_it_is_believ
     );
 }
 
+/// A clock held a day ahead is never believed, and the download finished
+/// meanwhile ages from the first time trusted after, or from its own
+/// completion time where that is later: kept longer, never shorter.
 #[tokio::test(start_paused = true)]
-async fn a_download_finished_on_a_clock_held_ahead_ages_from_the_trusted_time() {
+async fn a_download_finished_on_a_clock_held_ahead_ages_from_its_completion_time() {
     let history = History::start(Retention::Days(1), 100).await;
     history.set_skew(DAY);
     history.pass_after(EVERY).await;
@@ -168,10 +171,14 @@ async fn a_download_finished_on_a_clock_held_ahead_ages_from_the_trusted_time() 
 
     let day = Duration::from_secs(DAY as u64);
     history.passes_until(history.clock.elapsed() + day + EVERY).await;
-
+    assert!(
+        history.is_listed(ahead.id).await,
+        "a day past the time trusted, not past its completion time"
+    );
+    history.passes_until(EVERY + 2 * day + EVERY).await;
     assert!(
         !history.is_listed(ahead.id).await,
-        "aged from the time trusted, not the day ahead"
+        "a day past its completion time"
     );
 }
 

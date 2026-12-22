@@ -681,8 +681,10 @@ User-editable.
   while no time is trusted, while a reading that jumped ahead while the
   engine ran is watched, while the wall clock reads behind the trusted time, or while the trusted time is
   more than 2 minutes behind `history.highest` (a wall clock behind it was
-  believed) starts to age at the first pass that knows such a time, and
-  never before `history.highest`. So a clock that read 2020 for a while
+  believed) starts to age at the first pass that knows such a time, or at
+  its own completion time where that is later, and never before
+  `history.highest`: a download finished on a clock a day ahead is so kept
+  a day longer. So a clock that read 2020 for a while
   and was then set right never makes the downloads of that while look old,
   and after a genuine backward correction the jobs that complete until the
   trusted time is back at `history.highest` live longer by the size of the
@@ -695,8 +697,15 @@ User-editable.
   this order takes its place in it in the order its jobs were stored, never
   by the completion time a wall clock wrote then, and starts ageing when
   retention first runs: at the first pass that trusts a time, which stamps
-  it then, so it is removed later than its completion time would have it,
-  never sooner.
+  each job with that time or its completion time, whichever is later, so it
+  is removed no sooner than its completion time would have it. A first
+  start on a date in the past that is believed (an hour offline on a flat
+  clock battery) so never makes that history look old once the clock is
+  right. One on a date in the future that is believed removes nothing: the
+  history from before the upgrade ages from that date, the clock set right
+  reads behind `history.highest`, and the downloads that complete start to
+  age only once the trusted time is back at `history.highest`, so the cost
+  is a delay of the error's size.
   The engine applies the policy as it starts, every 15 minutes, and when the
   setting changes, and removes the jobs it has run out for the way a
   person's removal from history does: `job.removed` is sent for each, the
