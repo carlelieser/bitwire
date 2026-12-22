@@ -1392,8 +1392,9 @@ are not updated until scrolled into view.
 
    | Error | Text | Action |
    | --- | --- | --- |
-   | `auth_required`, `detail: sign_in_needed` or none, with a `challenge` | "The server needs a sign-in." | **Sign in…** (the sign-in sheet below); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
+   | `auth_required`, `detail: sign_in_needed` or none, with a `challenge` from an origin the link's credentials are sent to | "The server needs a sign-in." | **Sign in…** (the sign-in sheet below); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
    | `auth_required` without a `challenge`, or with one that offers no scheme Bitwire answers (`schemes` empty) | "The server asked for a sign-in that Bitwire can't answer." | — |
+   | `auth_required` with a `challenge` from an origin the link's credentials are never sent to (another site, as after a redirect) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
@@ -1411,11 +1412,17 @@ are not updated until scrolled into view.
    **Sign-in sheet** (from **Sign in…**; a modal sheet titled "Sign in", 480 pt
    wide). It is offered for `sign_in_needed`, `sign_in_rejected`, and an
    `auth_required` with no detail, each only when it carries a `challenge`
-   the sheet can answer (nothing else says who asked or how), never for
-   `sign_in_not_sent` or
-   `proxy_sign_in_needed`: a proxy's sign-in is not a job's, and credentials
-   the job may not send to the site that asked cannot be fixed by typing them
-   again. It is in the alert of one selected job only, not in the row, the
+   the sheet can answer (nothing else says who asked or how), and only when
+   the origin that asked is one the link's credentials are sent to: the
+   link's own origin, or from an `http` link the same host upgraded to
+   `https`, both on their scheme's default port (the engine's rule, F-2.6
+   "Upgrades"). Any other origin, as after a redirect to another site,
+   shows the `sign_in_not_sent` words with no action: the engine would send
+   what was typed to the link's own site, never to the one that asked, so a
+   client never asks for a password that could not be sent there. It is
+   never offered for `sign_in_not_sent` or `proxy_sign_in_needed`: a
+   proxy's sign-in is not a job's, and credentials the job may not send to
+   the site that asked cannot be fixed by typing them again. It is in the alert of one selected job only, not in the row, the
    context menu, the palette, or the many-jobs pane, even when several
    selected jobs failed for the same site and realm; **Retry** stays on the
    header's row button and in the menu, since an alert holds at most one
@@ -1423,9 +1430,9 @@ are not updated until scrolled into view.
 
    | Part | Behavior |
    | --- | --- |
-   | Who asks | "{origin} asks for a sign-in for “{realm}”.", the `challenge`'s origin and realm as text, never markup; bidirectional control characters are left out of the realm. Without a challenge: "This download asks for a sign-in." |
+   | Who receives it | First, always: "Bitwire will send this to {link origin}.", the origin of the job's link, which is where the engine sends the credentials. When the origin that asked is that link's `https` upgrade, a second line: "{origin} asked for it: the same site over https." The origin that asked is shown only then |
+   | The server's words | The `challenge`'s realm as text, never markup; bidirectional control characters are left out |
    | Fields | By the schemes offered: **User name** and **Password** when `basic` or `digest` is offered (a password answers either, the strongest first); **Token** when `bearer` is all that is offered. When both kinds are offered the password is asked for. Both are masked, never revealed, and set so the webview does not offer to save them |
-   | Another site | A warning when the origin that asked is not the origin of the job's link: "This download comes from {link origin}, not {origin}. Bitwire sends a sign-in only to the download's own site, so {origin} won't receive it." The sheet can still be saved |
    | `http` link | A warning, "This link isn't encrypted. Anyone on the network could read a sign-in sent to it.", and a checkbox **Send it without encryption** that must be on before **Sign in** is enabled; it sends `allowUnencrypted: true` |
    | **Sign in** | Disabled until there is a user name (the password may be empty) or a token. It sends `job.update` with `credentials` and, once that is accepted, `job.retry`, as one action. A refused update retries nothing. The sheet closes when both are accepted; a failed retry keeps it open with "Bitwire saved the sign-in but couldn't retry the download. Use Retry to try again." and the engine's reason |
    | Refusals | By `data.field: credentials` and `data.path`, under the field: `credentials.userName`, `credentials.password`, `credentials.token` (what the field may hold); `credentials` under the checkbox ("This link is not encrypted, so a sign-in can only be sent to it if you allow that."). A keychain failure (`data.error.detail`) reads "Bitwire couldn't reach the system keychain to keep the sign-in. Unlock it, then try again." or "Bitwire can't keep the sign-in: the system keychain holds its key in a form it can't read." Any other refusal shows the engine's reason in an alert at the top of the sheet. A field's refusal clears when the field changes |

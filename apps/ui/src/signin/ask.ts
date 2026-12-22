@@ -1,7 +1,8 @@
 // What a failed sign-in asks of the person (FEATURES §5 "Detail pane"): which
 // kind of credentials, from which site, and what to warn about.
 
-import type { AuthChallenge, AuthScheme, JobErrorView } from "../engine/rpc.gen";
+import type { AuthScheme, JobErrorView } from "../engine/rpc.gen";
+import { maySendTo, originOf } from "./origins";
 
 /** The credentials the sheet asks for: a user name and password, or a token. */
 export type CredentialKind = "password" | "token";
@@ -34,27 +35,15 @@ export function askedKind(error: JobErrorView | undefined): CredentialKind | und
   return kindFor(error.challenge.schemes);
 }
 
-/** The origin of a link, or `undefined` for text that is no link. */
-export function originOf(link: string): string | undefined {
-  try {
-    const { origin } = new URL(link);
-    return origin === "null" ? undefined : origin;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Whom the sheet says is asking, and what it warns about. */
+/** Whom the sheet says receives the sign-in, who asked, and what it warns about. */
 export interface Ask {
   kind: CredentialKind;
-  /** The origin that asked, as the engine reported it; absent without a challenge. */
-  origin?: string;
+  /** The origin of the job's link: the one the credentials are sent to. */
+  receiver: string;
+  /** The origin that asked, when it is not the receiver but its `https` upgrade. */
+  upgradedTo?: string;
   /** The server's own text. */
   realm?: string;
-  /** The origin of the job's link, which is the only one that is sent credentials. */
-  linkOrigin?: string;
-  /** The origin that asked is not the link's, as after a redirect. */
-  isOtherSite: boolean;
   /** The link is `http`, so anyone on the way can read what is sent. */
   isUnencrypted: boolean;
 }
@@ -62,24 +51,27 @@ export interface Ask {
 /** Characters that reorder the text around them, which would let a realm pass for something else. */
 const BIDI_CONTROLS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 
-function challengeOrigin(challenge: AuthChallenge | undefined): string | undefined {
-  return challenge === undefined ? undefined : (originOf(challenge.origin) ?? challenge.origin);
-}
-
-/** The sheet's content for a job's failure; `undefined` when no sign-in is offered. */
+/**
+ * The sheet's content for a job's failure; `undefined` when no sign-in is
+ * offered, which includes a site the link's credentials would never be sent
+ * to: a client never asks for a password that could not be sent (F-2.6).
+ */
 export function askOf(error: JobErrorView | undefined, link: string): Ask | undefined {
   const kind = askedKind(error);
-  if (kind === undefined) {
+  const challenge = error?.challenge;
+  const receiver = originOf(link);
+  if (kind === undefined || challenge === undefined || receiver === undefined) {
     return undefined;
   }
-  const origin = challengeOrigin(error?.challenge);
-  const linkOrigin = originOf(link);
+  if (!maySendTo(link, challenge.origin)) {
+    return undefined;
+  }
+  const asker = originOf(challenge.origin) ?? challenge.origin;
   return {
     kind,
-    ...(origin === undefined ? {} : { origin }),
-    ...(error?.challenge?.realm === undefined ? {} : { realm: error.challenge.realm.replace(BIDI_CONTROLS, "") }),
-    ...(linkOrigin === undefined ? {} : { linkOrigin }),
-    isOtherSite: origin !== undefined && origin !== linkOrigin,
-    isUnencrypted: linkOrigin?.startsWith("http:") === true,
+    receiver,
+    ...(asker === receiver ? {} : { upgradedTo: asker }),
+    ...(challenge.realm === undefined ? {} : { realm: challenge.realm.replace(BIDI_CONTROLS, "") }),
+    isUnencrypted: receiver.startsWith("http:"),
   };
 }

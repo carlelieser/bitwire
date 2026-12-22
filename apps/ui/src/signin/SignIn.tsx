@@ -13,43 +13,33 @@ export interface SignInProps {
   onClose: () => void;
 }
 
-/** The site that asked, and the realm it named, as text and never as markup. */
-function Asker(props: { ask: Ask }): JSX.Element {
+/** Who receives the sign-in, which is always the link's own site, then who asked when that is its https upgrade. */
+function Receiver(props: { ask: Ask }): JSX.Element {
   return (
-    <p class="signin-asker">
-      <Show when={props.ask.origin} fallback="This download asks for a sign-in.">
-        {(origin) => (
-          <>
-            <bdi class="signin-site">{origin()}</bdi> asks for a sign-in
-            <Show when={props.ask.realm}>
-              {(realm) => (
-                <>
-                  {" "}
-                  for <bdi class="signin-site">“{realm()}”</bdi>
-                </>
-              )}
-            </Show>
-            .
-          </>
+    <>
+      <p class="signin-line">
+        Bitwire will send this to <bdi class="signin-site">{props.ask.receiver}</bdi>.
+      </p>
+      <Show when={props.ask.upgradedTo}>
+        {(asker) => (
+          <p class="signin-line">
+            <bdi>{asker()}</bdi> asked for it: the same site over https.
+          </p>
         )}
       </Show>
-    </p>
+      <Show when={props.ask.realm}>
+        {(realm) => <p class="signin-line">The site calls this “{realm()}”.</p>}
+      </Show>
+    </>
   );
 }
 
-/** Warnings about where the sign-in would go. */
+/** The warning about an unencrypted link. */
 function Warnings(props: { ask: Ask }): JSX.Element {
   return (
-    <>
-      <Show when={props.ask.isOtherSite}>
-        <InlineAlert severity="warning">
-          {props.ask.linkOrigin === undefined ? "This download doesn't come from" : `This download comes from ${props.ask.linkOrigin}, not`} {props.ask.origin}. Bitwire sends a sign-in only to the download's own site, so {props.ask.origin} won't receive it.
-        </InlineAlert>
-      </Show>
-      <Show when={props.ask.isUnencrypted}>
-        <InlineAlert severity="warning">This link isn't encrypted. Anyone on the network could read a sign-in sent to it.</InlineAlert>
-      </Show>
-    </>
+    <Show when={props.ask.isUnencrypted}>
+      <InlineAlert severity="warning">This link isn't encrypted. Anyone on the network could read a sign-in sent to it.</InlineAlert>
+    </Show>
   );
 }
 
@@ -74,7 +64,7 @@ function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
   );
   return (
     <Sheet title="Sign in" width={480} isOpen={true} onClose={() => props.onClose()} footer={footer}>
-      <Asker ask={props.ask} />
+      <Receiver ask={props.ask} />
       <Warnings ask={props.ask} />
       <CredentialFields kind={props.ask.kind} draft={form.draft()} refusal={form.refusal()} onEdit={form.edit} onSubmit={() => void form.send()} />
       <Show when={props.ask.isUnencrypted}>

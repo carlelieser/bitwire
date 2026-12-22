@@ -7,10 +7,10 @@ import { fill, open, PASSWORD_ERROR, sheet } from "../testing/signInSheet";
 import { person, settleReads } from "../testing/user";
 
 describe("the Sign in sheet's content", () => {
-  it("names the site that asked and its realm, and asks for a user name and password for Digest and Basic", async () => {
+  it("says the link's own site receives the sign-in, and asks for a user name and password for Digest and Basic", async () => {
     await open(PASSWORD_ERROR);
 
-    expect(sheet().textContent).toContain("https://files.example.com asks for a sign-in for “Ann's files”.");
+    expect(sheet().textContent).toContain("Bitwire will send this to https://files.example.com.");
     expect(screen.getByLabelText("User name")).toBeTruthy();
     expect(screen.getByLabelText("Password")).toBeTruthy();
     expect(screen.queryByLabelText("Token")).toBeNull();
@@ -33,19 +33,22 @@ describe("the Sign in sheet's content", () => {
   it("shows a realm that is markup as the text it is", async () => {
     await open(signInError("sign_in_needed", asked(["basic"], "<img src=x onerror=alert(1)>")));
 
-    expect(sheet().textContent).toContain("“<img src=x onerror=alert(1)>”");
+    expect(sheet().textContent).toContain("<img src=x onerror=alert(1)>");
     expect(document.querySelector("img")).toBeNull();
   });
 
-  it("warns when another site than the download's own asked", async () => {
-    await open(signInError("sign_in_needed", asked(["basic"], undefined, "https://cdn.example.net")));
+  it("names the https upgrade that asked beside the http link that receives the sign-in", async () => {
+    await open(signInError("sign_in_needed", asked(["basic"], undefined, "https://files.example.com")), {}, "http://files.example.com/a.iso");
 
-    expect(screen.getByRole("status").textContent).toContain("This download comes from https://files.example.com, not https://cdn.example.net.");
+    expect(sheet().textContent).toContain("Bitwire will send this to http://files.example.com.");
+    expect(sheet().textContent).toContain("https://files.example.com asked for it: the same site over https.");
+    expect(sheet().textContent).not.toContain("won't receive");
   });
 
-  it("says nothing of other sites when the site that asked is the download's", async () => {
+  it("names no other site when the link's own site asked", async () => {
     await open(PASSWORD_ERROR);
 
+    expect(sheet().textContent).not.toContain("asked for it");
     expect(screen.queryByRole("status")).toBeNull();
   });
 });

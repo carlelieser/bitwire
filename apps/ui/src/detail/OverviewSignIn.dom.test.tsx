@@ -42,6 +42,19 @@ describe("the problem alert of a failed sign-in", () => {
     expect(offers(signInError("sign_in_not_sent", asked(["basic"], undefined, "https://cdn.example.net")))).toEqual([]);
   });
 
+  it("offers nothing, and says the credentials only go to the download's own site, when a site it redirected to asked", () => {
+    show(failedJob(signInError("sign_in_needed", asked(["basic"], "Bank", "https://bank.example")), "https://a.example/go"));
+
+    expect(actionNames()).toEqual([]);
+    expect(screen.getByRole("alert").textContent).toContain("Another site asked for a sign-in. This download's credentials only go to its own site.");
+  });
+
+  it("offers Sign in… for an http link that the same host asks of over https", () => {
+    show(failedJob(signInError("sign_in_needed", asked(["basic"], undefined, "https://files.example.com")), "http://files.example.com/a.iso"));
+
+    expect(actionNames()).toEqual(["Sign in…"]);
+  });
+
   it("offers nothing for a proxy's sign-in, which is not a job's", () => {
     expect(offers({ kind: "auth_required", detail: "proxy_sign_in_needed" })).toEqual([]);
   });

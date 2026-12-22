@@ -3,7 +3,7 @@
 // A password or token of `wrong` is refused by the server; any other is taken.
 
 import type { CredentialsParams, JobErrorView } from "../engine/rpc.gen";
-import { originOf } from "../signin/ask";
+import { originOf } from "../signin/origins";
 
 /** The credentials the fake server refuses. */
 export const REFUSED_SECRET = "wrong";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AuthScheme, FailureDetail, JobErrorView } from "../engine/rpc.gen";
-import { askedKind, askOf, kindFor, originOf } from "./ask";
+import { askedKind, askOf, kindFor } from "./ask";
 
 const LINK = "https://files.example.com/a.iso";
 
@@ -51,25 +51,32 @@ describe("askedKind", () => {
 });
 
 describe("askOf", () => {
-  it("carries the origin that asked and its realm, and no warning for the link's own site over https", () => {
+  it("names the link's origin as the one that receives the sign-in, with the realm, and no warning over https", () => {
     const error: JobErrorView = { kind: "auth_required", detail: "sign_in_needed", challenge: { origin: "https://files.example.com", schemes: ["basic"], realm: "Ann's files" } };
 
-    expect(askOf(error, LINK)).toEqual({ kind: "password", origin: "https://files.example.com", realm: "Ann's files", linkOrigin: "https://files.example.com", isOtherSite: false, isUnencrypted: false });
+    expect(askOf(error, LINK)).toEqual({ kind: "password", receiver: "https://files.example.com", realm: "Ann's files", isUnencrypted: false });
   });
 
-  it("warns when another origin than the link's asked", () => {
-    expect(askOf(failure("sign_in_needed", ["basic"], "https://cdn.example.net"), LINK)?.isOtherSite).toBe(true);
+  it("asks nothing when a site the link's credentials never go to asked, as after a redirect", () => {
+    expect(askOf(failure("sign_in_needed", ["basic"], "https://bank.example"), "https://a.example/go")).toBeUndefined();
+    expect(askOf(failure("sign_in_needed", ["basic"], "http://files.example.com"), LINK)).toBeUndefined();
+  });
+
+  it("names the receiver and the https upgrade that asked, for an http link moved to https on its host", () => {
+    const ask = askOf(failure("sign_in_needed", ["basic"], "https://files.example.com"), "http://files.example.com/a.iso");
+
+    expect(ask).toEqual({ kind: "password", receiver: "http://files.example.com", upgradedTo: "https://files.example.com", isUnencrypted: true });
   });
 
   it("warns when the link is http", () => {
     const ask = askOf(failure("sign_in_needed", ["basic"], "http://files.example.com"), "http://files.example.com/a.iso");
 
     expect(ask?.isUnencrypted).toBe(true);
-    expect(ask?.isOtherSite).toBe(false);
+    expect(ask?.upgradedTo).toBeUndefined();
   });
 
-  it("takes a default port and a different spelling of the same origin for the same site", () => {
-    expect(askOf(failure("sign_in_needed", ["basic"], "https://FILES.example.com:443"), LINK)?.isOtherSite).toBe(false);
+  it("takes a default port and a different spelling of the same origin for the receiver itself", () => {
+    expect(askOf(failure("sign_in_needed", ["basic"], "https://FILES.example.com:443"), LINK)?.upgradedTo).toBeUndefined();
   });
 
   it("leaves out bidirectional controls that would reorder the realm", () => {
@@ -80,12 +87,5 @@ describe("askOf", () => {
 
   it("asks nothing where no sign-in is offered", () => {
     expect(askOf(failure("sign_in_not_sent"), LINK)).toBeUndefined();
-  });
-});
-
-describe("originOf", () => {
-  it("is the scheme, host and port of a link, and nothing for text that is no link", () => {
-    expect(originOf("https://files.example.com:8443/a?b=c")).toBe("https://files.example.com:8443");
-    expect(originOf("not a link")).toBeUndefined();
   });
 });
