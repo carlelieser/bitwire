@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 pub mod launcher;
+pub mod schema;
 #[cfg(unix)]
 pub mod fake;
 

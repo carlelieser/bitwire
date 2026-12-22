@@ -58,12 +58,20 @@ fn known(key: &str) -> Result<(), Failure> {
     }
 }
 
+/// `--json` prints the view as `settings.get` answers it, sources and
+/// policy included, so it validates against the OpenRPC result schema.
 async fn show(client: &mut Session, is_effective: bool) -> Result<Reply, Failure> {
-    let settings = Settings::new(client.settings_get().await?)?;
+    let view = client.settings_get().await?;
+    let json = as_document(&view);
+    let settings = Settings::new(view)?;
     Ok(Reply {
         text: render::show_text(&settings, is_effective),
-        json: render::show_json(&settings, is_effective),
+        json,
     })
+}
+
+fn as_document(view: &SettingsView) -> Value {
+    serde_json::to_value(view).expect("settings are plain JSON")
 }
 
 async fn get(client: &mut Session, key: &str) -> Result<Reply, Failure> {
@@ -98,13 +106,11 @@ async fn reset(client: &mut Session, keys: &[String]) -> Result<Reply, Failure> 
         Ok(view) => view,
         Err(error) => return Err(refusal::of_reset(error, client).await),
     };
+    let json = as_document(&view);
     let settings = Settings::new(view)?;
     let text = match keys {
         [] => "Reset every setting except the category lists.".to_owned(),
         keys => render::lines(&settings, keys, false),
     };
-    Ok(Reply {
-        text,
-        json: render::show_json(&settings, true),
-    })
+    Ok(Reply { text, json })
 }

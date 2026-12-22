@@ -51,8 +51,4 @@ impl Settings {
             origin: None,
         })
     }
-
-    pub fn sources(&self) -> &SettingSources {
-        &self.sources
-    }
 }

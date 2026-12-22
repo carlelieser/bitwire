@@ -3,7 +3,7 @@
 mod support;
 
 use serde_json::{Value, json};
-use support::{Running, Setup};
+use support::{Running, Setup, schema};
 
 fn refusal(key_and_value: (&str, &str), ran: &support::Ran) -> String {
     let (key, value) = key_and_value;
@@ -180,8 +180,9 @@ async fn reset_with_no_key_keeps_the_category_lists() {
 
     assert_eq!(ran.code, 0, "{}", ran.err);
     let document: Value = serde_json::from_str(&ran.out).expect("one JSON document");
-    assert_eq!(document["settings"]["connections.per_job"], 8);
-    assert_eq!(document["settings"]["categories.user"][0]["id"], "mine");
+    assert_eq!(schema::violations_of_result("settings.reset", &document), Vec::<String>::new());
+    assert_eq!(document["connections.per_job"], 8);
+    assert_eq!(document["categories.user"][0]["id"], "mine");
     assert_eq!(
         document["sources"]["categories.user"],
         json!({ "layer": "stored" })

@@ -2877,13 +2877,15 @@ CLI never has a list of limits of its own.
   flag, `hint: start the engine without it to change this setting.`
 - An unknown key exits `2` with `hint: run 'bitwire config show' to list the
   settings.`, before the engine is asked.
-- `--json`: `show` prints `{"settings": {key: value}}`, with `null` for no
-  speed limit; `--effective` adds `"sources"`, each key's `{"layer",
-  "origin"?}` with `layer` one of `default`, `file`, `stored`,
-  `environment`, `flag`, `policy`, and `"policy"`, `{"origin",
-  "ignoredKeys"}`, when the machine has one. `get` and `set` print
-  `{"key", "value", "source"}`; `reset` prints what `show --effective`
-  does.
+- `--json`: `show`, with or without `--effective`, prints the
+  `SettingsView` exactly as `settings.get` returns it (its dotted keys,
+  `"sources"`, and `"policy"` when the machine has one; no `limits.download`
+  when there is no speed limit), and `reset` the `SettingsView` that
+  `settings.reset` returns; both validate against those methods' result
+  schemas in `api/bitwire-rpc.json`. No RPC result holds one setting, so
+  `get` and `set` print the CLI's own document, `{"key", "value",
+  "source"}`: `value` as the key's value in `SettingsView`, `null` for no
+  speed limit, and `source` a `SettingSource`.
 - No setting holds a secret (credentials live in the system keychain), so
   nothing is redacted; a setting that held one must be masked here before
   it is built.
@@ -2898,7 +2900,7 @@ Control (`pause`, `resume`, `retry`, `rm`, `mv`, `limit`), Organize
 (`queue`, `rule`), and System (`config`, `engine`, `integrate`, `plugin`,
 `completions`). Each command's help ends with two examples.
 
-- **Accept:** CI proves every RPC method has a subcommand; `--json` output validates against the OpenRPC result schemas; each exit code is produced by its scenario.
+- **Accept:** CI proves every RPC method has a subcommand; `--json` output validates against the OpenRPC result schemas, except the documents this section defines as the CLI's own (`config get` and `config set`); each exit code is produced by its scenario.
 
 ### F-5.3 RPC API — `MVP` · FR-U3
 

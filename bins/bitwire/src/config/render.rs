@@ -1,6 +1,6 @@
 //! What `bitwire config` prints. A list is comma-separated, a table list
-//! is JSON, and no limit reads `unlimited`; the `--json` documents keep
-//! the engine's types, with `null` for no limit.
+//! is JSON, and no limit reads `unlimited`; the `get` and `set` `--json`
+//! document keeps the engine's types, with `null` for no limit.
 
 use bw_core::api::settings::{
     IgnoredReason, SETTING_KINDS, SettingKind, SettingLayer, SettingSource, kind_of,
@@ -80,24 +80,8 @@ fn ignored_reason(reason: IgnoredReason) -> &'static str {
     }
 }
 
-/// `{"settings": {key: value}}`; with `is_effective` also `"sources"`, by
-/// key, and `"policy"` when the machine has one.
-pub fn show_json(settings: &Settings, is_effective: bool) -> Value {
-    let values: serde_json::Map<String, Value> = SETTING_KINDS
-        .iter()
-        .map(|(key, _)| ((*key).to_owned(), settings.value(key).clone()))
-        .collect();
-    let mut document = json!({ "settings": values });
-    if is_effective {
-        document["sources"] = json!(settings.sources());
-        if let Some(policy) = &settings.policy {
-            document["policy"] = json!(policy);
-        }
-    }
-    document
-}
-
-/// `{"key", "value", "source"}`.
+/// `{"key", "value", "source"}`, the CLI's own document: no RPC result
+/// holds one setting.
 pub fn entry_json(settings: &Settings, key: &str) -> Value {
     json!({ "key": key, "value": settings.value(key), "source": settings.source(key) })
 }

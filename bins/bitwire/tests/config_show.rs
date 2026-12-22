@@ -4,7 +4,7 @@ mod support;
 
 use bw_core::api::settings::{ABSENT_WHEN_UNLIMITED, SETTING_KINDS};
 use serde_json::{Value, json};
-use support::{Running, Setup, pairs};
+use support::{Running, Setup, pairs, schema};
 
 #[tokio::test]
 async fn the_engine_answers_every_key_of_the_kinds_table_and_no_other() {
@@ -83,34 +83,32 @@ async fn effective_names_the_layer_of_each_value() {
 }
 
 #[tokio::test]
-async fn json_has_the_settings_and_with_effective_their_sources() {
+async fn json_is_the_settings_get_result_with_or_without_effective() {
     let server = Running::start(Setup::every_layer()).await;
 
     let plain: Value = serde_json::from_str(&server.bitwire(&["config", "show", "--json"]).await.out)
         .expect("one JSON document");
-    let effective: Value = serde_json::from_str(
-        &server
-            .bitwire(&["config", "show", "--effective", "--json"])
-            .await
-            .out,
-    )
-    .expect("one JSON document");
+    let effective = server.bitwire(&["config", "show", "--effective", "--json"]).await;
 
+    assert_eq!(plain, server.settings_get().await);
+    assert_eq!(serde_json::from_str::<Value>(&effective.out).expect("one JSON document"), plain);
+    assert_eq!(schema::violations_of_result("settings.get", &plain), Vec::<String>::new());
+    assert_eq!(plain["connections.per_job"], 6);
     assert_eq!(
-        plain.as_object().expect("an object").keys().collect::<Vec<_>>(),
-        ["settings"]
-    );
-    assert_eq!(plain["settings"]["connections.per_job"], 6);
-    assert_eq!(plain["settings"]["limits.download"], Value::Null);
-    assert_eq!(plain["settings"]["limits.presets"], json!(["1MB", "5MB", "10MB"]));
-    assert_eq!(effective["settings"], plain["settings"]);
-    assert_eq!(
-        effective["sources"]["connections.per_job"],
+        plain["sources"]["connections.per_job"],
         json!({ "layer": "policy", "origin": server.policy_file() })
     );
-    assert_eq!(effective["sources"]["retry.base"], json!({ "layer": "default" }));
-    assert_eq!(effective["policy"]["origin"], server.policy_file());
-    assert_eq!(effective["policy"]["ignoredKeys"][0]["key"], "remote.enabled");
+    assert_eq!(plain["policy"]["ignoredKeys"][0]["key"], "remote.enabled");
+}
+
+#[test]
+fn the_schema_check_finds_a_document_that_breaks_the_result_schema() {
+    let broken = json!({ "connections.per_job": "six", "sources": {} });
+
+    let found = schema::violations_of_result("settings.get", &broken);
+
+    assert!(found.iter().any(|found| found.contains("connections.per_job")), "{found:?}");
+    assert!(found.iter().any(|found| found.contains("retry.cap is missing")), "{found:?}");
 }
 
 #[tokio::test]
