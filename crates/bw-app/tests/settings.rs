@@ -37,6 +37,7 @@ async fn the_settings_in_effect_read_back_by_their_keys() {
     assert_eq!(json["retry.max_after"], "1h");
     assert_eq!(json["resume.on_remote_change"], "restart");
     assert_eq!(json["storage.preallocate"], "auto");
+    assert_eq!(json["storage.conflict"], "rename");
     assert_eq!(json["update.check"], true);
     assert_eq!(json["update.channel"], "stable");
     assert_eq!(json["storage.default_dir"], folder().display().to_string());

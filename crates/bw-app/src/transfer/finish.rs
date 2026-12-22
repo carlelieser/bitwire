@@ -3,15 +3,18 @@
 //! mismatch start over once and then fail (ARCHITECTURE §5.1, §7.6).
 
 use bw_core::checksum::{Checksum, ChecksumScope};
+use bw_core::ids::JobId;
 use bw_core::job::{Event, JobErrorKind};
 use bw_core::log::LogEvent;
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite};
+use bw_core::ports::{
+    AdapterFailure, DomainEvent, JobRecord, ResourceRecord, Retry, StateWrite, StorageError, StorageErrorKind,
+};
 use bw_core::segment::SegmentMap;
 
 use super::{Attempt, Prepared};
 use crate::actor::Halt;
-use crate::halt::{app_failure, storage_halt};
+use crate::halt::{app_failure, file_exists, folder_in_the_way, storage_halt};
 use crate::jobs::Change;
 use crate::plan::Plan;
 use crate::progress::{Coverage, Progress};
@@ -20,6 +23,30 @@ use crate::verify::{Prefix, Verdict};
 const COMMAND: &str = "verify";
 
 impl Attempt<'_> {
+    /// Stores the size of a file the server gave none for, once every byte
+    /// is on disk and matched, with a complete map: a part a refused
+    /// finalize keeps is then placed by the next attempt without fetching
+    /// it again.
+    async fn settle_size(&self, prepared: &Prepared) -> Result<(), Halt> {
+        let Coverage::Prefix(size) = prepared.progress.coverage() else {
+            return Ok(());
+        };
+        let Ok(mut map) = SegmentMap::new(size) else {
+            return Ok(());
+        };
+        map.mark_complete(0..size);
+        let resource = ResourceRecord {
+            size: Some(size),
+            ..prepared.resource.clone()
+        };
+        let map = StateWrite::PutSegmentMap {
+            resource: resource.id,
+            map: map.encode(),
+        };
+        let writes = vec![StateWrite::PutResource(resource), map];
+        self.shared.jobs.commit(writes).await.map_err(app_failure)
+    }
+
     /// Verifies and places a job whose bytes are all on disk already.
     pub(super) async fn verify_downloaded(&mut self, plan: Plan, checksums: &[Checksum]) -> Result<(), Halt> {
         let prepared = self.prepare(plan).await?;
@@ -58,7 +85,7 @@ impl Attempt<'_> {
                 is_mismatch: false,
                 checksums,
                 ..
-            } => self.place(progress, checksums).await,
+            } => self.place(prepared, checksums).await,
             Verdict {
                 has_restarted: false,
                 checksums,
@@ -68,15 +95,22 @@ impl Attempt<'_> {
         }
     }
 
-    /// Moves the part into place and runs the remaining steps.
-    async fn place(&self, progress: &Progress, checksums: Vec<Checksum>) -> Result<(), Halt> {
-        let jobs = &self.shared.jobs;
+    /// Moves the part into place under the job's conflict policy and runs
+    /// the remaining steps. A name taken under `Skip` or `Fail` leaves the
+    /// part where it is; under `Overwrite` the file goes to the Trash first.
+    async fn place(&self, prepared: &Prepared, checksums: Vec<Checksum>) -> Result<(), Halt> {
+        self.settle_size(prepared).await?;
+        let (jobs, progress) = (&self.shared.jobs, &prepared.progress);
+        let job = jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
+        if job.conflict.policy == ConflictPolicy::Overwrite {
+            self.replace(prepared).await?;
+        }
         let placed = self
             .shared
             .storage
-            .finalize(progress.part, ConflictPolicy::Rename)
+            .finalize(progress.part, job.conflict.policy)
             .await
-            .map_err(storage_halt)?;
+            .map_err(|error| not_placed(error, job.conflict.policy))?;
         let final_name = placed
             .as_path()
             .file_name()
@@ -169,6 +203,64 @@ impl Attempt<'_> {
             Err(error) => storage_halt(error),
         }
     }
+}
+
+impl Attempt<'_> {
+    /// Takes the job's name from the file there: a finished job that owns
+    /// it lets go first, in a commit of its own, so no moment has two
+    /// owners; it takes the name back when the file stays.
+    async fn replace(&self, prepared: &Prepared) -> Result<(), Halt> {
+        let owners = self.shared.owners(&prepared.target, self.id).await;
+        let owners = owners.map_err(app_failure)?;
+        self.mark_replaced(&owners, true).await?;
+        if let Err(halt) = self.clear(prepared).await {
+            self.mark_replaced(&owners, false).await?;
+            return Err(halt);
+        }
+        Ok(())
+    }
+
+    async fn mark_replaced(&self, owners: &[JobId], is_replaced: bool) -> Result<(), Halt> {
+        if owners.is_empty() {
+            return Ok(());
+        }
+        let jobs = &self.shared.jobs;
+        let mark = |job: &mut JobRecord| job.is_file_replaced = is_replaced;
+        jobs.update_many(owners, mark, Vec::new())
+            .await
+            .map_err(app_failure)?;
+        for &job in owners {
+            jobs.events.publish(DomainEvent::JobUpdated { job });
+        }
+        Ok(())
+    }
+
+    /// Moves a file with the job's name to the Trash, so the part can take
+    /// its name; a folder there, or a file that will not go, keeps the part
+    /// and fails the job. A link goes itself, never what it points to.
+    async fn clear(&self, prepared: &Prepared) -> Result<(), Halt> {
+        let storage = &self.shared.storage;
+        let error = match storage.trash(&prepared.target).await {
+            Ok(_) => return Ok(()),
+            Err(error) if error.kind == StorageErrorKind::NotFound => return Ok(()),
+            Err(error) => error,
+        };
+        let halt = match error.kind {
+            StorageErrorKind::IsFolder => folder_in_the_way(),
+            _ => storage_halt(error),
+        };
+        match storage.close(prepared.progress.part).await {
+            Ok(()) => Err(halt),
+            Err(error) => Err(storage_halt(error)),
+        }
+    }
+}
+
+fn not_placed(error: StorageError, policy: ConflictPolicy) -> Halt {
+    if error.kind == StorageErrorKind::AlreadyExists {
+        return file_exists(policy);
+    }
+    storage_halt(error)
 }
 
 /// A whole-file checksum as not yet hashed; a piece goes, since its bytes

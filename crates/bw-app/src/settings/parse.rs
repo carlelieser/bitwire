@@ -133,6 +133,23 @@ pub(super) fn duration(value: &Value, range: &RangeInclusive<Duration>) -> Resul
     duration.filter(|duration| range.contains(duration)).ok_or_else(refused)
 }
 
+/// `"never"` as `None`, any other value as `read` reads it. A refusal
+/// says `never` is allowed too, so it is worded rather than typed.
+pub(super) fn unless_never<T>(
+    value: &Value,
+    read: impl Fn(&Value) -> Result<T, Refusal>,
+) -> Result<Option<T>, Refusal> {
+    if value.as_str() == Some(NEVER) {
+        return Ok(None);
+    }
+    read(value).map(Some).map_err(|refusal| match refusal {
+        Refusal::Allowed(allowed) => Refusal::Reason(format!("must be {NEVER} or {}", allowed_reason(&allowed).trim_start_matches("must be "))),
+        other => other,
+    })
+}
+
+const NEVER: &str = "never";
+
 /// One of an enum's names, such as `"restart"`.
 pub(super) fn choice<T: DeserializeOwned + JsonSchema>(value: &Value) -> Result<T, Refusal> {
     serde_json::from_value(value.clone()).map_err(|_| {

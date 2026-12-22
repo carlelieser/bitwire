@@ -4,12 +4,13 @@
 use std::path::PathBuf;
 
 use bw_app::{AddJob, Added, Engine, NewJob, check_connections};
-use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, AddResult};
+use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, AddResult, NotAdded, NotAddedReason};
 use bw_core::api::request::OptionsChange;
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::Checksum;
 use bw_core::limit_rules::{LimitField, LimitRefusal, check_limit};
 use bw_core::locator::Locator;
+use bw_core::path::ConflictPolicy;
 use bw_core::request::RequestContext;
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use serde_json::Value;
@@ -19,6 +20,9 @@ use crate::jobs::{OPTIONS, job_view, locator, published_checksum, user_checksum}
 use crate::queues::queue_id;
 use crate::request::{app_error_within, limit_refused, refused, request_change, request_context, within};
 use crate::{Outcome, parse, reply};
+
+/// Why `overwrite` was refused, without the input.
+const OVERWRITE_NEEDS_NAME: &str = "overwrite needs the file's name, so the file it replaces is known";
 
 /// Checks every input before adding any, so one bad input adds nothing.
 pub async fn add(engine: &Engine, params: Value) -> Outcome {
@@ -52,7 +56,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
 }
 
 /// What `job.add` answers: the jobs it added and skipped, and the entries
-/// whose request options were not applied.
+/// whose request options were not applied, and those it left out.
 fn add_result(engine: &Engine, added: &Added) -> AddResult {
     AddResult {
         jobs: added.jobs.iter().map(|job| job_view(engine, job)).collect(),
@@ -61,6 +65,14 @@ fn add_result(engine: &Engine, added: &Added) -> AddResult {
             .unapplied_contexts
             .iter()
             .map(|&index| wire_index(index))
+            .collect(),
+        not_added: added
+            .not_added
+            .iter()
+            .map(|&index| NotAdded {
+                index: wire_index(index),
+                reason: NotAddedReason::FileExists,
+            })
             .collect(),
     }
 }
@@ -133,9 +145,11 @@ fn check_categories(engine: &Engine, params: &AddParams) -> Result<(), RpcError>
 
 /// What every job of one `job.add` takes from its shared options, unless
 /// its entry gives its own.
+#[derive(Clone)]
 struct Shared {
     context: RequestContext,
     max_connections: Option<u16>,
+    conflict: Option<ConflictPolicy>,
     download_limit: Option<u64>,
     category: Option<String>,
 }
@@ -149,6 +163,7 @@ impl Shared {
         Ok(Self {
             context,
             max_connections: options.max_connections,
+            conflict: options.conflict,
             download_limit: options.download_limit,
             category: options.category.clone(),
         })
@@ -192,6 +207,7 @@ struct Own {
     context: RequestContext,
     max_connections: Option<u16>,
     download_limit: Option<u64>,
+    conflict: Option<ConflictPolicy>,
 }
 
 /// `job`, with the name, checksum, and options `input` gives it, and the
@@ -203,6 +219,7 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
             context: shared.context.clone(),
             max_connections: shared.max_connections,
             download_limit: shared.download_limit,
+            conflict: shared.conflict,
         },
     };
     if let Err(refusal) = request_rules::check_sent_to(&own.context, &job.input) {
@@ -219,15 +236,31 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
             entry.category.clone(),
         ),
     };
+    if own.conflict == Some(ConflictPolicy::Overwrite) && name.is_none() {
+        return Err(unnamed_overwrite(input));
+    }
     Ok(NewJob {
         job,
         name,
         checksums,
+        conflict: own.conflict,
         context: own.context,
         max_connections: own.max_connections,
         download_limit: own.download_limit,
         category: category.or_else(|| shared.category.clone()),
     })
+}
+
+/// The refusal of `overwrite` for an input without its own name: the add
+/// dialog shows the name a file is replaced under, which a server's
+/// suggestion would change. The path is where the `overwrite` is.
+fn unnamed_overwrite(input: &AddInput) -> EntryError {
+    let refusal = RequestRefusal::new(RequestField::Conflict, OVERWRITE_NEEDS_NAME);
+    let is_own = input.own_options().is_some_and(|own| own.conflict.is_some());
+    if is_own {
+        return EntryError::Option(refusal);
+    }
+    EntryError::Other(refused(refusal.within(OPTIONS)))
 }
 
 /// The shared options with an entry's own in place of those of the same
@@ -244,6 +277,7 @@ fn own_options(options: &OptionsChange, shared: &Shared) -> Result<Own, EntryErr
         context,
         max_connections: options.max_connections.unwrap_or(shared.max_connections),
         download_limit: options.download_limit.unwrap_or(shared.download_limit),
+        conflict: options.conflict.or(shared.conflict),
     })
 }
 
@@ -259,6 +293,7 @@ fn takes_shared(input: &AddInput, field: RequestField) -> bool {
         RequestField::UserAgent => own.user_agent.is_none(),
         RequestField::Referrer => own.referrer.is_none(),
         RequestField::MaxConnections => own.max_connections.is_none(),
+        RequestField::Conflict => own.conflict.is_none(),
         RequestField::Credentials => own.credentials.is_none(),
         RequestField::Answers => true,
     }

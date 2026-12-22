@@ -8,7 +8,7 @@ use crate::codec::{
     corrupt, decode_profile, decode_queue_policy, decode_validator, encode_profile, encode_queue_policy,
     encode_validator, from_sql_int, parsed, to_sql_int,
 };
-use crate::{checksums, jobs, log};
+use crate::{checksums, jobs, log, responses};
 
 /// Applies `writes` in one transaction. One that deletes a sealed request
 /// context, alone, with its job, or to put another in its place, also
@@ -50,6 +50,8 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::PutRequestContext { job, sealed } => put_request_context(transaction, job, &sealed),
         // Deleted in `commit`, which counts it to empty the WAL.
         StateWrite::DeleteRequestContext(_) => Ok(0),
+        StateWrite::PutLastResponse { job, response } => responses::put(transaction, job, &response),
+        StateWrite::DeleteLastResponse(job) => responses::delete(transaction, job),
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
         StateWrite::AppendLog { job, entry } => log::append(transaction, job, &entry).map(|()| 1),
         StateWrite::PutLog { job, entries } => log::put(transaction, job, &entries).map(|()| entries.len()),

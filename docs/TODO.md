@@ -40,7 +40,6 @@ has decided yet.
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| `job.get` `include`: under `request` the probe's last response (status and headers) | Stored response headers | Unscheduled |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
 
@@ -52,7 +51,7 @@ Job data the API doesn't report, which the detail pane needs:
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Keys for features not built yet, such as upload speed limits and file conflicts | Their features | With each feature |
+| Keys for features not built yet, such as upload speed limits | Their features | With each feature |
 
 Running downloads keep the settings they started with, except speed limits, which apply to them at once. This is by design for now.
 
@@ -70,9 +69,9 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| General: category folders, open at login, language | Their features | With each feature |
-| Downloads: file conflicts, history retention; only **Look for published checksums** and **Clear completed** are there | Their features | With each feature |
-| Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
+| General: open at login, language | Their features | With each feature |
+| Downloads: file conflicts, history retention; only **Look for published checksums** and **Clear completed** are there | History retention; file conflicts wait on nothing | With each feature |
+| Advanced: diagnostics, experimental flags | Their features | With each feature |
 | Sections for Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 
 ### Tray and menu bar
@@ -80,7 +79,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Upload speed while seeding | Torrents | Unscheduled |
-| Stop an idle engine after **Quit Bitwire** | Idle exit | With the feature |
 
 ### Updates
 
@@ -95,7 +93,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Name-clash messages | Conflict handling | Phase 4 |
+| Name-clash messages | — | Phase 4 |
 | Drops of `.torrent` and `.metalink` files (the web view cannot pass a file's path), and of links on the macOS menu bar icon | Torrent and metalink adapters; a tray library with drop events | v0.2 |
 
 ### Detail pane
@@ -103,7 +101,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Sources tab | Source data in the API | Unscheduled |
-| Request method on the Request tab | A method field in `RequestView` | Unscheduled |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |
 
@@ -129,6 +126,9 @@ Running downloads keep the settings they started with, except speed limits, whic
 - [ ] The signed packages and feed steps of the release workflow
 - [ ] NFR-P7 (10,000 jobs scrolling while 100 report progress, p99 frame <= 16.7 ms) on an otherwise idle machine at the preview's default window size: the `many-jobs` scenario and `bitwirePreview.measureScroll` are the method and `apps/ui/README.md` "Measuring the job list" is where to record it; the runs so far were on a busy machine and missed it
 - [ ] No-replace finalize on Linux and Windows: only CI ran it, on the runners' temp folders; NFS, CIFS, FUSE, and vfat on Linux, and FAT and SMB on Windows, were not tried
+- [ ] Overwrite and name clashes on Windows: a read-only file (`FILE_ATTRIBUTE_READONLY`) at the target going to the Recycle Bin, a file another program holds open without `FILE_SHARE_DELETE` refusing the Recycle Bin with a typed storage error and the part kept, a folder at the target refused, and NTFS's case-insensitive names numbered around; on macOS a read-only folder, a locked (`uchg`) file, a folder, and a link at the target were run on APFS, and elsewhere only the fake storage
+- [ ] Name folding on Linux volumes that ignore case (ext4 with `casefold`, vfat, CIFS) and on Windows: the case probe and the normalization rule were run on macOS APFS only
+- [ ] A `link` + `unlink` finalize interrupted between the two on Windows: the name counts as taken there, since the standard library has no file index to tell it is the part's own; Windows finalizes with `MoveFileExW`, so only a forced link mover reaches it
 - [ ] Finalize by claim on network and FUSE mounts, and the `link` errors that select it on Linux and Windows volumes without hard links; it was run on exFAT (in CI and by hand) and FAT (by hand) disk images on macOS, and elsewhere only forced
 - [ ] The tray's **Speed limit** submenu and its **Custom…** window in the running desktop app on every OS: the menu's entries, checks, and actions are tested on the shell's types and its handler on Tauri's mock runtime against a real engine, and the window's page was rendered in the browser preview; the native menu (a check that follows a click, the refresh while the menu is open) and the real window (size, place, focus, in front) were not seen; the debug app started and ran, but its menu bar item could not be opened because screen control was not approved
 

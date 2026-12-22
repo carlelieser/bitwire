@@ -2,7 +2,7 @@
 //! `KindRefusal`, and an engine refusal from its typed data, `data.rule`,
 //! `data.allowed`, `data.path`, and `data.locked`. Only a refusal with none
 //! of them quotes the engine's own reason: of `storage.default_dir`,
-//! `tls.insecure_hosts`, and `clipboard.extensions`.
+//! `tls.insecure_hosts`, `clipboard.extensions`, and `engine.idle_exit`.
 
 use std::time::Duration;
 

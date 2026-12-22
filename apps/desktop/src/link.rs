@@ -19,11 +19,13 @@ mod clock;
 mod failure;
 mod folders;
 mod holder;
+mod reach;
 mod stop;
 
 pub use clock::TokioClock;
 pub use failure::{Failure, Reason};
 pub use folders::Folders;
+pub use reach::{Connect, Installed, Launch};
 pub use stop::{EXIT_WITHIN, KILL_AFTER, Stopper, TERMINATE_AFTER, stop, stop_owned};
 
 /// How long a freshly started engine may take to listen.
@@ -73,11 +75,30 @@ pub async fn open_owned(
     folders: &Folders,
     engine: &Path,
 ) -> Result<(Client, EngineInfo, Option<Child>), Failure> {
-    let (client, process) = match Client::connect(&endpoint(&folders.data)).await {
-        Ok(client) => (client, None),
-        Err(_) => start(folders, engine).await?,
+    let installed = Installed {
+        folders,
+        engine,
+        endpoint: endpoint(&folders.data),
     };
-    let (client, info) = hello(&folders.data, client).await?;
+    open_through(&installed, &folders.data).await
+}
+
+/// As [`open_owned`], reaching the engine through `reach`. An engine that
+/// closes the connection before it answers `api.hello` was on its way out
+/// (ARCHITECTURE §2), so one is started as when none listens.
+pub async fn open_through(
+    reach: &impl Launch,
+    data_dir: &Path,
+) -> Result<(Client, EngineInfo, Option<Child>), Failure> {
+    if let Ok(client) = reach.connect().await {
+        match hello(data_dir, client).await {
+            Ok((client, info)) => return Ok((client, info, None)),
+            Err(Unwelcome::Gone(_)) => {}
+            Err(failed) => return Err(String::from(failed).into()),
+        }
+    }
+    let (client, process) = reach.start().await?;
+    let (client, info) = hello(data_dir, client).await.map_err(String::from)?;
     Ok((client, info, process))
 }
 
@@ -85,10 +106,20 @@ pub async fn open_owned(
 /// Calls and events use separate connections so a slow call never holds
 /// events back.
 pub async fn open_events(data_dir: &Path) -> Result<Client, String> {
-    let client = Client::connect(&endpoint(data_dir))
-        .await
-        .map_err(|error| format!("Bitwire can't reach the engine for updates: {error}."))?;
-    let (mut client, _) = hello(data_dir, client).await?;
+    events_through(&endpoint(data_dir), data_dir).await
+}
+
+/// As [`open_events`], connecting through `reach`. An engine that closes
+/// the connection before it answers `api.hello` is as unreachable as one
+/// that does not listen.
+pub async fn events_through(reach: &impl Connect, data_dir: &Path) -> Result<Client, String> {
+    let unreachable =
+        |error: &dyn std::fmt::Display| format!("Bitwire can't reach the engine for updates: {error}.");
+    let client = reach.connect().await.map_err(|error| unreachable(&error))?;
+    let (mut client, _) = hello(data_dir, client).await.map_err(|failed| match failed {
+        Unwelcome::Gone(error) => unreachable(&error),
+        failed @ Unwelcome::Failed(_) => failed.into(),
+    })?;
     client
         .subscribe(&SubscribeParams::default())
         .await
@@ -129,17 +160,35 @@ fn endpoint(data_dir: &Path) -> Endpoint {
     location::endpoint(data_dir)
 }
 
-async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInfo), String> {
-    let token = read_token(data_dir)
-        .map_err(|error| format!("Bitwire can't read the engine's access token: {error}."))?;
+/// Why `api.hello` opened no session.
+enum Unwelcome {
+    /// The connection closed or broke before the engine answered.
+    Gone(ClientError),
+    /// The sentence the window shows as the cause.
+    Failed(String),
+}
+
+impl From<Unwelcome> for String {
+    fn from(failed: Unwelcome) -> Self {
+        match failed {
+            Unwelcome::Gone(error) => format!("The engine closed the connection: {error}."),
+            Unwelcome::Failed(cause) => cause,
+        }
+    }
+}
+
+async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInfo), Unwelcome> {
+    let token = read_token(data_dir).map_err(|error| {
+        Unwelcome::Failed(format!("Bitwire can't read the engine's access token: {error}."))
+    })?;
     let me = ClientInfo {
         name: "bitwire-desktop".into(),
         version: env!("CARGO_PKG_VERSION").into(),
     };
-    let hello = client
-        .hello(&token, me)
-        .await
-        .map_err(|error| format!("The engine refused the connection: {error}."))?;
+    let hello = client.hello(&token, me).await.map_err(|error| match error {
+        ClientError::Io(_) => Unwelcome::Gone(error),
+        refused => Unwelcome::Failed(format!("The engine refused the connection: {refused}.")),
+    })?;
     let info = EngineInfo {
         engine: hello.engine,
         api_version: hello.version,

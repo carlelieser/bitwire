@@ -52,6 +52,11 @@ export interface AddOptions {
    */
   category?: string;
   /**
+   * What each job does when a file already has its name, in place of
+   * `storage.conflict`; `overwrite` needs the entry's own `name`.
+   */
+  conflict?: ConflictPolicy;
+  /**
    * The `Cookie` header's value, such as `session=abc; theme=dark`.
    */
   cookies?: Secret;
@@ -100,6 +105,10 @@ export interface AddOptions {
  */
 export interface AddResult {
   jobs: JobView[];
+  /**
+   * The inputs that added no job, each with why. Absent when none.
+   */
+  notAdded?: NotAdded[];
   /**
    * The indices in `inputs` of the inputs left out as duplicates that
    * carried request options, shared or their own, which no job took:
@@ -225,6 +234,12 @@ export interface ChecksumView {
    */
   verifiedAt?: number;
 }
+
+/**
+ * What a job does when a file already has its name (`storage.conflict`,
+ * FEATURES F-4.2). Two jobs never share a name under any policy.
+ */
+export type ConflictPolicy = "rename" | "overwrite" | "skip" | "fail";
 
 /**
  * Where a connection is in its life.
@@ -438,7 +453,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -450,7 +465,7 @@ export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" |
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "conflict_skip" | "conflict_fail" | "folder_in_the_way" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed";
 
 export interface FreeSpaceResult {
   freeBytes: number;
@@ -482,7 +497,7 @@ export type Include = "segments" | "connections" | "request" | "log";
 /**
  * Stable kinds a failed job reports in `error.kind` (ARCHITECTURE §9.3).
  */
-export type JobErrorKind = "network" | "http_status" | "tls" | "auth_required" | "link_expired" | "remote_changed" | "no_source" | "checksum_mismatch" | "storage" | "signature_invalid" | "post_process" | "archive_password" | "archive_incomplete" | "scan_rejected" | "plugin_fault" | "host_key_unknown";
+export type JobErrorKind = "network" | "http_status" | "tls" | "auth_required" | "link_expired" | "remote_changed" | "no_source" | "checksum_mismatch" | "storage" | "signature_invalid" | "post_process" | "archive_password" | "archive_incomplete" | "scan_rejected" | "plugin_fault" | "host_key_unknown" | "file_exists";
 
 export interface JobErrorView {
   /**
@@ -594,6 +609,11 @@ export interface JobView {
   completedAt?: number;
   completedBytes: number;
   /**
+   * What the job does when a file already has its name, fixed when it
+   * was added unless `job.update` changed it.
+   */
+  conflict: ConflictPolicy;
+  /**
    * Only from `job.get` with `include: ["connections"]`.
    */
   connections?: ConnectionView[];
@@ -624,6 +644,12 @@ export interface JobView {
    * Set when `state` is `failed`.
    */
   error?: JobErrorView;
+  /**
+   * Another job's download replaced this finished job's file: the job no
+   * longer owns the name, so Open, Reveal, and removing it with its data
+   * leave the file alone. Absent when false.
+   */
+  fileReplaced?: boolean;
   /**
    * Whether the download can resume and run segmented; absent until the
    * source has been probed.
@@ -810,19 +836,41 @@ export type LogEntryView = {
 export type LogLevel = "info" | "warning" | "error";
 
 /**
+ * An input `job.add` added no job for.
+ */
+export interface NotAdded {
+  /**
+   * Its index in `inputs`.
+   */
+  index: number;
+  reason: NotAddedReason;
+}
+
+/**
+ * Why an input added no job.
+ */
+export type NotAddedReason = "file_exists";
+
+/**
  * What `job.add` does with an input an existing job already has. An input
  * given twice in one call counts once, except with `add`.
  */
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
 
 /**
- * Request options, connection limit, and download limit, each given one
+ * Request options, connection limit, download limit, and conflict
+ * policy, each given one
  * in place of the one of the same name: in a `job.add` entry, the shared
  * one for that job alone. `null`, and for `headers` an empty list, leaves
  * the job none of it; a field left out keeps the shared one. Cookies,
  * headers, and the referrer go only to the entry's own origin.
  */
 export interface OptionsChange {
+  /**
+   * What the job does when a file already has its name, in place of the
+   * shared policy; `overwrite` needs the job's name to be known.
+   */
+  conflict?: ConflictPolicy;
   /**
    * Replaces the shared `Cookie` value, or `null` to send none.
    */
@@ -880,6 +928,24 @@ export interface PolicyView {
  * How much a part reserves up front (`storage.preallocate`).
  */
 export type Preallocate = "auto" | "full" | "none";
+
+/**
+ * What a probe's response said: its status and the headers it sent, in order.
+ */
+export interface ProbeResponse {
+  /**
+   * The origin (`https://cdn.example.net`) of the site that answered, when
+   * redirects ended on another site than the link's. Never a path, a
+   * query, or a login, which can carry a secret.
+   */
+  answeredBy?: string;
+  headers: ResponseHeader[];
+  /**
+   * How many headers past the cap, or with a name too long, are not listed.
+   */
+  omittedHeaders?: number;
+  status: number;
+}
 
 export interface ProbeResult {
   /**
@@ -1008,6 +1074,11 @@ export interface RequestHeader {
 }
 
 /**
+ * The HTTP method a job's requests use. A download only reads, so it is `GET`.
+ */
+export type RequestMethod = "GET";
+
+/**
  * Cookies, headers, user agent, referrer, and credentials for a request.
  * They are stored encrypted; cookies, headers, and credentials go only to
  * the input's own origin (scheme, host, and port).
@@ -1055,6 +1126,16 @@ export interface RequestView {
    */
   headerNames?: string[];
   /**
+   * The last probe's status and headers, with the value of every header
+   * that may be secret withheld; absent until the job is probed.
+   */
+  lastResponse?: ProbeResponse;
+  /**
+   * The method the job's requests use; absent for an input that is not
+   * fetched over HTTP.
+   */
+  method?: RequestMethod;
+  /**
    * The referrer's origin alone, such as `https://example.com`: its path
    * and query can name a private page, so they stay sealed like the
    * cookies. The origin is what every other site is sent anyway.
@@ -1064,6 +1145,26 @@ export interface RequestView {
    * Absent when Bitwire sends its own.
    */
   userAgent?: string;
+}
+
+/**
+ * One response header: its name, and its value unless it may be secret.
+ */
+export interface ResponseHeader {
+  /**
+   * How many lines carried this name, when more than one; `value` is the
+   * first line's.
+   */
+  count?: number;
+  /**
+   * The value was longer than the cap and `value` is its start.
+   */
+  isValueCut?: boolean;
+  name: string;
+  /**
+   * Absent when the header may hold a secret, or its value is not text.
+   */
+  value?: string;
 }
 
 export interface RestoreResult {
@@ -1189,6 +1290,11 @@ export interface SettingsView {
   "connections.read_timeout": string;
   "connections.stall_after": string;
   /**
+   * How long the engine runs with no client and no work before it
+   * exits, such as `"10m"`, or `"never"`.
+   */
+  "engine.idle_exit": string;
+  /**
    * The engine's download limit per second, such as `"5MB"`; absent is
    * unlimited.
    */
@@ -1210,6 +1316,10 @@ export interface SettingsView {
    * The layer each setting above comes from, by its key.
    */
   sources: Record<string, SettingSource>;
+  /**
+   * What a job does when a file already has its name.
+   */
+  "storage.conflict": ConflictPolicy;
   "storage.default_dir": string;
   "storage.preallocate": Preallocate;
   /**
@@ -1232,7 +1342,7 @@ export interface SettingsView {
 /**
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
  */
-export type StorageErrorKind = "no_space" | "permission_denied" | "not_found" | "unknown_part" | "other" | "already_exists";
+export type StorageErrorKind = "no_space" | "permission_denied" | "not_found" | "unknown_part" | "other" | "already_exists" | "is_folder";
 
 /**
  * A failure on disk as a client is told it: what went wrong, and the
@@ -1430,6 +1540,11 @@ export interface JobUpdateParams {
    * Replaces the one given before; checksums from the server stay.
    */
   checksum?: string | null;
+  /**
+   * What the job does when a file already has its name; `overwrite`
+   * needs the job's name to be known, or `name` in the same update.
+   */
+  conflict?: ConflictPolicy;
   /**
    * Replaces the `Cookie` value, or `null` to remove it.
    */
@@ -1654,6 +1769,10 @@ export interface SettingsPatchParams {
   "connections.read_timeout"?: string;
   "connections.stall_after"?: string;
   /**
+   * 1 minute to 24 hours, such as `"10m"`, or `"never"`.
+   */
+  "engine.idle_exit"?: string;
+  /**
    * 1KB to 100GB per second, or `null` for unlimited.
    */
   "limits.download"?: string | null;
@@ -1667,6 +1786,7 @@ export interface SettingsPatchParams {
   "retry.cap"?: string;
   "retry.max_after"?: string;
   "retry.max_attempts"?: number;
+  "storage.conflict"?: ConflictPolicy;
   "storage.default_dir"?: string;
   "storage.preallocate"?: Preallocate;
   "storage.sort_by_category"?: boolean;

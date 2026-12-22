@@ -42,6 +42,7 @@ pub const SETTING_KINDS: &[(&str, SettingKind)] = &[
     ("tls.insecure_hosts", SettingKind::List),
     ("limits.download", SettingKind::Text),
     ("limits.presets", SettingKind::List),
+    ("engine.idle_exit", SettingKind::Text),
 ];
 
 /// The one key `settings.get` leaves out: when there is no download limit.

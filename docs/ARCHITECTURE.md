@@ -61,7 +61,54 @@ The engine runs as a per-user background process and holds an exclusive lock
   engine exits after `engine.idle_exit` (default 10 min) with no connected
   client and no active, scheduled, or seeding job.
 - **Headless installs:** a systemd user unit, a system unit with a dedicated
-  account, or the Docker image; `engine.idle_exit` is `never`.
+  account, or the Docker image; `engine.idle_exit` is `never`, which the
+  unit or image sets (`--set engine.idle_exit=never` or
+  `BITWIRE_ENGINE_IDLE_EXIT=never`).
+
+**Idle exit.** The engine is idle while no client is connected and it has
+no work. Work is a job that holds a queue slot (`Starting` through
+`PostProcessing`, `Waiting` for a retry or for the network included), a
+job that would get one (`Queued` in a queue that is not paused, the gap
+between one job ending and the next starting included), and a job's run
+that has yet to let go of its part. A paused or finished job, a job queued
+in a paused queue, and an open undo window wait for a client, so they are
+not work. Seeding and scheduler windows (F-3.5) are work once built.
+
+- Once idle for `engine.idle_exit` on the engine's clock, the engine stops
+  as `engine.shutdown` stops it: it accepts no more connections,
+  checkpoints and closes every job, releases `engine.lock`, and exits
+  with 0. The server closes its endpoint, then sets the stop flag
+  `engine.shutdown` sets; the process running the engine (`bitwired`, or
+  any embedder of `bw-engine`) watches that flag and must then shut the
+  engine down, or `engine.lock` stays held with no endpoint.
+- A failed read of the engine's state while it decides tells nothing: the
+  engine looks again after 1 second, doubling while reads keep failing
+  to at most 1 minute, and logs the first failure of each streak as a
+  warning.
+- A client connecting, or a job's run starting or ending, during the wait
+  starts it over from the full period.
+- A connection counts as a client from the moment it is accepted, before
+  `api.hello`, until it closes; a call in progress, such as `job.add`,
+  keeps its connection open, so its work is stored before its client
+  stops counting. So any process of the same user that holds a connection
+  open keeps the engine running, whether or not it ever says hello.
+- The server decides between accepts and reads the client count last, so
+  no connection is accepted once it has decided. A client still connecting
+  then is refused: the endpoint is gone, or the connection the engine had
+  not accepted is closed. An app that finds no endpoint, or whose
+  connection closes or breaks before `api.hello` is answered, starts a new
+  engine, which exits with 3 while the old one still holds `engine.lock`,
+  and starts it again until it holds the lock. A hello the engine answers
+  with a refusal (a wrong token, no common API version) is an error, not
+  a reason to start another. The desktop's event connection, opened while
+  its call connection holds the engine, reads a connection closed before
+  the answer as an unreachable engine.
+- Periodic maintenance, such as pruning history, is not work: it never
+  keeps the engine running. A pass that is due runs at engine start, so
+  an engine that idles out before a pass falls due misses none. A pass in
+  progress when the engine stops is either one store transaction, so a
+  stop leaves it done or not begun, or is awaited by the stop before the
+  engine exits. Every periodic pass follows this rule.
 
 ## 3. Layers
 
@@ -150,6 +197,44 @@ Job *───1 Profile
 | `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `resource` (none for the job's only resource; jobs with several, such as torrents in v0.3, name theirs), `origin` (user, header, body, metalink, sidecar, plugin; `job.get` shows body as header), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists |
 | `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
+
+**Last response.** The probe of each attempt stores the status and headers of
+its response in its own table, `job_responses`, as JSON in the shape `job.get`
+sends (`lastResponse`), replacing the previous one; only `job.get` with
+`include: request` reads it, so job lists, searches, and checkpoints never
+load it, and a stored value that no longer decodes reads as absent and is
+reported on stderr; it is the response to the
+probe's own `Range: bytes=0-0` request, after redirects. A probe that
+fails with an answer (`401`, `403`, `404`, `429`, `5xx`, a refused sign-in)
+stores that answer, redacted the same way, carried on the adapter's failure;
+a probe that gets none (a refused connection, a timeout, a certificate
+failure, too many redirects) clears the stored response. The stored response
+is never older than the last attempt, so the tab shows the answer that failed
+the job, not an earlier one. Response headers can carry secrets (`Set-Cookie`, the
+parameters of `WWW-Authenticate`, a `Location` with a token, an echoed
+`Authorization`), so the value of a header is kept only when its name is on a
+fixed list of headers not known to carry one (`Accept-Ranges`, `Age`, `Cache-Control`,
+`Content-Disposition`, `Content-Encoding`, `Content-Language`,
+`Content-Length`, `Content-Range`, `Content-Type`, `Date`, `ETag`, `Expires`,
+`Last-Modified`, `Retry-After`, `Server`, `Vary`; the file name of
+`Content-Disposition` is already stored as the job's name, so showing it adds
+nothing); every other header keeps its
+name alone and a value that is not text is dropped. The redaction runs in the
+adapter before the probe is returned, so no raw header reaches the engine, a
+log, or the database, and the table, holding no secret, is a plain one. At
+most 64 header names are kept, a name over 128 bytes is not, and a value over 256
+bytes is cut on a character and flagged `isValueCut`. A name sent on several
+lines is one entry, with its first value and `count` of its lines, and the
+headers whose values are kept come before the rest, so a flood of one name
+cannot push the headers that matter past the cap; the lines left out are
+counted in `omittedHeaders`. When redirects ended on another site than the
+link's, `answeredBy` names that site by its origin alone, never its path,
+query, or login. The row goes with the job when it is removed or
+forgotten, and a removed job brought back by `job.restore` has it back;
+`job.refreshSource` and the move of a login out of a stored link clear it, as
+the response belongs to the old link. A job probed before the table existed
+has none, and `job.get` omits `lastResponse` instead of failing, until its
+next probe.
 
 **Request context.** Cookies, headers, referrer, user agent, and credentials
 (a user name and password, or a bearer token, with whether they may go over
@@ -441,8 +526,24 @@ pub trait StoragePort: Send + Sync {
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError>;
     async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError>;
     async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError>;
+    async fn name_folding(&self, folder: &Path) -> Result<NameFolding, StorageError>;
 }
 ```
+
+`name_folding` says how the volume holding a folder compares names:
+whether it ignores case, and whether it holds a name's composed and
+decomposed Unicode forms as one. `bw-adapter-fs` learns case from the
+volume, looking up the deepest existing folder on the path with its
+letters' case swapped and comparing device and inode; normalization
+follows the platform (ignored on Apple file systems, compared bytewise
+elsewhere).
+
+`finalize` never replaces a file, under any policy: a taken name fails
+with `AlreadyExists` except under `Rename`, which numbers around it. A
+refused finalize keeps the part, which `prepare` on the same target
+reopens with its bytes, as after `close`.
+`trash` takes a link itself, never what it points to, and refuses a
+folder with `IsFolder` (`is_folder` on the wire).
 
 `trash` says how the file can come back: `Restorable` with a handle that
 names where the Trash put it and a stamp telling it from a later file the
@@ -760,7 +861,62 @@ when it moves to another queue.
 - The part file is synced before each checkpoint commit (`fdatasync` on
   Linux, `fsync` on macOS and FreeBSD, `FlushFileBuffers` on Windows), so the
   persisted segment map never claims bytes the OS has not accepted as durable.
-- Finalize renames without clobbering under `Rename`, `Skip`, and `Fail`
+- A job's conflict policy is fixed when it is added: its own from
+  `job.add`, else `storage.conflict` as it is then. It is stored with the
+  job, so a later change to the setting never changes what a queued or
+  running job does to an existing file; only `job.update` changes it. A
+  job stored before jobs kept their policy keeps `Rename`, under which it
+  was always placed. A stored policy this version does not know never
+  makes the job unreadable: the job acts under `Fail`, the safest, and the
+  value is saved back as it was read. Two jobs never
+  share a name: a name another job holds is numbered under every policy.
+  A name a file has is numbered at add, and again after the probe, only
+  under `Rename`. The policy applies to the wanted name alone: a numbered
+  name (`name (1).ext` on) skips every file and every other job's name
+  under every policy. Names are compared as the target volume compares
+  them (`StoragePort::name_folding`), so a downloading `report.pdf` and a
+  new `Report.pdf` are one name on a volume that ignores case. Anything
+  at a name holds it, a link included, even one that points nowhere: the
+  check never follows a link. A job's
+  name also holds its part's, `<name>.bwpart`: no job takes another's
+  part name, nor a name whose part name another job holds, and a name
+  whose part name a file already has is numbered, so a new job never
+  opens or deletes that file as a stale part; these hold under every
+  policy. `job.add` leaves out an entry under `Skip` whose own name a
+  file has, listing it in `notAdded` (reason `file_exists`). Under `Skip`
+  and `Fail`, each attempt checks the name after the probe and, when a
+  file has it, fails the job with `file_exists` before fetching; under
+  `Skip` the attempt checks again at each progress sample and stops
+  fetching once a file has the name. Finalize applies the policy again,
+  so a file that appears during the download is numbered around
+  (`Rename`), replaced once the download is complete and verified
+  (`Overwrite`), or kept with the job failed as `file_exists` (`Skip`,
+  `Fail`). The failure's `detail` names the policy that stopped the job:
+  `conflict_skip` or `conflict_fail`. A refused finalize keeps the
+  part, so `job.retry` once the name is free, or after a rename, places it
+  without fetching it again; a download the server gave no size for has
+  its size and a complete segment map stored once every byte is on disk,
+  so this holds for it too.
+- `Overwrite` replaces in two steps once the download is verified: the
+  file with the name goes to the Trash (`StoragePort::trash`; a link goes
+  itself, never what it points to), then the part takes the free name
+  with the same no-replace move as every policy. A folder with the name
+  is never replaced: the job fails with `file_exists`, `detail`
+  `folder_in_the_way`. A file the Trash will not take stays, and the job
+  fails with its `storage` error: `permission_denied` for a locked file
+  or a folder no file can leave. Either way the part is kept. A folder no
+  file can enter refuses the move the same way under every policy. An engine
+  that stops between the steps leaves the old file in the Trash and the
+  part in place, and the next attempt, which finds the name free, places
+  the part without fetching it again; a file that takes the name between
+  the steps is kept, and the job fails with `file_exists`.
+- A finished job whose file `Overwrite` replaces stops owning the name
+  before the file goes to the Trash, in a commit of its own, so no moment
+  has two owners: the job is marked `fileReplaced` (stored in its options
+  JSON, so no migration), and removing it with its data, **Open**, and
+  **Reveal** leave the new file alone. When the file stays (a folder, or
+  a Trash that will not take it), the mark is taken back.
+- Finalize renames without clobbering under every policy
   (`renameat2(RENAME_NOREPLACE)`, `renamex_np(RENAME_EXCL)`, `MoveFileExW`
   without `MOVEFILE_REPLACE_EXISTING`; `link` + `unlink` where neither
   exists), then applies the origin marker (NFR-S6).
@@ -777,6 +933,14 @@ when it moves to another queue.
     finalize or move onto that name removes it. A crash before the tag
     reaches the disk can leave an empty file at the name, which counts as
     someone else's file.
+  - A name that holds its own part, `<name>.bwpart`, claimed there or
+    linked there by a `link` + `unlink` finalize that stopped before the
+    `unlink`, holds the job's own bytes: `exists` reports it free, so no
+    policy fails the job with `file_exists`, and the next finalize takes
+    it over, unlinking the part when it is already linked, so no part is
+    left behind. Windows tells linked files apart by file index, which the
+    standard library does not expose, so there a linked name counts as
+    taken (Windows finalizes with `MoveFileExW`, which leaves no link).
 - Free space is checked before start and at every checkpoint; the job moves
   to `Paused` with reason `disk_full` rather than failing.
 
@@ -1043,6 +1207,7 @@ implementations where available.
 | `segment_maps`  | Roaring bitmap per resource                           |
 | `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
+| `job_responses` | The last probe's redacted response (§5), one row per job, read only by `job.get` with `include: request`; deleted with its job |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins, granted capabilities, settings     |
 | `plugin_kv`     | Per-plugin key-value store                            |
@@ -1232,7 +1397,8 @@ Conventions:
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options? }` for the options only its own job
-  takes. A
+  takes. The shared `options.conflict` (`rename`, `overwrite`, `skip`,
+  `fail`) is used instead of `storage.conflict` ([§7.5](#75-disk-io)). A
   checksum is `algorithm:hex`, or bare hex named by its length (32 digits
   MD5, 40 SHA-1, 64 SHA-256, 128 SHA-512); anything else is `invalid_input`
   and adds no jobs. `job.update` takes the same `checksum`, or `null` to
@@ -1295,7 +1461,7 @@ Conventions:
   A job reports its own `maxConnections` and `downloadLimit` in its view,
   each absent when it has none.
 - An entry's `options` take `headers`, `cookies`, `userAgent`, `referrer`,
-  `credentials`, `maxConnections`, and `downloadLimit`. Each one given
+  `credentials`, `maxConnections`, `downloadLimit`, and `conflict`. Each one given
   replaces the shared option of the same name for that entry's job alone,
   field by field: `headers` replaces the whole list and `[]` sends none;
   `null` for any other leaves the job none of it (`connections.per_job`
@@ -1306,9 +1472,22 @@ Conventions:
   headers reach one origin only, as above. `requestOptionsNotApplied`
   lists, by index in `inputs`, the inputs left out as duplicates whose
   options, shared or their own, no job took.
+- `notAdded` lists the other inputs that added no job, as
+  `{ index, reason }`: reason `file_exists` for an entry with its own
+  `name` and policy `skip` whose name a file already has
+  ([§7.5](#75-disk-io)). Such an input seals nothing and makes no key.
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored.
+- `conflict: "overwrite"`, an entry's own or the shared one, is accepted
+  only for an entry with its own `name`, so the file it replaces is the one
+  the add dialog shows; otherwise it is `invalid_input` with `data.field`
+  `conflict` and `data.path` where the `overwrite` is
+  (`inputs[0].options.conflict`, or `options.conflict`). `job.update`
+  takes it once the job's name is known (the job was added with its name
+  or has been probed) or with `name` in the same update, else `data.path`
+  `conflict`. `storage.conflict: "overwrite"` applies to names the server
+  suggests.
 - A refused request option or connection limit is `invalid_input` with
   `data.field` and `data.path`, where the refused value is in the params:
   `options.headers[1].value` for `job.add` and `job.probe`,
@@ -1323,8 +1502,11 @@ Conventions:
 - `job.update` takes `headers` (replaces the list; `[]` removes them),
   `cookies`, `userAgent`, `referrer`, and `credentials` (each replaced, or
   removed with `null`), `maxConnections` (`null` returns to
-  `connections.per_job`), and `downloadLimit` (`null` removes it), checked
-  as in `job.add` before anything changes. The secrets stay bound
+  `connections.per_job`), `downloadLimit` (`null` removes it), and
+  `conflict` (replaces the job's policy; it applies from the job's next
+  check of its name, before fetching or at finalize, even mid-download),
+  checked as in `job.add` before anything changes, and all applied
+  together or not at all. The secrets stay bound
   to the job's own input's origin. The changed context is sealed under its
   next revision ([§5](#5-domain-model)), or the row is deleted when nothing
   is left. Like settings, these apply from the job's next attempt: a
@@ -1388,8 +1570,13 @@ Conventions:
   and to the events, with a query or without one, and then asks the engine
   for the query alone.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
-  `request` adds `request { userAgent?, referrerOrigin?, headerNames,
-  cookies? { count, names }, credentials? { scheme, allowUnencrypted } }`:
+  `request` adds `request { method?, lastResponse?, userAgent?,
+  referrerOrigin?, headerNames, cookies? { count, names }, credentials?
+  { scheme, allowUnencrypted } }`: `method` is `GET` for a job fetched over
+  HTTP and absent for any other input; `lastResponse { status, headers,
+  omittedHeaders?, answeredBy? }` is what the job's last probe was answered with
+  ([§5](#5-domain-model), Last response), absent until it is probed, and
+  each header is `{ name, value?, isValueCut?, count? }`;
   the stored options with no header or cookie value, and of the referrer
   only its origin, which every other site is sent anyway; its path and
   query stay sealed. Of credentials only their scheme shows, never the
@@ -1448,9 +1635,9 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option, connection limit, or conflict policy (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`, `conflict`, and for `job.refreshSource` also `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`); a refused value of any other setting whose rule is a choice or a range (`data.path`: the key, such as `connections.per_job`; `data.allowed`: `{ name: "oneOf", values }`, `{ name: "wholeNumber", min, max }`, `{ name: "size", min, max }` in bytes, or `{ name: "duration", min, max }` in milliseconds) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
-| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
+| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
@@ -1459,9 +1646,12 @@ A failed job carries `error { kind, message, detail?, challenge?, source_id? }` 
 `network`, `http_status`, `tls`, `auth_required`, `link_expired`,
 `remote_changed`, `no_source`, `checksum_mismatch`, `storage`,
 `signature_invalid`, `post_process`, `archive_password`,
-`archive_incomplete`, `scan_rejected`, `plugin_fault`, `host_key_unknown`.
+`archive_incomplete`, `scan_rejected`, `plugin_fault`, `host_key_unknown`,
+`file_exists` (a file has the job's name under `skip` or `fail`).
 `detail` says what the failure was beyond its kind, when the engine could
-tell: `unresolved_host`, `untrusted_certificate`, and for `storage`,
+tell: `unresolved_host`, `untrusted_certificate`, for `file_exists` the
+policy that kept the file (`conflict_skip`, `conflict_fail`) or a folder
+with the name (`folder_in_the_way`), and for `storage`,
 `credentials_unavailable` (the credential store was locked, refused, or
 missing; **Retry** runs the job once it is available) or
 `credentials_unreadable` (the request-context key is missing or malformed,
@@ -1579,6 +1769,10 @@ deltas rather than full snapshots:
   request. Without host permissions capture still works, without cookies.
 - Sends captures over a persistent native-messaging port to `bitwire-nmhost`,
   which forwards them to the engine over local RPC with the `capture` scope.
+  The host keeps its engine connection open while the port is open and
+  closes it when the port closes. A connection counts as a client from
+  accept ([§2](#2-system-context)), so the engine does not idle out for
+  as long as the browser keeps the port open.
   Host replies stay under the 1 MB native-messaging limit. The first message
   negotiates a relay protocol version, so a store-updated extension keeps
   working with an older install.
@@ -1701,7 +1895,7 @@ is the empty list.
 | `retry.max_after`              | `"1h"`        | Longest `Retry-After` honored; a longer one is cut to it (F-2.3) |
 | `resume.on_remote_change`      | `"restart"`   | `restart`, `fail`, `trust`                           |
 | `storage.preallocate`          | `"auto"`      | `auto`, `full`, `none`                               |
-| `storage.conflict`             | `"rename"`    | `rename`, `overwrite`, `skip`, `fail`                |
+| `storage.conflict`             | `"rename"`    | `rename`, `overwrite`, `skip`, `fail`: what a job without its own policy does when a file has its name ([§7.5](#75-disk-io)) |
 | `storage.default_dir`          | OS Downloads folder | Download folder when no queue or category folder applies |
 | `storage.sort_by_category`     | `false`       | Use category folders (F-3.3)                         |
 | `categories.builtin`           | the built-in categories | Every built-in category once: `{ id, name, extensions, folder? }` (F-3.3); a variable, flag, or registry value writes it as JSON |
@@ -1718,7 +1912,7 @@ is the empty list.
 | `proxy.bypass`                 | `[]`          | Hosts that skip the proxy                            |
 | `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation ([§12.3](#123-security)); set from any layer, like every key |
 | `credentials.backend`, `credentials.vault_key_file` | `"keychain"`, unset | `keychain` or `vault` ([§12.3](#123-security)) |
-| `engine.idle_exit`             | `"10m"`       | `never` on headless installs                         |
+| `engine.idle_exit`             | `"10m"`       | How long the engine runs idle before it exits ([§2](#2-system-context)): 1 minute to 24 hours, or `"never"`; `never` on headless installs |
 | `events.progress_interval`     | `"250ms"`     | Default `job.progress` batching                      |
 | `update.check`, `update.channel` | `true`, `"stable"` | Update checks                                 |
 | `telemetry.crash_reports`, `telemetry.usage` | `false` | Opt-in reporting                           |
