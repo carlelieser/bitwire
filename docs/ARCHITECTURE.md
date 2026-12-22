@@ -1759,6 +1759,15 @@ deltas rather than full snapshots:
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`.
+- The Rust client (`bw-rpc-client`) reads replies and notifications on one
+  task and queues at most 1,024 notifications. Once the queue is full it
+  stops reading the connection until the consumer takes one, so a stalled
+  consumer slows the engine's writes and the engine's bound above applies.
+  Replies do not flow past a full queue: a call that waits while it is
+  full, on that connection, closes it, and the call and every later one
+  fail (`Protocol`) instead of waiting; the consumer still reads the queued
+  notifications, then the same failure. A connection that carries events
+  keeps reading them, or makes its calls on another connection.
 
 ### 9.5 Remote mode and aria2 shim (v0.4)
 

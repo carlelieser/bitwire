@@ -61,11 +61,13 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
 /// A connection to the engine. Calls may be made at once from several
 /// tasks: each waits for the reply with its own id, so a slow call does not
 /// hold up one made after it, as the engine answers some calls apart from
-/// the rest (ARCHITECTURE §9.2).
+/// the rest (ARCHITECTURE §9.2). At most 1,024 notifications wait to be
+/// read; a consumer that falls further behind slows the connection, and
+/// a call made then fails with the connection rather than wait.
 pub struct Client {
     writer: Mutex<WriteHalf<Box<dyn Stream>>>,
     inbox: Arc<Inbox>,
-    notifications: mpsc::UnboundedReceiver<Request>,
+    notifications: mpsc::Receiver<Request>,
     reading: JoinHandle<()>,
     next_id: AtomicI64,
 }
@@ -93,7 +95,7 @@ impl Client {
         let stream: Box<dyn Stream> = Box::new(stream);
         let (reader, writer) = tokio::io::split(stream);
         let inbox = Arc::new(Inbox::default());
-        let (notified, notifications) = mpsc::unbounded_channel();
+        let (notified, notifications) = mpsc::channel(inbox::QUEUED_NOTIFICATIONS);
         let reading = tokio::spawn(inbox::read_all(reader, Arc::clone(&inbox), notified));
         Self {
             writer: Mutex::new(writer),

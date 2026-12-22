@@ -1,6 +1,13 @@
 //! Reads the connection on a task of its own and hands each reply to the
 //! call waiting for its id, and each notification to the queue, so calls
 //! made at once do not wait for each other's replies.
+//!
+//! The queue holds at most [`QUEUED_NOTIFICATIONS`]. Once it is full the
+//! reader stops reading the connection until the consumer takes one, so a
+//! slow consumer slows the engine's writes and the engine's own bound
+//! applies (ARCHITECTURE §9.4). A reply cannot be read past a notification
+//! that has no room, so while the queue is full and a call waits, the
+//! connection is closed and every call fails, rather than hang.
 
 use std::collections::HashMap;
 use std::io;
@@ -9,11 +16,15 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use bw_core::api::{Id, Request, Response, frame_len};
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncReadExt, ReadHalf};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 
 use crate::{ClientError, Stream};
 
 type Reply = oneshot::Sender<Result<Response, ClientError>>;
+
+/// The most notifications queued for the consumer, as many as the engine
+/// buffers for a subscriber.
+pub(crate) const QUEUED_NOTIFICATIONS: usize = 1024;
 
 /// Where a call's reply arrives.
 pub(crate) type Answer = oneshot::Receiver<Result<Response, ClientError>>;
@@ -22,6 +33,8 @@ pub(crate) type Answer = oneshot::Receiver<Result<Response, ClientError>>;
 #[derive(Default)]
 pub(crate) struct Inbox {
     state: Mutex<State>,
+    /// Woken when a call starts waiting.
+    call_waits: Notify,
 }
 
 #[derive(Default)]
@@ -62,6 +75,8 @@ impl Inbox {
         }
         let (reply, receiver) = oneshot::channel();
         state.waiting.insert(id, reply);
+        drop(state);
+        self.call_waits.notify_one();
         Ok(receiver)
     }
 
@@ -73,6 +88,10 @@ impl Inbox {
     /// Why the connection closed, for a caller that found it so.
     pub(crate) fn why_closed(&self) -> ClientError {
         self.lock().closed.as_ref().map_or_else(gone, Closed::error)
+    }
+
+    fn has_waiting(&self) -> bool {
+        !self.lock().waiting.is_empty()
     }
 
     fn deliver(&self, response: Response) -> Result<(), Closed> {
@@ -109,15 +128,12 @@ pub(crate) fn gone() -> ClientError {
 pub(crate) async fn read_all(
     mut reader: ReadHalf<Box<dyn Stream>>,
     inbox: Arc<Inbox>,
-    notified: mpsc::UnboundedSender<Request>,
+    notified: mpsc::Sender<Request>,
 ) {
     let closed = loop {
         let delivered = match receive(&mut reader).await {
             Ok(Incoming::Response(response)) => inbox.deliver(response),
-            Ok(Incoming::Notification(notification)) => {
-                drop(notified.send(notification));
-                Ok(())
-            }
+            Ok(Incoming::Notification(notification)) => queue(&notified, &inbox, notification).await,
             Err(closed) => Err(closed),
         };
         if let Err(closed) = delivered {
@@ -125,6 +141,29 @@ pub(crate) async fn read_all(
         }
     };
     inbox.close(closed);
+}
+
+/// Queues `notification`, waiting for room while no call waits for a reply.
+/// A consumer that is gone takes nothing.
+async fn queue(notified: &mpsc::Sender<Request>, inbox: &Inbox, notification: Request) -> Result<(), Closed> {
+    loop {
+        let is_full = notified.capacity() == 0;
+        if is_full && inbox.has_waiting() {
+            return Err(Closed::Protocol(format!(
+                "{QUEUED_NOTIFICATIONS} notifications went unread while a call waited for its reply"
+            )));
+        }
+        tokio::select! {
+            biased;
+            room = notified.reserve() => {
+                if let Ok(room) = room {
+                    room.send(notification);
+                }
+                return Ok(());
+            }
+            () = inbox.call_waits.notified() => {}
+        }
+    }
 }
 
 /// A message from the engine: a response or a notification.
