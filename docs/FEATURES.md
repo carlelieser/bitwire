@@ -1093,6 +1093,11 @@ the code and data.
   the focus in the first field, as it cannot keep it. The
   fields stay across views and across the engine's restarts, as the search
   text does, and are not kept when the app closes.
+- The State group is not shown in a sidebar view that is itself one state
+  (Downloading, Queued, Waiting, Paused, Completed, or Failed): its jobs are
+  of that state alone, so a state filter could only keep them all or none. A
+  state filter set before the view was chosen stays in force, is counted on
+  the button, and goes with **Clear**.
 - The list shows the jobs of the sidebar view that the query and the filters
   all let through, so a filter narrows a view and never widens it: a queue
   filter inside another queue's view lists nothing. The client applies the

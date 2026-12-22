@@ -13,6 +13,8 @@ export interface FilterPopoverProps {
   filters: JobFilters;
   resolved: ResolvedFilters;
   queues: ReadonlyMap<string, string>;
+  /** The sidebar view is itself one state, which a state filter cannot narrow. */
+  isStateView: boolean;
   onChange: (filters: JobFilters) => void;
   onClear: () => void;
 }
@@ -47,7 +49,7 @@ export function FilterPopover(props: FilterPopoverProps) {
       }
     >
       <div class="filter-panel" ref={panel}>
-        <StateField {...fields()} />
+        {props.isStateView ? null : <StateField {...fields()} />}
         {props.queues.size > 0 ? <QueueField {...fields()} queues={props.queues} /> : null}
         <DateField {...fields()} problems={props.resolved.problems} />
         <SizeField {...fields()} problems={props.resolved.problems} />

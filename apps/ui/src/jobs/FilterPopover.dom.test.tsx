@@ -147,6 +147,21 @@ describe("the Filter popover", () => {
     expect(screen.getByText("No results with these filters")).toBeTruthy();
   });
 
+  it("shows no State group in a view that is itself one state, and the group again in All", async () => {
+    await mountMainWindow();
+    const user = person();
+    await user.click(screen.getAllByRole("button", { name: /^Paused/ })[0] as HTMLElement);
+    await user.click(button());
+
+    expect(screen.getByRole("dialog", { name: "Filter downloads" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "State" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getAllByRole("button", { name: /^All/ })[0] as HTMLElement);
+    await user.click(button());
+
+    expect(screen.getByRole("group", { name: "State" })).toBeTruthy();
+  });
+
   it("offers Clear filters when nothing is found, which empties them and puts the focus in the search field", async () => {
     await mountMainWindow();
     const user = await openPopover();

@@ -56,7 +56,7 @@ export function ListTop(props: ListTopProps) {
           onLeave={props.focus.enterList}
           attach={props.focus.attachField}
         />
-        <FilterPopover filters={search.filters()} resolved={search.resolved()} queues={data.queueNames()} onChange={search.setFilters} onClear={search.clearFilters} />
+        <FilterPopover filters={search.filters()} resolved={search.resolved()} queues={data.queueNames()} isStateView={props.view.kind === "state"} onChange={search.setFilters} onClear={search.clearFilters} />
       </ViewTitle>
       <p class="search-announcement" role="status" aria-live="polite">
         {announcement()}
