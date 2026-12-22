@@ -209,9 +209,10 @@ async fn pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>> {
     }
 }
 
-/// Every page of `query` that holds jobs, as ids, each after the cursor
-/// the last one carries while more follow.
-async fn id_pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>> {
+/// Every page of `query` as its ids and whether it carries a cursor,
+/// each after the cursor the last one carries. Only the first page may
+/// be empty.
+async fn id_pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<(Vec<JobId>, bool)> {
     let mut pages = Vec::new();
     loop {
         assert!(
@@ -220,9 +221,12 @@ async fn id_pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>>
         );
         let page = state.list_job_ids(&query).await.expect("list job ids");
         let ids: Vec<JobId> = page.items.iter().map(|cursor| cursor.id).collect();
-        if !ids.is_empty() {
-            pages.push(ids);
-        }
+        assert!(
+            pages.is_empty() || !ids.is_empty(),
+            "page {} of {query:?} is empty",
+            pages.len()
+        );
+        pages.push((ids, page.next.is_some()));
         let Some(next) = page.next else {
             return pages;
         };
@@ -259,11 +263,18 @@ async fn sqlite_and_the_memory_fake_page_through_the_same_jobs_in_every_order() 
         };
         let expected = pages(&memory, query.clone()).await;
         assert_eq!(pages(&sqlite, query.clone()).await, expected, "{query:?}");
+        let id_pages_found = id_pages(&sqlite, query.clone()).await;
         assert_eq!(
-            id_pages(&sqlite, query.clone()).await,
-            expected,
+            id_pages_found,
+            id_pages(&memory, query.clone()).await,
             "ids of {query:?}"
         );
+        let found: Vec<Vec<JobId>> = id_pages_found
+            .into_iter()
+            .map(|(ids, _)| ids)
+            .filter(|ids| !ids.is_empty())
+            .collect();
+        assert_eq!(found, expected, "ids of {query:?}");
         let total = memory.count_jobs(&query.filter).await.expect("count");
         assert_eq!(
             sqlite.count_jobs(&query.filter).await.expect("count"),
