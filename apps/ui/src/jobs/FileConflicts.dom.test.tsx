@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
 import { SCENARIOS } from "../preview/scenario";
-import { mountMainWindow } from "../testing/mainWindow";
+import { mountMainWindow, redrawn } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
 
 const rows = (name: RegExp) => screen.getAllByRole("row", { name });
@@ -24,6 +24,7 @@ describe("name clashes in the job list", () => {
 
     await user.click(within(failedRow("report.pdf")).getByRole("button", { name: "Retry" }));
     await settleReads();
+    await redrawn();
 
     expect(failedRow("report.pdf").textContent).toContain("skipped, a file has this name");
   });
