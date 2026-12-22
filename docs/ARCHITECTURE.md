@@ -754,7 +754,9 @@ or a few bytes.
   with the same no-replace move as every policy. A folder with the name
   is never replaced: the job fails with `file_exists`, `detail`
   `folder_in_the_way`. A file the Trash will not take stays, and the job
-  fails with its `storage` error. Either way the part is kept. An engine
+  fails with its `storage` error: `permission_denied` for a locked file
+  or a folder no file can leave. Either way the part is kept. A folder no
+  file can enter refuses the move the same way under every policy. An engine
   that stops between the steps leaves the old file in the Trash and the
   part in place, and the next attempt, which finds the name free, places
   the part without fetching it again; a file that takes the name between
