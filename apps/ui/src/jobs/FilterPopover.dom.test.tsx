@@ -173,4 +173,17 @@ describe("the Filter popover", () => {
     expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Clear filters" })).toBeTruthy();
   });
+
+  it("leaves ⌘F and ⌘K to the window while it is open", async () => {
+    await mountMainWindow();
+    await openPopover();
+    expect(screen.getByRole("dialog", { name: "Filter downloads" })).toBeTruthy();
+
+    fireEvent.keyDown(document.body, { key: "f", code: "KeyF", ctrlKey: true });
+    expect(document.activeElement).toBe(field());
+    fireEvent.keyDown(document.body, { key: "k", code: "KeyK", ctrlKey: true });
+    await settleReads();
+
+    expect(screen.getByRole("combobox")).toBeTruthy();
+  });
 });

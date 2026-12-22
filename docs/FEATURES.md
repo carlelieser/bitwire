@@ -989,8 +989,10 @@ the code and data.
   (`⌘F` or `Ctrl+F`) at its right end; once it holds text that is a **×**
   button, "Clear search field", which empties the field and keeps the focus
   in it. `⌘/Ctrl+F` focuses the field and selects its text, from anywhere in
-  the window and not while a sheet or dialog is open; the key is found by its
-  place on the keyboard, so a layout of another script has it too.
+  the window and not while a sheet or dialog is open; a popover, the Filter
+  popover and the status bar's, is not one, so the shortcut works with one
+  open (and so does `⌘/Ctrl+K`). The key is found by its place on the
+  keyboard, so a layout of another script has it too.
 - `Esc` in a field that holds text clears it and keeps the focus. `Esc` in an
   empty field, `↓`, and `Enter` go on to the list, selecting its first row
   when nothing is selected, so the list's keys (selection and keyboard,
