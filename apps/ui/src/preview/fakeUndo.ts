@@ -2,7 +2,8 @@
 // dialogs"), going the way the scenario says.
 
 import type { JobRemoveParams, JobRestoreParams, RemoveResult, RestoreResult } from "../engine/rpc.gen";
-import type { FakeJobs, Taken } from "./fakeJobs";
+import type { FakeJobs } from "./fakeJobs";
+import type { Taken } from "./fakeJobTypes";
 import { refused } from "./refusals";
 
 /** What Undo does: everything comes back, the rows come back without files the Trash no longer holds, or the removal is final already. */

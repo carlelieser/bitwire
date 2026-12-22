@@ -1,6 +1,6 @@
 // The fake engine's downloads: what each job method does to them.
 
-import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, OptionsChange, ProbeResult, RequestView } from "../engine/rpc.gen";
+import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
 import { checkKeychain, checkKeychainAdd, RecoveringKeychain } from "./fakeKeychain";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
@@ -9,24 +9,11 @@ import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
 import { type Planned, checkProbe, checkUpdate, planAdd, updatedView } from "./fakeRequest";
+import type { JobChanges, Selection, Taken } from "./fakeJobTypes";
 import { refused } from "./refusals";
 
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
 const PAGE = 1000;
-
-/** What `job.update` changes, apart from the job. */
-export type JobChanges = Partial<Pick<JobView, "name" | "directory" | "queue" | "input">> & { checksum?: string | null } & OptionsChange;
-
-/** A removed job and its place among the others. */
-export interface Taken {
-  entry: JobView;
-  place: number;
-}
-
-interface Selection {
-  ids?: readonly string[];
-  filter?: JobFilter;
-}
 
 export class FakeJobs {
   private readonly jobs = new Map<string, JobView>();
