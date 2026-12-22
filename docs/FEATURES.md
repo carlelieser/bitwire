@@ -2027,7 +2027,7 @@ this device. Nothing is moved or deleted.
 
 | Property | Value |
 | --- | --- |
-| Opened by | **Edit…** in the context menu, the detail pane's **⋯** and Request tab, `⌘/Ctrl+E` |
+| Opened by | **Edit…** in the context menu, the detail pane's **⋯**, and the Request tab (not for a finished job: the tab is about request options, which a finished job no longer takes; its category is edited from the menu, the **⋯**, or `⌘/Ctrl+E`), `⌘/Ctrl+E` |
 | Available for | `Queued`, Downloading, `Waiting`, `Paused`, `Failed`; a lone `Complete` job, for its category alone |
 | Form | Modal sheet on the main window, 520 pt wide |
 | Commit | **Save** and **Cancel**; `Enter` saves, `Esc` cancels |
