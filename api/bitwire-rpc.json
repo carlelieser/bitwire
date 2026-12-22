@@ -1412,7 +1412,7 @@
         "type": "object"
       },
       "JobEvent": {
-        "description": "`job.added` and `job.updated`.",
+        "description": "`job.added`.",
         "properties": {
           "job": {
             "$ref": "#/components/schemas/JobView"
@@ -1585,6 +1585,30 @@
           "id",
           "previous",
           "job"
+        ],
+        "type": "object"
+      },
+      "JobUpdatedEvent": {
+        "description": "`job.updated`.",
+        "properties": {
+          "hasMoved": {
+            "description": "The change put the job in another queue or category, so the\nsidebar's counts changed (`job.counts`). A change of anything else,\na reorder or a new name among them, leaves them as they were.",
+            "type": "boolean"
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobView",
+            "description": "The job after the change."
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "job",
+          "hasMoved"
         ],
         "type": "object"
       },
@@ -5525,7 +5549,7 @@
     {
       "name": "job.updated",
       "params": {
-        "$ref": "#/components/schemas/JobEvent"
+        "$ref": "#/components/schemas/JobUpdatedEvent"
       }
     },
     {

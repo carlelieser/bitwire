@@ -269,7 +269,7 @@ fn measure_sidebar(runtime: &Runtime, store: &SqliteStore, jobs: u64, iterations
 fn measure(runtime: &Runtime, jobs: u64, iterations: u32) {
     let dir = tempfile::tempdir().expect("temp dir");
     let store = SqliteStore::open(&dir.path().join("bench.db")).expect("open");
-    fill(&store, runtime, jobs);
+    fill(&store, runtime, jobs, |job| job);
     let size = jobs / 1_000;
     let named = lookups(jobs)
         .into_iter()

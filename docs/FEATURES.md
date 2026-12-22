@@ -1016,9 +1016,14 @@ history included; a state's is the jobs in the engine states of its group
 category's are the jobs in it, a queue or category with none showing 0. They
 count every job whatever the search or the filters say, so a search changes
 the count beside the view's name ("12 of 1,284") and no sidebar number. They
-are read when the window opens, again once `job.added`, `job.removed`,
-`job.state`, or `job.updated` events pause for 150 ms and at the latest 1 s
-after the first, and after `events.resync` and the engine's return; until
+are read when the window opens, and again after the events that change
+one (ARCHITECTURE §9.4): `job.added` and `job.removed`; `job.updated` only
+when its `hasMoved` is true, as it is not for a reorder or a rename that
+keeps the category; `job.state` only when the sidebar group of its
+`previous` is not the group of the job's state now, as a job going from
+Starting to Active stays in Downloading; and `events.resync` and the
+engine's return. The read waits until those events pause for 150 ms, and
+at the latest 1 s after the first of them; until
 the first read comes an item shows no number, and a read that fails shows
 the last numbers and is tried again after 1 s, then 2 s, doubling up to
 30 s. A count the engine gives for a queue or category the window does not
@@ -1769,10 +1774,17 @@ window holds only some of the jobs, so the totals are read from the engine
 `totalBytes`, and `completedBytes`) and added up as the pages come; they
 say what has been read until the last page is in. {total} and the combined
 size are the sum of the sizes that are known, and a job of unknown size adds
-its downloaded bytes to neither {done} nor {total}. A job that stops
-existing or changes state while the totals are read is counted as the read
-found it, and the totals are read again once events about a selected job
-pause for 150 ms.
+its downloaded bytes to neither {done} nor {total}
+(`api/selection-totals-cases.json` holds the rule's cases). Once a job has
+been read, {done} and {total} follow `job.progress`, which carries its
+`completedBytes` and `totalBytes`: each event takes the numbers it gives in
+place of the job's last ones, so the totals move as the jobs download
+without a read. The engine is read again, by the `ids` of the selected jobs,
+only after `job.state`, `job.updated`, or `job.removed` for a selected job,
+once those events pause for 150 ms and at the latest 1 s after the first;
+`job.progress` never starts a read, as a downloading job sends one every
+250 ms and the totals would never settle. A job that stops existing or
+changes state while the totals are read is counted as the read found it.
 
 **Protocol tabs**, after Integrity: **Files** (v0.2, multi-resource jobs:
 select which resources download) and **Peers**, **Trackers** (v0.3,

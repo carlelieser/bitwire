@@ -7,10 +7,11 @@ mod support;
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
-use support::{Peer, URL};
+use support::{Peer, UNSIZED, URL};
 
 const DISK_IMAGE: &str = "https://example.com/a.iso";
 const VIDEO: &str = "https://example.com/b.mp4";
+const TOTALS_CASES: &str = include_str!("../../../api/selection-totals-cases.json");
 
 async fn queue(peer: &mut Peer, name: &str, is_paused: bool) -> Value {
     let queue = peer
@@ -150,29 +151,92 @@ async fn counts_follow_a_removed_a_moved_and_a_resumed_job() {
     assert_eq!(by_id(&counts["categories"]).get("disk_images"), None);
 }
 
+/// The next `job.updated` about `id`.
+async fn updated(peer: &mut Peer, id: &Value) -> Value {
+    loop {
+        let event = peer.notification_named("job.updated").await;
+        if event["job"]["id"] == *id {
+            return event;
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_update_says_whether_the_job_moved_to_another_queue() {
+    let mut peer = Peer::ready().await;
+    let (_, open, jobs) = seeded(&mut peer).await;
+    peer.ok("events.subscribe", json!({ "kinds": ["job.updated"] }))
+        .await;
+
+    peer.ok("job.move", json!({ "ids": [jobs[1]], "queue": open }))
+        .await;
+    let moved = updated(&mut peer, &jobs[1]).await;
+    peer.ok("job.move", json!({ "ids": [jobs[1]], "queue": open }))
+        .await;
+    let stayed = updated(&mut peer, &jobs[1]).await;
+
+    assert_eq!(moved["hasMoved"], true);
+    assert_eq!(stayed["hasMoved"], false);
+}
+
+/// A job in `queue` that has twelve bytes and no size, paused.
+async fn paused_without_a_size(peer: &mut Peer, queue: &Value) -> Value {
+    peer.ok("events.subscribe", json!({ "kinds": ["job.progress"] }))
+        .await;
+    peer.serve(UNSIZED, b"twelve bytes");
+    let id = add_to(peer, &[UNSIZED], queue).await.remove(0);
+    loop {
+        let event = peer.notification_named("job.progress").await;
+        let jobs = event["jobs"].as_array().expect("jobs");
+        if jobs
+            .iter()
+            .any(|job| job["id"] == id && job["completedBytes"] == 12)
+        {
+            break;
+        }
+    }
+    peer.ok("job.pause", json!({ "ids": [id] })).await;
+    loop {
+        let event = peer.notification_named("job.state").await;
+        if event["id"] == id && event["job"]["state"] == "paused" {
+            return id;
+        }
+    }
+}
+
+/// What the case of the totals file that the wire shows says the jobs
+/// are: their state, size, and bytes done.
+fn wire_case() -> Vec<(String, Option<u64>, u64)> {
+    let cases: Vec<Value> = serde_json::from_str(TOTALS_CASES).expect("cases");
+    let case = cases.iter().find(|case| case["isOnTheWire"] == true);
+    let mut jobs = jobs_of(&case.expect("a case on the wire")["jobs"]);
+    jobs.sort();
+    jobs
+}
+
+fn jobs_of(jobs: &Value) -> Vec<(String, Option<u64>, u64)> {
+    let jobs = jobs.as_array().expect("jobs");
+    let state = |job: &Value| job["state"].as_str().expect("state").to_owned();
+    let done = |job: &Value| job["completedBytes"].as_u64().expect("done");
+    jobs.iter()
+        .map(|job| (state(job), job["totalBytes"].as_u64(), done(job)))
+        .collect()
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_selections_totals_are_read_from_the_jobs_the_ids_name() {
     let mut peer = Peer::ready().await;
-    let (_, _, jobs) = seeded(&mut peer).await;
+    let (_, open, mut jobs) = seeded(&mut peer).await;
+    jobs.push(paused_without_a_size(&mut peer, &open).await);
 
     let page = peer.ok("job.list", json!({ "ids": jobs })).await;
 
-    let listed = page["jobs"].as_array().expect("jobs");
-    assert_eq!(listed.len(), 3);
-    let done: u64 = listed
-        .iter()
-        .map(|job| job["completedBytes"].as_u64().expect("done"))
-        .sum();
-    let size: u64 = listed.iter().filter_map(|job| job["totalBytes"].as_u64()).sum();
+    let mut listed = jobs_of(&page["jobs"]);
+    listed.sort();
     assert_eq!(
-        (done, size),
-        (12, 12),
-        "the finished job's bytes, and no size for the others"
+        listed,
+        wire_case(),
+        "a job without a size has its bytes done and no size on the wire, as the cases say"
     );
-    let states: Vec<&str> = listed
-        .iter()
-        .map(|job| job["state"].as_str().expect("state"))
-        .collect();
-    assert!(states.contains(&"queued") && states.contains(&"paused") && states.contains(&"complete"));
     assert!(page.get("total").is_none(), "a list of ids carries no total");
 }
