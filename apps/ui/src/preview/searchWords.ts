@@ -37,22 +37,24 @@ function letters(run: string): string[] {
   return found;
 }
 
-function grams(stretch: string[]): string[] {
-  const pairs = stretch.slice(0, -1).map((letter, index) => letter + stretch[index + 1]);
-  return [...pairs, stretch[stretch.length - 1]];
+function grams(stretch: readonly string[]): string[] {
+  const pairs = stretch.slice(1).map((letter, index) => `${stretch[index] ?? ""}${letter}`);
+  return [...pairs, ...stretch.slice(-1)];
 }
 
 function runWords(run: string): string[] {
   const words: string[] = [];
   let stretch: string[] = [];
   const flush = (): void => {
-    if (stretch.length > 0) {
-      words.push(...(UNSPACED.test(stretch[0]) ? grams(stretch) : [stretch.join("")]));
+    const first = stretch[0];
+    if (first !== undefined) {
+      words.push(...(UNSPACED.test(first) ? grams(stretch) : [stretch.join("")]));
     }
     stretch = [];
   };
   for (const letter of letters(run)) {
-    const isSameScript = stretch.length === 0 || UNSPACED.test(stretch[0]) === UNSPACED.test(letter);
+    const first = stretch[0];
+    const isSameScript = first === undefined || UNSPACED.test(first) === UNSPACED.test(letter);
     if (!isSameScript) {
       flush();
     }
@@ -67,7 +69,8 @@ function distinct(words: string[]): string[] {
   const sorted = [...new Set(words)].sort().reverse();
   const kept: string[] = [];
   for (const word of sorted) {
-    const isCovered = kept.length > 0 && kept[kept.length - 1].startsWith(word);
+    const longer = kept.at(-1);
+    const isCovered = longer !== undefined && longer.startsWith(word);
     if (!isCovered) {
       kept.push(word);
     }
