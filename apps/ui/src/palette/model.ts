@@ -1,6 +1,7 @@
 // What the palette lists for a query (FEATURES §5 "Command palette"), as
 // pure steps over the items its sources offer.
 
+import { queryOf } from "../jobs/search";
 import { parseRate } from "../limits/rate";
 import { rank } from "./match";
 
@@ -58,7 +59,7 @@ export function whenEmpty(sources: Sources, recent: readonly string[]): Item[] {
 
 /** A link first, then each group's matches in the spec's order; when nothing matches, the search fallback. */
 export function results(query: string, sources: Sources, recent: readonly string[]): Item[] {
-  const text = query.trim();
+  const text = queryOf(query);
   if (text === "") {
     return whenEmpty(sources, recent);
   }
