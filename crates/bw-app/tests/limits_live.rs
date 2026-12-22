@@ -172,6 +172,36 @@ async fn a_job_moved_out_of_a_limited_queue_leaves_its_limit() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_job_moved_while_it_probes_starts_under_its_new_queue() {
+    let fixture = Limited::start(Flowing::default().serving(A, 960_000), settings(2)).await;
+    let new = NewQueue {
+        name: "Night".to_owned(),
+        max_active: 1,
+        directory: None,
+        download_limit: Some(1_000),
+    };
+    let queue = fixture.engine.create_queue(new).await.expect("create").id;
+    fixture.protocol.hold_probes();
+    let start = Instant::now();
+    let id = fixture.add(A, Some(queue)).await;
+
+    fixture.protocol.probe_held().await;
+    let default = fixture.engine.default_queue();
+    fixture
+        .engine
+        .move_jobs(&[id], default, Placement::Bottom)
+        .await
+        .expect("move");
+    fixture.protocol.release_probes();
+
+    assert_eq!(
+        fixture.completed(id, A).await,
+        start,
+        "nothing waited for the old queue's limit"
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_paused_download_resumes_under_its_limit() {
     let fixture = Limited::start(Flowing::default().serving(A, 960_000), settings(2)).await;
     fixture

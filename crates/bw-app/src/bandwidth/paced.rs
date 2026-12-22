@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use bw_core::ids::{AdapterId, JobId, QueueId};
+use bw_core::ids::{AdapterId, JobId};
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{ByteStream, Probe, ProtocolError, ProtocolPort};
+use bw_core::ports::{ByteStream, JobRecord, Probe, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bytes::Bytes;
 use tokio::sync::Mutex;
@@ -46,17 +46,13 @@ pub(crate) struct Paced {
 }
 
 impl Paced {
-    /// Paces `job`'s transfer over `inner` under `queue`'s bucket, until
+    /// Paces `job`'s transfer over `inner` under its queue's bucket, until
     /// the job moves; ends once this and every stream it opened drop.
-    pub fn new(
-        bandwidth: &Arc<Bandwidth>,
-        (job, queue): (JobId, QueueId),
-        inner: Arc<dyn ProtocolPort>,
-    ) -> Self {
-        bandwidth.join(job, queue);
+    pub fn new(bandwidth: &Arc<Bandwidth>, job: &JobRecord, inner: Arc<dyn ProtocolPort>) -> Self {
+        bandwidth.join(job.id, job.queue);
         let turns = Turns {
             bandwidth: Arc::clone(bandwidth),
-            job,
+            job: job.id,
             line: Mutex::new(Credit::default()),
         };
         Self {

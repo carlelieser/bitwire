@@ -54,6 +54,8 @@ impl Attempt<'_> {
         }
         let protocol = self.shared.protocol_for(&job).ok_or_else(no_adapter)?;
         let probe = self.probe(&*protocol, &source).await?;
+        // Held past the transfer, which asks the limiter whether it waited.
+        let paced = self.paced(&job, protocol).await?;
         let plan = {
             let _naming = self.shared.naming.lock().await;
             let plan = self.plan(&job, previous, &probe).await?;
@@ -66,14 +68,25 @@ impl Attempt<'_> {
             Ok(prefix) => prefix,
             Err(halt) => return Err(self.release(&prepared, halt).await),
         };
-        // Held past the transfer, which asks the limiter whether it waited.
-        let paced: Arc<dyn ProtocolPort> =
-            Arc::new(Paced::new(&self.shared.bandwidth, (self.id, job.queue), protocol));
         if let Err(halt) = self.transfer(Arc::clone(&paced), source, &prepared).await {
             prefix.abort();
             return Err(halt);
         }
         self.finish(&prepared, prefix).await
+    }
+
+    /// The job's protocol with its streams paced under the queue the job
+    /// is in now: it may have moved while it probed. Joined first, so a
+    /// move after the look is applied by the move itself.
+    async fn paced(
+        &self,
+        job: &JobRecord,
+        protocol: Arc<dyn ProtocolPort>,
+    ) -> Result<Arc<dyn ProtocolPort>, Halt> {
+        let paced = Paced::new(&self.shared.bandwidth, job, protocol);
+        let now = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
+        self.shared.bandwidth.moved(self.id, now.queue);
+        Ok(Arc::new(paced))
     }
 
     /// Stores what the probe found and moves the job to `Active`. After a

@@ -17,6 +17,7 @@ use bytes::Bytes;
 use tokio::sync::watch;
 
 use super::served::body;
+use super::within;
 
 const CHUNK: usize = 4 * 1024;
 
@@ -35,6 +36,10 @@ pub struct Flowing {
     /// How many times a stream asked for more and waited at the gate.
     stopped: Arc<watch::Sender<u64>>,
     opens: Mutex<Vec<(String, Range<u64>)>>,
+    /// Whether probes wait for [`Self::release_probes`].
+    are_probes_held: watch::Sender<bool>,
+    /// Probes waiting to be released.
+    probing: watch::Sender<u64>,
 }
 
 impl Flowing {
@@ -70,6 +75,21 @@ impl Flowing {
         self.gate.send_replace(None);
     }
 
+    pub fn hold_probes(&self) {
+        self.are_probes_held.send_replace(true);
+    }
+
+    pub fn release_probes(&self) {
+        self.are_probes_held.send_replace(false);
+    }
+
+    /// Once a probe waits to be released.
+    pub async fn probe_held(&self) {
+        let mut probing = self.probing.subscribe();
+        let reached = within(probing.wait_for(|waiting| *waiting > 0)).await;
+        assert!(reached.is_some(), "no probe was ever held");
+    }
+
     pub fn stopped(&self) -> watch::Receiver<u64> {
         self.stopped.subscribe()
     }
@@ -102,6 +122,13 @@ impl ProtocolPort for Flowing {
         _: &RequestContext,
         _: RequestOptions,
     ) -> Result<Probe, ProtocolError> {
+        if *self.are_probes_held.borrow() {
+            self.probing.send_modify(|waiting| *waiting += 1);
+            let mut held = self.are_probes_held.subscribe();
+            held.wait_for(|is_held| !is_held)
+                .await
+                .expect("the server outlives its probes");
+        }
         let body = &self.bodies[&source.locator.to_string()];
         Ok(Probe {
             size: Some(body.bytes.len() as u64),
