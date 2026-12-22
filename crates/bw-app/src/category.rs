@@ -5,8 +5,9 @@
 
 use bw_core::category::{Categories, Category, CategoryRefusal};
 use bw_core::ids::JobId;
-use bw_core::ports::{DomainEvent, JobMatch, JobQuery, JobRecord, StatePort};
+use bw_core::ports::{DomainEvent, JobMatch, JobQuery, JobRecord, Probe, StatePort};
 
+use crate::engine::Shared;
 use crate::{AppError, Engine, Settings};
 
 /// Refuses an id that names no category.
@@ -32,6 +33,22 @@ pub(crate) fn place(job: &mut JobRecord, settings: &Settings) {
     }
     let folder = settings.categories.folder(&job.category, &settings.default_dir);
     job.directory = folder.or_else(|| job.directory.take());
+}
+
+impl Shared {
+    /// The job as category sorting places a file named `name` of the
+    /// probe's media type; as it is unless sorting chose its folder.
+    pub(crate) fn placed(&self, job: &JobRecord, name: &str, probe: &Probe) -> JobRecord {
+        let mut placed = job.clone();
+        if job.is_folder_by_category {
+            let settings = self.settings.get();
+            let media_type = probe.mime.as_ref().map(ToString::to_string);
+            placed.name = name.to_owned();
+            assign(&mut placed, &settings.categories, media_type.as_deref());
+            place(&mut placed, &settings);
+        }
+        placed
+    }
 }
 
 impl Engine {
