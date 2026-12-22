@@ -170,6 +170,23 @@ fn connection_failed(job: JobId, at: i64, error: JobErrorKind) -> StateWrite {
     StateWrite::AppendLog { job, entry }
 }
 
+/// A thousand network failures, from 10 to 1,009, as one entry.
+fn merged_failures() -> LogEntry {
+    LogEntry {
+        at: Timestamp(1_009),
+        event: LogEvent::ConnectionFailed {
+            error: JobErrorKind::Network,
+            message: "failed at 1009".to_owned(),
+            count: 1_000,
+            first_at: 10,
+        },
+    }
+}
+
+fn refused(at: i64) -> LogEntry {
+    LogEntry::connection_failed(Timestamp(at), JobErrorKind::HttpStatus, format!("failed at {at}"))
+}
+
 /// Connection failures of one kind in a row become one entry, with their
 /// count and first time, that a follower sees as new.
 async fn repeated_connection_failures_become_one_entry(state: &dyn StatePort) {
@@ -187,26 +204,15 @@ async fn repeated_connection_failures_become_one_entry(state: &dyn StatePort) {
 
     let log = state.job_log(id, None).await.expect("log");
     let events: Vec<_> = log.entries.iter().map(|logged| &logged.entry).collect();
-    let merged = LogEntry {
-        at: Timestamp(1_009),
-        event: LogEvent::ConnectionFailed {
-            error: JobErrorKind::Network,
-            message: "failed at 1009".to_owned(),
-            count: 1_000,
-            first_at: 10,
-        },
-    };
-    let busy = |at: i64| {
-        LogEntry::connection_failed(Timestamp(at), JobErrorKind::HttpStatus, format!("failed at {at}"))
-    };
+    let merged = merged_failures();
     assert_eq!(
         events,
         [
             &entry(0, LogEvent::Added),
             &merged,
-            &busy(2_000),
+            &refused(2_000),
             &entry(2_001, LogEvent::Started),
-            &busy(2_002)
+            &refused(2_002)
         ],
         "repeated failures were not merged, or others were"
     );

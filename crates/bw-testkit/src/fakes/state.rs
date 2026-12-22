@@ -59,13 +59,9 @@ impl Data {
             StateWrite::PutChecksums { job, checksums } => self.put_checksums(job, checksums)?,
             StateWrite::DeleteJob(id) => self.delete_job(id),
             StateWrite::AppendLog { job, entry } => {
-                self.has_job(job)?;
-                self.log.append(job, entry);
+                self.has_job(job).map(|()| self.log.append(job, entry))?
             }
-            StateWrite::PutLog { job, entries } => {
-                self.has_job(job)?;
-                self.log.put(job, entries);
-            }
+            StateWrite::PutLog { job, entries } => self.has_job(job).map(|()| self.log.put(job, entries))?,
             StateWrite::PutResource(resource) => {
                 self.jobs
                     .iter()

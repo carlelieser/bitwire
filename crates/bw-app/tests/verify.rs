@@ -7,6 +7,7 @@ mod support;
 use std::sync::Arc;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, Digest};
+use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::log::LogEvent;
 use bw_core::path::TargetPath;
@@ -61,6 +62,22 @@ async fn verifying_reports_the_bytes_hashed_up_to_the_whole_file() {
     assert_eq!(verified.next_back(), Some(MIB));
 }
 
+/// The first mismatch logged as a restart, the second as the failure.
+async fn assert_logs_one_restart_then_the_failure(fixture: &Fixture, id: JobId, message: &str) {
+    let log = fixture.engine.log(id, None).await.expect("log");
+    let events: Vec<_> = log.entries.into_iter().map(|logged| logged.entry.event).collect();
+    let restart = LogEvent::ChecksumMismatch {
+        algorithm: "fnv1a64".to_owned(),
+    };
+    let restarts = events.iter().filter(|event| **event == restart).count();
+    assert_eq!(restarts, 1, "{events:?}");
+    let is_mismatch = matches!(
+        events.last(),
+        Some(LogEvent::Failed { error: JobErrorKind::ChecksumMismatch, message: Some(text), .. }) if text == message
+    );
+    assert!(is_mismatch, "{events:?}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_wrong_digest_downloads_again_once_then_fails_and_keeps_the_part() {
     let body = body(MIB);
@@ -92,16 +109,7 @@ async fn a_wrong_digest_downloads_again_once_then_fails_and_keeps_the_part() {
         message.contains(&fnv(&body).await.to_hex()),
         "message {message:?}"
     );
-    let log = fixture.engine.log(id, None).await.expect("log");
-    let events: Vec<_> = log.entries.into_iter().map(|logged| logged.entry.event).collect();
-    let restart = LogEvent::ChecksumMismatch {
-        algorithm: "fnv1a64".to_owned(),
-    };
-    let restarts = events.iter().filter(|event| **event == restart).count();
-    assert_eq!(restarts, 1, "{events:?}");
-    let failed_entry = events.last().expect("entries");
-    let is_mismatch = matches!(failed_entry, LogEvent::Failed { error: JobErrorKind::ChecksumMismatch, message: Some(text), .. } if *text == message);
-    assert!(is_mismatch, "{events:?}");
+    assert_logs_one_restart_then_the_failure(&fixture, id, &message).await;
     let target = TargetPath::new(fixture.target()).expect("absolute");
     let part = fixture
         .storage
