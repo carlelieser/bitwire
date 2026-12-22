@@ -6,14 +6,13 @@ use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
 use bw_core::path::TargetPath;
 use bw_core::ports::{
-    AdapterFailure, DomainEvent, JobRecord, Preallocate, QueueRecord, Retry, StatePort, StateWrite,
+    AdapterFailure, DomainEvent, Preallocate, QueueRecord, Retry, StatePort, StateWrite,
     StoragePort,
 };
 use bw_core::request::RequestContext;
-use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
 use std::sync::Arc;
-use support::{BLOCK, Fixture, GatedProtocol, URL, body, folder, idle};
+use support::{BLOCK, Fixture, GatedProtocol, URL, active_job, body, folder, idle};
 
 fn add() -> AddJob {
     AddJob {
@@ -181,39 +180,6 @@ async fn retrying_a_failed_job_drops_its_message() {
     let retried = fixture.engine.retry(job.id, false).await.expect("retry");
 
     assert_eq!(retried.error_message, None);
-}
-
-fn active_job(queue: bw_core::ids::QueueId) -> JobRecord {
-    JobRecord {
-        id: bw_core::ids::JobId::from_parts(1, 2),
-        queue,
-        name: "file.bin".to_owned(),
-        input: Locator::parse(URL).expect("fixture URL"),
-        state: State::Active,
-        directory: None,
-        total_bytes: None,
-        completed_bytes: 0,
-        created_at: Timestamp(1),
-        completed_at: None,
-        error_message: None,
-        error_detail: None,
-        context_revision: 0,
-        disk_full: None,
-        mime: None,
-        has_ranges: None,
-        started_at: None,
-        retry_at: None,
-        elapsed_seconds: 0,
-        position: 0,
-        checksums: Vec::new(),
-        mismatch_restarts: 0,
-        max_connections: None,
-        ignores_content_digest: false,
-        has_seen_content_digest: false,
-        category: bw_core::category::OTHER.to_owned(),
-        is_category_chosen: false,
-        is_folder_by_category: false,
-    }
 }
 
 #[tokio::test(start_paused = true)]

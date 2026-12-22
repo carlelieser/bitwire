@@ -14,6 +14,7 @@ pub mod held;
 pub mod held_reads;
 pub mod limited;
 pub mod quiet_host;
+mod records;
 pub mod served;
 mod served_ends;
 mod served_faults;
@@ -41,6 +42,7 @@ use tokio::sync::watch;
 pub use breaking::{Break, Breaking, Request};
 pub use bw_testkit::fakes::PausedClock;
 pub use gated::GatedProtocol;
+pub use records::active_job;
 pub use wait::{Watch, idle, within};
 
 pub const URL: &str = "https://example.com/files/file.bin";
