@@ -52,11 +52,9 @@ async fn job_add_takes_a_shared_category_and_an_entrys_own() {
     assert_eq!(categories(&by_name), vec![(json!("other"), json!(false))]);
 }
 
-#[tokio::test(start_paused = true)]
-async fn an_unknown_category_is_refused_where_it_was_given() {
-    let mut peer = held().await;
-    let id = peer.ok("job.add", json!({ "inputs": [FILM] })).await["jobs"][0]["id"].clone();
-    let cases = [
+/// Each call given the unknown category `films`, and where it was given.
+fn unknown_categories(id: &Value) -> [(&'static str, Value, &'static str); 7] {
+    [
         (
             "job.add",
             json!({ "inputs": [URL], "options": { "category": "films" } }),
@@ -84,7 +82,14 @@ async fn an_unknown_category_is_refused_where_it_was_given() {
             json!({ "filter": { "category": "films" } }),
             "filter.category",
         ),
-    ];
+    ]
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unknown_category_is_refused_where_it_was_given() {
+    let mut peer = held().await;
+    let id = peer.ok("job.add", json!({ "inputs": [FILM] })).await["jobs"][0]["id"].clone();
+    let cases = unknown_categories(&id);
 
     for (method, params, path) in cases {
         let data = refused(&mut peer, method, params).await;

@@ -26,10 +26,10 @@ enum Named {
     /// add refuses, or a row the add leaves out, which holds nothing.
     Answered(NamePreview),
     Added {
-        record: JobRecord,
+        record: Box<JobRecord>,
         settled: Settled,
         is_chosen: bool,
-        probe: Option<Probe>,
+        probe: Option<Box<Probe>>,
     },
 }
 
@@ -70,13 +70,15 @@ impl Engine {
         }
         let settled = shared.settle_name(claims, &record).await?;
         record.name = file_name(&settled);
-        let probe = (is_chosen || row.suggested_name.is_some()).then(|| Probe {
-            suggested_name: row.suggested_name,
-            mime: row.media_type.and_then(|media_type| media_type.parse().ok()),
-            ..Probe::default()
+        let probe = (is_chosen || row.suggested_name.is_some()).then(|| {
+            Box::new(Probe {
+                suggested_name: row.suggested_name,
+                mime: row.media_type.and_then(|media_type| media_type.parse().ok()),
+                ..Probe::default()
+            })
         });
         Ok(Named::Added {
-            record,
+            record: Box::new(record),
             settled,
             is_chosen,
             probe,

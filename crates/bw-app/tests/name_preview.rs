@@ -47,7 +47,8 @@ fn file_has_it(stem: &str) -> [NamePreview; 4] {
 
 fn clashes() -> Vec<Clash> {
     let mut all = file_clashes();
-    all.extend(job_and_folder_clashes());
+    all.extend(job_clashes());
+    all.extend(folder_clashes());
     all
 }
 
@@ -74,7 +75,7 @@ fn file_clashes() -> Vec<Clash> {
     vec![free, on_disk, case_blind]
 }
 
-fn job_and_folder_clashes() -> Vec<Clash> {
+fn job_clashes() -> Vec<Clash> {
     let numbered_around = |name: &str| std::array::from_fn(|_| numbered(name));
     let held = Clash::new(
         "another job's name",
@@ -85,6 +86,15 @@ fn job_and_folder_clashes() -> Vec<Clash> {
         holder: Some("taken.bin"),
         ..Scene::default()
     });
+    let twin = Clash::new(
+        "a second row of the add",
+        &["twin.bin", "twin.bin"],
+        numbered_around("twin (1).bin"),
+    );
+    vec![held, twin]
+}
+
+fn folder_clashes() -> Vec<Clash> {
     let folder = Clash::new(
         "a folder",
         &["docs"],
@@ -114,12 +124,7 @@ fn job_and_folder_clashes() -> Vec<Clash> {
         folders: &["Docs"],
         ..Scene::default()
     });
-    let twin = Clash::new(
-        "a second row of the add",
-        &["twin.bin", "twin.bin"],
-        numbered_around("twin (1).bin"),
-    );
-    vec![held, folder, folder_but_for_case, twin]
+    vec![folder, folder_but_for_case]
 }
 
 #[tokio::test(start_paused = true)]

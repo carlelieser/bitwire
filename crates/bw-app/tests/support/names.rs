@@ -79,7 +79,7 @@ pub fn row(job: NewJob) -> PreviewRow {
 }
 
 /// The folder and the jobs an add meets.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Scene {
     pub folding: NameFolding,
     pub files: &'static [&'static str],
@@ -88,18 +88,6 @@ pub struct Scene {
     pub holder: Option<&'static str>,
     /// `storage.sort_by_category`.
     pub is_sorting: bool,
-}
-
-impl Default for Scene {
-    fn default() -> Self {
-        Self {
-            folding: NameFolding::default(),
-            files: &[],
-            folders: &[],
-            holder: None,
-            is_sorting: false,
-        }
-    }
 }
 
 pub async fn start(scene: Scene, conflict: ConflictPolicy) -> Fixture {
