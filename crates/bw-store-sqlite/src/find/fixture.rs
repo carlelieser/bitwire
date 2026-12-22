@@ -13,17 +13,18 @@ pub const RARE_QUEUE: QueueId = QueueId::from_parts(1, 2);
 
 /// Twice `FEW_MATCHES` jobs and one more: all `complete` in the common
 /// queue and category and named `common`, but for ten `paused` and ten
-/// `failed` ones, ten in the rare queue and category, and one named `rare`.
+/// `failed` ones, ten in the rare queue and category, and one named `rare`. Positions repeat and go negative:
+/// `(x * 7) % 13 - 4`.
 pub fn filled(connection: &Connection) {
     connection
         .execute_batch(&format!(
             "INSERT INTO queues (id, name, max_active) VALUES ('{COMMON_QUEUE}', 'Common', 3), ('{RARE_QUEUE}', 'Rare', 3);
              WITH RECURSIVE n(x) AS (SELECT 0 UNION ALL SELECT x + 1 FROM n WHERE x < 2 * {FEW_MATCHES})
-             INSERT INTO jobs (id, queue_id, name, input, state, created_at, total_bytes, category)
+             INSERT INTO jobs (id, queue_id, name, input, state, created_at, total_bytes, category, position)
              SELECT printf('%026d', x), iif(x < 10, '{RARE_QUEUE}', '{COMMON_QUEUE}'),
                  iif(x = 0, 'rare', 'common'), 'https://example.com/',
                  CASE WHEN x < 10 THEN 'paused:user' WHEN x < 20 THEN 'failed:network' ELSE 'complete' END, x, x,
-                 iif(x < 10, 'rare', 'other')
+                 iif(x < 10, 'rare', 'other'), (x * 7) % 13 - 4
              FROM n;"
         ))
         .expect("fill");

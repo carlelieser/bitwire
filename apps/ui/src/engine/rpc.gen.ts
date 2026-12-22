@@ -1450,7 +1450,7 @@ export type SortDirection = "ascending" | "descending";
 /**
  * What `job.list` sorts by (FEATURES §5 "Sorting and order").
  */
-export type SortField = "added" | "name" | "size" | "state" | "checksum";
+export type SortField = "added" | "name" | "size" | "state" | "checksum" | "position";
 
 /**
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.

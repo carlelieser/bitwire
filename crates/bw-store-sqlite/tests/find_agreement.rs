@@ -112,11 +112,21 @@ fn changes(draw: &mut Draw, jobs: &[JobRecord]) -> Vec<StateWrite> {
                 changed.state = state(draw);
                 StateWrite::put_job(changed)
             }
+            4 => {
+                let mut moved = job.clone();
+                moved.position = place(draw);
+                StateWrite::put_job(moved)
+            }
             _ => continue,
         };
         writes.push(write);
     }
     writes
+}
+
+/// A place in the queues' order, with ties and some below zero.
+fn place(draw: &mut Draw) -> i64 {
+    i64::try_from(draw.below(20)).expect("small") - 5
 }
 
 fn generated(n: u64, draw: &mut Draw) -> JobRecord {
@@ -132,6 +142,7 @@ fn generated(n: u64, draw: &mut Draw) -> JobRecord {
     job.state = state(draw);
     job.total_bytes = *draw.pick(&SIZES);
     job.created_at = Timestamp(i64::try_from(draw.below(20)).expect("small"));
+    job.position = place(draw);
     job.ignores_content_digest = draw.below(2) == 0;
     job.category = (*draw.pick(&CATEGORIES)).to_owned();
     job
@@ -183,6 +194,7 @@ fn order(draw: &mut Draw) -> JobOrder {
         SortBy::Size,
         SortBy::State,
         SortBy::Checksum,
+        SortBy::Position,
     ];
     JobOrder {
         by: *draw.pick(&bys),

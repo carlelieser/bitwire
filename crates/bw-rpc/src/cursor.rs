@@ -20,6 +20,7 @@ pub fn encode(last: &JobCursor, order: JobOrder) -> String {
         SortKey::Size(size) => size.map(|size| size.to_string()).unwrap_or_default(),
         SortKey::State(state) => state.name().to_owned(),
         SortKey::Checksum(rank) => rank.to_string(),
+        SortKey::Position(position) => position.to_string(),
     };
     format!("{}.{}.{key}", prefix(order), last.id)
 }
@@ -65,6 +66,7 @@ fn prefix(order: JobOrder) -> String {
         SortBy::Size => "size",
         SortBy::State => "state",
         SortBy::Checksum => "checksum",
+        SortBy::Position => "position",
     };
     let direction = match order.direction {
         Direction::Ascending => "asc",
@@ -82,6 +84,7 @@ fn sort_key(by: SortBy, key: &str) -> Option<SortKey> {
         SortBy::Size => key.parse().ok().map(|size| SortKey::Size(Some(size))),
         SortBy::State => state(key).map(SortKey::State),
         SortBy::Checksum => key.parse().ok().filter(|rank| *rank <= 3).map(SortKey::Checksum),
+        SortBy::Position => key.parse().ok().map(SortKey::Position),
     }
 }
 

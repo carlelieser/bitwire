@@ -111,3 +111,20 @@ async fn an_unknown_sort_is_refused() {
         assert_eq!(error, Some(ErrorKind::InvalidParams), "sort {sort}");
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_queue_lists_by_position_after_a_move() {
+    let mut peer = Peer::ready().await;
+    let added = added(&mut peer).await;
+    peer.ok("job.move", json!({ "ids": [added[2]], "to": "top" }))
+        .await;
+    let moved = vec![added[2].clone(), added[0].clone(), added[1].clone()];
+
+    for (direction, expected) in [
+        ("ascending", moved.clone()),
+        ("descending", moved.into_iter().rev().collect()),
+    ] {
+        let params = json!({ "sort": { "by": "position", "direction": direction } });
+        assert_eq!(paged(&mut peer, params).await, expected, "{direction}");
+    }
+}
