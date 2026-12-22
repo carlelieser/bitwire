@@ -9,8 +9,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::ports::Preallocate;
 
+mod categories;
 mod patch;
 
+pub use categories::CategorySetting;
 pub use patch::SettingsPatch;
 
 /// Which releases the desktop app offers (`update.channel`).
@@ -144,6 +146,16 @@ pub struct SettingsView {
     pub preallocate: Preallocate,
     #[serde(rename = "storage.default_dir")]
     pub default_dir: String,
+    /// Whether a job with no folder of its own or its queue's goes to its
+    /// category's folder.
+    #[serde(rename = "storage.sort_by_category")]
+    pub sort_by_category: bool,
+    /// The built-in categories, each once, in the order they are matched.
+    #[serde(rename = "categories.builtin")]
+    pub categories_builtin: Vec<CategorySetting>,
+    /// The person's categories, matched before the built-in ones.
+    #[serde(rename = "categories.user")]
+    pub categories_user: Vec<CategorySetting>,
     /// Whether `job.probe` looks for a checksum file published next to the URL.
     #[serde(rename = "checksum.sidecar_discovery")]
     pub sidecar_discovery: bool,

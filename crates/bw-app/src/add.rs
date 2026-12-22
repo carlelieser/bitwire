@@ -12,12 +12,13 @@ use bw_core::log::LogEvent;
 use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::request::RequestContext;
 use bw_core::request_rules;
+use bw_core::time::Timestamp;
 
 use crate::contexts::FIRST_REVISION;
 use crate::edit::valid_name;
 use crate::engine::absolute;
 use crate::request::check_connections;
-use crate::{AppError, Engine, fresh, history, jobs, log, name};
+use crate::{AppError, Engine, category, fresh, history, jobs, log, name};
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,6 +43,8 @@ pub struct NewJob {
     pub context: RequestContext,
     /// Its own connection limit; `None` uses `connections.per_job`.
     pub max_connections: Option<u16>,
+    /// The category the person chose; `None` takes the one its name gives.
+    pub category: Option<String>,
 }
 
 impl From<AddJob> for NewJob {
@@ -52,6 +55,7 @@ impl From<AddJob> for NewJob {
             checksums: Vec::new(),
             context: RequestContext::default(),
             max_connections: None,
+            category: None,
         }
     }
 }
@@ -160,43 +164,28 @@ impl Engine {
         let (add, name) = (new.job, new.name.as_deref().map(valid_name).transpose()?);
         self.check(&add)?;
         let shared = &self.core.shared;
+        let settings = shared.settings.get();
+        if let Some(category) = &new.category {
+            category::check(&settings.categories, category)?;
+        }
         let queue = self.queue(add.queue.unwrap_or(self.default_queue)).await?;
-        let directory = self.folder(add.directory, queue.directory);
+        let is_placed = add.directory.is_none() && queue.directory.is_none();
+        let directory = add.directory.or(queue.directory);
         let id = fresh::id(&*shared.jobs.clock, JobId::from_parts);
-        let record = JobRecord {
-            id,
-            queue: queue.id,
+        let mut record = JobRecord {
             name: name.clone().unwrap_or_else(|| name::from_locator(&add.input)),
-            input: add.input,
-            state: State::Queued,
-            directory: Some(directory),
-            total_bytes: None,
-            completed_bytes: 0,
-            created_at: shared.jobs.clock.wall(),
-            completed_at: None,
-            error_message: None,
-            error_detail: None,
-            context_revision: FIRST_REVISION,
-            disk_full: None,
-            mime: None,
-            has_ranges: None,
-            started_at: None,
-            retry_at: None,
-            elapsed_seconds: 0,
-            position: 0,
+            directory: Some(directory.unwrap_or_else(|| settings.default_dir.clone())),
             checksums: new.checksums,
-            mismatch_restarts: 0,
             max_connections: new.max_connections,
-            ignores_content_digest: false,
-            has_seen_content_digest: false,
+            is_category_chosen: new.category.is_some(),
+            category: new.category.unwrap_or_default(),
+            is_folder_by_category: is_placed && settings.sort_by_category,
+            created_at: shared.jobs.clock.wall(),
+            ..untouched(id, queue.id, add.input)
         };
+        category::assign(&mut record, &settings.categories, None);
+        category::place(&mut record, &settings);
         Ok((record, name.map(|_| id)))
-    }
-
-    /// The folder chosen for the job, else its queue's, else `storage.default_dir`.
-    fn folder(&self, chosen: Option<PathBuf>, queue: Option<PathBuf>) -> PathBuf {
-        let default = || self.core.shared.settings.get().default_dir.clone();
-        chosen.or(queue).unwrap_or_else(default)
     }
 
     /// Refuses a relative folder and an input no protocol takes.
@@ -251,5 +240,39 @@ impl Engine {
         }
         self.core.kick();
         Ok(())
+    }
+}
+
+/// A queued job that has done nothing yet, with nothing of its own.
+fn untouched(id: JobId, queue: QueueId, input: Locator) -> JobRecord {
+    JobRecord {
+        id,
+        queue,
+        name: String::new(),
+        input,
+        state: State::Queued,
+        directory: None,
+        total_bytes: None,
+        completed_bytes: 0,
+        created_at: Timestamp(0),
+        completed_at: None,
+        error_message: None,
+        error_detail: None,
+        context_revision: FIRST_REVISION,
+        disk_full: None,
+        mime: None,
+        has_ranges: None,
+        started_at: None,
+        retry_at: None,
+        elapsed_seconds: 0,
+        position: 0,
+        checksums: Vec::new(),
+        mismatch_restarts: 0,
+        max_connections: None,
+        ignores_content_digest: false,
+        has_seen_content_digest: false,
+        category: String::new(),
+        is_category_chosen: false,
+        is_folder_by_category: false,
     }
 }

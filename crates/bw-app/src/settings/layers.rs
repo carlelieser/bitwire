@@ -278,6 +278,7 @@ fn typed(kind: Kind, text: &str) -> Result<Value, Reason> {
             .map_err(|_| "must be true or false".to_owned()),
         Kind::Text => Ok(Value::String(text.to_owned())),
         Kind::List => Ok(list(text)),
+        Kind::Json => serde_json::from_str(text).map_err(|_| "must be JSON".to_owned()),
     }
 }
 

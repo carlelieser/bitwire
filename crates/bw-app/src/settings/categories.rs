@@ -1,0 +1,123 @@
+//! Reading `categories.builtin` and `categories.user` (FEATURES F-3.3): a
+//! refusal names the list and the place in it.
+
+use std::collections::HashSet;
+
+use bw_core::api::settings::CategorySetting;
+use bw_core::category::{Category, CategoryField, CategoryRefusal, builtin_ids, is_builtin};
+use serde_json::Value;
+
+use super::parse::{Refusal, extensions, folder};
+
+const MAX_NAME_CHARS: usize = 64;
+const MAX_USER_CATEGORIES: usize = 64;
+const MAX_ID_CHARS: usize = 64;
+
+/// One of the two lists, by its key.
+#[derive(Clone, Copy)]
+struct List {
+    key: &'static str,
+    field: CategoryField,
+}
+
+const BUILTIN: List = List {
+    key: "categories.builtin",
+    field: CategoryField::Builtin,
+};
+const USER: List = List {
+    key: "categories.user",
+    field: CategoryField::User,
+};
+
+impl List {
+    fn refused(self, place: &str, reason: impl Into<String>) -> Refusal {
+        Refusal::Category(CategoryRefusal {
+            field: self.field,
+            path: format!("{}{place}", self.key),
+            reason: reason.into(),
+        })
+    }
+}
+
+/// Every built-in category once, in the order given.
+pub(super) fn builtin(value: &Value) -> Result<Vec<Category>, Refusal> {
+    let categories = read(BUILTIN, value)?;
+    for (index, category) in categories.iter().enumerate() {
+        if !is_builtin(&category.id) {
+            return Err(BUILTIN.refused(&format!("[{index}].id"), "is not a built-in category"));
+        }
+    }
+    let ids: HashSet<&str> = categories.iter().map(|category| category.id.as_str()).collect();
+    if builtin_ids().any(|id| !ids.contains(id)) {
+        return Err(BUILTIN.refused("", "must list every built-in category"));
+    }
+    Ok(categories)
+}
+
+/// At most 64 categories, none with a built-in category's id.
+pub(super) fn user(value: &Value) -> Result<Vec<Category>, Refusal> {
+    let categories = read(USER, value)?;
+    if categories.len() > MAX_USER_CATEGORIES {
+        let reason = format!("must have at most {MAX_USER_CATEGORIES} categories");
+        return Err(USER.refused("", reason));
+    }
+    for (index, category) in categories.iter().enumerate() {
+        let id = &category.id;
+        if is_builtin(id) {
+            return Err(USER.refused(&format!("[{index}].id"), "is a built-in category's id"));
+        }
+        if !is_user_id(id) {
+            let reason = "must be 1 to 64 lowercase letters, digits, and -";
+            return Err(USER.refused(&format!("[{index}].id"), reason));
+        }
+    }
+    Ok(categories)
+}
+
+/// The list with each entry checked, and ids and names each once.
+fn read(list: List, value: &Value) -> Result<Vec<Category>, Refusal> {
+    let not_a_list = || list.refused("", "must be a list of categories, each with an id and a name");
+    let settings: Vec<CategorySetting> = serde_json::from_value(value.clone()).map_err(|_| not_a_list())?;
+    let mut ids = HashSet::new();
+    let mut names = HashSet::new();
+    let mut categories = Vec::with_capacity(settings.len());
+    for (index, setting) in settings.into_iter().enumerate() {
+        let category = entry(list, index, setting)?;
+        if !ids.insert(category.id.clone()) {
+            return Err(list.refused(&format!("[{index}].id"), "repeats another category's id"));
+        }
+        if !names.insert(category.name.to_lowercase()) {
+            return Err(list.refused(&format!("[{index}].name"), "repeats another category's name"));
+        }
+        categories.push(category);
+    }
+    Ok(categories)
+}
+
+fn entry(list: List, index: usize, setting: CategorySetting) -> Result<Category, Refusal> {
+    let at = |field: &str| format!("[{index}].{field}");
+    let name = setting.name.trim().to_owned();
+    if !(1..=MAX_NAME_CHARS).contains(&name.chars().count()) {
+        return Err(list.refused(&at("name"), "must be 1 to 64 characters"));
+    }
+    let listed = Value::from(setting.extensions);
+    let extensions = extensions(&listed).map_err(|reason| list.refused(&at("extensions"), reason))?;
+    let folder = setting
+        .folder
+        .map(|text| folder(&Value::from(text)))
+        .transpose()
+        .map_err(|reason| list.refused(&at("folder"), reason))?;
+    Ok(Category {
+        id: setting.id,
+        name,
+        extensions,
+        folder,
+    })
+}
+
+fn is_user_id(id: &str) -> bool {
+    let is_allowed = |letter: char| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == '-';
+    let starts_well = id.chars().next().is_some_and(|first| first != '-');
+    let is_short = id.len() <= MAX_ID_CHARS;
+    starts_well && is_short && id.chars().all(is_allowed)
+}

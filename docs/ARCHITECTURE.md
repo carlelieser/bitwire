@@ -972,7 +972,7 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, and whether the job ignores `Content-Digest` (§7.6) |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens |
 | `jobs_fts`      | FTS5 index over name, URL, host (history search)      |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
@@ -1131,8 +1131,7 @@ Conventions:
 
 - Mutating job methods take `ids` or a `filter` (state, queue, category, tag),
   which is how bulk actions and "clear completed" work. A filtered command
-  passes over jobs it does not apply to. Category and tag filters come with
-  those features.
+  passes over jobs it does not apply to. The tag filter comes with tags.
 - `engine.setLimits { download? }` sets `limits.download` in bytes per
   second, `null` for unlimited, as `settings.patch` would; an absent field
   leaves its limit as it is. It answers the limits in effect, absent being
@@ -1260,6 +1259,16 @@ Conventions:
   `hostConnectionLimit`, the `HostProfile` count for its host; each is
   absent when unknown.
 - Categories, rules, schedules, and profiles are values under `settings.*`.
+- A job reports `category`, a category's id, and `isCategoryChosen`
+  (FEATURES F-3.3). `job.add` takes `options.category` and an entry's own
+  `category`, `job.update` takes `category` (`null` hands it back to the
+  rules), and `job.list` and a command's `filter` take `category`. An id
+  that names no category is `invalid_input` with `data.field` `category`
+  and `data.path` where it was given (`options.category`,
+  `inputs[1].category`, `filter.category`). A refused
+  `categories.builtin` or `categories.user` names its key in `data.field`
+  and the refused entry's field in `data.path`
+  (`categories.user[2].name`).
 
 Method schemas are generated from Rust types (`schemars`) into
 `api/bitwire-rpc.json` (OpenRPC). The TypeScript client for the front end and
@@ -1527,6 +1536,8 @@ is the empty list.
 | `storage.conflict`             | `"rename"`    | `rename`, `overwrite`, `skip`, `fail`                |
 | `storage.default_dir`          | OS Downloads folder | Download folder when no queue or category folder applies |
 | `storage.sort_by_category`     | `false`       | Use category folders (F-3.3)                         |
+| `categories.builtin`           | the built-in categories | Every built-in category once: `{ id, name, extensions, folder? }` (F-3.3); a variable, flag, or registry value writes it as JSON |
+| `categories.user`              | `[]`          | At most 64 of the person's categories, the same way, matched before the built-in ones |
 | `checksum.sidecar_discovery`   | `false`       | `job.probe` looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder (FEATURES F-4.1) |
 | `history.retention`            | `"forever"`   | `forever`, `"<N>d"`, `"<N> items"`                   |
 | `capture.min_size`             | `"1MiB"`      | Browser downloads below this stay in the browser     |

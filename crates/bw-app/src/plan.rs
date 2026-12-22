@@ -1,6 +1,8 @@
 //! Deciding what an attempt fetches: the resource, its target, and which
 //! bytes a previous attempt already left on disk.
 
+use std::path::Path;
+
 use bw_core::api::settings::RemoteChange;
 use bw_core::filename::sanitize;
 use bw_core::ids::{ResourceId, SourceId};
@@ -11,10 +13,10 @@ use bw_core::request::SourceRef;
 use bw_core::segment::SegmentMap;
 
 use crate::actor::Halt;
-use crate::fresh;
 use crate::halt::{app_failure, invalid_target, state_failure};
 use crate::progress::Coverage;
 use crate::transfer::Attempt;
+use crate::{category, fresh};
 
 /// What this attempt downloads and where.
 pub(crate) struct Plan {
@@ -66,7 +68,9 @@ impl Attempt<'_> {
         let coverage = self.coverage(job, probe.size, resume).await?;
         let (file_name, target) = match stored {
             Some(stored) => {
-                let target = self.shared.target(job, &stored.name);
+                let target = self
+                    .shared
+                    .target(&self.placed(job, &stored.name, probe), &stored.name);
                 (stored.name, target.map_err(invalid_target)?)
             }
             None => self.first_name(job, probe).await?,
@@ -121,11 +125,25 @@ impl Attempt<'_> {
         let wanted = sanitize(probe.suggested_name.as_deref().unwrap_or(&job.name));
         let target = self
             .shared
-            .free_target(job, &wanted)
+            .free_target(&self.placed(job, &wanted, probe), &wanted)
             .await
             .map_err(invalid_target)?;
         let name = target.as_path().file_name().unwrap_or_default();
         Ok((name.to_string_lossy().into_owned(), target))
+    }
+
+    /// The job as category sorting places a file named `name` of the
+    /// probe's media type; as it is unless sorting chose its folder.
+    fn placed(&self, job: &JobRecord, name: &str, probe: &Probe) -> JobRecord {
+        let mut placed = job.clone();
+        if job.is_folder_by_category {
+            let settings = self.shared.settings.get();
+            let media_type = probe.mime.as_ref().map(ToString::to_string);
+            placed.name = name.to_owned();
+            category::assign(&mut placed, &settings.categories, media_type.as_deref());
+            category::place(&mut placed, &settings);
+        }
+        placed
     }
 
     /// The stored resource whose bytes this attempt reuses, or `None` when
@@ -191,10 +209,15 @@ impl Attempt<'_> {
     pub(super) async fn record(&self, plan: &Plan) -> Result<(), Halt> {
         let resource = plan.resource.clone();
         let completed_bytes = plan.coverage.completed_bytes();
+        let folder = plan.target.as_path().parent().map(Path::to_path_buf);
         let update = |job: &mut JobRecord| {
             job.name.clone_from(&resource.name);
             job.total_bytes = resource.size;
             job.completed_bytes = completed_bytes;
+            if job.is_folder_by_category {
+                job.directory = folder;
+                job.is_folder_by_category = false;
+            }
         };
         let writes = vec![StateWrite::PutResource(plan.resource.clone())];
         self.shared

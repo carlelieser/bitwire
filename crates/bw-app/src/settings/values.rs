@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use bw_core::api::settings::{SettingSources, SettingsView};
+use bw_core::api::settings::{CategorySetting, SettingSources, SettingsView};
 use bw_core::ports::{StorageErrorKind, StoragePort};
 use bw_core::units::{format_duration, format_rate, format_size};
 
@@ -25,6 +25,19 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         on_remote_change: settings.on_remote_change,
         preallocate: settings.preallocate,
         default_dir: settings.default_dir.display().to_string(),
+        sort_by_category: settings.sort_by_category,
+        categories_builtin: settings
+            .categories
+            .builtin
+            .iter()
+            .map(CategorySetting::from)
+            .collect(),
+        categories_user: settings
+            .categories
+            .user
+            .iter()
+            .map(CategorySetting::from)
+            .collect(),
         sidecar_discovery: settings.sidecar_discovery,
         clipboard_enabled: settings.clipboard_enabled,
         clipboard_extensions: settings.clipboard_extensions.clone(),
@@ -60,5 +73,6 @@ pub(crate) fn refused_value(key: &str, refusal: Refusal) -> AppError {
     match refusal {
         Refusal::Reason(reason) => invalid(key, &reason),
         Refusal::Limit(refusal) => AppError::Limit(refusal),
+        Refusal::Category(refusal) => AppError::Category(refusal),
     }
 }

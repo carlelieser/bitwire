@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use super::categories;
 use super::parse::{Refusal, choice, count, duration, extensions, folder, hosts, rate, rates, size};
 use crate::Settings;
 
@@ -28,6 +29,8 @@ pub(crate) enum Kind {
     Text,
     /// Comma-separated; empty text is the empty list.
     List,
+    /// A list of tables, which text can only write as JSON.
+    Json,
 }
 
 pub(crate) struct Key {
@@ -139,6 +142,30 @@ pub(crate) const KEYS: &[Key] = &[
         kind: Kind::Text,
         set: |settings, value| {
             settings.default_dir = folder(value)?;
+            Ok(())
+        },
+    },
+    Key {
+        name: "storage.sort_by_category",
+        kind: Kind::Switch,
+        set: |settings, value| {
+            settings.sort_by_category = value.as_bool().ok_or("must be true or false")?;
+            Ok(())
+        },
+    },
+    Key {
+        name: "categories.builtin",
+        kind: Kind::Json,
+        set: |settings, value| {
+            settings.categories.builtin = categories::builtin(value)?;
+            Ok(())
+        },
+    },
+    Key {
+        name: "categories.user",
+        kind: Kind::Json,
+        set: |settings, value| {
+            settings.categories.user = categories::user(value)?;
             Ok(())
         },
     },

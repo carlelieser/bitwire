@@ -2,6 +2,7 @@ use std::fmt;
 
 use bw_core::api::job::JobState;
 use bw_core::api::settings::SettingLayer;
+use bw_core::category::CategoryRefusal;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
 use bw_core::limit_rules::LimitRefusal;
@@ -28,6 +29,8 @@ pub enum AppError {
     InvalidInput(String),
     /// A request option the job could not send.
     RequestOption(RequestRefusal),
+    /// A category that is not one, or a list of them a setting refuses.
+    Category(CategoryRefusal),
     /// The managed policy holds a value its key refuses; the engine does
     /// not start under it.
     InvalidPolicy(String),
@@ -88,6 +91,7 @@ impl fmt::Display for AppError {
             ),
             Self::InvalidInput(reason) | Self::InvalidPolicy(reason) => formatter.write_str(reason),
             Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
+            Self::Category(refusal) => write!(formatter, "{refusal}"),
             Self::Locked { key, origin, .. } => {
                 write!(formatter, "{key} is set by {origin}, which takes precedence")
             }

@@ -2,6 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::settings::SettingLocked;
+use crate::category::CategoryField;
 use crate::job::JobErrorKind;
 use crate::limit_rules::{LimitField, LimitRule};
 use crate::ports::{FailureDetail, StorageErrorKind};
@@ -109,8 +110,9 @@ pub struct ErrorData {
     /// `invalid_input`: the parameter that was refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<ErrorField>,
-    /// `invalid_input` with a request option's `field`: where in the params
-    /// the refused value is, such as `inputs[1].options.headers[0].value`;
+    /// `invalid_input` with a request option's or a category's `field`:
+    /// where in the params the refused value is, such as
+    /// `inputs[1].options.headers[0].value` or `categories.user[2].name`;
     /// never the value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
@@ -154,6 +156,25 @@ pub enum ErrorField {
     /// `job.add`'s and `job.update`'s `maxConnections`.
     #[serde(rename = "maxConnections")]
     MaxConnections,
+    /// A job's `category` in `job.add`, `job.update`, or `job.list`.
+    #[serde(rename = "category")]
+    Category,
+    /// The setting `categories.builtin`.
+    #[serde(rename = "categories.builtin")]
+    CategoriesBuiltin,
+    /// The setting `categories.user`.
+    #[serde(rename = "categories.user")]
+    CategoriesUser,
+}
+
+impl From<CategoryField> for ErrorField {
+    fn from(field: CategoryField) -> Self {
+        match field {
+            CategoryField::Category => Self::Category,
+            CategoryField::Builtin => Self::CategoriesBuiltin,
+            CategoryField::User => Self::CategoriesUser,
+        }
+    }
 }
 
 impl From<RequestField> for ErrorField {

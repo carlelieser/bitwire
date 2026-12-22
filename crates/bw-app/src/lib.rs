@@ -7,6 +7,7 @@ mod actor;
 mod add;
 mod bandwidth;
 mod caps;
+mod category;
 mod checkpoint;
 mod claims;
 mod commands;
@@ -51,6 +52,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::api::settings::{RemoteChange, UpdateChannel};
+use bw_core::category::Categories;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::ports::{
     ClockPort, CredentialPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort,
@@ -98,6 +100,11 @@ const DEFAULT_LIMIT_PRESETS: [u64; 3] = [1_000_000, 5_000_000, 10_000_000];
 pub struct Settings {
     /// `storage.default_dir`; must be absolute.
     pub default_dir: PathBuf,
+    /// `storage.sort_by_category`: a job with no folder of its own or its
+    /// queue's goes to its category's.
+    pub sort_by_category: bool,
+    /// `categories.builtin` and `categories.user`.
+    pub categories: Categories,
     /// `retry.max_attempts`.
     pub max_attempts: u32,
     /// `retry.base` and `retry.cap`.
@@ -205,6 +212,8 @@ impl Settings {
     pub fn new(default_dir: PathBuf) -> Self {
         Self {
             default_dir,
+            sort_by_category: false,
+            categories: Categories::default(),
             max_attempts: 10,
             retry_base: Duration::from_secs(1),
             retry_cap: Duration::from_secs(300),

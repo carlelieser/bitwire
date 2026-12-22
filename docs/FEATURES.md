@@ -503,6 +503,46 @@ Built-in categories (Documents, Archives, Audio, Video, Images, Programs,
 Disk images, Other) mapped by extension and MIME; each has a target directory.
 User-editable.
 
+- **Ids.** Built-in categories have fixed ids: `documents`, `archives`,
+  `audio`, `video`, `images`, `programs`, `disk_images`, `other`. A
+  person's category has an id of 1 to 64 lowercase letters, digits, and
+  `-` that the client picks, so its jobs keep it when it is renamed.
+- **Settings.** `categories.builtin` lists every built-in category once;
+  its name, extensions, and folder can change, and none can be removed.
+  `categories.user` holds at most 64 of the person's own, each with a
+  name, extensions, and an optional folder. Within a list, ids and names
+  (ignoring case) are each used once. Each is replaced whole, like other
+  list settings; **Restore built-in categories** is `settings.reset` of
+  `categories.builtin`, which keeps the person's.
+- **Assignment.** A job's category is the first that lists its name's
+  extension (any case; `.tar.gz` is `gz`), the person's categories before
+  the built-in ones, each list in its order. A name without such an
+  extension goes by the media type its source reports, without parameters
+  and in any case: built-in categories match fixed types (`application/pdf`
+  and office formats for Documents, archive types for Archives, `audio/*`,
+  `video/*`, `image/*`, installer types for Programs, ISO and DMG types for
+  Disk images); a person's categories match extensions only. Anything else
+  is Other.
+- **When.** The category is assigned at `job.add` from the name the job
+  then has, again when the probe names the file and reports its media
+  type, and again on a rename. A change to the categories leaves jobs in
+  the category they have; a job whose category is removed takes the one
+  the rules give it then.
+- **By hand.** `job.add` (`options.category`, or an entry's `category`)
+  and `job.update` set the category; then neither the name, the probe,
+  nor a rename changes it, until `job.update` sets `category: null`. A
+  finished job takes a new category, and no other change.
+- **Folder.** A category's folder is its own, else a folder of its name
+  inside `storage.default_dir`. With `storage.sort_by_category` on, a job
+  added with no folder of its own and none from its queue goes to its
+  category's folder; until the file is first named after the probe, the
+  folder follows the category, so a file the probe shows to be a PDF goes
+  to Documents. A folder the person chose, at add or in `job.update`, is
+  never replaced.
+- **Earlier jobs.** Jobs stored before categories existed get theirs from
+  the built-in rules, by name and stored media type, when the engine opens
+  the database.
+
 - **Accept:** `a.mkv` lands in the Video directory; a response with `Content-Type: application/pdf` and no extension lands in Documents.
 
 ### F-3.4 History and search — `MVP` · FR-O6

@@ -17,7 +17,7 @@ use crate::actor::Stop;
 use crate::engine::absolute;
 use crate::jobs::Placement;
 use crate::request::{RequestChange, check_connections};
-use crate::{AppError, Engine, claims, fresh};
+use crate::{AppError, Engine, category, claims, fresh};
 
 const COMMAND: &str = "job.update";
 
@@ -35,6 +35,9 @@ pub struct JobChange {
     pub request: RequestChange,
     /// The job's own connection limit; `Some(None)` uses `connections.per_job`.
     pub max_connections: Option<Option<u16>>,
+    /// The category the person sets; `Some(None)` takes the one the job's
+    /// name and media type give.
+    pub category: Option<Option<String>>,
 }
 
 /// Where the job's file is now and where it goes.
@@ -46,16 +49,15 @@ struct Move {
 }
 
 impl Engine {
-    /// Changes a job that has not finished. When its file cannot move, the
-    /// job stays in its old folder, paused.
-    pub async fn update_job(&self, id: JobId, change: JobChange) -> Result<JobRecord, AppError> {
+    /// Changes a job that has not finished, or only the category of one
+    /// that has. When its file cannot move, the job stays in its old
+    /// folder, paused.
+    pub async fn update_job(&self, id: JobId, mut change: JobChange) -> Result<JobRecord, AppError> {
         let job = self.job(id).await?;
-        if job.state == State::Complete {
-            return Err(AppError::NotAllowed {
-                job: id,
-                state: job.state,
-                command: COMMAND,
-            });
+        let category = change.category.take();
+        refuse_finished(&job, &change)?;
+        if let Some(chosen) = category.as_ref().and_then(Option::as_deref) {
+            self.check_category(chosen)?;
         }
         if let Some(queue) = change.queue {
             self.queue(queue).await?;
@@ -79,6 +81,9 @@ impl Engine {
         }
         if let Some(checksum) = change.checksum {
             self.set_checksum(id, checksum).await?;
+        }
+        if let Some(category) = category {
+            self.set_category(id, category).await?;
         }
         self.job(id).await
     }
@@ -226,18 +231,34 @@ impl Engine {
             })
         });
         let extra: Vec<StateWrite> = named.into_iter().map(StateWrite::PutResource).collect();
+        let settings = shared.settings.get();
         let edit = |job: &mut JobRecord| {
             if let Some(name) = &name {
                 job.name.clone_from(name);
+                let media_type = job.mime.clone();
+                category::assign(job, &settings.categories, media_type.as_deref());
             }
             if let Some(directory) = &directory {
                 job.directory = Some(directory.clone());
+                job.is_folder_by_category = false;
             }
         };
         shared.jobs.update_many(&[id], edit, extra).await?;
         shared.jobs.events.publish(DomainEvent::JobUpdated { job: id });
         Ok(())
     }
+}
+
+/// Refuses a change to a finished job other than to its category.
+fn refuse_finished(job: &JobRecord, change: &JobChange) -> Result<(), AppError> {
+    if job.state != State::Complete || *change == JobChange::default() {
+        return Ok(());
+    }
+    Err(AppError::NotAllowed {
+        job: job.id,
+        state: job.state,
+        command: COMMAND,
+    })
 }
 
 /// Refuses a folder the job's file could not go in: the folder itself, or,

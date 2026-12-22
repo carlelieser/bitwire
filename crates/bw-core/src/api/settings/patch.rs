@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{RemoteChange, UpdateChannel};
+use super::{CategorySetting, RemoteChange, UpdateChannel};
 use crate::ports::Preallocate;
 
 /// `settings.patch`: the keys to change. Every value is checked before
@@ -77,6 +77,22 @@ pub struct SettingsPatch {
         skip_serializing_if = "Option::is_none"
     )]
     pub default_dir: Option<String>,
+    #[serde(
+        rename = "storage.sort_by_category",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sort_by_category: Option<bool>,
+    /// Every built-in category once, replacing the list in effect.
+    #[serde(
+        rename = "categories.builtin",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub categories_builtin: Option<Vec<CategorySetting>>,
+    /// At most 64 categories, replacing the list in effect.
+    #[serde(rename = "categories.user", default, skip_serializing_if = "Option::is_none")]
+    pub categories_user: Option<Vec<CategorySetting>>,
     #[serde(
         rename = "checksum.sidecar_discovery",
         default,

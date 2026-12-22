@@ -226,6 +226,13 @@ pub struct JobRecord {
     /// A response gave a `Content-Digest` worth checking, so the next
     /// attempt asks for pieces from its first request.
     pub has_seen_content_digest: bool,
+    /// The id of its category (F-3.3).
+    pub category: String,
+    /// The person set the category, so the job's name and type no longer change it.
+    pub is_category_chosen: bool,
+    /// The folder is its category's and follows the category until the
+    /// file is first named.
+    pub is_folder_by_category: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -49,6 +49,9 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
         return Err(invalid_params(format!("limit must be 1 to {MAX_PAGE}")));
     }
     let after = params.cursor.as_deref().map(job_id).transpose()?;
+    if let Some(category) = &params.category {
+        engine.check_category(category).map_err(app_error)?;
+    }
     let matches = match params.query.as_deref() {
         Some(query) => Some(
             engine
@@ -66,6 +69,12 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
         .iter()
         .filter(|job| after.is_none_or(|cursor| job.id > cursor))
         .filter(|job| matches.as_ref().is_none_or(|ids| ids.contains(&job.id)))
+        .filter(|job| {
+            params
+                .category
+                .as_ref()
+                .is_none_or(|category| job.category == *category)
+        })
         .take(limit as usize + 1)
         .map(|job| job_view(engine, job))
         .collect();

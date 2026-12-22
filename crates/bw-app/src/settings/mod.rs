@@ -3,6 +3,7 @@
 //! stored per key as its JSON value, in the layer between `config.toml` and
 //! the `BITWIRE_*` variables; it applies to transfers that start after it.
 
+mod categories;
 mod conflicts;
 mod keys;
 mod layers;
@@ -17,6 +18,7 @@ use bw_core::ports::{DomainEvent, StateWrite, StoragePort};
 use serde_json::{Map, Value};
 use tokio::sync::Mutex;
 
+use crate::category;
 use crate::jobs::Jobs;
 use crate::{AppError, Settings};
 pub(crate) use keys::PER_JOB;
@@ -140,13 +142,16 @@ impl LiveSettings {
         next: (Settings, SettingSources),
         writes: Vec<StateWrite>,
     ) -> Result<(), AppError> {
-        jobs.state.commit(writes).await?;
         let (settings, sources) = next;
+        let regained = category::store_with_regained(jobs, &settings, writes).await?;
         *self.current.write().expect("settings lock") = Effective {
             settings: Arc::new(settings),
             sources,
         };
         jobs.events.publish(DomainEvent::SettingsChanged);
+        for job in regained {
+            jobs.events.publish(DomainEvent::JobUpdated { job });
+        }
         Ok(())
     }
 }

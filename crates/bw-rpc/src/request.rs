@@ -52,11 +52,12 @@ pub fn refused(refusal: RequestRefusal) -> RpcError {
     app_error(AppError::RequestOption(refusal))
 }
 
-/// `error`, with a refused option's path placed under `prefix`, where its
-/// options object is in the params.
+/// `error`, with a refused option's or category's path placed under
+/// `prefix`, where its options object is in the params.
 pub fn app_error_within(prefix: &str, error: AppError) -> RpcError {
     match error {
         AppError::RequestOption(refusal) => refused(refusal.within(prefix)),
+        AppError::Category(refusal) => app_error(AppError::Category(refusal.within(prefix))),
         other => app_error(other),
     }
 }

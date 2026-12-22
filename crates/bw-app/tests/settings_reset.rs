@@ -3,7 +3,8 @@ mod support;
 use std::sync::Arc;
 
 use bw_app::{AppError, Settings};
-use bw_core::api::settings::{RemoteChange, SettingsPatch, UpdateChannel};
+use bw_core::api::settings::{CategorySetting, RemoteChange, SettingsPatch, UpdateChannel};
+use bw_core::category::builtin_defaults;
 use bw_core::ports::{Preallocate, StatePort};
 use bw_testkit::fakes::MemoryState;
 use support::{Fixture, GatedProtocol, Setup, folder};
@@ -43,6 +44,20 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         insecure_hosts: Some(vec!["nas.local".to_owned()]),
         download_limit: Some(Some("5MB".to_owned())),
         limit_presets: Some(vec!["2MB".to_owned()]),
+        sort_by_category: Some(true),
+        categories_builtin: Some(
+            builtin_defaults()
+                .iter()
+                .rev()
+                .map(CategorySetting::from)
+                .collect(),
+        ),
+        categories_user: Some(vec![CategorySetting {
+            id: "isos".to_owned(),
+            name: "ISOs".to_owned(),
+            extensions: vec!["iso".to_owned()],
+            folder: None,
+        }]),
     };
     fixture.engine.patch_settings(&change).await.expect("patch");
     (state, fixture)

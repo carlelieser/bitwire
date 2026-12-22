@@ -40,6 +40,9 @@ fn record(state: State) -> JobRecord {
         max_connections: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
+        category: bw_core::category::OTHER.to_owned(),
+        is_category_chosen: false,
+        is_folder_by_category: false,
     }
 }
 

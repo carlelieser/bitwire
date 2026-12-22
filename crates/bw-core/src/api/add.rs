@@ -90,6 +90,9 @@ pub struct AddEntry {
     /// SHA-1, 64 SHA-256, 128 SHA-512. BLAKE3 needs its prefix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checksum: Option<String>,
+    /// Its category's id, in place of the shared one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
     /// Request options and connection limit for this job alone, each in
     /// place of the shared one of the same name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -140,12 +143,18 @@ pub struct AddResult {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddOptions {
-    /// Absolute folder for the files; defaults to the queue's, then `storage.default_dir`.
+    /// Absolute folder for the files; defaults to the queue's, then the
+    /// category's while `storage.sort_by_category` is on, then
+    /// `storage.default_dir`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub directory: Option<String>,
     /// Queue id; defaults to the default queue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<String>,
+    /// A category's id, set by hand, so the name and media type no longer
+    /// change it; absent takes the one they give.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
     /// Concurrent range requests for each job, 1 to 32, in place of
     /// `connections.per_job`; the per-host and total caps still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]

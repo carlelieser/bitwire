@@ -19,6 +19,8 @@ use tokio::sync::watch;
 use super::body;
 use super::streams::{GatedStream, Streams, Tracked};
 
+const OCTETS: &str = "application/octet-stream";
+
 /// Serves [`body`] in 4 KiB chunks. A stream that starts at or before
 /// `gate_at` waits there until
 /// [`GatedProtocol::release`]; queued failures answer the next opens.
@@ -40,8 +42,8 @@ pub struct GatedProtocol {
     /// Opens after the first `.0` take `.1` to answer.
     late_opens: Option<(usize, Duration)>,
     validator: Mutex<Validator>,
-    /// The name the probe suggests per URL; `file.bin` for the rest.
-    suggestions: Mutex<HashMap<String, String>>,
+    /// The name and media type the probe gives per URL; `file.bin` for the rest.
+    suggestions: Mutex<HashMap<String, (String, String)>>,
     gate: watch::Sender<bool>,
     opens: Mutex<Vec<Range<u64>>>,
     /// The options of every probe and open, in order.
@@ -143,11 +145,15 @@ impl GatedProtocol {
 
     /// Probes of `url` suggest `name`.
     pub fn suggest(&self, url: &str, name: &str) {
-        let mut suggestions = self.suggestions.lock().expect("lock");
-        suggestions.insert(url.to_owned(), name.to_owned());
+        self.suggest_typed(url, name, OCTETS);
     }
 
-    /// Closes the gate again for streams that start later.
+    /// Probes of `url` suggest `name` and report `media_type`.
+    pub fn suggest_typed(&self, url: &str, name: &str, media_type: &str) {
+        let mut suggestions = self.suggestions.lock().expect("lock");
+        suggestions.insert(url.to_owned(), (name.to_owned(), media_type.to_owned()));
+    }
+
     pub fn hold(&self) {
         self.gate.send_replace(false);
     }
@@ -241,16 +247,15 @@ impl ProtocolPort for GatedProtocol {
         options: RequestOptions,
     ) -> Result<Probe, ProtocolError> {
         self.requests.send_modify(|requests| requests.push(options));
-        let suggested = {
-            let suggestions = self.suggestions.lock().expect("lock");
-            suggestions.get(&source.locator.to_string()).cloned()
-        };
+        let suggestions = self.suggestions.lock().expect("lock").clone();
+        let suggested = suggestions.get(&source.locator.to_string()).cloned();
+        let (name, media_type) = suggested.unwrap_or_else(|| ("file.bin".to_owned(), OCTETS.to_owned()));
         Ok(Probe {
             size: self.has_size.then(|| body().len() as u64),
             has_ranges: self.has_ranges,
             validator: Some(self.validator.lock().expect("lock").clone()),
-            suggested_name: Some(suggested.unwrap_or_else(|| "file.bin".to_owned())),
-            mime: "application/octet-stream".parse().ok(),
+            suggested_name: Some(name),
+            mime: media_type.parse().ok(),
             ..Probe::default()
         })
     }

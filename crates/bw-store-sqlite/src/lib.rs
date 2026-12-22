@@ -53,6 +53,7 @@ impl SqliteStore {
             )
             .map_err(codec::state_error)?;
         migrate::migrate(&mut connection, path)?;
+        jobs::categorize_unsorted(&mut connection).map_err(codec::state_error)?;
         log::recount(&mut connection).map_err(codec::state_error)?;
         queries::truncate_wal(&connection).map_err(codec::state_error)?;
         Ok(Self {

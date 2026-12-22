@@ -164,6 +164,27 @@ impl Jobs {
         Ok(changed)
     }
 
+    /// Changes every job `picks`, with `extra` writes, in one batch;
+    /// returns the jobs changed.
+    pub async fn update_where(
+        &self,
+        picks: impl Fn(&JobRecord) -> bool,
+        change: impl Fn(&mut JobRecord),
+        extra: Vec<StateWrite>,
+    ) -> Result<Vec<JobId>, AppError> {
+        let _guard = self.lock.lock().await;
+        let mut changed = Vec::new();
+        let mut writes = extra;
+        for mut job in self.state.jobs(None).await?.into_iter().filter(|job| picks(job)) {
+            let before = job.checksums.clone();
+            change(&mut job);
+            writes.extend(stored(&job, &before));
+            changed.push(job.id);
+        }
+        self.state.commit(writes).await?;
+        Ok(changed)
+    }
+
     /// Stores each job's completed bytes, with its segment map when it has
     /// one and the log entries its connections noted, in one transaction.
     /// Jobs removed meanwhile are skipped.

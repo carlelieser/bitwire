@@ -15,7 +15,7 @@ use serde_json::Value;
 use crate::errors::{app_error, invalid_params};
 use crate::jobs::{OPTIONS, job_view, locator, published_checksum, user_checksum};
 use crate::queues::queue_id;
-use crate::request::{refused, request_change, request_context};
+use crate::request::{app_error_within, refused, request_change, request_context};
 use crate::{Outcome, parse, reply};
 
 /// Checks every input before adding any, so one bad input adds nothing.
@@ -24,6 +24,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     if params.inputs.is_empty() {
         return Err(invalid_params("inputs must not be empty"));
     }
+    check_categories(engine, &params)?;
     let shared = Shared::new(&params.options).map_err(|refusal| refused(refusal.within(OPTIONS)))?;
     let directory = directory(&params.options)?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
@@ -86,11 +87,31 @@ fn wire_index(index: usize) -> u32 {
     u32::try_from(index).unwrap_or(u32::MAX)
 }
 
+/// Refuses a category that is not one, naming where it was given.
+fn check_categories(engine: &Engine, params: &AddParams) -> Result<(), RpcError> {
+    let shared = params.options.category.iter().map(|id| (OPTIONS.to_owned(), id));
+    let own = params
+        .inputs
+        .iter()
+        .enumerate()
+        .filter_map(|(index, input)| match input {
+            AddInput::Entry(entry) => entry.category.as_ref().map(|id| (format!("inputs[{index}]"), id)),
+            AddInput::Input(_) => None,
+        });
+    for (prefix, id) in shared.chain(own) {
+        engine
+            .check_category(id)
+            .map_err(|error| app_error_within(&prefix, error))?;
+    }
+    Ok(())
+}
+
 /// What every job of one `job.add` takes from its shared options, unless
 /// its entry gives its own.
 struct Shared {
     context: RequestContext,
     max_connections: Option<u16>,
+    category: Option<String>,
 }
 
 impl Shared {
@@ -101,6 +122,7 @@ impl Shared {
         Ok(Self {
             context,
             max_connections: options.max_connections,
+            category: options.category.clone(),
         })
     }
 }
@@ -128,11 +150,12 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
         Some(options) => own_options(options, shared).map_err(EntryError::Option)?,
         None => (shared.context.clone(), shared.max_connections),
     };
-    let (name, checksums) = match input {
-        AddInput::Input(_) => (None, Vec::new()),
+    let (name, checksums, category) = match input {
+        AddInput::Input(_) => (None, Vec::new(), None),
         AddInput::Entry(entry) => (
             entry.name.clone(),
             entry_checksums(entry).map_err(EntryError::Other)?,
+            entry.category.clone(),
         ),
     };
     Ok(NewJob {
@@ -141,6 +164,7 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
         checksums,
         context,
         max_connections,
+        category: category.or_else(|| shared.category.clone()),
     })
 }
 
