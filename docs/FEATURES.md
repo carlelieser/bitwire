@@ -1437,8 +1437,7 @@ the code and data.
   again by place.
 - Some parts still read every job, through the table the window keeps of
   them all: the sidebar's counts, the details of a selected job whose row
-  the list let go, Add's duplicate check, the rows of the removal question,
-  and **Resume all**. Engine reads that replace them (counts, duplicates,
+  the list let go, Add's duplicate check, and **Resume all**. Engine reads that replace them (counts, duplicates,
   totals of a selection) are being built separately.
 - A change of view, filter, or sort reads the list again from the top; the
   rows shown stay until the first page of the new read comes, except for a
@@ -1521,7 +1520,17 @@ shortcuts (`⌘/Ctrl+F`, `⌘/Ctrl+K`, `⌘/Ctrl+,`, a toast's `⌘/Ctrl+Z`), so
 key acts on the selection from before the wait; `Tab` ends it too and still
 moves the focus, so the grid never keeps it. A bulk action acts on the jobs selected when
 it is given: a job added since is not among them, and a selected job that
-has since left the list is, shown dimmed (**Sorting and order**).
+has since left the list is, shown dimmed (**Sorting and order**). It acts
+on every one of them, though the list holds the rows of only some: before
+it runs, the rows the list lacks are read from the engine by id, 1,000 a
+read (100 reads for 100,000 jobs), and a read that fails refuses the whole
+action with the toast "Bitwire couldn't read the selected downloads:
+{reason}", so none acts on part of the selection. So do `Space`, `Delete`,
+`⌘/Ctrl+C`, Reveal, the details' buttons, the context menu, and the command
+palette's Selection items, and the questions they lead to count every job
+they name. With several selected, the details read "{n} selected" for all
+of them; their combined size, progress, and states, the buttons shown, and
+the items the menu and palette list come from the rows the list holds.
 
 The list's rows are the jobs it matches and the dimmed rows of selected jobs
 it no longer matches, at the top: the grid's row count, the scrollbar,

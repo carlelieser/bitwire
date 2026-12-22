@@ -13,7 +13,7 @@ function setup(api: Partial<EngineApi>, shell: { openSettings?: (section?: strin
     shell: { openSettings: () => Promise.resolve(), checkForUpdate: () => Promise.resolve(), ...shell },
     client: { patch: (changes) => void patches.push(changes) },
     queue,
-    window: { jobAction: () => undefined, showJob: () => undefined, showView: () => undefined, add: () => undefined, searchDownloads: () => undefined, restartEngine: () => undefined },
+    window: { selectionAction: () => undefined, showJob: () => undefined, showView: () => undefined, add: () => undefined, searchDownloads: () => undefined, restartEngine: () => undefined },
   });
   return { actions, queue, patches };
 }

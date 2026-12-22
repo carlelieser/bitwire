@@ -13,7 +13,7 @@ import { type Jump, type KeyIntent, keyIntent } from "./keys";
 import { reorderKey, stepMove } from "./rowOrder";
 import type { RowMoves } from "./rowDrag";
 import { move, moveTo, type Selection, selectAll } from "./selection";
-import type { Row } from "./table";
+import type { WithRows } from "./selectedRows";
 
 export interface KeyTarget {
   isMac: boolean;
@@ -29,7 +29,8 @@ export interface KeyTarget {
   pageRows: () => number;
   /** Reads the order through this index. */
   reach: (index: number) => void;
-  rowOf: (id: string) => Row | undefined;
+  /** Runs an action on the rows of the jobs named, read from the engine where the list holds none. */
+  withRows: WithRows;
   onAction: (action: JobAction, ids: string[], queue?: string) => void;
   onEnter: () => void;
   onMenu: (anchor: MenuAnchor) => void;
@@ -97,7 +98,6 @@ function createJumps(target: KeyTarget) {
 
 function run(target: KeyTarget, intent: KeyIntent, jumps: ReturnType<typeof createJumps>) {
   const selected = [...target.selection().selected];
-  const rows = selected.flatMap((id) => target.rowOf(id) ?? []);
   switch (intent.type) {
     case "move":
       return target.select(move(target.selection(), intent.step, intent.extend, target.ids()));
@@ -106,15 +106,15 @@ function run(target: KeyTarget, intent: KeyIntent, jumps: ReturnType<typeof crea
     case "select-all":
       return jumps.all();
     case "space":
-      return target.isDimmed() ? undefined : spaceActions(rows).forEach((action) => target.onAction(action.command, action.ids));
+      return target.isDimmed() ? undefined : target.withRows(selected, (rows) => spaceActions(rows).forEach((action) => target.onAction(action.command, action.ids)));
     case "enter":
       return target.onEnter();
     case "reveal":
-      return target.onAction("reveal", openableIds(rows));
+      return target.withRows(selected, (rows) => target.onAction("reveal", openableIds(rows)));
     case "copy":
       return target.onAction("copy", selected);
     case "edit":
-      return target.onAction("edit", editableIds(rows));
+      return target.withRows(selected, (rows) => target.onAction("edit", editableIds(rows)));
     case "remove":
       return isAvailable("remove", target.isDimmed()) ? target.onAction("remove", selected) : undefined;
     case "menu": {

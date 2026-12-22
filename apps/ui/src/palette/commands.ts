@@ -16,7 +16,8 @@ export const DOWNLOAD_MATCHES = 5;
 
 /** Everything the palette can do; the window supplies each. */
 export interface Actions {
-  jobAction: (action: JobAction, ids: string[], queue?: string) => void;
+  /** Runs a context-menu action on every selected job, the window reading the rows it lacks; Move to queue names its queue. */
+  selectionAction: (action: JobAction, queue?: string) => void;
   showJob: (id: string) => void;
   showView: (view: View) => void;
   openSettings: (section?: SectionId) => Promise<void>;
@@ -61,10 +62,10 @@ function selectionItems(context: PaletteContext): Item[] {
         id: `selection:${entry.action}:${target.id}`,
         group: "Selection",
         label: `${ACTION_LABELS[entry.action]}: ${target.name}`,
-        run: () => actions.jobAction(entry.action, target.ids, target.id),
+        run: () => actions.selectionAction(entry.action, target.id),
       }));
     }
-    return [{ id: `selection:${entry.action}`, group: "Selection", label: ACTION_LABELS[entry.action], run: () => actions.jobAction(entry.action, entry.ids) }];
+    return [{ id: `selection:${entry.action}`, group: "Selection", label: ACTION_LABELS[entry.action], run: () => actions.selectionAction(entry.action) }];
   });
 }
 

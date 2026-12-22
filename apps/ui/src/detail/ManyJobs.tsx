@@ -7,8 +7,21 @@ import { formatSize, percent, type SizeBase, VIEW_LABELS } from "../jobs/format"
 import type { Row } from "../jobs/table";
 import { combine } from "./model";
 
-/** Two or more selected jobs: what they add up to, and what can be done to them. */
-export function ManyJobs(props: { rows: readonly Row[]; sizeBase: SizeBase; isDisabled: boolean; onCommand: (command: Command, ids: string[]) => void }) {
+/** What the pane of several selected jobs is given. */
+export interface ManyJobsProps {
+  /** The rows the list holds of the selected jobs: what the totals and the buttons are drawn from. */
+  rows: readonly Row[];
+  /** How many jobs are selected, rows held or not. */
+  count: number;
+  /** Runs a command on every selected job's row, read from the engine where the list holds none. */
+  withSelected: (run: (rows: readonly Row[]) => void) => void;
+  sizeBase: SizeBase;
+  isDisabled: boolean;
+  onCommand: (command: Command, ids: string[]) => void;
+}
+
+/** Two or more selected jobs: what they add up to, and what can be done to every one of them. */
+export function ManyJobs(props: ManyJobsProps) {
   const all = () => combine(props.rows);
   const amount = () => {
     const { completedBytes, totalBytes } = all();
@@ -17,13 +30,14 @@ export function ManyJobs(props: { rows: readonly Row[]; sizeBase: SizeBase; isDi
   };
   /** Plain strings, so a refresh keeps the same buttons and their focus. */
   const commands = () => applicable(props.rows).map((action) => action.command);
-  const run = (command: Command) => {
-    const ids = applicable(props.rows).find((action) => action.command === command)?.ids ?? [];
-    props.onCommand(command, ids);
-  };
+  const run = (command: Command) =>
+    props.withSelected((rows) => {
+      const ids = applicable(rows).find((action) => action.command === command)?.ids ?? [];
+      props.onCommand(command, ids);
+    });
   return (
     <div class="detail-many">
-      <h2>{props.rows.length} selected</h2>
+      <h2>{props.count} selected</h2>
       <section aria-label="Combined progress">
         <Show when={all().totalBytes !== undefined}>
           <ProgressBar label="Combined progress" value={percent(all()) ?? 100} />

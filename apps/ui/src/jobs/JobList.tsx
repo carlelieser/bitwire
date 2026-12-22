@@ -14,6 +14,7 @@ import { createKeyHandler } from "./listKeys";
 import { createRowDrag, type RowDrag, type RowMoves } from "./rowDrag";
 import { createRowSignals, type RowSource } from "./rowSignals";
 import { click, contextTarget, prune, type Selection } from "./selection";
+import type { WithRows } from "./selectedRows";
 import type { Row, Sort } from "./table";
 
 /** Rows drawn beyond each edge so fast scrolling shows no gaps. */
@@ -40,8 +41,8 @@ export interface ListRows extends RowSource {
 
 export interface JobListProps {
   list: ListRows;
-  /** Every job the window knows, for what the keys do to selected jobs that are not in view. */
-  rowOf: (id: string) => Row | undefined;
+  /** Runs what a key does on the selected jobs' rows, read from the engine where the list holds none. */
+  withRows: WithRows;
   /** Changes whenever the table does, at most 4 times a second. */
   revision: Accessor<number>;
   /** Unix seconds. */
@@ -189,7 +190,7 @@ export function JobList(props: JobListProps) {
     view.reveal(next.focus === null ? -1 : ids().indexOf(next.focus));
   };
   selectRevealed(props.reveal, ids, select);
-  const keys = createKeyHandler({ ...props, selection, select, ids, extent: view.extent, isComplete: props.list.isComplete, pageRows: view.pageRows, reach: props.list.reach, rowOf: props.rowOf });
+  const keys = createKeyHandler({ ...props, selection, select, ids, extent: view.extent, isComplete: props.list.isComplete, pageRows: view.pageRows, reach: props.list.reach });
   createEffect(() => props.onWaiting(keys.isWaiting()));
   let rows: HTMLDivElement | undefined;
   const drag = createRowDrag({ ids, selected: () => selection().selected, rowHeight: () => props.rowHeight, onMove: props.reorder.move });

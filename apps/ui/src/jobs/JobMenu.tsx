@@ -1,13 +1,15 @@
 import { createMemo } from "solid-js";
 
 import { Menu, type MenuAnchor } from "../components";
-import { type JobAction, menuGroups, type QueueChoice } from "./actions";
+import { entryIds, type JobAction, menuGroups, type QueueChoice } from "./actions";
 import { menuModel } from "./menuItems";
 import type { Row } from "./table";
 
 export interface JobMenuProps {
-  /** The selected jobs the menu is about. */
+  /** The rows the list holds of the selected jobs: what the menu lists. */
   rows: readonly Row[];
+  /** Runs the chosen item on every selected job's row, read from the engine where the list holds none. */
+  withSelected: (run: (rows: readonly Row[]) => void) => void;
   queues: readonly QueueChoice[];
   /** The engine is away: only file actions are listed. */
   isDimmed: boolean;
@@ -23,7 +25,7 @@ export function JobMenu(props: JobMenuProps) {
   const select = (id: string) => {
     const choice = model().choices.get(id);
     if (choice !== undefined) {
-      props.onAction(choice.action, choice.ids, choice.queue);
+      props.withSelected((rows) => props.onAction(choice.action, entryIds(menuGroups(rows, props.isDimmed, props.queues), choice), choice.queue));
     }
   };
   return <Menu label="Download actions" anchor={model().groups.length === 0 ? null : props.anchor} groups={model().groups} onSelect={select} onClose={props.onClose} />;

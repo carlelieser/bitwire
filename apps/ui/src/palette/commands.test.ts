@@ -15,7 +15,7 @@ function context(jobs: JobView[], changes: Partial<PaletteContext> = {}) {
   const record = (name: string) => (...args: unknown[]) => void calls.push([name, ...args]);
   const recordAsync = (name: string) => (...args: unknown[]) => (calls.push([name, ...args]), Promise.resolve());
   const actions: Actions = {
-    jobAction: record("jobAction"),
+    selectionAction: record("selectionAction"),
     showJob: record("showJob"),
     showView: record("showView"),
     openSettings: recordAsync("openSettings"),
@@ -129,7 +129,7 @@ describe("go to", () => {
 });
 
 describe("selection", () => {
-  it("lists the context menu's actions for the selected jobs, and runs them on those jobs", () => {
+  it("lists the context menu's actions for the selected jobs, and runs them on the selection", () => {
     const rows = [row(job("a", "active")), row(job("b", "active"))];
     const { built, calls } = context([], { selection: menuGroups(rows) });
 
@@ -137,7 +137,7 @@ describe("selection", () => {
     find(selection, "selection:pause")?.run();
 
     expect(labels(selection)).toContain("Pause");
-    expect(calls).toEqual([["jobAction", "pause", ["a", "b"]]]);
+    expect(calls).toEqual([["selectionAction", "pause"]]);
   });
 
   it("lists Move to queue once per queue the jobs can go to", () => {
@@ -149,7 +149,7 @@ describe("selection", () => {
 
     expect(labels(selection)).toContain("Move to queue: Work");
     expect(labels(selection)).not.toContain("Move to queue: Default");
-    expect(calls).toEqual([["jobAction", "moveToQueue", ["a"], "q2"]]);
+    expect(calls).toEqual([["selectionAction", "moveToQueue", "q2"]]);
   });
 
   it("lists nothing when no jobs are selected", () => {
