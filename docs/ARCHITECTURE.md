@@ -1444,7 +1444,7 @@ on, so its secrets, the request-context key included, go in the vault.
 Layered, later wins: built-in defaults → `config.toml` in config dir →
 settings stored in DB (`settings.patch`, `bitwire config set`) → environment
 (`BITWIRE_*`) → CLI flags → managed policy. Managed policy
-(`/etc/bitwire/policy.toml`, macOS managed preferences, Windows
+(`/etc/bitwire/policy.toml`, `/usr/local/etc/bitwire/policy.toml` on FreeBSD, macOS managed preferences, Windows
 `HKLM\Software\Policies\Bitwire`) locks the keys it sets
 ([Managed policy](#managed-policy) below). The effective config
 is inspectable via `bitwire config show --effective`. A variable or `--set`
@@ -1502,8 +1502,9 @@ read as the engine starts, whatever its data folder:
 
 | System          | Where                                                                  | Shape |
 | --------------- | ---------------------------------------------------------------------- | ----- |
-| Linux, FreeBSD  | `/etc/bitwire/policy.toml`                                             | TOML as in `config.toml`: tables or dotted keys |
-| macOS           | `/Library/Managed Preferences/io.github.carlelieser.bitwire.plist`, the file a configuration profile for the app's bundle identifier writes | A property list of dictionaries or dotted keys; strings, numbers, booleans, and arrays only |
+| Linux           | `/etc/bitwire/policy.toml`                                             | TOML as in `config.toml`: tables or dotted keys |
+| FreeBSD         | `/usr/local/etc/bitwire/policy.toml`, where FreeBSD keeps the configuration of software it does not ship | The same TOML |
+| macOS           | `/Library/Managed Preferences/io.github.carlelieser.bitwire.plist`, the file a device-scope configuration profile for the app's bundle identifier writes; a profile installed for one user writes under that user's folder and is not read | A property list of dictionaries or dotted keys; strings, numbers, booleans, and arrays only |
 | Windows         | Values under `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`          | One value per key, named by the dotted key: `REG_DWORD` for a number, or 0 or 1 for a switch; `REG_SZ` for text, or for a number or list written as a variable writes it (`3`, `a, b`); `REG_MULTI_SZ` for a list. Value names are read without regard to case, as the registry does. `REG_EXPAND_SZ` is refused: the engine expands no variables, so the value must be `REG_SZ`; any other type, and a subkey, is refused too |
 
 No file or key is no policy. A key the policy names is locked: its value

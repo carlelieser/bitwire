@@ -53,7 +53,8 @@ fn system_reader() -> Box<dyn PolicyPort> {
 }
 
 /// The file macOS keeps the preferences a profile manages for the desktop
-/// app's bundle identifier in.
+/// app's bundle identifier in for the whole device. A profile installed for
+/// one user is written under that user's name and is not read.
 #[cfg(target_os = "macos")]
 fn system_reader() -> Box<dyn PolicyPort> {
     let path = "/Library/Managed Preferences/io.github.carlelieser.bitwire.plist";
@@ -62,5 +63,26 @@ fn system_reader() -> Box<dyn PolicyPort> {
 
 #[cfg(not(any(windows, target_os = "macos")))]
 fn system_reader() -> Box<dyn PolicyPort> {
-    Box::new(TomlPolicy::new("/etc/bitwire/policy.toml".into()))
+    Box::new(TomlPolicy::new(toml_location(std::env::consts::OS).into()))
+}
+
+/// Where a system that keeps the policy in a TOML file has it: FreeBSD keeps
+/// configuration of what it does not ship under `/usr/local/etc`.
+#[cfg(any(test, not(any(windows, target_os = "macos"))))]
+fn toml_location(os: &str) -> &'static str {
+    match os {
+        "freebsd" => "/usr/local/etc/bitwire/policy.toml",
+        _ => "/etc/bitwire/policy.toml",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn freebsd_keeps_the_policy_under_usr_local_and_linux_under_etc() {
+        assert_eq!(toml_location("freebsd"), "/usr/local/etc/bitwire/policy.toml");
+        assert_eq!(toml_location("linux"), "/etc/bitwire/policy.toml");
+    }
 }
