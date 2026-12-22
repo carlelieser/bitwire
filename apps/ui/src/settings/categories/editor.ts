@@ -71,17 +71,17 @@ function savingChange(target: SaveTarget, draft: CategoryDraft, takenIds: () => 
   };
 }
 
+function listsOf(engine: EngineSettingsStore): Lists {
+  return { builtin: engine.view()?.["categories.builtin"] ?? [], user: engine.view()?.["categories.user"] ?? [] };
+}
+
 export function createCategoryEditor(engine: EngineSettingsStore): CategoryEditor {
   const [problems, setProblems] = createSignal<readonly Problem[]>([]);
   const live = createMemo(() => {
     const view = engine.view();
     return view === undefined ? undefined : categoriesOf(view);
   });
-  const lists = (): Lists => ({
-    builtin: engine.view()?.["categories.builtin"] ?? [],
-    user: engine.view()?.["categories.user"] ?? [],
-  });
-  const { send, inTurn } = createSender(engine, lists, setProblems);
+  const { send, inTurn } = createSender(engine, () => listsOf(engine), setProblems);
   const takenIds = () => new Set(live()?.items.map((item) => item.id));
   const save = async (target: SaveTarget, draft: CategoryDraft) => (await send(target.list, savingChange(target, draft, takenIds))) === undefined;
   const remove = async (item: CategoryItem) => {
