@@ -6,19 +6,17 @@ use std::path::PathBuf;
 use bw_core::api::add::OnDuplicate;
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
-use bw_core::job::State;
 use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
 use bw_core::ports::{ClockPort, DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::request::RequestContext;
 use bw_core::request_rules;
-use bw_core::time::Timestamp;
 
-use crate::contexts::FIRST_REVISION;
 use crate::edit::valid_name;
 use crate::engine::absolute;
 use crate::request::check_connections;
+use crate::untouched::untouched;
 use crate::{AppError, Engine, category, fresh, history, jobs, log, name};
 
 /// A new download.
@@ -264,39 +262,4 @@ fn new_writes(records: &[JobRecord], extras: &Extras, clock: &dyn ClockPort) -> 
     }));
     writes.push(history::started());
     writes
-}
-
-/// A queued job that has done nothing yet, with nothing of its own.
-fn untouched(id: JobId, queue: QueueId, input: Locator) -> JobRecord {
-    JobRecord {
-        id,
-        queue,
-        name: String::new(),
-        input,
-        state: State::Queued,
-        directory: None,
-        total_bytes: None,
-        completed_bytes: 0,
-        created_at: Timestamp(0),
-        completed_at: None,
-        error_message: None,
-        error_detail: None,
-        context_revision: FIRST_REVISION,
-        disk_full: None,
-        mime: None,
-        has_ranges: None,
-        started_at: None,
-        retry_at: None,
-        elapsed_seconds: 0,
-        position: 0,
-        checksums: Vec::new(),
-        mismatch_restarts: 0,
-        max_connections: None,
-        download_limit: None,
-        ignores_content_digest: false,
-        has_seen_content_digest: false,
-        category: String::new(),
-        is_category_chosen: false,
-        is_folder_by_category: false,
-    }
 }

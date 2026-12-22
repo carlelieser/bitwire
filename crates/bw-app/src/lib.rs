@@ -44,6 +44,7 @@ mod space;
 mod startup;
 mod transfer;
 mod undo;
+mod untouched;
 mod verify;
 mod written;
 
