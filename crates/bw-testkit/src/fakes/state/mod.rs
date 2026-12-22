@@ -11,6 +11,7 @@ use bw_core::ports::{
     QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::time::Timestamp;
 use tokio::sync::watch;
 
 use super::{Changes, history, job_match};
@@ -109,6 +110,14 @@ impl StatePort for MemoryState {
     async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError> {
         let counted = self.read(|data| history::history(&data.jobs, cut).len())?;
         Ok(u64::try_from(counted).unwrap_or(u64::MAX))
+    }
+
+    async fn start_ageing(&self, at: Timestamp, limit: u32) -> Result<u64, StateError> {
+        let mut data = self.data.lock().expect("state lock");
+        let started = history::start_ageing(&mut data.jobs, at, limit);
+        drop(data);
+        self.commits.report();
+        Ok(started)
     }
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {

@@ -47,6 +47,14 @@ pub const BEYOND_NEWEST: &str = concat!(
 /// Complete jobs that have not started to age, by id.
 pub const UNAGED: &str = concat!("SELECT id, completion_seq, ages_from ", unaged!(), " ORDER BY id");
 
+/// Starts at most `?2` complete jobs not yet ageing ageing at `?1`, or
+/// their completion time where that is later.
+pub const START_AGEING: &str = concat!(
+    "UPDATE jobs SET ages_from = MAX(?1, COALESCE(completed_at, ?1)) WHERE rowid IN (SELECT rowid ",
+    unaged!(),
+    " LIMIT ?2)"
+);
+
 /// How many rows each of the three reads.
 pub const COUNT_AGED_BEFORE: &str = concat!("SELECT COUNT(*) ", aged_before!());
 pub const COUNT_BEYOND_NEWEST: &str = concat!("SELECT COUNT(*) ", beyond_newest!());
@@ -77,6 +85,12 @@ pub(crate) fn count(connection: &Connection, cut: HistoryCut) -> rusqlite::Resul
         None => statement.query_row([], |row| row.get(0))?,
     };
     Ok(from_sql_int(counted))
+}
+
+pub(crate) fn start_ageing(connection: &Connection, at: Timestamp, limit: u32) -> rusqlite::Result<u64> {
+    let mut statement = connection.prepare_cached(START_AGEING)?;
+    let started = statement.execute(params![at.0, i64::from(limit)])?;
+    Ok(u64::try_from(started).unwrap_or(u64::MAX))
 }
 
 fn entry(row: &Row<'_>) -> rusqlite::Result<HistoryEntry> {

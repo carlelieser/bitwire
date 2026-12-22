@@ -28,6 +28,9 @@ pub struct Pace {
     pub batch: usize,
     /// How long the pass waits between batches.
     pub pause: Duration,
+    /// The most jobs one write starts ageing, between which a stop ends
+    /// the pass.
+    pub ageing_batch: u32,
     /// How often, between passes while a wall clock reading is watched,
     /// the engine stores the running time watched, so a crash loses at
     /// most this much of it.
@@ -40,6 +43,7 @@ impl Default for Pace {
             every: Duration::from_secs(15 * 60),
             batch: 100,
             pause: Duration::from_secs(1),
+            ageing_batch: 10_000,
             mark: Duration::from_secs(60),
         }
     }

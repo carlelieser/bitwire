@@ -78,6 +78,7 @@ fn pace(batch: usize, mark: Duration) -> Pace {
         every: EVERY,
         batch,
         pause: PAUSE,
+        ageing_batch: u32::try_from(batch).expect("a batch"),
         mark,
     }
 }

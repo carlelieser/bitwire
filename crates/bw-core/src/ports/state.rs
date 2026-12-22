@@ -8,6 +8,7 @@ use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::response::ProbeResponse;
+use crate::time::Timestamp;
 
 /// Engine state: queues, jobs, resources, segment maps, settings
 /// (ARCHITECTURE §8.1). Writes go through [`StatePort::commit`], which
@@ -39,6 +40,11 @@ pub trait StatePort: Send + Sync {
     /// How many jobs [`StatePort::history`] would hand over for `cut`,
     /// counted without reading them.
     async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError>;
+
+    /// Starts at most `limit` of the jobs [`HistoryCut::Unaged`] picks
+    /// ageing, each at `at` or its completion time where that is later, in
+    /// one transaction; says how many it started.
+    async fn start_ageing(&self, at: Timestamp, limit: u32) -> Result<u64, StateError>;
 
     /// The job's request context as stored, sealed; `None` when it has none.
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError>;

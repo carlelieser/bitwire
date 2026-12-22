@@ -698,7 +698,10 @@ User-editable.
   by the completion time a wall clock wrote then, and starts ageing when
   retention first runs: at the first pass that trusts a time, which stamps
   each job with that time or its completion time, whichever is later, so it
-  is removed no sooner than its completion time would have it. A first
+  is removed no sooner than its completion time would have it. The pass
+  stamps them under any policy, `forever` included, 10,000 to a write under
+  the jobs lock, and a stop ends it between writes; the next start's pass
+  stamps the rest. A first
   start on a date in the past that is believed (an hour offline on a flat
   clock battery) so never makes that history look old once the clock is
   right. One on a date in the future that is believed removes nothing: the

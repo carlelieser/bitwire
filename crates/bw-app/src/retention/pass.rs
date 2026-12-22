@@ -6,14 +6,12 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use bw_core::ids::JobId;
-use bw_core::job::State;
-use bw_core::ports::{HistoryCut, HistoryEntry, JobRecord};
+use bw_core::ports::HistoryEntry;
 use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::Verdict;
 
 use super::{policy_in_effect, trust};
-use crate::jobs::Jobs;
 use crate::{AppError, Engine};
 
 /// The jobs the pass could not remove at their last try, so a job that
@@ -61,7 +59,7 @@ async fn pass(engine: &Engine, failing: &mut Failing) -> Result<Option<Duration>
     let now = jobs.reading();
     let (verdict, trust) = trust::observe(engine, now).await?;
     if let Some(ageing) = trust.ageing_start(now) {
-        start_ageing(jobs, ageing).await?;
+        start_ageing(engine, ageing).await?;
     }
     let policy = policy_in_effect(engine);
     if let Some(cut) = policy.select(verdict).now {
@@ -75,21 +73,25 @@ async fn pass(engine: &Engine, failing: &mut Failing) -> Result<Option<Duration>
 }
 
 /// Gives each complete job without an ageing start `at`, or its own
-/// completion time where that is later, unless it left the history or
-/// completed again meanwhile: a trusted time that was wrong in the past
-/// never makes a job older than its completion time says.
-async fn start_ageing(jobs: &Jobs, at: Timestamp) -> Result<(), AppError> {
-    for entry in jobs.state.history(HistoryCut::Unaged).await? {
-        let start = |stored: &mut JobRecord| {
-            if stored.state == State::Complete && stored.completion == Some(entry.completion) {
-                let start = stored.completed_at.map_or(at, |completed| completed.max(at));
-                stored.ages_from = stored.ages_from.or(Some(start));
-            }
-        };
-        match jobs.update(entry.job, start, Vec::new()).await {
-            Ok(_) | Err(AppError::UnknownJob(_)) => {}
-            Err(error) => return Err(error),
+/// completion time where that is later, a batch at a time, so a trusted
+/// time that was wrong in the past never makes a job older than its
+/// completion time says. Ends between batches once the engine stops; the
+/// next pass starts the rest.
+async fn start_ageing(engine: &Engine, at: Timestamp) -> Result<(), AppError> {
+    let jobs = &engine.core.shared.jobs;
+    let batch = engine
+        .core
+        .shared
+        .settings
+        .get()
+        .retention_pace
+        .ageing_batch
+        .max(1);
+    while !engine.core.is_stopping.load(Ordering::SeqCst) {
+        if jobs.start_ageing(at, batch).await? < u64::from(batch) {
+            break;
         }
+        tokio::task::yield_now().await;
     }
     Ok(())
 }

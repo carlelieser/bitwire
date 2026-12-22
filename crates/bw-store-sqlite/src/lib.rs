@@ -25,6 +25,7 @@ use bw_core::ports::{
     QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::time::Timestamp;
 use rusqlite::Connection;
 
 pub use migrate::{current_schema, latest_schema};
@@ -131,6 +132,11 @@ impl StatePort for SqliteStore {
 
     async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError> {
         self.run(move |connection| history::count(connection, cut)).await
+    }
+
+    async fn start_ageing(&self, at: Timestamp, limit: u32) -> Result<u64, StateError> {
+        self.run(move |connection| history::start_ageing(connection, at, limit))
+            .await
     }
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {

@@ -14,6 +14,7 @@ use bw_core::ports::{
     QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::Semaphore;
 
@@ -187,6 +188,10 @@ impl StatePort for FaultyState {
 
     async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError> {
         self.inner.count_history(cut).await
+    }
+
+    async fn start_ageing(&self, at: Timestamp, limit: u32) -> Result<u64, StateError> {
+        self.inner.start_ageing(at, limit).await
     }
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {

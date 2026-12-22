@@ -32,12 +32,27 @@ impl History {
     /// A complete job stored before its ageing start was kept, as an
     /// upgrade finds it: placed in the order, not yet ageing.
     pub async fn seed_unaged(&self, completed: i64) -> JobId {
-        let id = self.seed(State::Complete, Some(completed)).await;
-        let mut job = self.fixture.state.job(id).await.expect("read").expect("seeded");
-        job.ages_from = None;
-        let write = StateWrite::put_job(job);
-        self.fixture.state.commit(vec![write]).await.expect("unaged");
-        id
+        self.seed_unaged_many(1, completed).await[0]
+    }
+
+    /// `count` such jobs, stored in one write, placed in the order of
+    /// their ids.
+    pub async fn seed_unaged_many(&self, count: usize, completed: i64) -> Vec<JobId> {
+        let jobs: Vec<JobRecord> = (0..count)
+            .map(|_| {
+                let mut job = active_job(self.fixture.engine.default_queue());
+                let n = self.next.fetch_add(1, Ordering::SeqCst);
+                job.id = JobId::from_parts(0, u128::from(n));
+                job.state = State::Complete;
+                job.completed_at = Some(Timestamp(completed));
+                job.completion = Some(n);
+                job
+            })
+            .collect();
+        let ids = jobs.iter().map(|job| job.id).collect();
+        let writes = jobs.into_iter().map(StateWrite::put_job).collect();
+        self.fixture.state.commit(writes).await.expect("unaged");
+        ids
     }
 
     /// A complete job that finished `days` days before the clock started.

@@ -65,6 +65,15 @@ impl Jobs {
         trust.as_ref()?.ageing_start(self.reading())
     }
 
+    /// Starts at most `limit` complete jobs not yet ageing ageing, at `at`
+    /// or their completion time where that is later, in one write under
+    /// the jobs lock, so a job that completes or comes back by Undo
+    /// meanwhile keeps its own start; says how many.
+    pub(crate) async fn start_ageing(&self, at: Timestamp, limit: u32) -> Result<u64, AppError> {
+        let _guard = self.lock.lock().await;
+        Ok(self.state.start_ageing(at, limit).await?)
+    }
+
     async fn last_completion(&self) -> Result<u64, AppError> {
         let Some(stored) = self.state.setting(COMPLETIONS_SETTING).await? else {
             return Ok(0);

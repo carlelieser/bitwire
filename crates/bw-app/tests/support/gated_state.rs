@@ -14,6 +14,7 @@ use bw_core::ports::{
     QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
+use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::watch;
 
@@ -26,6 +27,9 @@ pub struct GatedState {
     is_holding: AtomicBool,
     is_holding_queues: AtomicBool,
     is_holding_history: AtomicBool,
+    is_holding_ageing: AtomicBool,
+    /// How many jobs each batch that started jobs ageing started.
+    ageing: Mutex<Vec<u64>>,
     /// Reads held now.
     held: watch::Sender<usize>,
     is_released: watch::Sender<bool>,
@@ -41,6 +45,8 @@ impl GatedState {
             is_holding: AtomicBool::new(false),
             is_holding_queues: AtomicBool::new(false),
             is_holding_history: AtomicBool::new(false),
+            is_holding_ageing: AtomicBool::new(false),
+            ageing: Mutex::default(),
             held: watch::Sender::new(0),
             is_released: watch::Sender::new(false),
             refused: Mutex::new(None),
@@ -68,6 +74,18 @@ impl GatedState {
     pub fn hold_next_history_read(&self) {
         self.is_released.send_replace(false);
         self.is_holding_history.store(true, Ordering::SeqCst);
+    }
+
+    /// The next batch that starts jobs ageing does so, then waits for
+    /// [`Self::release`] before it says how many.
+    pub fn hold_next_ageing(&self) {
+        self.is_released.send_replace(false);
+        self.is_holding_ageing.store(true, Ordering::SeqCst);
+    }
+
+    /// How many jobs each batch that started jobs ageing started, in order.
+    pub fn ageing_batches(&self) -> Vec<u64> {
+        self.ageing.lock().expect("ageing").clone()
     }
 
     /// Once a read waits at the hold, within paused time's patience.
@@ -174,6 +192,15 @@ impl StatePort for GatedState {
 
     async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError> {
         self.inner.count_history(cut).await
+    }
+
+    async fn start_ageing(&self, at: Timestamp, limit: u32) -> Result<u64, StateError> {
+        let started = self.inner.start_ageing(at, limit).await;
+        if let Ok(count) = started {
+            self.ageing.lock().expect("ageing").push(count);
+        }
+        self.wait_if_held(&self.is_holding_ageing).await;
+        started
     }
 
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
