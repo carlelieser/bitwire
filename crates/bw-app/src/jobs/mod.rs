@@ -20,6 +20,7 @@ use crate::{AppError, log};
 mod arrange;
 mod running;
 
+pub(crate) use arrange::Edit;
 pub use arrange::Placement;
 use running::{Running, Waiting};
 

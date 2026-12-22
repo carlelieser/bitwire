@@ -1257,7 +1257,11 @@ Conventions:
   running attempt keeps the options and connection limit it started with
   and is not restarted; pausing and resuming starts a new one. The
   download limit is the exception: like a queue's, it applies to a running
-  download at once.
+  download at once. A `job.update` is all or nothing: every part is
+  checked first, the file moves next, and the record then takes every
+  part in one batch, the queue's new positions included. When the batch
+  fails the file is put back, so nothing applies and no `job.updated` is
+  sent; a job paused for the move stays paused.
 - `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
   back with their ids, places, and files from the Trash (FEATURES §5.1
   "Confirmation dialogs"). The engine holds removed jobs in

@@ -6,8 +6,16 @@ use std::collections::HashSet;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{JobRecord, StateWrite};
 
-use super::Jobs;
+use super::{Jobs, stored};
 use crate::AppError;
+
+/// A change to one job's record, stored with `extra` writes in one
+/// batch; with `queue`, the job also moves to the bottom of that queue.
+pub(crate) struct Edit<F> {
+    pub edit: F,
+    pub extra: Vec<StateWrite>,
+    pub queue: Option<QueueId>,
+}
 
 /// Where [`Jobs::arrange`] puts jobs: first or last of all, or just
 /// before another job.
@@ -33,6 +41,31 @@ impl Jobs {
         self.state
             .commit(changed.iter().cloned().map(StateWrite::put_job).collect())
             .await?;
+        changed.iter().for_each(|job| self.bandwidth.follow(job));
+        Ok(changed)
+    }
+
+    /// Applies `change` to job `id` in one batch. Returns every job whose
+    /// record changed; changes none when the job or the batch fails.
+    pub async fn edit(
+        &self,
+        id: JobId,
+        change: Edit<impl FnOnce(&mut JobRecord)>,
+    ) -> Result<Vec<JobRecord>, AppError> {
+        let _guard = self.lock.lock().await;
+        let mut changed = match change.queue {
+            Some(queue) => self.arranged(&[id], Placement::Bottom, Some(queue)).await?,
+            None => vec![self.get(id).await?],
+        };
+        let job = changed.iter_mut().find(|job| job.id == id);
+        let job = job.ok_or(AppError::UnknownJob(id))?;
+        let before = job.checksums.clone();
+        (change.edit)(job);
+        let mut writes = change.extra;
+        writes.extend(stored(job, &before));
+        let others = changed.iter().filter(|other| other.id != id);
+        writes.extend(others.cloned().map(StateWrite::put_job));
+        self.state.commit(writes).await?;
         changed.iter().for_each(|job| self.bandwidth.follow(job));
         Ok(changed)
     }

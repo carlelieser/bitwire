@@ -1,67 +1,81 @@
 //! Moving a job's file to another name or folder for `job.update`.
 
-use std::path::PathBuf;
-
-use bw_core::ids::JobId;
+use bw_core::ids::{JobId, ResourceId};
 use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::path::TargetPath;
-use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite};
+use bw_core::ports::{JobRecord, ResourceRecord, StateWrite};
 use bw_core::scheduler::holds_slot;
 
-use super::COMMAND;
+use super::{COMMAND, JobChange};
 use crate::actor::Stop;
 use crate::{AppError, Engine, claims, fresh};
 
 /// Where the job's file is now and where it goes.
-struct Move {
+pub(super) struct Move {
     from: TargetPath,
     to: TargetPath,
-    name: Option<String>,
-    directory: Option<PathBuf>,
+    resource: Option<ResourceRecord>,
+}
+
+impl Move {
+    /// Whether there is a part on disk to move.
+    fn is_moving_part(&self) -> bool {
+        self.resource.is_some() && self.from != self.to
+    }
 }
 
 impl Engine {
-    pub(super) async fn relocate(
-        &self,
-        job: &JobRecord,
-        name: Option<String>,
-        directory: Option<PathBuf>,
-    ) -> Result<(), AppError> {
+    /// Where `change` takes `job`'s file; refused when a finished file or
+    /// another job holds that name, before the job is touched.
+    pub(super) async fn planned_move(&self, job: &JobRecord, change: &JobChange) -> Result<Move, AppError> {
         let shared = &self.core.shared;
         let resource = shared.jobs.state.resources(job.id).await?.into_iter().next();
         let current = resource.as_ref().map_or(&job.name, |resource| &resource.name);
         let destination = JobRecord {
-            directory: directory.clone().or_else(|| job.directory.clone()),
+            directory: change.directory.clone().or_else(|| job.directory.clone()),
             ..job.clone()
         };
         let planned = Move {
             from: shared.target(job, current)?,
-            to: shared.target(&destination, name.as_deref().unwrap_or(current))?,
-            name,
-            directory,
+            to: shared.target(&destination, change.name.as_deref().unwrap_or(current))?,
+            resource,
         };
         self.refuse_taken(job.id, &planned).await?;
+        Ok(planned)
+    }
+
+    /// Moves the file and stores `change`, pausing an active job
+    /// meanwhile. The naming lock is held from the last check of the
+    /// target to the stored name, so no job picks it between; it is taken
+    /// only once the job is stopped, so a transfer waiting for it is never
+    /// awaited here.
+    pub(super) async fn relocate(
+        &self,
+        job: &JobRecord,
+        change: &JobChange,
+        planned: Move,
+    ) -> Result<(), AppError> {
+        let shared = &self.core.shared;
         let is_active = holds_slot(job.state);
         if is_active {
-            shared
-                .jobs
-                .apply(job.id, Event::Pause(PauseReason::User), COMMAND)
-                .await?;
+            let pause = Event::Pause(PauseReason::User);
+            shared.jobs.apply(job.id, pause, COMMAND).await?;
             self.core.halt(job.id, Stop::Pause).await;
         }
-        self.move_checked(job.id, resource, planned).await?;
+        {
+            let _naming = shared.naming.lock().await;
+            self.refuse_taken(job.id, &planned).await?;
+            self.store(job, change, Some(&planned)).await?;
+        }
         if is_active {
-            shared
-                .jobs
-                .apply(job.id, Event::Resume(ResumeScope::Job), COMMAND)
-                .await?;
+            let resume = Event::Resume(ResumeScope::Job);
+            shared.jobs.apply(job.id, resume, COMMAND).await?;
             self.core.kick();
         }
         Ok(())
     }
 
-    /// Refuses a move onto a name a finished file or another job holds,
-    /// before the job is touched.
+    /// Refuses a move onto a name a finished file or another job holds.
     async fn refuse_taken(&self, id: JobId, planned: &Move) -> Result<(), AppError> {
         if planned.from == planned.to {
             return Ok(());
@@ -73,58 +87,42 @@ impl Engine {
         self.refuse_claimed(id, &planned.to).await
     }
 
-    /// Checks the target again and moves the file under the naming lock, so
-    /// no job picks that name between the check and the stored name. Taken
-    /// only once the job is stopped: a transfer waiting for it is never
-    /// awaited here.
-    async fn move_checked(
+    /// Moves the part to its new place; returns the write that stores its
+    /// new `name`, if it has one.
+    pub(super) async fn move_part(
         &self,
         id: JobId,
-        resource: Option<ResourceRecord>,
-        planned: Move,
-    ) -> Result<(), AppError> {
-        let _naming = self.core.shared.naming.lock().await;
-        self.refuse_taken(id, &planned).await?;
-        self.move_file(id, resource, planned).await
+        planned: &Move,
+        name: Option<&String>,
+    ) -> Result<Option<StateWrite>, AppError> {
+        let shared = &self.core.shared;
+        if planned.is_moving_part() {
+            let moved = shared.storage.relocate(&planned.from, &planned.to).await;
+            moved.map_err(AppError::Storage)?;
+        }
+        let fresh = || ResourceRecord {
+            id: fresh::id(&*shared.jobs.clock, ResourceId::from_parts),
+            job: id,
+            name: String::new(),
+            size: None,
+            validator: None,
+        };
+        let named = name.map(|name| ResourceRecord {
+            name: name.clone(),
+            ..planned.resource.clone().unwrap_or_else(fresh)
+        });
+        Ok(named.map(StateWrite::PutResource))
     }
 
-    /// Moves the part, then stores the job's new name and folder.
-    async fn move_file(
-        &self,
-        id: JobId,
-        resource: Option<ResourceRecord>,
-        planned: Move,
-    ) -> Result<(), AppError> {
-        let shared = &self.core.shared;
-        if resource.is_some() && planned.from != planned.to {
-            shared
-                .storage
-                .relocate(&planned.from, &planned.to)
-                .await
-                .map_err(AppError::Storage)?;
+    /// Puts the part back where [`Engine::move_part`] took it from.
+    pub(super) async fn move_back(&self, planned: &Move) -> Result<(), AppError> {
+        if !planned.is_moving_part() {
+            return Ok(());
         }
-        let Move { name, directory, .. } = planned;
-        let named = name.clone().map(|name| ResourceRecord {
-            name,
-            ..resource.unwrap_or_else(|| ResourceRecord {
-                id: fresh::id(&*shared.jobs.clock, bw_core::ids::ResourceId::from_parts),
-                job: id,
-                name: String::new(),
-                size: None,
-                validator: None,
-            })
-        });
-        let extra: Vec<StateWrite> = named.into_iter().map(StateWrite::PutResource).collect();
-        let edit = |job: &mut JobRecord| {
-            if let Some(name) = &name {
-                job.name.clone_from(name);
-            }
-            if let Some(directory) = &directory {
-                job.directory = Some(directory.clone());
-            }
-        };
-        shared.jobs.update_many(&[id], edit, extra).await?;
-        shared.jobs.events.publish(DomainEvent::JobUpdated { job: id });
-        Ok(())
+        let storage = &self.core.shared.storage;
+        storage
+            .relocate(&planned.to, &planned.from)
+            .await
+            .map_err(AppError::Storage)
     }
 }
