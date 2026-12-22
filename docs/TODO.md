@@ -42,7 +42,7 @@ has decided yet.
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| `job.get` `include`: `log` and `request` | Stored job events; stored request and response headers | Unscheduled |
+| `job.get` `include`: `request` | Stored request and response headers | Unscheduled |
 | `job.add` per-job connections, speed limit, headers, sign-in, user agent, and referrer | Per-job request options | Phase 3 |
 | Edit those same fields with `job.update`, and the Advanced section of the add dialog and the editor | Per-job request options | Phase 3 |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
@@ -114,7 +114,7 @@ Running downloads keep the settings they started with. This is by design for now
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Log and Request tabs | `include`: `log`, `request` | Unscheduled |
+| Request tab | `include`: `request` | Unscheduled |
 | Sources tab | Source data in the API | Unscheduled |
 | Failed blocks in the segment map | Per-chunk checksums (`Content-Digest` on each `206`, F-4.1) | Phase 4 |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |

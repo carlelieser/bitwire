@@ -7,6 +7,7 @@
 
 mod breaking;
 mod counting;
+pub mod faulty_state;
 mod gated;
 pub mod held;
 pub mod held_reads;
@@ -15,6 +16,7 @@ pub mod served;
 mod served_ends;
 mod served_faults;
 mod served_stream;
+pub mod splitting;
 mod streams;
 pub mod verifying;
 mod wait;
@@ -26,7 +28,8 @@ use std::time::Duration;
 use bw_app::{AppError, Engine, Layers, Ports, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::ports::{ClockPort, JobRecord};
+use bw_core::log::LogEvent;
+use bw_core::ports::{ClockPort, JobRecord, StatePort};
 use bw_testkit::fakes::{FakeNetEnv, FnvVerifier, MemoryState, MemoryStorage, RecordingSink};
 use bytes::Bytes;
 use tokio::sync::watch;
@@ -136,6 +139,23 @@ impl Fixture {
     }
 
     pub async fn try_start_with(setup: Setup, protocol: GatedProtocol) -> Result<Self, AppError> {
+        let state = setup.state.clone();
+        Self::try_start_over(setup, protocol, state).await
+    }
+
+    /// Like [`Fixture::start_with`], storing through `port`, which should
+    /// keep its records in the setup's state.
+    pub async fn start_over(setup: Setup, protocol: GatedProtocol, port: Arc<dyn StatePort>) -> Self {
+        Self::try_start_over(setup, protocol, port)
+            .await
+            .expect("engine starts")
+    }
+
+    async fn try_start_over(
+        setup: Setup,
+        protocol: GatedProtocol,
+        port: Arc<dyn StatePort>,
+    ) -> Result<Self, AppError> {
         let Setup {
             state,
             storage,
@@ -148,7 +168,7 @@ impl Fixture {
         let events = Arc::new(RecordingSink::default());
         let protocol = Arc::new(protocol);
         let ports = Ports {
-            state: state.clone(),
+            state: port,
             storage: storage.clone(),
             protocols: vec![protocol.clone()],
             clock,
@@ -170,11 +190,23 @@ impl Fixture {
 
     /// An engine whose streams fail at `rule`'s break, over `protocol`.
     pub async fn start_breaking(setup: Setup, protocol: GatedProtocol, rule: Break) -> (Self, Arc<Breaking>) {
+        let state = setup.state.clone();
+        Self::start_breaking_on(setup, protocol, rule, state).await
+    }
+
+    /// Like [`Fixture::start_breaking`], storing through `state`, which
+    /// should keep its records in the setup's.
+    pub async fn start_breaking_on(
+        setup: Setup,
+        protocol: GatedProtocol,
+        rule: Break,
+        state: Arc<dyn StatePort>,
+    ) -> (Self, Arc<Breaking>) {
         let protocol = Arc::new(protocol);
         let breaking = Arc::new(Breaking::new(Arc::clone(&protocol), rule));
         let events = Arc::new(RecordingSink::default());
         let ports = Ports {
-            state: setup.state.clone(),
+            state,
             storage: setup.storage.clone(),
             protocols: vec![breaking.clone()],
             clock: setup.clock,
@@ -219,6 +251,12 @@ impl Fixture {
             }
         };
         self.watch().until("the job get there", look).await
+    }
+
+    /// What the job's log holds, oldest first.
+    pub async fn logged(&self, id: JobId) -> Vec<LogEvent> {
+        let log = self.engine.job_and_log(id, None).await.expect("log").1;
+        log.entries.into_iter().map(|logged| logged.entry.event).collect()
     }
 
     pub async fn wait_for_state(&self, id: JobId, state: State) -> JobRecord {

@@ -1,0 +1,70 @@
+//! How a test sets up [`MemoryStorage`]: its folders, their room, and
+//! the ways its disk and Trash behave.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use bw_core::ports::FreeSpace;
+
+use super::MemoryStorage;
+
+impl MemoryStorage {
+    /// Makes `path` an existing folder that can be written to.
+    #[must_use]
+    pub fn with_folder(self, path: impl Into<PathBuf>) -> Self {
+        self.lock().folders.insert(path.into(), true);
+        self
+    }
+
+    /// Makes `path` an existing folder that cannot be written to.
+    #[must_use]
+    pub fn with_read_only_folder(self, path: impl Into<PathBuf>) -> Self {
+        self.lock().folders.insert(path.into(), false);
+        self
+    }
+
+    /// Makes `path` an existing, writable folder on `volume` with `available_bytes` left.
+    #[must_use]
+    pub fn with_free_space(self, path: impl Into<PathBuf>, volume: &str, available_bytes: u64) -> Self {
+        let path = path.into();
+        let space = FreeSpace {
+            volume: volume.to_owned(),
+            available_bytes,
+        };
+        let mut state = self.lock();
+        state.folders.insert(path.clone(), true);
+        state.spaces.insert(path, space);
+        drop(state);
+        self
+    }
+
+    /// Makes every later write fail with `NoSpace`.
+    pub fn fill_disk(&self) {
+        self.lock().is_full = true;
+    }
+
+    /// Lets writes succeed again.
+    pub fn free_disk(&self) {
+        self.lock().is_full = false;
+    }
+
+    /// Makes the first `exists` call on `path` wait up to `wait` for a
+    /// second one, so a test can hold two checks of one name in flight.
+    #[must_use]
+    pub fn with_exists_rendezvous(self, path: impl Into<PathBuf>, wait: Duration) -> Self {
+        self.meeting.set(path.into(), wait);
+        self
+    }
+
+    /// How many `exists` calls on the rendezvous path have started.
+    pub fn rendezvous_arrivals(&self) -> usize {
+        self.meeting.arrivals()
+    }
+
+    /// Makes the Trash one that gives nothing back, as on macOS.
+    #[must_use]
+    pub fn with_final_trash(self) -> Self {
+        self.lock().trash.is_final = true;
+        self
+    }
+}

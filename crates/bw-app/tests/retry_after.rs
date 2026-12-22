@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use bw_app::Settings;
 use bw_core::job::{JobErrorKind, State};
+use bw_core::log::LogEvent;
 use bw_core::ports::{AdapterFailure, Retry};
 use bw_testkit::fakes::{FNV1A_32, MemoryState, MemoryStorage};
 use support::quiet_host::{
@@ -51,6 +52,9 @@ async fn a_retry_after_past_the_limit_holds_the_host_only_for_the_limit() {
     tokio::time::sleep_until(replied + Duration::from_secs(61)).await;
     complete(&fixture, &[added]).await;
 
+    let logged = fixture.logged(added).await;
+    let is_busy = |event: &LogEvent| matches!(event, LogEvent::HostBusy { .. });
+    assert!(logged.iter().any(is_busy), "{logged:?}");
     let probes = probes_of_second_file(&breaking);
     assert!(
         probes

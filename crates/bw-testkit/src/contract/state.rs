@@ -12,6 +12,7 @@ use bw_core::validator::{InfoHash, Validator};
 pub async fn run(state: &dyn StatePort) {
     super::records::run(state).await;
     super::checksums::run(state).await;
+    super::log::run(state).await;
     resources_read_back_exactly(state).await;
     failed_batches_change_nothing(state).await;
     deleting_a_job_removes_its_resources(state).await;

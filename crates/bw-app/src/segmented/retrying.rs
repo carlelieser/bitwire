@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use bw_core::job::JobErrorKind;
+use bw_core::log::LogEntry;
 use bw_core::ports::{AdapterFailure, Retry};
 
 use super::link::Link;
@@ -48,6 +49,7 @@ impl Connections {
         let due = now + delay;
         // A `Retry-After` holds back the job's other requests until `due`.
         self.fetch.quiet.hold_back(failure, now);
+        self.note_failure(failure);
         if is_push_back(failure) {
             self.adapt.push_back(self.running());
         }
@@ -98,6 +100,13 @@ impl Connections {
             ..Pending::of(link, range)
         });
         self.unassigned.extend(given_back);
+    }
+
+    /// Logs the failure with the job's next checkpoint.
+    fn note_failure(&self, failure: &AdapterFailure) {
+        let at = self.fetch.clock.wall();
+        let entry = LogEntry::connection_failed(at, failure.kind, failure.message.clone());
+        self.fetch.progress.note(entry);
     }
 
     /// How many tries the range has used once `failure` ends one. A network

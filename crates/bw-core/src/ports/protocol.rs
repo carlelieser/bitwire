@@ -46,6 +46,8 @@ pub struct Probe {
     pub modified: Option<Timestamp>,
     /// Replaces the source's state for later opens.
     pub state: Option<SourceState>,
+    /// Where the source's redirects ended, when it redirected.
+    pub redirected_to: Option<Locator>,
 }
 
 /// The bytes of one opened range, pulled chunk by chunk.

@@ -3,6 +3,7 @@ mod support;
 use bw_app::{AddJob, Data};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
+use bw_core::log::LogEvent;
 use bw_core::path::TargetPath;
 use bw_core::ports::{
     AdapterFailure, DomainEvent, JobRecord, Preallocate, QueueRecord, Retry, StatePort, StateWrite,
@@ -235,6 +236,12 @@ async fn a_job_left_active_by_a_crash_runs_again() {
 
     fixture.wait_for_state(interrupted.id, State::Complete).await;
     assert_eq!(downloaded(&fixture).as_deref(), Some(&body()[..]));
+    let events = fixture.logged(interrupted.id).await;
+    assert_eq!(
+        events[..2],
+        [LogEvent::Interrupted, LogEvent::Started],
+        "{events:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]
