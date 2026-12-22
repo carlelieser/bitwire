@@ -682,10 +682,13 @@ entry of a job references it (`job_id`, `ON DELETE CASCADE`), so
 back with its `seq`; `job_id` may be empty, for an entry that belongs to no
 job, though none is written yet.
 
-- **Bounds.** The ring keeps 10,000 rows in all, and each job its newest
-  500. An entry appended or put back past either bound drops the oldest
+- **Bounds.** The ring's default size, and today its only one, is 10,000
+  rows in all; each job keeps its newest 500. No setting changes either
+  yet. An entry appended or put back past either bound drops the oldest
   rows, the job's first, then the ring's. Triggers keep the row counts in
-  `event_counts`, so neither bound scans the table.
+  `event_counts`, so neither bound scans the table, and opening the store
+  counts them again from `events`, so a count that drifted never drops
+  rows the bounds keep.
 - **Repeated failures.** Consecutive `connection_failed` entries of one
   job with the same `error` become one entry: `count` failures, the first
   at `firstAt`, the last at the entry's `at`, with the newest `message`.
@@ -698,10 +701,14 @@ job, though none is written yet.
 - **Durability.** A state change is logged in the transaction that stores
   it, at the time the change stamps on the job. A connection's failure,
   which does not change the state, waits in memory for the job's next
-  checkpoint, so a transfer never waits on the log; a failed checkpoint
+  checkpoint, so a transfer never waits on the log; a change to the job
+  stores the waiting entries first, in its own transaction, so they are
+  never logged after the change that followed them. A failed checkpoint
   keeps those entries for the next one, and a crash loses them along with
-  the progress since the last. A job a crash left running is logged as
-  `interrupted` when the engine queues it again.
+  the progress since the last. Stopping the engine leaves running jobs in
+  their state and logs `stopped` for each; at the next start the engine
+  queues them again, and logs `interrupted` for a job whose newest entry
+  is not `stopped`, which only a crash leaves.
 - **Redaction.** A URL is logged as its scheme, host, and port alone,
   never its path, query, fragment, or credentials. A failure's message is
   the reason alone and names no file-system path: a failure on disk is
@@ -729,6 +736,7 @@ job, though none is written yet.
 | `checksum_mismatch` | warning | The first mismatch; the download starts over | `algorithm` |
 | `completed` | info | Complete | — |
 | `failed` | error | Failed | `error` (a job error kind), `message?`, `storage?` |
+| `stopped` | info | The engine stopped cleanly while the job ran; the next start queues it again | — |
 | `interrupted` | warning | The engine started after a run that ended without stopping the job, as in a crash; the job is queued again | — |
 | `retried` | info | `job.retry` | — |
 | `link_updated` | info | `job.refreshSource` | — |
@@ -839,11 +847,12 @@ Conventions:
   `level`, `kind`, and the kind's fields ([§8.1](#81-engine-state-sqlite));
   with `logAfter`, a `seq`, only newer entries, so a client following the
   log fetches what is new; `logAfter` without `log` is refused
-  (`invalid_params`). The job and its log are read together, so they agree.
-  `at`, `firstAt`, and `retryAt` are Unix seconds, which the client
-  formats. A `connection_failed` entry whose `count` is above 1 replaces
-  the client's newest entry of the job when that is a `connection_failed`
-  with the same `error`. `connections` also
+  (`invalid_params`). The job and its log are read in one store read, so
+  they agree. `at`, `firstAt`, and `retryAt` are Unix seconds, which the
+  client formats. The client applies entries in `seq` order; only then is
+  the next rule deterministic. A `connection_failed` entry whose `count`
+  is above 1 replaces the client's newest entry of the job when that is a
+  `connection_failed` with the same `error`. `connections` also
   adds `targetConnections`, the count the job aims for now, and
   `hostConnectionLimit`, the `HostProfile` count for its host; each is
   absent when unknown.
