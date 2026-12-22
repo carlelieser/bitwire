@@ -3,8 +3,8 @@
 
 import { type Accessor, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
-import type { EngineApi, JobView, RequestView } from "../engine/rpc.gen";
-import { viewState } from "../jobs/format";
+import type { EngineApi, RequestView } from "../engine/rpc.gen";
+import type { Row } from "../jobs/table";
 import { watchRequest } from "./requestFeed";
 
 /** What decides whether the options can be read now. */
@@ -18,27 +18,21 @@ export interface RequestEnvironment {
 /** What a read was made for: a different one is a reason to read again. */
 interface Reason {
   id: string;
-  state: JobView["state"];
-  /** A running job's progress changes its data at 4 Hz; nothing else of it changes what is saved. */
-  data: JobView | number | undefined;
+  /** The job's added, updated, and state events so far; its progress is not one (`Row.revision`). */
+  revision: number;
   attempt: number;
 }
 
-function reasonOf(job: JobView, attempt: number): Reason {
-  const isRunning = viewState(job.state) === "downloading";
-  return { id: job.id, state: job.state, data: isRunning ? job.maxConnections : job, attempt };
-}
-
 function isSameReason(first: Reason | undefined, second: Reason): boolean {
-  return first?.id === second.id && first.state === second.state && first.data === second.data && first.attempt === second.attempt;
+  return first?.id === second.id && first.revision === second.revision && first.attempt === second.attempt;
 }
 
 /** What the tab shows: the options once read, and why the last read failed. */
-export function createRequest(api: EngineApi, job: Accessor<JobView>, environment: RequestEnvironment) {
+export function createRequest(api: EngineApi, row: Accessor<Row>, environment: RequestEnvironment) {
   const [request, setRequest] = createSignal<RequestView>();
   const [failure, setFailure] = createSignal<unknown>();
   const [attempt, setAttempt] = createSignal(0);
-  const reason = createMemo(() => reasonOf(job(), attempt()), undefined, { equals: isSameReason });
+  const reason = createMemo(() => ({ id: row().job.id, revision: row().revision, attempt: attempt() }), undefined, { equals: isSameReason });
   let read: Reason | undefined;
   let shownId: string | undefined;
   const reset = () => {

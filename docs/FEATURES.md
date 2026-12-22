@@ -1256,9 +1256,11 @@ disclosure, collapsed by default, lists the probe's status and response
 headers.
 
 The tab reads the options with `job.get` (`include: ["request"]`) once for the
-selected job, and again on each state change of a job and when the engine
-connection returns, and for a job that is not running whenever its data
-changes; a running job's progress does not read it again. It reads nothing
+selected job, and again whenever the engine reports the job added, updated
+(an edit of its saved headers, cookies, user agent, referrer, or connection
+limit is one, in any state, whether or not what the list shows changed), or in
+a new state, and when the engine connection returns; a running job's progress
+does not read it again. It reads nothing
 while it is not the selected tab, while the engine is away, or while the
 window is hidden, and starts over when another job is selected. Until the
 first read answers it says "Loading the request." A read that fails shows

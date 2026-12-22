@@ -2,6 +2,7 @@ import { createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EngineApi, type JobView, type RequestView } from "../engine/rpc.gen";
+import { JobTable, type Row } from "../jobs/table";
 import { job } from "../sidebar/fixtures";
 import { createRequest } from "./requestLive";
 import { RETRY_FIRST_MS } from "./retry";
@@ -29,16 +30,29 @@ interface Start {
   isAway?: boolean;
 }
 
+/** A job table the tab's row comes from, as in the window: events change it, progress included. */
 function harness(views: Record<string, RequestView>, first: JobView = job("j1", { state: "paused" }), start: Start = {}) {
   const fake = engine(views, start.isLocked === true);
+  const table = new JobTable();
+  table.load([first]);
   return createRoot((dispose) => {
-    const [current, setJob] = createSignal(first);
+    const [row, setRow] = createSignal<Row>(table.row(first.id) as Row);
     const [isVisible, setVisible] = createSignal(start.isHidden !== true);
     const [isConnected, setConnected] = createSignal(start.isAway !== true);
-    const live = createRequest(fake.api, current, { isVisible, isConnected });
-    return { ...fake, live, dispose, setJob, setVisible, setConnected, job: current };
+    const live = createRequest(fake.api, row, { isVisible, isConnected });
+    const select = (next: JobView) => {
+      table.load([next]);
+      setRow(table.row(next.id) as Row);
+    };
+    const receive = (method: string, params: Record<string, unknown>) => {
+      table.apply({ method, params: { seq: 1, ...params } });
+      setRow(table.row(row().job.id) as Row);
+    };
+    return { ...fake, live, dispose, select, receive, setVisible, setConnected, job: () => row().job };
   });
 }
+
+const progress = (completedBytes: number) => ({ jobs: [{ id: "j1", completedBytes, bytesPerSecond: 1000, connections: 2 }] });
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
@@ -61,7 +75,7 @@ describe("createRequest", () => {
     const fake = harness({ j1: FIRST, j2: SECOND });
     await settle();
 
-    fake.setJob(job("j2", { state: "paused" }));
+    fake.select(job("j2", { state: "paused" }));
     expect(fake.live.request()).toBeUndefined();
     expect(fake.live.isLoaded()).toBe(false);
     await settle();
@@ -76,7 +90,7 @@ describe("createRequest", () => {
     expect(fake.live.failure()).toBeDefined();
 
     fake.keychain.isLocked = false;
-    fake.setJob(job("j2", { state: "paused" }));
+    fake.select(job("j2", { state: "paused" }));
     expect(fake.live.failure()).toBeUndefined();
     await settle();
 
@@ -88,7 +102,7 @@ describe("createRequest", () => {
     const fake = harness({ j1: FIRST });
     await settle();
 
-    fake.setJob(job("j1", { state: "queued" }));
+    fake.receive("job.state", { id: "j1", previous: "paused", job: job("j1", { state: "queued" }) });
 
     expect(fake.live.request()).toEqual(FIRST);
     await settle();
@@ -96,11 +110,11 @@ describe("createRequest", () => {
     fake.dispose();
   });
 
-  it("reads a job that is not running again when its data changes", async () => {
+  it("reads a job again when it is updated", async () => {
     const fake = harness({ j1: FIRST });
     await settle();
 
-    fake.setJob({ ...fake.job(), queue: "q2" });
+    fake.receive("job.updated", { job: { ...fake.job(), queue: "q2" } });
     await settle();
 
     expect(fake.reads).toEqual(["j1", "j1"]);
@@ -111,19 +125,21 @@ describe("createRequest", () => {
     const fake = harness({ j1: FIRST }, job("j1", { state: "active" }));
     await settle();
 
-    fake.setJob({ ...fake.job(), completedBytes: 10 });
-    fake.setJob({ ...fake.job(), completedBytes: 20 });
+    fake.receive("job.progress", progress(10));
+    fake.receive("job.progress", progress(20));
     await settle();
 
     expect(fake.reads).toEqual(["j1"]);
     fake.dispose();
   });
 
-  it("reads a running job again when its own connection limit changes", async () => {
+  it("reads a running job once when an update with the same fields arrives among progress", async () => {
     const fake = harness({ j1: FIRST }, job("j1", { state: "active" }));
     await settle();
 
-    fake.setJob({ ...fake.job(), maxConnections: 4 });
+    fake.receive("job.progress", progress(10));
+    fake.receive("job.updated", { job: fake.job() });
+    fake.receive("job.progress", progress(20));
     await settle();
 
     expect(fake.reads).toEqual(["j1", "j1"]);
@@ -158,7 +174,7 @@ describe("createRequest", () => {
     const fake = harness({ j1: FIRST });
     await settle();
     fake.setVisible(false);
-    fake.setJob(job("j1", { state: "queued" }));
+    fake.receive("job.state", { id: "j1", previous: "paused", job: job("j1", { state: "queued" }) });
     await settle();
     expect(fake.reads).toEqual(["j1"]);
 

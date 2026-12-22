@@ -26,7 +26,7 @@ const copyText = copier();
 
 export function RequestTab(props: RequestTabProps) {
   const job = () => props.row.job;
-  const live = createRequest(props.api, job, { isVisible: createVisibility(), isConnected: () => props.isConnected });
+  const live = createRequest(props.api, () => props.row, { isVisible: createVisibility(), isConnected: () => props.isConnected });
   const rows = () => {
     const request = live.request();
     return request === undefined ? [] : requestRows(job(), request);
