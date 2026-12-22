@@ -99,12 +99,27 @@ fn job_and_folder_clashes() -> Vec<Clash> {
         folders: &["docs"],
         ..Scene::default()
     });
+    let folder_but_for_case = Clash::new(
+        "a folder equal but for case",
+        &["docs"],
+        [
+            numbered("docs (1)"),
+            NamePreview::FolderInTheWay,
+            NamePreview::LeftOut,
+            will_fail(ConflictPolicy::Fail),
+        ],
+    )
+    .in_scene(Scene {
+        folding: CASE_BLIND,
+        folders: &["Docs"],
+        ..Scene::default()
+    });
     let twin = Clash::new(
         "a second row of the add",
         &["twin.bin", "twin.bin"],
         numbered_around("twin (1).bin"),
     );
-    vec![held, folder, twin]
+    vec![held, folder, folder_but_for_case, twin]
 }
 
 #[tokio::test(start_paused = true)]

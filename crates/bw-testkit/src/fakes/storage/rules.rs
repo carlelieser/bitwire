@@ -17,14 +17,23 @@ impl State {
             .cloned()
     }
 
+    /// Whether files can be made in the folder whose name `path` is, as the
+    /// volume compares names; `None` when no folder has the name.
+    pub(super) fn folder(&self, path: &Path) -> Option<bool> {
+        self.folders
+            .iter()
+            .find(|(held, _)| self.folding.is_same(held, path))
+            .map(|(_, &is_writable)| is_writable)
+    }
+
     /// Refuses to trash a folder, or a file in a folder no file can leave.
     pub(super) fn refuse_trash(&mut self, path: &Path) -> Result<(), StorageError> {
         self.fail_if_asked("trash", path)?;
-        if self.folders.contains_key(path) {
+        if self.folder(path).is_some() {
             return Err(error(StorageErrorKind::IsFolder, "trash", Some(path)));
         }
         let folder = path.parent().unwrap_or(path);
-        if self.folders.get(folder) == Some(&false) {
+        if self.folder(folder) == Some(false) {
             return Err(error(StorageErrorKind::PermissionDenied, "trash", Some(path)));
         }
         Ok(())

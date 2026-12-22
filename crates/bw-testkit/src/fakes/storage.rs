@@ -108,7 +108,7 @@ impl StoragePort for MemoryStorage {
     ) -> Result<PartHandle, StorageError> {
         let mut state = self.lock();
         let folder = target.as_path().parent().unwrap_or(target.as_path());
-        if state.folders.get(folder) == Some(&false) {
+        if state.folder(folder) == Some(false) {
             let path = Some(target.as_path());
             return Err(error(StorageErrorKind::PermissionDenied, "prepare", path));
         }
@@ -226,18 +226,12 @@ impl StoragePort for MemoryStorage {
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
         self.meeting.meet(file.as_path()).await;
         let state = self.lock();
-        let folding = state.folding;
-        let mut paths = state.files.keys().chain(state.folders.keys());
-        Ok(paths.any(|path| folding.is_same(path, file.as_path())))
+        let path = file.as_path();
+        Ok(state.file_key(path).is_some() || state.folder(path).is_some())
     }
 
     async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {
-        let state = self.lock();
-        let folding = state.folding;
-        Ok(state
-            .folders
-            .keys()
-            .any(|path| folding.is_same(path, file.as_path())))
+        Ok(self.lock().folder(file.as_path()).is_some())
     }
 
     async fn name_folding(&self, _folder: &Path) -> Result<NameFolding, StorageError> {
@@ -245,7 +239,7 @@ impl StoragePort for MemoryStorage {
     }
 
     async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
-        match self.lock().folders.get(folder) {
+        match self.lock().folder(folder) {
             None => Err(error(StorageErrorKind::NotFound, "check_folder", Some(folder))),
             Some(false) => Err(error(
                 StorageErrorKind::PermissionDenied,
