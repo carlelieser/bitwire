@@ -68,7 +68,7 @@ impl Attempt<'_> {
             Ok(prefix) => prefix,
             Err(halt) => return Err(self.release(&prepared, halt).await),
         };
-        if let Err(halt) = self.transfer(remote, Arc::clone(&paced), &prepared).await {
+        if let Err(halt) = self.transfer(Arc::clone(&paced), remote, &prepared).await {
             prefix.abort();
             return Err(halt);
         }
@@ -117,7 +117,7 @@ impl Attempt<'_> {
 
     /// Fetches every missing range over the job's connections; on a halt,
     /// releases the part.
-    async fn transfer(&mut self, remote: Remote, paced: Arc<Paced>, prepared: &Prepared) -> Result<(), Halt> {
+    async fn transfer(&mut self, paced: Arc<Paced>, remote: Remote, prepared: &Prepared) -> Result<(), Halt> {
         let host = hosts::key(&remote.source.locator).filter(|_| prepared.can_split);
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
         let missing = prepared.progress.coverage().missing(open_end);

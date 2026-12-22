@@ -9,6 +9,7 @@ use bw_core::ports::{
     AdapterFailure, DomainEvent, JobRecord, Preallocate, QueueRecord, Retry, StatePort, StateWrite,
     StoragePort,
 };
+use bw_core::request::RequestContext;
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
 use std::sync::Arc;
@@ -206,6 +207,7 @@ fn active_job(queue: bw_core::ids::QueueId) -> JobRecord {
         position: 0,
         checksums: Vec::new(),
         mismatch_restarts: 0,
+        max_connections: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
     }
@@ -276,7 +278,10 @@ async fn probe_reports_the_source_without_adding_a_job() {
 
     let probe = fixture
         .engine
-        .probe(Locator::parse(URL).expect("fixture URL"))
+        .probe(
+            Locator::parse(URL).expect("fixture URL"),
+            RequestContext::default(),
+        )
         .await
         .expect("probe");
 

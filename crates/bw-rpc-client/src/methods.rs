@@ -67,14 +67,9 @@ impl Client {
         self.request("job.list", params).await
     }
 
-    pub async fn job_probe(&mut self, input: &str) -> Result<ProbeResult, ClientError> {
-        self.request(
-            "job.probe",
-            &ProbeParams {
-                input: input.to_owned(),
-            },
-        )
-        .await
+    /// What a download would be, probed with the request options in `params`.
+    pub async fn job_probe(&mut self, params: &ProbeParams) -> Result<ProbeResult, ClientError> {
+        self.request("job.probe", params).await
     }
 
     /// Adds one job per input, or none when any input is refused.

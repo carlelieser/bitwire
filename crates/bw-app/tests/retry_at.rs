@@ -93,6 +93,7 @@ fn stale_waiting_job(queue: QueueId) -> JobRecord {
         position: 0,
         checksums: Vec::new(),
         mismatch_restarts: 0,
+        max_connections: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
     }

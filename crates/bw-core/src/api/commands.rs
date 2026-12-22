@@ -4,7 +4,9 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::request::{OptionsChange, RequestHeader};
 use super::select::Selection;
+use crate::request::Secret;
 
 /// `job.get`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -25,6 +27,8 @@ pub enum Include {
     Segments,
     /// The running connections.
     Connections,
+    /// What the job's requests carry, without a secret value.
+    Request,
     /// The job's stored events, oldest first.
     Log,
 }
@@ -74,9 +78,11 @@ pub struct ConnectionView {
     pub retries: u32,
 }
 
-/// `job.update`: absent fields stay as they are.
+/// `job.update`: absent fields stay as they are. Request options and the
+/// connection limit apply from the job's next attempt; a running one keeps
+/// what it started with.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateParams {
     pub id: String,
     /// The file's name in its folder.
@@ -97,6 +103,54 @@ pub struct UpdateParams {
     )]
     #[schemars(extend("x-clearable" = true))]
     pub checksum: Option<Option<String>>,
+    /// 1 to 32 concurrent range requests, or `null` for `connections.per_job`.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub max_connections: Option<Option<u16>>,
+    /// Replaces the job's extra headers; an empty list removes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<Vec<RequestHeader>>,
+    /// Replaces the `Cookie` value, or `null` to remove it.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub cookies: Option<Option<Secret>>,
+    /// Replaces the user agent, or `null` for Bitwire's own.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub user_agent: Option<Option<String>>,
+    /// Replaces the referrer, or `null` to send none.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub referrer: Option<Option<Secret>>,
+}
+
+impl UpdateParams {
+    /// The request options and connection limit the update changes.
+    pub fn options(&self) -> OptionsChange {
+        OptionsChange {
+            max_connections: self.max_connections,
+            headers: self.headers.clone(),
+            cookies: self.cookies.clone(),
+            user_agent: self.user_agent.clone(),
+            referrer: self.referrer.clone(),
+        }
+    }
 }
 
 /// `job.retry`: queues failed jobs again.

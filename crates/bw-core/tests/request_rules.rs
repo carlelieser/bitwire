@@ -194,3 +194,28 @@ fn more_than_sixty_four_headers_or_kib_in_all_are_refused() {
     assert_eq!(refusal.field, RequestField::Headers);
     assert!(refusal.reason.contains("64 KiB"), "{}", refusal.reason);
 }
+
+#[test]
+fn a_refusal_says_where_the_refused_value_is() {
+    let headers = |second: (&str, &str)| RequestContext {
+        headers: vec![
+            ("X-Fine".to_owned(), Secret::new("ok")),
+            (second.0.to_owned(), Secret::new(second.1)),
+        ],
+        ..RequestContext::default()
+    };
+    let path = |context: &RequestContext| check(context).expect_err("refused").path;
+
+    assert_eq!(path(&headers(("Range", "bytes=0-"))), "headers[1].name");
+    assert_eq!(path(&headers(("X-Token", "a\nb"))), "headers[1].value");
+    let many = RequestContext {
+        headers: vec![("X-A".to_owned(), Secret::new("1")); MAX_HEADERS + 1],
+        ..RequestContext::default()
+    };
+    assert_eq!(path(&many), "headers");
+    let refusal = check(&headers(("X-Token", "a\nb"))).expect_err("refused");
+    assert_eq!(
+        refusal.within("inputs[2].options").path,
+        "inputs[2].options.headers[1].value"
+    );
+}

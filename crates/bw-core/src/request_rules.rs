@@ -9,12 +9,12 @@ use std::fmt;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use url::{Origin, Url};
+use url::Url;
 
 use crate::locator::Locator;
 use crate::request::{Referrer, RequestContext};
 
-/// The request option a refusal is about.
+/// The per-job option a refusal is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum RequestField {
@@ -22,21 +22,51 @@ pub enum RequestField {
     Cookies,
     UserAgent,
     Referrer,
+    MaxConnections,
 }
 
-/// Why a request option was refused.
+impl RequestField {
+    /// The option's name in the params.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Headers => "headers",
+            Self::Cookies => "cookies",
+            Self::UserAgent => "userAgent",
+            Self::Referrer => "referrer",
+            Self::MaxConnections => "maxConnections",
+        }
+    }
+}
+
+/// Why a request option was refused, and where it is: `path` starts at the
+/// options object, such as `headers[2].value`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RequestRefusal {
     pub field: RequestField,
+    pub path: String,
     pub reason: String,
 }
 
 impl RequestRefusal {
-    fn new(field: RequestField, reason: impl Into<String>) -> Self {
+    pub fn new(field: RequestField, reason: impl Into<String>) -> Self {
         Self {
             field,
+            path: field.name().to_owned(),
             reason: reason.into(),
         }
+    }
+
+    /// The same refusal with `prefix`, the path of the options object in
+    /// the params, before its path.
+    #[must_use]
+    pub fn within(mut self, prefix: &str) -> Self {
+        self.path = format!("{prefix}.{}", self.path);
+        self
+    }
+
+    fn at_header(mut self, index: usize, part: &str) -> Self {
+        self.path = format!("headers[{index}].{part}");
+        self
     }
 }
 
@@ -110,36 +140,36 @@ pub fn check(context: &RequestContext) -> Result<(), RequestRefusal> {
     context.referrer.as_deref().map_or(Ok(()), check_referrer)
 }
 
-/// Refuses cookies and headers given once for inputs on more than one
-/// origin (scheme, host, and port), so no site gets another's secrets. An
-/// input that is not a URL is an origin of its own.
-pub fn check_one_origin(context: &RequestContext, inputs: &[Locator]) -> Result<(), RequestRefusal> {
-    let field = if context.cookies.is_some() {
-        RequestField::Cookies
-    } else if !context.headers.is_empty() {
-        RequestField::Headers
-    } else {
-        return Ok(());
-    };
-    let mut origins = inputs.iter().map(origin);
-    let first = origins.next().flatten();
-    if origins.all(|other| other.is_some() && other == first) {
-        return Ok(());
+/// Refuses cookies or headers given once for several inputs when the
+/// inputs that take them are on more than one origin (scheme, host, and
+/// port), so no site gets another's secrets; cookies are checked first.
+/// `takes(index, field)` says whether `inputs[index]` takes the shared
+/// `field` rather than its own. A magnet or file is an origin of its own.
+pub fn check_one_origin(
+    shared: &RequestContext,
+    inputs: &[Locator],
+    takes: impl Fn(usize, RequestField) -> bool,
+) -> Result<(), RequestRefusal> {
+    let secrets = [
+        (RequestField::Cookies, shared.cookies.is_some()),
+        (RequestField::Headers, !shared.headers.is_empty()),
+    ];
+    for (field, _) in secrets.into_iter().filter(|(_, is_given)| *is_given) {
+        let mut origins = inputs
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| takes(*index, field))
+            .map(|(_, input)| input.origin());
+        let first = origins.next();
+        if origins.any(|origin| Some(origin) != first) {
+            let reason = format!(
+                "the shared {} would reach more than one site; give each input its own",
+                field.name()
+            );
+            return Err(RequestRefusal::new(field, reason));
+        }
     }
-    let what = if field == RequestField::Cookies {
-        "cookies"
-    } else {
-        "headers"
-    };
-    let reason = format!("{what} can go to one site only, and these inputs are on more than one");
-    Err(RequestRefusal::new(field, reason))
-}
-
-fn origin(input: &Locator) -> Option<Origin> {
-    match input {
-        Locator::Url(url) => Some(url.origin()).filter(Origin::is_tuple),
-        Locator::Magnet(_) | Locator::File(_) => None,
-    }
+    Ok(())
 }
 
 /// Reads `text` as a referrer, without the fragment, which browsers never send.
@@ -187,9 +217,11 @@ fn check_referrer(url: &Url) -> Result<(), RequestRefusal> {
     Ok(())
 }
 
+/// Refuses the header at `index`, with a path to its `name` or `value`.
 fn check_header(index: usize, name: &str, value: &str) -> Result<(), RequestRefusal> {
     let header = format!("headers[{index}]");
-    let refuse = |reason: String| Err(RequestRefusal::new(RequestField::Headers, reason));
+    let refuse =
+        |reason: String| Err(RequestRefusal::new(RequestField::Headers, reason).at_header(index, "name"));
     if name.is_empty() || !name.bytes().all(is_token) {
         return refuse(format!(
             "the name of {header} may hold only letters, digits, and !#$%&'*+-.^_`|~"
@@ -206,6 +238,7 @@ fn check_header(index: usize, name: &str, value: &str) -> Result<(), RequestRefu
         return refuse(format!("{header} would keep the file from being sent"));
     }
     check_printable(RequestField::Headers, &header, value)
+        .map_err(|refusal| refusal.at_header(index, "value"))
 }
 
 fn check_filled(field: RequestField, what: &str, value: &str) -> Result<(), RequestRefusal> {
