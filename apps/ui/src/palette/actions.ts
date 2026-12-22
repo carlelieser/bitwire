@@ -4,6 +4,7 @@ import { toasts, type ToastQueue } from "../components/toasts";
 import type { EngineApi, JobsResult } from "../engine/rpc.gen";
 import { reasonOf } from "../engine/errors";
 import type { ClientSettingsStore } from "../settings/client";
+import { limitParams } from "../limits/speedLimit";
 import type { Shell } from "../shell";
 import type { Actions } from "./commands";
 
@@ -32,5 +33,6 @@ export function paletteActions(deps: ActionDeps): Actions {
     resumeAll: failing(queue, "resume the downloads", all(() => api.engineResumeAll())),
     patchSettings: (changes) => deps.client.patch(changes),
     checkForUpdates: failing(queue, "check for updates", () => shell.checkForUpdate()),
+    setSpeedLimit: (bytesPerSecond) => failing(queue, "set the speed limit", () => api.engineSetLimits(limitParams(bytesPerSecond)))(),
   };
 }

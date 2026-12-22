@@ -9,6 +9,7 @@ import { createAddFlow } from "../add/flow";
 import { Banner } from "../components";
 import type { JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
+import type { SpeedLimit } from "../limits/speedLimit";
 import type { SidebarState } from "../sidebar/state";
 import { viewName } from "../sidebar/views";
 import type { Shell } from "../shell";
@@ -38,6 +39,7 @@ export interface JobsViewProps {
   /** *Skip the add dialog* is on. */
   skipAddDialog: () => boolean;
   client: ClientSettingsStore;
+  limit: SpeedLimit;
   onRestartEngine: () => void;
   isDimmed: () => boolean;
 }
@@ -66,7 +68,7 @@ export function JobsView(props: JobsViewProps) {
   };
   const chosen = createSelected(table, data.refresh);
   const window = { jobAction: onAction, showJob: reveal.showId, showView: props.sidebar.select, add: (text: string) => adder.open(text), restartEngine: props.onRestartEngine };
-  const palette = createPaletteContext({ api, shell: props.shell, client: props.client, window, data, chosen, isDimmed: props.isDimmed, isMac });
+  const palette = createPaletteContext({ api, shell: props.shell, client: props.client, limit: props.limit, window, data, chosen, isDimmed: props.isDimmed, isMac });
   const list = { chosen, reorder, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
   return (
     <>

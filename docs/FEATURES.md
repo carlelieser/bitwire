@@ -1645,6 +1645,16 @@ of the tray menu.
 | `limit 5`, `limit 500k` | "Set speed limit to 5 MB/s" |
 | `limit off` | "Remove speed limit" |
 
+A rate after `limit` is a number with an optional unit and an optional `/s`:
+a bare number is MB/s, `k` or `KB` is KB/s, `m` or `MB` MB/s, `g` or `GB`
+GB/s, and the `KiB`, `MiB`, `GiB` forms are binary, in any case; `off`,
+`unlimited`, and `none` remove the limit. The row is listed first, without a
+heading, and a command for the same limit is not listed again. The speed limit
+commands are labelled "Set speed limit to Unlimited" and "Set speed limit to
+5 MB/s", leave out the limit already in effect, and are not offered while the
+engine is away or its settings are unknown. The engine's refusal of a value
+shows as a toast, "Bitwire couldn't set the speed limit: {reason}".
+
 An empty query lists the 5 most recent commands, then **Commands**. No
 match shows one row, "Search downloads for '{query}'", which closes the
 palette and fills the job list's search field.

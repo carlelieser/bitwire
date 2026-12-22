@@ -1,6 +1,7 @@
 // What the palette lists for a query (FEATURES §5 "Command palette"), as
 // pure steps over the items its sources offer.
 
+import { parseRate } from "../limits/rate";
 import { rank } from "./match";
 
 /** `Top` is the typed link, listed first with no heading. */
@@ -12,6 +13,8 @@ export interface Item {
   label: string;
   /** A shortcut, shown right-aligned. */
   hint?: string;
+  /** The group whose icon the row shows, when not its own: a typed command is `Top` but still a command. */
+  iconOf?: GroupName;
   /** Other words that find the item. */
   aliases?: readonly string[];
   run: () => void;
@@ -25,9 +28,20 @@ export interface Sources {
   downloads: (query: string) => Item[];
   /** The item that adds a link the person typed. */
   addLink: (url: string) => Item;
+  /** The item that sets the limit the person typed, `null` for none; absent while the engine can't be asked. */
+  speedLimit: (bytesPerSecond: number | null) => Item | undefined;
 }
 
 const URL_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/\S+$/i;
+
+/** `limit 5`, `limit 500k`, `limit off`: what follows is read as a rate. */
+const LIMIT_PATTERN = /^limit\s+(.+)$/i;
+
+function typedLimit(text: string, sources: Sources): Item[] {
+  const rate = parseRate(LIMIT_PATTERN.exec(text)?.[1] ?? "");
+  const item = rate === undefined ? undefined : sources.speedLimit(rate);
+  return item === undefined ? [] : [item];
+}
 
 const texts = (item: Item) => [item.label, ...(item.aliases ?? [])];
 
@@ -44,6 +58,8 @@ export function results(query: string, sources: Sources, recent: readonly string
   if (text === "") {
     return whenEmpty(sources, recent);
   }
-  const link = URL_PATTERN.test(text) ? [sources.addLink(text)] : [];
-  return [...link, ...rank(sources.selection, text, texts), ...sources.downloads(text), ...rank(sources.goTo, text, texts), ...rank(sources.commands, text, texts)];
+  const top = [...(URL_PATTERN.test(text) ? [sources.addLink(text)] : []), ...typedLimit(text, sources)];
+  const listed = new Set(top.map((item) => item.id));
+  const rest = [...rank(sources.selection, text, texts), ...sources.downloads(text), ...rank(sources.goTo, text, texts), ...rank(sources.commands, text, texts)];
+  return [...top, ...rest.filter((item) => !listed.has(item.id))];
 }
