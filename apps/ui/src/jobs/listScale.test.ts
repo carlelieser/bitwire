@@ -50,7 +50,10 @@ function scaled() {
   return { list, window, scheduler, cost, steps };
 }
 
-describe("the job list over 100,000 jobs", () => {
+/** The tests assert counts of work, not time; building and reading 100,000 jobs takes some seconds of it on a loaded machine. */
+const SLOW = { timeout: 60_000 };
+
+describe("the job list over 100,000 jobs", SLOW, () => {
   it("opens, scrolls to the end, sorts, selects all, and takes one job's event in bounded reads, holding bounded rows", async () => {
     const { list, window, scheduler, cost, steps } = scaled();
 
