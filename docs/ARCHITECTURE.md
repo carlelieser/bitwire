@@ -1198,8 +1198,11 @@ Conventions:
   store answers the page itself, from `jobs_fts` and the job
   rows, so a search reads one page however long the history is. The cursor
   stays the last job's id: a job whose state changes between pages may move
-  into or out of a filtered view, and a client that shows one applies the
-  same filters to `job.*` events.
+  into or out of a filtered view. A client cannot apply a `query` itself,
+  as only the engine's search words decide what it matches, so a client
+  that shows a list with a query reads `job.list` again, debounced, when
+  `job.*` events arrive; one with filters alone may apply them to the
+  events.
 - `job.get` takes `include` (`segments`, `connections`, `log`). `log` adds
   `log { entries, hasEarlier }`, oldest first, each entry `seq`, `at`,
   `level`, `kind`, and the kind's fields ([§8.1](#81-engine-state-sqlite));

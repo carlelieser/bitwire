@@ -3,7 +3,7 @@
 import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobView, ListResult, ProbeResult } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
-import { isListed } from "./fakeSearch";
+import { isListed, queryWords } from "./fakeSearch";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
@@ -55,7 +55,8 @@ export class FakeJobs {
   }
 
   list(params: JobListParams): ListResult {
-    const matching = this.all().filter((entry) => isListed(entry, params));
+    const wanted = queryWords(params);
+    const matching = this.all().filter((entry) => isListed(entry, params, wanted));
     const from = params.cursor === undefined ? 0 : matching.findIndex((entry) => entry.id === params.cursor) + 1;
     const page = matching.slice(from, from + (params.limit ?? PAGE));
     const last = page.at(-1);
