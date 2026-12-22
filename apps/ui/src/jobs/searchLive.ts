@@ -11,19 +11,19 @@ import { searchEventOf } from "./searchEvents";
 import { refusalText, searchFailureText } from "./searchText";
 
 /** What the field and the Filter popover hold. The window keeps them, so they outlive the job list the engine's return builds again. */
-export function createSearchText() {
+export function createSearchInput() {
   const [text, setText] = createSignal("");
   const [filters, setFilters] = createSignal<JobFilters>(NO_FILTERS);
   return { text, setText, filters, setFilters };
 }
 
-export type SearchText = ReturnType<typeof createSearchText>;
+export type SearchInput = ReturnType<typeof createSearchInput>;
 
 /** Lists no job: what a search that has no results yet shows. */
 const NO_MATCHES: ReadonlySet<string> = new Set();
 
 export interface SearchEnvironment {
-  text: SearchText;
+  input: SearchInput;
   /** The engine is away: nothing is read, and the list keeps what it shows. */
   isDimmed: () => boolean;
 }
@@ -37,7 +37,7 @@ function dropGoneQueue(filters: () => JobFilters, set: (filters: JobFilters) => 
 }
 
 export function createJobSearch(data: JobsData, environment: SearchEnvironment) {
-  const { text, setText, filters, setFilters } = environment.text;
+  const { text, setText, filters, setFilters } = environment.input;
   const resolved = createMemo(() => resolveFilters(filters(), sizeBase(navigator.platform)));
   const [state, setState] = createSignal<SearchState>(NO_SEARCH);
   const feed = new JobSearch(data.api, setState);
