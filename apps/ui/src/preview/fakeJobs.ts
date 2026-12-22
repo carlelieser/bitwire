@@ -7,6 +7,7 @@ import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeCh
 import { hasFile, isStillBlocked } from "./fakeConflicts";
 import { listPage } from "./fakeList";
 import { detailOf } from "./jobs";
+import { positionOf } from "./fakeSort";
 import { placed } from "./order";
 import { probeOf } from "./probes";
 import { type Planned, checkProbe, checkUpdate, planAdd, updatedView, withoutLogin } from "./fakeRequest";
@@ -242,19 +243,21 @@ export class FakeJobs {
 
   move(params: JobMoveParams): JobView[] {
     const targets = this.select(params);
-    const queues = new Set(targets.map((entry) => params.queue ?? entry.queue));
-    for (const queue of queues) {
-      const moving = targets.filter((entry) => (params.queue ?? entry.queue) === queue).map((entry) => entry.id);
-      this.renumber(queue, placed(this.orderOf(queue), moving, params));
-    }
+    const moving = new Set(targets.map((entry) => entry.id));
+    placed(this.orderOf(), [...moving], params).forEach((id, position) => {
+      const current = this.require(id);
+      const queue = moving.has(id) ? (params.queue ?? current.queue) : current.queue;
+      if (current.queue !== queue || current.position !== position) {
+        this.change(id, { queue, position });
+      }
+    });
     return targets.map((entry) => this.require(entry.id));
   }
 
-  /** Ids of a queue's unfinished jobs, first in line first. */
-  orderOf(queue: string): string[] {
+  /** Ids of every job, finished and failed ones too, by position: the engine's one sequence. */
+  orderOf(): string[] {
     return this.all()
-      .filter((entry) => entry.queue === queue && entry.position !== undefined)
-      .sort((left, right) => (left.position ?? 0) - (right.position ?? 0))
+      .sort((left, right) => positionOf(left) - positionOf(right))
       .map((entry) => entry.id);
   }
 
@@ -268,15 +271,6 @@ export class FakeJobs {
   start(id: string, changes: Partial<JobView> = {}): JobView {
     this.starting.add(id);
     return this.change(id, { state: "queued", pausedReason: undefined, error: undefined, diskFull: undefined, retryAt: undefined, ...changes });
-  }
-
-  private renumber(queue: string, order: readonly string[]): void {
-    order.forEach((id, position) => {
-      const current = this.require(id);
-      if (current.queue !== queue || current.position !== position) {
-        this.change(id, { queue, position });
-      }
-    });
   }
 
   private keepRequest(id: string, request: RequestView | undefined): void {
@@ -301,7 +295,7 @@ export class FakeJobs {
     const sorted = categoryFields(given.category, { name, mime: probe.mime }, this.categories());
     const directory = placement.directory ?? this.folderFor(queue, sorted.category);
     const conflict = plan.conflict ?? "rename";
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, conflict, ...known, ...limits, ...sorted, ...(directory === undefined ? {} : { directory }) };
+    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf().length, conflict, ...known, ...limits, ...sorted, ...(directory === undefined ? {} : { directory }) };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
     this.starting.add(id);
