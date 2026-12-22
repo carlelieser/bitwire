@@ -31,6 +31,18 @@ pub struct FoundJobs {
     pub next: Option<JobCursor>,
 }
 
+/// A page of a [`JobQuery`] as a list shows it: at most `limit` items in
+/// order; where the page after it starts, at the key the store sorted its
+/// last item at, only when more jobs follow; and, when
+/// [`JobQuery::has_total`], how many jobs its filter matches in all, read
+/// together so they agree.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobPage<T> {
+    pub items: Vec<T>,
+    pub next: Option<JobCursor>,
+    pub total: Option<u64>,
+}
+
 /// Jobs by `by`, then by id, both in `direction`; the default is by id,
 /// so oldest first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -123,6 +135,13 @@ impl SortKey {
 }
 
 impl JobQuery {
+    /// Whether its page carries the total: only the first page, asked for
+    /// without a cursor, of a list without ids, as a list of ids re-checks
+    /// jobs a client already holds and counts nothing it needs.
+    pub fn has_total(&self) -> bool {
+        self.after.is_none() && self.filter.ids.is_empty()
+    }
+
     /// Whether the cursor, if any, is of this query's order: its sort and
     /// its direction.
     pub fn has_cursor_of_order(&self) -> bool {
@@ -217,6 +236,8 @@ pub struct JobMatch {
     pub size: SizeRange,
     /// Jobs in this category, by id (FEATURES F-3.3).
     pub category: Option<String>,
+    /// Only these jobs; empty for any job. An id of no job matches none.
+    pub ids: Vec<JobId>,
 }
 
 /// Added at or after `since`, and before `before`.

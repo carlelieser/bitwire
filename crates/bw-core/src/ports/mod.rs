@@ -17,6 +17,7 @@ mod protocol;
 mod records;
 mod resolver;
 mod state;
+mod state_error;
 mod storage;
 mod verify;
 
@@ -26,8 +27,8 @@ pub use credentials::{CredentialError, CredentialErrorKind, CredentialPort};
 pub use events::{DomainEvent, EventSink};
 pub use failure::{AdapterFailure, AuthChallenge, AuthScheme, FailureDetail, InputForm, Retry};
 pub use job_query::{
-    Direction, FoundJobs, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, SortKey, TimeRange,
-    checksum_rank,
+    Direction, FoundJobs, JobCursor, JobMatch, JobOrder, JobPage, JobQuery, SizeRange, SortBy, SortKey,
+    TimeRange, checksum_rank,
 };
 pub use net_env::NetEnvPort;
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
@@ -36,7 +37,8 @@ pub use records::{
     DiskFull, HistoryCut, HistoryEntry, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext,
 };
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
-pub use state::{StateError, StateErrorKind, StatePort, StateWrite};
+pub use state::{StatePort, StateWrite};
+pub use state_error::{StateError, StateErrorKind};
 pub use storage::{
     FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault, StoragePort, Trashed,
 };

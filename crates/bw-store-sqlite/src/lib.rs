@@ -21,8 +21,8 @@ use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobMatch, JobQuery, JobRecord, QueueRecord,
-    ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord,
+    QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use rusqlite::Connection;
@@ -149,14 +149,20 @@ impl StatePort for SqliteStore {
     }
 
     async fn find_jobs(&self, query: &JobQuery) -> Result<FoundJobs, StateError> {
-        if !query.has_cursor_of_order() {
-            return Err(StateError::new(
-                StateErrorKind::InvalidQuery,
-                "the cursor is of another order",
-            ));
-        }
-        let query = query.clone();
+        let query = of_its_order(query)?;
         self.run(move |connection| find::find(connection, &query)).await
+    }
+
+    async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, StateError> {
+        let query = of_its_order(query)?;
+        self.run(move |connection| find::list_jobs(connection, &query))
+            .await
+    }
+
+    async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError> {
+        let query = of_its_order(query)?;
+        self.run(move |connection| find::list_job_ids(connection, &query))
+            .await
     }
 
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
@@ -181,4 +187,15 @@ impl StatePort for SqliteStore {
     async fn purge(&self) -> Result<(), StateError> {
         self.run(queries::purge).await
     }
+}
+
+/// `query`, refused when its cursor is of another order.
+fn of_its_order(query: &JobQuery) -> Result<JobQuery, StateError> {
+    if !query.has_cursor_of_order() {
+        return Err(StateError::new(
+            StateErrorKind::InvalidQuery,
+            "the cursor is of another order",
+        ));
+    }
+    Ok(query.clone())
 }

@@ -6,6 +6,7 @@
 mod add;
 mod catalog;
 mod commands;
+mod cursor;
 mod errors;
 mod feed;
 mod frame;

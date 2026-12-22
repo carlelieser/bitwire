@@ -7,8 +7,8 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCursor, JobMatch, JobQuery, JobRecord, QueueRecord,
-    ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
+    FoundJobs, HistoryCut, HistoryEntry, HostProfile, JobCursor, JobMatch, JobPage, JobQuery, JobRecord,
+    QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort, StateWrite,
 };
 use bw_core::response::ProbeResponse;
 use tokio::sync::watch;
@@ -265,31 +265,37 @@ impl StatePort for MemoryState {
     }
 
     async fn find_jobs(&self, query: &JobQuery) -> Result<FoundJobs, StateError> {
-        if !query.has_cursor_of_order() {
-            return Err(StateError::new(
-                StateErrorKind::InvalidQuery,
-                "the cursor is of another order",
-            ));
-        }
+        of_its_order(query)?;
         self.job_list_reads.fetch_add(1, Ordering::SeqCst);
         self.read(|data| {
-            let mut found: Vec<&JobRecord> = data
-                .jobs
-                .iter()
-                .filter(|job| query.is_after_cursor(job))
-                .filter(|job| job_match::matches(job, &query.filter))
-                .collect();
-            found.sort_by(|left, right| query.order.compare(left, right));
-            let jobs: Vec<JobRecord> = found.into_iter().take(query.limit).cloned().collect();
+            let jobs = job_match::page(&data.jobs, query);
             let next = jobs.last().map(|job| JobCursor::after(job, query.order));
             FoundJobs { jobs, next }
         })
     }
 
+    async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, StateError> {
+        of_its_order(query)?;
+        self.job_list_reads.fetch_add(1, Ordering::SeqCst);
+        self.read(|data| job_match::listed(&data.jobs, query))
+    }
+
+    async fn list_job_ids(&self, query: &JobQuery) -> Result<JobPage<JobCursor>, StateError> {
+        let page = self.list_jobs(query).await?;
+        Ok(job_match::as_ids(page, query.order))
+    }
+
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
-        self.read(|data| {
-            let matching = data.jobs.iter().filter(|job| job_match::matches(job, filter));
-            u64::try_from(matching.count()).expect("job count fits u64")
-        })
+        self.read(|data| job_match::count(&data.jobs, filter))
+    }
+}
+
+fn of_its_order(query: &JobQuery) -> Result<(), StateError> {
+    match query.has_cursor_of_order() {
+        true => Ok(()),
+        false => Err(StateError::new(
+            StateErrorKind::InvalidQuery,
+            "the cursor is of another order",
+        )),
     }
 }

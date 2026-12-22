@@ -1,0 +1,45 @@
+//! How a [`StatePort`](super::StatePort) call failed.
+
+use std::fmt;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StateErrorKind {
+    /// A write refers to a queue, job, or resource that does not exist, or
+    /// deletes a queue that jobs are still in.
+    MissingParent,
+    /// The database was written by a newer engine.
+    NewerSchema,
+    /// The database's applied migrations, or this engine's, skip a
+    /// version, so migrating would leave a change out without saying so.
+    SchemaGap,
+    /// A stored value no longer decodes; the store is damaged.
+    Corrupt,
+    /// A read no store can answer: a page after a cursor of another order.
+    /// `job.list` decodes a cursor in the order it reads, so this never
+    /// answers a client; met, it is the engine's bug and reported as one.
+    InvalidQuery,
+    Io,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StateError {
+    pub kind: StateErrorKind,
+    pub message: String,
+}
+
+impl StateError {
+    pub fn new(kind: StateErrorKind, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for StateError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "state store error ({:?}): {}", self.kind, self.message)
+    }
+}
+
+impl std::error::Error for StateError {}

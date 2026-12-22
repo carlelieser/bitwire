@@ -1,0 +1,54 @@
+{
+  "jobs": [
+    {"id": "0SRTCASE000000000000000001", "name": "beta.iso", "addedAt": 5, "totalBytes": 10, "state": "complete", "checksums": ["unverified"]},
+    {"id": "0SRTCASE000000000000000002", "name": "Alpha.iso", "addedAt": 5, "totalBytes": null, "state": "failed", "checksums": []},
+    {"id": "0SRTCASE000000000000000003", "name": "ÀLPHA.iso", "addedAt": 3, "totalBytes": 10, "state": "queued", "checksums": ["ignored"]},
+    {"id": "0SRTCASE000000000000000004", "name": "zeta.iso", "addedAt": 9, "totalBytes": 0, "state": "active", "checksums": ["unverified", "mismatch"]},
+    {"id": "0SRTCASE000000000000000005", "name": "Échelle.iso", "addedAt": 3, "totalBytes": 1099511627776, "state": "complete", "checksums": ["verified"]},
+    {"id": "0SRTCASE000000000000000006", "name": "été.iso", "addedAt": 7, "totalBytes": null, "state": "paused", "checksums": ["verified", "unsupported"]}
+  ],
+  "orders": [
+    {"about": "by id, oldest first", "limit": 4, "pages": [["beta.iso", "Alpha.iso", "ÀLPHA.iso", "zeta.iso"], ["Échelle.iso", "été.iso"]]},
+    {"about": "time added, ties by id", "sort": {"by": "added", "direction": "ascending"}, "limit": 4, "pages": [["ÀLPHA.iso", "Échelle.iso", "beta.iso", "Alpha.iso"], ["été.iso", "zeta.iso"]]},
+    {"about": "time added, descending the exact reverse", "sort": {"by": "added", "direction": "descending"}, "limit": 4, "pages": [["zeta.iso", "été.iso", "Alpha.iso", "beta.iso"], ["Échelle.iso", "ÀLPHA.iso"]]},
+    {"about": "name in any case and accent, ties by id", "sort": {"by": "name", "direction": "ascending"}, "limit": 1, "pages": [["Alpha.iso"], ["ÀLPHA.iso"], ["beta.iso"], ["Échelle.iso"], ["été.iso"], ["zeta.iso"]]},
+    {"about": "name, descending the exact reverse", "sort": {"by": "name", "direction": "descending"}, "limit": 4, "pages": [["zeta.iso", "été.iso", "Échelle.iso", "beta.iso"], ["ÀLPHA.iso", "Alpha.iso"]]},
+    {"about": "size, unknown before every known one", "sort": {"by": "size", "direction": "ascending"}, "limit": 2, "pages": [["Alpha.iso", "été.iso"], ["zeta.iso", "beta.iso"], ["ÀLPHA.iso", "Échelle.iso"]]},
+    {"about": "size, descending the exact reverse", "sort": {"by": "size", "direction": "descending"}, "limit": 4, "pages": [["Échelle.iso", "ÀLPHA.iso", "beta.iso", "zeta.iso"], ["été.iso", "Alpha.iso"]]},
+    {"about": "state by its place in a job's life", "sort": {"by": "state", "direction": "ascending"}, "limit": 4, "pages": [["ÀLPHA.iso", "zeta.iso", "été.iso", "Alpha.iso"], ["beta.iso", "Échelle.iso"]]},
+    {"about": "state, descending the exact reverse", "sort": {"by": "state", "direction": "descending"}, "limit": 4, "pages": [["Échelle.iso", "beta.iso", "Alpha.iso", "été.iso"], ["zeta.iso", "ÀLPHA.iso"]]},
+    {"about": "checksum: a mismatch, unverified (an unsupported one too), verified, then none; an ignored piece does not count", "sort": {"by": "checksum", "direction": "ascending"}, "limit": 4, "pages": [["zeta.iso", "beta.iso", "été.iso", "Échelle.iso"], ["Alpha.iso", "ÀLPHA.iso"]]},
+    {"about": "checksum, descending the exact reverse", "sort": {"by": "checksum", "direction": "descending"}, "limit": 4, "pages": [["ÀLPHA.iso", "Alpha.iso", "Échelle.iso", "été.iso"], ["beta.iso", "zeta.iso"]]}
+  ],
+  "cursorJobs": [
+    {"id": "0SRTCASE000000000000000011", "name": "beta.iso"},
+    {"id": "0SRTCASE000000000000000012", "name": "alpha.iso"},
+    {"id": "0SRTCASE000000000000000013", "name": "gamma.img"}
+  ],
+  "cursors": [
+    {"about": "a well-formed id before every job", "cursor": "00000000000000000000000000", "after": ["beta.iso", "alpha.iso", "gamma.img"]},
+    {"about": "a well-formed id after every job", "cursor": "7ZZZZZZZZZZZZZZZZZZZZZZZZZ", "after": []},
+    {"about": "a well-formed name key no job has", "sort": {"by": "name", "direction": "ascending"}, "cursor": "name.asc.00000000000000000000000000.beta", "after": ["beta.iso", "gamma.img"]},
+    {"about": "a well-formed name key, descending", "sort": {"by": "name", "direction": "descending"}, "cursor": "name.desc.7ZZZZZZZZZZZZZZZZZZZZZZZZZ.beta", "after": ["alpha.iso"]},
+    {"about": "an unknown size, before every known one", "sort": {"by": "size", "direction": "ascending"}, "cursor": "size.asc.00000000000000000000000000.", "after": ["beta.iso", "alpha.iso", "gamma.img"]},
+    {"about": "not an id, in the default order", "cursor": "garbage", "refused": "cursor"},
+    {"about": "three parts, in the default order", "cursor": "a.b.c", "refused": "cursor"},
+    {"about": "a sorted cursor in the default order", "cursor": "name.asc.00000000000000000000000000.beta", "refused": "cursor"},
+    {"about": "a default-order cursor when sorted", "sort": {"by": "name", "direction": "ascending"}, "cursor": "00000000000000000000000000", "refused": "cursor"},
+    {"about": "another direction", "sort": {"by": "name", "direction": "descending"}, "cursor": "name.asc.00000000000000000000000000.beta", "refused": "cursor"},
+    {"about": "another sort", "sort": {"by": "size", "direction": "ascending"}, "cursor": "name.asc.00000000000000000000000000.beta", "refused": "cursor"},
+    {"about": "a sorted cursor whose id is not one", "sort": {"by": "name", "direction": "ascending"}, "cursor": "name.asc.not-an-id.beta", "refused": "cursor"},
+    {"about": "a size that is not a number", "sort": {"by": "size", "direction": "ascending"}, "cursor": "size.asc.00000000000000000000000000.big", "refused": "cursor"},
+    {"about": "a time added that is not a number", "sort": {"by": "added", "direction": "ascending"}, "cursor": "added.asc.00000000000000000000000000.soon", "refused": "cursor"},
+    {"about": "a state no job has", "sort": {"by": "state", "direction": "ascending"}, "cursor": "state.asc.00000000000000000000000000.bogus", "refused": "cursor"},
+    {"about": "a state's rank rather than its name", "sort": {"by": "state", "direction": "ascending"}, "cursor": "state.asc.00000000000000000000000000.5", "refused": "cursor"},
+    {"about": "a checksum rank past the last", "sort": {"by": "checksum", "direction": "ascending"}, "cursor": "checksum.asc.00000000000000000000000000.4", "refused": "cursor"}
+  ],
+  "ids": [
+    {"about": "an id of no job", "ids": ["7ZZZZZZZZZZZZZZZZZZZZZZZZZ"], "found": []},
+    {"about": "none", "ids": [], "refused": "ids"},
+    {"about": "not an id", "ids": ["7ZZZZZZZZZZZZZZZZZZZZZZZZZ", "not-an-id"], "refused": "ids"},
+    {"about": "one letter short", "ids": ["7ZZZZZZZZZZZZZZZZZZZZZZZZ"], "refused": "ids"},
+    {"about": "a letter outside the alphabet", "ids": ["7ZZZZZZZZZZZZZZZZZZZZZZZZU"], "refused": "ids"}
+  ]
+}

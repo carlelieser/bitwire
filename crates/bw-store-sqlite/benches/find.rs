@@ -198,6 +198,35 @@ fn common_filter_lookups() -> Vec<(String, JobQuery)> {
     lookups
 }
 
+/// A page of jobs spread through the history, beside a word every job
+/// has, as a client re-checks the jobs it holds.
+fn named_every_word(jobs: u64) -> JobMatch {
+    let page = u64::try_from(PAGE).expect("small");
+    JobMatch {
+        ids: (0..page).map(|k| job(k * (jobs / page), jobs).id).collect(),
+        ..text("example")
+    }
+}
+
+/// Ids alone.
+fn id_lookups(jobs: u64) -> Vec<(&'static str, JobQuery)> {
+    let named = named_every_word(jobs);
+    let by_name = |filter| sorted(filter, SortBy::Name, Direction::Ascending);
+    vec![
+        ("all", first_page(JobMatch::default())),
+        ("deep_cursor", deep(first_page(JobMatch::default()), jobs)),
+        ("every_word", first_page(text("example"))),
+        ("sort_name", by_name(JobMatch::default())),
+        ("sort_name_deep_cursor", deep(by_name(JobMatch::default()), jobs)),
+        ("sort_name_every_word", by_name(text("example"))),
+        (
+            "sort_state",
+            sorted(JobMatch::default(), SortBy::State, Direction::Ascending),
+        ),
+        ("named_every_word", by_name(named)),
+    ]
+}
+
 fn counts(jobs: u64) -> Vec<(&'static str, JobMatch)> {
     let paused = JobMatch {
         states: vec![JobState::Paused],
@@ -210,6 +239,7 @@ fn counts(jobs: u64) -> Vec<(&'static str, JobMatch)> {
         ("every_word_narrowed", every_word_narrowed(jobs)),
         ("filters", filtered(jobs)),
         ("rare_state", paused),
+        ("named_every_word", named_every_word(jobs)),
     ]
 }
 
@@ -224,6 +254,13 @@ fn measure(runtime: &Runtime, jobs: u64, iterations: u32) {
     for (name, query) in named.chain(sorted_lookups(jobs)) {
         bench::per_iteration(&format!("store/find_{name}_{size}k"), iterations, || {
             runtime.block_on(store.find_jobs(&query)).expect("find");
+        });
+    }
+    for (name, query) in id_lookups(jobs) {
+        bench::per_iteration(&format!("store/ids_{name}_{size}k"), iterations, || {
+            runtime
+                .block_on(store.list_job_ids(&query))
+                .expect("list job ids");
         });
     }
     for (name, filter) in counts(jobs) {

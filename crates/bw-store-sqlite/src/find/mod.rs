@@ -6,6 +6,13 @@
 
 #[cfg(test)]
 mod fixture;
+mod ids;
+#[cfg(test)]
+mod ids_plan_tests;
+mod list;
+#[cfg(test)]
+mod list_tests;
+mod named;
 mod order;
 mod page;
 #[cfg(test)]
@@ -13,11 +20,13 @@ mod plan_tests;
 #[cfg(test)]
 mod result_tests;
 mod route;
+mod states;
+#[cfg(test)]
+mod visits;
 mod walk;
 #[cfg(test)]
 mod walk_tests;
 
-use bw_core::job::JobState;
 use bw_core::ports::{FoundJobs, JobCursor, JobMatch, JobOrder, JobQuery};
 use bw_core::search::SearchText;
 use rusqlite::types::Value;
@@ -25,7 +34,10 @@ use rusqlite::{Connection, params_from_iter};
 
 use self::order::Reading;
 use self::route::{Read, filter_read, has_many_matches};
+use self::states::{StateColumn, add_states};
 use crate::codec::{from_sql_int, to_sql_int};
+
+pub use self::list::{list_job_ids, list_jobs};
 
 /// A text search, or filters, keeping more jobs than this walk the order's
 /// index as `walk` lets them; ones keeping fewer read their jobs and sort
@@ -80,7 +92,7 @@ impl Conditions {
     fn sql(&self) -> String {
         let clauses: Vec<&str> = self.clauses.iter().map(|clause| clause.sql.as_str()).collect();
         #[cfg(test)]
-        let clauses = walk_tests::counted(clauses);
+        let clauses = visits::counted(clauses);
         if clauses.is_empty() {
             return String::new();
         }
@@ -163,10 +175,13 @@ fn sorted(filter: &JobMatch) -> Option<Conditions> {
 }
 
 /// Every condition of `filter` as a count reads them: each filter through
-/// its index, and a search's matches by rowid; `None` when its text has
-/// no words.
+/// its index, and a search's matches by rowid, or a list of ids by its
+/// primary key; `None` when its text has no words.
 fn filtered(filter: &JobMatch) -> Option<Conditions> {
     let terms = search_terms(filter)?;
+    if !filter.ids.is_empty() {
+        return Some(named::conditions_of(filter));
+    }
     let mut conditions = conditions(filter, None);
     conditions.add_optional(
         "rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)",
@@ -184,10 +199,10 @@ fn search_terms(filter: &JobMatch) -> Option<Option<String>> {
     }
 }
 
-/// Every condition of `filter` as a page in `order` reads them. A search
-/// or filters that keep few jobs read them and sort them; ones that keep
-/// many are tested on each job the order's index reads, so the page stops
-/// after a page of them.
+/// Every condition of `filter` as a page in `order` reads them. A list of
+/// ids, a search or filters that keep few jobs read them and sort them;
+/// ones that keep many are tested on each job the order's index reads, so
+/// the page stops after a page of them.
 fn page_filtered(
     connection: &Connection,
     filter: &JobMatch,
@@ -196,6 +211,9 @@ fn page_filtered(
     let Some(terms) = search_terms(filter) else {
         return Ok(None);
     };
+    if !filter.ids.is_empty() {
+        return Ok(Some(named::page(filter, order)));
+    }
     let is_index_read = match &terms {
         Some(terms) => has_many_matches(connection, terms)?,
         None => true,
@@ -255,38 +273,6 @@ fn conditions(filter: &JobMatch, walked: Option<&str>) -> Conditions {
     let category = filter.category.clone();
     conditions.add_optional(&format!("{} = ?", column("category")), category);
     conditions
-}
-
-/// The column a filter's states are tested on: a page walked in state
-/// order tests their ranks on `state_rank`, so it reads only their part of
-/// the rank index; any other read tests their names, as written.
-enum StateColumn {
-    Rank,
-    Name(String),
-}
-
-impl StateColumn {
-    fn sql(&self) -> &str {
-        match self {
-            Self::Rank => "state_rank",
-            Self::Name(column) => column,
-        }
-    }
-
-    fn value(&self, state: JobState) -> Value {
-        match self {
-            Self::Rank => Value::Integer(i64::from(state.rank())),
-            Self::Name(_) => Value::from(state.name().to_owned()),
-        }
-    }
-}
-
-/// One parameter a state, so a single state is an equality the state
-/// index reads in id order.
-fn add_states(conditions: &mut Conditions, filter: &JobMatch, column: &StateColumn) {
-    let marks = vec!["?"; filter.states.len()].join(", ");
-    let values = filter.states.iter().map(|&state| column.value(state)).collect();
-    conditions.push((format!("{} IN ({marks})", column.sql()), values));
 }
 
 /// Each word as a quoted prefix term; FTS5 ANDs them. A search word

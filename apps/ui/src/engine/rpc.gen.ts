@@ -285,22 +285,6 @@ export interface CookiesView {
   names: string[];
 }
 
-export interface CountExpiredResult {
-  /**
-   * The finished downloads the value would remove from the history now.
-   */
-  count: number;
-}
-
-/**
- * The counts a policy of a unit may keep, from `min` to `max`.
- */
-export interface CountRange {
-  max: number;
-  min: number;
-  unit: RetentionUnit;
-}
-
 /**
  * How to sign in, sent only once the server asks and only to the input's
  * own origin. To an `http` input only with `allowUnencrypted`, as anyone
@@ -456,10 +440,9 @@ export interface ErrorData {
    */
   queryLimit?: QueryLimit;
   /**
-   * `invalid_input`: the rule the refused speed limit or
-   * `history.retention` broke.
+   * `invalid_input`: the rule the refused speed limit broke.
    */
-  rule?: RefusedRule;
+  rule?: LimitRule;
   /**
    * `storage`: what went wrong on disk.
    */
@@ -475,7 +458,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "history.retention" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "conflict" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -776,12 +759,38 @@ export interface LimitsEvent {
   seq: number;
 }
 
+/**
+ * What `job.list` answers with besides its cursor and total.
+ */
+export type ListFields = "ids";
+
 export interface ListResult {
+  /**
+   * With `fields` `ids`, the page's job ids, in its order.
+   */
+  ids?: string[];
+  /**
+   * Empty when `fields` is `ids`.
+   */
   jobs: JobView[];
   /**
    * Absent on the last page.
    */
   nextCursor?: string;
+  /**
+   * How many jobs the query and filters match in all; on the first
+   * page only, the one asked for without a cursor, and never beside
+   * `ids`.
+   */
+  total?: number;
+}
+
+/**
+ * `job.list`'s order: by `by`, then by id, both in `direction`.
+ */
+export interface ListSort {
+  by: SortField;
+  direction: SortDirection;
 }
 
 /**
@@ -1140,11 +1149,6 @@ export interface QueueView {
 }
 
 /**
- * The rule a refused value broke (`data.rule`), told apart by its `name`.
- */
-export type RefusedRule = LimitRule | RetentionRule;
-
-/**
  * What to do when the stored bytes cannot be confirmed against the source
  * (`resume.on_remote_change`, ARCHITECTURE §7.3).
  */
@@ -1287,26 +1291,6 @@ export interface ResyncEvent {
 }
 
 /**
- * The rule a refused `history.retention` broke, so a client can word it.
- */
-export type RetentionRule = {
-  name: "notARetention";
-} | {
-  name: "notACount";
-} | {
-  name: "tooLarge";
-  range: CountRange;
-} | {
-  name: "tooSmall";
-  range: CountRange;
-};
-
-/**
- * What a policy counts.
- */
-export type RetentionUnit = "days" | "items";
-
-/**
  * A refused call. `data` is kept as sent, so a client passes on what a
  * newer engine adds; the engine always sends an [`ErrorData`].
  */
@@ -1417,11 +1401,6 @@ export interface SettingsView {
    */
   "engine.idle_exit": string;
   /**
-   * How long finished downloads stay in the history: `"forever"`,
-   * `"30d"`, or `"500 items"`.
-   */
-  "history.retention": string;
-  /**
    * The engine's download limit per second, such as `"5MB"`; absent is
    * unlimited.
    */
@@ -1465,6 +1444,13 @@ export interface SettingsView {
    */
   "update.check": boolean;
 }
+
+export type SortDirection = "ascending" | "descending";
+
+/**
+ * What `job.list` sorts by (FEATURES §5 "Sorting and order").
+ */
+export type SortField = "added" | "name" | "size" | "state" | "checksum";
 
 /**
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
@@ -1531,9 +1517,19 @@ export interface JobListParams {
    */
   category?: string;
   /**
-   * `nextCursor` from the previous page.
+   * `nextCursor` from the previous page of the same order.
    */
   cursor?: string;
+  /**
+   * `ids` to answer with the page's job ids instead of its jobs, paged
+   * by the same cursor.
+   */
+  fields?: ListFields;
+  /**
+   * Only these jobs, by id; 1 to 1,000 of them. An id of no job, as of
+   * one removed, matches none.
+   */
+  ids?: string[];
   /**
    * 1 to 1,000; defaults to 100.
    */
@@ -1562,6 +1558,10 @@ export interface JobListParams {
    * Only jobs in this queue, by id.
    */
   queue?: string;
+  /**
+   * The order; by id, so oldest first, when absent.
+   */
+  sort?: ListSort;
   /**
    * Only jobs in one of these states; at least one.
    */
@@ -1912,11 +1912,6 @@ export interface SettingsPatchParams {
    */
   "engine.idle_exit"?: string;
   /**
-   * `"forever"`, `"<N>d"` for 1 to 36500 days, or `"<N> items"` for 1 to
-   * 1000000 of the newest finished downloads.
-   */
-  "history.retention"?: string;
-  /**
    * 1KB to 100GB per second, or `null` for unlimited.
    */
   "limits.download"?: string | null;
@@ -1950,13 +1945,6 @@ export interface SettingsResetParams {
    * The keys to reset, such as `connections.per_job`; every one but the categories when absent.
    */
   keys?: string[];
-}
-
-/**
- * `history.countExpired` params.
- */
-export interface HistoryCountExpiredParams {
-  retention: string;
 }
 
 /**
@@ -2041,7 +2029,7 @@ export class EngineApi {
   }
 
   /**
-   * Jobs oldest first, a page at a time.
+   * Jobs oldest first or in a sort, a page at a time.
    */
   jobList(params: JobListParams = {}): Promise<ListResult> {
     return this.caller.call("job.list", params) as Promise<ListResult>;
@@ -2206,13 +2194,6 @@ export class EngineApi {
    */
   settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
     return this.caller.call("settings.reset", params) as Promise<SettingsView>;
-  }
-
-  /**
-   * How many finished downloads a history.retention value would remove now; removes none.
-   */
-  historyCountExpired(params: HistoryCountExpiredParams): Promise<CountExpiredResult> {
-    return this.caller.call("history.countExpired", params) as Promise<CountExpiredResult>;
   }
 
   /**
