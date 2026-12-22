@@ -112,8 +112,9 @@ export class ListEvents {
     const params = window.params;
     const isSized = params !== null && isSizeRead(params);
     for (const update of updates) {
+      const wasUnknown = window.row(update.id)?.job.totalBytes === undefined;
       window.rows.update(update.id, (row) => progressRow(row, update));
-      const isNewSize = update.totalBytes !== undefined && !this.sized.has(update.id) && window.row(update.id)?.job.totalBytes === undefined;
+      const isNewSize = update.totalBytes !== undefined && !this.sized.has(update.id) && wasUnknown;
       if (update.totalBytes !== undefined) {
         this.sized.add(update.id);
       }

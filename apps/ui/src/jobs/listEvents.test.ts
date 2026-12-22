@@ -256,4 +256,18 @@ describe("the list window under events", () => {
     await settle();
     expect(list.calls.slice(before).filter((call) => call.ids?.includes("j2900"))).toHaveLength(1);
   });
+
+  it("checks a held row again when progress makes its size known under the Size sort", async () => {
+    const list = new GatedList(jobs(30).map((each) => (each.id === "j5" ? each : { ...each, totalBytes: 1_000 })));
+    const { window, events, settle } = await watched(list, { sort: { key: "size", direction: "ascending" } });
+    expect(window.ids()[0]).toBe("j5");
+    expect(window.row("j5")?.job.totalBytes).toBeUndefined();
+    const before = list.calls.length;
+
+    events.receive({ method: "job.progress", params: { jobs: [{ id: "j5", completedBytes: 1, totalBytes: 10, bytesPerSecond: 1, connections: 1 }] } });
+    await settle();
+
+    expect(window.row("j5")?.job.totalBytes).toBe(10);
+    expect(list.calls.slice(before).filter((call) => call.ids?.includes("j5"))).toHaveLength(1);
+  });
 });
