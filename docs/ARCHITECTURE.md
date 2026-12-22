@@ -1375,7 +1375,9 @@ Conventions:
   and its direction, the last job's id, and the key it sorted at, so a page starts after that
   key even when the job changed or went. A cursor from a list in another
   sort or direction, or none `job.list` sent, is `invalid_params` with `data.field`
-  `cursor`; the store checks it again and answers the same refusal. A job
+  `cursor`. The store refuses a cursor of another order too, but `job.list`
+  decodes one only in the order it reads, so that refusal never reaches a
+  client. A job
   whose state or sort key changes between pages may move into or out of a
   view (FEATURES §5). The page asked for without a cursor carries `total`,
   how many jobs the query and filters match in all, read in one store
