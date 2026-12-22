@@ -12,6 +12,7 @@ mod jobs;
 mod listener;
 mod openrpc;
 mod queues;
+mod request;
 mod select;
 mod session;
 mod settings;

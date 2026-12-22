@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::job::JobView;
-use crate::request::Secret;
+use super::request::RequestParams;
 
 /// `job.add`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -81,8 +81,7 @@ pub struct AddResult {
 }
 
 /// Options shared by every input of one `job.add`. The request options are
-/// stored encrypted and never reported back; cookies and headers go only to
-/// each input's own origin (scheme, host, and port).
+/// stored encrypted and never reported back.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddOptions {
@@ -92,27 +91,6 @@ pub struct AddOptions {
     /// Queue id; defaults to the default queue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<String>,
-    /// Extra request headers, in order; a name may repeat.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub headers: Vec<RequestHeader>,
-    /// The `Cookie` header's value, such as `session=abc; theme=dark`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cookies: Option<Secret>,
-    /// Replaces Bitwire's own `User-Agent`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_agent: Option<String>,
-    /// An `http` or `https` URL sent as `Referer`, without its fragment.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub referrer: Option<String>,
-}
-
-/// One extra request header.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RequestHeader {
-    /// A token, such as `Authorization`; not a header Bitwire sets itself,
-    /// nor `Cookie`, `User-Agent`, or `Referer`, which have their own options.
-    pub name: String,
-    /// Printable ASCII.
-    pub value: Secret,
+    #[serde(flatten)]
+    pub request: RequestParams,
 }

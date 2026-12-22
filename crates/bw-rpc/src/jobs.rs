@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use bw_app::{AddJob, AppError, Data, Engine, NewJob};
-use bw_core::api::add::{AddInput, AddOptions, AddParams, AddResult};
+use bw_core::api::add::{AddInput, AddParams, AddResult};
 use bw_core::api::engine::EngineStatus;
 use bw_core::api::job::{DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult};
 use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
@@ -15,12 +15,12 @@ use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
 use bw_core::request::RequestContext;
-use bw_core::request_rules::{self, RequestRefusal};
 use bw_core::scheduler::holds_slot;
 use serde_json::Value;
 
 use crate::commands::jobs_result;
 use crate::queues::queue_id;
+use crate::request::request_context;
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
 
@@ -87,7 +87,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     if params.inputs.is_empty() {
         return Err(invalid_params("inputs must not be empty"));
     }
-    let context = request_context(&params.options)?;
+    let context = request_context(&params.options.request)?;
     let directory = params.options.directory.map(PathBuf::from);
     if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
         return Err(RpcError::new(
@@ -193,27 +193,6 @@ fn new_job(job: AddJob, input: &AddInput, context: &RequestContext) -> Result<Ne
         checksum,
         context: context.clone(),
     })
-}
-
-/// The request context `job.add`'s options give every job; the engine
-/// checks the rest of it.
-fn request_context(options: &AddOptions) -> Result<RequestContext, RpcError> {
-    let referrer = options.referrer.as_deref().map(request_rules::referrer);
-    Ok(RequestContext {
-        cookies: options.cookies.clone(),
-        headers: options
-            .headers
-            .iter()
-            .map(|header| (header.name.clone(), header.value.clone()))
-            .collect(),
-        referrer: referrer.transpose().map_err(refused)?,
-        user_agent: options.user_agent.clone(),
-        ..RequestContext::default()
-    })
-}
-
-fn refused(refusal: RequestRefusal) -> RpcError {
-    app_error(AppError::RequestOption(refusal))
 }
 
 /// A checksum as `job.add` and `job.update` take it.
