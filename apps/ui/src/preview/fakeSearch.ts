@@ -2,6 +2,7 @@
 // as the engine reads its query and filters (FEATURES F-3.4).
 
 import type { JobListParams, JobView } from "../engine/rpc.gen";
+import { isJobId } from "./jobIds";
 import { refused } from "./refusals";
 import { PAGE_READ_MS, SLOW_SEARCH_MS } from "./searchJobs";
 import { jobWords, MAX_QUERY_BYTES, MAX_QUERY_WORDS, searchWords } from "./searchWords";
@@ -14,15 +15,26 @@ function hasWords(entry: JobView, wanted: string[]): boolean {
 /** The most jobs `ids` names, as the engine's `MAX_IDS`. */
 export const MAX_IDS = 1_000;
 
-/** The query's words; a query past a limit, `states` naming none, or `ids` naming none or too many, is refused. */
+/** `ids` naming none or too many jobs, or holding one that is not a job id, is refused, as the engine refuses it. */
+function checkIds(ids: readonly string[] | undefined): void {
+  if (ids === undefined) {
+    return;
+  }
+  if (ids.length < 1 || ids.length > MAX_IDS) {
+    throw refused({ kind: "invalid_params", field: "ids" }, `ids must name 1 to ${MAX_IDS} jobs`);
+  }
+  const malformed = ids.find((id) => !isJobId(id));
+  if (malformed !== undefined) {
+    throw refused({ kind: "invalid_params", field: "ids" }, `${JSON.stringify(malformed)} is not a job id`);
+  }
+}
+
+/** The query's words; a query past a limit, `states` naming none, or a malformed `ids`, is refused. */
 export function queryWords(params: JobListParams): string[] | undefined {
   if (params.states?.length === 0) {
     throw refused({ kind: "invalid_params" }, "states must name at least one state");
   }
-  const named = params.ids?.length ?? 1;
-  if (named < 1 || named > MAX_IDS) {
-    throw refused({ kind: "invalid_params", field: "ids" }, `ids must name 1 to ${MAX_IDS} jobs`);
-  }
+  checkIds(params.ids);
   if (params.query === undefined) {
     return undefined;
   }

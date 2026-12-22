@@ -46,6 +46,9 @@
   ],
   "ids": [
     {"about": "an id of no job", "ids": ["7ZZZZZZZZZZZZZZZZZZZZZZZZZ"], "found": []},
-    {"about": "none", "ids": [], "refused": "ids"}
+    {"about": "none", "ids": [], "refused": "ids"},
+    {"about": "not an id", "ids": ["7ZZZZZZZZZZZZZZZZZZZZZZZZZ", "not-an-id"], "refused": "ids"},
+    {"about": "one letter short", "ids": ["7ZZZZZZZZZZZZZZZZZZZZZZZZ"], "refused": "ids"},
+    {"about": "a letter outside the alphabet", "ids": ["7ZZZZZZZZZZZZZZZZZZZZZZZZU"], "refused": "ids"}
   ]
 }
