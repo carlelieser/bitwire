@@ -16,6 +16,13 @@ pub(super) struct Credit {
     held: Vec<Held>,
 }
 
+/// Bytes a job paid or reserved in a bucket and will not pass.
+pub(super) struct Unused {
+    pub level: Level,
+    pub version: u64,
+    pub bytes: u64,
+}
+
 struct Held {
     level: Level,
     /// The bucket's version `paid` and `next` were reserved under.
@@ -54,6 +61,19 @@ impl Credit {
         None
     }
 
+    /// Takes out what is held in the buckets `is_kept` refuses, to give
+    /// back: their level, version, and the bytes paid or reserved.
+    pub fn take_out(&mut self, is_kept: impl Fn(Level) -> bool) -> Vec<Unused> {
+        if self.held.iter().all(|held| is_kept(held.level)) {
+            return Vec::new();
+        }
+        let (kept, out) = std::mem::take(&mut self.held)
+            .into_iter()
+            .partition(|held| is_kept(held.level));
+        self.held = kept;
+        out.into_iter().map(Held::unused).collect()
+    }
+
     /// What is held in `level`'s bucket, nothing once its rate changed
     /// since `version`.
     fn held(&mut self, level: Level, version: u64) -> &mut Held {
@@ -79,6 +99,15 @@ impl Credit {
 }
 
 impl Held {
+    fn unused(self) -> Unused {
+        let reserved = self.next.map_or(0, |(_, size)| size);
+        Unused {
+            level: self.level,
+            version: self.version,
+            bytes: self.paid + reserved,
+        }
+    }
+
     /// Adds earned blocks until `bytes` are paid; returns when the block
     /// still needed is earned, if it is not yet.
     fn cover(&mut self, bucket: &mut Bucket, bytes: u64, now: Instant) -> Option<Instant> {

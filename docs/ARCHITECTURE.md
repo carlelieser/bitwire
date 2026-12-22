@@ -572,7 +572,9 @@ or a few bytes.
   buckets stays), every waiting piece looks again, and a piece is sized at
   the rate in effect after each wait. A
   job moved to another queue waits on that queue's bucket from its next
-  piece.
+  piece. What a job paid or reserved and will not pass goes back to the
+  bucket when its attempt ends, a read waiting for it is dropped with it,
+  or the job leaves the bucket's queue, so the next reservation gets it.
 - **No limit.** Unlimited levels short-circuit; with no limit anywhere a
   chunk passes without taking a lock.
 - **Learning.** An attempt that waited for the limiter does not store its

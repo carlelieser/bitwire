@@ -86,6 +86,12 @@ impl Bucket {
         self.version += 1;
     }
 
+    /// Takes back `bytes` reserved under the current version and never
+    /// passed, so they go to the next reservation.
+    pub fn give_back(&mut self, bytes: u64) {
+        self.granted = self.granted.saturating_sub(bytes);
+    }
+
     /// Reserves `bytes` and returns the position they reach; `None` when
     /// unlimited, so nothing waits. Credit left unused keeps
     /// [`idle_credit`] at most.

@@ -19,7 +19,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::ClockPort;
 use tokio::sync::watch;
 
-use self::credit::Credit;
+use self::credit::{Credit, Unused};
 pub(crate) use self::paced::Paced;
 
 pub(crate) struct Bandwidth {
@@ -115,8 +115,10 @@ impl Bandwidth {
         member.transfers += 1;
     }
 
-    fn leave(&self, job: JobId) {
+    /// Ends one transfer of `job`, giving back what it held.
+    fn leave(&self, job: JobId, credit: &mut Credit) {
         let mut tree = self.lock();
+        tree.give_back(credit.take_out(|_| false));
         let Some(member) = tree.jobs.get_mut(&job) else {
             return;
         };
@@ -160,6 +162,8 @@ impl Bandwidth {
     fn settle(&self, job: JobId, available: u64, credit: &mut Credit) -> Result<u64, Instant> {
         let now = self.clock.now();
         let mut tree = self.lock();
+        let moved_from = credit.take_out(|level| tree.levels(job).any(|above| above == level));
+        tree.give_back(moved_from);
         let Some(piece) = tree.piece(job) else {
             return Ok(available);
         };
@@ -212,6 +216,24 @@ impl Tree {
         match level {
             Level::Global => Some(&self.global),
             Level::Queue(queue) => self.queues.get(&queue),
+        }
+    }
+
+    /// Returns to each bucket what a job held in it under its current rate.
+    fn give_back(&mut self, unused: Vec<Unused>) {
+        for Unused {
+            level,
+            version,
+            bytes,
+        } in unused
+        {
+            let bucket = match level {
+                Level::Global => Some(&mut self.global),
+                Level::Queue(queue) => self.queues.get_mut(&queue),
+            };
+            if let Some(bucket) = bucket.filter(|bucket| bucket.version() == version) {
+                bucket.give_back(bytes);
+            }
         }
     }
 

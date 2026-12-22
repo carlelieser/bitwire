@@ -24,7 +24,7 @@ struct Turns {
 
 impl Drop for Turns {
     fn drop(&mut self) {
-        self.bandwidth.leave(self.job);
+        self.bandwidth.leave(self.job, self.line.get_mut());
     }
 }
 
