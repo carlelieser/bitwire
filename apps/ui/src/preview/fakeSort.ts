@@ -7,7 +7,7 @@
 // names no job paging from where it would sort.
 
 import type { JobState, JobView, ListSort, SortField } from "../engine/rpc.gen";
-import { compareIds } from "./jobIds";
+import { compareIds, isJobId } from "./jobIds";
 import { refused } from "./refusals";
 import { folded } from "./searchWords";
 
@@ -98,32 +98,61 @@ export function cursorOf(entry: JobView, sort: ListSort | undefined): string {
   if (sort === undefined) {
     return entry.id;
   }
-  const key = keyOf(entry, sort.by);
+  const key = sort.by === "state" ? entry.state : keyOf(entry, sort.by);
   return `${prefix(sort)}.${entry.id}.${key ?? ""}`;
 }
 
-function decodedKey(by: SortField, text: string): Key {
-  const isNumber = by !== "name";
-  if (!isNumber) {
-    return text;
+/** Whole numbers as the engine parses them: an optional sign, then digits. */
+const SIGNED = /^[+-]?\d+$/;
+const UNSIGNED = /^\+?\d+$/;
+
+/** The key `text` names in `by`'s order, as the engine reads it; `undefined` when it names none. */
+function decodedKey(by: SortField, text: string): Key | undefined {
+  switch (by) {
+    case "name":
+      return text;
+    case "added":
+      return SIGNED.test(text) ? Number(text) : undefined;
+    case "size":
+      if (text === "") {
+        return null;
+      }
+      return UNSIGNED.test(text) ? Number(text) : undefined;
+    case "state":
+      return Object.hasOwn(STATE_RANK, text) ? STATE_RANK[text as JobState] : undefined;
+    case "checksum":
+      return UNSIGNED.test(text) && Number(text) <= 3 ? Number(text) : undefined;
   }
-  return text === "" ? null : Number(text);
 }
 
-/** The jobs after `cursor` in `sorted`, which is in `sort`'s order. */
+const anotherOrder = () => refused({ kind: "invalid_params", field: "cursor" }, "cursor is from a list in another order");
+const notSent = () => refused({ kind: "invalid_params", field: "cursor" }, "cursor is not one job.list sent");
+
+/** Where a sorted cursor starts: its key and id, refused when it is not one `sort` sends. */
+function sortedAt(parts: readonly string[], sort: ListSort): [Key, string] {
+  if (parts.length < 4 || `${parts[0]}.${parts[1]}` !== prefix(sort)) {
+    throw anotherOrder();
+  }
+  const key = decodedKey(sort.by, parts.slice(3).join("."));
+  const id = parts[2] ?? "";
+  if (key === undefined || !isJobId(id)) {
+    throw notSent();
+  }
+  return [key, id];
+}
+
+/** The jobs after `cursor` in `sorted`, which is in `sort`'s order; a cursor of another order, or a malformed one, is refused. */
 export function afterCursor(sorted: readonly JobView[], cursor: string, sort: ListSort | undefined): JobView[] {
   const parts = cursor.split(".");
-  const isSorted = parts.length >= 4;
-  const anotherOrder = refused({ kind: "invalid_params", field: "cursor" }, "cursor is from a list in another order");
-  if (sort === undefined) {
-    if (isSorted) {
-      throw anotherOrder;
-    }
-    return sorted.filter((entry) => compareIds(entry.id, cursor) > 0);
+  if (sort !== undefined) {
+    const at = sortedAt(parts, sort);
+    return sorted.filter((entry) => compareAt(sort, [keyOf(entry, sort.by), entry.id], at) > 0);
   }
-  if (!isSorted || `${parts[0]}.${parts[1]}` !== prefix(sort)) {
-    throw anotherOrder;
+  if (parts.length >= 4) {
+    throw anotherOrder();
   }
-  const at: [Key, string] = [decodedKey(sort.by, parts.slice(3).join(".")), parts[2] ?? ""];
-  return sorted.filter((entry) => compareAt(sort, [keyOf(entry, sort.by), entry.id], at) > 0);
+  if (!isJobId(cursor)) {
+    throw notSent();
+  }
+  return sorted.filter((entry) => compareIds(entry.id, cursor) > 0);
 }

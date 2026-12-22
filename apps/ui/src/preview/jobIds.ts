@@ -3,6 +3,14 @@
 // by that number, so a list by id is the order the fake added its jobs.
 
 const FAKE_ID = /^j(\d+)$/;
+/** 26 letters of Crockford's base32, in any case, as the engine reads a ULID. */
+const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
+
+/** Whether `text` is a job id the engine, or the fake, would read. */
+export function isJobId(text: string): boolean {
+  return ULID.test(text) || FAKE_ID.test(text);
+}
+
 function fakeNumber(id: string): number | undefined {
   const number = FAKE_ID.exec(id)?.[1];
   return number === undefined ? undefined : Number(number);

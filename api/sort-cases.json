@@ -31,10 +31,18 @@
     {"about": "a well-formed name key no job has", "sort": {"by": "name", "direction": "ascending"}, "cursor": "name.asc.00000000000000000000000000.beta", "after": ["beta.iso", "gamma.img"]},
     {"about": "a well-formed name key, descending", "sort": {"by": "name", "direction": "descending"}, "cursor": "name.desc.7ZZZZZZZZZZZZZZZZZZZZZZZZZ.beta", "after": ["alpha.iso"]},
     {"about": "an unknown size, before every known one", "sort": {"by": "size", "direction": "ascending"}, "cursor": "size.asc.00000000000000000000000000.", "after": ["beta.iso", "alpha.iso", "gamma.img"]},
+    {"about": "not an id, in the default order", "cursor": "garbage", "refused": "cursor"},
+    {"about": "three parts, in the default order", "cursor": "a.b.c", "refused": "cursor"},
     {"about": "a sorted cursor in the default order", "cursor": "name.asc.00000000000000000000000000.beta", "refused": "cursor"},
     {"about": "a default-order cursor when sorted", "sort": {"by": "name", "direction": "ascending"}, "cursor": "00000000000000000000000000", "refused": "cursor"},
     {"about": "another direction", "sort": {"by": "name", "direction": "descending"}, "cursor": "name.asc.00000000000000000000000000.beta", "refused": "cursor"},
-    {"about": "another sort", "sort": {"by": "size", "direction": "ascending"}, "cursor": "name.asc.00000000000000000000000000.beta", "refused": "cursor"}
+    {"about": "another sort", "sort": {"by": "size", "direction": "ascending"}, "cursor": "name.asc.00000000000000000000000000.beta", "refused": "cursor"},
+    {"about": "a sorted cursor whose id is not one", "sort": {"by": "name", "direction": "ascending"}, "cursor": "name.asc.not-an-id.beta", "refused": "cursor"},
+    {"about": "a size that is not a number", "sort": {"by": "size", "direction": "ascending"}, "cursor": "size.asc.00000000000000000000000000.big", "refused": "cursor"},
+    {"about": "a time added that is not a number", "sort": {"by": "added", "direction": "ascending"}, "cursor": "added.asc.00000000000000000000000000.soon", "refused": "cursor"},
+    {"about": "a state no job has", "sort": {"by": "state", "direction": "ascending"}, "cursor": "state.asc.00000000000000000000000000.bogus", "refused": "cursor"},
+    {"about": "a state's rank rather than its name", "sort": {"by": "state", "direction": "ascending"}, "cursor": "state.asc.00000000000000000000000000.5", "refused": "cursor"},
+    {"about": "a checksum rank past the last", "sort": {"by": "checksum", "direction": "ascending"}, "cursor": "checksum.asc.00000000000000000000000000.4", "refused": "cursor"}
   ],
   "ids": [
     {"about": "an id of no job", "ids": ["7ZZZZZZZZZZZZZZZZZZZZZZZZZ"], "found": []},
