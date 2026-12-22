@@ -31,8 +31,11 @@ export interface FieldKeyActions {
   leave: () => void;
 }
 
-/** Esc clears text, and leaves from an empty field; ↓ and Enter leave. The keys it takes go no further. */
+/** Esc clears text, and leaves from an empty field; ↓ and Enter leave. The keys it takes go no further; those of an input method composing are its own. */
 export function handleFieldKey(event: KeyboardEvent, value: string, actions: FieldKeyActions): void {
+  if (event.isComposing) {
+    return;
+  }
   const isLeaveKey = event.key === "ArrowDown" || event.key === "Enter";
   const isClearing = event.key === "Escape" && value !== "";
   const isLeaving = isLeaveKey || (event.key === "Escape" && value === "");

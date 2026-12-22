@@ -110,4 +110,21 @@ describe("SearchField", () => {
 
     expect(onHolderKey).toHaveBeenCalledTimes(1);
   });
+
+  it("leaves Enter, the down arrow, and Esc to the input method while it composes, and takes them again once it ends", async () => {
+    const onLeave = vi.fn();
+    const user = person();
+    render(() => <Host onLeave={onLeave} />);
+    await user.type(field(), "ab");
+    fireEvent.compositionStart(field());
+
+    const isLeftAlone = ["Enter", "ArrowDown", "Escape"].map((key) => fireEvent.keyDown(field(), { key, isComposing: true }));
+
+    expect(isLeftAlone).toEqual([true, true, true]);
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(field().value).toBe("ab");
+    fireEvent.compositionEnd(field());
+    expect(fireEvent.keyDown(field(), { key: "Enter" })).toBe(false);
+    expect(onLeave).toHaveBeenCalledTimes(1);
+  });
 });
