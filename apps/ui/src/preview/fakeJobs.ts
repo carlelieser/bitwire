@@ -4,7 +4,7 @@ import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobGetParams, Job
 import type { EventBus } from "./events";
 import { checkKeychain, checkKeychainAdd, RecoveringKeychain } from "./fakeKeychain";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
-import { isListed, queryWords } from "./fakeSearch";
+import { listPage } from "./fakeList";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
@@ -21,7 +21,6 @@ interface Placement {
 }
 
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
-const PAGE = 1000;
 
 export class FakeJobs {
   private readonly jobs = new Map<string, JobView>();
@@ -67,12 +66,7 @@ export class FakeJobs {
 
   list(params: JobListParams): ListResult {
     checkCategory(params.category, this.categories(), "category");
-    const wanted = queryWords(params);
-    const matching = this.all().filter((entry) => isListed(entry, params, wanted));
-    const from = params.cursor === undefined ? 0 : matching.findIndex((entry) => entry.id === params.cursor) + 1;
-    const page = matching.slice(from, from + (params.limit ?? PAGE));
-    const last = page.at(-1);
-    return last !== undefined && from + page.length < matching.length ? { jobs: page, nextCursor: last.id } : { jobs: page };
+    return listPage(this.all(), params);
   }
 
   get(params: JobGetParams): JobView {
