@@ -24,10 +24,14 @@ export class RowFetch {
     this.fetching.clear();
   }
 
+  /** The ids in and near `range`. */
+  band(range: { first: number; last: number }): string[] {
+    return this.held.ids().slice(Math.max(0, range.first - MARGIN), range.last + MARGIN + 1);
+  }
+
   /** Rows near `range` the window does not hold and is not already reading. */
   missing(range: { first: number; last: number }): string[] {
-    const band = this.held.ids().slice(Math.max(0, range.first - MARGIN), range.last + MARGIN + 1);
-    return band.filter((id) => this.held.row(id) === undefined && !this.fetching.has(id)).slice(0, PAGE);
+    return this.band(range).filter((id) => this.held.row(id) === undefined && !this.fetching.has(id)).slice(0, PAGE);
   }
 
   /**

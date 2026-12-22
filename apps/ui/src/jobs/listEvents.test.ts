@@ -29,9 +29,10 @@ async function watched(list: GatedList, input: { sort?: Sort | null; query?: str
   list.engine.bus.listen((notification) => events.receive(notification));
   window.setQuery(listQuery(null, { view: ALL, filters: {}, query: input.query ?? "", sort: input.sort === undefined ? BY_NAME : input.sort }));
   window.show(0, 20);
-  await drained();
-  const settle = async (ms = EVENT_PAUSE_MS) => (scheduler.advance(ms), await drained());
-  return { window, events, scheduler, anchors, settle };
+  const drain = () => drained(list, scheduler);
+  await drain();
+  const settle = async (ms = EVENT_PAUSE_MS) => (scheduler.advance(ms), await drain());
+  return { window, events, scheduler, anchors, settle, drain };
 }
 
 const names = (window: ListWindow) => window.ids().map((id) => window.row(id)?.job.name);
@@ -104,7 +105,7 @@ describe("the list window under events", () => {
 
   it("reads the list again from the top for more touched jobs than it checks at once, and after lost events", async () => {
     const list = new GatedList(jobs(MOST_CHECKED + 10));
-    const { window, events, settle } = await watched(list);
+    const { window, events, settle, drain } = await watched(list);
     const fromTop = () => list.calls.filter((call) => call.cursor === undefined && call.ids === undefined && call.limit !== 1).length;
 
     await list.engine.jobPause({ ids: window.ids().slice(0, MOST_CHECKED + 1) as string[] });
@@ -112,7 +113,7 @@ describe("the list window under events", () => {
     expect(fromTop()).toBe(2);
 
     events.receive({ method: "events.resync", params: { seq: 9 } });
-    await drained();
+    await drain();
     expect(fromTop()).toBe(3);
   });
 
@@ -153,9 +154,9 @@ describe("the list window under events", () => {
 
   it("keeps the first row in view on screen when jobs above it come or go", async () => {
     const list = new GatedList(jobs(100));
-    const { window, anchors, settle } = await watched(list);
+    const { window, anchors, settle, drain } = await watched(list);
     window.show(40, 60);
-    await drained();
+    await drain();
     const top = window.ids()[40];
 
     await list.engine.jobUpdate({ id: "j1", name: "n00050x.iso" });

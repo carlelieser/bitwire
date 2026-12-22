@@ -5,6 +5,7 @@
 import type { EngineApi, JobListParams, JobView, ListResult } from "../engine/rpc.gen";
 import { FakeEngine } from "../preview/engine";
 import { SCENARIOS } from "../preview/scenario";
+import type { ManualScheduler } from "./manualScheduler";
 
 const NOW = 1_800_000_000;
 
@@ -16,6 +17,10 @@ export class GatedList {
   /** Thrown, in turn, by the next calls instead of answering. */
   readonly failures: unknown[] = [];
   private waiting: Array<() => void> = [];
+  /** Calls let through whose answers are not yet taken. */
+  private running = 0;
+  /** Bumps whenever a call starts or answers, so a drain can tell work still moving from work done. */
+  private moves = 0;
   readonly api: EngineApi;
 
   constructor(jobs: readonly JobView[]) {
@@ -40,22 +45,43 @@ export class GatedList {
     this.waiting.pop()?.();
   }
 
+  /** What has moved so far: calls made, answers given, and calls answering now. */
+  get activity(): number {
+    return this.moves + this.running;
+  }
+
   private async list(params: JobListParams): Promise<ListResult> {
     this.calls.push(params);
+    this.moves += 1;
     if (this.isShut) {
       await new Promise<void>((resolve) => this.waiting.push(resolve));
     }
-    const failure = this.failures.shift();
-    if (failure !== undefined) {
-      throw failure;
+    this.running += 1;
+    try {
+      const failure = this.failures.shift();
+      if (failure !== undefined) {
+        throw failure;
+      }
+      return await this.engine.jobList(params);
+    } finally {
+      this.running -= 1;
+      this.moves += 1;
     }
-    return this.engine.jobList(params);
   }
 }
 
-/** Lets every answer already given be taken, as the event loop would. */
-export async function drained(): Promise<void> {
-  for (let turn = 0; turn < 20; turn += 1) {
-    await Promise.resolve();
+/** One turn of the event loop: every promise already settled has run its handlers by then. */
+const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/**
+ * Runs until nothing moves: every answer the gate lets through is taken,
+ * work the scheduler holds for now runs, and what that starts runs too. A
+ * call held at the shut gate stays held, and time does not move.
+ */
+export async function drained(list: { readonly activity: number }, scheduler: ManualScheduler): Promise<void> {
+  for (let before = -1; before !== list.activity + scheduler.ran; ) {
+    before = list.activity + scheduler.ran;
+    await turn();
+    scheduler.advance(0);
   }
 }

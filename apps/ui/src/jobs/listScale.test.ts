@@ -37,7 +37,7 @@ function scaled() {
   const cost = async (step: () => void | Promise<void>) => {
     const before = list.calls.length;
     await step();
-    await drained();
+    await drained(list, scheduler);
     return list.calls.length - before;
   };
   return { list, window, scheduler, cost };
@@ -54,7 +54,7 @@ describe("the job list over 100,000 jobs", () => {
     const toEnd = await cost(async () => {
       for (let top = 0; top <= JOBS - SCREEN; top += PAGE / 2) {
         window.show(top, top + SCREEN);
-        await drained();
+        await drained(list, scheduler);
       }
       window.show(JOBS - SCREEN, JOBS - 1);
     });
@@ -68,7 +68,7 @@ describe("the job list over 100,000 jobs", () => {
     const selectAll = await cost(async () => {
       for (let pages = 0; pages <= ID_PAGES && !window.isComplete; pages += 1) {
         window.reach(JOBS - 1);
-        await drained();
+        await drained(list, scheduler);
       }
     });
     expect(selectAll).toBeLessThanOrEqual(ID_PAGES);
