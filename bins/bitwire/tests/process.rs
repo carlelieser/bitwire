@@ -23,7 +23,7 @@ fn without_an_engine_and_with_no_spawn_it_exits_3() {
     assert!(output.stdout.is_empty());
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
-        "error: Bitwire engine isn't running.\nhint: run 'bitwire engine start'.\n"
+        "error: Bitwire engine isn't running.\nhint: run the command without --no-spawn to start it.\n"
     );
 }
 

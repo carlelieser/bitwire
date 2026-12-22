@@ -29,9 +29,10 @@ impl Failure {
         self
     }
 
+    /// No engine listens, and `--no-spawn` says not to start one.
     pub fn engine_unavailable() -> Self {
         Self::new(exit::ENGINE_UNAVAILABLE, "Bitwire engine isn't running.")
-            .hint("run 'bitwire engine start'.")
+            .hint("run the command without --no-spawn to start it.")
     }
 }
 

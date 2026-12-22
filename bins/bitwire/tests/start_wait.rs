@@ -1,8 +1,9 @@
 //! Waiting for an engine this run started, in paused time: the poll, the
-//! tries, and the deadlines.
+//! tries, and the deadlines, and how an engine that ended is told.
 
 mod support;
 
+use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -86,6 +87,120 @@ mod over_the_wire {
         assert_eq!(
             (ran.code, ran.err.as_str()),
             (3, "error: settings.get got no answer within 30 s\n")
+        );
+    }
+}
+
+fn ended(code: i32, said: &str) -> Scripted {
+    Scripted::Ends(bitwire::Exited {
+        code: Some(code),
+        said: said.to_owned(),
+    })
+}
+
+fn shown(endpoint: bw_core::paths::Endpoint) -> String {
+    match endpoint {
+        bw_core::paths::Endpoint::Socket(path) => path.display().to_string(),
+        bw_core::paths::Endpoint::Pipe(name) => name,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_engine_that_refuses_its_settings_ends_the_wait_with_its_reason() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let said = "bitwired: invalid settings: /x/config.toml: connections.per_job must be from 1 to 32\n";
+    let began = Instant::now();
+
+    let ran = get_paused(&dir.path().join("data"), start(ended(78, said), 10)).await;
+
+    assert_eq!(began.elapsed(), Duration::from_secs(1), "seen at the first poll");
+    assert_eq!(ran.code, 3);
+    assert_eq!(
+        ran.err,
+        "error: the engine didn't start: invalid settings: /x/config.toml: connections.per_job must be from 1 to 32\n\
+         hint: correct the setting it names, then run the command again.\n"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_engine_that_ends_without_a_word_is_told_by_its_status() {
+    let dir = tempfile::tempdir().expect("temp dir");
+
+    let policy = get_paused(&dir.path().join("a"), start(ended(79, ""), 10)).await;
+    let other = get_paused(&dir.path().join("b"), start(ended(1, "\n"), 10)).await;
+
+    assert_eq!(
+        policy.err,
+        "error: the engine didn't start: the managed policy can't be applied (exit status 79)\n\
+         hint: ask your administrator to fix the managed policy.\n"
+    );
+    assert_eq!(other.err, "error: the engine didn't start: it stopped (exit status 1)\n");
+    assert_eq!((policy.code, other.code), (3, 3));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_engine_that_holds_the_folder_but_never_listens_is_named() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data = dir.path().join("data");
+    let said = "bitwired: another engine is already running with the data folder\n";
+    let began = Instant::now();
+
+    let ran = get_paused(&data, start(ended(3, said), 3)).await;
+
+    assert_eq!(began.elapsed(), Duration::from_secs(3), "another engine may yet listen");
+    let endpoint = shown(bw_rpc_client::location::endpoint(&data));
+    let held = format!("error: an engine holds {} but does not listen at {endpoint}\n", data.display());
+    assert_eq!(ran.code, 3);
+    assert_eq!(ran.err, format!("{held}hint: stop that engine, then run the command again.\n"));
+}
+
+#[cfg(unix)]
+mod a_real_process {
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+
+    use bitwire::{Launch, Launched, Process};
+    use bw_core::location::Location;
+
+    use super::*;
+
+    /// A stand-in for `bitwired`: a script with `body`.
+    pub fn script(dir: &Path, body: &str) -> PathBuf {
+        let path = dir.join("bitwired");
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write script");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        path
+    }
+
+    /// Starts the program and returns once it has ended, so the first poll
+    /// sees how.
+    struct Ended(Process);
+
+    impl Launch for Ended {
+        async fn launch(&self, location: &Location) -> io::Result<Box<dyn Launched>> {
+            let mut engine = self.0.spawn(location)?;
+            engine.wait()?;
+            Ok(Box::new(engine))
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_the_engine_said_on_stderr_is_the_reason() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let program = script(
+            dir.path(),
+            "echo 'bitwired: invalid settings: BITWIRE_RETRY_BASE is not a duration' >&2\nexit 78",
+        );
+
+        let ran = get_paused(&dir.path().join("data"), start(Ended(Process::new(program)), 3)).await;
+
+        assert_eq!(ran.code, 3);
+        assert!(
+            ran.err.starts_with(
+                "error: the engine didn't start: invalid settings: BITWIRE_RETRY_BASE is not a duration\n"
+            ),
+            "{}",
+            ran.err
         );
     }
 }

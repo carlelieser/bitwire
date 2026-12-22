@@ -61,7 +61,11 @@ impl Process {
             .stderr(Stdio::piped());
         let mut child = command.spawn()?;
         let said = child.stderr.take().map(|stderr| std::thread::spawn(move || keep(stderr)));
-        Ok(Engine { child, said })
+        Ok(Engine {
+            child,
+            said,
+            ended: None,
+        })
     }
 
     pub fn program(&self) -> &Path {
@@ -82,6 +86,7 @@ impl Launch for Process {
 pub struct Engine {
     child: Child,
     said: Option<JoinHandle<io::Result<String>>>,
+    ended: Option<Exited>,
 }
 
 impl Engine {
@@ -91,6 +96,9 @@ impl Engine {
 
     /// Waits for it to end.
     pub fn wait(&mut self) -> io::Result<Exited> {
+        if let Some(ended) = &self.ended {
+            return Ok(ended.clone());
+        }
         let status = self.child.wait()?;
         Ok(self.ended(status.code()))
     }
@@ -102,15 +110,20 @@ impl Engine {
 
     fn ended(&mut self, code: Option<i32>) -> Exited {
         let said = self.said.take().and_then(|said| said.join().ok()?.ok());
-        Exited {
+        let ended = Exited {
             code,
             said: said.unwrap_or_default(),
-        }
+        };
+        self.ended = Some(ended.clone());
+        ended
     }
 }
 
 impl Launched for Engine {
     fn exited(&mut self) -> io::Result<Option<Exited>> {
+        if let Some(ended) = &self.ended {
+            return Ok(Some(ended.clone()));
+        }
         let status = self.child.try_wait()?;
         Ok(status.map(|status| self.ended(status.code())))
     }

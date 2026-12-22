@@ -4,16 +4,18 @@
 mod attempt;
 mod launch;
 mod session;
+mod started;
 
 use std::path::PathBuf;
 use std::time::Duration;
 
+use bw_core::exit::Refusal;
 use bw_core::location::Location;
 use bw_core::paths::Endpoint;
 use bw_rpc_client::location;
 
 pub use attempt::Deadlines;
-use attempt::{Missed, attempt, shown};
+use attempt::{Missed, attempt};
 pub use launch::{Engine, Exited, Launch, Launched, Process};
 pub use session::Session;
 
@@ -94,30 +96,60 @@ impl<L: Launch> LocalEngine<L> {
     }
 
     /// Tries until the engine answers, `attempts` times `poll` apart.
-    async fn wait(&self, at: &Location) -> Result<Session, Failure> {
-        let mut refused = None;
+    /// Before each try it looks whether the engine this run started, if
+    /// any, has ended: one that found another engine holding the folder
+    /// leaves that one to be tried; any other end ends the wait.
+    async fn wait(&self, at: &Location, mut started: Option<Box<dyn Launched>>) -> Result<Session, Failure> {
+        let mut last = Waiting::Absent;
         for _ in 0..self.start.attempts {
             tokio::time::sleep(self.start.poll).await;
+            if watch(&mut started)? {
+                last = Waiting::Held;
+            }
             match attempt(at, self.start.deadlines).await {
                 Ok(session) => return Ok(session),
                 Err(Missed::Failed(failure)) => return Err(failure),
-                Err(Missed::Refused(endpoint)) => refused = Some(endpoint),
+                Err(Missed::Refused(endpoint)) => last = Waiting::Refused(endpoint),
                 Err(Missed::Absent) => {}
             }
         }
-        Err(match refused {
-            Some(endpoint) => Failure::refused_token(&endpoint),
-            None => Failure::not_listening(&location::endpoint(&at.data), self.start.attempts, self.start.poll),
+        let endpoint = location::endpoint(&at.data);
+        Err(match last {
+            Waiting::Refused(endpoint) => Failure::refused_token(&endpoint),
+            Waiting::Held => Failure::held_elsewhere(&at.data, &endpoint),
+            Waiting::Absent => Failure::not_listening(&endpoint, self.start.attempts, self.start.poll),
         })
     }
 
     async fn start_and_wait(&self, at: &Location) -> Result<Session, Failure> {
-        self.start
-            .launcher
-            .launch(at)
-            .await
-            .map_err(|error| Failure::not_started(&error))?;
-        self.wait(at).await
+        let started = self.start.launcher.launch(at).await;
+        let started = started.map_err(|error| Failure::not_started(&error))?;
+        self.wait(at, Some(started)).await
+    }
+}
+
+/// What the last tries met.
+enum Waiting {
+    Absent,
+    Refused(Endpoint),
+    /// The engine this run started found another holding the data folder.
+    Held,
+}
+
+/// Whether the started engine ended because another holds the data folder,
+/// which is no failure: that one may yet listen. Any other end is one.
+fn watch(started: &mut Option<Box<dyn Launched>>) -> Result<bool, Failure> {
+    let Some(engine) = started.as_mut() else {
+        return Ok(false);
+    };
+    let exited = engine.exited().map_err(|error| Failure::lost(&error))?;
+    let Some(exited) = exited else {
+        return Ok(false);
+    };
+    *started = None;
+    match exited.code.and_then(Refusal::of_status) {
+        Some(Refusal::AlreadyRunning) => Ok(true),
+        _ => Err(Failure::ended(&exited)),
     }
 }
 
@@ -127,27 +159,9 @@ impl<L: Launch> Connect for LocalEngine<L> {
         match attempt(&at, self.start.deadlines).await {
             Ok(session) => Ok(session),
             Err(Missed::Failed(failure)) => Err(failure),
-            Err(Missed::Refused(_)) => self.wait(&at).await,
+            Err(Missed::Refused(_)) => self.wait(&at, None).await,
             Err(Missed::Absent) if self.may_spawn => self.start_and_wait(&at).await,
             Err(Missed::Absent) => Err(Failure::engine_unavailable()),
         }
-    }
-}
-
-impl Failure {
-    fn refused_token(endpoint: &Endpoint) -> Self {
-        let message = format!("the engine at {} refused the access token", shown(endpoint));
-        Self::new(exit::ENGINE_UNAVAILABLE, message)
-    }
-
-    fn not_listening(endpoint: &Endpoint, attempts: u32, poll: Duration) -> Self {
-        let waited = poll.saturating_mul(attempts).as_secs();
-        let message = format!("the engine didn't listen at {} within {waited} s", shown(endpoint));
-        Self::new(exit::ENGINE_UNAVAILABLE, message)
-    }
-
-    fn not_started(error: &std::io::Error) -> Self {
-        Self::new(exit::ENGINE_UNAVAILABLE, format!("Bitwire can't start the engine: {error}"))
-            .hint("install bitwired beside bitwire or on the PATH.")
     }
 }
