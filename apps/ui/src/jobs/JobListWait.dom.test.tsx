@@ -67,7 +67,7 @@ describe("a key that waits for ids", () => {
       expect(isBusy()).toBe(false);
     }
     expect(document.activeElement).toBe(grid());
-    expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Command palette" })).toBeNull();
     await user.keyboard("{Control>}a{/Control}");
     await user.tab();
     document.removeEventListener("keydown", listen);
