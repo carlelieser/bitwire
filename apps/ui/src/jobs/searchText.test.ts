@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { LinkError } from "../engine/errors";
-import { noResultsText, refusalText, searchFailureText, titleCount } from "./searchText";
+import { noResultsText, refusalText, resultsAnnouncement, searchFailureText, titleCount } from "./searchText";
 
 describe("refusalText", () => {
   it("words each limit from its data", () => {
@@ -11,8 +11,20 @@ describe("refusalText", () => {
 });
 
 describe("searchFailureText", () => {
-  it("gives the reason as the engine or the link says it", () => {
-    expect(searchFailureText(new LinkError({ kind: "notConnected" }))).toBe("Bitwire couldn't search your downloads: Bitwire isn't connected to the engine.");
+  it("gives the reason as the engine or the link says it, with one period, and says what the list shows", () => {
+    const error = new LinkError({ kind: "notConnected" });
+
+    expect(searchFailureText(error, false)).toBe("Bitwire couldn't search your downloads: Bitwire isn't connected to the engine.");
+    expect(searchFailureText(error, true)).toBe("Bitwire couldn't search your downloads: Bitwire isn't connected to the engine. The list shows the results from before.");
+    expect(searchFailureText("disk is full", false)).toBe("Bitwire couldn't search your downloads: disk is full.");
+  });
+});
+
+describe("resultsAnnouncement", () => {
+  it("says how many were found", () => {
+    expect(resultsAnnouncement(0)).toBe("No results");
+    expect(resultsAnnouncement(1)).toBe("1 result");
+    expect(resultsAnnouncement(1_204)).toBe("1,204 results");
   });
 });
 

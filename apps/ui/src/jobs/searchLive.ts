@@ -1,10 +1,10 @@
 // Solid's side of the search: the text the window keeps, the model that reads
 // the engine, and the table showing only what matched.
 
-import { createComputed, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { createComputed, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
 import type { JobsData } from "./data";
-import { JobSearch, NO_SEARCH, type SearchState } from "./search";
+import { JobSearch, NO_SEARCH, phaseOf, type SearchState } from "./search";
 import { searchEventOf } from "./searchEvents";
 import { refusalText, searchFailureText } from "./searchText";
 
@@ -15,6 +15,9 @@ export function createSearchText() {
 }
 
 export type SearchText = ReturnType<typeof createSearchText>;
+
+/** Lists no job: what a search that has no results yet shows. */
+const NO_MATCHES: ReadonlySet<string> = new Set();
 
 export interface SearchEnvironment {
   text: SearchText;
@@ -35,10 +38,15 @@ export function createJobSearch(data: JobsData, environment: SearchEnvironment) 
   onCleanup(() => (stopListening(), feed.stop()));
   feed.setText(text());
   createEffect(on(environment.isDimmed, (isDimmed) => feed.setConnected(!isDimmed), { defer: true }));
-  createComputed(() => {
-    data.table.setMatches(state().result?.ids ?? null);
-    data.refresh.now();
-  });
+  const query = createMemo(() => state().query);
+  const phase = createMemo(() => phaseOf(state()));
+  const matches = createMemo(() => (query() === "" ? null : (state().result?.ids ?? NO_MATCHES)));
+  createComputed(
+    on(matches, (ids) => {
+      data.table.setMatches(ids);
+      data.refresh.now();
+    }),
+  );
   const change = (next: string) => {
     setText(next);
     feed.setText(next);
@@ -47,9 +55,10 @@ export function createJobSearch(data: JobsData, environment: SearchEnvironment) 
     text,
     change,
     clear: () => change(""),
-    /** The query the list shows results of; empty when it shows the whole list. */
-    query: () => state().result?.query ?? "",
-    isActive: () => state().result !== null,
+    /** What the field holds, trimmed: the query whose results the list shows, empty for the whole list. */
+    query,
+    isActive: () => query() !== "",
+    phase,
     isReading: () => state().isReading,
     refusalText: () => {
       const limit = state().refusal;
@@ -57,7 +66,7 @@ export function createJobSearch(data: JobsData, environment: SearchEnvironment) 
     },
     failureText: () => {
       const failure = state().failure;
-      return failure === null ? undefined : searchFailureText(failure.error);
+      return failure === null ? undefined : searchFailureText(failure.error, state().result !== null);
     },
   };
 }

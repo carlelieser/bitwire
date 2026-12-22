@@ -2,7 +2,7 @@
 // "Empty states"). A refused query is worded from the engine's code and data,
 // never from its message.
 
-import { reasonOf } from "../engine/errors";
+import { endSentence, reasonOf } from "../engine/errors";
 import type { QueryLimit } from "../engine/rpc.gen";
 
 const count = new Intl.NumberFormat();
@@ -20,8 +20,24 @@ export function noResultsText(query: string): string {
   return `No results for "${query}"`;
 }
 
-export function searchFailureText(error: unknown): string {
-  return `Bitwire couldn't search your downloads: ${reasonOf(error)}`;
+/** What the banner says of a read that failed, and what the list shows meanwhile. */
+export function searchFailureText(error: unknown, isShowingResults: boolean): string {
+  const failed = `Bitwire couldn't search your downloads: ${endSentence(reasonOf(error))}`;
+  return isShowingResults ? `${failed} The list shows the results from before.` : failed;
+}
+
+/** Said where the list would be while the first page of a search has not come. */
+export const PENDING_TEXT = "Searching…";
+
+/** Said where the list would be when a search failed before it had results. */
+export const FAILED_TEXT = "Nothing is listed because the search did not finish. It is tried again on its own.";
+
+/** What a screen reader hears once a search is read: how many it found. */
+export function resultsAnnouncement(matches: number): string {
+  if (matches === 0) {
+    return "No results";
+  }
+  return matches === 1 ? "1 result" : `${count.format(matches)} results`;
 }
 
 /** The shortcut that focuses the field, as the button hints show shortcuts. */

@@ -23,7 +23,9 @@ export interface SearchResult {
 }
 
 export interface SearchState {
-  /** The latest answer; `null` while there is no query, and before the first answer. */
+  /** What the field holds, trimmed; empty when there is no search. */
+  query: string;
+  /** The answer to `query`, whole or as far as it is read; `null` while there is no query, and until the first page comes. An answer to an earlier query is never held. */
   result: SearchResult | null;
   /** A read is waiting for its pause or on its way: the query changed, or an event asked for the answer again. */
   isReading: boolean;
@@ -33,7 +35,23 @@ export interface SearchState {
   failure: { error: unknown } | null;
 }
 
-export const NO_SEARCH: SearchState = { result: null, isReading: false, refusal: null, failure: null };
+export const NO_SEARCH: SearchState = { query: "", result: null, isReading: false, refusal: null, failure: null };
+
+/** Where a search stands, as the list shows it. */
+export type SearchPhase = "idle" | "pending" | "results" | "refused" | "failed";
+
+export function phaseOf(state: SearchState): SearchPhase {
+  if (state.query === "") {
+    return "idle";
+  }
+  if (state.refusal !== null) {
+    return "refused";
+  }
+  if (state.result !== null) {
+    return "results";
+  }
+  return state.failure === null ? "pending" : "failed";
+}
 
 /** The limit in a refusal of the query, from the error's data alone. */
 export function queryLimitOf(error: unknown): QueryLimit | undefined {
@@ -84,7 +102,7 @@ export class JobSearch {
       return;
     }
     this.work.readAll();
-    this.set({ ...this.state, isReading: true, refusal: null, failure: null });
+    this.set({ query, result: null, isReading: true, refusal: null, failure: null });
     this.schedule();
   }
 
@@ -191,7 +209,7 @@ export class JobSearch {
     const ids = this.answer.visible();
     if (ids !== null) {
       const isReading = this.answer.isArriving || !this.work.isEmpty();
-      this.set({ result: { query: this.query, ids }, isReading, refusal: null, failure: null });
+      this.set({ query: this.query, result: { query: this.query, ids }, isReading, refusal: null, failure: null });
     }
   }
 
@@ -226,11 +244,13 @@ export class JobSearch {
     const refusal = queryLimitOf(outcome.error);
     if (refusal !== undefined) {
       this.answer.refuse();
-      this.set({ result: { query: this.query, ids: new Set() }, isReading: false, refusal, failure: null });
+      this.set({ query: this.query, result: { query: this.query, ids: new Set() }, isReading: false, refusal, failure: null });
     } else if (this.isConnected) {
       this.answer.abandon();
       this.work.readAll();
-      this.set({ ...this.state, isReading: false, failure: { error: outcome.error } });
+      const ids = this.answer.visible();
+      const result = ids === null ? null : { query: this.query, ids };
+      this.set({ ...this.state, result, isReading: false, failure: { error: outcome.error } });
       this.retryLater();
     }
   }

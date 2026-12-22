@@ -197,5 +197,18 @@ describe("JobTable search results", () => {
     expect(table.isMember("j1")).toBe(false);
     expect(table.isMember("j2")).toBe(true);
   });
-});
 
+  it("counts the results among the rows, and not a selected job kept on screen outside them", () => {
+    const table = loaded();
+    table.setMatches(new Set(["j2", "j3"]));
+    table.keep(new Set(["j1"]));
+
+    expect(table.size).toBe(3);
+    expect(table.members).toBe(2);
+    table.keep(new Set());
+    expect(table.members).toBe(2);
+    table.setMatches(null);
+
+    expect(table.members).toBe(3);
+  });
+});

@@ -8,8 +8,8 @@ import { SEARCH_DEBOUNCE_MS } from "./search";
 
 const field = () => screen.getByRole("searchbox", { name: "Search downloads" }) as HTMLInputElement;
 const grid = () => screen.getByRole("grid", { name: "Downloads" });
-const rowNames = () => within(grid()).queryAllByRole("row").slice(1).map((row) => row.querySelector(".file-name")?.textContent ?? "");
-const selectedRows = () => within(grid()).queryAllByRole("row", { selected: true });
+const rowNames = () => within(screen.queryByRole("grid") ?? document.createElement("div")).queryAllByRole("row").slice(1).map((row) => row.querySelector(".file-name")?.textContent ?? "");
+const selectedRows = () => within(screen.queryByRole("grid") ?? document.createElement("div")).queryAllByRole("row", { selected: true });
 const title = () => document.querySelector(".job-list-title")?.textContent ?? "";
 
 /** The pause after the last keystroke passes, and the engine's answer arrives. */
@@ -29,11 +29,10 @@ async function search(text: string) {
 describe("searching the job list", () => {
   it("shows only the jobs that match once typing pauses, with how many of the view", async () => {
     await mountMainWindow();
-    const everything = rowNames().length;
 
     const user = person();
     await user.type(field(), "queued");
-    expect(rowNames()).toHaveLength(everything);
+    expect(rowNames()).toEqual([]);
     await answered();
 
     expect(rowNames().every((name) => name.includes("queued"))).toBe(true);
@@ -117,6 +116,7 @@ describe("searching the job list", () => {
 
     await user.click(field());
     await user.keyboard("-second");
+    expect(selectedRows()).toHaveLength(0);
     await answered();
 
     expect(selectedRows()).toHaveLength(0);

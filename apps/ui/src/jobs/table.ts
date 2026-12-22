@@ -99,6 +99,7 @@ export class JobTable {
   /** The ids a search found; `null` when none runs. */
   private matches: ReadonlySet<string> | null = null;
   private currentSort: Sort | null = null;
+  private memberCount = 0;
 
   /** Replaces every job, as after `job.list`. */
   load(jobs: readonly JobView[]): void {
@@ -110,6 +111,11 @@ export class JobTable {
   /** The rows the list shows. */
   get size(): number {
     return this.shown.length;
+  }
+
+  /** The rows of the view, and of the search's results, that the list shows; selected jobs kept on screen after they left are not among them. */
+  get members(): number {
+    return this.memberCount;
   }
 
   /** Every job the table knows, whatever the view. */
@@ -274,7 +280,9 @@ export class JobTable {
 
   /** Returns whether the shown ids changed. */
   private refilter(): boolean {
-    const next = this.order.filter((id) => this.kept.has(id) || this.isMember(id));
+    const members = this.order.filter((id) => this.isMember(id));
+    this.memberCount = members.length;
+    const next = this.kept.size === 0 ? members : this.order.filter((id) => this.kept.has(id) || this.isMember(id));
     const isSame = next.length === this.shown.length && next.every((id, index) => id === this.shown[index]);
     this.shown = isSame ? this.shown : next;
     return !isSame;

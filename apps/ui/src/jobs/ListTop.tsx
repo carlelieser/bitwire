@@ -31,12 +31,12 @@ export function ListTop(props: ListTopProps) {
   const { data, search } = props;
   const rows = () => (data.refresh.revision(), data.table.size);
   const clear = () => (search.clear(), props.focus.focusField());
-  const isShowingResults = () => search.isActive() && search.refusalText() === undefined;
+  const isShowingResults = () => search.phase() === "results";
   const isEmptyViewShown = () => {
     const isKnown = data.counts() !== null && isEmptyKnown(props.view, data.hasHadJobs());
     return !search.isActive() && isKnown && rows() === 0;
   };
-  const count = () => titleCount(isShowingResults() ? rows() : undefined, data.viewCount());
+  const count = () => titleCount(isShowingResults() ? (data.refresh.revision(), data.table.members) : undefined, data.viewCount());
   return (
     <>
       <ViewTitle name={viewName(props.view, data.queueNames())} count={count()} onAdd={props.onAdd}>
@@ -53,7 +53,7 @@ export function ListTop(props: ListTopProps) {
       <Show when={data.failure()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
       <Show when={search.failureText()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
       <Show when={search.isActive() && rows() === 0}>
-        <SearchEmpty id={RESULT_ID} query={search.query()} refusal={search.refusalText()} onClear={clear} />
+        <SearchEmpty id={RESULT_ID} phase={search.phase()} query={search.query()} refusal={search.refusalText()} onClear={clear} />
       </Show>
       <Show when={isEmptyViewShown()}>
         <EmptyState view={props.view} hasPaused={(data.counts()?.states.paused ?? 0) > 0} hasHadJobs={data.hasHadJobs() === true} isMac={props.isMac} onAdd={props.onAdd} onResumeAll={props.onResumeAll} />

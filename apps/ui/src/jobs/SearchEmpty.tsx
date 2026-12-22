@@ -1,12 +1,16 @@
-// A search that lists nothing says so, or says why the engine would not run it
-// (FEATURES §5 "Empty states").
+// A search that lists nothing says why: it is still reading, it failed before
+// it had results, the engine would not run it, or nothing matched (FEATURES §5
+// "Empty states").
 
-import { SearchX } from "lucide-solid";
+import { Search, SearchX } from "lucide-solid";
+import { Show } from "solid-js";
 
 import { Button } from "../components";
-import { noResultsText } from "./searchText";
+import type { SearchPhase } from "./search";
+import { FAILED_TEXT, noResultsText, PENDING_TEXT } from "./searchText";
 
 export interface SearchEmptyProps {
+  phase: SearchPhase;
   query: string;
   /** Present when the engine refused the query. */
   refusal: string | undefined;
@@ -15,16 +19,28 @@ export interface SearchEmptyProps {
   onClear: () => void;
 }
 
+function wording(props: SearchEmptyProps): string {
+  if (props.phase === "pending") {
+    return PENDING_TEXT;
+  }
+  return props.phase === "failed" ? FAILED_TEXT : (props.refusal ?? noResultsText(props.query));
+}
+
 export function SearchEmpty(props: SearchEmptyProps) {
+  const isPending = () => props.phase === "pending";
   return (
     <div class="empty-state">
-      <SearchX size={20} stroke-width={1.75} aria-hidden={true} />
+      <Show when={isPending()} fallback={<SearchX size={20} stroke-width={1.75} aria-hidden={true} />}>
+        <Search size={20} stroke-width={1.75} aria-hidden={true} />
+      </Show>
       <p id={props.id} class="search-result-text" role={props.refusal === undefined ? undefined : "alert"}>
-        {props.refusal ?? noResultsText(props.query)}
+        {wording(props)}
       </p>
-      <Button variant="primary" onClick={() => props.onClear()}>
-        Clear search
-      </Button>
+      <Show when={!isPending()}>
+        <Button variant="primary" onClick={() => props.onClear()}>
+          Clear search
+        </Button>
+      </Show>
     </div>
   );
 }

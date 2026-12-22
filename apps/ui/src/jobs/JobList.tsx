@@ -176,13 +176,14 @@ function pointerHandlers(props: JobListProps, ids: Accessor<readonly string[]>, 
   };
 }
 
-/** Selects the jobs asked to be revealed once they are all in the list. */
+/** Selects the jobs asked to be revealed once they are all in the list; a list that appears with nothing asked leaves the selection alone. */
 function selectRevealed(reveal: Accessor<readonly string[]>, ids: Accessor<readonly string[]>, select: (next: Selection) => void) {
   let revealed: readonly string[] = [];
   createEffect(() => {
     const wanted = reveal();
     const shown = ids();
-    if (wanted !== revealed && wanted.every((id) => shown.includes(id))) {
+    const isRequested = wanted !== revealed && wanted.length > 0;
+    if (isRequested && wanted.every((id) => shown.includes(id))) {
       revealed = wanted;
       const topmost = shown.find((id) => wanted.includes(id)) ?? null;
       select({ selected: new Set(wanted), anchor: topmost, focus: topmost });

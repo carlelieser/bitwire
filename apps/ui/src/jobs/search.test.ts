@@ -80,7 +80,7 @@ describe("JobSearch", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("keeps the earlier results while the next query is pending", async () => {
+  it("holds no results of an earlier query once the query changes", async () => {
     const { search, latest, pause, answer } = harness();
     search.setText("a");
     await pause();
@@ -88,7 +88,7 @@ describe("JobSearch", () => {
 
     search.setText("ab");
 
-    expect(latest()).toMatchObject({ isReading: true, result: { query: "a" } });
+    expect(latest()).toMatchObject({ query: "ab", isReading: true, result: null });
   });
 
   it("takes a refused query as a limit, from the engine's data and not its message", async () => {
@@ -184,7 +184,7 @@ describe("JobSearch", () => {
     search.receive({ kind: "resync" });
     await pause(10_000);
     expect(calls).toHaveLength(1);
-    expect(latest().result?.query).toBe("a");
+    expect(latest()).toMatchObject({ query: "ab", result: null });
 
     search.setConnected(true);
     await pause();
@@ -219,5 +219,20 @@ describe("JobSearch", () => {
     await answer(found("j1"));
 
     expect(latest().result).toBeNull();
+  });
+
+  it("lists nothing when the first read of a query fails, even if pages came, and nothing of it for the next text", async () => {
+    const { search, latest, pause, answer } = harness();
+    search.setText("a");
+    await pause();
+    await answer({ jobs: [{ id: "j1" } as JobView], nextCursor: "j1" });
+    expect(latest().result?.ids).toEqual(new Set(["j1"]));
+
+    await answer(refused({ kind: "storage", storage: "other" }, "disk"));
+    expect(latest()).toMatchObject({ query: "a", result: null, isReading: false });
+    expect(latest().failure).not.toBeNull();
+    search.setText("ab");
+
+    expect(latest()).toMatchObject({ query: "ab", result: null, failure: null });
   });
 });
