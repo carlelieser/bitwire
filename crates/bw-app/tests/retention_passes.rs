@@ -1,10 +1,10 @@
 //! How a retention pass runs beside the engine's life (FEATURES F-3.4,
-//! ARCHITECTURE §2): it runs as the engine starts, and a stop waits for the
-//! job under way and ends the pass there.
+//! ARCHITECTURE §2): it runs as the engine starts, skips a job it cannot
+//! remove, and a stop waits for the job under way and ends the pass there.
 
 mod support;
 
-use bw_core::ports::DomainEvent;
+use bw_core::ports::{DomainEvent, StateWrite};
 use bw_core::retention::Retention;
 use support::history::{Begin, EVERY, History, PAUSE};
 use support::{Setup, idle, within};
@@ -76,4 +76,37 @@ async fn a_stop_waits_for_a_pass_under_way_which_then_removes_nothing() {
 
     assert!(history.is_listed(old).await, "left for the next start");
     assert_eq!(removals(&history), []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_that_cannot_be_removed_is_reported_skipped_and_tried_again() {
+    let (history, gated) = History::gated(Retention::Forever).await;
+    let ids = [
+        history.complete(42).await,
+        history.complete(41).await,
+        history.complete(40).await,
+    ];
+    let stuck = ids[1];
+    gated.refuse_batches_with(move |write| matches!(write, StateWrite::DeleteJob(id) if *id == stuck));
+    history.clock.advance(PAUSE);
+    let at = history.clock.elapsed();
+
+    history.patch("30d").await;
+    history.finished_pass(at).await;
+
+    assert!(!history.is_listed(ids[0]).await);
+    assert!(history.is_listed(stuck).await);
+    assert!(!history.is_listed(ids[2]).await, "the rest still went");
+    let warnings = history.warnings();
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.contains(&stuck.to_string())),
+        "{warnings:?}"
+    );
+
+    gated.refuse_batches_with(|_| false);
+    history.pass_after(EVERY).await;
+
+    assert!(!history.is_listed(stuck).await, "the next pass took it");
 }

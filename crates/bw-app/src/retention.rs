@@ -187,7 +187,8 @@ fn policy_in_effect(engine: &Engine) -> Retention {
 
 /// Removes `expired` a batch at a time, ending before the next job once
 /// the policy changes or the engine stops: the pass the change wakes starts
-/// over, and the next start's pass takes the rest.
+/// over, and the next start's pass takes the rest. A job that cannot be
+/// removed is reported and stays listed, so the next pass tries it again.
 async fn remove_in_batches(engine: &Engine, policy: Retention, expired: &[JobId]) -> Result<(), AppError> {
     let pace = engine.core.shared.settings.get().retention_pace;
     for (index, id) in expired.iter().enumerate() {
@@ -198,7 +199,11 @@ async fn remove_in_batches(engine: &Engine, policy: Retention, expired: &[JobId]
         if is_stopping || policy_in_effect(engine) != policy {
             return Ok(());
         }
-        engine.expire(*id).await?;
+        if let Err(error) = engine.expire(*id).await {
+            engine.warn(format!(
+                "history could not remove job {id}: {error}; the next pass tries again"
+            ));
+        }
     }
     Ok(())
 }

@@ -671,7 +671,9 @@ User-editable.
   never touched. Such a removal cannot be undone. Jobs go 100 at a time with
   a second between batches, so a long history does not hold the engine; a
   change of the setting ends the pass under way before its next job and
-  starts another. The pass
+  starts another. A job the store fails to remove is skipped, reported in
+  the engine's log with its id, and tried again at the next pass, so it
+  never holds back the rest. The pass
   is not work for idle exit (ARCHITECTURE §2): it never keeps the engine
   running, and a stop, idle exit's included, waits for the job it is
   removing and ends the pass there; the jobs left go at the next start's
