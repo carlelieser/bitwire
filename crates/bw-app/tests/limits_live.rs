@@ -50,6 +50,28 @@ async fn a_lowered_limit_holds_from_the_change_on() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_limit_set_while_a_download_runs_unlimited_holds_from_then_on() {
+    const BLOCK: u64 = 64 * 1024;
+    const LENGTH: u64 = 16 * BLOCK;
+    const LIMIT: u64 = 64_000;
+    let fixture = Limited::start(Flowing::default().serving(A, LENGTH), settings(1)).await;
+    fixture.protocol.hold_after(BLOCK);
+    let id = fixture.add(A, None).await;
+
+    fixture.stopped().await;
+    fixture
+        .engine
+        .set_download_limit(Some(LIMIT))
+        .await
+        .expect("limit");
+    let released = Instant::now();
+    fixture.protocol.release();
+    let done = fixture.completed(id, A).await;
+
+    assert_rate(LENGTH - BLOCK, done - released, LIMIT);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_limit_lowered_under_eight_downloads_owes_nothing_reserved_before() {
     // One stream has passed a chunk at 10 MB/s and reserved a 64 KiB block
     // ahead; at 1 KB/s that block alone would hold every job for a minute.

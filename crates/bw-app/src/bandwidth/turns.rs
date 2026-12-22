@@ -3,6 +3,7 @@
 //! it takes (deficit round-robin), so the connections share the job's rate
 //! by bytes whatever their chunk sizes.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 
 use bw_core::ids::JobId;
@@ -46,7 +47,13 @@ pub(super) struct Turns {
     job: JobId,
     line: Mutex<Credit>,
     spare: StdMutex<Quantum>,
+    /// Whether a bucket above the job has a rate, in the low bit, under
+    /// the rates version in the others; [`NOT_LOOKED`] before the first
+    /// look. Kept so a chunk takes the limiter's lock only after a change.
+    limited_at: AtomicU64,
 }
+
+const NOT_LOOKED: u64 = u64::MAX;
 
 impl Drop for Turns {
     fn drop(&mut self) {
@@ -62,6 +69,7 @@ impl Turns {
             job,
             line: Mutex::new(Credit::default()),
             spare: StdMutex::new(Quantum::default()),
+            limited_at: AtomicU64::new(NOT_LOOKED),
         }
     }
 
@@ -75,10 +83,10 @@ impl Turns {
     }
 
     async fn paid(&self, available: u64, reader: &mut Reader) -> u64 {
-        if !self.bandwidth.has_limit(self.job) {
+        let version = self.bandwidth.version();
+        if !self.has_limit(version) {
             return available;
         }
-        let version = self.bandwidth.version();
         if reader.quantum.left(version) == 0 {
             reader.quantum = self.take_spare(version);
         }
@@ -91,6 +99,19 @@ impl Turns {
             reader.quantum = paid;
         }
         reader.quantum.spend(available)
+    }
+
+    /// Whether a bucket above the job has a rate, looked up again only
+    /// once the rates moved on from `version`.
+    fn has_limit(&self, version: u64) -> bool {
+        let looked = self.limited_at.load(Ordering::Acquire);
+        if looked != NOT_LOOKED && looked >> 1 == version {
+            return looked & 1 == 1;
+        }
+        let has_limit = self.bandwidth.has_limit(self.job);
+        let looked = (version << 1) | u64::from(has_limit);
+        self.limited_at.store(looked, Ordering::Release);
+        has_limit
     }
 
     /// Keeps what an ending stream did not pass for the job's others.
