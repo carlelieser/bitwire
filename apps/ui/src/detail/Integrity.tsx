@@ -6,7 +6,7 @@ import { Button } from "../components";
 import { createClock } from "../jobs/hooks";
 import { verifiedPercent } from "../jobs/progress";
 import type { Row } from "../jobs/table";
-import { type IntegrityRow, integrityRows, shortDigest, type Verifying } from "./checksumRows";
+import { hasServerChecksum, type IntegrityRow, integrityRows, SERVER_CHECKSUM_NOTE, shortDigest, type Verifying } from "./checksumRows";
 import { copier } from "./copy";
 
 export interface IntegrityProps {
@@ -43,6 +43,9 @@ export function Integrity(props: IntegrityProps) {
             </tbody>
           </table>
         </div>
+        <Show when={hasServerChecksum(job())}>
+          <p class="detail-muted integrity-note">{SERVER_CHECKSUM_NOTE}</p>
+        </Show>
       </Show>
       <Show when={canAdd()}>
         <div>
@@ -62,6 +65,7 @@ function ChecksumRow(props: { row: IntegrityRow }) {
     <tr classList={{ "integrity-mismatch": props.row.isMismatch }}>
       <td>
         {props.row.algorithm}
+        <Show when={props.row.bytes}>{(bytes) => <span class="integrity-bytes">{bytes()}</span>}</Show>
         <Show when={props.row.isWeak}>
           <span class="integrity-weak" title="No longer resists deliberate tampering">
             Weak
@@ -77,6 +81,7 @@ function ChecksumRow(props: { row: IntegrityRow }) {
       <td>{props.row.origin}</td>
       <td>
         <span title={props.row.statusTitle}>{props.row.status}</span>
+        <Show when={props.row.reason}>{(reason) => <span class="integrity-reason">{reason()}</span>}</Show>
         <Show when={props.row.computed}>
           {(computed) => (
             <span class="integrity-computed">

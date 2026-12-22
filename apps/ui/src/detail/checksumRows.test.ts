@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ChecksumView } from "../engine/rpc.gen";
 import { formatAbsolute, formatAdded } from "../jobs/format";
-import { integrityRows, shortDigest, type Verifying } from "./checksumRows";
+import { hasServerChecksum, integrityRows, shortDigest, type Verifying } from "./checksumRows";
 
 const NOW = 1_700_000_000;
 
@@ -46,10 +46,40 @@ describe("integrityRows", () => {
     expect(only(checksum({ status: "verified", actual: SHA256 }))?.computed).toBeUndefined();
   });
 
-  it("says a server's digest the job stopped checking is ignored, not a mismatch", () => {
+  it("names the bytes of a piece checksum, first to last", () => {
+    const row = only(checksum({ origin: "header", status: "mismatch", range: [65_536, 1_114_112], actual: "ab".repeat(32) }));
+
+    expect(row).toMatchObject({ bytes: "Bytes 65,536–1,114,111", status: "Mismatch", isMismatch: true, computed: "ab".repeat(32) });
+    expect(only(checksum())?.bytes).toBeUndefined();
+  });
+
+  it("says a server's digest the job stopped checking is ignored, and why", () => {
     const row = only(checksum({ origin: "header", status: "ignored", range: [0, 4096], actual: "ab".repeat(32) }));
 
-    expect(row).toMatchObject({ status: "Ignored", isMismatch: false });
+    expect(row).toMatchObject({ status: "Ignored", isMismatch: false, bytes: "Bytes 0–4,095" });
+    expect(row?.reason).toBe("The server's digest of these bytes failed the same bytes twice, so it is no longer checked.");
+    expect(row?.computed).toBeUndefined();
+  });
+
+  it("says a digest that covered more than was asked for is ignored, and why", () => {
+    const row = only(checksum({ origin: "header", status: "ignored", range: [0, 8192] }));
+
+    expect(row).toMatchObject({ status: "Ignored", isMismatch: false, bytes: "Bytes 0–8,191" });
+    expect(row?.reason).toBe("The server sent this digest for more bytes than were asked for, so it is no longer checked.");
+  });
+
+  it("notes what a server's own checksum proves only when there is one", () => {
+    expect(hasServerChecksum({ checksums: [checksum()] })).toBe(false);
+    expect(hasServerChecksum({ checksums: [checksum(), checksum({ origin: "sidecar" })] })).toBe(true);
+    expect(hasServerChecksum({ checksums: [checksum({ origin: "header" })] })).toBe(true);
+  });
+
+  it("leaves the note out when the server's only checksums are pieces it failed or the job ignores", () => {
+    const ignored = checksum({ origin: "header", status: "ignored", range: [0, 4096] });
+    const failed = checksum({ origin: "header", status: "mismatch", range: [0, 4096] });
+
+    expect(hasServerChecksum({ checksums: [checksum(), ignored, failed] })).toBe(false);
+    expect(hasServerChecksum({ checksums: [checksum({ origin: "header" }), ignored] })).toBe(true);
   });
 
   it("says an algorithm nothing provides is not enforced, even while verifying", () => {

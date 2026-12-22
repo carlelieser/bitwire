@@ -44,7 +44,7 @@ export const SECTIONS: readonly Section[] = [
       system: "Open system notification settings",
     },
   },
-  { id: "downloads", label: "Downloads", settings: { clear: "Clear completed" } },
+  { id: "downloads", label: "Downloads", settings: { publishedChecksums: "Look for published checksums", clear: "Clear completed" } },
   {
     id: "connections",
     label: "Connections",

@@ -81,7 +81,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | General: category folders, open at login, language | Their features | With each feature |
-| Downloads: file conflicts, checksum discovery, history retention; only **Clear completed** is there | Their features | With each feature |
+| Downloads: file conflicts, history retention; only **Look for published checksums** and **Clear completed** are there | Their features | With each feature |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 
@@ -116,7 +116,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | --- | --- | --- |
 | Request tab | `include`: `request` | Unscheduled |
 | Sources tab | Source data in the API | Unscheduled |
-| Failed blocks in the segment map | Per-chunk checksums (`Content-Digest` on each `206`, F-4.1) | Phase 4 |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
 | **Sign in…** for `auth_required`; it offers Retry today | Credentials | Phase 3 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |

@@ -178,6 +178,14 @@ describe("actions", () => {
     expect(subject.client.settings()).toEqual(DEFAULTS);
   });
 
+  it("restores the checksum discovery switch with the Downloads section", async () => {
+    const subject = stores();
+
+    await restore(subject.stores, "downloads");
+
+    expect(subject.resets).toEqual([["checksum.sidecar_discovery"]]);
+  });
+
   it("restores every connection setting together", async () => {
     const subject = stores();
 

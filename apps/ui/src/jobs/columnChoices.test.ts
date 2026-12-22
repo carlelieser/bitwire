@@ -7,15 +7,15 @@ describe("columnMenuGroups", () => {
   it("lists every column as a switch, then Reset columns", () => {
     const groups = columnMenuGroups(defaultLayout());
 
-    expect(groups[0]?.map((item) => item.label)).toEqual(["Name", "Size", "Progress", "Speed", "ETA", "State", "Added", "Connections"]);
+    expect(groups[0]?.map((item) => item.label)).toEqual(["Name", "Size", "Progress", "Speed", "ETA", "State", "Added", "Connections", "Checksum"]);
     expect(groups[1]?.map((item) => item.label)).toEqual(["Reset columns"]);
     expect(groups[1]?.[0]?.isChecked).toBeUndefined();
   });
 
-  it("checks the shown columns and leaves Connections unchecked by default", () => {
+  it("checks the shown columns and leaves Connections and Checksum unchecked by default", () => {
     const checked = columnMenuGroups(defaultLayout())[0]?.map((item) => [item.label, item.isChecked]);
 
-    expect(checked).toEqual([["Name", true], ["Size", true], ["Progress", true], ["Speed", true], ["ETA", true], ["State", true], ["Added", true], ["Connections", false]]);
+    expect(checked).toEqual([["Name", true], ["Size", true], ["Progress", true], ["Speed", true], ["ETA", true], ["State", true], ["Added", true], ["Connections", false], ["Checksum", false]]);
   });
 
   it("follows the layout as columns are turned on and off", () => {

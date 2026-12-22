@@ -1142,8 +1142,9 @@ these bytes failed the same bytes twice, so it is no longer checked.",
 or, for a digest that covered more than was asked for (a row with no
 computed digest): "The server sent this digest for more bytes than were
 asked for, so it is no longer checked."
-While any checksum came from the server or a sidecar file, a note under
-the table says what Verified proves: "A checksum from the server, or
+While any whole-file checksum came from the server or a sidecar file, a
+note under the table says what Verified proves (a piece checksum never
+reads Verified, so it brings no note): "A checksum from the server, or
 from a file it publishes next to the download, shows the file arrived
 as that server sent it. It does not show who made the file; only a
 checksum from the publisher, entered as yours, does."
@@ -1857,7 +1858,9 @@ as long as SHA-256's, so it needs its prefix). A prefix the engine does not
 know is taken as a verifier plugin's name and shown as typed. When
 `checksum.sidecar_discovery` is on and the probe finds a published checksum
 (a `{url}.sha256` sibling, or the file's entry in `SHA256SUMS` in its
-folder; F-4.1), the field shows a **Use published checksum** button.
+folder; F-4.1), the field shows a **Use published checksum** button
+while it is empty, so using it never replaces a checksum the user typed;
+clearing the field brings the button back.
 
 **Name clashes** with an existing file in the target folder follow
 `storage.conflict` (default `rename`: `name (1).ext`); overwriting is
