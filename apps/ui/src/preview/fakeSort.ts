@@ -3,7 +3,7 @@
 // id, both in the sort's direction; an unknown size below every known
 // one; names folded as search words are and compared by code point;
 // states by their place in a job's life; checksums by what they found;
-// without a sort, by id; a cursor of another order refused, and one that
+// places in the queues' order lowest first; without a sort, by id; a cursor of another order refused, and one that
 // names no job paging from where it would sort.
 
 import type { JobState, JobView, ListSort, SortField } from "../engine/rpc.gen";
@@ -12,6 +12,9 @@ import { refused } from "./refusals";
 import { folded } from "./searchWords";
 
 type Key = string | number | null;
+
+/** The fake leaves a finished job without a place; it sorts after every placed one. */
+const UNPLACED = Number.MAX_SAFE_INTEGER;
 
 /** Where each state comes in a job's life, as `JobState::rank`. */
 const STATE_RANK: Readonly<Record<JobState, number>> = {
@@ -51,6 +54,8 @@ function keyOf(entry: JobView, by: SortField): Key {
       return STATE_RANK[entry.state];
     case "checksum":
       return checksumRank(entry);
+    case "position":
+      return entry.position ?? UNPLACED;
   }
 }
 
@@ -122,6 +127,8 @@ function decodedKey(by: SortField, text: string): Key | undefined {
       return Object.hasOwn(STATE_RANK, text) ? STATE_RANK[text as JobState] : undefined;
     case "checksum":
       return UNSIGNED.test(text) && Number(text) <= 3 ? Number(text) : undefined;
+    case "position":
+      return SIGNED.test(text) ? Number(text) : undefined;
   }
 }
 

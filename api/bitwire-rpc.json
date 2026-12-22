@@ -3568,6 +3568,11 @@
             "const": "checksum",
             "description": "What the job's checksums found: a mismatch, unverified, verified,\nthen none.",
             "type": "string"
+          },
+          {
+            "const": "position",
+            "description": "The place in the queues' order, as `position`: a queue starts its\nlowest first.",
+            "type": "string"
           }
         ]
       },

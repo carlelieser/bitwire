@@ -80,6 +80,7 @@ fn job_order(sort: ListSort) -> JobOrder {
         SortField::Size => SortBy::Size,
         SortField::State => SortBy::State,
         SortField::Checksum => SortBy::Checksum,
+        SortField::Position => SortBy::Position,
     };
     let direction = match sort.direction {
         SortDirection::Ascending => Direction::Ascending,

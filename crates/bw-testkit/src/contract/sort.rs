@@ -22,13 +22,14 @@ const SORTED: QueueId = QueueId::from_parts(8, 1);
 const JOBS: usize = 5;
 
 /// Each order, ascending, as indices of [`sorted_jobs`].
-const ORDERS: [(SortBy, [usize; JOBS]); 6] = [
+const ORDERS: [(SortBy, [usize; JOBS]); 7] = [
     (SortBy::Id, [0, 1, 2, 3, 4]),
     (SortBy::Added, [2, 4, 0, 1, 3]),
     (SortBy::Name, [1, 2, 0, 4, 3]),
     (SortBy::Size, [1, 3, 0, 2, 4]),
     (SortBy::State, [2, 3, 1, 0, 4]),
     (SortBy::Checksum, [3, 0, 4, 1, 2]),
+    (SortBy::Position, [3, 1, 0, 4, 2]),
 ];
 
 /// Runs the suite; no other suite uses its queue.
@@ -79,7 +80,9 @@ fn checksum(hex: &str) -> Checksum {
 }
 
 /// Ties in every order: two names that fold alike, two sizes, two times
-/// added, two states, and two jobs without a checksum the list counts.
+/// added, two states, two places in the queues' order (one below zero, as
+/// a move to the top leaves), and two jobs without a checksum the list
+/// counts.
 fn sorted_jobs() -> Vec<JobRecord> {
     let failed = State::Failed(Failure {
         kind: JobErrorKind::Network,
@@ -92,6 +95,9 @@ fn sorted_jobs() -> Vec<JobRecord> {
         Sorted(803, "zeta.iso", Some(0)).at(9, State::Active),
         Sorted(804, "Échelle.iso", Some(1 << 40)).at(3, State::Complete),
     ];
+    for (job, position) in jobs.iter_mut().zip([7, 2, 9, -1, 7]) {
+        job.position = position;
+    }
     jobs[0].checksums = vec![checksum("cd")];
     let mut piece = checksum("ab");
     piece.scope = ChecksumScope::Range(0..10);

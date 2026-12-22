@@ -1367,7 +1367,8 @@ the code and data.
 - Sorting by Speed, ETA, or Progress orders rows once, when the header is
   clicked; live values do not move rows. Clicking the header again re-sorts.
 - The engine sorts by Added, Name, Size, State, and Checksum, the values
-  it stores (`job.list` `sort`, ARCHITECTURE §9.2). Progress, Speed, ETA, and Connections change live and only the
+  it stores, and by queue position, a queue view's default order
+  (`job.list` `sort`, ARCHITECTURE §9.2). Progress, Speed, ETA, and Connections change live and only the
   window holds them, so it orders those itself, and that order covers only
   the rows it has loaded. Name ignores case and accents, folded as search
   words are (F-3.4), then compares by code point. State goes by where the

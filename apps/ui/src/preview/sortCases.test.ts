@@ -11,6 +11,7 @@ import { listPage } from "./fakeList";
 interface CaseJob {
   id: string;
   name: string;
+  position: number;
   addedAt: number;
   totalBytes: number | null;
   state: string;
@@ -28,11 +29,12 @@ interface Outcome {
 function view(entry: CaseJob): JobView {
   const checksums = entry.checksums.map((status) => ({ algorithm: "sha256", expected: "ab".repeat(32), isWeak: false, origin: "user" as const, status: status as ChecksumStatus }));
   const size = entry.totalBytes === null ? {} : { totalBytes: entry.totalBytes };
-  return job(entry.id, { name: entry.name, createdAt: entry.addedAt, state: entry.state as JobState, checksums, ...size });
+  return job(entry.id, { name: entry.name, position: entry.position, createdAt: entry.addedAt, state: entry.state as JobState, checksums, ...size });
 }
 
 const orderJobs = sharedCases.jobs.map(view);
-const cursorJobs = sharedCases.cursorJobs.map((entry) => job(entry.id, { name: entry.name }));
+/** Added in order, so each takes the next place in the queues' order, as the engine gives it. */
+const cursorJobs = sharedCases.cursorJobs.map((entry, position) => job(entry.id, { name: entry.name, position }));
 
 function names(ids: readonly string[] | undefined, jobs: readonly JobView[]): string[] {
   return (ids ?? []).map((id) => jobs.find((entry) => entry.id === id)?.name ?? `no job ${id}`);

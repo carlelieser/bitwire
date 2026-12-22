@@ -72,6 +72,9 @@ pub enum SortField {
     /// What the job's checksums found: a mismatch, unverified, verified,
     /// then none.
     Checksum,
+    /// The place in the queues' order, as `position`: a queue starts its
+    /// lowest first.
+    Position,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
