@@ -41,16 +41,19 @@ pub enum FailureDetail {
     ConflictSkip,
     /// A file has the job's name, and the job's `fail` policy keeps it.
     ConflictFail,
+    /// A folder has the job's name, which no policy replaces.
+    FolderInTheWay,
 }
 
 impl FailureDetail {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::UnresolvedHost,
         Self::UntrustedCertificate,
         Self::CredentialsUnavailable,
         Self::CredentialsUnreadable,
         Self::ConflictSkip,
         Self::ConflictFail,
+        Self::FolderInTheWay,
     ];
 
     /// The wire name used by the RPC API.
@@ -62,6 +65,7 @@ impl FailureDetail {
             Self::CredentialsUnreadable => "credentials_unreadable",
             Self::ConflictSkip => "conflict_skip",
             Self::ConflictFail => "conflict_fail",
+            Self::FolderInTheWay => "folder_in_the_way",
         }
     }
 

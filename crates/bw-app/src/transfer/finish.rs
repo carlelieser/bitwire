@@ -11,7 +11,7 @@ use bw_core::segment::SegmentMap;
 
 use super::{Attempt, Prepared};
 use crate::actor::Halt;
-use crate::halt::{app_failure, file_exists, storage_halt};
+use crate::halt::{app_failure, file_exists, folder_in_the_way, storage_halt};
 use crate::jobs::Change;
 use crate::plan::Plan;
 use crate::progress::{Coverage, Progress};
@@ -58,7 +58,7 @@ impl Attempt<'_> {
                 is_mismatch: false,
                 checksums,
                 ..
-            } => self.place(progress, checksums).await,
+            } => self.place(prepared, checksums).await,
             Verdict {
                 has_restarted: false,
                 checksums,
@@ -70,10 +70,13 @@ impl Attempt<'_> {
 
     /// Moves the part into place under the job's conflict policy and runs
     /// the remaining steps. A name taken under `Skip` or `Fail` leaves the
-    /// part where it is.
-    async fn place(&self, progress: &Progress, checksums: Vec<Checksum>) -> Result<(), Halt> {
-        let jobs = &self.shared.jobs;
+    /// part where it is; under `Overwrite` the file goes to the Trash first.
+    async fn place(&self, prepared: &Prepared, checksums: Vec<Checksum>) -> Result<(), Halt> {
+        let (jobs, progress) = (&self.shared.jobs, &prepared.progress);
         let job = jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
+        if job.conflict.policy == ConflictPolicy::Overwrite {
+            self.clear(prepared).await?;
+        }
         let placed = self
             .shared
             .storage
@@ -170,6 +173,28 @@ impl Attempt<'_> {
         match self.shared.storage.close(progress.part).await {
             Ok(()) => Halt::Gone,
             Err(error) => storage_halt(error),
+        }
+    }
+}
+
+impl Attempt<'_> {
+    /// Moves a file with the job's name to the Trash, so the part can take
+    /// its name; a folder there, or a file that will not go, keeps the part
+    /// and fails the job. A link goes itself, never what it points to.
+    async fn clear(&self, prepared: &Prepared) -> Result<(), Halt> {
+        let storage = &self.shared.storage;
+        let error = match storage.trash(&prepared.target).await {
+            Ok(_) => return Ok(()),
+            Err(error) if error.kind == StorageErrorKind::NotFound => return Ok(()),
+            Err(error) => error,
+        };
+        let halt = match error.kind {
+            StorageErrorKind::IsFolder => folder_in_the_way(),
+            _ => storage_halt(error),
+        };
+        match storage.close(prepared.progress.part).await {
+            Ok(()) => Err(halt),
+            Err(error) => Err(storage_halt(error)),
         }
     }
 }

@@ -36,6 +36,8 @@ struct Prepared {
     /// Whether the source serves ranges of a known size, so several
     /// connections can share the work.
     can_split: bool,
+    /// Where the part goes once it is verified.
+    target: TargetPath,
     watched: Option<TargetPath>,
 }
 
@@ -114,6 +116,7 @@ impl Attempt<'_> {
             progress,
             initial_bytes,
             can_split: plan.can_split,
+            target: plan.target,
             watched: plan.watched,
         })
     }

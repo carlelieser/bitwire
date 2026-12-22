@@ -430,6 +430,11 @@ letters' case swapped and comparing device and inode; normalization
 follows the platform (ignored on Apple file systems, compared bytewise
 elsewhere).
 
+`finalize` never replaces a file, under any policy: a taken name fails
+with `AlreadyExists` except under `Rename`, which numbers around it.
+`trash` takes a link itself, never what it points to, and refuses a
+folder with `IsFolder` (`is_folder` on the wire).
+
 `trash` says how the file can come back: `Restorable` with a handle that
 names where the Trash put it and a stamp telling it from a later file the
 Trash keeps under the same name (the file's device and inode on Unix, the
@@ -741,7 +746,18 @@ or a few bytes.
   `conflict_skip` or `conflict_fail`. A refused finalize keeps the
   part, so `job.retry` once the name is free, or after a rename, places it
   without fetching it again.
-- Finalize renames without clobbering under `Rename`, `Skip`, and `Fail`
+- `Overwrite` replaces in two steps once the download is verified: the
+  file with the name goes to the Trash (`StoragePort::trash`; a link goes
+  itself, never what it points to), then the part takes the free name
+  with the same no-replace move as every policy. A folder with the name
+  is never replaced: the job fails with `file_exists`, `detail`
+  `folder_in_the_way`. A file the Trash will not take stays, and the job
+  fails with its `storage` error. Either way the part is kept. An engine
+  that stops between the steps leaves the old file in the Trash and the
+  part in place, and the next attempt, which finds the name free, places
+  the part without fetching it again; a file that takes the name between
+  the steps is kept, and the job fails with `file_exists`.
+- Finalize renames without clobbering under every policy
   (`renameat2(RENAME_NOREPLACE)`, `renamex_np(RENAME_EXCL)`, `MoveFileExW`
   without `MOVEFILE_REPLACE_EXISTING`; `link` + `unlink` where neither
   exists), then applies the origin marker (NFR-S6).
@@ -1332,7 +1348,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`; `data.path`, where it is in the params); a refused speed limit (`data.field`: `download`, `downloadLimit`, `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
-| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
+| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `is_folder`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
@@ -1345,7 +1361,8 @@ A failed job carries `error { kind, message, detail?, source_id? }` with one of:
 `file_exists` (a file has the job's name under `skip` or `fail`).
 `detail` says what the failure was beyond its kind, when the engine could
 tell: `unresolved_host`, `untrusted_certificate`, for `file_exists` the
-policy that kept the file (`conflict_skip`, `conflict_fail`), and for `storage`,
+policy that kept the file (`conflict_skip`, `conflict_fail`) or a folder
+with the name (`folder_in_the_way`), and for `storage`,
 `credentials_unavailable` (the credential store was locked, refused, or
 missing; **Retry** runs the job once it is available) or
 `credentials_unreadable` (the request-context key is missing or malformed,

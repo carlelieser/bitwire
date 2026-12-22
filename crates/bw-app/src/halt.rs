@@ -32,6 +32,12 @@ pub(crate) fn file_exists(policy: ConflictPolicy) -> Halt {
     Halt::from(AdapterFailure { detail, ..failure })
 }
 
+/// A folder has the job's name; no policy replaces a folder.
+pub(crate) fn folder_in_the_way() -> Halt {
+    let failure = AdapterFailure::new(JobErrorKind::FileExists, Retry::Fatal, "a folder has this name");
+    Halt::from(failure.with_detail(FailureDetail::FolderInTheWay))
+}
+
 pub(crate) fn protocol_failure(error: ProtocolError) -> Halt {
     match error {
         ProtocolError::Failed(failure) => Halt::from(failure),

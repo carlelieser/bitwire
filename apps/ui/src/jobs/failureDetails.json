@@ -2,5 +2,6 @@
   "credentials_unavailable": "keychain unavailable",
   "credentials_unreadable": "saved cookies unreadable",
   "conflict_skip": "skipped, a file has this name",
-  "conflict_fail": "stopped, a file has this name"
+  "conflict_fail": "stopped, a file has this name",
+  "folder_in_the_way": "a folder has this name"
 }

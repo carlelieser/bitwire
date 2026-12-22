@@ -75,6 +75,13 @@ impl MemoryStorage {
         self.meeting.arrivals()
     }
 
+    /// Makes the next `operation` (`trash` or `finalize`) fail with
+    /// `Other`, as when a file will not move or the engine stops midway;
+    /// a failed finalize keeps the part.
+    pub fn fail_next(&self, operation: &'static str) {
+        self.lock().failing = Some(operation);
+    }
+
     /// Makes the Trash one that gives nothing back, as on macOS.
     #[must_use]
     pub fn with_final_trash(self) -> Self {

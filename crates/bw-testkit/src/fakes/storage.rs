@@ -38,6 +38,8 @@ struct State {
     is_full: bool,
     /// How every folder compares names; exact unless a test says otherwise.
     folding: NameFolding,
+    /// The operation whose next call fails.
+    failing: Option<&'static str>,
 }
 
 #[derive(Debug)]
@@ -85,9 +87,31 @@ impl State {
         self.parts.get_mut(&part.id()).ok_or_else(|| unknown(operation))
     }
 
+    /// Fails `operation` once when the test asked for it.
+    fn fail_if_asked(&mut self, operation: &'static str, path: &Path) -> Result<(), StorageError> {
+        if self.failing == Some(operation) {
+            self.failing = None;
+            return Err(error(StorageErrorKind::Other, operation, Some(path)));
+        }
+        Ok(())
+    }
+
+    /// Refuses to trash a folder, or a file in a folder no file can leave.
+    fn refuse_trash(&mut self, path: &Path) -> Result<(), StorageError> {
+        self.fail_if_asked("trash", path)?;
+        if self.folders.contains_key(path) {
+            return Err(error(StorageErrorKind::IsFolder, "trash", Some(path)));
+        }
+        let folder = path.parent().unwrap_or(path);
+        if self.folders.get(folder) == Some(&false) {
+            return Err(error(StorageErrorKind::PermissionDenied, "trash", Some(path)));
+        }
+        Ok(())
+    }
+
     /// Where finalize puts `target` under `policy`, or why it cannot.
     fn destination(&self, target: &Path, policy: ConflictPolicy) -> Result<PathBuf, StorageError> {
-        if !self.files.contains_key(target) || policy == ConflictPolicy::Overwrite {
+        if !self.files.contains_key(target) {
             return Ok(target.to_owned());
         }
         if policy != ConflictPolicy::Rename {
@@ -163,7 +187,10 @@ impl StoragePort for MemoryStorage {
         let mut state = self.lock();
         let target = state.part(&part, "finalize")?.target.clone();
         let part = state.parts.remove(&part.id()).expect("part checked above");
-        match state.destination(&target, policy) {
+        let destination = state
+            .fail_if_asked("finalize", &target)
+            .and_then(|()| state.destination(&target, policy));
+        match destination {
             Ok(destination) => {
                 state.files.insert(destination.clone(), part.data);
                 Ok(FinalPath::new(destination))
@@ -203,6 +230,7 @@ impl StoragePort for MemoryStorage {
     async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError> {
         let mut state = self.lock();
         let path = file.as_path();
+        state.refuse_trash(path)?;
         let data = state.files.remove(path);
         let data = data.ok_or_else(|| error(StorageErrorKind::NotFound, "trash", Some(path)))?;
         Ok(state.trash.take(path, data))
@@ -224,10 +252,8 @@ impl StoragePort for MemoryStorage {
         self.meeting.meet(file.as_path()).await;
         let state = self.lock();
         let folding = state.folding;
-        Ok(state
-            .files
-            .keys()
-            .any(|path| folding.is_same(path, file.as_path())))
+        let mut paths = state.files.keys().chain(state.folders.keys());
+        Ok(paths.any(|path| folding.is_same(path, file.as_path())))
     }
 
     async fn name_folding(&self, _folder: &Path) -> Result<NameFolding, StorageError> {

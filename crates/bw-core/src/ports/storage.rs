@@ -28,8 +28,10 @@ pub trait StoragePort: Send + Sync {
     /// target reopens it with its bytes (a paused or interrupted job).
     async fn close(&self, part: PartHandle) -> Result<(), StorageError>;
     /// Moves the part to `target` as `policy` says and releases the handle.
-    /// A target taken under `Skip` or `Fail` fails with `AlreadyExists` and
-    /// keeps the part, which `prepare` reopens as `close` leaves it.
+    /// It never replaces a file: a target taken under any policy but
+    /// `Rename` fails with `AlreadyExists` and keeps the part, which
+    /// `prepare` reopens as `close` leaves it. To overwrite, the engine
+    /// trashes the file first.
     async fn finalize(&self, part: PartHandle, policy: ConflictPolicy) -> Result<FinalPath, StorageError>;
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError>;
     /// Moves the closed part of `from` to `to`, creating `to`'s folder; does
@@ -37,7 +39,8 @@ pub trait StoragePort: Send + Sync {
     /// part of either is open, or when `to` already has a part or a file.
     async fn relocate(&self, from: &TargetPath, to: &TargetPath) -> Result<(), StorageError>;
     /// Moves a finished file to the Trash or Recycle Bin, and never deletes
-    /// it outright. Fails with `NotFound` when there is no such file.
+    /// it outright. Fails with `NotFound` when there is no such file, and
+    /// with `IsFolder` for a folder. A link is taken itself, never followed.
     async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError>;
     /// Moves the file the Trash holds as `trashed` back to `file`, the name
     /// it had, making its folder again if it was deleted, and never replaces
@@ -99,8 +102,10 @@ pub enum StorageErrorKind {
     NoSpace,
     PermissionDenied,
     NotFound,
-    /// Finalize found the target taken under `ConflictPolicy::Fail` or `Skip`.
+    /// Finalize found the target taken.
     AlreadyExists,
+    /// The path is a folder, which `trash` never takes.
+    IsFolder,
     UnknownPart,
     Other,
 }

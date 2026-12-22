@@ -45,13 +45,15 @@ fn read(download: &Download, name: &str) -> Vec<u8> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn overwrite_replaces_the_file_on_disk() {
+async fn overwrite_moves_the_file_to_the_trash_and_takes_its_name() {
     let download = over_their_file(ConflictPolicy::Overwrite).await;
 
     let id = add(&download).await;
 
     assert_eq!(settled(&download, id).await, State::Complete);
     assert_eq!(read(&download, "data.bin"), download.body);
+    let trashed = std::fs::read(download.trash.path().join("data.bin")).expect("trashed");
+    assert_eq!(trashed, THEIRS);
 }
 
 #[tokio::test(flavor = "multi_thread")]

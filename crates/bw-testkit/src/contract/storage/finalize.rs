@@ -1,4 +1,4 @@
-//! `finalize` follows the conflict policy.
+//! `finalize` follows the conflict policy, and never replaces a file.
 
 use std::path::Path;
 
@@ -42,7 +42,11 @@ async fn finalize_follows_the_conflict_policy(storage: &dyn StoragePort, root: &
         .await
         .expect("first finalize");
 
-    for policy in [ConflictPolicy::Fail, ConflictPolicy::Skip] {
+    for policy in [
+        ConflictPolicy::Fail,
+        ConflictPolicy::Skip,
+        ConflictPolicy::Overwrite,
+    ] {
         let refused = part_with(storage, &target, b"refused").await;
         let error = storage
             .finalize(refused, policy)
@@ -64,17 +68,6 @@ async fn finalize_follows_the_conflict_policy(storage: &dyn StoragePort, root: &
             "Rename did not take the first free numbered name"
         );
     }
-
-    let replaced = part_with(storage, &target, b"replaced").await;
-    let replaced = storage
-        .finalize(replaced, ConflictPolicy::Overwrite)
-        .await
-        .expect("overwrite");
-    assert_eq!(
-        replaced.as_path(),
-        target.as_path(),
-        "Overwrite did not use the target"
-    );
 }
 
 async fn a_refused_part_reopens_with_its_bytes(

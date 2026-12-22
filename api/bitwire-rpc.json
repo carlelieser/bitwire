@@ -715,6 +715,11 @@
             "const": "conflict_fail",
             "description": "A file has the job's name, and the job's `fail` policy keeps it.",
             "type": "string"
+          },
+          {
+            "const": "folder_in_the_way",
+            "description": "A folder has the job's name, which no policy replaces.",
+            "type": "string"
           }
         ]
       },
@@ -2534,7 +2539,12 @@
           },
           {
             "const": "already_exists",
-            "description": "Finalize found the target taken under `ConflictPolicy::Fail` or `Skip`.",
+            "description": "Finalize found the target taken.",
+            "type": "string"
+          },
+          {
+            "const": "is_folder",
+            "description": "The path is a folder, which `trash` never takes.",
             "type": "string"
           }
         ]

@@ -669,7 +669,10 @@ Free-form tags on jobs; filter and rules can match on tags.
   it is then), so changing the setting never changes what a queued or
   running download does to an existing file.
   Results: rename saves under the first free numbered name; overwrite
-  replaces the file once the download is complete and verified. Skip with
+  replaces the file once the download is complete and verified, by moving
+  the old file to the Trash and then saving the download under its name;
+  it never replaces a folder ("Failed · a folder has this name") and
+  never follows a link to replace what it points to. Skip with
   a name the row gives adds no job when a file has it, and `job.add`
   lists the row in `notAdded` with reason `file_exists`; when the file is
   found later, the job fails with `file_exists`, before fetching when it
