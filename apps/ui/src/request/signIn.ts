@@ -42,6 +42,9 @@ export const SAVED_WORD = "Saved";
 /** The box that lets a sign-in cross an `http` link, worded alike wherever it or its refusal is said. */
 export const ALLOW_UNENCRYPTED = "Allow sending it unencrypted";
 
+/** The warning wherever a sign-in is typed for an `http` link. */
+export const UNENCRYPTED_WARNING = `This link uses http, so anyone on the network could read the sign-in. It is sent only if you choose ${ALLOW_UNENCRYPTED}.`;
+
 /** What a saved sign-in that may cross an unencrypted link says of it. */
 export const ALLOWED_UNENCRYPTED = "It may be sent over an unencrypted link.";
 

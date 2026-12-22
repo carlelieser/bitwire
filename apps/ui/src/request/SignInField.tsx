@@ -22,6 +22,7 @@ import {
   replacementOf,
   SAVED_WORD,
   type SignInDraft,
+  UNENCRYPTED_WARNING,
 } from "./signIn";
 
 const KINDS: readonly { value: CredentialsScheme; label: string }[] = [
@@ -29,7 +30,6 @@ const KINDS: readonly { value: CredentialsScheme; label: string }[] = [
   { value: "bearer", label: "Bearer token" },
 ];
 
-const UNENCRYPTED_WARNING = `This link uses http, so anyone on the network could read the sign-in. It is sent only if you choose ${ALLOW_UNENCRYPTED}.`;
 
 /** The messages that go with the fields, which each field names as its description while they show. */
 interface Messages {
@@ -78,6 +78,7 @@ function UserNameInput(props: FieldsProps & { id: string; passwordId: string }) 
         class="bw-input request-mono"
         spellcheck={false}
         autocomplete="off"
+        autofocus={props.isSignInFirst === true}
         aria-invalid={isInvalid()}
         aria-describedby={descriptionOf(props.messages, isInvalid())}
         value={props.value.userName}
@@ -97,6 +98,7 @@ function SecretField(props: FieldsProps & { id: string; part: "password" | "toke
         id={props.id}
         label={props.label}
         autocomplete="new-password"
+        isAutofocus={props.isSignInFirst === true && props.part === "token"}
         value={props.value[props.part]}
         isInvalid={isInvalid()}
         describedBy={descriptionOf(props.messages, isInvalid())}
@@ -106,12 +108,26 @@ function SecretField(props: FieldsProps & { id: string; part: "password" | "toke
   );
 }
 
+/** The http warning, unless the sheet around shows it, and the box that lets the sign-in cross. */
+function HttpChoice(props: Omit<FieldsProps, "messages"> & { warningId: string }) {
+  return (
+    <>
+      <Show when={props.httpWarningId === undefined}>
+        <FieldMessage id={props.warningId} severity="warning" text={UNENCRYPTED_WARNING} />
+      </Show>
+      <Checkbox label={ALLOW_UNENCRYPTED} isChecked={props.value.allowUnencrypted} describedBy={props.warningId} onChange={(allowUnencrypted) => props.edit({ allowUnencrypted })} />
+    </>
+  );
+}
+
 function Fields(props: Omit<FieldsProps, "messages"> & { noteId: string | undefined }) {
   const id = createUniqueId();
   const isWarned = () => isUnencrypted(props.input) && !isLoginSentUnencrypted(props.input, props.value);
+  const warningId = () => props.httpWarningId ?? `${id}-http`;
+  const kinds = () => KINDS.filter((kind) => props.signInKinds?.includes(kind.value) ?? true);
   const messages = (): Messages => ({
     refusal: `${id}-message`,
-    warning: isWarned() ? `${id}-http` : undefined,
+    warning: isWarned() ? warningId() : undefined,
     note: props.noteId,
     moved: props.linkMovedTo === undefined ? undefined : `${id}-moved`,
   });
@@ -126,7 +142,9 @@ function Fields(props: Omit<FieldsProps, "messages"> & { noteId: string | undefi
       <span class="request-label" id={`${id}-heading`}>
         Sign-in
       </span>
-      <SegmentedControl label="Sign in with" value={props.value.scheme} options={KINDS} onChange={(scheme) => props.edit({ scheme })} />
+      <Show when={kinds().length > 1}>
+        <SegmentedControl label="Sign in with" value={props.value.scheme} options={kinds()} onChange={(scheme) => props.edit({ scheme })} />
+      </Show>
       <Show
         when={props.value.scheme === "password"}
         fallback={<SecretField {...fields()} id={`${id}-token`} part="token" label="Token" />}
@@ -135,8 +153,7 @@ function Fields(props: Omit<FieldsProps, "messages"> & { noteId: string | undefi
         <SecretField {...fields()} id={`${id}-password`} part="password" label="Password" />
       </Show>
       <Show when={isWarned()}>
-        <FieldMessage id={`${id}-http`} severity="warning" text={UNENCRYPTED_WARNING} />
-        <Checkbox label={ALLOW_UNENCRYPTED} isChecked={props.value.allowUnencrypted} describedBy={`${id}-http`} onChange={(allowUnencrypted) => props.edit({ allowUnencrypted })} />
+        <HttpChoice {...props} warningId={warningId()} />
       </Show>
       <Show when={props.linkMovedTo}>{(origin) => <FieldMessage id={`${id}-moved`} severity="warning" text={linkMovedText(origin())} />}</Show>
       <Show when={props.refusals.credentials}>{(refusal) => <FieldMessage id={messages().refusal} severity="danger" text={refusal().text} />}</Show>
