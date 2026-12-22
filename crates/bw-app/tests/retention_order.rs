@@ -7,6 +7,7 @@ mod support;
 
 use std::time::Duration;
 
+use bw_core::ids::JobId;
 use bw_core::retention::Retention;
 use support::history::{Begin, DAY, EVERY, History, START};
 
@@ -74,16 +75,19 @@ async fn days_keep_a_download_finished_while_the_clock_read_1970() {
 
     assert!(
         history.is_listed(in_1970.id).await,
-        "it ages from the trusted time"
+        "it ages from the first pass in step"
     );
     let aged_at = history.clock.elapsed();
-    history
-        .passes_until(aged_at + Duration::from_secs(DAY as u64))
-        .await;
-    assert!(!history.is_listed(in_1970.id).await, "a day after it completed");
+    let day = Duration::from_secs(DAY as u64);
+    history.passes_until(aged_at + day).await;
+    assert!(history.is_listed(in_1970.id).await, "a day since that pass");
+    history.pass_after(EVERY).await;
+    assert!(!history.is_listed(in_1970.id).await, "past it");
 }
 
 #[tokio::test(start_paused = true)]
+/// The clock was put back a day once it had been believed fast: the
+/// downloads that complete after live a day longer, never shorter.
 async fn days_age_the_downloads_of_a_fast_day_from_then() {
     let history = History::start(Retention::Days(1), 100).await;
     run_a_day_fast(&history).await;
@@ -92,16 +96,21 @@ async fn days_age_the_downloads_of_a_fast_day_from_then() {
     history.passes_until(history.clock.elapsed() + HOUR + EVERY).await;
 
     let new = history.download().await;
+    let completed = history.clock.elapsed();
     let day = Duration::from_secs(DAY as u64);
-    history.passes_until(history.clock.elapsed() + day - EVERY).await;
+    history.passes_until(completed + day + EVERY).await;
 
-    assert!(history.is_listed(new.id).await, "within its day");
+    assert!(
+        history.is_listed(new.id).await,
+        "a day past it, held back by the day it was put back"
+    );
     assert!(
         history.is_listed(fast.id).await,
         "aged from the fast time it was trusted at"
     );
-    history.passes_until(history.clock.elapsed() + 2 * EVERY).await;
-    assert!(!history.is_listed(new.id).await, "a day after it completed");
+    history.passes_until(completed + 2 * day + EVERY).await;
+    assert!(!history.is_listed(new.id).await, "two days after it completed");
+    assert!(!history.is_listed(fast.id).await);
 }
 
 #[tokio::test(start_paused = true)]
@@ -164,4 +173,48 @@ async fn a_download_finished_on_a_clock_held_ahead_ages_from_the_trusted_time() 
         !history.is_listed(ahead.id).await,
         "aged from the time trusted, not the day ahead"
     );
+}
+
+/// 2020-01-01, as a laptop whose clock battery is flat starts offline.
+const DEAD_BATTERY: i64 = 1_577_836_800;
+
+/// Finishes a download, then starts ten hours later on a clock that reads
+/// 2020, runs two hours offline, long enough for that clock to be
+/// believed, finishes two downloads, and goes online: the clock is set
+/// right and believed an hour later.
+async fn a_dead_battery_day(policy: Retention) -> (History, JobId, [JobId; 2]) {
+    let history = History::start(policy, 100).await;
+    let before = history.download().await.id;
+    let off = Duration::from_secs(10 * 3_600);
+    let skew = DEAD_BATTERY - history.now() - i64::try_from(off.as_secs()).expect("seconds");
+    let history = history.restart(off, skew).await;
+    history.passes_until(HOUR).await;
+    let offline = [history.download().await.id, history.download().await.id];
+    history.passes_until(2 * HOUR).await;
+    history.set_skew(0);
+    history.passes_until(2 * HOUR + EVERY + HOUR).await;
+    (history, before, offline)
+}
+
+#[tokio::test(start_paused = true)]
+async fn days_keep_the_downloads_of_a_dead_battery_once_the_clock_is_right() {
+    let (history, _, offline) = a_dead_battery_day(Retention::Days(30)).await;
+
+    history.pass_after(EVERY).await;
+
+    for id in offline {
+        assert!(history.is_listed(id).await, "hours old, not years");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn items_keep_the_downloads_of_a_dead_battery_as_the_newest() {
+    let (history, before, offline) = a_dead_battery_day(Retention::Items(2)).await;
+
+    history.pass_after(EVERY).await;
+
+    assert!(!history.is_listed(before).await, "completed before them");
+    for id in offline {
+        assert!(history.is_listed(id).await, "completed last");
+    }
 }

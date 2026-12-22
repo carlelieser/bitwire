@@ -12,6 +12,8 @@ use crate::{AppError, Engine};
 
 /// The trusted time as of the last pass.
 const SEEN_SETTING: &str = "history.seen";
+/// The highest trusted time ever believed, which no job ages from before.
+const HIGHEST_SETTING: &str = "history.highest";
 /// A reading ahead of it still watched: see [`StoredPending`]'s text.
 const PENDING_SETTING: &str = "history.pending";
 
@@ -40,6 +42,10 @@ pub(super) async fn observe(engine: &Engine, now: Reading) -> Result<(Verdict, T
 fn writes(stored: Stored) -> Vec<StateWrite> {
     let marks = [
         (SEEN_SETTING, stored.seen.map(|seen| seen.0.to_string())),
+        (
+            HIGHEST_SETTING,
+            stored.highest.map(|highest| highest.0.to_string()),
+        ),
         (PENDING_SETTING, stored.pending.map(|pending| pending.to_string())),
     ];
     marks
@@ -59,9 +65,11 @@ fn writes(stored: Stored) -> Vec<StateWrite> {
 /// time the history waits for a reading watched for an hour.
 async fn load(engine: &Engine) -> Result<Stored, AppError> {
     let seen = mark::<i64>(engine, SEEN_SETTING, "a time").await?;
+    let highest = mark::<i64>(engine, HIGHEST_SETTING, "a time").await?;
     let pending = mark::<StoredPending>(engine, PENDING_SETTING, "a watched reading").await?;
     Ok(Stored {
         seen: seen.map(Timestamp),
+        highest: highest.map(Timestamp),
         pending,
     })
 }

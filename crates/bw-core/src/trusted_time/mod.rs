@@ -98,6 +98,10 @@ pub struct TrustedTime {
     /// A reading behind `trusted`, followed at once, and believed in its
     /// place once it has kept pace for [`HOLD`].
     lower: Option<Reading>,
+    /// The highest trusted time ever believed: no job starts to age before
+    /// it, so a wall clock behind it, believed for a while and then set
+    /// right, never makes the jobs that completed meanwhile look old.
+    highest: Option<Timestamp>,
 }
 
 impl TrustedTime {
@@ -107,6 +111,7 @@ impl TrustedTime {
             trusted: stored.seen.map(|wall| Reading { wall, at }),
             pending: stored.pending.map(Pending::stored),
             lower: None,
+            highest: stored.highest.max(stored.seen),
         }
     }
 
@@ -114,6 +119,7 @@ impl TrustedTime {
     pub fn stored(&self, at: Duration) -> Stored {
         Stored {
             seen: self.lower_bound(at),
+            highest: self.highest.max(self.lower_bound(at)),
             pending: self.pending.map(|pending| pending.to_store(at)),
         }
     }
@@ -121,27 +127,33 @@ impl TrustedTime {
     /// Takes in a reading of the wall clock and says what to age by.
     pub fn observe(&mut self, now: Reading) -> Verdict {
         self.pending = self.pending.and_then(|pending| pending.follow(now));
-        match self.pending {
+        let verdict = match self.pending {
             Some(pending) => self.watch(pending, now),
             None => self.judge(now),
-        }
+        };
+        self.highest = self.highest.max(self.lower_bound(now.at));
+        verdict
     }
 
-    /// When a job that completes at `now` starts to age: the wall clock,
-    /// never later than the trusted time, and the trusted time when the
-    /// wall clock is behind it beyond the slack. `None` while no time is
-    /// trusted or a reading ahead of it is watched, so the pass sets it
-    /// once one is.
+    /// When a job that completes at `now` starts to age: the wall clock in
+    /// step with the trusted time, never later than it, and never before
+    /// the highest time ever believed. `None` when no such time is known
+    /// now: no time is trusted, a reading ahead is watched, the wall clock
+    /// is behind the trusted time, or the trusted time is behind the
+    /// highest beyond the slack; the first pass that knows one sets it.
     pub fn ageing_start(&self, now: Reading) -> Option<Timestamp> {
         let trusted = self.trusted?;
-        if self.pending.is_some() {
+        let is_known = self.pending.is_none() && trusted.keeps_pace(now);
+        if !is_known {
             return None;
         }
-        let expected = trusted.expected(now.at);
-        if trusted.keeps_pace(now) {
-            return Some(Timestamp(now.wall.0.min(expected.0)));
-        }
-        (trusted.drift(now) < 0).then_some(expected)
+        let at = now.wall.min(trusted.expected(now.at));
+        let Some(highest) = self.highest else {
+            return Some(at);
+        };
+        let slack = i64::try_from(SLACK.as_secs()).unwrap_or(i64::MAX);
+        let is_below = at.0 < highest.0.saturating_sub(slack);
+        (!is_below).then_some(at.max(highest))
     }
 
     fn lower_bound(&self, at: Duration) -> Option<Timestamp> {

@@ -11,6 +11,8 @@ use crate::time::Timestamp;
 pub struct Stored {
     /// The trusted time as of the last pass; `None` before any was.
     pub seen: Option<Timestamp>,
+    /// The highest trusted time ever believed.
+    pub highest: Option<Timestamp>,
     /// A reading ahead of it still watched.
     pub pending: Option<StoredPending>,
 }

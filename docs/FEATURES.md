@@ -663,12 +663,20 @@ User-editable.
   clock before it trusts one): Settings asks before a value that removes
   downloads (Confirmation dialogs). Only `Complete` jobs age: a failed job stays
   until the person retries or removes it, and a job that is not finished is
-  never touched. Days count from when the job started to age: the trusted
-  time (below) as it completed, never later, and the trusted time itself
-  when the wall clock read far earlier; a job that completes while no time
-  is trusted, or while a reading ahead is watched, starts to age at the
-  first pass that trusts one. A job is out when it started to age more than N days
-  ago. Items keep the N most recently completed by the order jobs completed
+  never touched. Days count from when the job started to age: the wall
+  clock as it completed, while it is in step with the trusted time (below),
+  never later than that time, and never earlier than `history.highest`,
+  the highest trusted time the engine ever believed. A job that completes
+  while no time is trusted, while a reading ahead is watched, while the
+  wall clock reads behind the trusted time, or while the trusted time is
+  more than 2 minutes behind `history.highest` (a wall clock behind it was
+  believed) starts to age at the first pass that knows such a time, and
+  never before `history.highest`. So a clock that read 2020 for a while
+  and was then set right never makes the downloads of that while look old,
+  and after a genuine backward correction the jobs that complete until the
+  trusted time is back at `history.highest` live longer by the size of the
+  correction: a delay, never a deletion. A job is out when it started to
+  age more than N days ago. Items keep the N most recently completed by the order jobs completed
   in, which only moves forward whatever the clock reads: a job's place is
   handed out as it completes, in the same write, and never again, even once
   the newest job is removed. The completion time
