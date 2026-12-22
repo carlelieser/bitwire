@@ -76,8 +76,8 @@ pub fn find_ids(connection: &Connection, query: &JobQuery) -> rusqlite::Result<V
 
 /// How many jobs `filter` matches in all. The index holds one row a job,
 /// so a search without other filters is counted from it alone.
-/// A page `read` reads and, without a cursor, its filter's total, in one
-/// transaction so the two agree.
+/// A page `read` reads and, when [`JobQuery::has_total`], its filter's
+/// total, in one transaction so the two agree.
 pub fn listed<T>(
     connection: &mut Connection,
     query: &JobQuery,
@@ -85,9 +85,9 @@ pub fn listed<T>(
 ) -> rusqlite::Result<JobPage<T>> {
     let transaction = connection.transaction()?;
     let items = read(&transaction, query)?;
-    let total = match query.after {
-        None => Some(count(&transaction, &query.filter)?),
-        Some(_) => None,
+    let total = match query.has_total() {
+        true => Some(count(&transaction, &query.filter)?),
+        false => None,
     };
     transaction.commit()?;
     Ok(JobPage { items, total })

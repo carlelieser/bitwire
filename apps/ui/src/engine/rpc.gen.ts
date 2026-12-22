@@ -749,7 +749,8 @@ export interface ListResult {
   nextCursor?: string;
   /**
    * How many jobs the query and filters match in all; on the first
-   * page only, the one asked for without a cursor.
+   * page only, the one asked for without a cursor, and never beside
+   * `ids`.
    */
   total?: number;
 }

@@ -1,6 +1,6 @@
 // The fake engine's `job.list` pages: the jobs its query and filters keep,
-// in its order, from its cursor on, with their total on the first page;
-// with `fields: "ids"`, their ids alone.
+// in its order, from its cursor on, with their total on the first page of
+// a list without ids; with `fields: "ids"`, their ids alone.
 
 import type { JobListParams, JobView, ListResult } from "../engine/rpc.gen";
 import { isListed, queryWords } from "./fakeSearch";
@@ -14,7 +14,8 @@ export function listPage(all: readonly JobView[], params: JobListParams): ListRe
   const rest = params.cursor === undefined ? matching : afterCursor(matching, params.cursor, params.sort);
   const page = rest.slice(0, params.limit ?? PAGE);
   const last = page.at(-1);
-  const total = params.cursor === undefined ? { total: matching.length } : {};
+  const hasTotal = params.cursor === undefined && params.ids === undefined;
+  const total = hasTotal ? { total: matching.length } : {};
   const next = last !== undefined && page.length < rest.length ? { nextCursor: cursorOf(last, params.sort) } : {};
   const shown = params.fields === "ids" ? { jobs: [], ids: page.map((entry) => entry.id) } : { jobs: page };
   return { ...shown, ...next, ...total };

@@ -45,9 +45,9 @@ pub trait StatePort: Send + Sync {
     /// order.
     async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError>;
 
-    /// The page [`find_jobs`](Self::find_jobs) reads and, without a
-    /// cursor, the total [`count_jobs`](Self::count_jobs) gives, in one
-    /// read.
+    /// The page [`find_jobs`](Self::find_jobs) reads and, when
+    /// [`JobQuery::has_total`], the total [`count_jobs`](Self::count_jobs)
+    /// gives, in one read.
     async fn list_jobs(&self, query: &JobQuery) -> Result<JobPage<JobRecord>, StateError>;
 
     /// As [`list_jobs`](Self::list_jobs), each job as its id and the key it

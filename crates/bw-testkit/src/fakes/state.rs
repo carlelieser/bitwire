@@ -260,8 +260,7 @@ impl StatePort for MemoryState {
         self.read(|data| JobPage {
             items: job_match::page(&data.jobs, query),
             total: query
-                .after
-                .is_none()
+                .has_total()
                 .then(|| job_match::count(&data.jobs, &query.filter)),
         })
     }

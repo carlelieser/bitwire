@@ -1477,7 +1477,7 @@ Conventions:
   decodes one only in the order it reads, so that refusal never reaches a
   client. A job
   whose state or sort key changes between pages may move into or out of a
-  view (FEATURES §5). The page asked for without a cursor carries `total`,
+  view (FEATURES §5). The page asked for without a cursor or `ids` carries `total`,
   how many jobs the query and filters match in all, read in one store
   transaction with the page so the two agree; later pages leave it out, so
   each costs a page. `fields: "ids"` answers with `ids`,
@@ -1487,7 +1487,10 @@ Conventions:
   checksum and, by name, the name index alone. `ids`, 1 to 1,000 job ids,
   keeps only those jobs, so a client re-checks a few changed jobs against
   its query and filters; an id of no job matches none, and an empty, longer,
-  or malformed list is `invalid_params` with `data.field` `ids`. A client cannot apply a `query` itself,
+  or malformed list is `invalid_params` with `data.field` `ids`. A list
+  with `ids` carries no `total`, as the client already holds the total of
+  its list, and its search is tested on each named job, so it reads about
+  as many jobs as it names however many the search matches. A client cannot apply a `query` itself,
   as only the engine's search words decide what it matches, so a client
   that shows a list with a query reads `job.list` again, debounced, when
   `job.*` events arrive. Filters it may apply itself, to the jobs it holds

@@ -22,7 +22,7 @@ pub struct JobQuery {
     pub limit: usize,
 }
 
-/// A page of a [`JobQuery`] and, for the first page (no cursor), how many
+/// A page of a [`JobQuery`] and, when [`JobQuery::has_total`], how many
 /// jobs its filter matches in all, read together so the two agree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JobPage<T> {
@@ -122,6 +122,13 @@ impl SortKey {
 }
 
 impl JobQuery {
+    /// Whether its page carries the total: only the first page, asked for
+    /// without a cursor, of a list without ids, as a list of ids re-checks
+    /// jobs a client already holds and counts nothing it needs.
+    pub fn has_total(&self) -> bool {
+        self.after.is_none() && self.filter.ids.is_empty()
+    }
+
     /// Whether the cursor, if any, is of this query's order: its sort and
     /// its direction.
     pub fn has_cursor_of_order(&self) -> bool {

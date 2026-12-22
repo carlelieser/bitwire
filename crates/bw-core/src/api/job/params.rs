@@ -149,7 +149,8 @@ pub struct ListResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
     /// How many jobs the query and filters match in all; on the first
-    /// page only, the one asked for without a cursor.
+    /// page only, the one asked for without a cursor, and never beside
+    /// `ids`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<u64>,
 }

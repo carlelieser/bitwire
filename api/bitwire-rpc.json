@@ -1720,7 +1720,7 @@
             ]
           },
           "total": {
-            "description": "How many jobs the query and filters match in all; on the first\npage only, the one asked for without a cursor.",
+            "description": "How many jobs the query and filters match in all; on the first\npage only, the one asked for without a cursor, and never beside\n`ids`.",
             "format": "uint64",
             "minimum": 0,
             "type": [

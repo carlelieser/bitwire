@@ -249,14 +249,14 @@ describe("job.list ids in the fake engine", () => {
     expect(ids).toEqual(jobs);
   });
 
-  it("keeps only the jobs an ids filter names, and refuses a list of none or too many", async () => {
+  it("keeps only the jobs an ids filter names, without a total, and refuses a list of none or too many", async () => {
     const engine = new FakeEngine(SCENARIOS.all, NOW);
     const jobs = (await engine.jobList({})).jobs.map((entry) => entry.id);
     const named = [jobs[2] ?? "", "01J00000000000000000000000", jobs[0] ?? ""];
     const page = await engine.jobList({ ids: named });
 
     expect(page.jobs.map((entry) => entry.id)).toEqual([jobs[0], jobs[2]]);
-    expect(page.total).toBe(2);
+    expect(page.total).toBeUndefined();
     await expect(engine.jobList({ ids: [] })).rejects.toMatchObject({ data: { field: "ids" } });
     await expect(engine.jobList({ ids: Array.from({ length: 1_001 }, () => named[1] ?? "") })).rejects.toMatchObject({ data: { field: "ids" } });
   });

@@ -76,7 +76,8 @@ async fn an_ids_filter_keeps_only_the_jobs_named() {
     let searched = peer.ok("job.list", params).await;
 
     assert_eq!(named["ids"], json!([added[0], added[2]]));
-    assert_eq!(named["total"], 2);
+    assert!(named.get("total").is_none(), "{named}");
+    assert!(searched.get("total").is_none(), "{searched}");
     assert_eq!(job_ids(&searched), [added[0].clone()]);
 }
 
