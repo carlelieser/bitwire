@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
+import { SCENARIOS } from "../preview/scenario";
 import { SEARCH_DEBOUNCE_MS } from "../jobs/search";
 import { mountMainWindow } from "../testing/mainWindow";
 import { person, settle, settleReads } from "../testing/user";
@@ -50,6 +51,37 @@ describe("the palette's search row", () => {
     expect(field().value).toBe("zzqq");
     expect(document.activeElement).toBe(field());
     expect(screen.getByText('No results for "zzqq"')).toBeTruthy();
+  });
+
+  it("fills the field while the engine is away, and the list is dimmed meanwhile", async () => {
+    const drops = { ...SCENARIOS.all, connection: { kind: "drops", afterMs: 1_000, recoversOn: 1 } } as const;
+    await mountMainWindow(drops);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(screen.getByRole("grid", { name: "Downloads" }).hasAttribute("data-dimmed")).toBe(true);
+    const user = await openPaletteAndType("zzqq");
+
+    await user.keyboard("{Enter}");
+    settle();
+
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(field().value).toBe("zzqq");
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("keeps the sidebar view it was in", async () => {
+    await mountMainWindow();
+    const user = person();
+    await user.click(screen.getByRole("button", { name: /^Paused/ }));
+    const view = () => document.querySelector("[aria-current='page']")?.textContent;
+    const before = view();
+    expect(before).toMatch(/^Paused/);
+    await user.keyboard("{Control>}k{/Control}");
+    settle();
+    await user.keyboard("zzqq{Enter}");
+    settle();
+
+    expect(field().value).toBe("zzqq");
+    expect(view()).toBe(before);
   });
 
   it("fills the field when clicked, replacing what it held", async () => {
