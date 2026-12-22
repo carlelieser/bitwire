@@ -3,15 +3,18 @@ import { describe, expect, it } from "vitest";
 import { EngineError } from "../engine/errors";
 import { EngineApi, type ErrorData, type JobUpdateParams, type JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
-import { fieldsFor, isMixed, problems, refusal, remainingBytes, save, spaceWarning, startValue, updates } from "./model";
+import { AUTOMATIC } from "../category/match";
+import { CATEGORY_REFUSED } from "../category/refusal";
+import { fieldsFor, isMixed, problems, refusal, remainingBytes, save, saveRefusal, spaceWarning, startValue, updates } from "./model";
 
 const job = (id: string, more: Partial<JobView> = {}): JobView =>
   ({ id, name: `${id}.zip`, directory: "/downloads", queue: "q1", state: "paused", completedBytes: 0, ...more }) as JobView;
 
 describe("fieldsFor", () => {
-  it("offers name, folder, queue and checksum for one job, and folder and queue for several", () => {
-    expect(fieldsFor(1)).toEqual(["name", "folder", "queue", "checksum"]);
-    expect(fieldsFor(2)).toEqual(["folder", "queue"]);
+  it("offers every field for one job, its category alone for a finished one, and folder and queue for several", () => {
+    expect(fieldsFor([job("a")])).toEqual(["name", "folder", "queue", "category", "checksum"]);
+    expect(fieldsFor([job("a", { state: "complete" })])).toEqual(["category"]);
+    expect(fieldsFor([job("a"), job("b")])).toEqual(["folder", "queue"]);
   });
 });
 
@@ -207,5 +210,39 @@ describe("space", () => {
   it("says nothing when there is room or the room is unknown", () => {
     expect(spaceWarning({ volume: "Macintosh HD", freeBytes: 5_000_000 }, { bytes: 5_000_000, count: 1 }, 1000)).toBeUndefined();
     expect(spaceWarning(undefined, { bytes: 5_000_000, count: 1 }, 1000)).toBeUndefined();
+  });
+});
+
+describe("category", () => {
+  const sorted = (more: Partial<JobView> = {}) => job("a", { category: "video", isCategoryChosen: false, ...more });
+  const chosen = sorted({ category: "documents", isCategoryChosen: true });
+
+  it("starts as Automatic for a job the rules sorted, and as its category for one chosen by hand", () => {
+    expect([startValue([sorted()], "category"), startValue([chosen], "category")]).toEqual([AUTOMATIC, "documents"]);
+  });
+
+  it("sends the category chosen, null for Automatic, and nothing for what the job has", () => {
+    expect(updates([sorted()], { category: "archives" })).toEqual([{ id: "a", category: "archives" }]);
+    expect(updates([chosen], { category: AUTOMATIC })).toEqual([{ id: "a", category: null }]);
+    expect(updates([chosen], { category: "documents" })).toEqual([]);
+    expect(updates([sorted()], { category: AUTOMATIC })).toEqual([]);
+  });
+
+  it("sends a chosen category the rules would give as chosen", () => {
+    expect(updates([sorted()], { category: "video" })).toEqual([{ id: "a", category: "video" }]);
+  });
+
+  it("shows the engine's refusal of a category under the field, whatever else changed", () => {
+    const unknown = refused("category is not a category", { kind: "invalid_input", field: "category", path: "category" });
+
+    expect(saveRefusal({ category: "gone" }, unknown)).toEqual({ field: "category", text: CATEGORY_REFUSED });
+    expect(saveRefusal({ name: "b.zip", category: "gone" }, unknown)).toEqual({ field: "category", text: CATEGORY_REFUSED });
+  });
+
+  it("does not call a failed category change a failed move", () => {
+    const failed = refused("database is locked", { kind: "storage", storage: "other" });
+
+    expect(saveRefusal({ category: "archives" }, failed)).toEqual({ field: "sheet", text: "Couldn't save the changes: database is locked." });
+    expect(refusal({ name: "b.zip", category: "archives" }, TAKEN)).toEqual({ field: "name", text: "A file named b.zip already exists in this folder." });
   });
 });

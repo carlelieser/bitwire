@@ -29,8 +29,8 @@ describe("openOnEnter", () => {
 describe("menuGroups", () => {
   const listing = (rows: Row[]) => menuGroups(rows).map((group) => group.map((entry) => entry.action));
 
-  it("lists Open, Reveal and Remove for a finished job", () => {
-    expect(listing([row("a", "complete")])).toEqual([["open", "reveal", "copy"], ["remove"]]);
+  it("lists Open, Reveal, Edit and Remove for a finished job", () => {
+    expect(listing([row("a", "complete")])).toEqual([["open", "reveal", "copy"], ["edit"], ["remove"]]);
   });
 
   it("lists what fits each unfinished state, with Cancel last", () => {
@@ -104,8 +104,12 @@ describe("Edit…", () => {
     expect(editIds([row("a", "complete"), row("b", "paused"), row("c", "waiting")])).toEqual(["b", "c"]);
   });
 
-  it("is hidden when every job is finished", () => {
-    expect(editIds([row("a", "complete")])).toBeUndefined();
+  it("opens a lone finished job, for its category", () => {
+    expect(editIds([row("a", "complete")])).toEqual(["a"]);
+  });
+
+  it("is hidden when several jobs are all finished", () => {
+    expect(editIds([row("a", "complete"), row("b", "complete")])).toBeUndefined();
   });
 });
 

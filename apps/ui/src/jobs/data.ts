@@ -65,7 +65,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
       refresh.now();
     }),
   );
-  return { api, table, refresh, onApplied, failure, queueNames, categories: () => liveCategories().items, categoryLabels, isCategoriesLoaded: () => liveCategories().isLoaded, counts, viewCount, pausedIds, hasHadJobs };
+  return { api, table, refresh, onApplied, failure, queueNames, liveCategories, categories: () => liveCategories().items, categoryLabels, isCategoriesLoaded: () => liveCategories().isLoaded, counts, viewCount, pausedIds, hasHadJobs };
 }
 
 export type JobsData = ReturnType<typeof createJobsData>;

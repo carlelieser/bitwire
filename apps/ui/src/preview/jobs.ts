@@ -143,7 +143,8 @@ function finishedSeeds(now: number): Seed[] {
 
 function toJob(seed: Seed, index: number, now: number): JobView {
   const id = `j${String(index + 1).padStart(2, "0")}`;
-  return job(id, { input: `https://downloads.example.com/${seed.name}`, queue: QUEUE_DEFAULT, createdAt: now - 1_800 * index - 30, category: categoryOf(seed.name, BUILTIN_CATEGORIES), ...seed });
+  const sorted = { category: categoryOf(seed, BUILTIN_CATEGORIES) };
+  return job(id, { input: `https://downloads.example.com/${seed.name}`, queue: QUEUE_DEFAULT, createdAt: now - 1_800 * index - 30, ...sorted, ...seed });
 }
 
 /** Numbers each queue's unfinished jobs in list order. */

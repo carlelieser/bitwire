@@ -79,6 +79,12 @@ export function unfinishedIds(rows: readonly Row[]): string[] {
   return rows.filter((row) => !isComplete(row)).map((row) => row.job.id);
 }
 
+/** The jobs **Edit…** opens: the unfinished ones, else a lone finished job, whose category alone can change. */
+export function editableIds(rows: readonly Row[]): string[] {
+  const unfinished = unfinishedIds(rows);
+  return unfinished.length === 0 && rows.length === 1 ? rows.map((row) => row.job.id) : unfinished;
+}
+
 /** Every queue, with the jobs not in it; a queue that holds them all is left out. */
 export function queueTargets(rows: readonly Row[], queues: readonly QueueChoice[]): QueueTarget[] {
   const movable = rows.filter((row) => !isComplete(row));
@@ -107,7 +113,7 @@ export function menuGroups(rows: readonly Row[], isDimmed = false, queues: reado
       { action: "moveTop", ids: unfinished },
       { action: "moveBottom", ids: unfinished },
     ],
-    [{ action: "edit", ids: unfinished }],
+    [{ action: "edit", ids: editableIds(rows) }],
     [
       { action: "cancel", ids: unfinished },
       { action: "remove", ids: finished },
