@@ -6,6 +6,7 @@
 //! their first adapters.
 
 mod clock;
+mod conflict;
 mod credentials;
 mod events;
 mod failure;
@@ -19,6 +20,7 @@ mod storage;
 mod verify;
 
 pub use clock::ClockPort;
+pub use conflict::JobConflict;
 pub use credentials::{CredentialError, CredentialErrorKind, CredentialPort};
 pub use events::{DomainEvent, EventSink};
 pub use failure::{AdapterFailure, FailureDetail, InputForm, Retry};
@@ -28,8 +30,8 @@ pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
 pub use protocol::{ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 pub use resolver::{Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, StepRef};
 pub use state::{
-    DiskFull, HostProfile, JobConflict, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError,
-    StateErrorKind, StatePort, StateWrite,
+    DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
+    StatePort, StateWrite,
 };
 pub use storage::{
     FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault, StoragePort, Trashed,

@@ -3,13 +3,12 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 
-use super::JobQuery;
+use super::{JobConflict, JobQuery};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
-use crate::path::ConflictPolicy;
 use crate::ports::FailureDetail;
 use crate::time::Timestamp;
 use crate::validator::Validator;
@@ -243,26 +242,6 @@ pub struct JobRecord {
     pub is_file_replaced: bool,
     /// What the job does when a file has its name, fixed when it was added.
     pub conflict: JobConflict,
-}
-
-/// The conflict policy a job keeps from `job.add`, its own or
-/// `storage.conflict` as it was then, so a later change to the setting
-/// never changes what the job does to an existing file (ARCHITECTURE §7.5).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct JobConflict {
-    pub policy: ConflictPolicy,
-    /// A stored policy this version does not know, as stored: the job acts
-    /// under `Fail`, the safest, and saving it again keeps the value.
-    pub unknown: Option<String>,
-}
-
-impl From<ConflictPolicy> for JobConflict {
-    fn from(policy: ConflictPolicy) -> Self {
-        Self {
-            policy,
-            unknown: None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
