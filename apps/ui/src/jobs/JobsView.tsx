@@ -1,35 +1,34 @@
 // The job list for the selected sidebar view: title, the list or its empty
 // state, and job commands.
 
-import { onCleanup, Show } from "solid-js";
+import { onCleanup } from "solid-js";
 
 import { createDesktopAlerts } from "../alerts/desktopAlerts";
 import { DropHint } from "../add/DropHint";
 import { createAddFlow } from "../add/flow";
 import { notAppliedNotice } from "../add/notApplied";
-import { Banner, toasts } from "../components";
+import { toasts } from "../components";
 import type { JobView } from "../engine/rpc.gen";
 import type { EngineTransport } from "../engine/transport";
 import type { SpeedLimit } from "../limits/speedLimit";
 import type { SidebarState } from "../sidebar/state";
-import { viewName } from "../sidebar/views";
 import type { Shell } from "../shell";
 import { createPaletteContext } from "../palette/context";
 import { PaletteHost } from "../palette/PaletteHost";
 import type { ClientSettingsStore } from "../settings/client";
 import { createJobsData } from "./data";
-import { isEmptyKnown } from "./empty";
-import { EmptyState } from "./EmptyState";
 import { sizeBase } from "./format";
 import { actionRunner, createDialogs, whileConnected } from "./hooks";
 import { ListAndDetails } from "./ListAndDetails";
+import { ListTop } from "./ListTop";
 import { JobSheets } from "./JobSheets";
 import { createReveal } from "./reveal";
 import { createSelected } from "./selected";
 import type { RowMoves } from "./rowDrag";
 import { canReorder } from "./rowOrder";
 import { sendMove } from "./runners";
-import { ViewTitle } from "./ViewTitle";
+import { createJobSearch, type SearchText } from "./searchLive";
+import { createSearchFocus } from "./searchFocus";
 import "./joblist.css";
 import "./listtitle.css";
 
@@ -44,11 +43,14 @@ export interface JobsViewProps {
   limit: SpeedLimit;
   onRestartEngine: () => void;
   isDimmed: () => boolean;
+  /** What the search field holds; the window keeps it across the engine's restarts. */
+  searchText: SearchText;
 }
 
 export function JobsView(props: JobsViewProps) {
   const data = createJobsData(props.transport, props.sidebar);
   const { api, table } = data;
+  const search = createJobSearch(data, { transport: props.transport, text: props.searchText, isDimmed: props.isDimmed });
   const isMac = /mac/i.test(navigator.platform);
   const base = sizeBase(navigator.platform);
   const findJob = (input: string) => table.withInput(input)?.job;
@@ -69,21 +71,18 @@ export function JobsView(props: JobsViewProps) {
   const dialogs = createDialogs(api, table);
   const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers));
   const reorder: RowMoves = {
-    isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: table.sort, isDimmed: props.isDimmed() })),
+    isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: table.sort, isDimmed: props.isDimmed(), isSearching: search.isActive() })),
     move: (params) => void sendMove(api, params),
   };
   const chosen = createSelected(table, data.refresh);
+  const focus = createSearchFocus(table, chosen);
   const window = { jobAction: onAction, showJob: reveal.showId, showView: props.sidebar.select, add: (text: string) => adder.open(text), restartEngine: props.onRestartEngine };
   const palette = createPaletteContext({ api, shell: props.shell, client: props.client, limit: props.limit, window, data, chosen, isDimmed: props.isDimmed, isMac });
-  const list = { chosen, reorder, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
+  const list = { chosen, reorder, searchKey: search.query, isBusy: search.isPending, attachGrid: focus.attachGrid, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
   return (
     <>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>
-        <ViewTitle name={viewName(props.sidebar.view(), data.queueNames())} count={data.viewCount()} onAdd={onAdd} />
-        <Show when={data.failure()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
-        <Show when={data.counts() !== null && isEmptyKnown(props.sidebar.view(), data.hasHadJobs()) && (data.refresh.revision(), table.size) === 0}>
-          <EmptyState view={props.sidebar.view()} hasPaused={(data.counts()?.states.paused ?? 0) > 0} hasHadJobs={data.hasHadJobs() === true} isMac={isMac} onAdd={onAdd} onResumeAll={() => onAction("resume", data.pausedIds())} />
-        </Show>
+        <ListTop data={data} search={search} focus={focus} view={props.sidebar.view()} isMac={isMac} onAdd={onAdd} onResumeAll={() => onAction("resume", data.pausedIds())} />
       </ListAndDetails>
       <DropHint isOver={isDropOver} />
       <PaletteHost context={palette} />

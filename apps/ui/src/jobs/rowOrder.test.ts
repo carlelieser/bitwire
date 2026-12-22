@@ -7,11 +7,12 @@ const queue = { kind: "queue", id: "q" } as const;
 
 describe("canReorder", () => {
   it("allows reordering only in a queue view in its own order while connected", () => {
-    expect(canReorder({ view: queue, sort: null, isDimmed: false })).toBe(true);
-    expect(canReorder({ view: queue, sort: { key: "name", direction: "ascending" }, isDimmed: false })).toBe(false);
-    expect(canReorder({ view: queue, sort: null, isDimmed: true })).toBe(false);
-    expect(canReorder({ view: { kind: "all" }, sort: null, isDimmed: false })).toBe(false);
-    expect(canReorder({ view: { kind: "state", state: "queued" }, sort: null, isDimmed: false })).toBe(false);
+    expect(canReorder({ view: queue, sort: null, isDimmed: false, isSearching: false })).toBe(true);
+    expect(canReorder({ view: queue, sort: { key: "name", direction: "ascending" }, isDimmed: false, isSearching: false })).toBe(false);
+    expect(canReorder({ view: queue, sort: null, isDimmed: true, isSearching: false })).toBe(false);
+    expect(canReorder({ view: queue, sort: null, isDimmed: false, isSearching: true })).toBe(false);
+    expect(canReorder({ view: { kind: "all" }, sort: null, isDimmed: false, isSearching: false })).toBe(false);
+    expect(canReorder({ view: { kind: "state", state: "queued" }, sort: null, isDimmed: false, isSearching: false })).toBe(false);
   });
 });
 

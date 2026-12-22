@@ -954,8 +954,9 @@ the code and data.
   untrusted certificate), an add or a failed job the credential store
   refused (`credentials_unavailable`, `credentials_unreadable`), a refused
   request option (from `data.field` and `data.path`: which option, and for
-  headers which row and whether its name or its value), and the edit sheet's
-  taken name and unwritable folder. The engine never sends a request option's
+  headers which row and whether its name or its value), the edit sheet's
+  taken name and unwritable folder, and the job list's refused search (from
+  `data.queryLimit`). The engine never sends a request option's
   value, nor the rule it broke, so the sentence says where, and what the
   option may hold. A kind the window has no words for shows the engine's
   message.
@@ -981,6 +982,50 @@ the code and data.
 | Search field | Right, 240 pt | `⌘/Ctrl+F` focuses; matches name, URL, host (F-3.4) 150 ms after the last keystroke; `Esc` clears |
 | **Filter** button | Right of search | Popover with the F-3.4 filters: state, queue, category, date added, size; label shows the active count ("Filter · 2") |
 | **Add** button (`+`) | Far right | Opens the add dialog |
+
+**Search** (the field and what it shows; the Filter popover and the palette's
+"Search downloads for…" row are not built yet):
+
+- The field's placeholder is "Search". While empty it shows its shortcut
+  (`⌘F` or `Ctrl+F`) at its right end; once it holds text that is a **×**
+  button, "Clear search field", which empties the field and keeps the focus
+  in it. `⌘/Ctrl+F` focuses the field and selects its text, from anywhere in
+  the window and not while a sheet or dialog is open.
+- `Esc` in a field that holds text clears it and keeps the focus; `Esc` in an
+  empty field, `↓`, and `Enter` go on to the list, selecting its first row
+  when nothing is selected, so the list's keys (selection and keyboard,
+  context menu, detail pane) work on the results as on the whole list.
+- The text is trimmed and sent as the `job.list` `query`, which the engine
+  alone interprets (F-3.4); a text that is empty after trimming is no query
+  and shows the whole list at once. The query is read 150 ms after the last
+  keystroke, every page of the answer, and replaces the list: the rows are
+  the jobs of the sidebar view that the query found, in the list's order. The
+  field's text stays across views and across the engine's restarts.
+- While an answer is awaited the list keeps what it shows, dimmed, and the
+  field's icon pulses. An answer to a query that is no longer the field's is
+  dropped.
+- The count beside the view's name reads "12 of 1,284": the matches in the
+  view, against all of its jobs.
+- Rows shown stay current from events as always. Who matches is read again,
+  150 ms after the last of them, when a job is added, updated, changes
+  state, or is removed, and when events were lost; progress does not change
+  who matches and reads nothing. A read that fails leaves the results as
+  they were, shows "Bitwire couldn't search your downloads: {reason}" in a
+  banner above the list, and is tried again after 1 s, then 2 s, doubling up
+  to 30 s. While the engine is away nothing is read and the list keeps its
+  last results, dimmed; the search is read again when it returns.
+- A new query starts with nothing selected. Clearing the search keeps the
+  selection. Rows cannot be dragged or moved by key while the list is
+  searched.
+- A query the engine refuses for its length (16 words or 1 KiB, F-3.4) shows
+  where the list was, with **Clear search**, "That search has too many
+  words. A search uses at most 16 words." or "That search is too long. A
+  search holds at most 1,024 bytes of text.", built from `data.queryLimit`.
+  The field is marked invalid until the text changes. The count then reads
+  the view's jobs alone.
+- A search that finds nothing shows "No results for "{query}"" with
+  **Clear search**, which empties the field and puts the focus in it
+  (Empty states).
 
 **Columns:**
 

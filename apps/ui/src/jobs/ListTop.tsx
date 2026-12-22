@@ -1,0 +1,59 @@
+// What sits above the job list: the title with its search field, the banners,
+// and what an empty list says.
+
+import { Show } from "solid-js";
+
+import { Banner } from "../components";
+import { type View, viewName } from "../sidebar/views";
+import type { JobsData } from "./data";
+import { isEmptyKnown } from "./empty";
+import { EmptyState } from "./EmptyState";
+import type { createSearchFocus } from "./searchFocus";
+import type { JobSearchView } from "./searchLive";
+import { SearchEmpty } from "./SearchEmpty";
+import { SearchField } from "./SearchField";
+import { titleCount } from "./searchText";
+import { ViewTitle } from "./ViewTitle";
+
+const RESULT_ID = "search-result";
+
+export interface ListTopProps {
+  data: JobsData;
+  search: JobSearchView;
+  focus: ReturnType<typeof createSearchFocus>;
+  view: View;
+  isMac: boolean;
+  onAdd: (queue?: string) => void;
+  onResumeAll: () => void;
+}
+
+export function ListTop(props: ListTopProps) {
+  const { data, search } = props;
+  const rows = () => (data.refresh.revision(), data.table.size);
+  const clear = () => (search.clear(), props.focus.focusField());
+  const isShowingResults = () => search.isActive() && search.refusalText() === undefined;
+  const count = () => titleCount(isShowingResults() ? rows() : undefined, data.viewCount());
+  return (
+    <>
+      <ViewTitle name={viewName(props.view, data.queueNames())} count={count()} onAdd={props.onAdd}>
+        <SearchField
+          value={search.text()}
+          isMac={props.isMac}
+          isBusy={search.isPending()}
+          describedBy={search.refusalText() === undefined ? undefined : RESULT_ID}
+          onInput={search.change}
+          onLeave={props.focus.enterList}
+          attach={props.focus.attachField}
+        />
+      </ViewTitle>
+      <Show when={data.failure()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
+      <Show when={search.failureText()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
+      <Show when={search.isActive() && rows() === 0}>
+        <SearchEmpty id={RESULT_ID} query={search.query()} refusal={search.refusalText()} onClear={clear} />
+      </Show>
+      <Show when={!search.isActive() && data.counts() !== null && isEmptyKnown(props.view, data.hasHadJobs()) && rows() === 0}>
+        <EmptyState view={props.view} hasPaused={(data.counts()?.states.paused ?? 0) > 0} hasHadJobs={data.hasHadJobs() === true} isMac={props.isMac} onAdd={props.onAdd} onResumeAll={props.onResumeAll} />
+      </Show>
+    </>
+  );
+}

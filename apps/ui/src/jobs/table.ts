@@ -88,6 +88,8 @@ export class JobTable {
   private shown: string[] = [];
   private currentView: View = ALL;
   private kept: ReadonlySet<string> = new Set();
+  /** The ids a search found; `null` when none runs. */
+  private matches: ReadonlySet<string> | null = null;
   private currentSort: Sort | null = null;
 
   /** Replaces every job, as after `job.list`. */
@@ -109,10 +111,16 @@ export class JobTable {
     }
   }
 
-  /** Whether the job belongs to the view, as against a selected job kept on screen after it left. */
+  /** Whether the job belongs to the view and to the search's results, as against a selected job kept on screen after it left. */
   isMember(id: string): boolean {
     const row = this.rows.get(id);
-    return row !== undefined && isInView(this.currentView, row.job);
+    return row !== undefined && isInView(this.currentView, row.job) && (this.matches === null || this.matches.has(id));
+  }
+
+  /** Shows only these jobs of the view; `null` ends the search. Returns whether the list changed. */
+  setMatches(ids: ReadonlySet<string> | null): boolean {
+    this.matches = ids;
+    return this.refilter();
   }
 
   get sort(): Sort | null {

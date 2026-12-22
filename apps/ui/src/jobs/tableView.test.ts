@@ -137,3 +137,65 @@ describe("JobTable views", () => {
     expect(table.ids()).toEqual(["j2", "j1"]);
   });
 });
+
+describe("JobTable search results", () => {
+  const loaded = () => {
+    const table = new JobTable();
+    table.load([job("j1", { state: "failed" }), job("j2", { state: "active" }), job("j3", { state: "failed" })]);
+    return table;
+  };
+
+  it("lists only the jobs a search found, and all of them again when it ends", () => {
+    const table = loaded();
+
+    expect(table.setMatches(new Set(["j1", "j2"]))).toBe(true);
+    expect(table.ids()).toEqual(["j2", "j1"]);
+    expect(table.setMatches(null)).toBe(true);
+
+    expect(table.ids()).toEqual(["j3", "j2", "j1"]);
+    expect(table.setMatches(null)).toBe(false);
+  });
+
+  it("applies the view to the results", () => {
+    const table = loaded();
+    table.setMatches(new Set(["j1", "j2"]));
+
+    table.setView(failedView);
+    expect(table.ids()).toEqual(["j1"]);
+    table.setView(ALL);
+
+    expect(table.ids()).toEqual(["j2", "j1"]);
+  });
+
+  it("keeps the results when a view is chosen, a job is added, or the jobs are loaded again", () => {
+    const table = loaded();
+    table.setMatches(new Set(["j1"]));
+
+    table.apply({ method: "job.added", params: { seq: 1, job: job("j4") } });
+    expect(table.ids()).toEqual(["j1"]);
+    table.load([job("j1"), job("j2"), job("j4")]);
+
+    expect(table.ids()).toEqual(["j1"]);
+  });
+
+  it("updates a job that is among the results in place", () => {
+    const table = loaded();
+    table.setMatches(new Set(["j2"]));
+
+    expect(table.apply(stateEvent("j2", "complete"))).toBe("rows");
+
+    expect(table.ids()).toEqual(["j2"]);
+    expect(table.row("j2")?.job.state).toBe("complete");
+  });
+
+  it("calls a selected job that is no longer among the results outside, and lists it while kept", () => {
+    const table = loaded();
+    table.setMatches(new Set(["j2"]));
+    table.keep(new Set(["j1"]));
+
+    expect(table.ids()).toEqual(["j2", "j1"]);
+    expect(table.isMember("j1")).toBe(false);
+    expect(table.isMember("j2")).toBe(true);
+  });
+});
+
