@@ -45,16 +45,19 @@ describe("jobs", () => {
     expect(await find("failed-network.bin")).toMatchObject({ state: "queued", error: undefined });
   });
 
-  it("moves a job to the top and the bottom of its queue", async () => {
-    const { engine, find } = start();
+  it("moves a job to the top and the bottom of the one order every job holds", async () => {
+    const { engine } = start();
     const [first, second] = (await engine.jobList()).jobs.filter((entry) => entry.queue === QUEUE_WORK).map((entry) => entry.id);
+    const positions = async () => (await engine.jobList({ sort: { by: "position", direction: "ascending" } })).jobs.map((entry) => entry.position);
+    const last = (await engine.jobList()).jobs.length - 1;
 
     await engine.jobMove({ ids: [second ?? ""], to: "top" });
     expect((await engine.jobGet({ id: second ?? "" })).position).toBe(0);
     await engine.jobMove({ ids: [second ?? ""], to: "bottom" });
 
-    expect((await engine.jobGet({ id: first ?? "" })).position).toBe(0);
-    expect(await find("queued-third-example.zip")).toMatchObject({ position: 1 });
+    expect((await engine.jobGet({ id: second ?? "" })).position).toBe(last);
+    expect((await engine.jobGet({ id: first ?? "" })).position).toBeLessThan(last);
+    expect(await positions()).toEqual(Array.from({ length: last + 1 }, (_, index) => index));
   });
 
   it("refuses a duplicate unless told otherwise", async () => {
