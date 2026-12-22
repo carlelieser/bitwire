@@ -686,7 +686,8 @@ implementations where available.
   resets the connection's retries as any written byte does, a pause
   keeps it, and the segment map and `job.progress` move a piece at a
   time. Each piece is a new request: a connection that would send the
-  next one, or ask again after a response closed at its headers, while
+  next one, or its first, or ask again after a response closed at its
+  headers, while
   the job or its host is quiet after a `Retry-After` (F-2.3) ends
   instead, and the rest of its range waits in line, holding no
   connection permit, until the period is over. A `Retry-After` in reply

@@ -96,9 +96,10 @@ async fn fetch_segment(fetch: &Fetch, hold: &Hold, read: &Received) -> Result<()
     // Bytes kept from the start are a recheck's, asked for whole at first.
     let mut rechecked = hold.kept();
     for sent in 0_u64.. {
-        let is_quiet = fetch.quiet.until(fetch.clock.now()).is_some();
-        if sent > 0 && is_quiet {
-            // Its next request would be a new one: the rest waits in line.
+        // By piece, its first request too: a reply to another connection's
+        // piece quiets the job at once, maybe after this one opened.
+        let is_new = sent > 0 || is_by_piece(fetch);
+        if is_new && fetch.quiet.until(fetch.clock.now()).is_some() {
             read.give_back(segment.take_rest());
             return Ok(());
         }
