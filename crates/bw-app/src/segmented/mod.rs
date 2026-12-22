@@ -10,6 +10,7 @@ mod content_check;
 mod link;
 mod measure;
 mod open;
+mod pending;
 mod quiet;
 mod range_checks;
 mod received;
@@ -31,6 +32,7 @@ use tokio::task::{Id, JoinSet};
 
 use self::adapt::Adapt;
 use self::link::Link;
+use self::pending::Pending;
 pub(crate) use self::quiet::Quiet;
 pub(crate) use self::range_checks::{RangeChecks, with_pieces};
 use self::replace::Handover;
@@ -94,29 +96,6 @@ pub(crate) enum Turn {
     Permitted(Permit),
     /// A failed connection's backoff is over.
     Due,
-}
-
-/// A range waiting for a connection, and how often it was already retried.
-#[derive(Debug)]
-struct Pending {
-    range: Range<u64>,
-    retries: u32,
-    /// A connection gave it back to wait out a quiet period.
-    is_given_back: bool,
-}
-
-impl Pending {
-    fn fresh(range: Range<u64>) -> Self {
-        Self::retried(range, 0)
-    }
-
-    fn retried(range: Range<u64>, retries: u32) -> Self {
-        Self {
-            range,
-            retries,
-            is_given_back: false,
-        }
-    }
 }
 
 /// The running connections of one attempt.
@@ -264,8 +243,11 @@ impl Connections {
 
     /// Starts a connection; it holds `permit` until it ends.
     fn open(&mut self, link: Link, permit: Permit) {
-        let (segment, read) = (Arc::clone(&link.segment), Arc::clone(&link.read));
-        let task = link::run(Arc::clone(&self.fetch), segment, read);
+        let hold = link.segment.hold();
+        if link.is_recheck {
+            hold.keep(link.segment.remaining().end);
+        }
+        let task = link::run(Arc::clone(&self.fetch), hold, Arc::clone(&link.read));
         let id = self
             .tasks
             .spawn(async move {

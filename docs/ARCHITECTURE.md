@@ -754,7 +754,9 @@ implementations where available.
   they touch that are not complete are marked failed in the segment map.
   A complete block holds bytes that passed their own check and is never
   dropped, so a refetch never reaches into a neighbouring range another
-  connection holds. A content check has its own budget, apart from the
+  connection holds. The refetch asks for those bytes in one request, and
+  no connection takes part of them first, so its check covers the bytes
+  of the one that failed. A content check has its own budget, apart from the
   retry policy and the attempt's: each covered range (the same bytes and
   algorithm) is fetched again once within an attempt. Its second failure
   decides, on any number of connections:

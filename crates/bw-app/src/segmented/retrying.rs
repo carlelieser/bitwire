@@ -54,7 +54,10 @@ impl Connections {
         // A racer still fetching the segment keeps its rest.
         let rest = (!is_held).then(|| link.segment.take_rest());
         for range in joined(unchecked, rest) {
-            let pending = Pending::retried(range, retries);
+            let pending = Pending {
+                retries,
+                ..Pending::of(link, range)
+            };
             self.retrying.push(Retrying { pending, due });
         }
         Ok(())
@@ -63,7 +66,8 @@ impl Connections {
     /// Fetches again at once the bytes of a response that failed its
     /// content digest, even when another connection still holds the
     /// segment, unless the failure ends the job. The range checks keep
-    /// their own count, so this uses none of the retry policy's tries.
+    /// their own count, so this uses none of the retry policy's tries; the
+    /// bytes are asked for as they were, so the count knows them.
     pub(super) fn on_rejected(&mut self, link: &Link, halt: Halt) -> Result<(), Halt> {
         let (Some(claims), Halt::Failure { failure, .. }) = (link.read.rejected(), &halt) else {
             return Err(halt);
@@ -72,25 +76,26 @@ impl Connections {
             return Err(halt);
         }
         // A response shorter than its request leaves the segment's rest.
-        let rest = Some(link.segment.take_rest());
-        let retries = link.retries;
-        let pending = joined(claims, rest)
-            .into_iter()
-            .map(|range| Pending::retried(range, retries));
-        self.unassigned.extend(pending);
+        let rest = Some(link.segment.take_rest()).filter(|rest| !rest.is_empty());
+        let rest = rest.map(|range| Pending::of(link, range));
+        let rechecks = joined(claims, None).into_iter().map(|range| Pending {
+            is_recheck: true,
+            ..Pending::of(link, range)
+        });
+        // The last in line opens first.
+        self.unassigned.extend(rest.into_iter().chain(rechecks));
         Ok(())
     }
 
     /// Queues again, for the next connection, claims of a response the
     /// ended connection did not finish checking, and what it gave back.
     pub(super) fn requeue(&mut self, link: &Link) {
-        let retries = link.retries;
         let unchecked = link.read.take_unchecked().into_iter();
         self.unassigned
-            .extend(unchecked.map(|range| Pending::retried(range, retries)));
+            .extend(unchecked.map(|range| Pending::of(link, range)));
         let given_back = link.read.take_given_back().map(|range| Pending {
             is_given_back: true,
-            ..Pending::retried(range, retries)
+            ..Pending::of(link, range)
         });
         self.unassigned.extend(given_back);
     }

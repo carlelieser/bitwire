@@ -41,6 +41,7 @@ impl Connections {
         };
         let link = Link {
             retries: pending.retries,
+            is_recheck: pending.is_recheck,
             ..Link::new(Arc::new(Segment::new(pending.range)), now, false)
         };
         self.open(link, permit);
