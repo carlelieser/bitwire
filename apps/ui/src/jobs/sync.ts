@@ -4,9 +4,8 @@
 
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
+import { PAGE } from "./listRead";
 import type { Change, JobTable } from "./table";
-
-const PAGE = 1000;
 
 export async function loadAll(api: EngineApi): Promise<JobView[]> {
   const jobs: JobView[] = [];
@@ -63,7 +62,7 @@ export class JobSync {
     this.table.load(jobs);
     const held = this.pending;
     this.pending = null;
-    this.changed("membership", null);
+    this.changed("rows", null);
     for (const notification of held) {
       this.receive(notification);
     }

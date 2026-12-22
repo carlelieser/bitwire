@@ -1,7 +1,7 @@
 // The job list's filters (FEATURES F-3.4, §5 "Job list"): what the Filter
 // popover holds, as typed, and the `job.list` params it stands for.
 
-import type { JobListParams, JobState, JobView } from "../engine/rpc.gen";
+import type { JobListParams, JobState } from "../engine/rpc.gen";
 import type { View } from "../sidebar/views";
 import { type SizeBase, type ViewState, viewState } from "./format";
 
@@ -174,43 +174,6 @@ export function filtersForView(filters: JobFilters, view: View): JobFilters {
 export function isUnfiltered(filters: JobFilters): boolean {
   const texts = [filters.queue, filters.category, filters.addedFrom, filters.addedTo, filters.minSize, filters.maxSize];
   return filters.states.length === 0 && texts.every((text) => text === "");
-}
-
-/** Whether the total size is inside the bounds; a job of unknown size is outside any bound, 0 included. */
-function isSizeAllowed(totalBytes: number | undefined, params: FilterParams): boolean {
-  if (params.minSize === undefined && params.maxSize === undefined) {
-    return true;
-  }
-  return totalBytes !== undefined && totalBytes >= (params.minSize ?? 0) && totalBytes <= (params.maxSize ?? Number.POSITIVE_INFINITY);
-}
-
-/** `addedSince` is included, `addedBefore` is not. */
-function isAddedAllowed(createdAt: number, params: FilterParams): boolean {
-  return createdAt >= (params.addedSince ?? Number.NEGATIVE_INFINITY) && createdAt < (params.addedBefore ?? Number.POSITIVE_INFINITY);
-}
-
-/** What the engine's `job.list` keeps for these params, decided from the job alone (ARCHITECTURE §9.2). */
-export function jobPredicate(params: FilterParams): (job: JobView) => boolean {
-  return (job) => {
-    const isInState = params.states === undefined || params.states.includes(job.state);
-    const isInQueue = params.queue === undefined || params.queue === job.queue;
-    const isInCategory = params.category === undefined || params.category === job.category;
-    return isInState && isInQueue && isInCategory && isAddedAllowed(job.createdAt, params) && isSizeAllowed(job.totalBytes, params);
-  };
-}
-
-/** The filter the popover's fields stand for, resolved when asked: the days are those of the time zone now, so a change of zone shows at the next ask. The same function comes back while neither the fields nor the zone changed. */
-export function filterSource(filters: () => JobFilters, base: SizeBase): () => ((job: JobView) => boolean) | null {
-  let cached: { fields: JobFilters; zone: string; test: ((job: JobView) => boolean) | null } | undefined;
-  return () => {
-    const fields = filters();
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (cached?.fields !== fields || cached.zone !== zone) {
-      const { params, count } = resolveFilters(fields, base);
-      cached = { fields, zone, test: count === 0 ? null : jobPredicate(params) };
-    }
-    return cached.test;
-  };
 }
 
 /** Resolves the fields when asked: the days are those of the time zone now, so a change of zone shows at the next ask. The same answer comes back while neither the fields nor the zone changed. */

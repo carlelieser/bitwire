@@ -53,7 +53,7 @@ describe("JobSync", () => {
     await new JobSync(new EngineApi(engine), table, () => undefined).start(engine);
 
     expect(engine.listCalls).toEqual([{ limit: 1000 }, { limit: 1000, cursor: "j1" }]);
-    expect(table.ids()).toEqual(["j2", "j1"]);
+    expect([...table.jobs()].map((each) => each.id)).toEqual(["j1", "j2"]);
   });
 
   it("applies events that arrive during loading on top of the list", async () => {
@@ -80,7 +80,7 @@ describe("JobSync", () => {
     engine.listener({ method: "events.resync", params: { seq: 5 } });
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(table.size).toBe(2);
+    expect([...table.jobs()]).toHaveLength(2);
   });
 
   it("tells its listener each event with what it did to the table, a resync included, and nothing for progress of a job it lacks", async () => {
@@ -95,6 +95,6 @@ describe("JobSync", () => {
     engine.listener({ method: "job.progress", params: { seq: 2, jobs: [{ id: "j9", completedBytes: 1, bytesPerSecond: 0, connections: 0 }] } });
     engine.listener({ method: "events.resync", params: { seq: 3 } });
 
-    expect(heard).toEqual([["identity", "job.updated"], ["resync", "events.resync"]]);
+    expect(heard).toEqual([["rows", "job.updated"], ["resync", "events.resync"]]);
   });
 });
