@@ -1,0 +1,97 @@
+//! What `job.add` and `job.previewNames` refuse of their rows before
+//! anything else: links, the folder, categories, and inputs no protocol
+//! takes, each at its place in the params.
+
+use std::path::PathBuf;
+
+use bw_app::{AppError, Engine};
+use bw_core::api::add::AddInput;
+use bw_core::api::{ErrorData, ErrorKind, RpcError};
+use bw_core::locator::Locator;
+use bw_core::request_rules;
+
+use crate::errors::app_error;
+use crate::jobs::{OPTIONS, locator};
+use crate::request::{app_error_within, refused};
+
+/// Each entry's input, in order, or the first refusal.
+pub(super) fn links(inputs: &[AddInput]) -> Result<Vec<Locator>, RpcError> {
+    let links = inputs.iter().enumerate();
+    links.map(|(index, input)| link(index, input)).collect()
+}
+
+/// The entry's input, refused at its own path when the login it holds could
+/// not be sent; the engine moves that login into the credentials.
+fn link(index: usize, input: &AddInput) -> Result<Locator, RpcError> {
+    let link = locator(input.input())?;
+    if let Err(refusal) = request_rules::take_login(link.clone()) {
+        return Err(refused(refusal.at(&input_path(index, input))));
+    }
+    Ok(link)
+}
+
+/// Where the entry's input is in the params.
+pub(super) fn input_path(index: usize, input: &AddInput) -> String {
+    match input {
+        AddInput::Input(_) => format!("inputs[{index}]"),
+        AddInput::Entry(_) => format!("inputs[{index}].input"),
+    }
+}
+
+/// Refuses an input no protocol takes at `path`, where it is in the params,
+/// so the add dialog knows the row.
+pub(crate) fn supported(engine: &Engine, input: &Locator, path: &str) -> Result<(), RpcError> {
+    engine.check_input(input).map_err(|error| at_path(error, path))
+}
+
+/// The engine's refusal of an add, at the input's place in the params when
+/// it names the row of an input no protocol takes. The engine checks that
+/// row by row as it records them, so the path changes no refusal's order.
+pub(super) fn add_refused(error: AppError, inputs: &[AddInput]) -> RpcError {
+    let row = match &error {
+        AppError::Unsupported { row: Some(row), .. } => *row,
+        _ => return app_error(error),
+    };
+    match inputs.get(row) {
+        Some(input) => at_path(error, &input_path(row, input)),
+        None => app_error(error),
+    }
+}
+
+/// The refusal of an input no protocol takes, at `path`.
+fn at_path(error: AppError, path: &str) -> RpcError {
+    let mut data = ErrorData::of(ErrorKind::UnsupportedLocator);
+    data.path = Some(path.to_owned());
+    RpcError::with_data(data, error.to_string())
+}
+
+/// The call's folder, which must be absolute.
+pub(crate) fn directory(folder: Option<&str>) -> Result<Option<PathBuf>, RpcError> {
+    let directory = folder.map(PathBuf::from);
+    if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
+        return Err(RpcError::new(
+            ErrorKind::InvalidInput,
+            "directory must be an absolute path",
+        ));
+    }
+    Ok(directory)
+}
+
+/// Refuses a category that is not one, naming where it was given: the
+/// shared one under the options, each input's own under its entry.
+pub(crate) fn check_categories<'a>(
+    engine: &Engine,
+    shared: Option<&'a String>,
+    own: impl Iterator<Item = Option<&'a String>>,
+) -> Result<(), RpcError> {
+    let shared = shared.map(|id| (OPTIONS.to_owned(), id));
+    let own = own
+        .enumerate()
+        .filter_map(|(index, id)| id.map(|id| (format!("inputs[{index}]"), id)));
+    for (prefix, id) in shared.into_iter().chain(own) {
+        engine
+            .check_category(id)
+            .map_err(|error| app_error_within(&prefix, error))?;
+    }
+    Ok(())
+}

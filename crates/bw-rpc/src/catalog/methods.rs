@@ -8,6 +8,7 @@ use bw_core::api::engine::{EngineLimits, EngineStatus, SetLimitsParams};
 use bw_core::api::events::{SubscribeParams, SubscribeResult, UnsubscribeParams};
 use bw_core::api::fs::{FreeSpaceParams, FreeSpaceResult};
 use bw_core::api::job::{JobView, JobsResult, ListParams, ListResult, MoveParams, ProbeParams, ProbeResult};
+use bw_core::api::names::{PreviewNamesParams, PreviewNamesResult};
 use bw_core::api::queue::{
     QueueCreateParams, QueueIdParams, QueueListResult, QueueMoveParams, QueueUpdateParams, QueueView,
 };
@@ -15,7 +16,7 @@ use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreRes
 use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 
-pub const METHODS: [Method; 31] = [
+pub const METHODS: [Method; 32] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
@@ -75,6 +76,15 @@ pub const METHODS: [Method; 31] = [
             "job.probe",
             "What a download would be, without adding it.",
             Scope::Read,
+        )
+    },
+    Method {
+        params: Some(inline::<PreviewNamesParams>),
+        result: reference::<PreviewNamesResult>,
+        ..method(
+            "job.previewNames",
+            "What job.add would do to each row's name now; advice, as nothing is reserved.",
+            Scope::Admin,
         )
     },
     Method {

@@ -13,10 +13,10 @@ const PLAIN = "http://files.example/plain.iso";
 const SECRET = "pa55-s3cret-w0rd";
 
 async function open(links: string) {
-  const { api, calls } = await fakeApi("request-options");
+  const { api, calls, transport } = await fakeApi("request-options");
   const added: JobView[][] = [];
   render(() => (
-    <AddDialog api={api} isStandalone={false} initial={links} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={(jobs) => added.push(jobs)} chooseFolder={async () => null} />
+    <AddDialog api={api} transport={transport} isStandalone={false} initial={links} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={(jobs) => added.push(jobs)} chooseFolder={async () => null} />
   ));
   await settleReads();
   return { user: person(), calls, added };

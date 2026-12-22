@@ -2866,6 +2866,33 @@ sent with its own `conflict: overwrite` and its `name`. The words under the box 
 status region that is always on the page, so a screen reader announces them
 when the box is ticked.
 
+**Name preview:** each row to be added shows, on a second line under its
+name, what the add would do to the name now. The dialog asks the engine
+(`job.previewNames`, ARCHITECTURE §9.2) for the checked rows together, with
+the typed name, else the name the probe found, the type the probe found, the
+folder, queue, category and Overwrite choice of each, once typing has settled
+for 300 ms; it asks again when any of them changes, when a row is checked or
+unchecked, when a setting changes (the policy included), and when another
+download is added, removed, changed, or completes, or events were lost. From
+such a change until its answer no row shows a line, so Overwrite's words
+show again and no line says a name is safe that the change may have freed;
+an answer the engine set aside for a newer question (another window's, on
+the shared connection) shows nothing and is no failure. It asks one
+question at a time: a change while one is open waits, only the newest
+waiting question is asked once the answer comes, and an answer to a
+question that changes have overtaken is dropped. One question carries at
+most the first 500 rows to be added, the most the engine takes; rows past
+them show no line. A row shows nothing while its question is open, so a
+line never describes an earlier name. The line itself is not announced; a
+polite live region reads the edited row's line, with the row's name, once
+its answer comes. The answer is
+advice: nothing is reserved, a file can appear before the add, and the add
+decides again. A row is judged after the rows above it, as the add judges
+it, so two rows with one name show the second numbered. A row that has no
+name yet (no typed name, probe not answered), a name the add refuses, and a
+preview the engine cannot answer show no line, and **Download** stays
+enabled in each case.
+
 **Remembered across opens:** last queue and the Advanced disclosure state.
 Opened from **Add download** in an empty queue view, the dialog starts on
 that queue instead; only a queue the user picks is remembered.
@@ -2896,11 +2923,15 @@ by the name `/Volumes` lists.
 | Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
 | Duplicate of an existing job (links are compared without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
-| Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists in {folder}, it goes to the Trash when the download is complete." ({folder} is the folder the row will be saved to, resolved as in "Folder resolution"; "the folder it is saved to" while that cannot be known) | — | — |
-| Overwrite checked, among several rows | Row note | Under the row in the list, selected or not | "Overwrite is on: an existing {name} is replaced." | — | — |
+| Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists in {folder}, it goes to the Trash when the download is complete." ({folder} is the folder the row will be saved to, resolved as in "Folder resolution"; "the folder it is saved to" while that cannot be known); not shown while the row's name line says the name is numbered around another download's or a folder has it, since nothing is then replaced | — | — |
+| Overwrite checked, among several rows | Row note | Under the row in the list, selected or not | "Overwrite is on: an existing {name} is replaced."; not shown while the row's name line says the name is numbered or a folder has it | — | — |
 | Rows left out by the Skip policy (`notAdded`, `reason: file_exists`) | Toast | Bottom-center of the main window | "Skipped {names}: a file has this name." for `reason: file_exists`, and "{names} was (were) not added." for a reason this window does not know; one sentence per reason (two names, then "and {n} more"; the options notice follows it in the same text) | — | Dialog closes; in a hidden window it is a notification of its own (Notifications), whatever the switches say |
 | The engine refuses Overwrite (`data.field: conflict`) | Inline alert, error | Top of the dialog | "Overwrite needs the name of the file to replace. Type it in the row's Name field, or turn Overwrite off." | **Retry** | Dialog stays open; input kept |
-| Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
+| Name clash on disk, or another download's name, under Rename | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
+| Name clash under Overwrite (the row's own name) | Row status, info | Second line under the name | "Will replace {name}; the old file goes to the Trash" | — | — |
+| Name clash under Skip, with a name typed | Row status, warning | Second line under the name | "Won't be added: a file has this name" | — | Row stays checked |
+| Name clash under Skip with the server's name, or under Fail | Row status, warning | Second line under the name | "Will stop at once: a file has this name" | — | — |
+| A folder has the name under Overwrite | Row status, warning | Second line under the name | "Can't replace: a folder has this name" | — | — |
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder" | — | — |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |

@@ -40,7 +40,7 @@ async function open(text: string, { scenario = "category-field", queue, holds, f
   });
   render(() => (
     <LiveCategoriesWindow api={api} transport={transport}>
-      <AddDialog api={api} isStandalone initial={text} queue={queue} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
+      <AddDialog api={api} transport={transport} isStandalone initial={text} queue={queue} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
     </LiveCategoriesWindow>
   ));
   await settleReads();
