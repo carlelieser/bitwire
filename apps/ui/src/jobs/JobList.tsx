@@ -29,6 +29,8 @@ export interface ListRows extends RowSource {
   show: (first: number, last: number) => void;
   /** Reads the order through this index. */
   reach: (index: number) => void;
+  /** Whether the window read the job into the list or holds its row, so it can be selected. */
+  knows: (id: string) => boolean;
   /** Where the list wants the view's top row to be, after rows above it came or went or the list was read again. */
   anchorIndex: Accessor<number | null>;
   clearAnchor: () => void;
@@ -179,7 +181,7 @@ export function JobList(props: JobListProps) {
   const view = createViewport(props.list, () => props.rowHeight, props.columns.setAvailable);
   createEffect(on(props.viewKey, view.toTop, { defer: true }));
   const select = (next: Selection) => {
-    props.onSelect(prune(next, (id) => props.rowOf(id) !== undefined));
+    props.onSelect(prune(next, (id) => props.list.knows(id)));
     view.reveal(next.focus === null ? -1 : ids().indexOf(next.focus));
   };
   selectRevealed(props.reveal, ids, select);

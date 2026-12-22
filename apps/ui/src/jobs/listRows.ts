@@ -27,6 +27,8 @@ export class WindowRows {
   private readonly outside = new Set<string>();
   private pinned: ReadonlySet<string> = new Set();
   private readonly awaiting = new Set<string>();
+  /** Jobs the engine said are gone since the selection last let go of them. */
+  private readonly gone = new Set<string>();
   private pages = 0;
   private lastPage: readonly string[] = [];
   /** How many jobs the list holds in all, from the engine. */
@@ -140,6 +142,19 @@ export class WindowRows {
       this.count -= 1;
     }
     this.drop(id);
+    this.gone.add(id);
+  }
+
+  /** Whether the job is in the order read or its row is held. */
+  knows(id: string): boolean {
+    return this.order.has(id) || this.rows.has(id);
+  }
+
+  /** The jobs gone since the last call, for the selection to let go of. */
+  takeGone(): ReadonlySet<string> {
+    const gone = new Set(this.gone);
+    this.gone.clear();
+    return gone;
   }
 
   /** A job that no longer matches leaves the count and the list, unless selected: then it stays, marked. */

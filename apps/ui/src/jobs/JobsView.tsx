@@ -73,7 +73,7 @@ export function JobsView(props: JobsViewProps) {
     isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: search.sort(), isDimmed: props.isDimmed(), isSearching: search.isActive() })),
     move: (params) => void sendMove(api, params),
   };
-  const chosen = createSelected(table, data.refresh, props.listInput);
+  const chosen = createSelected((id) => search.window.row(id) ?? table.row(id), data.refresh, props.listInput);
   const focus = createSearchFocus(search, chosen);
   const searchDownloads = (text: string) => (search.change(text), focus.focusField());
   const window = { jobAction: onAction, showJob: reveal.showId, showView: props.sidebar.select, add: (text: string) => adder.open(text), searchDownloads, restartEngine: props.onRestartEngine };
