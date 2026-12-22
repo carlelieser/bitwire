@@ -226,3 +226,44 @@ async fn a_login_waits_in_its_link_until_the_credential_store_answers() {
     );
     opened.engine.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_in_the_stored_link_keeps_a_refresh_on_its_origin() {
+    let (server, link) = protected().await;
+    let elsewhere = FaultServer::start().await;
+    let (data, folder) = (
+        tempfile::tempdir().expect("data"),
+        tempfile::tempdir().expect("folder"),
+    );
+    stored_before(&data.path().join("bitwire.db"), &link, "queued");
+    let credentials = Arc::new(MemoryCredentials::default());
+    credentials.set_unavailable(true);
+    let opened = Opened::start(data.path(), folder.path(), &credentials).await;
+    assert!(matches!(opened.ended().await, State::Failed(_)));
+
+    let other = bw_core::locator::Locator::Url(elsewhere.url(PATH));
+    let refused = opened.engine.refresh_source(JOB, other).await;
+
+    let Err(bw_app::AppError::RequestOption(refusal)) = refused else {
+        panic!("a new link on another site is taken: {refused:?}");
+    };
+    assert_eq!(refusal.field.name(), "credentials");
+    assert!(opened.engine.job(JOB).await.expect("job").input.has_login());
+    credentials.set_unavailable(false);
+    let same = bw_core::locator::Locator::Url(server.url(PATH));
+    opened
+        .engine
+        .refresh_source(JOB, same)
+        .await
+        .expect("the same site");
+    assert_eq!(opened.ended().await, State::Complete);
+    assert!(!opened.engine.job(JOB).await.expect("job").input.has_login());
+    let sent = server.requests().pop().expect("a request");
+    assert!(
+        sent.header("authorization").is_some(),
+        "the login moved and signs in"
+    );
+    assert!(elsewhere.requests().is_empty(), "the other site is never asked");
+    opened.engine.stop().await;
+    assert_not_stored(data.path());
+}

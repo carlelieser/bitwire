@@ -35,10 +35,11 @@ pub(crate) struct RequestPlan<'a> {
 }
 
 /// The request for `plan` sent to `url`, a redirect target or the original.
-/// Cookies and extra headers go only to the original origin (scheme, host,
-/// and port), so a redirect cannot carry them to another server. The
-/// referrer follows [`referer_for`]. `authorization`, a sign-in the caller
-/// checked may go to `url`, replaces any `Authorization` among the headers.
+/// Cookies and extra headers go only to the origin (scheme, host, and
+/// port) the context binds them to, so neither a redirect nor a new link
+/// carries them to another server. The referrer follows [`referer_for`].
+/// `authorization`, a sign-in the caller checked may go to `url`, replaces
+/// any `Authorization` among the headers.
 pub(crate) fn build(
     plan: &RequestPlan<'_>,
     url: &Url,
@@ -65,7 +66,7 @@ pub(crate) fn build(
         builder = builder.header(header::REFERER, referer);
     }
     let headers = builder.headers_mut().expect("static headers are valid");
-    if url.origin() == plan.url.origin() {
+    if plan.context.is_bound_to(url) {
         add_secrets(headers, plan.context).map_err(|what| invalid(url, &what))?;
     }
     if let Some(authorization) = authorization {

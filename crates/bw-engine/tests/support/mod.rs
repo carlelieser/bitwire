@@ -3,6 +3,8 @@
 //! when the test moves it.
 #![allow(dead_code, reason = "each test file uses a different part")]
 
+pub mod stored;
+
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;

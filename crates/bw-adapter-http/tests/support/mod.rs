@@ -77,7 +77,7 @@ impl Signed {
     pub async fn probe(&self, context: &RequestContext) {
         let probed = self
             .http
-            .probe(&self.source, context, RequestOptions::default())
+            .probe(&self.source, &self.bound(context), RequestOptions::default())
             .await;
         probed.expect("the probe signs in");
     }
@@ -85,7 +85,7 @@ impl Signed {
     pub async fn probe_failure(&self, context: &RequestContext) -> AdapterFailure {
         let probed = self
             .http
-            .probe(&self.source, context, RequestOptions::default())
+            .probe(&self.source, &self.bound(context), RequestOptions::default())
             .await;
         failure(probed.expect_err("the probe must fail"))
     }
@@ -94,7 +94,7 @@ impl Signed {
     pub async fn download(&self, context: &RequestContext) -> Result<Vec<u8>, AdapterFailure> {
         let request = RangeRequest {
             source: self.source.clone(),
-            context: context.clone(),
+            context: self.bound(context),
             options: RequestOptions::default(),
             range: 0..BODY.len() as u64,
             validator: None,
@@ -105,6 +105,12 @@ impl Signed {
             body.extend_from_slice(&chunk);
         }
         Ok(body)
+    }
+
+    /// `context` bound to the link first asked, as the engine binds a job's
+    /// to its link.
+    pub fn bound(&self, context: &RequestContext) -> RequestContext {
+        context.clone().bound_to(&self.source.locator)
     }
 
     /// The `Authorization` of each request the first server got, in order.

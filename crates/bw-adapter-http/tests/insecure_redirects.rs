@@ -30,6 +30,7 @@ fn listing(entries: &[&str]) -> RequestOptions {
 }
 
 fn whole(url: Url, options: RequestOptions) -> RangeRequest {
+    let origin = Some(url.origin());
     RangeRequest {
         source: SourceRef {
             id: SourceId::from_parts(1, 1),
@@ -40,6 +41,7 @@ fn whole(url: Url, options: RequestOptions) -> RangeRequest {
         context: RequestContext {
             cookies: Some(Secret::new("session=abc")),
             headers: vec![("Authorization".to_owned(), Secret::new("Bearer token"))],
+            origin,
             ..RequestContext::default()
         },
         options,
