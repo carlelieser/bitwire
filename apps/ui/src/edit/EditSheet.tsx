@@ -1,9 +1,11 @@
-// The edit sheet (FEATURES §5 "Job editor"): name, folder, queue, and
-// checksum of unfinished jobs.
+// The edit sheet (FEATURES §5 "Job editor"): name, folder, queue, category,
+// and checksum of unfinished jobs, and the category of a finished one.
 
 import { createSignal, Show } from "solid-js";
 
 import { createFreeSpace } from "../add/space";
+import { CategoryField } from "../category/CategoryField";
+import { assignCategory } from "../category/match";
 import { ChecksumField } from "../checksum/ChecksumField";
 import { Button, Disclosure, FieldMessage, InlineAlert, Select, Sheet } from "../components";
 import { isComposingKey } from "../components/composition";
@@ -30,8 +32,8 @@ export interface EditSheetProps {
 }
 
 export function EditSheet(props: EditSheetProps) {
-  const form = createEditForm(props.api, props.jobs, () => props.onClose());
-  const fields = fieldsFor(props.jobs.length);
+  const form = createEditForm(props.api, () => props.jobs, () => props.onClose());
+  const fields = fieldsFor(props.jobs);
   const isChecksumFocused = props.focus === "checksum" && fields.includes("checksum");
   const fallback = createDefaultConnections(props.api);
   const title = props.jobs.length === 1 ? "Edit download" : `Edit ${props.jobs.length} downloads`;
@@ -48,8 +50,13 @@ export function EditSheet(props: EditSheetProps) {
         <Show when={fields.includes("name")}>
           <NameField form={form} isFocused={!isChecksumFocused} />
         </Show>
-        <FolderField form={form} sheet={props} />
-        <QueueField form={form} sheet={props} />
+        <Show when={fields.includes("folder")}>
+          <FolderField form={form} sheet={props} />
+          <QueueField form={form} sheet={props} />
+        </Show>
+        <Show when={fields.includes("category")}>
+          <CategoryOption form={form} job={props.jobs[0]} />
+        </Show>
         <Show when={fields.includes("checksum")}>
           <LimitOption form={form} />
           <ConnectionsOption form={form} fallback={fallback()} />
@@ -68,7 +75,7 @@ function Footer(props: { form: EditForm; onCancel: () => void }) {
     <>
       <Button onClick={() => props.onCancel()}>Cancel</Button>
       <Button variant="primary" disabled={!props.form.canSave()} onClick={() => void props.form.submit()}>
-        {props.form.isSaving() ? "Moving…" : "Save"}
+        {props.form.isSaving() ? (props.form.isMoving() ? "Moving…" : "Saving…") : "Save"}
       </Button>
     </>
   );
@@ -109,6 +116,30 @@ function FolderField(props: { form: EditForm; sheet: EditSheetProps }) {
       <Show when={text()}>{(shown) => <FieldMessage id="edit-folder-message" severity="danger" text={shown()} />}</Show>
       <Show when={warning()}>{(shown) => <InlineAlert severity="warning">{shown()}</InlineAlert>}</Show>
     </div>
+  );
+}
+
+/** The job's category, which follows the job while the sheet is open until it is chosen here. */
+function CategoryOption(props: { form: EditForm; job: JobView | undefined }) {
+  const { form } = props;
+  const lists = () => form.categories.settings()?.lists;
+  /** What the rules pick: the category the engine reports while it is theirs, else the one this name and type give. */
+  const automatic = () => {
+    const found = lists();
+    if (found === undefined || props.job === undefined) {
+      return undefined;
+    }
+    return props.job.isCategoryChosen ? assignCategory(form.value("name"), props.job.mime, found) : props.job.category;
+  };
+  return (
+    <CategoryField
+      lists={lists()}
+      failure={form.categories.failure()}
+      value={form.value("category")}
+      automatic={automatic()}
+      refusal={form.refused()?.field === "category" ? form.refused()?.text : undefined}
+      onChange={(category) => form.set("category", category)}
+    />
   );
 }
 

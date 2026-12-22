@@ -1,6 +1,6 @@
 // The job view's timers and window-wide input.
 
-import { createSignal, onCleanup } from "solid-js";
+import { type Accessor, createSignal, onCleanup } from "solid-js";
 
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { copier } from "../detail/copy";
@@ -98,10 +98,10 @@ export function createRemoval(api: EngineApi, table: JobTable) {
 }
 
 /** The questions and the clipboard copy the actions lead to, and what hands each its jobs. */
-export function createDialogs(api: EngineApi, table: JobTable) {
+export function createDialogs(api: EngineApi, table: JobTable, revision: Accessor<number>) {
   const removal = createRemoval(api, table);
   const redownload = createRedownload(api, table);
-  const edit = createEdit(table);
+  const edit = createEdit(table, revision);
   const copy = copier();
   const copyUrls = (ids: string[]) => {
     const { text, what } = urlCopy(ids.flatMap((id) => table.row(id) ?? []));
@@ -114,20 +114,33 @@ export function createDialogs(api: EngineApi, table: JobTable) {
 /** The field the edit sheet opens on. */
 export type EditFocus = "name" | "checksum";
 
-/** The edit sheet: the unfinished jobs it is about while it is open, and the field it opens on. */
-export function createEdit(table: JobTable) {
-  const [jobs, setJobs] = createSignal<readonly JobView[] | null>(null);
+/** The edit sheet: the jobs it is about while it is open, as the table has them now, and the field it opens on. */
+export function createEdit(table: JobTable, revision: Accessor<number>) {
+  const [ids, setIds] = createSignal<readonly string[] | null>(null);
   const [focus, setFocus] = createSignal<EditFocus>("name");
-  const open = (ids: string[], field: EditFocus) => {
+  let known: readonly JobView[] = [];
+  const open = (opened: string[], field: EditFocus) => {
     setFocus(field);
-    setJobs(ids.flatMap((id) => table.row(id)?.job ?? []));
+    known = opened.flatMap((id) => table.row(id)?.job ?? []);
+    setIds(opened);
+  };
+  /** A job the table lost while the sheet is open stays as it was last seen. */
+  const jobs = (): readonly JobView[] | null => {
+    const opened = ids();
+    if (opened === null) {
+      return null;
+    }
+    revision();
+    const live = opened.flatMap((id) => table.row(id)?.job ?? []);
+    known = live.length === 0 ? known : live;
+    return known;
   };
   return {
     jobs,
     focus,
     ask: (ids: string[]) => open(ids, "name"),
     askChecksum: (ids: string[]) => open(ids, "checksum"),
-    close: () => setJobs(null),
+    close: () => setIds(null),
   };
 }
 

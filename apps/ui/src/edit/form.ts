@@ -3,20 +3,21 @@
 
 import { createMemo, createSignal } from "solid-js";
 
+import { useCategorySettings } from "../category/settings";
 import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { failureReason } from "../request/credentials";
 import { blankDraft, draftOf, draftProblem, type RequestDraft, requestUpdate, type SavedRequest, savedOf, typedHeaders } from "../request/model";
 import { type Draft, type Field, isMixed, problems, type Refusal, save, saveRefusal, startValue, updates } from "./model";
 
-/** What was typed per field; a value equal to the start is no change. */
-function createDraft(jobs: readonly JobView[], onEdit: () => void) {
+/** What was typed per field; a value equal to the start is no change. A field not typed in follows the jobs as they change. */
+function createDraft(jobs: () => readonly JobView[], onEdit: () => void) {
   const [draft, setDraft] = createSignal<Draft>({});
-  const value = (field: Field) => draft()[field] ?? startValue(jobs, field);
-  const placeholder = (field: Field) => (draft()[field] === undefined && isMixed(jobs, field) ? "Mixed" : "");
+  const value = (field: Field) => draft()[field] ?? startValue(jobs(), field);
+  const placeholder = (field: Field) => (draft()[field] === undefined && isMixed(jobs(), field) ? "Mixed" : "");
   const set = (field: Field, next: string) => {
     const { [field]: _dropped, ...rest } = draft();
-    setDraft(next === startValue(jobs, field) ? rest : { ...rest, [field]: next });
+    setDraft(next === startValue(jobs(), field) ? rest : { ...rest, [field]: next });
     onEdit();
   };
   return { draft, value, placeholder, set };
@@ -40,7 +41,7 @@ function createFolderPicker(value: () => string, set: (folder: string) => void) 
 
 /** The saved request options of a one-job edit, read when it opens, and what is typed over them. */
 function createRequestState(api: EngineApi, jobs: readonly JobView[], onEdit: () => void) {
-  const job = jobs.length === 1 ? jobs[0] : undefined;
+  const job = jobs.length === 1 && jobs[0]?.state !== "complete" ? jobs[0] : undefined;
   const [saved, setSaved] = createSignal<SavedRequest>(savedOf(job, undefined));
   const [draft, setDraft] = createSignal<RequestDraft>(draftOf(saved()));
   const [isLoaded, setLoaded] = createSignal(false);
@@ -64,7 +65,8 @@ function createRequestState(api: EngineApi, jobs: readonly JobView[], onEdit: ()
   return { saved, draft, isLoaded, failure, change, scrub, update: () => requestUpdate(draft(), saved()), problem: () => draftProblem(draft()) };
 }
 
-export function createEditForm(api: EngineApi, jobs: readonly JobView[], onSaved: () => void) {
+export function createEditForm(api: EngineApi, jobs: () => readonly JobView[], onSaved: () => void) {
+  const categories = useCategorySettings(api);
   const [isSaving, setSaving] = createSignal(false);
   const [refused, setRefused] = createSignal<Refusal | undefined>(undefined);
   const picker = createFolderPicker(() => fields.value("folder"), (folder) => fields.set("folder", folder));
@@ -73,8 +75,8 @@ export function createEditForm(api: EngineApi, jobs: readonly JobView[], onSaved
     picker.clear();
   };
   const fields = createDraft(jobs, clearRefusal);
-  const request = createRequestState(api, jobs, clearRefusal);
-  const calls = createMemo(() => updates(jobs, fields.draft(), request.update()));
+  const request = createRequestState(api, jobs(), clearRefusal);
+  const calls = createMemo(() => updates(jobs(), fields.draft(), request.update()));
   const found = createMemo(() => problems(fields.draft()));
   const isBlocked = () => refused() !== undefined && refused()?.field !== "sheet";
   const isValid = () => Object.keys(found()).length === 0 && request.problem() === undefined;
@@ -94,7 +96,8 @@ export function createEditForm(api: EngineApi, jobs: readonly JobView[], onSaved
       setSaving(false);
     }
   };
-  return { ...fields, request, problems: found, refused, pickFailure: picker.failure, isSaving, canSave, submit, chooseFolder: picker.choose };
+  const isMoving = () => fields.draft().name !== undefined || fields.draft().folder !== undefined;
+  return { ...fields, request, categories, isMoving, problems: found, refused, pickFailure: picker.failure, isSaving, canSave, submit, chooseFolder: picker.choose };
 }
 
 export type EditForm = ReturnType<typeof createEditForm>;

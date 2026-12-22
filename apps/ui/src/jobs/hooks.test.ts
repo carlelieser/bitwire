@@ -33,7 +33,7 @@ describe("createEdit", () => {
   table.load([{ id: "j1", name: "a.iso", state: "paused" } as JobView]);
 
   it("opens on Name for Edit and on Checksum for Add checksum", () => {
-    const edit = createEdit(table);
+    const edit = createEdit(table, () => 0);
     edit.askChecksum(["j1"]);
     expect([edit.focus(), edit.jobs()?.map((job) => job.id)]).toEqual(["checksum", ["j1"]]);
 
