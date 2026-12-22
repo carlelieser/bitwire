@@ -2,26 +2,51 @@
 //! deadline, so a wedged engine fails the command instead of hanging it.
 
 use std::io;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bw_core::api::settings::{SettingsResetParams, SettingsView};
 use bw_rpc_client::{Client, ClientError};
 use serde_json::Value;
 
+/// The `-v` lines of a run: each request and how long it took.
+pub type Log = Arc<Mutex<Vec<String>>>;
+
 pub struct Session {
     client: Client,
     within: Duration,
+    log: Option<Log>,
 }
 
 impl Session {
     pub(super) fn new(client: Client, within: Duration) -> Self {
-        Self { client, within }
+        Self {
+            client,
+            within,
+            log: None,
+        }
+    }
+
+    /// The same session, saying in `log` what each call asked and how
+    /// long the engine took to answer.
+    pub(super) fn logging(self, log: Option<Log>) -> Self {
+        Self { log, ..self }
     }
 
     pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, ClientError> {
-        match tokio::time::timeout(self.within, self.client.call(method, params)).await {
+        let began = tokio::time::Instant::now();
+        let called = match tokio::time::timeout(self.within, self.client.call(method, params)).await {
             Ok(called) => called,
             Err(_) => Err(timed_out(method, self.within)),
+        };
+        let outcome = if called.is_ok() { "answered" } else { "failed" };
+        self.note(format!("{method} {outcome} in {} ms", began.elapsed().as_millis()));
+        called
+    }
+
+    fn note(&self, line: String) {
+        if let Some(log) = &self.log {
+            log.lock().expect("the log").push(line);
         }
     }
 

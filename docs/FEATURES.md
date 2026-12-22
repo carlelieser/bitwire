@@ -2894,7 +2894,15 @@ CLI never has a list of limits of its own.
 - No setting holds a secret (credentials live in the system keychain), so
   nothing is redacted; a setting that held one must be masked here before
   it is built.
-- Global options: `--json`, `--no-spawn`, and `--data-dir <path>`. Without
+- Global options: `--json`, `--no-spawn`, `-q`, `-v`, `--color`, and
+  `--data-dir <path>`. `-q` prints errors only: a command that succeeds
+  prints nothing, its `--json` document included. `-v` writes, on stderr
+  before the result, `bitwire: connected to {endpoint}` and one
+  `bitwire: {method} answered in {n} ms` (or `failed in`) per request; `-q`
+  with `-v` is a usage error. `--color auto|always|never` and `NO_COLOR`
+  are read by every command, but `config` prints no color, so they change
+  its output in nothing; the commands that color (`ls`, `get`, `watch`)
+  follow them. Without
   `--data-dir` the CLI finds the engine where `bitwired` and the desktop
   app do (ARCHITECTURE §8.2: portable mode, then `BITWIRE_DATA_DIR`, then
   the per-user folders); `--data-dir` is an explicit override of all three

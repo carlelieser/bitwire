@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 #[derive(Debug, Parser)]
 #[command(name = "bitwire", version, about = "Bitwire command-line client")]
@@ -24,6 +24,24 @@ pub struct GlobalArgs {
     /// The engine's data folder, instead of the per-user one
     #[arg(long, global = true, value_name = "PATH")]
     pub data_dir: Option<PathBuf>,
+    /// Print errors only
+    #[arg(short, long, global = true, conflicts_with = "verbose")]
+    pub quiet: bool,
+    /// Also print each request to the engine and how long it took
+    #[arg(short, long, global = true)]
+    pub verbose: bool,
+    /// When to color output; NO_COLOR set means never under auto
+    #[arg(long, global = true, value_enum, default_value_t = Color::Auto, value_name = "WHEN")]
+    pub color: Color,
+}
+
+/// `--color`. No command colors its output yet, so each choice prints the
+/// same; the commands that color, as `ls` and `get`, follow it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Color {
+    Auto,
+    Always,
+    Never,
 }
 
 #[derive(Debug, Subcommand)]

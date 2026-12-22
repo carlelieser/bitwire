@@ -17,7 +17,7 @@ use bw_rpc_client::location;
 pub use attempt::Deadlines;
 use attempt::{Missed, attempt};
 pub use launch::{Engine, Exited, Launch, Launched, Process};
-pub use session::Session;
+pub use session::{Log, Session};
 
 use crate::cli::GlobalArgs;
 use crate::exit;
@@ -36,6 +36,11 @@ const DEADLINES: Deadlines = Deadlines {
 #[allow(async_fn_in_trait, reason = "only this crate and its tests implement it")]
 pub trait Connect {
     async fn connect(&self) -> Result<Session, Failure>;
+
+    /// What `-v` prints: the connection and each request, in order.
+    fn detail(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// How an engine this run starts is waited for.
@@ -64,6 +69,8 @@ pub struct LocalEngine<L = Process> {
     data_dir: Option<PathBuf>,
     may_spawn: bool,
     start: Start<L>,
+    /// Kept with `-v`.
+    log: Option<Log>,
 }
 
 impl LocalEngine {
@@ -78,6 +85,7 @@ impl<L: Launch> LocalEngine<L> {
             data_dir: global.data_dir.clone(),
             may_spawn: !global.no_spawn,
             start,
+            log: global.verbose.then(Log::default),
         }
     }
 
@@ -153,15 +161,33 @@ fn watch(started: &mut Option<Box<dyn Launched>>) -> Result<bool, Failure> {
     }
 }
 
+impl<L: Launch> LocalEngine<L> {
+    async fn reach(&self, at: &Location) -> Result<Session, Failure> {
+        match attempt(at, self.start.deadlines).await {
+            Ok(session) => Ok(session),
+            Err(Missed::Failed(failure)) => Err(failure),
+            Err(Missed::Refused(_)) => self.wait(at, None).await,
+            Err(Missed::Absent) if self.may_spawn => self.start_and_wait(at).await,
+            Err(Missed::Absent) => Err(Failure::engine_unavailable()),
+        }
+    }
+}
+
 impl<L: Launch> Connect for LocalEngine<L> {
     async fn connect(&self) -> Result<Session, Failure> {
         let at = self.location()?;
-        match attempt(&at, self.start.deadlines).await {
-            Ok(session) => Ok(session),
-            Err(Missed::Failed(failure)) => Err(failure),
-            Err(Missed::Refused(_)) => self.wait(&at, None).await,
-            Err(Missed::Absent) if self.may_spawn => self.start_and_wait(&at).await,
-            Err(Missed::Absent) => Err(Failure::engine_unavailable()),
+        let session = self.reach(&at).await?;
+        if let Some(log) = &self.log {
+            let endpoint = attempt::shown(&location::endpoint(&at.data));
+            log.lock().expect("the log").push(format!("connected to {endpoint}"));
         }
+        Ok(session.logging(self.log.clone()))
+    }
+
+    fn detail(&self) -> Vec<String> {
+        let Some(log) = &self.log else {
+            return Vec::new();
+        };
+        log.lock().expect("the log").clone()
     }
 }

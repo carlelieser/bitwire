@@ -32,6 +32,11 @@ impl<'a> Console<'a> {
         }
     }
 
+    /// A line of `-v` detail, on stderr.
+    pub fn note(&mut self, line: &str) {
+        let _ = writeln!(self.err, "bitwire: {line}");
+    }
+
     pub fn usage(&mut self, text: &str) {
         let _ = write!(self.err, "{text}");
     }

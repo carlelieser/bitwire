@@ -31,8 +31,17 @@ pub async fn run<C: Connect>(
         Ok(cli) => cli,
         Err(error) => return usage(&error, console),
     };
-    let outcome = execute(&cli, &connector(&cli.global)).await;
-    match outcome.and_then(|text| console.result(&text).map_err(|error| Failure::unwritten(&error))) {
+    let connector = connector(&cli.global);
+    let outcome = execute(&cli, &connector).await;
+    for line in connector.detail() {
+        console.note(&line);
+    }
+    let shown = match outcome {
+        Ok(_) if cli.global.quiet => Ok(()),
+        Ok(text) => console.result(&text).map_err(|error| Failure::unwritten(&error)),
+        Err(failure) => Err(failure),
+    };
+    match shown {
         Ok(()) => exit::SUCCESS,
         Err(failure) => {
             console.failure(&failure);
