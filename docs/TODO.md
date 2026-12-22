@@ -81,7 +81,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Upload speed while seeding | Torrents | Unscheduled |
-| Stop an idle engine after **Quit Bitwire** | Idle exit | With the feature |
 
 ### Updates
 

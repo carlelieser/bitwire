@@ -21,6 +21,7 @@ mod fresh;
 mod halt;
 mod history;
 mod hosts;
+mod idle;
 mod inspect;
 mod jobs;
 mod lifecycle;

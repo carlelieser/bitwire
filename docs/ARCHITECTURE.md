@@ -61,7 +61,35 @@ The engine runs as a per-user background process and holds an exclusive lock
   engine exits after `engine.idle_exit` (default 10 min) with no connected
   client and no active, scheduled, or seeding job.
 - **Headless installs:** a systemd user unit, a system unit with a dedicated
-  account, or the Docker image; `engine.idle_exit` is `never`.
+  account, or the Docker image; `engine.idle_exit` is `never`, which the
+  unit or image sets (`--set engine.idle_exit=never` or
+  `BITWIRE_ENGINE_IDLE_EXIT=never`).
+
+**Idle exit.** The engine is idle while no client is connected and it has
+no work. Work is a job that holds a queue slot (`Starting` through
+`PostProcessing`, `Waiting` for a retry or for the network included), a
+job that would get one (`Queued` in a queue that is not paused, the gap
+between one job ending and the next starting included), and a job's run
+that has yet to let go of its part. A paused or finished job, a job queued
+in a paused queue, and an open undo window wait for a client, so they are
+not work. Seeding and scheduler windows (F-3.5) are work once built.
+
+- Once idle for `engine.idle_exit` on the engine's clock, the engine stops
+  as `engine.shutdown` stops it: it accepts no more connections,
+  checkpoints and closes every job, releases `engine.lock`, and exits
+  with 0.
+- A client connecting, or a job's run starting or ending, during the wait
+  starts it over from the full period.
+- A connection counts as a client from the moment it is accepted, before
+  `api.hello`, until it closes; a call in progress, such as `job.add`,
+  keeps its connection open, so its work is stored before its client
+  stops counting.
+- The server decides between accepts and reads the client count last, so
+  no connection is accepted once it has decided. A client still connecting
+  then is refused: the endpoint is gone, or the connection the engine had
+  not accepted is closed. An app that finds no endpoint starts a new
+  engine, which exits with 3 while the old one still holds `engine.lock`,
+  and starts it again until it holds the lock.
 
 ## 3. Layers
 
@@ -1655,7 +1683,7 @@ is the empty list.
 | `proxy.bypass`                 | `[]`          | Hosts that skip the proxy                            |
 | `tls.insecure_hosts`           | `[]`          | Hosts exempt from certificate validation ([§12.3](#123-security)); set from any layer, like every key |
 | `credentials.backend`, `credentials.vault_key_file` | `"keychain"`, unset | `keychain` or `vault` ([§12.3](#123-security)) |
-| `engine.idle_exit`             | `"10m"`       | `never` on headless installs                         |
+| `engine.idle_exit`             | `"10m"`       | How long the engine runs idle before it exits ([§2](#2-system-context)): 1 minute to 24 hours, or `"never"`; `never` on headless installs |
 | `events.progress_interval`     | `"250ms"`     | Default `job.progress` batching                      |
 | `update.check`, `update.channel` | `true`, `"stable"` | Update checks                                 |
 | `telemetry.crash_reports`, `telemetry.usage` | `false` | Opt-in reporting                           |

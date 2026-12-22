@@ -33,7 +33,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinSet;
 
-pub use listener::Listener;
+pub use listener::{Accept, Connection, Listener};
 pub use openrpc::document as openrpc_document;
 
 /// A new receiver of the engine's domain events.
@@ -152,13 +152,22 @@ fn reply(result: &impl Serialize) -> Outcome {
 }
 
 /// Accepts connections until `config.shutdown` is set, serving each on its
-/// own task. Returns once they have sent what they owe, so the client that
+/// own task, and sets it once the engine has been idle for
+/// `engine.idle_exit`. Each connection counts as a client from the moment
+/// it is accepted until its task ends, and the idle wait is polled only
+/// here, between accepts, so no connection is accepted once it is decided;
+/// a client still connecting then is refused as the listener closes.
+/// Returns once the connections have sent what they owe, so the client that
 /// asked for the stop hears back before the process ends.
-pub async fn serve(mut listener: Listener, config: Arc<ServerConfig>) {
+pub async fn serve(mut listener: impl Accept, config: Arc<ServerConfig>) {
     let mut shutdown = config.shutdown.subscribe();
     let mut connections = JoinSet::new();
+    let clients = watch::Sender::new(0);
+    let idle = config.engine.until_idle(clients.subscribe());
+    tokio::pin!(idle);
     while !*shutdown.borrow_and_update() {
         tokio::select! {
+            biased;
             accepted = listener.accept() => {
                 let Ok(stream) = accepted else { continue };
                 let config = Arc::clone(&config);
@@ -169,8 +178,13 @@ pub async fn serve(mut listener: Listener, config: Arc<ServerConfig>) {
             }
             Some(_) = connections.join_next() => {}
             _ = shutdown.changed() => {}
+            () = &mut idle => {
+                config.shutdown.send_replace(true);
+            }
         }
+        clients.send_replace(connections.len());
     }
+    drop(listener);
     let drained = async { while connections.join_next().await.is_some() {} };
     // A client that never reads its answer must not keep the engine running.
     let _ = tokio::time::timeout(DRAIN_TIMEOUT, drained).await;

@@ -87,6 +87,8 @@ pub(crate) struct Core {
     pub(crate) is_stopping: AtomicBool,
     /// One add at a time, so two cannot both miss the other's duplicate.
     pub(crate) adding: tokio::sync::Mutex<()>,
+    /// Sent as each job's run starts and once it has ended.
+    pub(crate) activity: watch::Sender<()>,
 }
 
 /// The running engine. Cloning shares it.
@@ -139,6 +141,7 @@ impl Engine {
             kick,
             is_stopping: AtomicBool::new(false),
             adding: tokio::sync::Mutex::default(),
+            activity: watch::Sender::new(()),
         });
         tokio::spawn(link_logins::on_open(Arc::downgrade(&core)));
         tokio::spawn(schedule::on_kick(Arc::downgrade(&core), kicks));
