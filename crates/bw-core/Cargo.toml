@@ -20,6 +20,7 @@ roaring = "0.12"
 unicode-normalization = "0.1"
 ulid = { version = "3", default-features = false }
 url = "2"
+zeroize = "1"
 
 [dev-dependencies]
 bw-testkit.workspace = true

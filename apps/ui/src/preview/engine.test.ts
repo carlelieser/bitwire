@@ -269,6 +269,15 @@ describe("refusals", () => {
       message: "storage.default_dir is not an existing folder",
     });
   });
+
+  it("refuses an add as an engine with a locked keychain does", async () => {
+    const { engine } = start();
+
+    await expect(engine.jobAdd({ inputs: ["https://a.example/keychain-locked.zip"] })).rejects.toMatchObject({
+      code: 1301,
+      data: { kind: "storage", error: { kind: "storage", detail: "credentials_unavailable" } },
+    });
+  });
 });
 
 describe("settings", () => {

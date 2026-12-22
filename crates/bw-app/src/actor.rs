@@ -98,12 +98,16 @@ async fn settle(shared: &Shared, id: JobId, event: Event) {
     drop(outcome);
 }
 
-/// Fails the job with `failure`, keeping its message for the detail pane.
+/// Fails the job with `failure`, keeping its message and detail for the
+/// detail pane.
 async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
     let change = Change {
         event: Event::Fatal(failure.kind),
         command: "job actor",
-        edit: |job: &mut JobRecord| job.error_message = Some(failure.message),
+        edit: |job: &mut JobRecord| {
+            job.error_message = Some(failure.message);
+            job.error_detail = failure.detail;
+        },
         extra: Vec::new(),
     };
     drop(shared.jobs.apply_change(id, change).await);

@@ -1,14 +1,16 @@
 //! `Keychain` over keyring's in-memory store: it meets the `CredentialPort`
 //! contract, and a keychain that cannot open fails each call instead of
-//! the engine's start.
+//! the engine's start. The store is chosen inside the crate, so no build
+//! of Bitwire can point the keychain anywhere but the system's.
 
 use std::sync::Arc;
 
-use bw_adapter_os::Keychain;
 use bw_core::ports::CredentialPort;
 use bw_core::request::{CredentialRef, Secret};
 use bw_testkit::contract;
 use keyring_core::{CredentialStore, Error, mock};
+
+use super::Keychain;
 
 fn memory_store() -> keyring_core::Result<Arc<CredentialStore>> {
     Ok(mock::Store::new()?)

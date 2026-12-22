@@ -7,6 +7,7 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
+use zeroize::Zeroize;
 
 use crate::ids::{ResourceId, SourceId};
 use crate::insecure_hosts::InsecureHosts;
@@ -31,9 +32,41 @@ impl Secret {
     }
 }
 
+/// The value is overwritten when the secret is dropped.
+impl Drop for Secret {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
 impl fmt::Debug for Secret {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("Secret(<redacted>)")
+    }
+}
+
+/// The page a download was linked from. It can name private pages, so it
+/// is redacted from `Debug` like a [`Secret`]; it reads as the URL.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct Referrer(Url);
+
+impl Referrer {
+    pub fn new(url: Url) -> Self {
+        Self(url)
+    }
+}
+
+impl std::ops::Deref for Referrer {
+    type Target = Url;
+
+    fn deref(&self) -> &Url {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Referrer {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Referrer(<redacted>)")
     }
 }
 
@@ -49,7 +82,7 @@ pub struct RequestContext {
     pub cookies: Option<Secret>,
     /// Extra headers; values may carry tokens, so all are secret.
     pub headers: Vec<(String, Secret)>,
-    pub referrer: Option<Url>,
+    pub referrer: Option<Referrer>,
     pub user_agent: Option<String>,
     pub credential: Option<CredentialRef>,
     /// Answers to a plugin's `needs-input` form, by field id.

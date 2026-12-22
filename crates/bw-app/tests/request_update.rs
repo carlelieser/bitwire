@@ -8,7 +8,7 @@ use bw_app::{AddJob, AppError, JobChange, NewJob, RequestChange};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{SealedContext, StatePort, StateWrite};
+use bw_core::ports::{FailureDetail, SealedContext, StatePort, StateWrite};
 use bw_core::request::{RequestContext, Secret};
 use bw_core::request_rules::RequestField;
 use support::{Fixture, GatedProtocol, URL};
@@ -42,6 +42,14 @@ async fn update(fixture: &Fixture, id: JobId, request: RequestChange) -> Result<
         ..JobChange::default()
     };
     fixture.engine.update_job(id, change).await.map(|_| ())
+}
+
+/// The detail of a refusal by the credential store, if it is one.
+fn credential_detail<T: std::fmt::Debug>(outcome: &Result<T, AppError>) -> Option<FailureDetail> {
+    match outcome {
+        Err(AppError::Credentials(failure)) => failure.detail,
+        other => panic!("not a credential refusal: {other:?}"),
+    }
 }
 
 /// A started fixture whose default queue is paused, so jobs stay queued.
@@ -145,7 +153,7 @@ async fn a_sealed_row_opens_only_under_its_own_job() {
     fixture.state.commit(vec![swap]).await.expect("commit");
 
     let read = fixture.engine.request_context(second).await;
-    assert!(matches!(read, Err(AppError::Unreadable(_))), "{read:?}");
+    assert_eq!(credential_detail(&read), Some(FailureDetail::CredentialsUnreadable));
     let queue = fixture.engine.default_queue();
     fixture.engine.resume_queue(queue).await.expect("resume");
     let failed = fixture
@@ -154,7 +162,8 @@ async fn a_sealed_row_opens_only_under_its_own_job() {
     let State::Failed(failure) = failed.state else {
         unreachable!("waited for a failure");
     };
-    assert_eq!(failure.kind, JobErrorKind::AuthRequired);
+    assert_eq!(failure.kind, JobErrorKind::Storage);
+    assert_eq!(failed.error_detail, Some(FailureDetail::CredentialsUnreadable));
     let opened = fixture.engine.request_context(first).await.expect("opens");
     assert_eq!(opened.cookies, Some(Secret::new("session=first")));
 }
@@ -183,7 +192,7 @@ async fn a_change_without_the_keychain_changes_nothing() {
     };
     let refused = update(&restarted, id, change).await;
 
-    assert!(matches!(refused, Err(AppError::Unreadable(_))), "{refused:?}");
+    assert_eq!(credential_detail(&refused), Some(FailureDetail::CredentialsUnavailable));
     assert_eq!(stored(&restarted, id).await, Some(before));
     assert_eq!(restarted.engine.job(id).await.expect("job").state, State::Queued);
 }

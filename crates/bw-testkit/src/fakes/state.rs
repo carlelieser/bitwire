@@ -222,6 +222,10 @@ impl StatePort for MemoryState {
         self.read(|data| data.settings.get(key).cloned())
     }
 
+    async fn has_request_contexts(&self) -> Result<bool, StateError> {
+        self.read(|data| !data.contexts.is_empty())
+    }
+
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
         self.read(|data| data.contexts.get(&job).cloned())
     }

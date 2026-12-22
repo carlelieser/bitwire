@@ -128,7 +128,7 @@ pub struct UpdateParams {
         skip_serializing_if = "Option::is_none"
     )]
     #[schemars(extend("x-clearable" = true))]
-    pub referrer: Option<Option<String>>,
+    pub referrer: Option<Option<Secret>>,
 }
 
 /// `job.retry`: queues failed jobs again.

@@ -46,7 +46,8 @@ impl SqliteStore {
                 "PRAGMA journal_mode = WAL;
                  PRAGMA synchronous = NORMAL;
                  PRAGMA foreign_keys = ON;
-                 PRAGMA busy_timeout = 5000;",
+                 PRAGMA busy_timeout = 5000;
+                 PRAGMA secure_delete = ON;",
             )
             .map_err(codec::state_error)?;
         migrate::migrate(&mut connection, path)?;
@@ -114,6 +115,10 @@ impl StatePort for SqliteStore {
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
         self.run(move |connection| queries::request_context(connection, job))
             .await
+    }
+
+    async fn has_request_contexts(&self) -> Result<bool, StateError> {
+        self.run(queries::has_request_contexts).await
     }
 
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {

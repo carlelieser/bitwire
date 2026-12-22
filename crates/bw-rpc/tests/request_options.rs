@@ -1,5 +1,6 @@
 //! `job.add`'s request options: accepted, never reported back, and refused
-//! with the option they are about, without quoting a secret.
+//! with the option they are about, or where they went wrong, without
+//! quoting a secret.
 
 mod support;
 
@@ -85,4 +86,86 @@ async fn a_refused_option_names_its_field_and_adds_nothing() {
     }
     let listed = peer.ok("job.list", json!({})).await;
     assert_eq!(listed["jobs"], json!([]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_locked_keychain_refuses_the_add_as_unavailable_credentials() {
+    let mut peer = Peer::ready().await;
+    peer.credentials.set_unavailable(true);
+
+    let response = peer
+        .call("job.add", json!({ "inputs": [URL], "options": options() }))
+        .await;
+
+    let error = response.error.expect("refused");
+    assert_eq!(error.code, 1301);
+    assert_eq!(
+        error.data,
+        json!({
+            "kind": "storage",
+            "error": { "kind": "storage", "detail": "credentials_unavailable" },
+        })
+    );
+    assert_hidden("the refusal", &json!(error.message));
+    let listed = peer.ok("job.list", json!({})).await;
+    assert_eq!(listed["jobs"], json!([]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn malformed_options_are_refused_by_where_they_are_without_quoting_them() {
+    let mut peer = Peer::ready().await;
+    let malformed = [
+        (json!({ "headers": TOKEN }), "`options.headers` is not valid"),
+        (json!({ "cookies": [COOKIE] }), "`options.cookies` is not valid"),
+        (
+            json!({ "headers": [{ "name": "Authorization", "value": [TOKEN] }] }),
+            "`options.headers[0].value` is not valid",
+        ),
+        (
+            json!({ "headers": [{ "value": TOKEN }] }),
+            "`options.headers[0]` lacks the field `name`",
+        ),
+    ];
+
+    for (options, message) in malformed {
+        let response = peer
+            .call("job.add", json!({ "inputs": [URL], "options": options }))
+            .await;
+
+        let error = response.error.expect("refused");
+        assert_eq!(error.code, -32602, "{options}");
+        assert_eq!(error.message, message);
+    }
+    let response = peer.call("job.add", json!(TOKEN)).await;
+    assert_eq!(
+        response.error.expect("refused").message,
+        "the params are not valid"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_skipped_duplicate_says_its_options_were_not_applied_and_makes_no_key() {
+    let mut peer = Peer::ready().await;
+    peer.serve(URL, BODY);
+    let first = peer.ok("job.add", json!({ "inputs": [URL] })).await;
+
+    let refused = peer
+        .call("job.add", json!({ "inputs": [URL], "options": options() }))
+        .await;
+    let skipped = peer
+        .ok(
+            "job.add",
+            json!({ "inputs": [URL], "options": options(), "onDuplicate": "skip" }),
+        )
+        .await;
+
+    assert_eq!(refused.error.expect("a duplicate").data["kind"], "duplicate");
+    assert_eq!(skipped["jobs"], json!([]));
+    assert_eq!(skipped["skipped"][0]["id"], first["jobs"][0]["id"]);
+    assert_eq!(peer.credentials.names(), Vec::<String>::new(), "no key was made");
+    assert_eq!(skipped["requestOptionsNotApplied"], true);
+    let plain = peer
+        .ok("job.add", json!({ "inputs": [URL], "onDuplicate": "skip" }))
+        .await;
+    assert_eq!(plain.get("requestOptionsNotApplied"), None);
 }

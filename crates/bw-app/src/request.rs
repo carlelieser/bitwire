@@ -7,10 +7,10 @@ use std::fmt;
 
 use bw_core::ids::JobId;
 use bw_core::ports::StateWrite;
-use bw_core::request::{RequestContext, Secret};
+use bw_core::request::{Referrer, RequestContext, Secret};
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
-use url::Url;
 
+use crate::contexts::FIRST_REVISION;
 use crate::settings::PER_JOB;
 use crate::{AppError, Engine};
 
@@ -22,7 +22,7 @@ pub struct RequestChange {
     pub headers: Option<Vec<(String, Secret)>>,
     pub cookies: Option<Option<Secret>>,
     pub user_agent: Option<Option<String>>,
-    pub referrer: Option<Option<Url>>,
+    pub referrer: Option<Option<Referrer>>,
 }
 
 impl fmt::Debug for RequestChange {
@@ -99,16 +99,17 @@ impl Engine {
         match shared.jobs.state.request_context(id).await? {
             Some(sealed) => shared
                 .contexts
-                .open(id, &sealed)
+                .open(id, FIRST_REVISION, &sealed)
                 .await
-                .map_err(|failure| AppError::Unreadable(failure.message)),
+                .map_err(AppError::Credentials),
             None => Ok(RequestContext::default()),
         }
     }
 
     /// Applies `change` to the job's stored options, checks the whole
-    /// result as `job.add` would, and returns the write that stores it: sealed again under a fresh nonce, or the
-    /// row removed once nothing is left. The caller holds `editing`.
+    /// result as `job.add` would, and returns the write that stores it:
+    /// sealed again under a fresh nonce, or the row removed once nothing is
+    /// left. The caller holds `editing`.
     pub(crate) async fn changed_context(
         &self,
         id: JobId,
@@ -120,7 +121,7 @@ impl Engine {
         if context == RequestContext::default() {
             return Ok(StateWrite::DeleteRequestContext(id));
         }
-        let sealed = self.core.shared.contexts.seal(id, &context).await?;
+        let sealed = self.core.shared.contexts.seal(id, FIRST_REVISION, &context).await?;
         Ok(StateWrite::PutRequestContext { job: id, sealed })
     }
 }

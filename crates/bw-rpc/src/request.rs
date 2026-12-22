@@ -12,7 +12,10 @@ use crate::jobs::app_error;
 
 /// The request context `params` give; the engine checks the rest of it.
 pub fn request_context(params: &RequestParams) -> Result<RequestContext, RpcError> {
-    let referrer = params.referrer.as_deref().map(request_rules::referrer);
+    let referrer = params
+        .referrer
+        .as_ref()
+        .map(|referrer| request_rules::referrer(referrer.expose()));
     Ok(RequestContext {
         cookies: params.cookies.clone(),
         headers: header_pairs(&params.headers),
@@ -25,7 +28,9 @@ pub fn request_context(params: &RequestParams) -> Result<RequestContext, RpcErro
 /// What `job.update` changes of the job's request options.
 pub fn request_change(params: &UpdateParams) -> Result<RequestChange, RpcError> {
     let referrer = params.referrer.as_ref().map(|referrer| {
-        let parsed = referrer.as_deref().map(request_rules::referrer);
+        let parsed = referrer
+            .as_ref()
+            .map(|referrer| request_rules::referrer(referrer.expose()));
         parsed.transpose().map_err(refused)
     });
     Ok(RequestChange {

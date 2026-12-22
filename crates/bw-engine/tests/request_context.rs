@@ -2,10 +2,9 @@
 //! database file: its cookie and headers reach the origin they were given
 //! for on the probe and every range, never the origin a redirect leads to;
 //! nothing on disk holds them in plain text; and after a restart the key
-//! in the keychain opens them, while a lost key fails the job with
-//! `auth_required`. The clock never moves.
+//! in the keychain opens them, while a lost key fails the job as an
+//! unreadable context. The clock never moves.
 
-use std::future::Future;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -15,7 +14,7 @@ use bw_app::{AddJob, Engine, Layers, NewJob, Ports, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
-use bw_core::ports::StatePort;
+use bw_core::ports::{FailureDetail, JobRecord, StatePort};
 use bw_core::request::{RequestContext, Secret};
 use bw_core::request_rules::referrer;
 use bw_core::time::Timestamp;
@@ -28,11 +27,13 @@ const PATH: &str = "/files/private.bin";
 const COOKIE: &str = "session=c00k1e-s3cret";
 const TOKEN: &str = "Bearer t0ken-s3cret";
 const AGENT: &str = "Mozilla/5.0 (Bitwire test)";
-const REFERRER: &str = "https://example.com/page";
+/// Where the page the link was on sits on the origin server.
+const PAGE: &str = "/page/r3ferrer-s3cret";
 
 struct Setup {
     store: SqliteStore,
     credentials: Arc<MemoryCredentials>,
+    events: Arc<RecordingSink>,
     data: tempfile::TempDir,
     folder: tempfile::TempDir,
 }
@@ -44,6 +45,26 @@ impl Setup {
         Self {
             store,
             credentials: Arc::default(),
+            events: Arc::default(),
+            data,
+            folder: tempfile::tempdir().expect("temp dir"),
+        }
+    }
+
+    /// The data folder copied to another place while no engine runs, as a
+    /// user moving it would; downloads still go to the first one's folder.
+    fn moved(&self) -> Self {
+        let data = tempfile::tempdir().expect("temp dir");
+        for entry in std::fs::read_dir(self.data.path()).expect("data folder") {
+            let path = entry.expect("entry").path();
+            let name = path.file_name().expect("a file name");
+            std::fs::copy(&path, data.path().join(name)).expect("copied");
+        }
+        let store = SqliteStore::open(&data.path().join("bitwire.db")).expect("open");
+        Self {
+            store,
+            credentials: self.credentials.clone(),
+            events: Arc::default(),
             data,
             folder: tempfile::tempdir().expect("temp dir"),
         }
@@ -56,7 +77,7 @@ impl Setup {
             storage: Arc::new(FsStorage::new()),
             protocols: vec![Arc::new(HttpProtocol::new(clock.clone()).expect("client builds"))],
             clock,
-            events: Arc::new(RecordingSink::default()),
+            events: self.events.clone(),
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: Vec::new(),
             credentials: self.credentials.clone(),
@@ -68,39 +89,41 @@ impl Setup {
     }
 }
 
-fn context() -> RequestContext {
+fn context(page: &str) -> RequestContext {
     RequestContext {
         cookies: Some(Secret::new(COOKIE)),
         headers: vec![("Authorization".to_owned(), Secret::new(TOKEN))],
         user_agent: Some(AGENT.to_owned()),
-        referrer: Some(referrer(REFERRER).expect("referrer")),
+        referrer: Some(referrer(page).expect("referrer")),
         ..RequestContext::default()
     }
 }
 
-async fn add(engine: &Engine, input: Locator) -> JobId {
+/// Adds a download of [`PATH`] on `server`, linked from its [`PAGE`].
+async fn add(engine: &Engine, server: &FaultServer) -> JobId {
     let job = AddJob {
-        input,
+        input: Locator::Url(server.url(PATH)),
         directory: None,
         queue: None,
     };
     let new = NewJob {
-        context: context(),
+        context: context(server.url(PAGE).as_str()),
         ..job.into()
     };
     engine.add(new).await.expect("add").id
 }
 
-/// Waits for the job to complete or fail, letting the servers run meanwhile.
-async fn ended(engine: &Engine, id: JobId) -> State {
-    let state = || async { engine.job(id).await.expect("job").state };
-    until(|| async { matches!(state().await, State::Complete | State::Failed(_)) }).await;
-    state().await
-}
-
-async fn until<F: Future<Output = bool>>(condition: impl Fn() -> F) {
-    while !condition().await {
-        tokio::task::yield_now().await;
+/// Waits for the job to complete or fail, reading it again after each event
+/// the engine publishes.
+async fn ended(setup: &Setup, engine: &Engine, id: JobId) -> State {
+    let mut published = setup.events.published();
+    loop {
+        published.mark_unchanged();
+        let state = engine.job(id).await.expect("job").state;
+        if matches!(state, State::Complete | State::Failed(_)) {
+            return state;
+        }
+        published.changed().await.expect("the sink lives");
     }
 }
 
@@ -108,8 +131,9 @@ fn carries_secrets(request: &Recorded) -> bool {
     request.header("cookie") == Some(COOKIE) && request.header("authorization") == Some(TOKEN)
 }
 
-fn carries_context(request: &Recorded) -> bool {
-    request.header("user-agent") == Some(AGENT) && request.header("referer") == Some(REFERRER)
+/// Whether `request` carries the user agent, and `referer` as its referrer.
+fn carries_context(request: &Recorded, referer: &str) -> bool {
+    request.header("user-agent") == Some(AGENT) && request.header("referer") == Some(referer)
 }
 
 /// Every file of the data folder, as bytes: the database and its journals.
@@ -135,86 +159,127 @@ async fn secrets_reach_only_their_origin_and_are_never_stored_in_plain_text() {
     let setup = Setup::new();
     let engine = setup.engine().await;
 
-    let id = add(&engine, Locator::Url(origin.url(PATH))).await;
+    let id = add(&engine, &origin).await;
 
-    assert_eq!(ended(&engine, id).await, State::Complete);
+    assert_eq!(ended(&setup, &engine, id).await, State::Complete);
     let saved = std::fs::read(setup.folder.path().join("private.bin")).expect("downloaded file");
     assert_eq!(saved, BODY);
     let (asked, redirected) = (origin.requests(), elsewhere.requests());
     assert!(asked.len() >= 2, "a probe and a range: {asked:?}");
+    let page = origin.url(PAGE);
     assert!(
         asked
             .iter()
-            .all(|request| carries_secrets(request) && carries_context(request))
+            .all(|request| carries_secrets(request) && carries_context(request, page.as_str()))
     );
     assert!(redirected.len() >= 2, "a probe and a range: {redirected:?}");
-    assert!(redirected.iter().all(carries_context));
+    let page_origin = format!("{}/", page.origin().ascii_serialization());
+    let carries_no_secret =
+        |request: &Recorded| request.header("cookie").is_none() && request.header("authorization").is_none();
     assert!(
         redirected
             .iter()
-            .all(|request| request.header("cookie").is_none())
-    );
-    assert!(
-        redirected
-            .iter()
-            .all(|request| request.header("authorization").is_none())
+            .all(|request| carries_context(request, &page_origin) && carries_no_secret(request))
     );
 
     engine.stop().await;
-    let key = setup
-        .credentials
-        .secret("request-context-key")
-        .expect("a key was made");
+    assert_sealed_at_rest(&setup, id).await;
+}
+
+/// The data folder holds the job's context sealed, and nothing of it, or
+/// of the key, in plain text.
+async fn assert_sealed_at_rest(setup: &Setup, id: JobId) {
+    let names = setup.credentials.names();
+    assert_eq!(names.len(), 1, "one key was made: {names:?}");
+    let key = setup.credentials.secret(&names[0]).expect("the key");
     let stored = stored_bytes(setup.data.path());
-    for plain in ["c00k1e-s3cret", "t0ken-s3cret", AGENT, key.expose()] {
+    for plain in [
+        "c00k1e-s3cret",
+        "t0ken-s3cret",
+        "r3ferrer-s3cret",
+        AGENT,
+        key.expose(),
+    ] {
         assert!(!holds(&stored, plain), "the data folder holds {plain:?}");
     }
     let sealed = setup.store.request_context(id).await.expect("read");
     assert!(sealed.is_some(), "the context stays with the job");
 }
 
-/// Adds a job while its queue is paused, restarts the engine, with the
-/// keychain emptied when `is_key_lost`, and lets the job run.
-async fn run_after_restart(is_key_lost: bool) -> (State, Vec<Recorded>) {
+/// What happens while the engine is stopped.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Between {
+    Nothing,
+    KeyLost,
+    FolderMoved,
+}
+
+/// A job run after a restart, and what its server was asked.
+struct Run {
+    job: JobRecord,
+    requests: Vec<Recorded>,
+    page: String,
+}
+
+/// Adds a job while its queue is paused, restarts the engine after
+/// `between`, and lets the job run.
+async fn run_after_restart(between: Between) -> Run {
     let server = FaultServer::start().await;
     server.serve(PATH, Resource::new(BODY));
     let setup = Setup::new();
     let first = setup.engine().await;
     let queue = first.default_queue();
     first.pause_queue(queue).await.expect("pause");
-    let id = add(&first, Locator::Url(server.url(PATH))).await;
+    let id = add(&first, &server).await;
     first.stop().await;
-    if is_key_lost {
+    if between == Between::KeyLost {
         setup.credentials.clear();
     }
+    let moved = (between == Between::FolderMoved).then(|| setup.moved());
 
-    let second = setup.engine().await;
+    let restarted = moved.as_ref().unwrap_or(&setup);
+    let second = restarted.engine().await;
     second.resume_queue(queue).await.expect("resume");
-    let state = ended(&second, id).await;
+    ended(restarted, &second, id).await;
+    let job = second.job(id).await.expect("job");
     second.stop().await;
-    (state, server.requests())
+    Run {
+        job,
+        requests: server.requests(),
+        page: server.url(PAGE).to_string(),
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_kept_key_opens_the_context_after_a_restart() {
-    let (state, requests) = run_after_restart(false).await;
+    let Run { job, requests, page } = run_after_restart(Between::Nothing).await;
 
-    assert_eq!(state, State::Complete);
+    assert_eq!(job.state, State::Complete);
     assert!(!requests.is_empty());
     assert!(
         requests
             .iter()
-            .all(|request| carries_secrets(request) && carries_context(request))
+            .all(|request| carries_secrets(request) && carries_context(request, &page))
     );
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_lost_key_fails_the_job_with_auth_required_before_any_request() {
-    let (state, requests) = run_after_restart(true).await;
+async fn a_lost_key_fails_the_job_as_unreadable_before_any_request() {
+    let Run { job, requests, .. } = run_after_restart(Between::KeyLost).await;
 
-    let State::Failed(failure) = state else {
-        panic!("the job did not fail: {state:?}");
+    let State::Failed(failure) = job.state else {
+        panic!("the job did not fail: {job:?}");
     };
-    assert_eq!(failure.kind, JobErrorKind::AuthRequired);
+    assert_eq!(failure.kind, JobErrorKind::Storage);
+    assert_eq!(job.error_detail, Some(FailureDetail::CredentialsUnreadable));
     assert_eq!(requests, Vec::new(), "nothing was sent without the context");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_data_folder_in_another_place_keeps_its_key() {
+    let Run { job, requests, .. } = run_after_restart(Between::FolderMoved).await;
+
+    assert_eq!(job.state, State::Complete);
+    assert!(!requests.is_empty());
+    assert!(requests.iter().all(carries_secrets));
 }

@@ -27,7 +27,8 @@ export type AddInput = string | AddEntry;
 
 /**
  * Options shared by every input of one `job.add`. The request options are
- * stored encrypted; no result reports a header or cookie value.
+ * stored encrypted; no result reports a header or cookie value. Cookies
+ * and headers go only to each input's own origin (scheme, host, and port).
  */
 export interface AddOptions {
   /**
@@ -53,8 +54,9 @@ export interface AddOptions {
   queue?: string;
   /**
    * An `http` or `https` URL sent as `Referer`, without its fragment.
+   * It can name a private page, so it is a secret like the cookies.
    */
-  referrer?: string;
+  referrer?: Secret;
   /**
    * Replaces Bitwire's own `User-Agent`.
    */
@@ -66,6 +68,11 @@ export interface AddOptions {
  */
 export interface AddResult {
   jobs: JobView[];
+  /**
+   * An input left out as a duplicate carried request options, which no
+   * job took: the existing job keeps its own. Absent when false.
+   */
+  requestOptionsNotApplied?: boolean;
   /**
    * The existing jobs `onDuplicate: "skip"` left in place.
    */
@@ -218,9 +225,9 @@ export interface ErrorData {
    */
   error?: ErrorCause;
   /**
-   * `invalid_input`: the request option that was refused.
+   * `invalid_input`: the parameter that was refused.
    */
-  field?: RequestField;
+  field?: ErrorField;
   /**
    * `duplicate`: the job that already has the input.
    */
@@ -240,6 +247,13 @@ export interface ErrorData {
 }
 
 /**
+ * The parameter a refusal is about (`data.field`), by the name the caller
+ * gave it. Each value is named on its own, so fields of other methods and
+ * settings join the list as they are, whatever their spelling.
+ */
+export type ErrorField = "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections";
+
+/**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
  * Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
  */
@@ -249,7 +263,7 @@ export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" |
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable";
 
 export interface FreeSpaceResult {
   freeBytes: number;
@@ -267,6 +281,10 @@ export type Include = "segments" | "connections" | "request";
 export type JobErrorKind = "network" | "http_status" | "tls" | "auth_required" | "link_expired" | "remote_changed" | "no_source" | "checksum_mismatch" | "storage" | "signature_invalid" | "post_process" | "archive_password" | "archive_incomplete" | "scan_rejected" | "plugin_fault" | "host_key_unknown";
 
 export interface JobErrorView {
+  /**
+   * What went wrong beyond the kind, when the engine could tell.
+   */
+  detail?: FailureDetail;
   /**
    * A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).
    */
@@ -544,11 +562,6 @@ export interface RemoveResult {
 }
 
 /**
- * The per-job option a refusal is about.
- */
-export type RequestField = "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections";
-
-/**
  * One extra request header.
  */
 export interface RequestHeader {
@@ -579,8 +592,9 @@ export interface RequestParams {
   headers?: RequestHeader[];
   /**
    * An `http` or `https` URL sent as `Referer`, without its fragment.
+   * It can name a private page, so it is a secret like the cookies.
    */
-  referrer?: string;
+  referrer?: Secret;
   /**
    * Replaces Bitwire's own `User-Agent`.
    */
@@ -895,7 +909,7 @@ export interface JobUpdateParams {
   /**
    * Replaces the referrer, or `null` to send none.
    */
-  referrer?: string | null;
+  referrer?: Secret | null;
   /**
    * Replaces the user agent, or `null` for Bitwire's own.
    */

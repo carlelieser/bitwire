@@ -123,7 +123,7 @@ Running downloads keep the settings they started with. This is by design for now
 ## Not verified yet
 
 - [ ] The add dialog's free-space warning in the running desktop app: it was rendered in the browser preview only (the free space there is the fake engine's)
-- [ ] The OS keychain behind request contexts (`Keychain` in `bw-adapter-os`) on macOS, Windows, and Linux: it is tested over keyring's in-memory store and the engine over an in-memory keychain; no key was stored in or read from a real Keychain, Credential Manager, or Secret Service
+- [ ] The OS keychain behind request contexts (`Keychain` in `bw-adapter-os`) on Windows and Linux: it is tested over keyring's in-memory store and the engine over an in-memory keychain; no key was stored in or read from a real Credential Manager or Secret Service (on macOS a throwaway entry was stored, read back, and deleted in the login Keychain with no prompt)
 - [ ] Volume labels on Windows and Linux: the label readers are tested on text and an unlabeled runner volume, and no labeled volume was mounted on either system
 - [ ] `OsNetEnv` with the network really off on macOS, Windows, and Linux: the decision is tested with each system's own "no route" errors, but the real query ran only with the network on
 - [ ] The Recycle Bin on a developer's Windows machine: a developer's own Recycle Bin cannot be redirected, so the test runs only on CI runners, where it shows a file leaves its folder, is listed by the Recycle Bin under the handle Bitwire keeps, and comes back to its name through Bitwire's restore folder; no run outside CI

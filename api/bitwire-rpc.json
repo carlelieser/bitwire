@@ -40,7 +40,7 @@
         "description": "One input of `job.add`: the input alone, or with options of its own."
       },
       "AddOptions": {
-        "description": "Options shared by every input of one `job.add`. The request options are\nstored encrypted; no result reports a header or cookie value.",
+        "description": "Options shared by every input of one `job.add`. The request options are\nstored encrypted; no result reports a header or cookie value. Cookies\nand headers go only to each input's own origin (scheme, host, and port).",
         "properties": {
           "cookies": {
             "anyOf": [
@@ -85,11 +85,15 @@
             ]
           },
           "referrer": {
-            "description": "An `http` or `https` URL sent as `Referer`, without its fragment.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An `http` or `https` URL sent as `Referer`, without its fragment.\nIt can name a private page, so it is a secret like the cookies."
           },
           "userAgent": {
             "description": "Replaces Bitwire's own `User-Agent`.",
@@ -109,6 +113,10 @@
               "$ref": "#/components/schemas/JobView"
             },
             "type": "array"
+          },
+          "requestOptionsNotApplied": {
+            "description": "An input left out as a duplicate carried request options, which no\njob took: the existing job keeps its own. Absent when false.",
+            "type": "boolean"
           },
           "skipped": {
             "description": "The existing jobs `onDuplicate: \"skip\"` left in place.",
@@ -436,13 +444,13 @@
           "field": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RequestField"
+                "$ref": "#/components/schemas/ErrorField"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "`invalid_input`: the request option that was refused."
+            "description": "`invalid_input`: the parameter that was refused."
           },
           "jobId": {
             "description": "`duplicate`: the job that already has the input.",
@@ -479,6 +487,36 @@
         ],
         "type": "object"
       },
+      "ErrorField": {
+        "description": "The parameter a refusal is about (`data.field`), by the name the caller\ngave it. Each value is named on its own, so fields of other methods and\nsettings join the list as they are, whatever their spelling.",
+        "oneOf": [
+          {
+            "const": "headers",
+            "description": "`job.add`'s `options.headers`.",
+            "type": "string"
+          },
+          {
+            "const": "cookies",
+            "description": "`job.add`'s `options.cookies`.",
+            "type": "string"
+          },
+          {
+            "const": "userAgent",
+            "description": "`job.add`'s `options.userAgent`.",
+            "type": "string"
+          },
+          {
+            "const": "referrer",
+            "description": "`job.add`'s `options.referrer`.",
+            "type": "string"
+          },
+          {
+            "const": "maxConnections",
+            "description": "`job.add`'s and `job.update`'s `maxConnections`.",
+            "type": "string"
+          }
+        ]
+      },
       "ErrorKind": {
         "description": "Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus\nBitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].",
         "enum": [
@@ -513,6 +551,16 @@
           {
             "const": "untrusted_certificate",
             "description": "The server's certificate does not chain to a trusted root.",
+            "type": "string"
+          },
+          {
+            "const": "credentials_unavailable",
+            "description": "The credential store is locked, refused access, or missing; the job\ncan run once it is available again.",
+            "type": "string"
+          },
+          {
+            "const": "credentials_unreadable",
+            "description": "The key that seals request contexts is missing or malformed, or the\njob's saved context does not open with it.",
             "type": "string"
           }
         ]
@@ -578,6 +626,17 @@
       },
       "JobErrorView": {
         "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FailureDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What went wrong beyond the kind, when the engine could tell."
+          },
           "kind": {
             "description": "A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).",
             "type": "string"
@@ -1243,17 +1302,6 @@
         ],
         "type": "object"
       },
-      "RequestField": {
-        "description": "The per-job option a refusal is about.",
-        "enum": [
-          "headers",
-          "cookies",
-          "userAgent",
-          "referrer",
-          "maxConnections"
-        ],
-        "type": "string"
-      },
       "RequestHeader": {
         "additionalProperties": false,
         "description": "One extra request header.",
@@ -1295,11 +1343,15 @@
             "type": "array"
           },
           "referrer": {
-            "description": "An `http` or `https` URL sent as `Referer`, without its fragment.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An `http` or `https` URL sent as `Referer`, without its fragment.\nIt can name a private page, so it is a secret like the cookies."
           },
           "userAgent": {
             "description": "Replaces Bitwire's own `User-Agent`.",
@@ -2153,11 +2205,15 @@
           "name": "referrer",
           "required": false,
           "schema": {
-            "description": "Replaces the referrer, or `null` to send none.",
-            "type": [
-              "string",
-              "null"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
             ],
+            "description": "Replaces the referrer, or `null` to send none.",
             "x-clearable": true
           }
         },

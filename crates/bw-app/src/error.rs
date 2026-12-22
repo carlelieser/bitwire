@@ -3,7 +3,7 @@ use std::fmt;
 use bw_core::api::job::JobState;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
-use bw_core::ports::{AdapterFailure, CredentialError, StateError, StorageError};
+use bw_core::ports::{AdapterFailure, StateError, StorageError};
 use bw_core::request_rules::RequestRefusal;
 
 /// Why a use case was refused or could not run. `Display` is the reason
@@ -35,10 +35,9 @@ pub enum AppError {
     Adapter(AdapterFailure),
     Storage(StorageError),
     State(StateError),
-    /// The credential store holding the request-context key failed.
-    Credentials(CredentialError),
-    /// The job's stored request options cannot be opened, with the reason.
-    Unreadable(String),
+    /// The request context could not be sealed: the credential store is
+    /// unavailable, or the key is missing; the failure's detail says which.
+    Credentials(AdapterFailure),
 }
 
 impl From<StateError> for AppError {
@@ -69,7 +68,6 @@ impl fmt::Display for AppError {
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
             Self::Credentials(error) => write!(formatter, "{error}"),
-            Self::Unreadable(reason) => formatter.write_str(reason),
         }
     }
 }

@@ -4,7 +4,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::job::JobView;
-use super::request::RequestParams;
+use super::request::{RequestHeader, RequestParams};
+use crate::request::Secret;
 
 /// `job.add`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -78,10 +79,19 @@ pub struct AddResult {
     /// The existing jobs `onDuplicate: "skip"` left in place.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<JobView>,
+    /// An input left out as a duplicate carried request options, which no
+    /// job took: the existing job keeps its own. Absent when false.
+    #[serde(
+        rename = "requestOptionsNotApplied",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub request_options_not_applied: bool,
 }
 
 /// Options shared by every input of one `job.add`. The request options are
-/// stored encrypted; no result reports a header or cookie value.
+/// stored encrypted; no result reports a header or cookie value. Cookies
+/// and headers go only to each input's own origin (scheme, host, and port).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddOptions {
@@ -95,6 +105,29 @@ pub struct AddOptions {
     /// `connections.per_job`; the per-host and total caps still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_connections: Option<u16>,
-    #[serde(flatten)]
-    pub request: RequestParams,
+    /// Extra request headers, in order; a name may repeat.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub headers: Vec<RequestHeader>,
+    /// The `Cookie` header's value, such as `session=abc; theme=dark`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cookies: Option<Secret>,
+    /// Replaces Bitwire's own `User-Agent`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_agent: Option<String>,
+    /// An `http` or `https` URL sent as `Referer`, without its fragment.
+    /// It can name a private page, so it is a secret like the cookies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub referrer: Option<Secret>,
+}
+
+impl AddOptions {
+    /// The request options alone.
+    pub fn request(&self) -> RequestParams {
+        RequestParams {
+            headers: self.headers.clone(),
+            cookies: self.cookies.clone(),
+            user_agent: self.user_agent.clone(),
+            referrer: self.referrer.clone(),
+        }
+    }
 }

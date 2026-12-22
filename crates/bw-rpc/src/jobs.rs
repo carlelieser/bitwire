@@ -92,7 +92,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
         return Err(invalid_params("inputs must not be empty"));
     }
     let shared = Shared {
-        context: request_context(&params.options.request)?,
+        context: request_context(&params.options.request())?,
         max_connections: params.options.max_connections,
     };
     let directory = params.options.directory.map(PathBuf::from);
@@ -122,6 +122,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     reply(&AddResult {
         jobs: added.jobs.iter().map(|job| job_view(engine, job)).collect(),
         skipped: added.skipped.iter().map(|job| job_view(engine, job)).collect(),
+        request_options_not_applied: added.has_unapplied_context,
     })
 }
 
@@ -247,12 +248,12 @@ pub fn app_error(error: AppError) -> RpcError {
         | AppError::NameTaken(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
-        AppError::Storage(_) => ErrorKind::Storage,
-        AppError::State(_) | AppError::Credentials(_) | AppError::Unreadable(_) => ErrorKind::Internal,
+        AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
+        AppError::State(_) => ErrorKind::Internal,
     };
     let mut data = ErrorData::of(kind);
     match &error {
-        AppError::Adapter(failure) => {
+        AppError::Adapter(failure) | AppError::Credentials(failure) => {
             data.error = Some(ErrorCause {
                 kind: failure.kind,
                 status: failure.status,
@@ -262,7 +263,7 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
-        AppError::RequestOption(refusal) => data.field = Some(refusal.field),
+        AppError::RequestOption(refusal) => data.field = Some(refusal.field.into()),
         _ => {}
     }
     RpcError::with_data(data, error.to_string())

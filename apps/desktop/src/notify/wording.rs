@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use bw_core::api::job::JobView;
+use bw_core::api::job::{JobErrorView, JobView};
 use serde::Deserialize;
 
 use super::content::{Action, Content, Effect};
@@ -17,6 +17,14 @@ const ERROR_DETAILS_FILE: &str = include_str!("../../../ui/src/jobs/errorDetails
 
 static ERROR_DETAILS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     serde_json::from_str(ERROR_DETAILS_FILE).expect("errorDetails.json maps each error kind to its words")
+});
+
+/// The State column's detail for a failure whose detail has words of its
+/// own, which come before its kind's.
+const FAILURE_DETAILS_FILE: &str = include_str!("../../../ui/src/jobs/failureDetails.json");
+
+static FAILURE_DETAILS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    serde_json::from_str(FAILURE_DETAILS_FILE).expect("failureDetails.json maps failure details to words")
 });
 
 /// A job the add window just added.
@@ -61,7 +69,7 @@ pub fn finished(job: &JobView) -> Content {
 pub fn failed(job: &JobView) -> Content {
     Content {
         title: format!("{} failed", job.name),
-        body: failure_text(job.error.as_ref().map(|error| error.kind.as_str())),
+        body: failure_text(job.error.as_ref()),
         actions: vec![button(SHOW, show(vec![job.id.clone()]))],
         effect: show(vec![job.id.clone()]),
     }
@@ -109,11 +117,13 @@ pub fn copied_links(links: &[CopiedLink]) -> Content {
     }
 }
 
-fn failure_text(kind: Option<&str>) -> String {
-    let kind = kind.unwrap_or_default();
-    let detail = ERROR_DETAILS
-        .get(kind)
-        .map_or_else(|| kind.replace('_', " "), Clone::clone);
+fn failure_text(error: Option<&JobErrorView>) -> String {
+    let kind = error.map(|error| error.kind.as_str()).unwrap_or_default();
+    let worded = error
+        .and_then(|error| error.detail)
+        .and_then(|detail| FAILURE_DETAILS.get(detail.name()))
+        .or_else(|| ERROR_DETAILS.get(kind));
+    let detail = worded.map_or_else(|| kind.replace('_', " "), Clone::clone);
     if detail.is_empty() {
         "Failed".to_owned()
     } else {

@@ -152,21 +152,43 @@ Job *───1 Profile
 
 **Request context.** Cookies, headers, referrer, user agent, and credential
 references are stored in `request_ctx`, encrypted per row with
-XChaCha20-Poly1305 (random nonce, job id as associated data). A job whose
-context is empty has no row. The 256-bit key is generated the first time the
-engine seals or opens a context, so an engine that never stores one never
-reaches the keychain, and held in the OS keychain through `CredentialPort`
-(or the file vault, [§12.3](#123-security)) as hex under the service
-`Bitwire` and the name `request-context-key`, one key per OS user. Rows are
+XChaCha20-Poly1305 under a random 24-byte nonce (the `nonce` column). The
+`ciphertext` column is a 5-byte header, the format version (`1`) and the
+context's revision (a big-endian `u32`, `0` as `job.add` stores it), then
+the sealed JSON of the context. The associated data is
+`bitwire/request-context`, a zero byte, the header, and the job id as text,
+so a row opens only for its own job and revision, and a changed header
+fails like changed ciphertext. A call that changes a stored context seals
+the next revision and opens the job's row only under it. A version above
+the engine's is reported as written by a newer Bitwire; every field of the
+JSON is optional, so a field added later leaves older rows readable. A job
+whose context is empty has no row. The 256-bit key is held in the OS keychain
+through `CredentialPort` (or the file vault, [§12.3](#123-security)) as hex
+under the service `Bitwire` and the name `request-context-key-{key id}`,
+one key per data folder. The key id is 128 random bits in hex, stored in the
+database as the setting `contexts.key_id` when the first context is sealed.
+Because the id lives inside the data folder rather than coming from its
+path, a moved data folder keeps its key, while a second install, portable
+mode, `bitwired --data-dir`, and debug and release builds each have their
+own; `engine.lock` keeps a second engine off a data folder, so no two
+engines make one key at once. The key is made only when a context is sealed
+while `request_ctx` holds no row; opening a context never makes one, and
+sealing with rows stored and the key missing is refused, so a keychain that
+wrongly reports no key never replaces the one the rows were sealed under.
+An engine that never stores a context never reaches the keychain. Deleting
+a data folder leaves its key in the keychain, unused: no other folder has
+its id, and Bitwire cannot tell the folder is gone, so removing the entry
+is left to the uninstaller or the user. A copied data folder shares its
+original's key, which both copies open. Rows are
 deleted when the job is removed or forgotten; while `job.restore` can bring
 a removed job back, the engine holds its sealed row in memory with it. If
-the key is lost, or the keychain cannot be read when an attempt starts,
-contexts are unreadable and affected jobs fail with `auth_required` before
-any request is sent. A `job.add` whose context the keychain cannot seal adds
-nothing and fails with `internal`. `job.update` opens the row, applies its
-change, and seals the result again under a fresh nonce in place of the old
-row, or deletes the row when nothing is left; the job's associated data
-does not change, so a row copied to another job still fails to open.
+the keychain cannot be reached when an attempt starts, the job fails with
+`storage` and `detail: credentials_unavailable` before any request is sent,
+and **Retry** runs it once the keychain is available; if the key is lost or
+the row does not open, it fails the same way with
+`credentials_unreadable` ([§9.3](#93-errors)). A `job.add` whose context
+the keychain cannot seal adds nothing and fails with `storage` and the same
+`data.error.detail`.
 
 ### 5.1 Job state machine
 
@@ -495,8 +517,11 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    it. Every hop carries the same `Range` and `If-Range`. An eleventh redirect
    fails the request with a fatal `http_status` error; a loop ends the same
    way. Cookies and extra headers go only to the origin they were captured
-   for ([§12.3](#123-security)); the user agent and referrer go to every
-   hop, as a browser sends them.
+   for ([§12.3](#123-security)), so a hop to the same host over `http`
+   carries none. The user agent goes to every hop, and the referrer as a
+   browser's default policy, `strict-origin-when-cross-origin`, sends it:
+   whole to its own origin, only its origin (`https://example.com/`) to
+   any other, and nothing from an `https` referrer to an `http` URL.
 2. **Initial plan**: `n = min(per_job, host_budget, ceil(size / min_segment))`,
    where `per_job` is the job's own `maxConnections`, else `connections.per_job`
    equal segments. If ranges are unsupported, the size is unknown, or the
@@ -660,6 +685,10 @@ implementations where available.
 - One database per engine: `<data_dir>/bitwire.db`, WAL mode,
   `synchronous=NORMAL`, checkpoint on idle. After power loss the database may
   roll back to its last WAL sync; this only under-reports progress.
+  `secure_delete=ON` overwrites what a delete frees, so a removed job's
+  sealed request context leaves the database file at once and the WAL at
+  its next checkpoint; backups written before the delete still hold it,
+  sealed. The cost is within noise on the checkpoint benchmark.
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
@@ -786,13 +815,21 @@ Conventions:
   `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `TE`,
   `Trailer`, `Upgrade`, `Proxy-Authorization`, `Proxy-Connection`, which
   Bitwire or the connection sets, nor `Cookie`, `User-Agent`, `Referer`,
-  which have their own options. Values hold only printable ASCII and tabs;
+  which have their own options, nor `If-None-Match`, `If-Modified-Since`,
+  `If-Match`, `If-Unmodified-Since`, `Expect`, with which a server could
+  answer `304`, `412`, or `417` instead of the file. Values hold only printable ASCII and tabs;
   `cookies` and `userAgent` are not blank. `referrer` is an `http` or
   `https` URL without a user name or password; its fragment is dropped.
+  A header value, `cookies`, `userAgent`, and `referrer` each hold at most
+  8 KiB, all of them with the header names at most 64 KiB, and at most 64
+  headers are given, so a sealed row and every request stay small.
   Anything else is `invalid_input` with `data.field` and adds no jobs; the
   message never quotes a value. The options are stored sealed
-  ([§5](#5-domain-model)), and no result or event reports a header or
-  cookie value. `maxConnections` (1 to 32, the range of
+  ([§5](#5-domain-model)), and no result or event reports them. An input
+  that `onDuplicate: "skip"` leaves out, or that repeats one of the same
+  call, takes no options: the existing job keeps its own, the result says
+  `requestOptionsNotApplied: true`, and nothing is sealed for it, so an add
+  that adds nothing makes no key. `maxConnections` (1 to 32, the range of
   `connections.per_job`) replaces `connections.per_job` for the job; the
   per-host and total caps still bound it ([§7.2](#72-segmentation)).
   `job.probe` takes the same request options under `options`, checked and
@@ -806,8 +843,7 @@ Conventions:
   deleted when nothing is left. Like settings, these apply from the job's
   next attempt: a running attempt keeps the options and connection limit
   it started with and is not restarted; pausing and resuming starts a new
-  one. A change to a job whose stored context cannot be opened fails with
-  `internal` and changes nothing.
+  one.
 - `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
   back with their ids, places, and files from the Trash (FEATURES §5.1
   "Confirmation dialogs"). The engine holds removed jobs in
@@ -823,7 +859,7 @@ Conventions:
   and the referrer without its query. It is built from a type that has no
   field for a value, so redaction is by type ([§12.2](#122-observability)).
   Opening the context needs the key, so a lost key or locked keychain
-  fails the call with `internal`. `connections` also
+  fails the call as an attempt would fail. `connections` also
   adds `targetConnections`, the count the job aims for now, and
   `hostConnectionLimit`, the `HostProfile` count for its host; each is
   absent when unknown.
@@ -841,7 +877,10 @@ RPC errors use the JSON-RPC reserved codes (`-32700`, `-32600`, `-32601`,
 `message` is the reason alone, for people: the kind is in `code` and `data`
 and is never repeated in it as a prefix or an internal name. Clients tell
 refusals apart by `code` and `data`, never by the message;
-`api/bitwire-rpc.json` describes the error under `x-error`.
+`api/bitwire-rpc.json` describes the error under `x-error`. An
+`invalid_params` message says where the params went wrong
+(`` `options.headers[0].value` is not valid``) and names a missing field,
+but never quotes a value, as params may hold cookies and tokens.
 
 | Code | Kind                  | Meaning                                              |
 | ---- | --------------------- | ---------------------------------------------------- |
@@ -853,16 +892,23 @@ refusals apart by `code` and `data`, never by the message;
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
-| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`) |
+| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the key is missing or malformed) |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
 
-A failed job carries `error { kind, message, source_id? }` with one of:
+A failed job carries `error { kind, message, detail?, source_id? }` with one of:
 `network`, `http_status`, `tls`, `auth_required`, `link_expired`,
 `remote_changed`, `no_source`, `checksum_mismatch`, `storage`,
 `signature_invalid`, `post_process`, `archive_password`,
 `archive_incomplete`, `scan_rejected`, `plugin_fault`, `host_key_unknown`.
+`detail` says what the failure was beyond its kind, when the engine could
+tell: `unresolved_host`, `untrusted_certificate`, and for `storage`,
+`credentials_unavailable` (the credential store was locked, refused, or
+missing; **Retry** runs the job once it is available) or
+`credentials_unreadable` (the request-context key is missing or malformed,
+or the job's saved context does not open with it). Neither is
+`auth_required`, which means the server asked for a sign-in.
 
 ### 9.4 Events
 
@@ -1044,7 +1090,9 @@ request meant for the other.
 without a keychain), secrets live in `<data_dir>/vault`, encrypted with
 XChaCha20-Poly1305 under a key read from the file named by
 `credentials.vault_key_file`. The engine never falls back to the vault
-silently.
+silently. Portable mode (F-7.2, not built) must not use the OS keychain:
+a key left there would outlive the portable folder on every host it ran
+on, so its secrets, the request-context key included, go in the vault.
 
 ### 12.4 Configuration
 

@@ -83,6 +83,20 @@ fn every_error_kind_reads_as_the_job_list_words_it() {
 }
 
 #[test]
+fn a_credential_failure_reads_as_its_detail_rather_than_its_kind() {
+    let words: HashMap<String, String> =
+        serde_json::from_str(include_str!("../../../ui/src/jobs/failureDetails.json")).expect("a map");
+    let mut job = job("a.iso", "failed");
+
+    assert_eq!(words.len(), 2);
+    for (detail, words) in words {
+        let error = json!({ "kind": "storage", "detail": detail });
+        job.error = Some(serde_json::from_value::<JobErrorView>(error).expect("an error"));
+        assert_eq!(failed(&job).body, format!("Failed · {words}"));
+    }
+}
+
+#[test]
 fn one_added_download_is_named_several_are_counted_and_show_shows_them_all() {
     let jobs = ["a.iso", "b.iso"].map(|name| AddedJob {
         id: format!("id-{name}"),

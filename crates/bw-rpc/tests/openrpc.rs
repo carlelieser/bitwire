@@ -90,7 +90,7 @@ fn the_error_shape_is_described_and_resolves() {
         "JobErrorKind",
         "FailureDetail",
         "StorageErrorKind",
-        "RequestField",
+        "ErrorField",
     ] {
         assert!(
             seen.iter().any(|found| found == name),

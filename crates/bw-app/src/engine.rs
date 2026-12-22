@@ -107,6 +107,7 @@ impl Engine {
         requeue_interrupted(&jobs).await?;
         let (kick, kicks) = mpsc::unbounded_channel();
         let caps = ConnectionCaps::new(&settings.get());
+        let contexts = Contexts::new(ports.credentials, Arc::clone(&jobs.state));
         let shared = Shared {
             jobs,
             storage: ports.storage,
@@ -116,7 +117,7 @@ impl Engine {
             caps,
             net_env: ports.net_env,
             verifiers: ports.verifiers,
-            contexts: Contexts::new(ports.credentials),
+            contexts,
             naming: tokio::sync::Mutex::default(),
             queues: tokio::sync::Mutex::default(),
             placing: tokio::sync::Mutex::default(),

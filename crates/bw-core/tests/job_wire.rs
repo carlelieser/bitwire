@@ -3,7 +3,7 @@ use bw_core::api::job::{JobState, JobView, ListParams};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{DiskFull, JobRecord};
+use bw_core::ports::{DiskFull, FailureDetail, JobRecord};
 use bw_core::time::Timestamp;
 use serde_json::json;
 
@@ -25,6 +25,7 @@ fn record(state: State) -> JobRecord {
         created_at: Timestamp(1_700_000_000),
         completed_at: None,
         error_message: None,
+        error_detail: None,
         disk_full: None,
         mime: None,
         has_ranges: None,
@@ -124,6 +125,7 @@ fn a_failed_job_carries_the_engine_message() {
     });
     let job = JobRecord {
         error_message: Some("example.com answered 500".to_owned()),
+        error_detail: None,
         ..record(failed)
     };
 
@@ -133,6 +135,24 @@ fn a_failed_job_carries_the_engine_message() {
         wire["error"],
         json!({ "kind": "http_status", "message": "example.com answered 500" })
     );
+}
+
+#[test]
+fn a_failed_job_carries_the_detail_of_its_failure() {
+    let failed = State::Failed(Failure {
+        kind: JobErrorKind::Storage,
+        failed_step: None,
+    });
+    let job = JobRecord {
+        error_message: Some("the credential store could not be reached: locked".to_owned()),
+        error_detail: Some(FailureDetail::CredentialsUnavailable),
+        ..record(failed)
+    };
+
+    let wire = serde_json::to_value(view(&job)).expect("serializes");
+
+    assert_eq!(wire["error"]["kind"], "storage");
+    assert_eq!(wire["error"]["detail"], "credentials_unavailable");
 }
 
 #[test]

@@ -7,6 +7,7 @@ use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
+use crate::ports::FailureDetail;
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -34,6 +35,9 @@ pub trait StatePort: Send + Sync {
 
     /// The job's request context as stored, sealed; `None` when it has none.
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError>;
+
+    /// Whether any job has a request context stored.
+    async fn has_request_contexts(&self) -> Result<bool, StateError>;
 
     /// What was learned about `host` (`scheme://host:port`), however old.
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError>;
@@ -155,6 +159,8 @@ pub struct JobRecord {
     /// What the engine said about the failure the job is in; `None` in
     /// any other state, or when the failure came without a message.
     pub error_message: Option<String>,
+    /// What the failure the job is in was, beyond its kind, when known.
+    pub error_detail: Option<FailureDetail>,
     /// What a `disk_full` pause ran into; `None` in any other state, or
     /// when the volume could not be read.
     pub disk_full: Option<DiskFull>,
