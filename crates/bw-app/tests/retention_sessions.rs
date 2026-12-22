@@ -64,6 +64,19 @@ async fn twenty_minutes_a_day_removes_from_the_fourth_session_on() {
     }
 }
 
+/// The wall clock is ahead of the time last trusted at every start, so a
+/// reading is watched for most of the time such a person uses the app.
+#[tokio::test(start_paused = true)]
+async fn a_download_after_a_shutdown_ages_from_the_watched_reading() {
+    let history = History::begin(last_ran_a_day_ago(Retention::Days(7))).await;
+    history.clock.advance(MINUTE);
+
+    let downloaded = history.download().await;
+
+    assert!(history.mark(PENDING).await.is_some(), "watched");
+    assert_eq!(downloaded.ages_from, downloaded.completed_at);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_clock_wrong_at_one_start_and_put_right_removes_nothing_and_is_forgotten() {
     let history = History::begin(last_ran_a_day_ago(Retention::Days(7))).await;

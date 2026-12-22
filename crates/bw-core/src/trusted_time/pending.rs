@@ -68,6 +68,14 @@ impl Pending {
         }
     }
 
+    /// Whether `now` keeps pace with the reading this run watches.
+    pub(super) fn is_in_step(self, now: Reading) -> bool {
+        match self.anchor {
+            Anchor::Stored(_) => false,
+            Anchor::Read(anchor) => anchor.keeps_pace(now),
+        }
+    }
+
     /// The running time this reading has been watched for, by `at`.
     pub(super) fn watched(self, at: Duration) -> Duration {
         match self.anchor {

@@ -43,6 +43,9 @@ pub struct TrustedTime {
     /// it, so a wall clock behind it, believed for a while and then set
     /// right, never makes the jobs that completed meanwhile look old.
     highest: Option<Timestamp>,
+    /// A reading of this run was in step with the trusted time, so a
+    /// reading ahead watched since jumped while the engine ran.
+    has_been_in_step: bool,
 }
 
 impl TrustedTime {
@@ -53,6 +56,7 @@ impl TrustedTime {
             pending: stored.pending.map(Pending::stored),
             lower: None,
             highest: stored.highest.max(stored.seen),
+            has_been_in_step: false,
         }
     }
 
@@ -76,25 +80,36 @@ impl TrustedTime {
         verdict
     }
 
-    /// When a job that completes at `now` starts to age: the wall clock in
-    /// step with the trusted time, never later than it, and never before
-    /// the highest time ever believed. `None` when no such time is known
-    /// now: no time is trusted, a reading ahead is watched, the wall clock
-    /// is behind the trusted time, or the trusted time is behind the
-    /// highest beyond the slack; the first pass that knows one sets it.
+    /// When a job that completes at `now` starts to age, never before the
+    /// highest time ever believed: the wall clock in step with the trusted
+    /// time, never later than it; or, while a reading ahead watched since
+    /// this run began is in step with the wall clock, as every start after
+    /// a shutdown finds it, that reading. `None` when no such time is known
+    /// now: no time is trusted, a reading that jumped ahead while the
+    /// engine ran is watched, the wall clock is behind the trusted time,
+    /// or the time is behind the highest beyond the slack; the first pass
+    /// that knows one sets it.
     pub fn ageing_start(&self, now: Reading) -> Option<Timestamp> {
-        let trusted = self.trusted?;
-        let is_known = self.pending.is_none() && trusted.keeps_pace(now);
-        if !is_known {
-            return None;
-        }
-        let at = now.wall.min(trusted.expected(now.at));
+        let at = self.known_start(now)?;
         let Some(highest) = self.highest else {
             return Some(at);
         };
         let slack = i64::try_from(SLACK.as_secs()).unwrap_or(i64::MAX);
         let is_below = at.0 < highest.0.saturating_sub(slack);
         (!is_below).then_some(at.max(highest))
+    }
+
+    fn known_start(&self, now: Reading) -> Option<Timestamp> {
+        let trusted = self.trusted?;
+        match self.pending {
+            None => trusted
+                .keeps_pace(now)
+                .then(|| now.wall.min(trusted.expected(now.at))),
+            Some(pending) => {
+                let is_ahead_since_start = !self.has_been_in_step && pending.is_in_step(now);
+                is_ahead_since_start.then_some(now.wall)
+            }
+        }
     }
 
     fn lower_bound(&self, at: Duration) -> Option<Timestamp> {
@@ -108,6 +123,7 @@ impl TrustedTime {
             return self.begin_watch(now);
         };
         if trusted.keeps_pace(now) {
+            self.has_been_in_step = true;
             self.believe(now);
             return Verdict::Trusted(now.wall);
         }

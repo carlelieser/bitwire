@@ -671,9 +671,15 @@ User-editable.
   never touched. Days count from when the job started to age: the wall
   clock as it completed, while it is in step with the trusted time (below),
   never later than that time, and never earlier than `history.highest`,
-  the highest trusted time the engine ever believed. A job that completes
-  while no time is trusted, while a reading ahead is watched, while the
-  wall clock reads behind the trusted time, or while the trusted time is
+  the highest trusted time the engine ever believed. While a reading ahead
+  is watched that the engine has watched since its run began, as every
+  start after a shutdown finds the clock, a job that completes in step with
+  that reading starts to age at the wall clock: a reading that is ahead
+  keeps the job longer by its error, and one that never comes in step with
+  the trusted time, as for a person who quits the app between short
+  sessions, still lets downloads age. A job that completes
+  while no time is trusted, while a reading that jumped ahead while the
+  engine ran is watched, while the wall clock reads behind the trusted time, or while the trusted time is
   more than 2 minutes behind `history.highest` (a wall clock behind it was
   believed) starts to age at the first pass that knows such a time, and
   never before `history.highest`. So a clock that read 2020 for a while
