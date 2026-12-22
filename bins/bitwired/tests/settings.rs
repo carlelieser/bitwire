@@ -36,6 +36,8 @@ async fn the_file_a_variable_and_a_flag_layer_over_the_defaults() {
     bitwired
         .env("BITWIRE_CONNECTIONS_PER_JOB", "4")
         .env("BITWIRE_UPDATE_CHECK", "false")
+        .env("BITWIRE_NOT_A_SETTING", "1")
+        .env("CONNECTIONS_PER_HOST", "3")
         .args(["--set", "connections.per_job=6", "--set", "connections.global=30"]);
     let _daemon = Daemon::start(&mut bitwired);
     let (mut client, token) = connect(&config).await;
@@ -48,7 +50,9 @@ async fn the_file_a_variable_and_a_flag_layer_over_the_defaults() {
     assert!(!settings.update_check, "the variable");
     assert_eq!(settings.retry_cap, "10m", "the file");
     assert_eq!(settings.update_channel, UpdateChannel::Beta, "the file");
-    assert_eq!(settings.connections_per_host, 16, "the default");
+    assert_eq!(settings.connections_per_host, 16, "the default; an unprefixed variable is not read");
+    let variable = &settings.sources["update.check"];
+    assert_eq!(variable.origin.as_deref(), Some("BITWIRE_UPDATE_CHECK"));
     let flagged = SettingsPatch {
         connections_per_job: Some(3),
         ..SettingsPatch::default()

@@ -25,7 +25,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 /// Where an engine keeps its files and listens.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct EngineConfig {
     pub data_dir: PathBuf,
     pub endpoint: Endpoint,
@@ -35,12 +35,28 @@ pub struct EngineConfig {
     pub config_dir: PathBuf,
     /// `--set <key>=<value>`, the settings layer under the managed policy.
     pub settings_flags: Vec<(String, String)>,
-    /// The variables the `BITWIRE_*` settings layer reads: the process's own
-    /// unless replaced.
+    /// The `BITWIRE_*` variables the settings layer reads: the process's own
+    /// unless replaced. No other variable is kept.
     pub environment: Vec<(String, OsString)>,
     /// Where the managed policy is read from (ARCHITECTURE §12.4): the
     /// machine's own unless replaced.
     pub policy: Arc<dyn PolicyPort>,
+}
+
+/// Names the variables without their values.
+impl std::fmt::Debug for EngineConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let variables: Vec<&str> = self.environment.iter().map(|(name, _)| name.as_str()).collect();
+        formatter
+            .debug_struct("EngineConfig")
+            .field("data_dir", &self.data_dir)
+            .field("endpoint", &self.endpoint)
+            .field("download_dir", &self.download_dir)
+            .field("config_dir", &self.config_dir)
+            .field("settings_flags", &self.settings_flags)
+            .field("environment", &variables)
+            .finish_non_exhaustive()
+    }
 }
 
 impl EngineConfig {
@@ -56,7 +72,7 @@ impl EngineConfig {
             endpoint,
             download_dir,
             settings_flags: Vec::new(),
-            environment: process_environment(),
+            environment: layers::settings_variables(std::env::vars_os()),
             policy: Arc::new(OsPolicy::system()),
         }
     }
@@ -208,12 +224,6 @@ impl Engine {
         let _ = self.server.await;
         self.app.stop().await;
     }
-}
-
-fn process_environment() -> Vec<(String, OsString)> {
-    std::env::vars_os()
-        .filter_map(|(name, value)| Some((name.into_string().ok()?, value)))
-        .collect()
 }
 
 fn endpoint_path(endpoint: &Endpoint) -> PathBuf {
