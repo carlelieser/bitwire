@@ -48,9 +48,13 @@ async fn effective_names_the_layer_of_each_value() {
         "environment: BITWIRE_CONNECTIONS_GLOBAL"
     );
     assert_eq!(line("connections.per_host"), "flag: --set");
-    assert_eq!(line("connections.per_job"), format!("policy: {}", server.policy_file()));
+    assert_eq!(
+        line("connections.per_job"),
+        format!("policy: {}", server.policy_file())
+    );
     assert!(
-        ran.out.contains(&format!("Managed policy: {}", server.policy_file())),
+        ran.out
+            .contains(&format!("Managed policy: {}", server.policy_file())),
         "{}",
         ran.out
     );

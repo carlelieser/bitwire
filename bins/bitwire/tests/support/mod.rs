@@ -79,7 +79,12 @@ impl Running {
     }
 
     pub fn config_file(&self) -> String {
-        self.dir.path().join("data").join("config.toml").display().to_string()
+        self.dir
+            .path()
+            .join("data")
+            .join("config.toml")
+            .display()
+            .to_string()
     }
 
     pub fn policy_file(&self) -> String {
@@ -90,7 +95,11 @@ impl Running {
     pub async fn bitwire(&self, args: &[&str]) -> Ran {
         let data = self.dir.path().join("data");
         let data = data.to_str().expect("UTF-8");
-        let args: Vec<&str> = args.iter().copied().chain(["--no-spawn", "--data-dir", data]).collect();
+        let args: Vec<&str> = args
+            .iter()
+            .copied()
+            .chain(["--no-spawn", "--data-dir", data])
+            .collect();
         run_with(&args, LocalEngine::new).await
     }
 
@@ -112,7 +121,9 @@ pub async fn run_with<C: Connect>(args: &[&str], connector: impl FnOnce(&GlobalA
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = {
         let mut console = Console::new(&mut out, &mut err);
-        let args = std::iter::once("bitwire").chain(args.iter().copied()).map(Into::into);
+        let args = std::iter::once("bitwire")
+            .chain(args.iter().copied())
+            .map(Into::into);
         bitwire::run(args, &mut console, connector).await
     };
     Ran {
