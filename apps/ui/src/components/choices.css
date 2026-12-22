@@ -8,6 +8,12 @@
   color: var(--on-danger);
 }
 
+.bw-button[data-variant="destructive"]:disabled {
+  border-color: var(--border);
+  background: var(--surface-1);
+  color: var(--ink-disabled);
+}
+
 .bw-confirm-position {
   align-items: center;
   padding: 0;
