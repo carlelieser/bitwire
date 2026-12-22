@@ -2,7 +2,7 @@
 // `EngineMethods` is the generated client's own shape, so a method or a
 // parameter the schema adds or changes fails the type check here.
 
-import type { EngineApi, EngineStatus, FreeSpaceResult, JobsResult, QueueView, SettingsView } from "../engine/rpc.gen";
+import type { EngineApi, EngineStatus, FreeSpaceResult, JobListParams, JobsResult, QueueView, SettingsView } from "../engine/rpc.gen";
 import { EventBus } from "./events";
 import { FakeJobs } from "./fakeJobs";
 import { checkedRate, parsedRate, rateText } from "./fakeLimits";
@@ -41,7 +41,7 @@ export class FakeEngine implements EngineMethods {
     this.jobs = new FakeJobs(sample.jobs, this.bus, queueList.find((queue) => queue.isDefault)?.id ?? "");
     this.jobs.seedRequests(sample.requests ?? new Map());
     this.slowRequests = new SlowRequestReads(sample.slowRequests);
-    this.slowSearch = new SlowSearch(sample.slowSearch);
+    this.slowSearch = new SlowSearch(sample.slowSearch, sample.pagedSearch);
     this.logs = new FakeLogs(sample, (id) => this.jobs.all().find((entry) => entry.id === id));
     this.queues = new FakeQueues(queueList, this.bus, this.jobs);
     this.settings = new FakeSettings(scenario.settings(), this.bus);
@@ -91,7 +91,13 @@ export class FakeEngine implements EngineMethods {
   repairLogs(): void {
     this.logs.repair();
   }
+  /** The `job.list` calls that carried a query, newest last, to see in a preview how often a search reads; read as `bitwirePreview.engine.queryReads`. */
+  readonly queryReads: JobListParams[] = [];
+
   jobList: EngineApi["jobList"] = async (params = {}) => {
+    if (params.query !== undefined) {
+      this.queryReads.push(params);
+    }
     await this.slowSearch.ready(params.query);
     return this.jobs.list(params);
   };

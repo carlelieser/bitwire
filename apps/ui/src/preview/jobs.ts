@@ -31,6 +31,10 @@ export interface SampleJobs {
   slowRequests?: string[];
   /** A word that makes a `job.list` query answer after `SLOW_SEARCH_MS`. */
   slowSearch?: string;
+  /** A word that makes a `job.list` query take `PAGE_READ_MS` for each page. */
+  pagedSearch?: string;
+  /** Jobs that flip between running and paused on every tick of the engine. */
+  flipping?: string[];
 }
 
 /** How long a slow log takes to answer its first read. */

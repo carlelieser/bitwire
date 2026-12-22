@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FakeEngine } from "./engine";
 import { SCENARIOS } from "./scenario";
-import { REPORTS, SLOW_SEARCH_MS } from "./searchJobs";
+import type { EngineNotification } from "../engine/transport";
+import { ARCHIVES, BUSY_NAMES, BUSY_TICK_MS, PAGE_READ_MS, REPORTS, SLOW_SEARCH_MS } from "./searchJobs";
 import { jobWords, searchWords } from "./searchWords";
 
 const NOW = 1_800_000_000;
@@ -107,5 +108,41 @@ describe("a slow search in the fake engine", () => {
     void engine.jobList({ query: "report" }).then(() => (isQuick = true));
     await vi.advanceTimersByTimeAsync(0);
     expect(isQuick).toBe(true);
+  });
+});
+
+describe("the search scenario's large history", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("has archives enough to fill six pages, each page of a search for them taking its time", async () => {
+    const engine = new FakeEngine(SCENARIOS.search, NOW);
+    expect(ARCHIVES).toBeGreaterThan(5_000);
+    let isRead = false;
+
+    void engine.jobList({ query: "archive", limit: 1_000 }).then((page) => (isRead = page.nextCursor !== undefined));
+    await vi.advanceTimersByTimeAsync(PAGE_READ_MS - 1);
+    expect(isRead).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(isRead).toBe(true);
+    expect(engine.queryReads).toEqual([{ query: "archive", limit: 1_000 }]);
+  });
+});
+
+describe("the busy search scenario", () => {
+  it("changes four downloads between running and paused on every tick, and says so to its listeners", () => {
+    const scenario = SCENARIOS["search-busy"];
+    const engine = new FakeEngine(scenario, NOW);
+    const heard: EngineNotification[] = [];
+    engine.bus.listen((notification) => heard.push(notification));
+
+    engine.tick(NOW);
+    engine.tick(NOW + 1);
+
+    const states = heard.filter((notification) => notification.method === "job.state").map((notification) => (notification.params as { job: { name: string; state: string } }).job);
+    expect(states.map((job) => job.state)).toEqual(["paused", "paused", "paused", "paused", "active", "active", "active", "active"]);
+    expect(new Set(states.map((job) => job.name))).toEqual(new Set(BUSY_NAMES));
+    expect(scenario.progressEveryMs).toBe(BUSY_TICK_MS);
   });
 });
