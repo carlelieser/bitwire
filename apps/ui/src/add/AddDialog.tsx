@@ -11,13 +11,15 @@ import type { EngineApi, JobView, QueueView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { createDefaultConnections } from "../request/defaults";
 import { type AdvancedState, createAdvancedState } from "./advanced";
-import { EntryAdvanced, EntryCategory, EntryChecksum, EntryDetail, EntryName } from "./EntryDetail";
+import { savedFolder } from "./destination";
+import { type Destination, EntryAdvanced, EntryCategory, EntryChecksum, EntryDetail, EntryName } from "./EntryDetail";
 import { EntryList } from "./EntryList";
 import { createNamePreview, type NameState } from "./namePreview";
 import { previewQuestion } from "./nameClash";
 import type { FindJob } from "./entries";
 import { type AddForm, createAddForm } from "./form";
-import { displayName, toAdd } from "./model";
+import { toAdd } from "./model";
+import { addNotice } from "./notices";
 import { PerRow } from "./PerRow";
 import { FolderField, spaceQuestion } from "./AddFolder";
 import { createQueues, type Queues } from "./queues";
@@ -40,8 +42,8 @@ export interface AddDialogProps {
   sizeBase: SizeBase;
   isMac: boolean;
   onClose: () => void;
-  /** The jobs made, and the names of rows whose options no job took. */
-  onAdded: (jobs: JobView[], notApplied: string[]) => void;
+  /** The jobs made, and what the add has to say of the rows it left out or whose options no job took. */
+  onAdded: (jobs: JobView[], notice: string | undefined) => void;
   chooseFolder: (current: string) => Promise<string | null>;
 }
 
@@ -65,7 +67,7 @@ export function AddDialog(props: AddDialogProps) {
     }
     const added = await form.send(isPaused, queues.chosen);
     if (added !== undefined) {
-      props.onAdded(added.jobs, added.notApplied.map(displayName));
+      props.onAdded(added.jobs, addNotice(added));
     }
   };
   const footer = <Footer canSubmit={form.canSubmit()} onCancel={() => props.onClose()} onAdd={(isPaused) => void add(isPaused)} />;
@@ -104,6 +106,7 @@ function AddBody(props: AddBodyProps) {
   const isAlone = () => form.entries().length === 1;
   const alone = () => (isAlone() ? form.selected() : undefined);
   const amongSeveral = () => (isAlone() ? undefined : form.selected());
+  const destination: Destination = (entry) => savedFolder(entry, { folder: form.folder(), queue: queues.selected(), categories: categories() });
   const onKeyDown = (event: KeyboardEvent) => {
     const isModified = props.isMac ? event.metaKey : event.ctrlKey;
     if (!isComposingKey(event) && addsOnKey({ key: event.key, isModified, target: event.target as Element })) {
@@ -125,13 +128,13 @@ function AddBody(props: AddBodyProps) {
       <Show when={form.entries().length > 0}>
         <EntryList form={form} sizeBase={props.sizeBase} names={props.names} />
       </Show>
-      <PerRow entry={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} categories={categories} state={props.advanced} fallback={props.fallback()} />}</PerRow>
-      <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} />}</Show>
+      <PerRow entry={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} destination={destination} categories={categories} state={props.advanced} fallback={props.fallback()} />}</PerRow>
+      <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} destination={destination} />}</Show>
       <FolderField form={form} queue={queues.selected()} categories={categories} onChoose={() => void form.chooseFolder(props.chooseFolder)} />
       <Show when={queues.failure()}>
         {(message) => <InlineAlert severity="warning">{`Bitwire couldn't load your queues: ${message()}`}</InlineAlert>}
       </Show>
-      <Show when={queues.selected()}>{(queue) => <QueueField queues={queues} queue={queue()} />}</Show>
+      <Show when={queues.selected()}>{(queue) => <QueueField queues={queues} queue={queue()} onMoved={() => form.forgetOverwrites()} />}</Show>
       <Show when={alone()}>{(entry) => <EntryCategory form={form} entry={entry()} categories={categories} />}</Show>
       <Show when={alone()}>{(entry) => <EntryChecksum form={form} entry={entry()} />}</Show>
       <PerRow entry={alone()}>{(entry) => <EntryAdvanced form={form} entry={entry()} state={props.advanced} fallback={props.fallback()} />}</PerRow>
@@ -202,7 +205,7 @@ function Rejected(props: { lines: string[] }) {
 }
 
 /** The queue new jobs land in; the engine's default when none is chosen (FEATURES §5). */
-function QueueField(props: { queues: Queues; queue: QueueView }) {
+function QueueField(props: { queues: Queues; queue: QueueView; onMoved: () => void }) {
   return (
     <div class="bw-field">
       <label for="add-queue">Queue</label>
@@ -211,7 +214,12 @@ function QueueField(props: { queues: Queues; queue: QueueView }) {
         label="Queue"
         value={props.queue.id}
         options={props.queues.queues().map((queue) => ({ value: queue.id, label: queue.name }))}
-        onChange={(id) => props.queues.select(id)}
+        onChange={(id) => {
+          if (id !== props.queue.id) {
+            props.onMoved();
+          }
+          props.queues.select(id);
+        }}
       />
     </div>
   );

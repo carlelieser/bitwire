@@ -10,8 +10,14 @@ const DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
   credentials_unreadable: "Bitwire can't keep new cookies and headers: the system keychain holds their key in a form it can't read.",
 };
 
+const OVERWRITE_NEEDS_NAME = "Overwrite needs the name of the file to replace. Type it in the row's Name field, or turn Overwrite off.";
+
 /** The text of the alert at the top of the dialog. */
 export function addFailure(error: unknown): string {
-  const detail = engineData(error)?.error?.detail;
+  const data = engineData(error);
+  if (data?.field === "conflict") {
+    return OVERWRITE_NEEDS_NAME;
+  }
+  const detail = data?.error?.detail;
   return (detail === undefined ? undefined : DETAILS[detail]) ?? reasonOf(error);
 }

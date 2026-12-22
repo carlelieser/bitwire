@@ -67,6 +67,17 @@ describe("removalRunner", () => {
     expect(queue.items.map((toast) => toast.message)).toEqual(["Moved 2 files to the Trash."]);
   });
 
+  it("counts only the files that went to the Trash when another download replaced one", async () => {
+    const queue = new ToastQueue();
+    const two = rows("complete", "complete");
+    const replaced: Row[] = [two[0] as Row, { ...(two[1] as Row), job: { ...(two[1] as Row).job, fileReplaced: true } }];
+    const api = engineThat((params) => Promise.resolve({ removed: params.ids }));
+
+    await removalRunner(api, queue)(planRemoval(replaced), new Set(["trash"]));
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Removed 2 downloads. Moved 1 file to the Trash."]);
+  });
+
   it("shows nothing after cancelling unfinished jobs", async () => {
     const queue = new ToastQueue();
     await removalRunner(engineThat((params) => Promise.resolve({ removed: params.ids })), queue)(planRemoval(rows("active")), new Set(["data"]));

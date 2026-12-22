@@ -6,7 +6,7 @@ import { CATEGORY_REFUSED, categoryPlace } from "../category/refusal";
 import { typedHeaders } from "../request/model";
 import { placeOf, refusalAt, type RequestRefusals } from "../request/refusal";
 import { addFailure } from "./addFailure";
-import { AddFailure } from "./model";
+import { AddFailure } from "./submit";
 
 export interface AddRefusal {
   /** The alert's text, when the refusal belongs to no row. */

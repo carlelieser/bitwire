@@ -30,7 +30,7 @@ export function Row(props: RowProps) {
   );
 }
 
-/** The one message a row shows: a problem first, then a warning, then a note or what fixes the value. */
+/** The one message a row shows: a problem first, then a warning, then a note and what fixes the value. */
 function message(props: RowProps): { severity: "info" | "warning" | "danger"; text: string } | undefined {
   if (props.problem !== undefined) {
     return { severity: "danger", text: props.problem };
@@ -38,6 +38,6 @@ function message(props: RowProps): { severity: "info" | "warning" | "danger"; te
   if (props.warning !== undefined) {
     return { severity: "warning", text: props.warning };
   }
-  const text = props.note ?? props.fixedBy;
-  return text === undefined ? undefined : { severity: "info", text };
+  const text = [props.note, props.fixedBy].filter((part) => part !== undefined).join(" ");
+  return text === "" ? undefined : { severity: "info", text };
 }
