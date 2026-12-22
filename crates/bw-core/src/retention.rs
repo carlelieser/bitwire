@@ -123,7 +123,7 @@ mod tests {
     fn finished(at: i64, low: u64) -> Finished {
         Finished {
             at: Timestamp(at),
-            job: JobId::from_parts(0, low),
+            job: JobId::from_parts(0, u128::from(low)),
         }
     }
 

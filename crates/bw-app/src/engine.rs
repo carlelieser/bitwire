@@ -145,9 +145,7 @@ impl Engine {
         });
         tokio::spawn(link_logins::on_open(Arc::downgrade(&core)));
         tokio::spawn(schedule::on_kick(Arc::downgrade(&core), kicks));
-        tokio::spawn(retention::run(Arc::downgrade(&core), default_queue));
-        let interval = core.shared.settings.get().checkpoint_interval;
-        tokio::spawn(checkpoint::run(Arc::downgrade(&core), interval));
+        spawn_timed(&core, default_queue);
         core.kick();
         Ok(Self { core, default_queue })
     }
@@ -244,6 +242,13 @@ impl Core {
     pub(crate) fn lock_running(&self) -> std::sync::MutexGuard<'_, HashMap<JobId, Running>> {
         self.running.lock().expect("running jobs lock")
     }
+}
+
+/// Starts the tasks that run on the engine's clock.
+fn spawn_timed(core: &Arc<Core>, default_queue: QueueId) {
+    tokio::spawn(retention::run(Arc::downgrade(core), default_queue));
+    let interval = core.shared.settings.get().checkpoint_interval;
+    tokio::spawn(checkpoint::run(Arc::downgrade(core), interval));
 }
 
 pub(crate) fn absolute(folder: &std::path::Path) -> Result<(), AppError> {
