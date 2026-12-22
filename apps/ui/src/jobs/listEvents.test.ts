@@ -270,4 +270,19 @@ describe("the list window under events", () => {
     expect(window.row("j5")?.job.totalBytes).toBe(10);
     expect(list.calls.slice(before).filter((call) => call.ids?.includes("j5"))).toHaveLength(1);
   });
+
+  it("keeps the first row in view on screen when a job above it is removed, and moves nothing for one below", async () => {
+    const list = new GatedList(jobs(100));
+    const { window, anchors, settle, drain } = await watched(list);
+    window.show(40, 60);
+    await drain();
+    const top = window.ids()[40];
+
+    await list.engine.jobRemove({ ids: ["j3"] });
+    await list.engine.jobRemove({ ids: ["j90"] });
+    await settle();
+
+    expect(anchors).toEqual([39]);
+    expect(window.ids()[39]).toBe(top);
+  });
 });

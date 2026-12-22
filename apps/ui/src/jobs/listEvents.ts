@@ -55,6 +55,8 @@ export class ListEvents {
   private running: Running | null = null;
   /** A check fell due while one ran: it runs once that one is done. */
   private isDue = false;
+  /** Set while removals wait to keep the row in view on screen. */
+  private cancelAnchor: (() => void) | null = null;
   /** Jobs whose total size the window has seen known, so progress makes it known once. */
   private sized = new Set<string>();
 
@@ -89,9 +91,20 @@ export class ListEvents {
 
   stop(): void {
     this.cancel();
+    this.cancelAnchor?.();
+    this.cancelAnchor = null;
   }
 
+  /**
+   * A removed job leaves at once. The first other row in view before a run
+   * of removals keeps its place on screen once they are in, found then, so
+   * a burst of removals costs one pass over the order, not one each.
+   */
   private removed(id: string): void {
+    if (this.cancelAnchor === null) {
+      const anchor = anchorOf(this.deps.window, new Set([id]));
+      this.cancelAnchor = this.deps.scheduler.after(0, () => ((this.cancelAnchor = null), this.keepOnScreen(anchor)));
+    }
     this.deps.window.rows.remove(id);
     this.running?.removed.add(id);
     this.touched.delete(id);
