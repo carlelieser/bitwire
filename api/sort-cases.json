@@ -27,6 +27,7 @@
   ],
   "cursors": [
     {"about": "a well-formed id before every job", "cursor": "00000000000000000000000000", "after": ["beta.iso", "alpha.iso", "gamma.img"]},
+    {"about": "a well-formed id after every job", "cursor": "7ZZZZZZZZZZZZZZZZZZZZZZZZZ", "after": []},
     {"about": "a well-formed name key no job has", "sort": {"by": "name", "direction": "ascending"}, "cursor": "name.asc.00000000000000000000000000.beta", "after": ["beta.iso", "gamma.img"]},
     {"about": "a well-formed name key, descending", "sort": {"by": "name", "direction": "descending"}, "cursor": "name.desc.7ZZZZZZZZZZZZZZZZZZZZZZZZZ.beta", "after": ["alpha.iso"]},
     {"about": "an unknown size, before every known one", "sort": {"by": "size", "direction": "ascending"}, "cursor": "size.asc.00000000000000000000000000.", "after": ["beta.iso", "alpha.iso", "gamma.img"]},

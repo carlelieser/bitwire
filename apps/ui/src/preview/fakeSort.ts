@@ -3,9 +3,11 @@
 // id, both in the sort's direction; an unknown size below every known
 // one; names folded as search words are and compared by code point;
 // states by their place in a job's life; checksums by what they found;
-// a cursor of another order refused.
+// without a sort, by id; a cursor of another order refused, and one that
+// names no job paging from where it would sort.
 
 import type { JobState, JobView, ListSort, SortField } from "../engine/rpc.gen";
+import { compareIds } from "./jobIds";
 import { refused } from "./refusals";
 import { folded } from "./searchWords";
 
@@ -77,13 +79,13 @@ function compareKeys(left: Key, right: Key): number {
 }
 
 function compareAt(sort: ListSort, left: [Key, string], right: [Key, string]): number {
-  const ascending = compareKeys(left[0], right[0]) || compareText(left[1], right[1]);
+  const ascending = compareKeys(left[0], right[0]) || compareIds(left[1], right[1]);
   return sort.direction === "ascending" ? ascending : -ascending;
 }
 
 export function sortJobs(entries: readonly JobView[], sort: ListSort | undefined): JobView[] {
   if (sort === undefined) {
-    return [...entries];
+    return [...entries].sort((left, right) => compareIds(left.id, right.id));
   }
   return [...entries].sort((left, right) => compareAt(sort, [keyOf(left, sort.by), left.id], [keyOf(right, sort.by), right.id]));
 }
@@ -117,7 +119,7 @@ export function afterCursor(sorted: readonly JobView[], cursor: string, sort: Li
     if (isSorted) {
       throw anotherOrder;
     }
-    return sorted.slice(sorted.findIndex((entry) => entry.id === cursor) + 1);
+    return sorted.filter((entry) => compareIds(entry.id, cursor) > 0);
   }
   if (!isSorted || `${parts[0]}.${parts[1]}` !== prefix(sort)) {
     throw anotherOrder;
