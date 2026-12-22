@@ -10,6 +10,7 @@
 //! `bw_core::exit` codes: 3 when another engine runs, 78 when a settings
 //! layer is invalid, 1 otherwise; 2 is a usage error.
 
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -82,11 +83,11 @@ fn warn_of_old_config(config: &EngineConfig) {
     let old = paths::config_file(&config.data_dir);
     if config.config_dir != config.data_dir && old.is_file() {
         let current = paths::config_file(&config.config_dir);
-        eprintln!(
-            "bitwired: notice: {} is not read; settings come from {}",
+        say(format_args!(
+            "notice: {} is not read; settings come from {}",
             old.display(),
             current.display()
-        );
+        ));
     }
 }
 
@@ -95,7 +96,7 @@ async fn main() -> ExitCode {
     let config = match config_from_args() {
         Ok(config) => config,
         Err(message) => {
-            eprintln!("bitwired: {message}");
+            say(format_args!("{message}"));
             return ExitCode::from(2);
         }
     };
@@ -103,24 +104,31 @@ async fn main() -> ExitCode {
     let engine = match Engine::start(config).await {
         Ok(engine) => engine,
         Err(error) => {
-            eprintln!("bitwired: {error}");
+            say(format_args!("{error}"));
             return ExitCode::from(error.exit_code());
         }
     };
     for notice in engine.policy_notices() {
-        eprintln!("bitwired: warning: {notice}");
+        say(format_args!("warning: {notice}"));
     }
     let endpoint = match engine.endpoint() {
         Endpoint::Socket(path) => path.display().to_string(),
         Endpoint::Pipe(name) => name.clone(),
     };
-    eprintln!("bitwired: listening on {endpoint}");
+    say(format_args!("listening on {endpoint}"));
     tokio::select! {
         () = wait_for_stop_signal() => {}
         () = engine.stop_requested() => {}
     }
     engine.shutdown().await;
     ExitCode::SUCCESS
+}
+
+/// One line on stderr. Nobody may be reading it any more, as when the
+/// `bitwire` that started this engine has ended, so a failed write is
+/// dropped instead of ending the engine.
+fn say(line: std::fmt::Arguments<'_>) {
+    let _ = writeln!(std::io::stderr().lock(), "bitwired: {line}");
 }
 
 async fn wait_for_stop_signal() {
