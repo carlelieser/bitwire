@@ -7,8 +7,23 @@ use bw_core::api::add::OnDuplicate;
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
+use bw_core::request_rules;
 
 use crate::{AppError, Data, Engine};
+
+/// What an add that does not repeat inputs (`OnDuplicate::Skip`, `Replace`,
+/// or `Error`) makes of one input.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Duplicate {
+    /// No job has the input and no row before it does.
+    Fresh,
+    /// A job has it: the first by position, then id. The add skips the row
+    /// for it, replaces every job that has it, or refuses the add.
+    Existing(Box<JobRecord>),
+    /// The row at this position, before this one, has it: the add keeps
+    /// that row alone.
+    Repeat(usize),
+}
 
 /// For each of `inputs`, the position of the first row with the same
 /// input when that is an earlier row.
@@ -23,6 +38,28 @@ fn earlier_rows<'a>(inputs: impl IntoIterator<Item = &'a Locator>) -> Vec<Option
 }
 
 impl Engine {
+    /// What an add of `inputs` that does not repeat inputs makes of each,
+    /// by the rule `settle_duplicates` applies: links compare without the
+    /// login either holds, and only the first row of a link is kept.
+    pub async fn duplicates_of(&self, inputs: Vec<Locator>) -> Result<Vec<Duplicate>, AppError> {
+        let links = inputs
+            .into_iter()
+            .map(|input| request_rules::take_login(input).map(|(link, _)| link))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(AppError::RequestOption)?;
+        let existing = self.jobs_with_inputs(&links).await?;
+        let earlier = earlier_rows(&links);
+        Ok(links
+            .iter()
+            .zip(earlier)
+            .map(|(link, earlier)| match (earlier, existing.get(link)) {
+                (Some(position), _) => Duplicate::Repeat(position),
+                (None, Some(jobs)) => Duplicate::Existing(Box::new(jobs[0].clone())),
+                (None, None) => Duplicate::Fresh,
+            })
+            .collect())
+    }
+
     /// The jobs that have each of `inputs`, in the store's order.
     async fn jobs_with_inputs(
         &self,
