@@ -29,7 +29,7 @@ describe("placeOf", () => {
   });
 
   it("words a speed limit's rule it does not know as the engine's message", () => {
-    expect(placeOf(refused({ field: "downloadLimit", rule: { name: "other" }, path: "downloadLimit" }))?.limitText).toBe("the engine's own words.");
+    expect(placeOf(refused({ field: "downloadLimit", rule: { name: "other" }, path: "downloadLimit" }))).toMatchObject({ limitText: "the engine's own words." });
   });
 
   it("is nothing for a refusal that names no option, or an engine-wide speed limit", () => {
