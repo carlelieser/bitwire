@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
 
-use bw_core::api::settings::{PolicyView, SettingLayer, SettingSource, SettingSources};
+use bw_core::api::settings::{PolicyView, SettingLayer, SettingSource, SettingSources, variable_of};
 use bw_core::ports::ManagedPolicy;
 use serde_json::{Map, Value};
 
@@ -232,7 +232,7 @@ fn from_file(file: ConfigFile) -> Result<Vec<Entry>, AppError> {
 /// `BITWIRE_` and the key in capitals with `_` for `.`:
 /// `BITWIRE_CONNECTIONS_PER_JOB`.
 fn variable(key: &Key) -> String {
-    format!("BITWIRE_{}", key.name.to_uppercase().replace('.', "_"))
+    variable_of(key.name)
 }
 
 fn from_environment(variables: Vec<(String, OsString)>) -> Result<Vec<Entry>, AppError> {

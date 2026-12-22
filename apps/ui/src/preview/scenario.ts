@@ -161,6 +161,11 @@ export const SCENARIOS = {
     description: "A variable fixes the download limit at 2 MB/s, so the engine refuses every change.",
     settings: withDownloadLimit("2MB", { layer: "environment", origin: "BITWIRE_LIMITS_DOWNLOAD" }),
   },
+  "limit-policy": {
+    ...EVERYTHING,
+    description: "The managed policy fixes the download limit at 2 MB/s, so the engine refuses every change from the status bar, the tray's Custom… window, the palette, and Settings, and each says the organization's policy sets it.",
+    settings: withDownloadLimit("2MB", { layer: "policy", origin: "/etc/bitwire/policy.toml" }),
+  },
   "clipboard-on": { ...EVERYTHING, description: "The clipboard monitor is on; copy with bitwirePreview.desktop.copy(text), leave the window with setAttended(false), see bitwirePreview.desktop.shown.", settings: watching },
   "clipboard-unreadable": { ...EVERYTHING, description: "The monitor is on and the shell can't ask the system about the clipboard.", settings: watching, desktop: { clipboardAccess: "unreadable", permission: "granted" } },
   "clipboard-blocked": { ...EVERYTHING, description: "The monitor is on and macOS blocks Bitwire from reading the clipboard.", settings: watching, desktop: { clipboardAccess: "blocked", permission: "granted" } },

@@ -4,24 +4,16 @@
 import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
+import { lockedNote } from "../engine/locked";
 import { limitRefusal } from "../limits/refusal";
 import type { EngineApi, SettingSource, SettingsChangedEvent, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 
-export type SettingsKey = Exclude<keyof SettingsView, "sources">;
+export type SettingsKey = Exclude<keyof SettingsView, "sources" | "policy">;
 
 /** Where a value fixed by the environment, a flag, or the managed policy comes from, in words; `undefined` when a change can still take effect. */
 export function fixedBy(source: SettingSource | undefined): string | undefined {
-  switch (source?.layer) {
-    case "environment":
-      return `Set by the ${source.origin} variable.`;
-    case "flag":
-      return "Set by the --set flag the engine started with.";
-    case "policy":
-      return "Set by your organization's policy.";
-    default:
-      return undefined;
-  }
+  return source === undefined ? undefined : lockedNote(source.layer, source.origin);
 }
 
 /** Why the engine refused, or `undefined` when it did as asked. */

@@ -60,6 +60,12 @@ pub struct SettingLocked {
     pub layer: SettingLayer,
 }
 
+/// The variable that sets `key`: `BITWIRE_` and the key in capitals with `_`
+/// for `.`, such as `BITWIRE_CONNECTIONS_PER_JOB`.
+pub fn variable_of(key: &str) -> String {
+    format!("BITWIRE_{}", key.to_uppercase().replace('.', "_"))
+}
+
 /// Where one setting's value comes from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SettingSource {
