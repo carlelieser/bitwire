@@ -248,3 +248,23 @@ async fn seq_keeps_growing_after_the_newest_entry_goes_and_the_store_reopens() {
     let seq = reopened.job_log(JOB, None).await.expect("log").entries[0].seq;
     assert!(seq > gone, "seq {seq} reused after {gone}");
 }
+
+#[tokio::test]
+async fn counts_that_drifted_are_counted_again_as_the_store_opens() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let store = SqliteStore::open(&path).expect("open");
+    stored(&store).await;
+    drop(store);
+    let connection = Connection::open(&path).expect("raw open");
+    connection
+        .execute_batch("UPDATE event_counts SET rows = rows + 20000")
+        .expect("drift");
+    drop(connection);
+
+    let reopened = SqliteStore::open(&path).expect("reopen");
+    reopened.commit(vec![redirected()]).await.expect("append");
+
+    let log = reopened.job_log(JOB, None).await.expect("log");
+    assert_eq!(log.entries.len(), 2, "the drifted count dropped entries");
+}

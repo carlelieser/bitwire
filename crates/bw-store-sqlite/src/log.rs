@@ -106,6 +106,19 @@ fn excess(transaction: &Transaction<'_>, scope: &str, bound: u64) -> rusqlite::R
     Ok(rows.unwrap_or(0) - to_sql_int(bound))
 }
 
+/// Counts the rows again, so a count that drifted from the table never
+/// makes the bounds drop entries they should keep.
+pub fn recount(connection: &mut Connection) -> rusqlite::Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "DELETE FROM event_counts;
+         INSERT INTO event_counts (scope, rows) SELECT '*', COUNT(*) FROM events HAVING COUNT(*) > 0;
+         INSERT INTO event_counts (scope, rows)
+             SELECT job_id, COUNT(*) FROM events WHERE job_id IS NOT NULL GROUP BY job_id;",
+    )?;
+    transaction.commit()
+}
+
 /// The job and its log in one read transaction.
 pub fn with_job(
     connection: &mut Connection,
