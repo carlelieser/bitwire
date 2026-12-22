@@ -1886,6 +1886,16 @@ for shows on that category's row; one the window has no sentence for shows the
 engine's message. A list a variable, a flag, or the policy fixes is worded from
 its layer, as for every setting, and its controls are disabled.
 
+Restoring the built-in categories gives them Bitwire's names back, and the
+engine refuses that while a category of the person's has one of those names
+(it reads the lists together), at that category's entry. The window checks
+first (the dialog table says what it shows); if the engine still refuses, the
+dialog stays open and says, from `data.field` and `data.path` and not from the
+engine's message, "Nothing was restored. {name} in Your categories has the name
+of a built-in category. Rename it first." **Restore defaults** of the section
+empties the person's list along with the built-in one, so it is refused only
+when something fixes that list.
+
 **Privacy**
 
 | Setting | Control | Default | Key |
@@ -2213,8 +2223,8 @@ is deleted.
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
 | Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them."; one: "1 download in it will go to the category its name gives it."; none: "No downloads are in it." | — | **Keep** / **Remove** |
-| Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay." | — | **Keep** / **Restore** |
-| Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost." | — | **Keep** / **Restore** |
+| Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
+| Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost."; in Categories, when the person's list is fixed (so it is not emptied) and has such a name, the text above for a fixed list, and **Restore** is off | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
 
 After confirming:

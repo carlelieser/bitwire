@@ -35,7 +35,8 @@ export interface CategoryEditor {
   /** Replaces the category of `id`, or adds one by that id; `true` when the engine took it. */
   save: (id: string, draft: CategoryDraft) => Promise<boolean>;
   remove: (id: string) => Promise<void>;
-  restoreBuiltin: () => Promise<void>;
+  /** Why the built-in list was not restored; `undefined` when it was. */
+  restoreBuiltin: () => Promise<string | undefined>;
   /** Drops what the engine last refused. */
   clearProblems: () => void;
   /** Says why a count of the category's downloads could not be had. */
@@ -64,7 +65,8 @@ export function createCategoryEditor(engine: EngineSettingsStore): CategoryEdito
   const remove = async (id: string) => void (await send("user", withoutEntry(lists().user, id)));
   const restoreBuiltin = async () => {
     const refusal = await engine.reset(["categories.builtin"]);
-    setProblems(refusal === undefined ? [] : [{ list: "builtin", text: refusal }]);
+    setProblems([]);
+    return refusal;
   };
   return {
     items: () => live()?.items ?? [],

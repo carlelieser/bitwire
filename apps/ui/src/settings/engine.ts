@@ -6,6 +6,7 @@ import { type Accessor, createEffect, createSignal, on, onCleanup } from "solid-
 import { reasonOf } from "../engine/errors";
 import { lockedNote } from "../engine/locked";
 import { limitRefusal } from "../limits/refusal";
+import { resetRefusal } from "./categories/restore";
 import type { EngineApi, SettingSource, SettingsChangedEvent, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 
@@ -39,11 +40,12 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
   createEffect(on(isConnected, (connected) => connected && load()));
   const [resets, setResets] = createSignal(0);
   const reset = async (keys?: SettingsKey[]): Outcome => {
-    const refusal = await change(api.settingsReset(keys === undefined ? {} : { keys }));
-    if (refusal === undefined) {
+    const error = await attempt(api.settingsReset(keys === undefined ? {} : { keys }));
+    if (error === undefined) {
       setResets((count) => count + 1);
+      return undefined;
     }
-    return refusal;
+    return resetRefusal(error, view()) ?? limitRefusal(error) ?? reasonOf(error);
   };
   const attempt = async (call: Promise<SettingsView>): Promise<unknown> => {
     try {

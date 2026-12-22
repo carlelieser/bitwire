@@ -11,6 +11,8 @@ import { FakeEngine } from "../preview/engine";
 import { type ScenarioName, SCENARIOS } from "../preview/scenario";
 import { FakeTransport } from "../preview/transport";
 import { SECTIONS } from "../settings/catalog";
+import { createClientSettings } from "../settings/client";
+import { RestoreDefaults } from "../settings/RestoreDefaults";
 import { CategoriesRows } from "../settings/categories/CategoriesSection";
 import { createEngineSettings } from "../settings/engine";
 import { EngineSwitchSetting } from "../settings/EngineFields";
@@ -44,12 +46,14 @@ export async function openCategories(scenario: ScenarioName = "category-settings
   if (section === undefined) {
     throw new Error("The settings catalog has no Categories section.");
   }
+  const client = createRoot(() => createClientSettings({ storage: localStorage, announce: () => undefined }));
   const chooseFolder = vi.fn(async (_current: string): Promise<string | null> => null);
   await flush();
   render(() => (
     <LiveCategoriesWindow api={api} transport={transport}>
       <EngineSwitchSetting engine={settings} setting="storage.sort_by_category" label="Sort into category folders" />
       <CategoriesRows engine={settings} api={api} section={section} chooseFolder={chooseFolder} />
+      <RestoreDefaults engine={settings} client={client} section={section} />
       <LiveNames />
     </LiveCategoriesWindow>
   ));

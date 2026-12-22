@@ -33,7 +33,7 @@ export function CategoriesRows(props: CategoriesProps) {
         {(target) => <RemoveDialog target={target} editor={editor} onClose={state.closeRemoval} />}
       </Show>
       <Show when={state.isRestoring()}>
-        <RestoreDialog editor={editor} onClose={() => state.setRestoring(false)} />
+        <RestoreDialog editor={editor} fixedBy={props.engine.fixedBy("categories.user")} onClose={() => state.setRestoring(false)} />
       </Show>
     </>
   );

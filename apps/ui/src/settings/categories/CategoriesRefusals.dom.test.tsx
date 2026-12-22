@@ -152,7 +152,7 @@ describe("Settings Categories: a list that a variable, a flag, or the policy fix
 
     expect(screen.getByText("Set by the BITWIRE_CATEGORIES_BUILTIN variable.")).toBeTruthy();
     expect(screen.getByText("Set by your organization's policy.")).toBeTruthy();
-    const buttons = screen.getAllByRole("button");
+    const buttons = screen.getAllByRole("button").filter((button) => button.textContent !== "Restore defaults");
     expect(buttons.every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
     await user.click(screen.getByRole("button", { name: "Remove Fonts" }));
     await user.click(screen.getByRole("button", { name: "Add category…" }));
