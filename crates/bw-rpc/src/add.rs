@@ -42,12 +42,12 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     let directory = directory(params.options.directory.as_deref())?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
     let inputs = links(&params.inputs)?;
-    for (index, (input, link)) in params.inputs.iter().zip(&inputs).enumerate() {
-        supported(engine, link, &input_path(index, input))?;
-    }
     let takes = |index: usize, field| takes_shared(&params.inputs[index], field);
     request_rules::check_one_origin(&shared.context, &inputs, takes)
         .map_err(|refusal| refused(refusal.within(OPTIONS)))?;
+    for (index, (input, link)) in params.inputs.iter().zip(&inputs).enumerate() {
+        supported(engine, link, &input_path(index, input))?;
+    }
     let mut adds = Vec::with_capacity(inputs.len());
     for (index, (input, locator)) in params.inputs.iter().zip(inputs).enumerate() {
         let job = AddJob {
