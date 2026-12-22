@@ -9,7 +9,7 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
-use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
+use bw_core::ports::{ClockPort, DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::request::RequestContext;
 use bw_core::request_rules;
 use bw_core::time::Timestamp;
@@ -206,32 +206,7 @@ impl Engine {
         for (position, record) in (jobs.next_position().await?..).zip(records.iter_mut()) {
             record.position = position;
         }
-        let mut writes: Vec<StateWrite> = records
-            .iter()
-            .flat_map(|record| {
-                let added = log::note(record.id, record.created_at, LogEvent::Added);
-                jobs::stored(record, &[]).into_iter().chain([added])
-            })
-            .collect();
-        let chosen = records.iter().filter(|record| extras.named.contains(&record.id));
-        writes.extend(chosen.map(|record| {
-            StateWrite::PutResource(ResourceRecord {
-                id: fresh::id(&*jobs.clock, ResourceId::from_parts),
-                job: record.id,
-                name: record.name.clone(),
-                size: None,
-                validator: None,
-            })
-        }));
-        let sealed = records
-            .iter()
-            .filter_map(|record| extras.sealed.get(&record.id).map(|sealed| (record.id, sealed)));
-        writes.extend(sealed.map(|(job, sealed)| StateWrite::PutRequestContext {
-            job,
-            sealed: sealed.clone(),
-        }));
-        writes.push(history::started());
-        jobs.commit(writes).await?;
+        jobs.commit(new_writes(records, extras, &*jobs.clock)).await?;
         for record in records.iter() {
             jobs.events.publish(DomainEvent::JobAdded {
                 job: record.id,
@@ -241,6 +216,37 @@ impl Engine {
         self.core.kick();
         Ok(())
     }
+}
+
+/// The writes that store new `records`: each with its log entry, the
+/// resource of a chosen name, and its sealed context.
+fn new_writes(records: &[JobRecord], extras: &Extras, clock: &dyn ClockPort) -> Vec<StateWrite> {
+    let mut writes: Vec<StateWrite> = records
+        .iter()
+        .flat_map(|record| {
+            let added = log::note(record.id, record.created_at, LogEvent::Added);
+            jobs::stored(record, &[]).into_iter().chain([added])
+        })
+        .collect();
+    let chosen = records.iter().filter(|record| extras.named.contains(&record.id));
+    writes.extend(chosen.map(|record| {
+        StateWrite::PutResource(ResourceRecord {
+            id: fresh::id(clock, ResourceId::from_parts),
+            job: record.id,
+            name: record.name.clone(),
+            size: None,
+            validator: None,
+        })
+    }));
+    let sealed = records
+        .iter()
+        .filter_map(|record| extras.sealed.get(&record.id).map(|sealed| (record.id, sealed)));
+    writes.extend(sealed.map(|(job, sealed)| StateWrite::PutRequestContext {
+        job,
+        sealed: sealed.clone(),
+    }));
+    writes.push(history::started());
+    writes
 }
 
 /// A queued job that has done nothing yet, with nothing of its own.
