@@ -37,7 +37,7 @@ fn pair() -> (Client, Engine) {
 
 fn job(id: &str, state: &str) -> Value {
     json!({ "id": id, "queue": "q", "name": "a.iso", "input": "https://example.com/a.iso",
-            "state": state, "completedBytes": 0, "createdAt": 1 })
+            "state": state, "completedBytes": 0, "createdAt": 1, "conflict": "rename" })
 }
 
 #[tokio::test]
