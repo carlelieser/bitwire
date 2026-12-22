@@ -42,4 +42,22 @@ describe("the fake engine's counts", () => {
     expect(ranks.length).toBeGreaterThan(1);
     expect(counts.states.find((each) => each.state === "paused")?.count).toBe(1);
   });
+
+  it("say a job moved when an update puts it in another queue or category, and not for a reorder", async () => {
+    const fake = new FakeEngine(SCENARIOS.all, NOW);
+    const [first, second] = (await fake.jobList({ limit: 2 })).jobs;
+    const queue = (await fake.jobCounts()).queues.find((each) => each.id !== first?.queue)?.id ?? "";
+    const updates: boolean[] = [];
+    fake.bus.listen(({ method, params }) => {
+      const { job, hasMoved } = params as { job: { id: string }; hasMoved: boolean };
+      if (method === "job.updated" && job.id === first?.id) {
+        updates.push(hasMoved);
+      }
+    });
+
+    await fake.jobMove({ ids: [first?.id ?? ""], queue });
+    await fake.jobMove({ ids: [first?.id ?? ""], queue, before: second?.id });
+
+    expect(updates).toEqual([true, false]);
+  });
 });

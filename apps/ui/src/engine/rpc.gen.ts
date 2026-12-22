@@ -554,7 +554,7 @@ export interface JobErrorView {
 }
 
 /**
- * `job.added` and `job.updated`.
+ * `job.added`.
  */
 export interface JobEvent {
   job: JobView;
@@ -626,6 +626,23 @@ export interface JobStateEvent {
    */
   job: JobView;
   previous: JobState;
+  seq: number;
+}
+
+/**
+ * `job.updated`.
+ */
+export interface JobUpdatedEvent {
+  /**
+   * The change put the job in another queue or category, so the
+   * sidebar's counts changed (`job.counts`). A change of anything else,
+   * a reorder or a new name among them, leaves them as they were.
+   */
+  hasMoved: boolean;
+  /**
+   * The job after the change.
+   */
+  job: JobView;
   seq: number;
 }
 
@@ -2003,7 +2020,7 @@ export interface EventsUnsubscribeParams {
 /** Notifications pushed after `events.subscribe`, by name. */
 export interface EngineEvents {
   "job.added": JobEvent;
-  "job.updated": JobEvent;
+  "job.updated": JobUpdatedEvent;
   "job.removed": JobRemovedEvent;
   "job.state": JobStateEvent;
   "job.progress": ProgressEvent;

@@ -2,8 +2,8 @@
 
 use bw_core::api::Request;
 use bw_core::api::events::{
-    JobEvent, JobRemovedEvent, JobStateEvent, ProgressEvent, ResyncEvent, SubscribeParams, SubscribeResult,
-    UnsubscribeParams,
+    JobEvent, JobRemovedEvent, JobStateEvent, JobUpdatedEvent, ProgressEvent, ResyncEvent, SubscribeParams,
+    SubscribeResult, UnsubscribeParams,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -13,7 +13,7 @@ use crate::{Client, ClientError};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     JobAdded(JobEvent),
-    JobUpdated(JobEvent),
+    JobUpdated(JobUpdatedEvent),
     JobRemoved(JobRemovedEvent),
     JobState(JobStateEvent),
     JobProgress(ProgressEvent),

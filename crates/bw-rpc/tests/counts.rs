@@ -151,6 +151,34 @@ async fn counts_follow_a_removed_a_moved_and_a_resumed_job() {
     assert_eq!(by_id(&counts["categories"]).get("disk_images"), None);
 }
 
+/// The next `job.updated` about `id`.
+async fn updated(peer: &mut Peer, id: &Value) -> Value {
+    loop {
+        let event = peer.notification_named("job.updated").await;
+        if event["job"]["id"] == *id {
+            return event;
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_update_says_whether_the_job_moved_to_another_queue() {
+    let mut peer = Peer::ready().await;
+    let (_, open, jobs) = seeded(&mut peer).await;
+    peer.ok("events.subscribe", json!({ "kinds": ["job.updated"] }))
+        .await;
+
+    peer.ok("job.move", json!({ "ids": [jobs[1]], "queue": open }))
+        .await;
+    let moved = updated(&mut peer, &jobs[1]).await;
+    peer.ok("job.move", json!({ "ids": [jobs[1]], "queue": open }))
+        .await;
+    let stayed = updated(&mut peer, &jobs[1]).await;
+
+    assert_eq!(moved["hasMoved"], true);
+    assert_eq!(stayed["hasMoved"], false);
+}
+
 /// A job in `queue` that has twelve bytes and no size, paused.
 async fn paused_without_a_size(peer: &mut Peer, queue: &Value) -> Value {
     peer.ok("events.subscribe", json!({ "kinds": ["job.progress"] }))
