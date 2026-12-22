@@ -17,7 +17,7 @@ use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreRes
 use bw_core::api::select::Selection;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams, SettingsView};
 
-pub const METHODS: [Method; 32] = [
+pub const METHODS: [Method; 33] = [
     Method {
         is_capture: true,
         result: reference::<EngineStatus>,
