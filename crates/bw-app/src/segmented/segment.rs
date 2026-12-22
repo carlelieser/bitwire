@@ -44,6 +44,11 @@ impl Hold {
         self.segment.lock().holds.remove(&self.holder);
     }
 
+    /// Where the bytes it keeps from a split end, if it keeps any.
+    pub fn kept(&self) -> Option<u64> {
+        self.segment.lock().holds.get(&self.holder).copied()
+    }
+
     /// The segment whose bytes it keeps.
     pub fn segment(&self) -> &Arc<Segment> {
         &self.segment

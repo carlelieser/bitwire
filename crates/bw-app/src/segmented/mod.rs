@@ -244,6 +244,9 @@ impl Connections {
     /// Starts a connection; it holds `permit` until it ends.
     fn open(&mut self, link: Link, permit: Permit) {
         let hold = link.segment.hold();
+        if link.is_recheck {
+            hold.keep(link.segment.remaining().end);
+        }
         let task = link::run(Arc::clone(&self.fetch), hold, Arc::clone(&link.read));
         let id = self
             .tasks
