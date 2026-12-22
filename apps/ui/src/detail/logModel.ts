@@ -18,10 +18,10 @@ export interface LogState {
 
 export const EMPTY_LOG: LogState = { entries: [], hasEarlier: false };
 
-/** The entries the state does not have yet, from a read that may repeat some. */
+/** The entries the state does not have yet, in seq order, from a read that may repeat some (ARCHITECTURE §9.2). */
 export function newEntries(state: LogState, reply: JobLogView): LogEntryView[] {
   const last = state.entries.at(-1)?.seq ?? -1;
-  return reply.entries.filter((entry) => entry.seq > last);
+  return reply.entries.filter((entry) => entry.seq > last).sort((first, second) => first.seq - second.seq);
 }
 
 /** Whether `entry` is a merged connection failure that takes the place of the newest entry held (ARCHITECTURE §9.2). */

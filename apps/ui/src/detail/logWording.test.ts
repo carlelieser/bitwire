@@ -49,6 +49,7 @@ describe("describe", () => {
     ["failed, name in the way", { kind: "failed", error: "storage", storage: { kind: "already_exists", file: "a.iso" } }, "Failed: couldn't write a.iso: a file of that name is in the way"],
     ["failed, other storage fault", { kind: "failed", error: "storage", message: "Unexpected disk error", storage: { kind: "other", file: "a.iso" } }, "Failed: couldn't write a.iso: Unexpected disk error"],
     ["failed, unknown storage fault without a message", { kind: "failed", error: "storage", storage: { kind: "other" } }, "Failed"],
+    ["stopped", { kind: "stopped" }, "Bitwire quit. Queued again at the next start."],
     ["interrupted", { kind: "interrupted" }, "Bitwire stopped while this was running. Queued again."],
     ["retried", { kind: "retried" }, "Retried"],
     ["link_updated", { kind: "link_updated" }, "Link updated"],

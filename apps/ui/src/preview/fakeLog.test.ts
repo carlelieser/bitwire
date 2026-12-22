@@ -45,10 +45,11 @@ describe("the log scenario", () => {
     expect(evicted.entries[0]?.seq).toBe(301);
   });
 
-  it("has an empty log that lost its entries, an interrupted entry, and a storage failure", () => {
+  it("has an empty log that lost its entries, an interrupted entry, a stopped one, and a storage failure", () => {
     expect(logs().get(find("log-all-removed.iso"), undefined)).toEqual({ entries: [], hasEarlier: true });
     const kinds = logs().get(find("log-every-kind.iso"), undefined).entries;
     expect(kinds.some((entry) => entry.kind === "interrupted" && entry.level === "warning")).toBe(true);
+    expect(kinds.some((entry) => entry.kind === "stopped" && entry.level === "info")).toBe(true);
     expect(kinds.some((entry) => entry.kind === "failed" && entry.storage?.kind === "no_space")).toBe(true);
   });
 

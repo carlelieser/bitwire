@@ -60,6 +60,12 @@ describe("mergeLog, merged connection failures", () => {
     expect(merged.entries.at(-1)).toMatchObject({ count: 3, message: "failure 5" });
   });
 
+  it("applies a reply's entries in seq order, whatever order they come in", () => {
+    const merged = mergeLog(EMPTY_LOG, replyOf(failure(4, 2), entry(1), failure(2, 1)));
+
+    expect(merged.entries.map((each) => each.seq)).toEqual([1, 4]);
+  });
+
   it("pages on from the merged entry's seq without a duplicate or a stale row", () => {
     const held = mergeLog(EMPTY_LOG, replyOf(failure(2, 1)));
     const merged = mergeLog(held, replyOf(failure(5, 2)));

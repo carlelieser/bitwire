@@ -98,6 +98,7 @@ const FIXED: ReadonlyMap<string, string> = new Map(Object.entries({
   resumed: "Resumed",
   verifying: "Verifying",
   completed: "Completed",
+  stopped: "Bitwire quit. Queued again at the next start.",
   interrupted: "Bitwire stopped while this was running. Queued again.",
   retried: "Retried",
   link_updated: "Link updated",
