@@ -566,9 +566,11 @@ or a few bytes.
   under it, so jobs share it by bytes whatever their connection count; the
   next block is reserved ahead, so waiting at one level overlaps the pace
   of another and a job limited by its queue still gets its queue's rate.
-- **Changes.** A rate change applies at once: reservations already waiting
-  keep their place and wait at the new rate for what is still owed, credit
-  paid at the old rate is dropped, and every waiting piece looks again. A
+- **Changes.** A rate change applies at once: the bucket keeps what it
+  earned and drops every reservation beyond that, the jobs under it forfeit
+  what they paid and reserved in it at the old rate (credit in other
+  buckets stays), every waiting piece looks again, and a piece is sized at
+  the rate in effect after each wait. A
   job moved to another queue waits on that queue's bucket from its next
   piece.
 - **No limit.** Unlimited levels short-circuit; with no limit anywhere a

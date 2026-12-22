@@ -112,9 +112,15 @@ impl Limited {
     /// Once a stream has passed everything the server let out and asks
     /// for more.
     pub async fn stopped(&self) {
+        self.streams_stopped(1).await;
+    }
+
+    /// Once `streams` streams have each passed everything the server let
+    /// out and wait at the gate.
+    pub async fn streams_stopped(&self, streams: u64) {
         let mut stopped = self.protocol.stopped();
-        let reached = within(stopped.wait_for(|times| *times > 0)).await;
-        assert!(reached.is_some(), "no stream reached the gate");
+        let reached = within(stopped.wait_for(|times| *times >= streams)).await;
+        assert!(reached.is_some(), "{streams} streams never reached the gate");
     }
 }
 

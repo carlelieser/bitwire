@@ -119,18 +119,25 @@ fn a_new_rate_applies_from_the_change_on() {
 }
 
 #[test]
-fn a_waiting_reservation_waits_at_the_new_rate_for_what_is_still_owed() {
+fn a_rate_change_drops_what_was_reserved_and_not_earned() {
     let start = origin();
     let mut bucket = Bucket::new(rate(1_000), start);
-    let position = bucket.reserve(1_000, start).expect("limited");
-    assert_eq!(bucket.ready_at(position), Some(start + Duration::from_secs(1)));
+    bucket.reserve(1_000, start).expect("limited");
+    let before = bucket.version();
 
-    bucket.set_rate(rate(2_000), start + Duration::from_millis(500));
+    let changed = start + Duration::from_millis(500);
+    bucket.set_rate(rate(2_000), changed);
+    let position = bucket.reserve(1_000, changed).expect("limited");
 
+    assert_ne!(
+        bucket.version(),
+        before,
+        "the old reservation's holder sees it dropped"
+    );
     assert_eq!(
         bucket.ready_at(position),
-        Some(start + Duration::from_millis(750)),
-        "500 bytes were earned; the other 500 take 250 ms at the new rate"
+        Some(start + Duration::from_secs(1)),
+        "500 bytes were earned; a new 1,000 takes 500 ms at the new rate, after nothing else"
     );
 }
 
@@ -138,15 +145,18 @@ fn a_waiting_reservation_waits_at_the_new_rate_for_what_is_still_owed() {
 fn an_unlimited_bucket_holds_nothing_back_and_owes_nothing_once_limited() {
     let start = origin();
     let mut bucket = Bucket::new(rate(1_000), start);
-    let position = bucket.reserve(10_000, start).expect("limited");
+    bucket.reserve(10_000, start).expect("limited");
 
     bucket.set_rate(None, start);
     assert_eq!(bucket.reserve(10_000, start), None);
-    assert_eq!(bucket.ready_at(position), None);
 
     bucket.set_rate(rate(1_000), start);
-    let ready = bucket.ready_at(position).expect("limited");
-    assert!(ready <= start, "bytes reserved before are not waited for again");
+    let position = bucket.reserve(1_000, start).expect("limited");
+    assert_eq!(
+        bucket.ready_at(position),
+        Some(start + Duration::from_secs(1)),
+        "bytes reserved before are not waited for again"
+    );
 }
 
 #[test]

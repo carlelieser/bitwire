@@ -1,8 +1,9 @@
 //! What one job has paid for in each bucket above it. A bucket is paid in
 //! blocks of its own piece size, the same for every job under it, so jobs
 //! share it by bytes, not by turns. One block is reserved ahead, so a wait
-//! for one bucket overlaps the pace of another. A rate change forfeits
-//! what was paid at the old rate, so it applies from the next piece.
+//! for one bucket overlaps the pace of another. A bucket's rate change
+//! forfeits what was paid and reserved in it at the old rate, so the new
+//! one applies from the next piece; other buckets keep theirs.
 
 use std::time::Instant;
 
@@ -13,12 +14,12 @@ use super::Level;
 #[derive(Default)]
 pub(super) struct Credit {
     held: Vec<Held>,
-    /// The limiter's rates version the paid bytes were earned under.
-    version: u64,
 }
 
 struct Held {
     level: Level,
+    /// The bucket's version `paid` and `next` were reserved under.
+    version: u64,
     /// Bytes of earned blocks not passed yet.
     paid: u64,
     /// A block reserved and maybe not earned yet: its position and size.
@@ -37,7 +38,7 @@ impl Credit {
     ) -> Option<Instant> {
         let mut due: Option<Instant> = None;
         for (level, bucket) in buckets.iter_mut() {
-            let held = self.held(*level);
+            let held = self.held(*level, bucket.version());
             if let Some(ready) = held.cover(bucket, bytes, now) {
                 due = Some(due.map_or(ready, |due| due.max(ready)));
             }
@@ -46,37 +47,34 @@ impl Credit {
             return due;
         }
         for (level, bucket) in buckets.iter_mut() {
-            let held = self.held(*level);
+            let held = self.held(*level, bucket.version());
             held.paid = held.paid.saturating_sub(bytes);
             held.reserve_ahead(bucket, now);
         }
         None
     }
 
-    /// Forfeits what was paid before the rates last changed.
-    pub fn renew(&mut self, version: u64) {
-        if self.version == version {
-            return;
-        }
-        self.version = version;
-        for held in &mut self.held {
-            held.paid = 0;
-        }
-    }
-
-    fn held(&mut self, level: Level) -> &mut Held {
+    /// What is held in `level`'s bucket, nothing once its rate changed
+    /// since `version`.
+    fn held(&mut self, level: Level, version: u64) -> &mut Held {
+        let fresh = || Held {
+            level,
+            version,
+            paid: 0,
+            next: None,
+        };
         let index = match self.held.iter().position(|held| held.level == level) {
             Some(index) => index,
             None => {
-                self.held.push(Held {
-                    level,
-                    paid: 0,
-                    next: None,
-                });
+                self.held.push(fresh());
                 self.held.len() - 1
             }
         };
-        &mut self.held[index]
+        let held = &mut self.held[index];
+        if held.version != version {
+            *held = fresh();
+        }
+        held
     }
 }
 

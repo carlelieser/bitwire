@@ -32,13 +32,11 @@ impl Turns {
     /// Waits until `available` bytes, or as many of them as one piece
     /// holds, may pass; returns how many may.
     async fn take(&self, available: u64) -> u64 {
-        let Some(piece) = self.bandwidth.piece(self.job) else {
+        if !self.bandwidth.has_limit(self.job) {
             return available;
-        };
-        let bytes = available.min(piece);
+        }
         let mut credit = self.line.lock().await;
-        self.bandwidth.pass(self.job, bytes, &mut credit).await;
-        bytes
+        self.bandwidth.pass(self.job, available, &mut credit).await
     }
 }
 

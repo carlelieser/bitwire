@@ -1,8 +1,8 @@
 //! Token buckets for the download limiter (ARCHITECTURE §7.4), kept as byte
 //! positions: a reservation is the position its last byte reaches, and it
-//! passes once the bucket has earned that far. A rate change rebases what
-//! was earned, so reservations already waiting keep their place and wait
-//! at the new rate for the rest.
+//! passes once the bucket has earned that far. A rate change keeps what
+//! was earned and drops what was reserved beyond it, so the new rate
+//! applies to every byte from the change on.
 
 use std::num::NonZeroU64;
 use std::ops::RangeInclusive;
@@ -49,6 +49,9 @@ pub struct Bucket {
     earned: u64,
     /// The position the last reservation reaches.
     granted: u64,
+    /// Counts the rate changes, so a holder of a reservation made before
+    /// one knows it was dropped.
+    version: u64,
 }
 
 impl Bucket {
@@ -58,6 +61,7 @@ impl Bucket {
             since: now,
             earned: 0,
             granted: 0,
+            version: 0,
         }
     }
 
@@ -65,12 +69,21 @@ impl Bucket {
         self.rate
     }
 
-    /// Changes the rate from `now` on. A bucket that was unlimited starts
-    /// from what it granted, so no reservation made before waits on it.
+    /// Counts the rate changes: a reservation made under another version
+    /// was dropped.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// Changes the rate from `now` on and drops every reservation not
+    /// earned yet, so none made at the old rate is owed at the new one.
+    /// A bucket that was unlimited starts from what it granted.
     pub fn set_rate(&mut self, rate: Option<NonZeroU64>, now: Instant) {
         self.earned = self.earned_at(now);
+        self.granted = self.granted.min(self.earned);
         self.since = now;
         self.rate = rate;
+        self.version += 1;
     }
 
     /// Reserves `bytes` and returns the position they reach; `None` when

@@ -126,39 +126,46 @@ impl Bandwidth {
         }
     }
 
-    /// The most of a chunk of `job` that may pass at once: a piece of the
-    /// tightest bucket above it; `None` when none has a rate.
-    fn piece(&self, job: JobId) -> Option<u64> {
+    /// Whether a bucket above `job` has a rate.
+    fn has_limit(&self, job: JobId) -> bool {
         if !self.is_limited.load(Ordering::Acquire) {
-            return None;
+            return false;
         }
-        let tree = self.lock();
-        let rates = tree.levels(job).filter_map(|level| tree.bucket(level)?.rate());
-        rates.min().map(piece)
+        self.lock().piece(job).is_some()
     }
 
-    /// Waits until `bytes` of `job` are paid for in every bucket above it.
-    async fn pass(&self, job: JobId, bytes: u64, credit: &mut Credit) {
+    /// Waits until as much of `available` bytes of `job` as one piece of
+    /// the tightest bucket holds are paid for in every bucket above it, and
+    /// returns how many. The piece is taken again after every wait, so a
+    /// rate changed meanwhile sets it.
+    async fn pass(&self, job: JobId, available: u64, credit: &mut Credit) -> u64 {
         let mut changes = self.changed.subscribe();
         loop {
-            let now = self.clock.now();
-            let Some(ready) = self.settle(job, bytes, credit, now) else {
-                return;
+            let ready = match self.settle(job, available, credit) {
+                Ok(bytes) => return bytes,
+                Err(ready) => ready,
             };
             self.mark_waited(job);
+            let wait = ready.saturating_duration_since(self.clock.now());
             tokio::select! {
-                () = self.clock.sleep(ready.saturating_duration_since(now)) => {}
+                () = self.clock.sleep(wait) => {}
                 // The limiter outlives every stream, so its sender never closes first.
                 _ = changes.changed() => {}
             }
         }
     }
 
-    fn settle(&self, job: JobId, bytes: u64, credit: &mut Credit, now: Instant) -> Option<Instant> {
+    /// The bytes that pass now, or when the bucket still short of them
+    /// will have earned enough.
+    fn settle(&self, job: JobId, available: u64, credit: &mut Credit) -> Result<u64, Instant> {
+        let now = self.clock.now();
         let mut tree = self.lock();
-        credit.renew(*self.changed.borrow());
+        let Some(piece) = tree.piece(job) else {
+            return Ok(available);
+        };
+        let bytes = available.min(piece);
         let mut buckets = tree.limited(job);
-        credit.settle(&mut buckets, bytes, now)
+        credit.settle(&mut buckets, bytes, now).map_or(Ok(bytes), Err)
     }
 
     fn mark_waited(&self, job: JobId) {
@@ -178,7 +185,6 @@ impl Bandwidth {
         let is_limited =
             tree.global.rate().is_some() || tree.queues.values().any(|queue| queue.rate().is_some());
         self.is_limited.store(is_limited, Ordering::Release);
-        // Bumped under the lock, so no piece sees the new rates with the old version.
         self.changed.send_modify(|version| *version += 1);
         drop(tree);
     }
@@ -193,6 +199,13 @@ impl Tree {
     fn levels(&self, job: JobId) -> impl Iterator<Item = Level> {
         let queue = self.jobs.get(&job).map(|member| Level::Queue(member.queue));
         std::iter::once(Level::Global).chain(queue)
+    }
+
+    /// The most of a chunk of `job` that may pass at once: a piece of the
+    /// tightest bucket above it; `None` when none has a rate.
+    fn piece(&self, job: JobId) -> Option<u64> {
+        let rates = self.levels(job).filter_map(|level| self.bucket(level)?.rate());
+        rates.min().map(piece)
     }
 
     fn bucket(&self, level: Level) -> Option<&Bucket> {
