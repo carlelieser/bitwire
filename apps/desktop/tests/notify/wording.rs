@@ -83,14 +83,19 @@ fn every_error_kind_reads_as_the_job_list_words_it() {
 }
 
 #[test]
-fn a_credential_failure_reads_as_its_detail_rather_than_its_kind() {
+fn a_credential_or_sign_in_failure_reads_as_its_detail_rather_than_its_kind() {
     let words: HashMap<String, String> =
         serde_json::from_str(include_str!("../../../ui/src/jobs/failureDetails.json")).expect("a map");
     let mut job = job("a.iso", "failed");
 
-    assert_eq!(words.len(), 2);
+    assert_eq!(words.len(), 6);
     for (detail, words) in words {
-        let error = json!({ "kind": "storage", "detail": detail });
+        let kind = if detail.contains("sign_in") {
+            "auth_required"
+        } else {
+            "storage"
+        };
+        let error = json!({ "kind": kind, "detail": detail });
         job.error = Some(serde_json::from_value::<JobErrorView>(error).expect("an error"));
         assert_eq!(failed(&job).body, format!("Failed · {words}"));
     }
