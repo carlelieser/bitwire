@@ -48,7 +48,10 @@ async fn answer_on(mut stream: UnixStream, data_dir: PathBuf, answer: Arc<Answer
             return;
         };
         let reply = serde_json::to_vec(&response).expect("a reply");
-        stream.write_all(&frame_header(reply.len()).expect("a header")).await.expect("write");
+        stream
+            .write_all(&frame_header(reply.len()).expect("a header"))
+            .await
+            .expect("write");
         stream.write_all(&reply).await.expect("write");
     }
 }

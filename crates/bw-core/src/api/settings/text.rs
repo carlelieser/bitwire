@@ -98,7 +98,10 @@ mod tests {
     #[test]
     fn each_kind_reads_its_text() {
         assert_eq!(SettingKind::Number.value_of("12"), Ok(Value::from(12)));
-        assert_eq!(SettingKind::Number.value_of("-1"), Err(KindRefusal::NotAWholeNumber));
+        assert_eq!(
+            SettingKind::Number.value_of("-1"),
+            Err(KindRefusal::NotAWholeNumber)
+        );
         assert_eq!(SettingKind::Switch.value_of("true"), Ok(Value::Bool(true)));
         assert_eq!(SettingKind::Switch.value_of("yes"), Err(KindRefusal::NotASwitch));
         assert_eq!(

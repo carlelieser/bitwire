@@ -58,7 +58,6 @@ async fn two_runs_that_both_start_the_engine_both_connect() {
     launcher.stop().await;
 }
 
-
 #[cfg(unix)]
 #[tokio::test]
 async fn a_token_this_user_may_not_read_is_not_an_absent_engine() {
@@ -72,14 +71,20 @@ async fn a_token_this_user_may_not_read_is_not_an_absent_engine() {
     serve(&data, "t", Arc::new(|request, _| Some(welcome(request))));
     let token = bw_core::paths::token(&data);
     std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o000)).expect("chmod");
-    assert!(std::fs::read(&token).is_err(), "a user that may read every file runs this test");
+    assert!(
+        std::fs::read(&token).is_err(),
+        "a user that may read every file runs this test"
+    );
 
     let ran = get(&data, start_now(Scripted::Nothing, 3)).await;
 
     assert_eq!(ran.code, 3);
     let (error, hint) = ran.err.split_once('\n').expect("two lines");
     assert!(
-        error.starts_with(&format!("error: Bitwire can't read the engine's access token {}: ", token.display())),
+        error.starts_with(&format!(
+            "error: Bitwire can't read the engine's access token {}: ",
+            token.display()
+        )),
         "{error}"
     );
     assert_eq!(hint, "hint: run bitwire as the user the engine runs as.\n");

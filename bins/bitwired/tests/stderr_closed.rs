@@ -33,5 +33,8 @@ fn a_refused_start_nobody_reads_still_exits_with_its_refusal() {
     let mut bitwired = command(&config);
     bitwired.env("BITWIRE_CONNECTIONS_PER_JOB", "not a number");
 
-    assert_eq!(exit_code_unread(&mut bitwired), Some(i32::from(bw_core::exit::INVALID_SETTINGS)));
+    assert_eq!(
+        exit_code_unread(&mut bitwired),
+        Some(i32::from(bw_core::exit::INVALID_SETTINGS))
+    );
 }

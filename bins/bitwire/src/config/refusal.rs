@@ -90,7 +90,11 @@ fn reason(data: &ErrorData, message: &str) -> String {
 fn limit_reason(rule: LimitRule) -> String {
     match rule {
         LimitRule::OutOfRange { min, max } => {
-            format!("expected from {} to {} per second, such as 5MB", decimal(min), decimal(max))
+            format!(
+                "expected from {} to {} per second, such as 5MB",
+                decimal(min),
+                decimal(max)
+            )
         }
         LimitRule::TooManyPresets { max } => format!("expected at most {max} speeds"),
         LimitRule::NotARate => "expected a size per second such as 5MB or 500KB, or unlimited".to_owned(),
@@ -114,10 +118,18 @@ fn allowed_reason(allowed: &AllowedValues) -> String {
         AllowedValues::OneOf { values } => format!("expected one of {}", values.join(", ")),
         AllowedValues::WholeNumber { min, max } => format!("expected a whole number from {min} to {max}"),
         AllowedValues::Size { min, max } => {
-            format!("expected a size from {} to {}, such as 1MiB", format_size(*min), format_size(*max))
+            format!(
+                "expected a size from {} to {}, such as 1MiB",
+                format_size(*min),
+                format_size(*max)
+            )
         }
         AllowedValues::Duration { min, max } => {
-            format!("expected a duration from {} to {}, such as 30s", millis(*min), millis(*max))
+            format!(
+                "expected a duration from {} to {}, such as 30s",
+                millis(*min),
+                millis(*max)
+            )
         }
     }
 }

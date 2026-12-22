@@ -40,7 +40,10 @@ impl Session {
             Err(_) => Err(timed_out(method, self.within)),
         };
         let outcome = if called.is_ok() { "answered" } else { "failed" };
-        self.note(format!("{method} {outcome} in {} ms", began.elapsed().as_millis()));
+        self.note(format!(
+            "{method} {outcome} in {} ms",
+            began.elapsed().as_millis()
+        ));
         called
     }
 
@@ -55,8 +58,12 @@ impl Session {
         decoded(value)
     }
 
-    pub async fn settings_reset(&mut self, params: &SettingsResetParams) -> Result<SettingsView, ClientError> {
-        let params = serde_json::to_value(params).map_err(|error| ClientError::Protocol(error.to_string()))?;
+    pub async fn settings_reset(
+        &mut self,
+        params: &SettingsResetParams,
+    ) -> Result<SettingsView, ClientError> {
+        let params =
+            serde_json::to_value(params).map_err(|error| ClientError::Protocol(error.to_string()))?;
         decoded(self.call("settings.reset", params).await?)
     }
 }

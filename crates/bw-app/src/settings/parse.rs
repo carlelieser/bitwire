@@ -55,7 +55,11 @@ pub(crate) fn allowed_reason(allowed: &AllowedValues) -> String {
         AllowedValues::OneOf { values } => format!("must be one of {}", values.join(", ")),
         AllowedValues::WholeNumber { min, max } => format!("must be a whole number from {min} to {max}"),
         AllowedValues::Size { min, max } => {
-            format!("must be a size from {} to {}", format_size(*min), format_size(*max))
+            format!(
+                "must be a size from {} to {}",
+                format_size(*min),
+                format_size(*max)
+            )
         }
         AllowedValues::Duration { min, max } => {
             format!("must be a duration from {} to {}", millis(*min), millis(*max))
@@ -130,7 +134,9 @@ pub(super) fn duration(value: &Value, range: &RangeInclusive<Duration>) -> Resul
         Refusal::Allowed(AllowedValues::Duration { min, max })
     };
     let duration = value.as_str().and_then(parse_duration);
-    duration.filter(|duration| range.contains(duration)).ok_or_else(refused)
+    duration
+        .filter(|duration| range.contains(duration))
+        .ok_or_else(refused)
 }
 
 /// `"never"` as `None`, any other value as `read` reads it. A refusal
@@ -143,7 +149,10 @@ pub(super) fn unless_never<T>(
         return Ok(None);
     }
     read(value).map(Some).map_err(|refusal| match refusal {
-        Refusal::Allowed(allowed) => Refusal::Reason(format!("must be {NEVER} or {}", allowed_reason(&allowed).trim_start_matches("must be "))),
+        Refusal::Allowed(allowed) => Refusal::Reason(format!(
+            "must be {NEVER} or {}",
+            allowed_reason(&allowed).trim_start_matches("must be ")
+        )),
         other => other,
     })
 }

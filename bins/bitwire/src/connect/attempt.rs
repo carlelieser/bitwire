@@ -89,7 +89,9 @@ fn silent(endpoint: &Endpoint, within: Duration) -> Failure {
 
 fn unreadable_token(data_dir: &std::path::Path, error: &io::Error) -> Failure {
     let token = paths::token(data_dir);
-    let message = format!("Bitwire can't read the engine's access token {}: {error}", token.display());
-    Failure::new(exit::ENGINE_UNAVAILABLE, message)
-        .hint("run bitwire as the user the engine runs as.")
+    let message = format!(
+        "Bitwire can't read the engine's access token {}: {error}",
+        token.display()
+    );
+    Failure::new(exit::ENGINE_UNAVAILABLE, message).hint("run bitwire as the user the engine runs as.")
 }

@@ -52,7 +52,11 @@ pub fn locate(surroundings: &Surroundings, explicit: Option<&Path>) -> Option<Lo
         ),
     };
     let endpoint = paths::endpoint(&data, surroundings.runtime_dir.as_deref());
-    Some(Location { data, config, endpoint })
+    Some(Location {
+        data,
+        config,
+        endpoint,
+    })
 }
 
 #[cfg(test)]

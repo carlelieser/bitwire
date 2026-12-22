@@ -2,8 +2,8 @@
 //! `engine.setLimits`, which sets `limits.download`.
 
 use bw_app::{AppError, Engine};
-use bw_core::api::engine::{EngineLimits, SetLimitsParams};
 use bw_core::api::RpcError;
+use bw_core::api::engine::{EngineLimits, SetLimitsParams};
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams};
 use bw_core::setting_rules::AllowedValues;
 use serde_json::Value;
@@ -20,7 +20,8 @@ pub fn get(engine: &Engine) -> Outcome {
 /// key's own rule words it, with its typed data; any other stays a refusal
 /// of the params.
 pub async fn patch(engine: &Engine, params: Value) -> Outcome {
-    let patch: SettingsPatch = parse(params.clone()).map_err(|error| refused_by_rule(&params).unwrap_or(error))?;
+    let patch: SettingsPatch =
+        parse(params.clone()).map_err(|error| refused_by_rule(&params).unwrap_or(error))?;
     let view = engine.patch_settings(&patch).await.map_err(app_error)?;
     reply(&view)
 }

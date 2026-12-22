@@ -23,10 +23,10 @@ use crate::category;
 use crate::jobs::Jobs;
 use crate::{AppError, Settings};
 pub(crate) use keys::PER_JOB;
-pub(crate) use parse::allowed_reason;
 use keys::{KEYS, is_persons_data, key};
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers};
+pub(crate) use parse::allowed_reason;
 use values::{invalid, refused_value, usable_folder, view};
 
 /// Why the engine would refuse `value` for the setting `key`, by the key's

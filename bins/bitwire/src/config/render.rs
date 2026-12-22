@@ -85,11 +85,17 @@ pub fn reset_all_text(settings: &Settings) -> String {
     if fixed.is_empty() {
         return format!("{done}.");
     }
-    format!("{done} and these, which another layer fixes:\n{}", lines(settings, &fixed, true))
+    format!(
+        "{done} and these, which another layer fixes:\n{}",
+        lines(settings, &fixed, true)
+    )
 }
 
 fn is_fixed(layer: SettingLayer) -> bool {
-    matches!(layer, SettingLayer::Environment | SettingLayer::Flag | SettingLayer::Policy)
+    matches!(
+        layer,
+        SettingLayer::Environment | SettingLayer::Flag | SettingLayer::Policy
+    )
 }
 
 fn ignored_reason(reason: IgnoredReason) -> &'static str {

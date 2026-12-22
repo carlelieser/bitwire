@@ -28,14 +28,21 @@ async fn an_engine_that_never_listens_is_tried_exactly_the_given_times() {
 
     let ran = get_paused(&data, start(Scripted::Nothing, 4)).await;
 
-    assert_eq!(began.elapsed(), Duration::from_secs(4), "four polls a second apart");
+    assert_eq!(
+        began.elapsed(),
+        Duration::from_secs(4),
+        "four polls a second apart"
+    );
     assert_eq!((ran.code, ran.out.as_str()), (3, ""));
     let endpoint = bw_rpc_client::location::endpoint(&data);
     let shown = match endpoint {
         bw_core::paths::Endpoint::Socket(path) => path.display().to_string(),
         bw_core::paths::Endpoint::Pipe(name) => name,
     };
-    assert_eq!(ran.err, format!("error: the engine didn't listen at {shown} within 4 s\n"));
+    assert_eq!(
+        ran.err,
+        format!("error: the engine didn't listen at {shown} within 4 s\n")
+    );
 }
 
 #[cfg(unix)]
@@ -49,7 +56,11 @@ mod over_the_wire {
     async fn a_token_the_engine_rotated_since_it_was_read_is_read_again() {
         let dir = tempfile::tempdir().expect("temp dir");
         let data = dir.path().join("data");
-        serve(&data, "old", rotating_to("new", failing_with("the call after hello")));
+        serve(
+            &data,
+            "old",
+            rotating_to("new", failing_with("the call after hello")),
+        );
 
         let ran = get_paused(&data, start(Scripted::Nothing, 3)).await;
 
@@ -67,7 +78,10 @@ mod over_the_wire {
         let ran = get_paused(&data, start(Scripted::Nothing, 3)).await;
 
         assert_eq!(began.elapsed(), DEADLINES.connect);
-        let expected = format!("error: the engine at {} got no answer within 5 s\n", socket.display());
+        let expected = format!(
+            "error: the engine at {} got no answer within 5 s\n",
+            socket.display()
+        );
         assert_eq!((ran.code, ran.err), (3, expected));
     }
 
@@ -134,7 +148,10 @@ async fn an_engine_that_ends_without_a_word_is_told_by_its_status() {
         "error: the engine didn't start: the managed policy can't be applied (exit status 79)\n\
          hint: ask your administrator to fix the managed policy.\n"
     );
-    assert_eq!(other.err, "error: the engine didn't start: it stopped (exit status 1)\n");
+    assert_eq!(
+        other.err,
+        "error: the engine didn't start: it stopped (exit status 1)\n"
+    );
     assert_eq!((policy.code, other.code), (3, 3));
 }
 
@@ -147,11 +164,21 @@ async fn an_engine_that_holds_the_folder_but_never_listens_is_named() {
 
     let ran = get_paused(&data, start(ended(3, said), 3)).await;
 
-    assert_eq!(began.elapsed(), Duration::from_secs(3), "another engine may yet listen");
+    assert_eq!(
+        began.elapsed(),
+        Duration::from_secs(3),
+        "another engine may yet listen"
+    );
     let endpoint = shown(bw_rpc_client::location::endpoint(&data));
-    let held = format!("error: an engine holds {} but does not listen at {endpoint}\n", data.display());
+    let held = format!(
+        "error: an engine holds {} but does not listen at {endpoint}\n",
+        data.display()
+    );
     assert_eq!(ran.code, 3);
-    assert_eq!(ran.err, format!("{held}hint: stop that engine, then run the command again.\n"));
+    assert_eq!(
+        ran.err,
+        format!("{held}hint: stop that engine, then run the command again.\n")
+    );
 }
 
 #[cfg(unix)]

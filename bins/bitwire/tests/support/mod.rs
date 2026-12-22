@@ -4,10 +4,10 @@
 
 use std::sync::Arc;
 
-pub mod launcher;
-pub mod schema;
 #[cfg(unix)]
 pub mod fake;
+pub mod launcher;
+pub mod schema;
 
 use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session};
 use bw_engine::{Engine, EngineConfig, NoPolicy, TomlPolicy};
@@ -130,7 +130,10 @@ impl Running {
             version: "0".into(),
         };
         client.hello(&token, me).await.expect("hello");
-        client.call("settings.get", serde_json::Value::Null).await.expect("settings.get")
+        client
+            .call("settings.get", serde_json::Value::Null)
+            .await
+            .expect("settings.get")
     }
 
     pub async fn stop(self) {

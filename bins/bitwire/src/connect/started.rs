@@ -22,7 +22,10 @@ impl Failure {
 
     pub(super) fn not_listening(endpoint: &Endpoint, attempts: u32, poll: Duration) -> Self {
         let waited = poll.saturating_mul(attempts).as_secs();
-        let message = format!("the engine didn't listen at {} within {waited} s", shown(endpoint));
+        let message = format!(
+            "the engine didn't listen at {} within {waited} s",
+            shown(endpoint)
+        );
         Self::new(exit::ENGINE_UNAVAILABLE, message)
     }
 
@@ -36,8 +39,11 @@ impl Failure {
     }
 
     pub(super) fn not_started(error: &io::Error) -> Self {
-        Self::new(exit::ENGINE_UNAVAILABLE, format!("Bitwire can't start the engine: {error}"))
-            .hint("install bitwired beside bitwire or on the PATH.")
+        Self::new(
+            exit::ENGINE_UNAVAILABLE,
+            format!("Bitwire can't start the engine: {error}"),
+        )
+        .hint("install bitwired beside bitwire or on the PATH.")
     }
 
     pub(super) fn lost(error: &io::Error) -> Self {
@@ -51,7 +57,10 @@ impl Failure {
         let reason = reason_in(&exited.said)
             .map(str::to_owned)
             .unwrap_or_else(|| format!("{} ({})", meaning(refusal), status(exited.code)));
-        let failure = Self::new(exit::ENGINE_UNAVAILABLE, format!("the engine didn't start: {reason}"));
+        let failure = Self::new(
+            exit::ENGINE_UNAVAILABLE,
+            format!("the engine didn't start: {reason}"),
+        );
         match fix(refusal) {
             Some(fix) => failure.hint(fix),
             None => failure,

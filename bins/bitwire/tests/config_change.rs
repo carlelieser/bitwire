@@ -86,8 +86,12 @@ async fn a_value_the_engine_refuses_is_worded_from_its_typed_data() {
     let too_many = server
         .bitwire(&["config", "set", "limits.presets", presets])
         .await;
-    let choice = server.bitwire(&["config", "set", "resume.on_remote_change", "x"]).await;
-    let size = server.bitwire(&["config", "set", "connections.min_segment", "1KiB"]).await;
+    let choice = server
+        .bitwire(&["config", "set", "resume.on_remote_change", "x"])
+        .await;
+    let size = server
+        .bitwire(&["config", "set", "connections.min_segment", "1KiB"])
+        .await;
     let duration = server.bitwire(&["config", "set", "retry.base", "soon"]).await;
     let category = r#"[{"id":"Bad Id","name":"Mine"}]"#;
     let path = server
@@ -198,7 +202,10 @@ async fn reset_with_no_key_keeps_the_category_lists() {
 
     assert_eq!(ran.code, 0, "{}", ran.err);
     let document: Value = serde_json::from_str(&ran.out).expect("one JSON document");
-    assert_eq!(schema::violations_of_result("settings.reset", &document), Vec::<String>::new());
+    assert_eq!(
+        schema::violations_of_result("settings.reset", &document),
+        Vec::<String>::new()
+    );
     assert_eq!(document["connections.per_job"], 8);
     assert_eq!(document["categories.user"][0]["id"], "mine");
     assert_eq!(
@@ -231,5 +238,8 @@ async fn reset_with_no_key_names_what_another_layer_fixes() {
         )
     );
     let after = support::pairs(&server.bitwire(&["config", "show"]).await.out);
-    assert_eq!((after["retry.base"].as_str(), after["retry.cap"].as_str()), (Some("1s"), Some("10m")));
+    assert_eq!(
+        (after["retry.base"].as_str(), after["retry.cap"].as_str()),
+        (Some("1s"), Some("10m"))
+    );
 }

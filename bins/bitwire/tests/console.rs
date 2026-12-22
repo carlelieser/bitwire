@@ -31,5 +31,8 @@ async fn a_result_stdout_does_not_take_exits_1_and_says_so() {
 
     assert_eq!(code, 1);
     let said = String::from_utf8(err).expect("UTF-8");
-    assert!(said.starts_with("error: Bitwire can't write its output: "), "{said}");
+    assert!(
+        said.starts_with("error: Bitwire can't write its output: "),
+        "{said}"
+    );
 }

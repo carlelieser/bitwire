@@ -39,7 +39,10 @@ impl Process {
     pub fn beside_this_program() -> Self {
         let name = format!("bitwired{}", std::env::consts::EXE_SUFFIX);
         let beside = std::env::current_exe().map(|exe| exe.with_file_name(&name));
-        let program = beside.ok().filter(|path| path.is_file()).unwrap_or_else(|| name.into());
+        let program = beside
+            .ok()
+            .filter(|path| path.is_file())
+            .unwrap_or_else(|| name.into());
         Self { program }
     }
 
@@ -61,7 +64,10 @@ impl Process {
             .stderr(Stdio::piped());
         detach(&mut command);
         let mut child = command.spawn()?;
-        let said = child.stderr.take().map(|stderr| std::thread::spawn(move || keep(stderr)));
+        let said = child
+            .stderr
+            .take()
+            .map(|stderr| std::thread::spawn(move || keep(stderr)));
         Ok(Engine {
             child,
             said,
@@ -76,9 +82,9 @@ impl Process {
 
 impl Launch for Process {
     async fn launch(&self, location: &Location) -> io::Result<Box<dyn Launched>> {
-        let engine = self.spawn(location).map_err(|error| {
-            io::Error::new(error.kind(), format!("{}: {error}", self.program.display()))
-        })?;
+        let engine = self
+            .spawn(location)
+            .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", self.program.display())))?;
         Ok(Box::new(engine))
     }
 }

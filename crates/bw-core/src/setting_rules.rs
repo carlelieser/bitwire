@@ -30,9 +30,17 @@ pub struct SettingRefusal {
 pub fn choices<T: JsonSchema>() -> Vec<String> {
     let schema = schemars::schema_for!(T).to_value();
     if let Some(Value::Array(names)) = schema.get("enum") {
-        return names.iter().filter_map(Value::as_str).map(str::to_owned).collect();
+        return names
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
     }
-    let variants = schema.get("oneOf").and_then(Value::as_array).into_iter().flatten();
+    let variants = schema
+        .get("oneOf")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten();
     variants
         .filter_map(|variant| variant.get("const").or_else(|| variant.pointer("/enum/0")))
         .filter_map(Value::as_str)

@@ -12,7 +12,12 @@ async fn the_engine_answers_every_key_of_the_kinds_table_and_no_other() {
 
     let view = server.settings_get().await;
 
-    let mut answered: Vec<&str> = view.as_object().expect("an object").keys().map(String::as_str).collect();
+    let mut answered: Vec<&str> = view
+        .as_object()
+        .expect("an object")
+        .keys()
+        .map(String::as_str)
+        .collect();
     answered.retain(|key| !["sources", "policy"].contains(key));
     answered.sort_unstable();
     let mut kinds: Vec<&str> = SETTING_KINDS.iter().map(|(key, _)| *key).collect();
@@ -91,8 +96,14 @@ async fn json_is_the_settings_get_result_with_or_without_effective() {
     let effective = server.bitwire(&["config", "show", "--effective", "--json"]).await;
 
     assert_eq!(plain, server.settings_get().await);
-    assert_eq!(serde_json::from_str::<Value>(&effective.out).expect("one JSON document"), plain);
-    assert_eq!(schema::violations_of_result("settings.get", &plain), Vec::<String>::new());
+    assert_eq!(
+        serde_json::from_str::<Value>(&effective.out).expect("one JSON document"),
+        plain
+    );
+    assert_eq!(
+        schema::violations_of_result("settings.get", &plain),
+        Vec::<String>::new()
+    );
     assert_eq!(plain["connections.per_job"], 6);
     assert_eq!(
         plain["sources"]["connections.per_job"],
@@ -107,8 +118,14 @@ fn the_schema_check_finds_a_document_that_breaks_the_result_schema() {
 
     let found = schema::violations_of_result("settings.get", &broken);
 
-    assert!(found.iter().any(|found| found.contains("connections.per_job")), "{found:?}");
-    assert!(found.iter().any(|found| found.contains("retry.cap is missing")), "{found:?}");
+    assert!(
+        found.iter().any(|found| found.contains("connections.per_job")),
+        "{found:?}"
+    );
+    assert!(
+        found.iter().any(|found| found.contains("retry.cap is missing")),
+        "{found:?}"
+    );
 }
 
 #[tokio::test]
