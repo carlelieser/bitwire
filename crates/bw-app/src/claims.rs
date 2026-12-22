@@ -53,6 +53,8 @@ impl Shared {
             .await
     }
 
+    /// The policy decides only whether a file at `wanted` itself counts: a
+    /// numbered name never replaces or stops at a file, under any policy.
     async fn first_free(
         &self,
         wanted: TargetPath,
@@ -61,24 +63,27 @@ impl Shared {
     ) -> Result<TargetPath, AppError> {
         let mut candidate = wanted.clone();
         let mut attempt = 0;
-        while self.is_taken(&candidate, claimed, policy).await? {
+        let mut is_file_ignored = policy != ConflictPolicy::Rename;
+        while self.is_taken(&candidate, claimed, is_file_ignored).await? {
+            is_file_ignored = false;
             attempt += 1;
             candidate = TargetPath::new(numbered(wanted.as_path(), attempt)).map_err(AppError::from)?;
         }
         Ok(candidate)
     }
 
-    /// Whether another job holds `target`, or, under `Rename`, a file has it.
+    /// Whether another job holds `target`, or, unless `is_file_ignored`, a
+    /// file has it.
     async fn is_taken(
         &self,
         target: &TargetPath,
         claimed: &HashSet<TargetPath>,
-        policy: ConflictPolicy,
+        is_file_ignored: bool,
     ) -> Result<bool, AppError> {
         if claimed.contains(target) {
             return Ok(true);
         }
-        if policy != ConflictPolicy::Rename {
+        if is_file_ignored {
             return Ok(false);
         }
         self.storage.exists(target).await.map_err(AppError::Storage)

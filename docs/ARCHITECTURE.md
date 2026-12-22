@@ -710,7 +710,9 @@ or a few bytes.
   value is saved back as it was read. Two jobs never
   share a name: a name another job holds is numbered under every policy.
   A name a file has is numbered at add, and again after the probe, only
-  under `Rename`. Under `Skip`, each attempt checks the name after the
+  under `Rename`. The policy applies to the wanted name alone: a numbered
+  name (`name (1).ext` on) skips every file and every other job's name
+  under every policy. Under `Skip`, each attempt checks the name after the
   probe and, when a file has it, fails the job with `file_exists` before
   fetching. Finalize applies the policy again, so a file that appears
   during the download is numbered around (`Rename`), replaced once the
