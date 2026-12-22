@@ -373,6 +373,14 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 - Jobs under one limit share it evenly, whatever their connection count,
   and so do a job's connections.
 - Live change from the status-bar speed control, tray menu, or `bitwire limit 5M`.
+- A rate typed anywhere (the palette, the tray's **Custom…**, a preset) is a
+  number, a decimal point allowed, with an optional unit: `k`, `m`, `g`
+  (also `KB`, `MB`, `GB`, with or without `/s`, in any case; `KiB`, `MiB`,
+  `GiB` are binary), and a bare number is MB/s. Units are decimal, so 1 KB/s
+  is 1,000 bytes per second. `off` or `unlimited` is no limit. The result
+  rounds to a whole byte. A rate is shown in the largest of GB/s, MB/s, KB/s
+  that holds it, to one decimal, none shown for a whole number: "5 MB/s",
+  "1.5 MB/s"; no limit reads "Unlimited".
 - **Accept:** with a 10 MB/s global cap, measured rate over 30 s is within ±3%; a changed limit takes effect within 1 s.
 
 ### F-2.5 Proxies — `MVP` · FR-T11
@@ -779,7 +787,7 @@ Order and contents, top to bottom:
    | Detail | Behavior |
    | --- | --- |
    | Menu | Right-click, `Shift+F10`, or the Menu key on a queue. **Pause** or **Resume**, whichever applies; **Delete…** is hidden for the Default queue. Nothing opens while the engine is disconnected |
-   | Sheet | Titled "New queue" or "Edit queue". Fields: **Name** (1–64 characters, unlike any other queue's name ignoring case: "Enter a name.", "Use at most 64 characters.", "A queue named {name} already exists."); **Downloads at once** (stepper 1–32, "Enter a whole number from 1 to 32."; 3 for a new queue, as the Default queue starts with); **Folder** (path and **Choose…**; blank uses the default folder, "Enter a full folder path." otherwise). A field's message shows once its value is changed. **Save** is disabled while a field is invalid; `Enter` in a field saves, `Esc` cancels. An engine refusal shows as an inline alert at the top of the sheet, "Bitwire couldn't save the queue: {reason}.", and the sheet stays open |
+   | Sheet | Titled "New queue" or "Edit queue". Fields: **Name** (1–64 characters, unlike any other queue's name ignoring case: "Enter a name.", "Use at most 64 characters.", "A queue named {name} already exists."); **Downloads at once** (stepper 1–32, "Enter a whole number from 1 to 32."; 3 for a new queue, as the Default queue starts with); **Folder** (path and **Choose…**; blank uses the default folder, "Enter a full folder path." otherwise); **Speed limit** (switch, number, and KB/s or MB/s; off for a new queue, which reads "No limit", and "Shared by every download in this queue." while on; a number that is not a speed: "Enter a speed from 1 KB/s to 100 GB/s." or "Enter a speed such as 5 or 500k." (see Settings → Limits); turning the switch on starts the number at 1; a limit of 1 MB/s or more that is whole KB/s reads in MB/s, any other in KB/s; sent in bytes per second, and `null` when switched off). A field's message shows once its value is changed. **Save** is disabled while a field is invalid; `Enter` in a field saves, `Esc` cancels. An engine refusal shows as an inline alert at the top of the sheet, "Bitwire couldn't save the queue: {reason}.", and the sheet stays open; when the engine refuses the queue's `downloadLimit`, the window's wording for that refusal shows under the **Speed limit** field instead, until the limit changes |
    | Order | User queues drag to a new place among themselves, or move one place with `Alt+↑` / `Alt+↓` on the focused queue; a line marks where a dragged queue lands. The Default queue stays first and does not move. The order is kept by the engine (`queue.move`) |
    | Failures | Pause, resume, delete, or move refused by the engine: toast "Bitwire couldn't {pause, resume, delete, move} the queue {name}: {reason}" |
    | Focus | After the sheet or the delete question closes, focus returns to the queue (to **+** after a new queue; to the Default queue after a delete) |
@@ -906,6 +914,8 @@ the code and data.
   dialog's failed probe (an HTTP status, a host that did not resolve, an
   untrusted certificate) and the edit sheet's taken name and unwritable
   folder.
+- Refused speed limits are worded the same way (Settings → Limits, "Refused
+  speed limits").
 - Everywhere else, `{reason}` and "the engine's reason" are the engine's
   message exactly as sent: no letter changes case and nothing is cut from it.
   A template that ends in "{reason}." adds no second period to a reason that
@@ -1450,6 +1460,29 @@ with the reason and is not sent.
 | Limit upload speed | Same; shown once the torrent adapter is installed | Off | `limits.upload` |
 | Presets | Editable list; used by the tray and the status-bar popover | 1, 5, 10 MB/s | `limits.presets` |
 | Yield to other apps | Switch: "Slows downloads when other apps need the network." | Off | `limits.auto` |
+
+Limit download speed is the same control as the queue sheet's. The switch and
+the unit apply when changed and the number on `Enter` or when left, like any
+number field; a number that is not a speed stays in the field with the
+wording in "Refused speed limits" below and is not sent. Presets lists each as
+"5 MB/s" with **Remove**, and a field with **Add** that takes a rate as typed
+anywhere. The window sends the whole list and shows what the engine answers:
+at most 8, slowest first, each once, so a repeat changes nothing and a ninth is
+refused under the list. Both rows name where the value comes from as the other sections do
+("Set in {file}.", or the variable or flag that fixes it, which disables
+them), and **Restore defaults** resets both.
+
+**Refused speed limits.** The window words them from the refusal's
+`field` and `rule` ([ARCHITECTURE §9.3](ARCHITECTURE.md#93-errors)), with
+bounds written as a rate, and shows each under the control that holds the
+value, whichever control changed. A refusal whose rule the window does not know
+shows the engine's message.
+
+| Rule | `field` `download`, `downloadLimit`, `limits.download` | `field` `limits.presets` |
+| --- | --- | --- |
+| `outOfRange` | "Enter a speed from {min} to {max}." | "Each preset must be from {min} to {max}." |
+| `notARate` | "Enter a speed such as 5 or 500k." | "Enter a preset such as 5 or 500k." |
+| `tooManyPresets` | — | "Keep at most {max} presets." |
 
 **Proxies**
 

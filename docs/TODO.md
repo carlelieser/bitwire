@@ -71,7 +71,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | --- | --- | --- |
 | Sidebar **Categories** group (FEATURES §5 "Sidebar"); the sidebar lists All, the states, and the queues | Categories in the engine (F-3.3) | Unscheduled |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
-| **Speed limit** field in the queue sheet (FEATURES §5 "Sidebar") | — | Phase 3 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
 | Plugin actions in the job context menu and the command palette (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
 | Search and filter, and the palette's "Search downloads for…" row | History search | Phase 4 |
@@ -83,7 +82,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 | General: category folders, open at login, language | Their features | With each feature |
 | Downloads: file conflicts, history retention; only **Look for published checksums** and **Clear completed** are there | Their features | With each feature |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
-| Sections for Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
+| Sections for Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 
 ### Tray and menu bar
 

@@ -9,7 +9,7 @@ import { manyJobs } from "./manyJobs";
 import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
 import type { UndoPlan } from "./fakeUndo";
-import { sampleSettings, withInsecureHosts, withSidecarDiscovery } from "./settings";
+import { sampleSettings, withInsecureHosts, withLimits, withSidecarDiscovery } from "./settings";
 import type { DesktopPlan } from "./fakeDesktop";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
@@ -107,6 +107,21 @@ export const SCENARIOS = {
     ...EVERYTHING,
     description: "A variable lists the hosts that skip certificate checks, so the window cannot change them.",
     settings: withInsecureHosts(["10.0.0.2", "nas.local"], { layer: "environment", origin: "BITWIRE_TLS_INSECURE_HOSTS" }),
+  },
+  "limits-stored": {
+    ...EVERYTHING,
+    description: "A download limit of 2.5 MB/s and the most presets the engine keeps, 8, so adding one is refused.",
+    settings: withLimits("2500KB", ["1MB", "2MB", "5MB", "10MB", "20MB", "50MB", "100MB", "200MB"], { layer: "stored" }),
+  },
+  "limits-file": {
+    ...EVERYTHING,
+    description: "config.toml sets the download limit and the presets.",
+    settings: withLimits("10MB", ["1MB", "5MB", "10MB"], { layer: "file", origin: "/Users/preview/.config/bitwire/config.toml" }),
+  },
+  "limits-variable": {
+    ...EVERYTHING,
+    description: "Variables set the download limit and the presets, so the window cannot change them.",
+    settings: withLimits("5MB", ["500KB", "5MB"], { layer: "environment", origin: "BITWIRE_LIMITS_DOWNLOAD" }),
   },
   "start-failed-newer": {
     ...EVERYTHING,

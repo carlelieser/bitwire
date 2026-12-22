@@ -13,6 +13,7 @@ import { NotificationSwitch, PermissionNotice, SystemSettingsLink } from "./Noti
 import { DurationSetting } from "./DurationSetting";
 import { ChoiceSetting, EngineSwitchSetting, FolderSetting, NumberSetting } from "./EngineFields";
 import { InsecureHostsSetting } from "./InsecureHosts";
+import { DownloadLimitSetting, PresetsSetting } from "./LimitFields";
 import { LeftOverNotice, TrayNotice } from "./Notices";
 import { RestoreDefaults } from "./RestoreDefaults";
 import { CHANNELS, CheckNow } from "./UpdateFields";
@@ -72,6 +73,10 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           {row("stallAfter", (label) => <DurationSetting engine={props.engine} setting="connections.stall_after" label={label} />)}
           {row("maxAttempts", (label) => <NumberSetting engine={props.engine} setting="retry.max_attempts" label={label} min={0} max={50} />)}
           {row("maxAfter", (label) => <DurationSetting engine={props.engine} setting="retry.max_after" label={label} />)}
+        </Match>
+        <Match when={props.section.id === "limits"}>
+          {row("download", (label) => <DownloadLimitSetting engine={props.engine} label={label} />)}
+          {row("presets", (label) => <PresetsSetting engine={props.engine} label={label} />)}
         </Match>
         <Match when={props.section.id === "advanced"}>
           {row("preallocate", (label) => <ChoiceSetting engine={props.engine} setting="storage.preallocate" label={label} options={() => PREALLOCATE} />)}
