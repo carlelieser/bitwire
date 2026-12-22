@@ -78,10 +78,14 @@ impl Conditions {
     }
 
     fn sql(&self) -> String {
-        if self.clauses.is_empty() {
+        let mut clauses: Vec<&str> = self.clauses.iter().map(|clause| clause.sql.as_str()).collect();
+        #[cfg(test)]
+        if walk_tests::is_counting() {
+            clauses.insert(0, "bw_visit()");
+        }
+        if clauses.is_empty() {
             return String::new();
         }
-        let clauses: Vec<&str> = self.clauses.iter().map(|clause| clause.sql.as_str()).collect();
         format!(" WHERE {}", clauses.join(" AND "))
     }
 }

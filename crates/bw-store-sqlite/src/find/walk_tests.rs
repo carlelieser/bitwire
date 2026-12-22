@@ -1,25 +1,28 @@
 //! How many jobs a walked page reads when its matches lie far along the
 //! order, come too seldom to fill a page within the budget, or are where
-//! two common filters overlap: each job a read visits calls `bw_visit`,
-//! a clause put before every other.
+//! two common filters overlap: each job any statement of the page visits
+//! calls `bw_visit`, a clause put before every other.
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bw_core::job::JobState;
-use bw_core::ports::{Direction, JobMatch, JobQuery, SortBy, TimeRange};
+use bw_core::ports::{Direction, JobCursor, JobMatch, JobQuery, SortBy, SortKey, TimeRange};
 use bw_core::time::Timestamp;
 use rusqlite::Connection;
 use rusqlite::functions::FunctionFlags;
 
 use super::fixture::{COMMON_QUEUE, RARE_QUEUE, by, category, first_page, text};
 use super::walk::{WALK_BUDGET, find_with};
-use super::{Clause, Conditions, page};
+use super::page;
 use crate::SqliteStore;
 
 const JOBS: usize = 20_010;
 /// Where the jobs of the rare queue start; every one after is in it.
 const RARE_FROM: usize = 15_010;
+/// How many jobs the rare queue holds.
+const RARE_JOBS: usize = JOBS - RARE_FROM;
 
 /// `JOBS` jobs, each added at its number and that many bytes long, named
 /// alike: the even ones `complete` and the rest `queued`, every tenth in
@@ -38,7 +41,18 @@ fn spread(connection: &Connection) {
         .expect("fill");
 }
 
-/// The page of `query`, with how many jobs its reads visited.
+thread_local! {
+    static COUNTING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether the statements this thread builds each call `bw_visit` on every
+/// job they read.
+pub fn is_counting() -> bool {
+    COUNTING.with(Cell::get)
+}
+
+/// The page of `query`, with how many jobs all the statements it ran
+/// visited: each round's boundary, its rows, the count and the sorted read.
 fn visited(connection: &Connection, query: &JobQuery) -> (Vec<usize>, usize) {
     let visits = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&visits);
@@ -48,19 +62,11 @@ fn visited(connection: &Connection, query: &JobQuery) -> (Vec<usize>, usize) {
             Ok(1)
         })
         .expect("register");
-    let counted = |connection: &Connection, conditions: &Conditions, query: &JobQuery| {
-        let mut counted = conditions.clone();
-        counted.clauses.insert(
-            0,
-            Clause {
-                sql: "bw_visit()".to_owned(),
-                values: Vec::new(),
-            },
-        );
-        page::read(connection, &counted, query)
-    };
-    let page = find_with(connection, query, counted).expect("find");
+    COUNTING.with(|counting| counting.set(true));
+    let page = find_with(connection, query, page::read);
+    COUNTING.with(|counting| counting.set(false));
     let numbers = page
+        .expect("find")
         .iter()
         .map(|sorted| sorted.job.id.to_string().parse().expect("a number"))
         .collect();
@@ -70,6 +76,16 @@ fn visited(connection: &Connection, query: &JobQuery) -> (Vec<usize>, usize) {
 fn budget() -> usize {
     usize::try_from(WALK_BUDGET).expect("small")
 }
+
+/// What a page's first round reads: the boundary of its budget, then its
+/// rows.
+fn first_round() -> usize {
+    2 * budget()
+}
+
+/// What the routing probe reads of the filters' index to find
+/// `FEW_MATCHES` and one more of the jobs they keep.
+const PROBE: usize = 2_001;
 
 /// The last 2,500 jobs added, by id: the walk reads its budget, finds
 /// none, and reads the 2,500 through the time-added index.
@@ -93,7 +109,7 @@ fn matches_at_the_far_end_of_the_order_cost_the_budget_and_themselves() {
     );
 
     assert_eq!(page, (since..since + 101).collect::<Vec<_>>());
-    assert_eq!(visits, budget() + 2_500);
+    assert_eq!(visits, PROBE + first_round() + 2 * 2_500);
 }
 
 /// Every tenth job, 2,001 in all, by name a thousand to a page: the
@@ -111,7 +127,7 @@ fn matches_too_seldom_for_the_budget_are_read_from_their_index() {
     let (page, visits) = visited(&connection, &query);
 
     assert_eq!(page, (0..10_000).step_by(10).collect::<Vec<_>>());
-    assert_eq!(visits, budget() + 2_001);
+    assert_eq!(visits, PROBE + first_round() + 2 * 2_001);
 }
 
 /// The even jobs of the rare queue, which lie past the budget: the page
@@ -132,9 +148,8 @@ fn two_common_filters_that_meet_late_cost_the_budget_and_one_index() {
         &first_page(both, by(SortBy::Name, Direction::Ascending)),
     );
 
-    let complete = JOBS.div_ceil(2);
     assert_eq!(page, (RARE_FROM..RARE_FROM + 202).step_by(2).collect::<Vec<_>>());
-    assert!(visits <= budget() + complete, "{visits} visits");
+    assert_eq!(visits, 4_001 + first_round() + 2 * RARE_JOBS);
 }
 
 /// The jobs added before the 16,010th, by size, largest first: they start
@@ -162,7 +177,10 @@ fn more_matches_than_the_next_round_are_walked_to_in_it() {
     );
 
     assert_eq!(page, (older - 101..older).rev().collect::<Vec<_>>());
-    assert_eq!(visits, budget() + 1 + 101);
+    // The count reads the next round's length and one job more, which the
+    // second round then reads again for its boundary, and its rows are the
+    // page's own 101 and the job it starts at.
+    assert_eq!(visits, PROBE + first_round() + 16_001 + 16_001 + 102);
 }
 
 /// The 5,000 jobs added last, by id: more than the first round's budget,
@@ -187,7 +205,7 @@ fn matches_the_next_round_could_hold_are_sorted_rather_than_walked() {
     );
 
     assert_eq!(page, (RARE_FROM..RARE_FROM + 101).collect::<Vec<_>>());
-    assert_eq!(visits, budget() + JOBS - RARE_FROM);
+    assert_eq!(visits, PROBE + first_round() + 2 * RARE_JOBS);
 }
 
 /// The same jobs as the longer round walks, searched for a word every job
@@ -213,5 +231,35 @@ fn a_search_sorts_its_matches_after_one_round() {
     );
 
     assert_eq!(page, (older - 101..older).rev().collect::<Vec<_>>());
-    assert_eq!(visits, budget() + JOBS);
+    assert_eq!(visits, PROBE + first_round() + JOBS);
+}
+
+/// The 3,000 oldest jobs, by id, after a cursor past all of them: none
+/// match past it. The walk reads a round and again for its rows, then the
+/// count and the sorted read each read the 3,000.
+#[test]
+fn matches_all_before_the_cursor_cost_each_statement_that_reads_them() {
+    let store = SqliteStore::in_memory().expect("open");
+    let connection = store.connection.lock().expect("connection");
+    spread(&connection);
+    let oldest = JobMatch {
+        added: TimeRange {
+            since: None,
+            before: Some(Timestamp(3_000)),
+        },
+        ..JobMatch::default()
+    };
+    let query = JobQuery {
+        after: Some(JobCursor {
+            id: "00000000000000000000005000".parse().expect("id"),
+            key: SortKey::Id,
+            direction: Direction::Ascending,
+        }),
+        ..first_page(oldest, by(SortBy::Id, Direction::Ascending))
+    };
+
+    let (page, visits) = visited(&connection, &query);
+
+    assert!(page.is_empty());
+    assert_eq!(visits, PROBE + first_round() + 2 * 3_000);
 }
