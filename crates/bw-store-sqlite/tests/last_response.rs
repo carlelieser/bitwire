@@ -11,11 +11,16 @@ use bw_core::ports::{
 use bw_core::response::ProbeResponse;
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
+use refinery::Target;
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, params};
 
-/// The schema that added the stored last response.
-const RESPONSE_SCHEMA: u32 = 17;
+mod embedded {
+    refinery::embed_migrations!("migrations");
+}
+
+/// The schema just before the stored last response.
+const BEFORE_RESPONSES: i32 = 16;
 
 fn queue() -> QueueRecord {
     QueueRecord {
@@ -108,17 +113,11 @@ async fn a_corrupt_response_fails_only_its_own_read() {
 async fn a_job_stored_before_responses_were_kept_reads_without_one() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bitwire.db");
-    drop(SqliteStore::open(&path).expect("open"));
-    let connection = raw(&path);
-    connection
-        .execute_batch("DROP TABLE job_responses;")
-        .expect("the table the latest schema added");
-    connection
-        .execute(
-            "DELETE FROM refinery_schema_history WHERE version >= ?1",
-            [RESPONSE_SCHEMA],
-        )
-        .expect("history");
+    let mut connection = raw(&path);
+    embedded::migrations::runner()
+        .set_target(Target::Version(BEFORE_RESPONSES))
+        .run(&mut connection)
+        .expect("the schema before responses");
     let queue = queue().id.to_string();
     connection
         .execute(
