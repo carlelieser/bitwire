@@ -142,6 +142,42 @@ fn lists_the_latest_finished_downloads() {
 }
 
 #[test]
+fn disables_open_and_reveal_for_a_download_whose_file_another_one_replaced() {
+    let done = [
+        job("own", "complete", json!({ "completedAt": NOW - 60 })),
+        job("replaced", "complete", json!({ "completedAt": NOW - 30, "fileReplaced": true })),
+    ];
+    let face = shown(&jobs(&done));
+
+    let Some(Entry::Submenu { entries, .. }) = face
+        .menu
+        .iter()
+        .find(|entry| matches!(entry, Entry::Submenu { text, .. } if text == "Recent downloads"))
+    else {
+        panic!("no submenu");
+    };
+    let choices = |name: &str| {
+        entries.iter().find_map(|entry| match entry {
+            Entry::Submenu { text, entries } if text.starts_with(name) => Some(entries.clone()),
+            _ => None,
+        })
+    };
+
+    let item = |text: &str, action: Option<Action>| Entry::Item { text: text.into(), action };
+    assert_eq!(
+        choices("replaced.zip"),
+        Some(vec![item("Open", None), item("Reveal", None)])
+    );
+    assert_eq!(
+        choices("own.zip"),
+        Some(vec![
+            item("Open", Some(Action::OpenFile("own".into()))),
+            item("Reveal", Some(Action::RevealFile("own".into()))),
+        ])
+    );
+}
+
+#[test]
 fn offers_a_restart_once_the_engine_stopped() {
     let face = face(
         &jobs(&[job("one", "active", json!({}))]),

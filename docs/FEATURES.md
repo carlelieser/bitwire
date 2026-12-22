@@ -1766,8 +1766,8 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
    refusal's field and rule, or from the layer that fixes the limit; a
    refusal that names neither shows the engine's message there, as sent.
 7. **Recent downloads ▸**: the last 5 completed jobs as "{name} · 12 min
-   ago", each with a submenu **Open**, **Reveal**; then **Show all**
-   (Completed view).
+   ago", each with a submenu **Open**, **Reveal** (both off for a job whose
+   file another download replaced); then **Show all** (Completed view).
 8. "{n} failed downloads", only while unseen failures exist; opens the
    Failed view. A failure is seen once the main window has focus while it
    shows the Failed view; the window tells the shell which view it shows.
