@@ -1,11 +1,14 @@
 //! `StatePort::find_jobs`: pages by id with checksums, search words start
 //! words of the name or URL in any case and accent, query syntax is read
-//! as words, and each filter keeps only its jobs.
+//! as words, and each filter keeps only its jobs, which `count_jobs`
+//! counts.
 
 use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::QueueId;
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State};
-use bw_core::ports::{JobMatch, JobQuery, JobRecord, SizeRange, StatePort, StateWrite, TimeRange};
+use bw_core::ports::{
+    JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SizeRange, StatePort, StateWrite, TimeRange,
+};
 use bw_core::search::SearchText;
 
 use super::state::{commit, job, queue};
@@ -82,10 +85,11 @@ async fn seed(state: &dyn StatePort) -> Vec<JobRecord> {
 async fn found(state: &dyn StatePort, filter: JobMatch) -> Vec<JobRecord> {
     let query = JobQuery {
         filter,
+        order: JobOrder::default(),
         after: None,
         limit: 100,
     };
-    state.find_jobs(&query).await.expect("find jobs")
+    state.find_jobs(&query).await.expect("find jobs").jobs
 }
 
 fn searched(text: &str) -> JobMatch {
@@ -107,12 +111,13 @@ async fn pages_by_id_with_checksums(state: &dyn StatePort, jobs: &[JobRecord]) {
     };
     let mut query = JobQuery {
         filter: in_queue,
+        order: JobOrder::default(),
         after: None,
         limit: 2,
     };
-    let first = state.find_jobs(&query).await.expect("first page");
-    query.after = Some(jobs[1].id);
-    let second = state.find_jobs(&query).await.expect("second page");
+    let first = state.find_jobs(&query).await.expect("first page").jobs;
+    query.after = Some(JobCursor::after(&jobs[1], JobOrder::default()));
+    let second = state.find_jobs(&query).await.expect("second page").jobs;
 
     assert_eq!(first, picked(jobs, &[0, 1]), "by id, whatever the position");
     assert_eq!(second, picked(jobs, &[2]));
@@ -134,11 +139,7 @@ async fn words_start_words_in_any_case_and_accent(state: &dyn StatePort, jobs: &
         (" -- . ", &[]),
     ];
     for (text, expected) in cases {
-        assert_eq!(
-            found(state, searched(text)).await,
-            picked(jobs, expected),
-            "text {text:?}"
-        );
+        assert_found(state, searched(text), &picked(jobs, expected)).await;
     }
 }
 
@@ -192,14 +193,22 @@ async fn filters_keep_only_their_jobs(state: &dyn StatePort, jobs: &[JobRecord])
         (aside(Some("UBUNTU"), &[JobState::Queued]), &[3]),
     ];
     for (filter, expected) in cases {
-        let message = format!("{filter:?}");
-        assert_eq!(found(state, filter).await, picked(jobs, expected), "{message}");
+        assert_found(state, filter, &picked(jobs, expected)).await;
     }
     assert!(
         found(state, aside(Some("ubuntu"), &[JobState::Complete]))
             .await
             .is_empty()
     );
+}
+
+/// `filter` finds `expected` and counts as many.
+async fn assert_found(state: &dyn StatePort, filter: JobMatch, expected: &[JobRecord]) {
+    let message = format!("{filter:?}");
+    let total = state.count_jobs(&filter).await.expect("count jobs");
+    assert_eq!(found(state, filter).await, expected, "{message}");
+    let count = u64::try_from(expected.len()).expect("small");
+    assert_eq!(total, count, "total of {message}");
 }
 
 fn states(states: &[JobState]) -> JobMatch {

@@ -13,7 +13,7 @@ use bw_app::{AddJob, Data, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{AdapterFailure, JobMatch, JobQuery, Retry, StatePort, StateWrite};
+use bw_core::ports::{AdapterFailure, JobMatch, JobOrder, JobQuery, Retry, StatePort, StateWrite};
 use bw_core::response::ProbeResponse;
 use bw_testkit::fakes::MemoryState;
 use support::faulty_state::FaultyState;
@@ -113,13 +113,14 @@ async fn job_reads_do_not_load_the_response_and_a_corrupt_one_reads_as_absent() 
 
     assert_eq!(fixture.engine.jobs().await.expect("list").len(), 1);
     let found = fixture.engine.find_jobs(&everything()).await.expect("find");
-    assert_eq!(found.len(), 1);
+    assert_eq!(found.jobs.len(), 1);
     assert_eq!(fixture.engine.last_response(id).await.expect("read"), None);
 }
 
 fn everything() -> JobQuery {
     JobQuery {
         filter: JobMatch::default(),
+        order: JobOrder::default(),
         after: None,
         limit: 100,
     }

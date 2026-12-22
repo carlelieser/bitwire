@@ -1,5 +1,5 @@
 use bw_core::ids::{JobId, QueueId};
-use bw_core::ports::{JobMatch, JobQuery, StatePort};
+use bw_core::ports::{Direction, JobMatch, JobOrder, JobQuery, SortBy, StatePort};
 use bw_core::search::SearchText;
 use bw_store_sqlite::SqliteStore;
 use rusqlite::{Connection, params};
@@ -49,9 +49,63 @@ async fn found(store: &SqliteStore, text: &str) -> Vec<JobId> {
     };
     let query = JobQuery {
         filter,
+        order: JobOrder::default(),
         after: None,
         limit: 10,
     };
-    let jobs = store.find_jobs(&query).await.expect("find jobs");
+    let jobs = store.find_jobs(&query).await.expect("find jobs").jobs;
     jobs.iter().map(|record| record.id).collect()
+}
+
+#[tokio::test]
+async fn jobs_added_before_sorting_sort_by_their_folded_name() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let zeta = JobId::from_parts(1, 1);
+    let alpha = JobId::from_parts(2, 2);
+    schema_one_with_job(&path, zeta, "Zeta.bin");
+    let connection = Connection::open(&path).expect("raw open");
+    connection
+        .execute(
+            "INSERT INTO jobs (id, queue_id, name, input, state, created_at)
+             SELECT ?1, queue_id, 'ÄLPHA.bin', input, state, created_at FROM jobs",
+            [alpha.to_string()],
+        )
+        .expect("second job");
+    drop(connection);
+
+    let store = SqliteStore::open(&path).expect("migrate");
+    let query = JobQuery {
+        filter: JobMatch::default(),
+        order: JobOrder {
+            by: SortBy::Name,
+            direction: Direction::Ascending,
+        },
+        after: None,
+        limit: 10,
+    };
+    let jobs = store.find_jobs(&query).await.expect("find jobs").jobs;
+
+    assert_eq!(jobs.iter().map(|job| job.id).collect::<Vec<_>>(), [alpha, zeta]);
+}
+
+/// The sort name is kept by a trigger through `bw_sort_name`, which only
+/// the store's connection has, so a write from elsewhere fails instead of
+/// leaving the job without one.
+#[tokio::test]
+async fn a_job_written_past_the_store_is_refused_rather_than_left_unsorted() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    schema_one_with_job(&path, JobId::from_parts(1, 1), "Zeta.bin");
+    drop(SqliteStore::open(&path).expect("migrate"));
+    let connection = Connection::open(&path).expect("raw open");
+
+    let written = connection.execute(
+        "INSERT INTO jobs (id, queue_id, name, input, state, created_at)
+         SELECT ?1, queue_id, 'Alpha.bin', input, state, created_at FROM jobs",
+        [JobId::from_parts(2, 2).to_string()],
+    );
+
+    let error = written.expect_err("no sort name without the store").to_string();
+    assert!(error.contains("bw_sort_name"), "{error}");
 }

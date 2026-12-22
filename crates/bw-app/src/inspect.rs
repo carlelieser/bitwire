@@ -2,7 +2,7 @@
 
 use bw_core::ids::{JobId, ResourceId, SourceId};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobQuery, JobRecord, Probe, ProtocolError};
+use bw_core::ports::{FoundJobs, JobQuery, JobRecord, Probe, ProtocolError};
 use bw_core::request::{RequestContext, SourceRef};
 use bw_core::request_rules;
 
@@ -19,7 +19,7 @@ impl Engine {
     }
 
     /// A page of the jobs `query` matches, by id (FEATURES F-3.4).
-    pub async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, AppError> {
+    pub async fn find_jobs(&self, query: &JobQuery) -> Result<FoundJobs, AppError> {
         Ok(self.core.shared.jobs.state.find_jobs(query).await?)
     }
 
