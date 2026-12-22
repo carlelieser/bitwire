@@ -234,6 +234,24 @@ async fn id_pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<(Vec<JobId>
     }
 }
 
+/// The ids pages of both stores are the same, each with or without a
+/// cursor alike, and hold the jobs `expected` lists.
+async fn assert_ids_agree(
+    sqlite: &dyn StatePort,
+    memory: &dyn StatePort,
+    query: &JobQuery,
+    expected: &[Vec<JobId>],
+) {
+    let found = id_pages(sqlite, query.clone()).await;
+    assert_eq!(found, id_pages(memory, query.clone()).await, "ids of {query:?}");
+    let listed: Vec<Vec<JobId>> = found
+        .into_iter()
+        .map(|(ids, _)| ids)
+        .filter(|ids| !ids.is_empty())
+        .collect();
+    assert_eq!(listed, expected, "ids of {query:?}");
+}
+
 #[tokio::test]
 async fn sqlite_and_the_memory_fake_page_through_the_same_jobs_in_every_order() {
     let mut draw = Draw(0x2545_F491_4F6C_DD1D);
@@ -263,18 +281,7 @@ async fn sqlite_and_the_memory_fake_page_through_the_same_jobs_in_every_order() 
         };
         let expected = pages(&memory, query.clone()).await;
         assert_eq!(pages(&sqlite, query.clone()).await, expected, "{query:?}");
-        let id_pages_found = id_pages(&sqlite, query.clone()).await;
-        assert_eq!(
-            id_pages_found,
-            id_pages(&memory, query.clone()).await,
-            "ids of {query:?}"
-        );
-        let found: Vec<Vec<JobId>> = id_pages_found
-            .into_iter()
-            .map(|(ids, _)| ids)
-            .filter(|ids| !ids.is_empty())
-            .collect();
-        assert_eq!(found, expected, "ids of {query:?}");
+        assert_ids_agree(&sqlite, &memory, &query, &expected).await;
         let total = memory.count_jobs(&query.filter).await.expect("count");
         assert_eq!(
             sqlite.count_jobs(&query.filter).await.expect("count"),
