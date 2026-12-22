@@ -628,6 +628,45 @@
         ],
         "type": "object"
       },
+      "CountsResult": {
+        "description": "`job.counts`'s result: the numbers the sidebar shows, whatever the list\nis searching or filtering, read together so they agree.",
+        "properties": {
+          "all": {
+            "description": "Every job, history included.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "categories": {
+            "description": "The jobs in each category that has one, by category id; a job whose\ncategory was removed counts under its old id.",
+            "items": {
+              "$ref": "#/components/schemas/GroupCount"
+            },
+            "type": "array"
+          },
+          "queues": {
+            "description": "The jobs in each queue that has one, by queue id.",
+            "items": {
+              "$ref": "#/components/schemas/GroupCount"
+            },
+            "type": "array"
+          },
+          "states": {
+            "description": "The jobs in each state that has one, in a job's life order. A job\nis in exactly one.",
+            "items": {
+              "$ref": "#/components/schemas/StateCount"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "all",
+          "states",
+          "queues",
+          "categories"
+        ],
+        "type": "object"
+      },
       "CredentialsParams": {
         "description": "How to sign in, sent only once the server asks and only to the input's\nown origin. To an `http` input only with `allowUnencrypted`, as anyone\non the way could read them.",
         "oneOf": [
@@ -1149,6 +1188,23 @@
         ],
         "type": "object"
       },
+      "GroupCount": {
+        "properties": {
+          "count": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "count"
+        ],
+        "type": "object"
+      },
       "IgnoredReason": {
         "description": "Why a layer's entry is not in effect although the policy is.",
         "oneOf": [
@@ -1282,7 +1338,7 @@
         "type": "object"
       },
       "JobEvent": {
-        "description": "`job.added` and `job.updated`.",
+        "description": "`job.added`.",
         "properties": {
           "job": {
             "$ref": "#/components/schemas/JobView"
@@ -1454,6 +1510,30 @@
           "seq",
           "id",
           "previous",
+          "job"
+        ],
+        "type": "object"
+      },
+      "JobUpdatedEvent": {
+        "description": "`job.updated`.",
+        "properties": {
+          "hasMoved": {
+            "default": false,
+            "description": "The change put the job in another queue or category, so the\nsidebar's counts changed (`job.counts`). A change of anything else,\na reorder or a new name among them, leaves them as they were. Absent\nfrom an engine that predates it, which reads as false.",
+            "type": "boolean"
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobView",
+            "description": "The job after the change."
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
           "job"
         ],
         "type": "object"
@@ -3576,6 +3656,23 @@
           }
         ]
       },
+      "StateCount": {
+        "properties": {
+          "count": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          }
+        },
+        "required": [
+          "state",
+          "count"
+        ],
+        "type": "object"
+      },
       "StorageErrorKind": {
         "description": "What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.",
         "oneOf": [
@@ -3957,6 +4054,19 @@
         }
       },
       "summary": "Jobs oldest first or in a sort, a page at a time.",
+      "x-scope": "read"
+    },
+    {
+      "name": "job.counts",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CountsResult"
+        }
+      },
+      "summary": "How many jobs there are in all, in each state, queue, and category, as the sidebar counts them.",
       "x-scope": "read"
     },
     {
@@ -5340,7 +5450,7 @@
     {
       "name": "job.updated",
       "params": {
-        "$ref": "#/components/schemas/JobEvent"
+        "$ref": "#/components/schemas/JobUpdatedEvent"
       }
     },
     {

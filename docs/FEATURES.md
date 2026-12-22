@@ -1000,14 +1000,35 @@ Order and contents, top to bottom:
    | Items | Every category, empty or not, each with its count: the built-in ones in the order `categories.builtin` holds them (F-3.3's table until the person changes it: Documents, Archives, Audio, Video, Images, Programs, Disk images, Other), then the person's in their order in `categories.user`. Until the settings have been read the built-in ones show as the table words them |
    | Names | The name each category's setting holds, a built-in one's too: the folder is named after it (F-3.3). One list, read from the settings, gives the sidebar, the Filter popover's Category control, the palette's **Go to** rows, and the list's title their names, so a rename shows in all four at once. Rows are told apart by id, so a person's category may take the name a built-in one had |
    | Icons | One icon for each built-in category (DESIGN "Iconography"), and a folder for each of the person's |
-   | Counts | The client counts the jobs it holds by their `category`, as it counts states and queues; a job whose category was removed counts in none until the engine hands it the category the rules give |
+   | Counts | The engine counts the jobs by their `category` (**Counts**, below); a job whose category was removed counts in no item until the engine hands it the category the rules give |
    | Selection | A category's view is `category:{id}` and holds the jobs of that category; the query and the filters narrow it as they narrow a state or queue view, except that the view is the category, so choosing it clears a category filter and the Filter popover has no Category control there. The group has no menu, no **+**, and no drag, as the person's categories are managed in Settings; it does not collapse, as no group does |
    | Keys | As the other groups: `↑`/`↓`, `Home` and `End` move focus through every item, and the arrow after the last queue goes to the first category; `Enter` or `Space` chooses |
    | Live | The categories are read from `settings.get` (`categories.builtin` and `categories.user`), follow `settings.changed`, are read again on `events.resync`, and after a failed read in 1 s, then 2 s, doubling up to 30 s, as the Log tab does, so an added, renamed, reordered, or removed category shows at once. A read that began before a change never replaces it, and a change no newer than the last one seen is ignored. A selected category that is removed falls back to All, as a removed queue's view does; a built-in category cannot be removed |
 5. **Tags** — from v1.
 
 Each item shows a live count, and its name as a tooltip, as a long name is cut
-short with an ellipsis. The selection at launch is the last view
+short with an ellipsis.
+
+**Counts:** the numbers are the engine's, from one `job.counts` read
+(ARCHITECTURE §9.2) that gives every count at once: **All** is every job,
+history included; a state's is the jobs in the engine states of its group
+(the table above), so each job counts once in a state; a queue's and a
+category's are the jobs in it, a queue or category with none showing 0. They
+count every job whatever the search or the filters say, so a search changes
+the count beside the view's name ("12 of 1,284") and no sidebar number. They
+are read when the window opens, and again after the events that change
+one (ARCHITECTURE §9.4): `job.added` and `job.removed`; `job.updated` only
+when its `hasMoved` is true, as it is not for a reorder or a rename that
+keeps the category, and is when the first probe's media type or suggested
+name sorts the job into another category; `job.state` only when the sidebar group of its
+`previous` is not the group of the job's state now, as a job going from
+Starting to Active stays in Downloading; and `events.resync` and the
+engine's return. The read waits until those events pause for 150 ms, and
+at the latest 1 s after the first of them; until
+the first read comes an item shows no number, and a read that fails shows
+the last numbers and is tried again after 1 s, then 2 s, doubling up to
+30 s. A count the engine gives for a queue or category the window does not
+list counts in no item. The selection at launch is the last view
 used; on first launch it is **All**. With nothing selected in the job list,
 the detail pane is hidden.
 
@@ -1748,7 +1769,23 @@ tried again after 1 s, then 2 s, doubling up to 30 s, as the Log tab does.
 
 **Two or more jobs selected**: no tabs; "{n} selected", combined size,
 "{done} of {total}" with a combined progress bar, a count per sidebar
-state, and one button per applicable action in context-menu order.
+state, and one button per applicable action in context-menu order. The
+window holds only some of the jobs, so the totals are read from the engine
+(`job.list` with `ids`, 1,000 at a time, which brings each job's state,
+`totalBytes`, and `completedBytes`) and added up as the pages come; they
+say what has been read until the last page is in. {total} and the combined
+size are the sum of the sizes that are known, and a job of unknown size adds
+its downloaded bytes to neither {done} nor {total}
+(`api/selection-totals-cases.json` holds the rule's cases). Once a job has
+been read, {done} and {total} follow `job.progress`, which carries its
+`completedBytes` and `totalBytes`: each event takes the numbers it gives in
+place of the job's last ones, so the totals move as the jobs download
+without a read. The engine is read again, by the `ids` of the selected jobs,
+only after `job.state`, `job.updated`, or `job.removed` for a selected job,
+once those events pause for 150 ms and at the latest 1 s after the first;
+`job.progress` never starts a read, as a downloading job sends one every
+250 ms and the totals would never settle. A job that stops existing or
+changes state while the totals are read is counted as the read found it.
 
 **Protocol tabs**, after Integrity: **Files** (v0.2, multi-resource jobs:
 select which resources download) and **Peers**, **Trackers** (v0.3,
