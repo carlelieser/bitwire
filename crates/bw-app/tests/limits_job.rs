@@ -4,7 +4,7 @@
 
 mod support;
 
-use bw_app::{AddJob, AppError, JobChange, NewJob, NewQueue, Placement};
+use bw_app::{AddJob, AppError, JobChange, NewJob, NewQueue, Placement, QueueChange};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule};
 use bw_core::locator::Locator;
@@ -61,30 +61,42 @@ async fn a_job_limit_under_its_queues_holds_over_its_connections() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_queue_limit_under_a_jobs_holds() {
-    let fixture = Limited::start(Flowing::default().serving(A, 480_000), settings(2)).await;
+async fn a_queue_limit_under_a_jobs_holds_and_the_jobs_holds_once_it_is_lifted() {
+    const HELD: u64 = 480_000;
+    const LENGTH: u64 = HELD + 30 * 64_000;
+    let fixture = Limited::start(Flowing::default().serving(A, LENGTH), settings(2)).await;
     let queue = limited_queue(&fixture, 16_000).await;
+    fixture.protocol.hold_after(HELD);
 
     let start = Instant::now();
     let id = add(&fixture, A, Some(queue), Some(64_000)).await;
 
-    assert_rate(480_000, fixture.completed(id, A).await - start, 16_000);
+    fixture.streams_stopped(2).await;
+    assert_rate(HELD, Instant::now() - start, 16_000);
+    let lifted = QueueChange {
+        download_limit: Some(None),
+        ..QueueChange::default()
+    };
+    fixture.engine.update_queue(queue, lifted).await.expect("lift");
+    let lifted = Instant::now();
+    fixture.protocol.release();
+    assert_rate(LENGTH - HELD, fixture.completed(id, A).await - lifted, 64_000);
 }
 
 #[tokio::test(start_paused = true)]
-async fn two_jobs_with_their_own_limits_share_their_queues() {
-    let protocol = Flowing::default().serving(A, 480_000).serving(B, 1_440_000);
+async fn two_jobs_under_a_queue_limit_each_hold_their_own() {
+    let protocol = Flowing::default().serving(A, 480_000).serving(B, 960_000);
     let fixture = Limited::start(protocol, settings(2)).await;
     let queue = limited_queue(&fixture, 64_000).await;
 
     let start = Instant::now();
     let slow = add(&fixture, A, Some(queue), Some(16_000)).await;
-    let rest = add(&fixture, B, Some(queue), Some(100_000)).await;
+    let quicker = add(&fixture, B, Some(queue), Some(32_000)).await;
 
     // Each is timed when it completes, whichever completes first.
-    let (slow_done, rest_done) = tokio::join!(fixture.completed(slow, A), fixture.completed(rest, B));
+    let (slow_done, quicker_done) = tokio::join!(fixture.completed(slow, A), fixture.completed(quicker, B));
     assert_rate(480_000, slow_done - start, 16_000);
-    assert_rate(1_440_000, rest_done - start, 48_000);
+    assert_rate(960_000, quicker_done - start, 32_000);
 }
 
 #[tokio::test(start_paused = true)]
@@ -104,6 +116,22 @@ async fn a_job_limit_changed_mid_download_holds_from_the_change_on() {
 
         assert_rate(length - held, fixture.completed(id, A).await - changed, after);
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_limit_raised_while_a_piece_waits_holds_from_that_instant() {
+    const RAISED: u64 = 10_000_000;
+    let fixture = Limited::start(Flowing::default().serving(A, RAISED), settings(1)).await;
+    let id = add(&fixture, A, None, Some(1_000)).await;
+
+    // The job's bucket starts with no credit, so the first piece of the
+    // first chunk waits a quarter second at 1 KB/s from the instant the
+    // chunk arrives. Unless the raise wakes it, the bytes the new rate
+    // earns meanwhile are lost to the bucket's idle cap.
+    fixture.delivered(1).await;
+    let raised = set_limit(&fixture, id, Some(RAISED)).await;
+
+    assert_rate(RAISED, fixture.completed(id, A).await - raised, RAISED);
 }
 
 #[tokio::test(start_paused = true)]
