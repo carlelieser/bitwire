@@ -76,7 +76,9 @@ async fn a_following_job_is_numbered_when_its_category_moves_onto_a_taken_name()
         .add(named(Some(elsewhere.clone()), None))
         .await
         .expect("add");
-    fixture.wait_for(first.id, |job| job.completed_bytes == BLOCK).await;
+    fixture
+        .wait_for(first.id, |job| job.completed_bytes == BLOCK)
+        .await;
     fixture.engine.pause(first.id).await.expect("pause");
     let held = held_queue(&fixture).await;
     let second = fixture.engine.add(named(None, Some(held))).await.expect("add");

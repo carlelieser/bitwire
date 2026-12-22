@@ -12,7 +12,10 @@ use support::records::record;
 fn a_job_view_always_names_its_category_and_whether_it_was_chosen() {
     let wire = serde_json::to_value(JobView::new(&record(State::Queued), |_| true)).expect("serializes");
 
-    assert_eq!((&wire["category"], &wire["isCategoryChosen"]), (&json!("other"), &json!(false)));
+    assert_eq!(
+        (&wire["category"], &wire["isCategoryChosen"]),
+        (&json!("other"), &json!(false))
+    );
 }
 
 #[test]

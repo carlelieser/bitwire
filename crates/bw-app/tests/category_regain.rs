@@ -54,7 +54,11 @@ async fn a_change_that_drops_no_category_reads_no_jobs() {
     let before = fixture.state.job_list_reads();
 
     fixture.engine.patch_settings(&limit).await.expect("patch");
-    fixture.engine.patch_settings(&user(vec![isos()])).await.expect("patch");
+    fixture
+        .engine
+        .patch_settings(&user(vec![isos()]))
+        .await
+        .expect("patch");
 
     assert_eq!(fixture.state.job_list_reads(), before);
 }
@@ -99,7 +103,11 @@ async fn a_category_gone_with_its_flag_hands_its_jobs_back_at_start() {
 async fn a_stored_category_the_policy_overrides_hands_its_jobs_back_at_start() {
     let state = Arc::new(MemoryState::default());
     let first = start(&state, Layers::default()).await;
-    first.engine.patch_settings(&user(vec![isos()])).await.expect("patch");
+    first
+        .engine
+        .patch_settings(&user(vec![isos()]))
+        .await
+        .expect("patch");
     let id = first.engine.add(ubuntu()).await.expect("add").id;
     first.engine.stop().await;
     drop(first);

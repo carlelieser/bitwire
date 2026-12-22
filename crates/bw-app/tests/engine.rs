@@ -6,8 +6,7 @@ use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
 use bw_core::path::TargetPath;
 use bw_core::ports::{
-    AdapterFailure, DomainEvent, Preallocate, QueueRecord, Retry, StatePort, StateWrite,
-    StoragePort,
+    AdapterFailure, DomainEvent, Preallocate, QueueRecord, Retry, StatePort, StateWrite, StoragePort,
 };
 use bw_core::request::RequestContext;
 use bw_testkit::fakes::MemoryState;

@@ -61,7 +61,10 @@ pub(crate) async fn usable_folder(storage: &dyn StoragePort, folder: &Path) -> R
 
 /// Why `folder` cannot take downloads: it is missing or cannot be written
 /// to; `None` when it can.
-pub(crate) async fn folder_problem(storage: &dyn StoragePort, folder: &Path) -> Result<Option<&'static str>, AppError> {
+pub(crate) async fn folder_problem(
+    storage: &dyn StoragePort,
+    folder: &Path,
+) -> Result<Option<&'static str>, AppError> {
     let Err(error) = storage.check_folder(folder).await else {
         return Ok(None);
     };

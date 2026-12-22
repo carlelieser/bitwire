@@ -83,7 +83,9 @@ pub(super) async fn usable_folders(
         for (index, folder) in folders.enumerate().filter(|_| is_patched) {
             let Some(folder) = folder else { continue };
             if let Some(reason) = folder_problem(storage, folder).await? {
-                return Err(AppError::Category(list.refusal(&format!("[{index}].folder"), reason)));
+                return Err(AppError::Category(
+                    list.refusal(&format!("[{index}].folder"), reason),
+                ));
             }
         }
     }

@@ -82,7 +82,11 @@ pub(crate) fn keep_known(job: &mut JobRecord, settings: &Settings) -> bool {
 /// The ids of the categories `current` has and `next` does not.
 pub(crate) fn removed(current: &Categories, next: &Categories) -> Vec<String> {
     let is_gone = |category: &&Category| next.get(&category.id).is_none();
-    current.all().filter(is_gone).map(|category| category.id.clone()).collect()
+    current
+        .all()
+        .filter(is_gone)
+        .map(|category| category.id.clone())
+        .collect()
 }
 
 /// The jobs in the categories `removed`, found through the store's

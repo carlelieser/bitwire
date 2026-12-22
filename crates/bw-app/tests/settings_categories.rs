@@ -11,8 +11,8 @@ use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::category::{CategoryField, builtin_defaults};
 use bw_core::locator::Locator;
 use bw_core::ports::ManagedPolicy;
-use serde_json::json;
 use bw_testkit::fakes::MemoryStorage;
+use serde_json::json;
 use support::{BLOCK, Fixture, GatedProtocol, Setup, folder};
 
 const UBUNTU: &str = "https://example.com/ubuntu.iso";
@@ -199,17 +199,31 @@ async fn no_two_categories_share_a_default_folder() {
     let renamed_documents: Vec<CategorySetting> = builtin_defaults()
         .iter()
         .map(|category| CategorySetting {
-            name: if category.id == "documents" { "ISOS".to_owned() } else { category.name.clone() },
+            name: if category.id == "documents" {
+                "ISOS".to_owned()
+            } else {
+                category.name.clone()
+            },
             ..CategorySetting::from(category)
         })
         .collect();
-    fixture.engine.patch_settings(&user(vec![isos("ISOs")])).await.expect("patch");
+    fixture
+        .engine
+        .patch_settings(&user(vec![isos("ISOs")]))
+        .await
+        .expect("patch");
     let cases = [
         (user(vec![isos("a/b")]), "categories.user[0].name"),
         (user(vec![isos("Discs.")]), "categories.user[0].name"),
         (user(vec![isos("CON")]), "categories.user[0].name"),
-        (user(vec![isos("Stra\u{df}e"), other_id("STRASSE")]), "categories.user[1].name"),
-        (user(vec![isos("Cafe\u{301}"), other_id("caf\u{e9}")]), "categories.user[0].name"),
+        (
+            user(vec![isos("Stra\u{df}e"), other_id("STRASSE")]),
+            "categories.user[1].name",
+        ),
+        (
+            user(vec![isos("Cafe\u{301}"), other_id("caf\u{e9}")]),
+            "categories.user[0].name",
+        ),
         (user(vec![isos("VIDEO")]), "categories.user[0].name"),
         (
             SettingsPatch {

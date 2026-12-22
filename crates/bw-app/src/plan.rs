@@ -124,7 +124,12 @@ impl Attempt<'_> {
 
     /// The name a job's file takes in the folder it goes to: `wanted`,
     /// numbered when a file or another job holds it.
-    async fn free_name(&self, job: &JobRecord, wanted: &str, probe: &Probe) -> Result<(String, TargetPath), Halt> {
+    async fn free_name(
+        &self,
+        job: &JobRecord,
+        wanted: &str,
+        probe: &Probe,
+    ) -> Result<(String, TargetPath), Halt> {
         let target = self
             .shared
             .free_target(&self.placed(job, wanted, probe), wanted)
