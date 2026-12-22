@@ -9,7 +9,7 @@ import { reasonOf } from "../../engine/errors";
 import type { CategorySetting, EngineApi } from "../../engine/rpc.gen";
 import type { EngineSettingsStore } from "../engine";
 import { type CategoryDraft, settingOf, withEntry, withoutEntry } from "./model";
-import { LIST_KEYS, type ListKey, type Lists, type Problem, problemOf } from "./problems";
+import { aboutOther, LIST_KEYS, type ListKey, type Lists, type Problem, problemOf } from "./problems";
 
 const PAGE = 1000;
 
@@ -34,11 +34,14 @@ export interface CategoryEditor {
   isEditable: (list: ListKey) => boolean;
   /** Replaces the category of `id`, or adds one by that id; `true` when the engine took it. */
   save: (id: string, draft: CategoryDraft) => Promise<boolean>;
-  remove: (id: string) => Promise<void>;
+  /** Why `item` was not removed, naming it; `undefined` when it was. */
+  remove: (item: CategoryItem) => Promise<string | undefined>;
   /** Why the built-in list was not restored; `undefined` when it was. */
   restoreBuiltin: () => Promise<string | undefined>;
   /** Drops what the engine last refused. */
   clearProblems: () => void;
+  /** Drops what the engine refused about the list as a whole and about the category `id`, which a sheet closed on, or about one that is not listed (a new one); a refusal about another category stays on its row. */
+  dropProblemsOf: (id: string | undefined) => void;
   /** Says why a count of the category's downloads could not be had. */
   fail: (list: ListKey, id: string, error: unknown) => void;
 }
@@ -53,16 +56,24 @@ export function createCategoryEditor(engine: EngineSettingsStore): CategoryEdito
     builtin: engine.view()?.["categories.builtin"] ?? [],
     user: engine.view()?.["categories.user"] ?? [],
   });
-  const send = async (list: ListKey, next: CategorySetting[]): Promise<boolean> => {
+  const send = async (list: ListKey, next: CategorySetting[]): Promise<Problem | undefined> => {
     const error = await engine.tryPatch({ [LIST_KEYS[list]]: next });
-    setProblems(error === undefined ? [] : [problemOf(error, { ...lists(), [list]: next }, list)]);
-    return error === undefined;
+    const problem = error === undefined ? undefined : problemOf(error, { ...lists(), [list]: next }, list);
+    setProblems(problem === undefined ? [] : [problem]);
+    return problem;
   };
-  const save = (id: string, draft: CategoryDraft) => {
+  const save = async (id: string, draft: CategoryDraft) => {
     const list: ListKey = lists().builtin.some((entry) => entry.id === id) ? "builtin" : "user";
-    return send(list, withEntry(lists()[list], settingOf(id, draft)));
+    return (await send(list, withEntry(lists()[list], settingOf(id, draft)))) === undefined;
   };
-  const remove = async (id: string) => void (await send("user", withoutEntry(lists().user, id)));
+  const remove = async (item: CategoryItem) => {
+    const problem = await send("user", withoutEntry(lists().user, item.id));
+    return problem === undefined ? undefined : `${item.name} was not removed. ${aboutOther(problem)}`;
+  };
+  const dropProblemsOf = (id: string | undefined) => {
+    const isListed = (other: string) => live()?.items.some((item) => item.id === other) === true;
+    setProblems(problems().filter((problem) => problem.id !== undefined && problem.id !== id && isListed(problem.id)));
+  };
   const restoreBuiltin = async () => {
     const refusal = await engine.reset(["categories.builtin"]);
     setProblems([]);
@@ -77,6 +88,7 @@ export function createCategoryEditor(engine: EngineSettingsStore): CategoryEdito
     remove,
     restoreBuiltin,
     clearProblems: () => setProblems([]),
+    dropProblemsOf,
     fail: (list, id, error) => setProblems([{ list, id, text: reasonOf(error) }]),
   };
 }

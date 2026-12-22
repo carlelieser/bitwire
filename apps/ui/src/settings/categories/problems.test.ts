@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../../engine/errors";
 import type { CategorySetting, ErrorData } from "../../engine/rpc.gen";
-import { problemOf } from "./problems";
+import { aboutOther, problemOf } from "./problems";
 
 const fonts: CategorySetting = { id: "fonts", name: "Fonts" };
 const anime: CategorySetting = { id: "anime", name: "Anime" };
@@ -46,7 +46,7 @@ describe("a refused category setting", () => {
   it("is about the category as a whole when the path names a field the window has no sentence for", () => {
     const error = refusal({ kind: "invalid_input", field: "categories.user", path: "categories.user[0].id" }, "categories.user[0].id repeats another category's id");
 
-    expect(problemOf(error, lists, "user")).toEqual({ list: "user", id: "fonts", text: "categories.user[0].id repeats another category's id" });
+    expect(problemOf(error, lists, "user")).toEqual({ list: "user", id: "fonts", name: "Fonts", text: "categories.user[0].id repeats another category's id" });
   });
 
   it("words a setting a variable, a flag, or the policy fixes from its layer, whatever the engine said", () => {
@@ -57,5 +57,23 @@ describe("a refused category setting", () => {
 
   it("keeps the engine's message for a refusal it cannot place", () => {
     expect(problemOf(new Error("The engine connection closed: gone."), lists, "user")).toEqual({ list: "user", text: "The engine connection closed: gone." });
+  });
+});
+
+describe("a refusal about a category other than the one being worked on", () => {
+  it.each([
+    ["name", "The name of Anime isn't one the engine accepts."],
+    ["extensions", "The extensions of Anime aren't ones the engine accepts."],
+    ["folder", "The folder of Anime doesn't exist, or Bitwire can't write to it."],
+  ] as const)("names the category and what is wrong with its %s, from the data", (leaf, sentence) => {
+    const problem = problemOf(refusal({ kind: "invalid_input", field: "categories.user", path: `categories.user[1].${leaf}` }), lists, "user");
+
+    expect(aboutOther(problem)).toBe(sentence);
+  });
+
+  it("keeps the words of a refusal that names no category or no field", () => {
+    const locked = problemOf(refusal({ kind: "invalid_input", locked: { key: "categories.user", layer: "policy" } }), lists, "user");
+
+    expect(aboutOther(locked)).toBe("Set by your organization's policy.");
   });
 });

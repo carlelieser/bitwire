@@ -17,6 +17,8 @@ export interface Problem {
   list: ListKey;
   /** Absent when the refusal is about the list as a whole. */
   id?: string;
+  /** The name of the category `id` stands for, as the refused list had it. */
+  name?: string;
   leaf?: Leaf;
   text: string;
 }
@@ -33,6 +35,13 @@ const LEAF_TEXT: Record<Leaf, string> = {
   name: `The engine didn't accept this name. Use 1 to ${MAX_NAME_CHARS} characters that can name a folder, and no name another category has.`,
   extensions: `The engine didn't accept these extensions. Use letters and digits, up to 16 each, and at most ${MAX_EXTENSIONS}.`,
   folder: "This folder doesn't exist, or Bitwire can't write to it.",
+};
+
+/** What is wrong with a category, for a message about one the person is not editing, which names it. */
+const LEAF_ABOUT: Record<Leaf, (name: string) => string> = {
+  name: (name) => `The name of ${name} isn't one the engine accepts.`,
+  extensions: (name) => `The extensions of ${name} aren't ones the engine accepts.`,
+  folder: (name) => `The folder of ${name} doesn't exist, or Bitwire can't write to it.`,
 };
 
 const LIST_TEXT: Record<ListKey, string> = {
@@ -62,5 +71,16 @@ export function problemOf(error: unknown, lists: Lists, change: ListKey): Proble
     return { list, text: LIST_TEXT[list] };
   }
   const leaf = found?.[2];
-  return isLeaf(leaf) ? { list, id, leaf, text: LEAF_TEXT[leaf] } : { list, id, text: reasonOf(error) };
+  const name = lists[list][Number(index)]?.name;
+  return isLeaf(leaf) ? { list, id, name, leaf, text: LEAF_TEXT[leaf] } : { list, id, name, text: reasonOf(error) };
+}
+
+/** What `problem` says when it is about a category other than the one being worked on: it names the category. */
+export function aboutOther(problem: Problem): string {
+  return problem.leaf === undefined || problem.name === undefined ? problem.text : LEAF_ABOUT[problem.leaf](problem.name);
+}
+
+/** Whether `problem` is about a category, not the list or the change as a whole. */
+export function isAboutCategory(problem: Problem): problem is Problem & { id: string } {
+  return problem.id !== undefined;
 }

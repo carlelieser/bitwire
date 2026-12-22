@@ -18,7 +18,30 @@ export function removalBody(target: Removing): string {
 }
 
 export function RemoveDialog(props: { target: Removing; editor: CategoryEditor; onClose: () => void }) {
-  return <ConfirmDialog title={`Remove ${props.target.item.name}?`} body={removalBody(props.target)} keep="Keep" confirm="Remove" onClose={props.onClose} onConfirm={() => void props.editor.remove(props.target.item.id)} />;
+  const [isBusy, setBusy] = createSignal(false);
+  const [problem, setProblem] = createSignal<string>();
+  const remove = async () => {
+    setBusy(true);
+    const refusal = await props.editor.remove(props.target.item);
+    setBusy(false);
+    setProblem(refusal);
+    if (refusal === undefined) {
+      props.onClose();
+    }
+  };
+  return (
+    <ConfirmDialog
+      title={`Remove ${props.target.item.name}?`}
+      body={removalBody(props.target)}
+      keep="Keep"
+      confirm="Remove"
+      isHeld={true}
+      isBusy={isBusy()}
+      problem={problem()}
+      onClose={props.onClose}
+      onConfirm={() => void remove()}
+    />
+  );
 }
 
 export function RestoreDialog(props: { editor: CategoryEditor; fixedBy: string | undefined; onClose: () => void }) {

@@ -38,8 +38,8 @@ export function createSectionState(engine: EngineSettingsStore, api: EngineApi):
   const [removing, setRemoving] = createSignal<Removing>();
   const [isRestoring, setRestoring] = createSignal(false);
   const closeSheet = () => {
+    editor.dropProblemsOf(editing()?.item?.id);
     setEditing(undefined);
-    editor.clearProblems();
   };
   const askRemove = async (item: CategoryItem) => {
     try {

@@ -8,7 +8,7 @@ import type { CategoryItem } from "../../categories/list";
 import { Button, FieldMessage, InlineAlert, Sheet, TagList } from "../../components";
 import { isComposingKey } from "../../components/composition";
 import { type CategoryDraft, draftOf, draftProblems } from "./model";
-import type { Leaf, Problem } from "./problems";
+import { aboutOther, isAboutCategory, type Leaf, type Problem } from "./problems";
 import { applyTags, newCategoryId, sharedExtensions } from "./rules";
 
 export interface CategorySheetProps {
@@ -36,6 +36,10 @@ function createSheetState(props: CategorySheetProps) {
   const id = () => props.item?.id ?? newCategoryId(draft().name.trim(), new Set(props.items.map((item) => item.id)));
   const engineProblem = (leaf: Leaf) => props.problems.find((problem) => problem.leaf === leaf && problem.id === id())?.text;
   const wholeProblem = () => props.problems.find((problem) => problem.leaf === undefined && (problem.id === undefined || problem.id === id()))?.text;
+  const otherProblem = () => {
+    const found = props.problems.find((problem) => isAboutCategory(problem) && problem.id !== id());
+    return found === undefined ? undefined : `Nothing was saved. ${aboutOther(found)} Close this sheet and fix it in its row.`;
+  };
   const edit = (change: Partial<CategoryDraft>) => {
     props.onEdit();
     setTagProblem(undefined);
@@ -61,7 +65,7 @@ function createSheetState(props: CategorySheetProps) {
       setSaving(false);
     }
   };
-  return { draft, edit, editTags, tagProblem, shown, engineProblem, wholeProblem, others, canSave, submit };
+  return { draft, edit, editTags, tagProblem, shown, engineProblem, wholeProblem, otherProblem, others, canSave, submit };
 }
 
 type SheetState = ReturnType<typeof createSheetState>;
@@ -93,6 +97,7 @@ export function CategorySheet(props: CategorySheetProps) {
     <Sheet title={props.item === undefined ? "Add category" : `Edit ${props.item.name}`} width={480} isOpen={true} onClose={() => props.onClose()} footer={footer}>
       <div class="category-form" onKeyDown={onKeyDown}>
         <Show when={state.wholeProblem()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
+        <Show when={state.otherProblem()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
         <NameField state={state} />
         <ExtensionsField state={state} />
         <FolderField state={state} downloadFolder={props.downloadFolder} onChoose={() => void choose()} />

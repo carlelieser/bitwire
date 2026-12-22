@@ -1882,8 +1882,17 @@ each, and at most 64."; a folder, "This folder doesn't exist, or Bitwire can't
 write to it."; a list as a whole, "The engine didn't accept your categories.
 There can be at most 64." or "The engine didn't accept the built-in
 categories." A refusal about a category other than the one the sheet is open
-for shows on that category's row; one the window has no sentence for shows the
-engine's message. A list a variable, a flag, or the policy fixes is worded from
+for (the engine checks every folder of the list it is given, so another
+category's folder on an unmounted drive refuses this save) shows on that
+category's row, which stays after the sheet is closed until something changes,
+and in the sheet as an alert that names the category: "Nothing was saved. The
+folder of {name} doesn't exist, or Bitwire can't write to it. Close this sheet
+and fix it in its row." (a name, "The name of {name} isn't one the engine
+accepts."; extensions, "The extensions of {name} aren't ones the engine
+accepts."). The alert does not open that category's sheet, which would drop what
+was typed. A removal the engine refuses keeps its dialog open and says in it,
+as an alert, "{name} was not removed." and the same sentence about the category
+the engine named. One the window has no sentence for shows the engine's message. A list a variable, a flag, or the policy fixes is worded from
 its layer, as for every setting, and its controls are disabled.
 
 Restoring the built-in categories gives them Bitwire's names back, and the
