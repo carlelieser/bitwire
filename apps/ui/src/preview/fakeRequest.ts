@@ -78,6 +78,14 @@ function viewOf(values: Values): RequestView | undefined {
   return Object.keys(view).length === 0 ? undefined : view;
 }
 
+/** Refuses a new link on another origin than `current` for a job that has credentials. */
+export function checkRefreshOrigin(hasCredentials: boolean, current: string, next: string): void {
+  if (hasCredentials && originOf(current) !== originOf(next)) {
+    const reason = "the job's credentials may not go to another site; the new link must keep its origin";
+    throw new Refusal("credentials", "credentials", reason).toError();
+  }
+}
+
 /** `job.probe`'s options for `input`, refused as the engine refuses them. */
 export function checkProbe(options: RequestParams | undefined, input: string): void {
   within("options", () => {

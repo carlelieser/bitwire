@@ -11,6 +11,7 @@ import { SlowRequestReads } from "./fakeRequest";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
 import { FakeUndo } from "./fakeUndo";
+import { checkRefreshOrigin } from "./fakeRequest";
 import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
@@ -97,7 +98,12 @@ export class FakeEngine implements EngineMethods {
   jobRestore: EngineApi["jobRestore"] = async (params) => this.undo.restore(params);
   jobUpdate: EngineApi["jobUpdate"] = async ({ id, ...changes }) => this.jobs.edit(id, changes);
   jobRetry: EngineApi["jobRetry"] = async (params = {}) => ({ jobs: this.jobs.retry(params, params.isRestart === true) });
-  jobRefreshSource: EngineApi["jobRefreshSource"] = async ({ id, input }) => this.jobs.update(id, { input });
+  /** A link on another origin is refused while the job has credentials, as the engine refuses it. */
+  jobRefreshSource: EngineApi["jobRefreshSource"] = async ({ id, input }) => {
+    const job = this.jobs.get({ id, include: ["request"] });
+    checkRefreshOrigin(job.request?.credentials !== undefined, job.input, input);
+    return this.jobs.update(id, { input });
+  };
   jobForget: EngineApi["jobForget"] = async (params = {}) => ({ removed: this.jobs.remove(this.jobs.select(params).map((entry) => entry.id)) });
   jobMove: EngineApi["jobMove"] = async (params = {}) => ({ jobs: this.jobs.move(params) });
 

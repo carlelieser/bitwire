@@ -80,4 +80,15 @@ describe("credentials in the fake engine", () => {
       data: { path: "credentials.token" },
     });
   });
+
+  it("refuses a new link on another site while the job has credentials", async () => {
+    const fake = engine();
+    const [job] = (await fake.jobAdd({ inputs: [SITE], options: { credentials: PASSWORD } })).jobs;
+    const id = job?.id ?? "";
+
+    await expect(fake.jobRefreshSource({ id, input: OTHER_SITE })).rejects.toMatchObject({
+      data: { kind: "invalid_input", field: "credentials" },
+    });
+    expect((await fake.jobRefreshSource({ id, input: "https://files.example.org/b.zip" })).input).toBe("https://files.example.org/b.zip");
+  });
 });
