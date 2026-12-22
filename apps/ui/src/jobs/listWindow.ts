@@ -3,12 +3,13 @@
 // rows, the rest of the order is read a page of ids at a time as the person
 // scrolls, the rows in and near view are read by id, and only those are held. An answer to an earlier query is never applied.
 
-import type { EngineApi, JobView } from "../engine/rpc.gen";
+import type { EngineApi } from "../engine/rpc.gen";
 import type { Scheduler } from "../engine/scheduler";
 import { isSameReading, type ListParams, type ListQuery } from "./listQuery";
 import { ReadPhase, type WindowPhase } from "./listPhase";
 import { RowFetch } from "./listFetch";
-import { type IdsPage, PAGE, readFirst, readIds, type ReadFailure } from "./listRead";
+import { IdPages, type Page } from "./listPages";
+import { PAGE, type ReadFailure } from "./listRead";
 import { WindowRows } from "./listRows";
 import { type Meter, NO_METER } from "./listOrder";
 import { liveOrder } from "./liveOrder";
@@ -41,9 +42,7 @@ export class ListWindow {
   private query: ListQuery = NOTHING;
   /** Counts the reads from the top; an answer to any but the latest is dropped. */
   private generation = 0;
-  /** Where the next page of ids starts; `undefined` before the first, `null` after the last. */
-  private cursor: string | null | undefined = undefined;
-  private isReadingIds = false;
+  private readonly pages: IdPages;
   private readonly fetcher: RowFetch;
   private readonly reads: ReadPhase;
   private range = { first: 0, last: 0 };
@@ -58,6 +57,7 @@ export class ListWindow {
     this.held = new WindowRows(deps.meter ?? NO_METER);
     this.reads = new ReadPhase(deps.scheduler);
     this.fetcher = new RowFetch(deps.api, this.held);
+    this.pages = new IdPages(deps.api);
   }
 
   /** The ids read so far, in the list's order. */
@@ -94,7 +94,7 @@ export class ListWindow {
 
   /** Whether every page of the order is in. */
   get isComplete(): boolean {
-    return this.cursor === null;
+    return this.pages.isComplete;
   }
 
   /** Counts the reads from the top, so work begun for one is not applied to the next. */
@@ -183,8 +183,7 @@ export class ListWindow {
   /** `keep`: the rows shown stay until the first page comes, as a new sort or filter of the same search reads. */
   private restart(anchor: ListWindow["anchor"], keep: boolean): void {
     this.generation += 1;
-    this.cursor = undefined;
-    this.isReadingIds = false;
+    this.pages.reset();
     this.fetcher.clear();
     const isNothing = this.query.params === null;
     this.isStale = keep && !isNothing;
@@ -203,7 +202,7 @@ export class ListWindow {
     if (params === null || this.reads.isStopped) {
       return;
     }
-    if (this.needsIds() && !this.isReadingIds) {
+    if (this.needsIds() && this.pages.canRead) {
       void this.readNext(params, this.generation);
     }
     const missing = this.isStale ? [] : this.fetcher.missing(this.range);
@@ -214,43 +213,33 @@ export class ListWindow {
   }
 
   private needsIds(): boolean {
-    if (this.cursor === null) {
-      return false;
-    }
     const wanted = Math.max(this.range.last + LOOKAHEAD, this.through, this.anchor?.until ?? -1);
-    return this.cursor === undefined || this.held.length <= wanted;
+    return !this.pages.isStarted || this.held.length <= wanted;
   }
 
   private async readNext(params: ListParams, generation: number): Promise<void> {
-    this.isReadingIds = true;
     try {
-      const page = await this.readPage(params);
+      const page = await this.pages.read(params);
       if (generation === this.generation) {
-        this.isReadingIds = false;
         this.takePage(page);
       }
     } catch (error: unknown) {
       if (generation === this.generation) {
-        this.isReadingIds = false;
+        this.pages.done(null);
         this.fail(error);
       }
     }
   }
 
-  /** The first page brings its rows; the rest are ids. */
-  private async readPage(params: ListParams): Promise<IdsPage & { jobs?: JobView[] }> {
-    return this.cursor === undefined ? await readFirst(this.deps.api, params) : await readIds(this.deps.api, params, this.cursor ?? undefined);
-  }
-
-  private takePage(page: IdsPage & { jobs?: JobView[] }): void {
+  private takePage(page: Page): void {
     if (this.isStale) {
       this.isStale = false;
       this.held.clear(undefined);
     }
     this.held.append(page.ids);
     this.held.take(page.jobs ?? []);
-    this.held.count = this.cursor === undefined ? page.total : this.held.count;
-    this.cursor = page.next ?? null;
+    this.held.count = this.pages.isStarted ? this.held.count : page.total;
+    this.pages.done(page);
     this.reads.ready();
     this.findAnchor();
     this.deps.onChange();
@@ -262,7 +251,7 @@ export class ListWindow {
       return;
     }
     const index = this.held.indexOf(this.anchor.id);
-    const isOver = this.cursor === null || this.held.length > this.anchor.until;
+    const isOver = this.pages.isComplete || this.held.length > this.anchor.until;
     if (index >= 0 || isOver) {
       this.anchor = null;
       this.deps.onAnchor(Math.max(0, index));
