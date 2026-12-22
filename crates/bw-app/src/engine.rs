@@ -24,7 +24,7 @@ use crate::settings::{Layers, LiveSettings};
 use crate::startup::{default_queue, regain_unknown, requeue_interrupted};
 use crate::undo::Removals;
 use crate::{AppError, Ports, Settings};
-use crate::{limits, link_logins, schedule};
+use crate::{limits, link_logins, retention, schedule};
 
 /// What the job actors share.
 pub(crate) struct Shared {
@@ -87,6 +87,8 @@ pub(crate) struct Core {
     pub(crate) is_stopping: AtomicBool,
     /// One add at a time, so two cannot both miss the other's duplicate.
     pub(crate) adding: tokio::sync::Mutex<()>,
+    /// Wakes the retention pass when `history.retention` is set.
+    pub(crate) retention: Arc<tokio::sync::Notify>,
 }
 
 /// The running engine. Cloning shares it.
@@ -139,9 +141,11 @@ impl Engine {
             kick,
             is_stopping: AtomicBool::new(false),
             adding: tokio::sync::Mutex::default(),
+            retention: Arc::default(),
         });
         tokio::spawn(link_logins::on_open(Arc::downgrade(&core)));
         tokio::spawn(schedule::on_kick(Arc::downgrade(&core), kicks));
+        tokio::spawn(retention::run(Arc::downgrade(&core), default_queue));
         let interval = core.shared.settings.get().checkpoint_interval;
         tokio::spawn(checkpoint::run(Arc::downgrade(&core), interval));
         core.kick();
@@ -164,9 +168,11 @@ impl Engine {
     pub async fn reset_settings(&self, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;
         let before = self.download_limit();
+        let kept = self.retention();
         let next = shared.settings.reset(&shared.jobs, keys).await?;
         shared.caps.sync(&shared.settings);
         limits::sync(shared, before);
+        self.recheck_retention_if_changed(kept);
         Ok(next)
     }
 
@@ -174,12 +180,14 @@ impl Engine {
     pub async fn patch_settings(&self, patch: &SettingsPatch) -> Result<SettingsView, AppError> {
         let shared = &self.core.shared;
         let before = self.download_limit();
+        let kept = self.retention();
         let next = shared
             .settings
             .patch(&shared.jobs, shared.storage.as_ref(), patch)
             .await?;
         shared.caps.sync(&shared.settings);
         limits::sync(shared, before);
+        self.recheck_retention_if_changed(kept);
         Ok(next)
     }
 

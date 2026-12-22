@@ -39,6 +39,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
             .map(CategorySetting::from)
             .collect(),
         sidecar_discovery: settings.sidecar_discovery,
+        history_retention: settings.history_retention.to_string(),
         clipboard_enabled: settings.clipboard_enabled,
         clipboard_extensions: settings.clipboard_extensions.clone(),
         update_check: settings.update_check,

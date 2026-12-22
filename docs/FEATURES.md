@@ -641,7 +641,24 @@ User-editable.
   states given, date is the time added, size is the total size, and a job
   of unknown size is outside any size bound. Category is one category's
   jobs, by its id (F-3.3); an id that names no category is refused.
-- Retention: keep forever / N days / N items; "clear completed" action.
+- Retention (`history.retention`): `forever`, `<N>d` (1 to 36500 days), or
+  `<N> items` (1 to 1000000). Only `Complete` jobs age: a failed job stays
+  until the person retries or removes it, and a job that is not finished is
+  never touched. Days count from the time the job completed, and a job is out
+  when it completed more than N days ago; items keep the N most recently
+  completed. A complete job without a completion time is never removed.
+  The engine applies the policy as it starts, every 15 minutes, and when the
+  setting changes, and removes the jobs it has run out for the way a
+  person's removal from history does: `job.removed` is sent for each, the
+  sealed request context, search words, and log go, and the file on disk is
+  never touched. Such a removal cannot be undone. Jobs go 100 at a time with
+  a second between batches, so a long history does not hold the engine; a
+  change of the setting ends the pass under way and starts another.
+- The wall clock is not believed past the monotonic one: a pass ages jobs by
+  the time it trusts, which follows the wall clock only as far as the time
+  that passed on the monotonic clock plus an hour per pass, and is stored
+  as `history.seen` so a restart keeps it. A clock set back ages nothing; a
+  clock set years forward ages the history by that hour each pass, not at once.
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4

@@ -47,9 +47,29 @@ impl Engine {
         };
         let jobs = &self.core.shared.jobs;
         jobs.commit(vec![StateWrite::DeleteJob(id)]).await?;
-        jobs.events.publish(DomainEvent::JobRemoved { job: id });
-        self.core.kick();
+        self.announce_removal(id);
         Ok(removed)
+    }
+
+    /// Removes a job that is still finished, as a person's removal from the
+    /// history does, but keeps nothing for undo. A job that is gone, or has
+    /// since started again, stays as it is.
+    pub(crate) async fn expire(&self, id: JobId) -> Result<(), AppError> {
+        let jobs = &self.core.shared.jobs;
+        let held = jobs.hold().await;
+        let is_finished = jobs.state.job(id).await?.is_some_and(|job| job.state == State::Complete);
+        if !is_finished {
+            return Ok(());
+        }
+        held.commit(vec![StateWrite::DeleteJob(id)]).await?;
+        drop(held);
+        self.announce_removal(id);
+        Ok(())
+    }
+
+    fn announce_removal(&self, id: JobId) {
+        self.core.shared.jobs.events.publish(DomainEvent::JobRemoved { job: id });
+        self.core.kick();
     }
 
     /// What brings the job back, once its finished file is in the Trash

@@ -1029,7 +1029,7 @@ implementations where available.
 | `plugins`       | Installed plugins, granted capabilities, settings     |
 | `plugin_kv`     | Per-plugin key-value store                            |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
-| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`) |
+| `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`, `history.seen`) |
 | `events`        | Bounded audit log (ring, default 10k rows)            |
 
 **Job log.** Every entry in `events` today belongs to a job and makes up
@@ -1644,7 +1644,7 @@ is the empty list.
 | `categories.builtin`           | the built-in categories | Every built-in category once: `{ id, name, extensions, folder? }` (F-3.3); a variable, flag, or registry value writes it as JSON |
 | `categories.user`              | `[]`          | At most 64 of the person's categories, the same way, matched before the built-in ones |
 | `checksum.sidecar_discovery`   | `false`       | `job.probe` looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder (FEATURES F-4.1) |
-| `history.retention`            | `"forever"`   | `forever`, `"<N>d"`, `"<N> items"`                   |
+| `history.retention`            | `"forever"`   | `forever`, `"<N>d"` (1 to 36500), `"<N> items"` (1 to 1000000); `Complete` jobs only, by completion time, applied by the engine at start, every 15 minutes, and on change, through the removal `job.remove` uses and with no undo (F-3.4) |
 | `capture.min_size`             | `"1MiB"`      | Browser downloads below this stay in the browser     |
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |
 | `clipboard.enabled`            | `false`       | Clipboard monitor                                    |
