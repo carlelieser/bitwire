@@ -8,7 +8,6 @@ use bw_core::ports::JobRecord;
 use super::Attempt;
 use crate::actor::Halt;
 use crate::jobs::Change;
-use crate::log;
 use crate::quiet::HostQuiet;
 use crate::retry::wall_after;
 
@@ -34,7 +33,8 @@ impl Attempt<'_> {
                     event: Event::Stalled,
                     command: "host quiet",
                     edit: |job: &mut JobRecord| job.retry_at = Some(retry_at),
-                    extra: vec![log::note(clock, self.id, busy)],
+                    extra: Vec::new(),
+                    notes: vec![busy],
                 };
                 jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)?;
                 is_waiting = true;

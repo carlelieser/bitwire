@@ -951,7 +951,7 @@
             "type": "object"
           },
           {
-            "description": "The probe was redirected; `to` is the final URL without user name,\npassword, query, or fragment.",
+            "description": "The probe was redirected; `to` is where the redirects ended, its\nscheme, host, and port alone.",
             "properties": {
               "kind": {
                 "const": "redirected",
@@ -993,10 +993,19 @@
             "type": "object"
           },
           {
-            "description": "One connection failed while others ran; its range is retried.",
+            "description": "A connection failed while others ran, and its range is retried;\n`count` failures of this `error` in a row, the first at `firstAt`\n(Unix seconds), the last at the entry's time, with its `message`.",
             "properties": {
+              "count": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
               "error": {
                 "$ref": "#/components/schemas/JobErrorKind"
+              },
+              "firstAt": {
+                "format": "int64",
+                "type": "integer"
               },
               "kind": {
                 "const": "connection_failed",
@@ -1009,7 +1018,9 @@
             "required": [
               "kind",
               "error",
-              "message"
+              "message",
+              "count",
+              "firstAt"
             ],
             "type": "object"
           },
@@ -1161,6 +1172,7 @@
             "type": "object"
           },
           {
+            "description": "`message` is the reason alone; a failure on disk adds `storage`.",
             "properties": {
               "error": {
                 "$ref": "#/components/schemas/JobErrorKind"
@@ -1174,11 +1186,34 @@
                   "string",
                   "null"
                 ]
+              },
+              "storage": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StorageFault"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "kind",
               "error"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The engine stopped without stopping the job, as in a crash; the\njob was queued again as the engine started.",
+            "properties": {
+              "kind": {
+                "const": "interrupted",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
             ],
             "type": "object"
           },
@@ -1266,7 +1301,7 @@
         ]
       },
       "PausedReason": {
-        "description": "Why a job is paused.",
+        "description": "Why a job is paused. Resume scopes match on it, so `engine.resumeAll`\nnever resumes a job the user paused individually.",
         "oneOf": [
           {
             "enum": [
@@ -1292,7 +1327,7 @@
           },
           {
             "const": "input_required",
-            "description": "A plugin needs answers; `job.answer` resumes the job.",
+            "description": "A plugin returned `needs-input`; `job.answer` resumes the job.",
             "type": "string"
           }
         ]
@@ -1787,6 +1822,24 @@
             "type": "string"
           }
         ]
+      },
+      "StorageFault": {
+        "description": "A failure on disk as a client is told it: what went wrong, and the\nname of the file without its folder.",
+        "properties": {
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/StorageErrorKind"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
       },
       "SubscribeResult": {
         "properties": {

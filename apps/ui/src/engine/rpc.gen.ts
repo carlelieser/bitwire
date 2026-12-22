@@ -443,7 +443,9 @@ export type LogEntryView = {
   kind: "downloading";
   totalBytes?: number;
 } | {
+  count: number;
   error: JobErrorKind;
+  firstAt: number;
   kind: "connection_failed";
   message: string;
 } | {
@@ -475,6 +477,9 @@ export type LogEntryView = {
   error: JobErrorKind;
   kind: "failed";
   message?: string;
+  storage?: StorageFault;
+} | {
+  kind: "interrupted";
 } | {
   kind: "retried";
 } | {
@@ -490,7 +495,8 @@ export type LogLevel = "info" | "warning" | "error";
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
 
 /**
- * Why a job is paused.
+ * Why a job is paused. Resume scopes match on it, so `engine.resumeAll`
+ * never resumes a job the user paused individually.
  */
 export type PausedReason = "disk_full" | "adapter_disabled" | "user" | "all" | "queue" | "input_required";
 
@@ -693,6 +699,15 @@ export interface SettingsView {
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
  */
 export type StorageErrorKind = "no_space" | "permission_denied" | "not_found" | "unknown_part" | "other" | "already_exists";
+
+/**
+ * A failure on disk as a client is told it: what went wrong, and the
+ * name of the file without its folder.
+ */
+export interface StorageFault {
+  file?: string;
+  kind: StorageErrorKind;
+}
 
 export interface SubscribeResult {
   subscription: number;

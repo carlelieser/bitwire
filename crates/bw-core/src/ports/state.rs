@@ -39,7 +39,8 @@ pub trait StatePort: Send + Sync {
     /// Jobs whose name or URL matches every word of `query`, newest first.
     async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError>;
 
-    /// The job's log, oldest first; with `after`, only entries after that `seq`.
+    /// The log of a job that exists, oldest first; with `after`, only
+    /// entries after that `seq`.
     async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError>;
 
     /// Overwrites what deleted records left behind in the store's files, so
@@ -65,13 +66,14 @@ pub enum StateWrite {
     },
     /// Removes a job with its resources, segment maps, and log.
     DeleteJob(JobId),
-    /// Adds an entry to the job's log, which must exist, and drops what the
-    /// bounds no longer keep (`ENTRIES_PER_JOB`, `ENTRIES_KEPT`).
+    /// Adds an entry to the job's log, which must exist, and drops the
+    /// oldest rows past the bounds (`ENTRIES_PER_JOB`, `ENTRIES_KEPT`).
     AppendLog {
         job: JobId,
         entry: LogEntry,
     },
-    /// Puts back entries a removal took, with their `seq`.
+    /// Puts back entries a removal took, with their `seq`, and drops the
+    /// oldest rows past the bounds.
     PutLog {
         job: JobId,
         entries: Vec<LoggedEntry>,

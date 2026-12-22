@@ -102,11 +102,13 @@ async fn settle(shared: &Shared, id: JobId, event: Event) {
 
 /// Fails the job with `failure`, keeping its message for the detail pane.
 async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
+    let failed = log::failed(&failure);
     let change = Change {
         event: Event::Fatal(failure.kind),
         command: "job actor",
         edit: |job: &mut JobRecord| job.error_message = Some(failure.message),
         extra: Vec::new(),
+        notes: vec![failed],
     };
     drop(shared.jobs.apply_change(id, change).await);
 }
@@ -120,7 +122,8 @@ async fn wait_for_network(attempt: &mut Attempt<'_>) -> bool {
         event: Event::Stalled,
         command: "network down",
         edit: |_: &mut JobRecord| {},
-        extra: vec![log::note(&*jobs.clock, attempt.id, LogEvent::Offline)],
+        extra: Vec::new(),
+        notes: vec![LogEvent::Offline],
     };
     if jobs.apply_change(attempt.id, change).await.is_err() {
         return false;
@@ -156,7 +159,8 @@ async fn wait(attempt: &mut Attempt<'_>, delay: Duration, failure: AdapterFailur
         event: Event::Stalled,
         command: "job actor",
         edit: |job: &mut JobRecord| job.retry_at = Some(retry_at),
-        extra: vec![log::note(&*jobs.clock, attempt.id, retrying)],
+        extra: Vec::new(),
+        notes: vec![retrying],
     };
     if jobs.apply_change(attempt.id, change).await.is_err() {
         return false;

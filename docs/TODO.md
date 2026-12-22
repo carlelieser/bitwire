@@ -114,7 +114,7 @@ Running downloads keep the settings they started with. This is by design for now
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Log and Request tabs | Request: `include`: `request`; Log: nothing, it is due | Unscheduled |
+| Request tab | `include`: `request` | Unscheduled |
 | Sources tab | Source data in the API | Unscheduled |
 | Failed blocks in the segment map | Per-chunk checksums (`Content-Digest` on each `206`, F-4.1) | Phase 4 |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |

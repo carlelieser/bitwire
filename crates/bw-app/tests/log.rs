@@ -5,16 +5,20 @@
 mod support;
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::{Duration, Instant};
 
+use async_trait::async_trait;
 use bw_app::{AddJob, AppError, Data, Settings, Tuning};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::log::{LogEvent, LogLevel};
-use bw_core::ports::{AdapterFailure, Retry, StatePort};
+use bw_core::ports::{AdapterFailure, ClockPort, Retry, StatePort};
+use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
-use support::{BLOCK, Break, Fixture, GatedProtocol, PausedClock, Setup, URL, settings};
+use support::faulty_state::FaultyState;
+use support::{BLOCK, Break, Fixture, GatedProtocol, PausedClock, Setup, URL, idle, settings};
 
 const NOW: i64 = 5_000;
 /// Halfway through the second block.
@@ -107,12 +111,9 @@ async fn a_connection_failure_is_stored_with_the_checkpoint_and_kept_across_a_re
     let id = fixture.engine.add(add()).await.expect("add").id;
     let reopened = || fixture.protocol.opens().contains(&(MIDWAY..2 * BLOCK));
     fixture.until("the failed range reopened", reopened).await;
-    let failed = LogEvent::ConnectionFailed {
-        error: JobErrorKind::Network,
-        message: "reset".to_owned(),
-    };
+    let is_failed = |event: &LogEvent| matches!(event, LogEvent::ConnectionFailed { error: JobErrorKind::Network, message, count: 1, .. } if message == "reset");
     assert!(
-        !events(&fixture, id).await.contains(&failed),
+        !events(&fixture, id).await.iter().any(is_failed),
         "stored before a checkpoint"
     );
 
@@ -126,8 +127,66 @@ async fn a_connection_failure_is_stored_with_the_checkpoint_and_kept_across_a_re
     restarted.wait_for_state(id, State::Complete).await;
 
     let logged = events(&restarted, id).await;
-    assert!(logged.contains(&failed), "{logged:?}");
+    assert!(logged.iter().any(is_failed), "{logged:?}");
     assert_eq!(logged.last(), Some(&LogEvent::Completed));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connection_failure_outlives_a_checkpoint_that_failed_to_store_it() {
+    let memory = Arc::new(MemoryState::default());
+    let failing = Arc::new(FaultyState::refusing_a_failure_log(memory.clone()));
+    let setup = Setup {
+        settings: Settings {
+            checkpoint_interval: Duration::from_secs(1),
+            ..splitting_setup(memory.clone()).settings
+        },
+        ..splitting_setup(memory)
+    };
+    let held = GatedProtocol::gated_at(4 * BLOCK - CHUNK);
+    let (fixture, _) = Fixture::start_breaking_on(setup, held, reset(), failing.clone()).await;
+    let id = fixture.engine.add(add()).await.expect("add").id;
+    fixture
+        .until("a checkpoint failed", || failing.has_refused())
+        .await;
+    fixture.protocol.release();
+    fixture
+        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .await;
+
+    let logged = events(&fixture, id).await;
+    let is_failed = |event: &LogEvent| matches!(event, LogEvent::ConnectionFailed { .. });
+    assert!(logged.iter().any(is_failed), "{logged:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_and_its_log_are_read_as_one_change_left_them() {
+    let memory = Arc::new(MemoryState::default());
+    let held = Arc::new(FaultyState::holding_log_reads(memory.clone()));
+    let setup = Setup {
+        state: memory,
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_over(setup, GatedProtocol::held(), held.clone()).await;
+    let id = fixture.engine.add(add()).await.expect("add").id;
+    fixture.wait_for_state(id, State::Active).await;
+    fixture.engine.pause(id).await.expect("pause");
+    let engine = fixture.engine.clone();
+    let read = tokio::spawn(async move { engine.job_and_log(id, None).await });
+    idle().await;
+    let engine = fixture.engine.clone();
+    let resumed = tokio::spawn(async move { engine.resume(id).await });
+    idle().await;
+
+    held.open_log_reads();
+
+    let (job, log) = read.await.expect("read").expect("job and log");
+    resumed.await.expect("resume").expect("resumed");
+    let last = log.entries.last().expect("entries").entry.event.clone();
+    assert!(matches!(job.state, State::Paused { .. }), "{:?}", job.state);
+    assert!(
+        matches!(last, LogEvent::Paused { .. }),
+        "the log ran ahead of the job: {last:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -165,4 +224,53 @@ async fn a_forgotten_job_leaves_no_log() {
         fixture.state.job_log(id, None).await.expect("log").entries,
         Vec::new()
     );
+}
+
+/// Paused time whose wall clock moves a second at every read, so two reads
+/// for one change would disagree.
+#[derive(Debug)]
+struct TickingClock {
+    paused: Arc<PausedClock>,
+    wall: AtomicI64,
+}
+
+#[async_trait]
+impl ClockPort for TickingClock {
+    fn now(&self) -> Instant {
+        self.paused.now()
+    }
+
+    fn wall(&self) -> Timestamp {
+        Timestamp(self.wall.fetch_add(1, Ordering::SeqCst))
+    }
+
+    async fn sleep(&self, duration: Duration) {
+        self.paused.sleep(duration).await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_is_logged_at_the_time_it_is_stamped_with() {
+    let paused = Arc::new(PausedClock::default());
+    let clock = TickingClock {
+        paused: paused.clone(),
+        wall: AtomicI64::new(NOW),
+    };
+    let setup = Setup {
+        clock: Arc::new(clock),
+        ..Setup::on_clock(paused)
+    };
+    let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
+    let id = fixture.engine.add(add()).await.expect("add").id;
+    fixture.wait_for_state(id, State::Complete).await;
+
+    let job = fixture.engine.job(id).await.expect("job");
+    let log = fixture.engine.log(id, None).await.expect("log");
+
+    let at = |event: &LogEvent| {
+        let found = log.entries.iter().find(|logged| &logged.entry.event == event);
+        found.map(|logged| logged.entry.at)
+    };
+    assert_eq!(at(&LogEvent::Added), Some(job.created_at));
+    assert_eq!(at(&LogEvent::Completed), job.completed_at);
 }

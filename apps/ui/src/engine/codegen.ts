@@ -73,11 +73,12 @@ function docComment(text: string | undefined, indent: string): string {
 
 function declaration(name: string, schema: Schema): string {
   const comment = docComment(schema.description, "");
-  if (schema.properties !== undefined && schema.oneOf !== undefined) {
-    return `${comment}export type ${name} = ${objectBody(schema, "")} & (${typeOf({ oneOf: schema.oneOf })});\n`;
-  }
   if (schema.properties === undefined) {
     return `${comment}export type ${name} = ${typeOf(schema)};\n`;
+  }
+  const variants = schema.anyOf ?? schema.oneOf;
+  if (variants !== undefined) {
+    return `${comment}export type ${name} = ${objectBody(schema, "")} & (${variants.map(typeOf).join(" | ")});\n`;
   }
   return `${comment}export interface ${name} ${objectBody(schema, "")}\n`;
 }

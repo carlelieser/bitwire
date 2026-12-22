@@ -202,11 +202,14 @@ impl Progress {
         })
     }
 
-    /// A checkpoint failed: keep the changes for the next one, and stop the transfer.
-    pub fn fail(&self, error: StorageError) {
+    /// A checkpoint failed: keep the changes for the next one, with the
+    /// log entries it took, and stop the transfer.
+    pub fn fail(&self, error: StorageError, notes: Vec<LogEntry>) {
         let mut tracked = self.lock();
         tracked.is_dirty = true;
         tracked.failure.get_or_insert(error);
+        let newer = std::mem::replace(&mut tracked.notes, notes);
+        tracked.notes.extend(newer);
     }
 }
 

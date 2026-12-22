@@ -1,10 +1,11 @@
 //! The job log on disk: it outlives the store, existing jobs get their
-//! start when the schema adds it, and a purged job leaves none of it behind.
+//! start when the schema adds it, within the bound, `seq` never repeats,
+//! and a purged job leaves none of it behind.
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::log::{LogEntry, LogEvent};
+use bw_core::log::{ENTRIES_KEPT, LogEntry, LogEvent};
 use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
@@ -141,8 +142,9 @@ const SCHEMA_NINE: [(&str, &str); 9] = [
     ),
 ];
 
-/// A database at schema 9 holding one queued job.
-fn schema_nine_with_a_job(path: &std::path::Path) {
+/// A database at schema 9 holding `count` queued jobs, `JOB` the oldest,
+/// added at 77, the others one second apart after it.
+fn schema_nine_with_jobs(path: &std::path::Path, count: u64) {
     let migrations: Vec<refinery::Migration> = SCHEMA_NINE
         .iter()
         .map(|(name, sql)| refinery::Migration::unapplied(name, sql).expect("migration"))
@@ -151,20 +153,39 @@ fn schema_nine_with_a_job(path: &std::path::Path) {
     refinery::Runner::new(&migrations)
         .run(&mut connection)
         .expect("schema 9");
-    connection
-        .execute_batch(&format!(
-            "INSERT INTO queues (id, name, max_active) VALUES ('{QUEUE}', 'Main', 3);
-             INSERT INTO jobs (id, queue_id, name, input, state, created_at)
-             VALUES ('{JOB}', '{QUEUE}', 'a.bin', 'https://example.com/a.bin', 'queued', 77);"
-        ))
-        .expect("job");
+    let transaction = connection.transaction().expect("transaction");
+    transaction
+        .execute(
+            "INSERT INTO queues (id, name, max_active) VALUES (?1, 'Main', 3)",
+            [QUEUE.to_string()],
+        )
+        .expect("queue");
+    for n in 0..count {
+        transaction
+            .execute(
+                "INSERT INTO jobs (id, queue_id, name, input, state, created_at)
+                 VALUES (?1, ?2, 'a.bin', 'https://example.com/a.bin', 'queued', ?3)",
+                rusqlite::params![
+                    nth(n).to_string(),
+                    QUEUE.to_string(),
+                    77 + i64::try_from(n).expect("few")
+                ],
+            )
+            .expect("job");
+    }
+    transaction.commit().expect("commit");
+}
+
+/// `JOB`, then jobs after it.
+fn nth(n: u64) -> JobId {
+    JobId::from_parts(1, 2 + u128::from(n))
 }
 
 #[tokio::test]
 async fn a_job_from_before_the_log_starts_its_log_when_it_was_added() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bitwire.db");
-    schema_nine_with_a_job(&path);
+    schema_nine_with_jobs(&path, 1);
 
     let store = SqliteStore::open(&path).expect("migrate");
 
@@ -177,4 +198,53 @@ async fn a_job_from_before_the_log_starts_its_log_when_it_was_added() {
     assert_eq!(entries, vec![added]);
     assert!(!log.has_earlier);
     store.commit(vec![redirected()]).await.expect("append");
+}
+
+#[tokio::test]
+async fn migrating_more_jobs_than_the_log_keeps_starts_only_the_newest() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    schema_nine_with_jobs(&path, ENTRIES_KEPT + 1);
+
+    let store = SqliteStore::open(&path).expect("migrate");
+
+    let oldest = store.job_log(JOB, None).await.expect("log");
+    assert_eq!(
+        oldest.entries,
+        Vec::new(),
+        "the oldest job got an entry past the bound"
+    );
+    let second = store.job_log(nth(1), None).await.expect("log");
+    assert_eq!(second.entries.len(), 1);
+    let newest = nth(ENTRIES_KEPT);
+    let append = StateWrite::AppendLog {
+        job: newest,
+        entry: LogEntry {
+            at: Timestamp(1),
+            event: LogEvent::Started,
+        },
+    };
+    store.commit(vec![append]).await.expect("append");
+    let second = store.job_log(nth(1), None).await.expect("log");
+    assert_eq!(second.entries, Vec::new(), "the migrated rows were not counted");
+}
+
+#[tokio::test]
+async fn seq_keeps_growing_after_the_newest_entry_goes_and_the_store_reopens() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let store = SqliteStore::open(&path).expect("open");
+    stored(&store).await;
+    let gone = store.job_log(JOB, None).await.expect("log").entries[0].seq;
+    store
+        .commit(vec![StateWrite::DeleteJob(JOB)])
+        .await
+        .expect("delete");
+    drop(store);
+
+    let reopened = SqliteStore::open(&path).expect("reopen");
+    stored(&reopened).await;
+
+    let seq = reopened.job_log(JOB, None).await.expect("log").entries[0].seq;
+    assert!(seq > gone, "seq {seq} reused after {gone}");
 }

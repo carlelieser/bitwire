@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import document from "../../../../api/bitwire-rpc.json";
-import { generate, type OpenRpc, propertyName, type Schema, typeOf } from "./codegen";
+import { generate, type OpenRpc, propertyName, typeOf } from "./codegen";
 import committed from "./rpc.gen.ts?raw";
 import { EngineApi, type RpcCaller } from "./rpc.gen";
 
@@ -14,20 +14,6 @@ function recorder(reply: unknown): { caller: RpcCaller; calls: unknown[][] } {
 describe("rpc.gen.ts", () => {
   it("matches api/bitwire-rpc.json; run `pnpm gen:rpc` after changing the API", () => {
     expect(generate(document as unknown as OpenRpc)).toBe(committed);
-  });
-});
-
-describe("generate with a flattened enum", () => {
-  const entry: Schema = {
-    properties: { seq: { type: "integer" } },
-    required: ["seq"],
-    oneOf: [{ type: "object", properties: { kind: { const: "added" } }, required: ["kind"] }, { type: "object", properties: { kind: { const: "redirected" }, to: { type: "string" } }, required: ["kind", "to"] }],
-  };
-
-  it("types an object that also has variants as its fields and one variant", () => {
-    const source = generate({ methods: [], "x-notifications": [], components: { schemas: { Entry: entry } } });
-
-    expect(source).toContain("export type Entry = {\n  seq: number;\n} & ({\n  kind: \"added\";\n} | {\n  kind: \"redirected\";\n  to: string;\n});");
   });
 });
 
@@ -74,6 +60,23 @@ describe("generate", () => {
 
     expect(source(false)).toContain("folder?: string;");
     expect(source(true)).toContain("folder?: string | null;");
+  });
+
+  it("keeps both the shared fields and the variants of a tagged union", () => {
+    const tagged = (kind: string, extra: Record<string, { type: string }>) => ({
+      type: "object",
+      properties: { kind: { const: kind, type: "string" }, ...extra },
+      required: ["kind", ...Object.keys(extra)],
+    });
+    const entry = {
+      properties: { seq: { type: "integer" } },
+      required: ["seq"],
+      oneOf: [tagged("added", {}), tagged("redirected", { to: { type: "string" } })],
+    };
+
+    const source = generate({ methods: [], "x-notifications": [], components: { schemas: { Entry: entry } } });
+
+    expect(source).toContain('export type Entry = {\n  seq: number;\n} & ({\n  kind: "added";\n} | {\n  kind: "redirected";\n  to: string;\n});');
   });
 });
 

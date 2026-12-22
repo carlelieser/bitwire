@@ -4,17 +4,17 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use url::Url;
 
-use crate::api::job::PausedReason;
-use crate::job::JobErrorKind;
-use crate::locator::Locator;
+use crate::job::{JobErrorKind, PauseReason};
+use crate::ports::StorageFault;
 use crate::time::Timestamp;
 
 /// The most entries kept per job; an append past it drops the job's oldest.
 pub const ENTRIES_PER_JOB: u64 = 500;
 
-/// The engine keeps the entries of its newest this many appends, whatever
-/// job they belong to.
+/// The most entries kept in all, whatever job they belong to; an append
+/// past it drops the oldest.
 pub const ENTRIES_KEPT: u64 = 10_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -32,8 +32,8 @@ pub enum LogEvent {
     Added,
     /// The job got a queue slot.
     Started,
-    /// The probe was redirected; `to` is the final URL without user name,
-    /// password, query, or fragment.
+    /// The probe was redirected; `to` is where the redirects ended, its
+    /// scheme, host, and port alone.
     Redirected {
         to: String,
     },
@@ -44,10 +44,15 @@ pub enum LogEvent {
         total_bytes: Option<u64>,
         has_ranges: bool,
     },
-    /// One connection failed while others ran; its range is retried.
+    /// A connection failed while others ran, and its range is retried;
+    /// `count` failures of this `error` in a row, the first at `firstAt`
+    /// (Unix seconds), the last at the entry's time, with its `message`.
+    #[serde(rename_all = "camelCase")]
     ConnectionFailed {
         error: JobErrorKind,
         message: String,
+        count: u32,
+        first_at: i64,
     },
     /// The attempt failed and the next starts at `retryAt` (Unix seconds).
     #[serde(rename_all = "camelCase")]
@@ -64,7 +69,7 @@ pub enum LogEvent {
         retry_at: i64,
     },
     Paused {
-        reason: PausedReason,
+        reason: PauseReason,
     },
     Resumed,
     /// Hashing the file against its checksums.
@@ -78,11 +83,17 @@ pub enum LogEvent {
         algorithm: String,
     },
     Completed,
+    /// `message` is the reason alone; a failure on disk adds `storage`.
     Failed {
         error: JobErrorKind,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         message: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        storage: Option<StorageFault>,
     },
+    /// The engine stopped without stopping the job, as in a crash; the
+    /// job was queued again as the engine started.
+    Interrupted,
     /// `job.retry` queued the failed job again.
     Retried,
     /// `job.refreshSource` gave the failed job a new link.
@@ -97,9 +108,10 @@ impl LogEvent {
             | Self::Retrying { .. }
             | Self::Offline
             | Self::HostBusy { .. }
-            | Self::ChecksumMismatch { .. } => LogLevel::Warning,
+            | Self::ChecksumMismatch { .. }
+            | Self::Interrupted => LogLevel::Warning,
             Self::Paused { reason } => match reason {
-                PausedReason::User | PausedReason::All | PausedReason::Queue => LogLevel::Info,
+                PauseReason::User | PauseReason::All | PauseReason::Queue => LogLevel::Info,
                 _ => LogLevel::Warning,
             },
             _ => LogLevel::Info,
@@ -114,6 +126,55 @@ pub struct LogEntry {
     pub event: LogEvent,
 }
 
+impl LogEntry {
+    /// One connection's failure at `at`.
+    pub fn connection_failed(at: Timestamp, error: JobErrorKind, message: String) -> Self {
+        let event = LogEvent::ConnectionFailed {
+            error,
+            message,
+            count: 1,
+            first_at: at.0,
+        };
+        Self { at, event }
+    }
+
+    /// Whether an entry before this one may take it in ([`LogEntry::merged`]).
+    pub fn can_merge(&self) -> bool {
+        matches!(self.event, LogEvent::ConnectionFailed { .. })
+    }
+
+    /// This entry with `next` taken in, when `next` repeats it: connection
+    /// failures of one kind in a row become one entry, so a flaky link
+    /// cannot crowd the log.
+    pub fn merged(&self, next: &Self) -> Option<Self> {
+        let LogEvent::ConnectionFailed {
+            error,
+            count,
+            first_at,
+            ..
+        } = &self.event
+        else {
+            return None;
+        };
+        let LogEvent::ConnectionFailed {
+            error: next_error,
+            message,
+            count: more,
+            ..
+        } = &next.event
+        else {
+            return None;
+        };
+        let event = LogEvent::ConnectionFailed {
+            error: *next_error,
+            message: message.clone(),
+            count: count.saturating_add(*more),
+            first_at: *first_at,
+        };
+        (error == next_error).then_some(Self { at: next.at, event })
+    }
+}
+
 /// An entry as stored: `seq` orders every job's entries and only grows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoggedEntry {
@@ -125,21 +186,17 @@ pub struct LoggedEntry {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JobLog {
     pub entries: Vec<LoggedEntry>,
-    /// Older entries were dropped: the oldest kept is not `added`.
+    /// Older entries were dropped: the oldest kept is not `added`, or the
+    /// bounds left none.
     pub has_earlier: bool,
 }
 
-/// A URL as the log keeps it: without user name, password, query, or
-/// fragment, where credentials and signatures travel.
-pub fn shown(locator: &Locator) -> String {
-    let Locator::Url(url) = locator else {
-        return locator.to_string();
-    };
-    let mut url = url.clone();
-    // Only URLs that cannot have credentials refuse these, and they have none.
-    let _ = url.set_username("");
-    let _ = url.set_password(None);
-    url.set_query(None);
-    url.set_fragment(None);
-    url.to_string()
+/// A URL as the log keeps it: its scheme, host, and port alone, since
+/// credentials, tokens, and signatures travel in the rest.
+pub fn origin(url: &Url) -> String {
+    let host = url.host_str().unwrap_or_default();
+    match url.port() {
+        Some(port) => format!("{}://{host}:{port}", url.scheme()),
+        None => format!("{}://{host}", url.scheme()),
+    }
 }

@@ -672,23 +672,45 @@ implementations where available.
 | `plugin_kv`     | Per-plugin key-value store                            |
 | `tokens`        | Remote access tokens (SHA-256 hashes, scope, label)   |
 | `settings`      | Key/value settings with schema version; also the engine's own marks (`queues.default`, `history.started`) |
-| `events`        | Job logs, bounded (below)                             |
+| `events`        | Bounded audit log (ring, default 10k rows)            |
 
-**Job log.** `events` holds each job's log (FEATURES F-5.1, Log): typed
-entries with the wall time from `ClockPort`, ordered by `seq`, which only
-grows. A job keeps its newest 500 entries, and the store keeps only the
-entries of its newest 10,000 appends, whatever their job; both bounds are
-fixed, not settings. Entries go with their job (`ON DELETE CASCADE`), so
-`job.remove` and `job.forget` take them along; Undo puts them back with
-their `seq`. Every log starts with `added`, and the migration that made the
-log gave existing jobs one at their creation time, so a log whose oldest
-entry is anything else lost earlier ones (`hasEarlier`). A state change is
-logged in the transaction that stores it. A connection's failure, which
-does not change the state, waits in memory for the job's next checkpoint,
-so a transfer never waits on the log; a crash loses those entries along
-with the progress since that checkpoint. A URL is logged without its user
-name, password, query, and fragment, where credentials and signatures
-travel; failure messages name hosts only.
+**Job log.** Every entry in `events` today belongs to a job and makes up
+its log (FEATURES F-5.1, Log): a typed entry with the wall time from
+`ClockPort`, ordered by `seq`, which only grows and is never reused. An
+entry of a job references it (`job_id`, `ON DELETE CASCADE`), so
+`job.remove` and `job.forget` take the job's log along, and Undo puts it
+back with its `seq`; `job_id` may be empty, for an entry that belongs to no
+job, though none is written yet.
+
+- **Bounds.** The ring keeps 10,000 rows in all, and each job its newest
+  500. An entry appended or put back past either bound drops the oldest
+  rows, the job's first, then the ring's. Triggers keep the row counts in
+  `event_counts`, so neither bound scans the table.
+- **Repeated failures.** Consecutive `connection_failed` entries of one
+  job with the same `error` become one entry: `count` failures, the first
+  at `firstAt`, the last at the entry's `at`, with the newest `message`.
+  The merged entry replaces the job's newest and takes a new `seq`, so a
+  flaky link fills one entry, not the job's 500.
+- **Earlier entries.** Every log starts with `added`; the migration that
+  made the log gave the newest 10,000 existing jobs one at their creation
+  time. A log whose oldest entry is another kind, or that is empty, lost
+  earlier entries (`hasEarlier`).
+- **Durability.** A state change is logged in the transaction that stores
+  it, at the time the change stamps on the job. A connection's failure,
+  which does not change the state, waits in memory for the job's next
+  checkpoint, so a transfer never waits on the log; a failed checkpoint
+  keeps those entries for the next one, and a crash loses them along with
+  the progress since the last. A job a crash left running is logged as
+  `interrupted` when the engine queues it again.
+- **Redaction.** A URL is logged as its scheme, host, and port alone,
+  never its path, query, fragment, or credentials. A failure's message is
+  the reason alone and names no file-system path: a failure on disk is
+  `error: storage` with `storage { kind, file? }`, the storage error kind
+  and the file's name without its folder.
+- **Stored shape.** `data` holds the entry's kind and fields as JSON in
+  the shape `job.get` sends, so that shape is a stored format: a kind or
+  field is never renamed or removed and keeps its meaning, a field added
+  later is optional, and a client skips a kind it does not know.
 
 | Kind | Level | When | Fields |
 | --- | --- | --- | --- |
@@ -696,7 +718,7 @@ travel; failure messages name hosts only.
 | `started` | info | The job got a queue slot | — |
 | `redirected` | info | The probe was redirected | `to` |
 | `downloading` | info | The probe succeeded | `totalBytes?`, `hasRanges` |
-| `connection_failed` | warning | One connection failed while others ran | `error`, `message` |
+| `connection_failed` | warning | Connections failed while others ran | `error`, `message`, `count`, `firstAt` |
 | `retrying` | warning | The attempt failed and waits for the next | `error`, `message`, `retryAt` |
 | `offline` | warning | The network went down | — |
 | `host_busy` | warning | The host's `Retry-After` holds the probe back | `retryAt` |
@@ -706,7 +728,8 @@ travel; failure messages name hosts only.
 | `verified` | info | The file matched | `algorithms` |
 | `checksum_mismatch` | warning | The first mismatch; the download starts over | `algorithm` |
 | `completed` | info | Complete | — |
-| `failed` | error | Failed | `error` (a job error kind), `message?` |
+| `failed` | error | Failed | `error` (a job error kind), `message?`, `storage?` |
+| `interrupted` | warning | The engine started after a run that ended without stopping the job, as in a crash; the job is queued again | — |
 | `retried` | info | `job.retry` | — |
 | `link_updated` | info | `job.refreshSource` | — |
 
@@ -815,7 +838,12 @@ Conventions:
   `log { entries, hasEarlier }`, oldest first, each entry `seq`, `at`,
   `level`, `kind`, and the kind's fields ([§8.1](#81-engine-state-sqlite));
   with `logAfter`, a `seq`, only newer entries, so a client following the
-  log fetches what is new. `connections` also
+  log fetches what is new; `logAfter` without `log` is refused
+  (`invalid_params`). The job and its log are read together, so they agree.
+  `at`, `firstAt`, and `retryAt` are Unix seconds, which the client
+  formats. A `connection_failed` entry whose `count` is above 1 replaces
+  the client's newest entry of the job when that is a `connection_failed`
+  with the same `error`. `connections` also
   adds `targetConnections`, the count the job aims for now, and
   `hostConnectionLimit`, the `HostProfile` count for its host; each is
   absent when unknown.

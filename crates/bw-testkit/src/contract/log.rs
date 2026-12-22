@@ -13,7 +13,9 @@ use super::state::{MAIN, commit, job};
 pub async fn run(state: &dyn StatePort) {
     entries_read_back_in_order(state).await;
     a_job_keeps_only_its_newest_entries(state).await;
-    the_store_keeps_only_the_newest_appends(state).await;
+    the_store_keeps_only_its_newest_rows(state).await;
+    a_log_the_bounds_emptied_says_so(state).await;
+    repeated_connection_failures_become_one_entry(state).await;
     entries_leave_with_their_job_and_come_back_with_their_seq(state).await;
     entries_need_their_job(state).await;
 }
@@ -36,6 +38,7 @@ fn failed() -> LogEvent {
     LogEvent::Failed {
         error: JobErrorKind::HttpStatus,
         message: Some("HTTP 404".to_owned()),
+        storage: None,
     }
 }
 
@@ -95,29 +98,134 @@ async fn a_job_keeps_only_its_newest_entries(state: &dyn StatePort) {
     commit(state, vec![StateWrite::DeleteJob(id)]).await;
 }
 
-async fn the_store_keeps_only_the_newest_appends(state: &dyn StatePort) {
-    let first = logged(state, 43, 2).await;
+async fn entry_count(state: &dyn StatePort, jobs: &[JobId]) -> usize {
+    let mut count = 0;
+    for job in jobs {
+        count += state.job_log(*job, None).await.expect("log").entries.len();
+    }
+    count
+}
+
+/// A job flooding its log keeps only its newest entries and takes none of
+/// another job's; the store as a whole keeps its newest rows.
+async fn the_store_keeps_only_its_newest_rows(state: &dyn StatePort) {
     let per_job = usize::try_from(ENTRIES_PER_JOB).expect("small bound");
-    let jobs = ENTRIES_KEPT.div_ceil(ENTRIES_PER_JOB);
-    let mut others = Vec::new();
-    for n in 0..jobs {
-        others.push(logged(state, 400 + n, per_job - 1).await);
+    let kept = usize::try_from(ENTRIES_KEPT).expect("small bound");
+    let first = logged(state, 43, 2).await;
+    let flooding = logged(state, 44, kept).await;
+    let quiet = state.job_log(first, None).await.expect("log");
+    assert_eq!(quiet.entries.len(), 3, "a flooding job took another's entries");
+
+    let mut jobs = vec![first, flooding];
+    for n in 0..(kept / per_job - 1) {
+        jobs.push(logged(state, 400 + u64::try_from(n).expect("few"), per_job - 1).await);
     }
 
-    let log = state.job_log(first, None).await.expect("log");
     assert_eq!(
-        log.entries,
-        Vec::new(),
-        "entries older than the newest appends stayed"
+        entry_count(state, &jobs).await,
+        kept,
+        "the store kept more than its bound"
     );
-    let newest = state.job_log(others[others.len() - 1], None).await.expect("log");
-    assert_eq!(newest.entries.len(), per_job, "the newest appends went");
-    let deletes = others.into_iter().chain([first]).map(StateWrite::DeleteJob);
-    commit(state, deletes.collect()).await;
+    let oldest = state.job_log(first, None).await.expect("log");
+    assert_eq!(oldest.entries, Vec::new(), "not the oldest rows dropped");
+    commit(state, vec![StateWrite::DeleteJob(flooding)]).await;
+    jobs.retain(|job| *job != flooding);
+    jobs.push(logged(state, 499, per_job - 1).await);
+    let next_oldest = state.job_log(jobs[1], None).await.expect("log");
+    assert_eq!(
+        next_oldest.entries.len(),
+        per_job,
+        "rows a removed job left counted"
+    );
+    commit(state, jobs.into_iter().map(StateWrite::DeleteJob).collect()).await;
+}
+
+/// Entries put back while the store is full are the oldest, so they go;
+/// a log the bounds emptied says entries were removed.
+async fn a_log_the_bounds_emptied_says_so(state: &dyn StatePort) {
+    let per_job = usize::try_from(ENTRIES_PER_JOB).expect("small bound");
+    let kept = usize::try_from(ENTRIES_KEPT).expect("small bound");
+    let id = logged(state, 46, 2).await;
+    let record = state.job(id).await.expect("job").expect("stored");
+    let entries = state.job_log(id, None).await.expect("log").entries;
+    commit(state, vec![StateWrite::DeleteJob(id)]).await;
+    let mut jobs = Vec::new();
+    for n in 0..(kept / per_job) {
+        jobs.push(logged(state, 500 + u64::try_from(n).expect("few"), per_job - 1).await);
+    }
+
+    let put = StateWrite::PutLog { job: id, entries };
+    commit(state, vec![StateWrite::put_job(record), put]).await;
+
+    let log = state.job_log(id, None).await.expect("log");
+    assert_eq!(log.entries, Vec::new(), "entries older than the bound came back");
+    assert!(log.has_earlier, "an emptied log did not say entries were removed");
+    jobs.push(id);
+    commit(state, jobs.into_iter().map(StateWrite::DeleteJob).collect()).await;
+}
+
+fn connection_failed(job: JobId, at: i64, error: JobErrorKind) -> StateWrite {
+    let message = format!("failed at {at}");
+    let entry = LogEntry::connection_failed(Timestamp(at), error, message);
+    StateWrite::AppendLog { job, entry }
+}
+
+/// A thousand network failures, from 10 to 1,009, as one entry.
+fn merged_failures() -> LogEntry {
+    LogEntry {
+        at: Timestamp(1_009),
+        event: LogEvent::ConnectionFailed {
+            error: JobErrorKind::Network,
+            message: "failed at 1009".to_owned(),
+            count: 1_000,
+            first_at: 10,
+        },
+    }
+}
+
+fn refused(at: i64) -> LogEntry {
+    LogEntry::connection_failed(Timestamp(at), JobErrorKind::HttpStatus, format!("failed at {at}"))
+}
+
+/// Connection failures of one kind in a row become one entry, with their
+/// count and first time, that a follower sees as new.
+async fn repeated_connection_failures_become_one_entry(state: &dyn StatePort) {
+    let id = logged(state, 48, 0).await;
+    commit(state, vec![connection_failed(id, 10, JobErrorKind::Network)]).await;
+    let seen = state.job_log(id, None).await.expect("log").entries[1].seq;
+    let repeats = (11..1_010).map(|at| connection_failed(id, at, JobErrorKind::Network));
+    commit(state, repeats.collect()).await;
+    let others = vec![
+        connection_failed(id, 2_000, JobErrorKind::HttpStatus),
+        append(id, 2_001, LogEvent::Started),
+        connection_failed(id, 2_002, JobErrorKind::HttpStatus),
+    ];
+    commit(state, others).await;
+
+    let log = state.job_log(id, None).await.expect("log");
+    let events: Vec<_> = log.entries.iter().map(|logged| &logged.entry).collect();
+    let merged = merged_failures();
+    assert_eq!(
+        events,
+        [
+            &entry(0, LogEvent::Added),
+            &merged,
+            &refused(2_000),
+            &entry(2_001, LogEvent::Started),
+            &refused(2_002)
+        ],
+        "repeated failures were not merged, or others were"
+    );
+    let newer = state.job_log(id, Some(seen)).await.expect("log");
+    assert_eq!(
+        newer.entries[0].entry, merged,
+        "a follower missed the merged entry"
+    );
+    commit(state, vec![StateWrite::DeleteJob(id)]).await;
 }
 
 async fn entries_leave_with_their_job_and_come_back_with_their_seq(state: &dyn StatePort) {
-    let id = logged(state, 44, 2).await;
+    let id = logged(state, 47, 2).await;
     let before = state.job_log(id, None).await.expect("log").entries;
     let record = state.job(id).await.expect("job").expect("stored");
 

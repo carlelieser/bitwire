@@ -13,7 +13,6 @@ use super::{Attempt, Prepared};
 use crate::actor::Halt;
 use crate::halt::{app_failure, storage_halt};
 use crate::jobs::Change;
-use crate::log;
 use crate::plan::Plan;
 use crate::progress::{Coverage, Progress};
 use crate::verify::{Prefix, Verdict};
@@ -92,6 +91,7 @@ impl Attempt<'_> {
             command: COMMAND,
             edit: |job: &mut JobRecord| job.checksums = checksums,
             extra: Vec::new(),
+            notes: Vec::new(),
         };
         jobs.apply_change(self.id, verified)
             .await
@@ -116,12 +116,9 @@ impl Attempt<'_> {
             Coverage::Prefix(_) => None,
         };
         let mismatched = checksums.iter().find(|checksum| checksum.is_mismatch());
-        let algorithm = mismatched.map(|checksum| checksum.algorithm.to_string());
-        let mismatch = LogEvent::ChecksumMismatch {
-            algorithm: algorithm.unwrap_or_default(),
-        };
-        let mut extra: Vec<StateWrite> = empty_map.into_iter().collect();
-        extra.push(log::note(&*self.shared.jobs.clock, self.id, mismatch));
+        let mismatch = mismatched.map(|checksum| LogEvent::ChecksumMismatch {
+            algorithm: checksum.algorithm.to_string(),
+        });
         let change = Change {
             event: Event::DigestMismatch { has_restarted: false },
             command: COMMAND,
@@ -132,7 +129,8 @@ impl Attempt<'_> {
                 job.mismatch_restarts += 1;
                 job.completed_bytes = 0;
             },
-            extra,
+            extra: empty_map.into_iter().collect(),
+            notes: mismatch.into_iter().collect(),
         };
         if self.shared.jobs.apply_change(self.id, change).await.is_err() {
             return Halt::Gone;
@@ -158,6 +156,7 @@ impl Attempt<'_> {
                 job.error_message = message;
             },
             extra: Vec::new(),
+            notes: Vec::new(),
         };
         if self.shared.jobs.apply_change(self.id, change).await.is_err() {
             return Halt::Gone;
