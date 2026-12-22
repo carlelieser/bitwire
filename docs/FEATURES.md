@@ -1075,7 +1075,8 @@ the code and data.
   while queues are listed; a queue that goes away leaves the filter. **Date
   added**: **From** and **To**, date fields, whole days in the person's time
   zone, both included; one alone is open on the other side. **Size**: **At
-  least** and **At most**, each an amount, with one unit, KB, MB, or GB, in
+  least** and **At most**, each an amount (digits with a point or a comma
+  for the decimals, ".5" and "5." too, and spaces around it), with one unit, KB, MB, or GB, in
   the base of the Size column; both included, and a job of unknown size is
   outside any size bound (F-3.4). Category is not shown until there are
   categories.

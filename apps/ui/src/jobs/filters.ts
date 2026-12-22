@@ -65,7 +65,7 @@ const ENGINE_STATES: Record<JobState, true> = { queued: true, starting: true, re
 const EVERY_STATE = Object.keys(ENGINE_STATES) as JobState[];
 
 const DAY_TEXT = /^(\d+)-(\d{2})-(\d{2})$/;
-const AMOUNT_TEXT = /^\d+(\.\d+)?$/;
+const AMOUNT_TEXT = /^(\d+\.?\d*|\.\d+)$/;
 const MIN_YEAR = 1000;
 
 /** What is wrong with a day's text, or `undefined` for a day that exists in the years the filter accepts. */
@@ -110,16 +110,17 @@ function dateParams(filters: JobFilters): { params: FilterParams; problem?: Filt
 
 /** The bytes an amount in `unit` is; `NaN` for text that is no amount. */
 function bytesOf(text: string, filters: JobFilters, base: SizeBase): number {
-  if (!AMOUNT_TEXT.test(text)) {
+  const amount = text.trim().replace(",", ".");
+  if (!AMOUNT_TEXT.test(amount)) {
     return Number.NaN;
   }
-  const bytes = Math.round(Number(text) * base ** SIZE_UNITS[filters.unit]);
+  const bytes = Math.round(Number(amount) * base ** SIZE_UNITS[filters.unit]);
   return Number.isSafeInteger(bytes) ? bytes : Number.NaN;
 }
 
 function sizeParams(filters: JobFilters, base: SizeBase): { params: FilterParams; problem?: FilterProblem } {
-  const min = filters.minSize === "" ? undefined : bytesOf(filters.minSize, filters, base);
-  const max = filters.maxSize === "" ? undefined : bytesOf(filters.maxSize, filters, base);
+  const min = filters.minSize.trim() === "" ? undefined : bytesOf(filters.minSize, filters, base);
+  const max = filters.maxSize.trim() === "" ? undefined : bytesOf(filters.maxSize, filters, base);
   const ends = badEnds(min, max);
   if (ends.length > 0) {
     return { params: {}, problem: { text: NOT_A_SIZE, ends } };

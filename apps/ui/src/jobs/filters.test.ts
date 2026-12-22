@@ -68,9 +68,17 @@ describe("resolveFilters", () => {
     expect(resolve({ maxSize: "0" }).params.maxSize).toBe(0);
   });
 
+  it("reads a leading or trailing point, spaces around the amount, and a decimal comma", () => {
+    for (const text of [".5", "0.5", "  .5 ", "0,5", " 0,5"]) {
+      expect(resolve({ minSize: text, unit: "GB" })).toMatchObject({ params: { minSize: 500_000_000 }, problems: {} });
+    }
+    expect(resolve({ maxSize: "5." }).params.maxSize).toBe(5_000_000);
+    expect(resolve({ minSize: "   " })).toMatchObject({ params: {}, count: 0, problems: {} });
+  });
+
   it("applies neither size of a range that is backwards, and none that is no number", () => {
     expect(resolve({ minSize: "5", maxSize: "4" })).toMatchObject({ params: {}, problems: { size: { text: SIZE_ORDER_PROBLEM, ends: ["first", "last"] } } });
-    for (const text of ["abc", "-1", "1,5", "1e3", "9".repeat(30)]) {
+    for (const text of ["abc", "-1", "1,5,5", "1e3", ".", "1.2.3", "9".repeat(30)]) {
       expect(resolve({ minSize: text, unit: "GB" })).toMatchObject({ params: {}, problems: { size: { text: NOT_A_SIZE, ends: ["first"] } } });
     }
   });
