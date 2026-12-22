@@ -12,6 +12,7 @@ export class ManualScheduler implements Scheduler {
   private now = 0;
   private count = 0;
   private tasks: Task[] = [];
+  private runs = 0;
 
   after(ms: number, run: () => void): () => void {
     const task = { at: this.now + ms, order: this.count++, run };
@@ -24,12 +25,18 @@ export class ManualScheduler implements Scheduler {
     return this.tasks.length;
   }
 
+  /** How many tasks have run. */
+  get ran(): number {
+    return this.runs;
+  }
+
   /** Moves time on by `ms`, running each task that falls due, earliest first. */
   advance(ms: number): void {
     const until = this.now + ms;
     for (let next = this.due(until); next !== undefined; next = this.due(until)) {
       this.tasks = this.tasks.filter((each) => each !== next);
       this.now = next.at;
+      this.runs += 1;
       next.run();
     }
     this.now = until;
