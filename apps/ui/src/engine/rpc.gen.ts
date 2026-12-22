@@ -413,7 +413,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "credentials" | "query" | "category" | "categories.builtin" | "categories.user";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -1658,7 +1658,7 @@ export interface SettingsPatchParams {
  */
 export interface SettingsResetParams {
   /**
-   * The keys to reset, such as `connections.per_job`; every one when absent.
+   * The keys to reset, such as `connections.per_job`; every one but the categories when absent.
    */
   keys?: string[];
 }
@@ -1808,7 +1808,7 @@ export class EngineApi {
   }
 
   /**
-   * Gives a failed job a new link and queues it again.
+   * Gives a failed job a new link and queues it again. A link on another origin is refused while the job holds saved secrets, which go only to their own.
    */
   jobRefreshSource(params: JobRefreshSourceParams): Promise<JobView> {
     return this.caller.call("job.refreshSource", params) as Promise<JobView>;
@@ -1899,7 +1899,7 @@ export class EngineApi {
   }
 
   /**
-   * Puts the given settings, or every one, back to the defaults.
+   * Puts the given settings back to the defaults; with no keys, every setting but the categories.
    */
   settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
     return this.caller.call("settings.reset", params) as Promise<SettingsView>;

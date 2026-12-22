@@ -97,7 +97,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Name-clash messages | Conflict handling | Phase 4 |
-| Sign-in for protected links | Credentials | Phase 3 |
 | Drops of `.torrent` and `.metalink` files (the web view cannot pass a file's path), and of links on the macOS menu bar icon | Torrent and metalink adapters; a tray library with drop events | v0.2 |
 
 ### Detail pane

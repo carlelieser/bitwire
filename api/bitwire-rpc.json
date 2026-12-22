@@ -843,6 +843,11 @@
             "type": "string"
           },
           {
+            "const": "answers",
+            "description": "A plugin's answers a job holds, named by `job.refreshSource`'s\nrefusal.",
+            "type": "string"
+          },
+          {
             "const": "query",
             "description": "`job.list`'s `query`.",
             "type": "string"
@@ -3734,7 +3739,7 @@
           "$ref": "#/components/schemas/JobView"
         }
       },
-      "summary": "Gives a failed job a new link and queues it again.",
+      "summary": "Gives a failed job a new link and queues it again. A link on another origin is refused while the job holds saved secrets, which go only to their own.",
       "x-scope": "control"
     },
     {
@@ -4464,7 +4469,7 @@
           "name": "keys",
           "required": false,
           "schema": {
-            "description": "The keys to reset, such as `connections.per_job`; every one when absent.",
+            "description": "The keys to reset, such as `connections.per_job`; every one but the categories when absent.",
             "items": {
               "type": "string"
             },
@@ -4481,7 +4486,7 @@
           "$ref": "#/components/schemas/SettingsView"
         }
       },
-      "summary": "Puts the given settings, or every one, back to the defaults.",
+      "summary": "Puts the given settings back to the defaults; with no keys, every setting but the categories.",
       "x-scope": "admin"
     },
     {

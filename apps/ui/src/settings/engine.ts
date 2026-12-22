@@ -74,7 +74,7 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
     patch: (changes: SettingsPatchParams) => change(api.settingsPatch(changes)),
     /** The refusal itself, for a section that words it from the engine's data; `undefined` when the engine did as asked. */
     tryPatch: (changes: SettingsPatchParams) => attempt(api.settingsPatch(changes)),
-    /** Every setting when no keys are given. */
+    /** Every setting but the category lists when no keys are given. */
     reset,
     /** Grows with each reset, so fields drop what was typed in them. */
     resets,

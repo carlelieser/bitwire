@@ -56,6 +56,26 @@ describe("request options in the fake engine", () => {
     expect(spread.jobs).toHaveLength(2);
   });
 
+  it("keeps saved secrets on their site when a link is refreshed", async () => {
+    const fake = engine();
+    const options = { cookies: "bank=1", headers: [{ name: "Authorization", value: "Bearer x" }], userAgent: "Mine/1" };
+    const [job] = (await fake.jobAdd({ inputs: [SITE], options })).jobs;
+    const id = job?.id ?? "";
+
+    expect((await fake.jobRefreshSource({ id, input: SAME_SITE })).input).toBe(SAME_SITE);
+    await expect(fake.jobRefreshSource({ id, input: OTHER_SITE })).rejects.toMatchObject({
+      code: 1104,
+      data: { kind: "invalid_input", field: "cookies", path: "cookies" },
+    });
+    await fake.jobUpdate({ id, cookies: null });
+    await expect(fake.jobRefreshSource({ id, input: OTHER_SITE })).rejects.toMatchObject({
+      data: { kind: "invalid_input", field: "headers", path: "headers" },
+    });
+    await fake.jobUpdate({ id, headers: [] });
+    expect((await fake.jobRefreshSource({ id, input: OTHER_SITE })).input).toBe(OTHER_SITE);
+    expect((await fake.jobGet({ id, include: ["request"] })).request).toEqual({ userAgent: "Mine/1" });
+  });
+
   it("lists a skipped input with options as not applied", async () => {
     const fake = engine();
     await fake.jobAdd({ inputs: [SITE] });

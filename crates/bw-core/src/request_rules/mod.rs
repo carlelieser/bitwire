@@ -14,13 +14,14 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use self::values::{check_filled, check_length, check_printable, is_token};
-use crate::locator::Locator;
-use crate::request::{Referrer, RequestContext};
+use crate::request::{Referrer, RequestContext, SecretKind};
 
 mod credentials;
+mod origins;
 mod values;
 
 pub use self::credentials::{check_sent_to, may_send_to, take_login};
+pub use self::origins::{check_moved, check_one_origin};
 
 /// The per-job option a refusal is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -32,6 +33,8 @@ pub enum RequestField {
     Referrer,
     MaxConnections,
     Credentials,
+    /// A plugin's answers a job holds; no option sets them yet.
+    Answers,
 }
 
 impl RequestField {
@@ -44,6 +47,18 @@ impl RequestField {
             Self::Referrer => "referrer",
             Self::MaxConnections => "maxConnections",
             Self::Credentials => "credentials",
+            Self::Answers => "answers",
+        }
+    }
+}
+
+impl From<SecretKind> for RequestField {
+    fn from(kind: SecretKind) -> Self {
+        match kind {
+            SecretKind::Cookies => Self::Cookies,
+            SecretKind::Headers => Self::Headers,
+            SecretKind::Credentials => Self::Credentials,
+            SecretKind::Answers => Self::Answers,
         }
     }
 }
@@ -157,40 +172,6 @@ pub fn check(context: &RequestContext) -> Result<(), RequestRefusal> {
         check_filled(RequestField::UserAgent, "the user agent", user_agent)?;
     }
     context.referrer.as_deref().map_or(Ok(()), check_referrer)
-}
-
-/// Refuses cookies, headers, or credentials given once for several inputs
-/// when the inputs that take them are on more than one origin (scheme,
-/// host, and port), so no site gets another's secrets; checked in that
-/// order.
-/// `takes(index, field)` says whether `inputs[index]` takes the shared
-/// `field` rather than its own. A magnet or file is an origin of its own.
-pub fn check_one_origin(
-    shared: &RequestContext,
-    inputs: &[Locator],
-    takes: impl Fn(usize, RequestField) -> bool,
-) -> Result<(), RequestRefusal> {
-    let secrets = [
-        (RequestField::Cookies, shared.cookies.is_some()),
-        (RequestField::Headers, !shared.headers.is_empty()),
-        (RequestField::Credentials, shared.credentials.is_some()),
-    ];
-    for (field, _) in secrets.into_iter().filter(|(_, is_given)| *is_given) {
-        let mut origins = inputs
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| takes(*index, field))
-            .map(|(_, input)| input.origin());
-        let first = origins.next();
-        if origins.any(|origin| Some(origin) != first) {
-            let reason = format!(
-                "the shared {} would reach more than one site; give each input its own",
-                field.name()
-            );
-            return Err(RequestRefusal::new(field, reason));
-        }
-    }
-    Ok(())
 }
 
 /// Reads `text` as a referrer, without the fragment, which browsers never send.

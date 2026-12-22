@@ -5,6 +5,8 @@ import { EngineApi, type JobView, type SettingsView } from "../engine/rpc.gen";
 import { clearCompleted, countCompleted, downloads, resetAll, restore, revealDataFolder, type Stores } from "./actions";
 import { search, SECTIONS, sectionsFor } from "./catalog";
 import { applyTo, createClientSettings, DEFAULTS, parseClientSettings, ROW_HEIGHTS } from "./client";
+import { FakeEngine } from "../preview/engine";
+import { SCENARIOS } from "../preview/scenario";
 import { createDraft } from "./draft";
 import { shared } from "../design/tokens";
 import { REMOTE_CHANGE, segmentSizes, wholeNumber } from "./values";
@@ -244,6 +246,20 @@ describe("actions", () => {
     await resetAll(done.stores);
     expect(done.resets).toEqual([undefined]);
     expect(done.client.settings()).toEqual(DEFAULTS);
+  });
+
+  it("leaves the categories as they are when everything is reset", async () => {
+    const engine = new FakeEngine(SCENARIOS.empty, 1_800_000_000);
+    const isos = { id: "isos", name: "ISOs", extensions: ["iso"] };
+    await engine.settingsPatch({ "categories.user": [isos], "connections.per_job": 3 });
+    const client = createClientSettings({ storage: memory(), announce: () => undefined });
+    const reset = async (keys?: (keyof SettingsView)[]) => void (await engine.settingsReset(keys === undefined ? {} : { keys }));
+
+    await resetAll({ client, engine: { reset } } as unknown as Stores);
+
+    const view = await engine.settingsGet();
+    expect(view["connections.per_job"]).not.toBe(3);
+    expect(view["categories.user"]).toEqual([isos]);
   });
 
   it("counts and clears finished downloads without touching their files", async () => {
