@@ -60,8 +60,7 @@ impl Contexts {
         context: &RequestContext,
     ) -> Result<SealedContext, AppError> {
         let (key, cipher) = self.sealing.get_or_try_init(|| self.keys.for_sealing()).await?;
-        let header = Header::current(*key, revision);
-        Ok(sealed_with(cipher, header, job, context))
+        Ok(Header::current(*key, revision).seal(cipher, job, context))
     }
 
     /// The job's context. A credential store that cannot be reached, and a
@@ -90,7 +89,9 @@ impl Contexts {
             .map_err(|_| unreadable("the key does not open it"))?;
         let plain: Plain = serde_json::from_slice(&plain).map_err(|_| unreadable("it is damaged"))?;
         let context = plain.into_context().ok_or_else(|| unreadable("it is damaged"))?;
-        Ok(Opened::from_row(&cipher, header, job, context))
+        let seal =
+            |rest: &RequestContext, revision| Header::current(header.key, revision).seal(&cipher, job, rest);
+        Ok(Opened::from_row(job, context, seal))
     }
 
     /// The key `id` names, kept once read.
@@ -114,9 +115,15 @@ pub(crate) struct Opened {
 }
 
 impl Opened {
-    fn from_row(cipher: &XChaCha20Poly1305, header: Header, job: &JobRecord, context: RequestContext) -> Self {
+    /// `context` as `job`'s row opened it; `seal` seals what is left of an
+    /// unbound one under a revision.
+    fn from_row(
+        job: &JobRecord,
+        context: RequestContext,
+        seal: impl FnOnce(&RequestContext, u32) -> SealedContext,
+    ) -> Self {
         let is_unbound = context.origin.is_none() && context.holds_secrets();
-        let revision = header.revision.checked_add(1).filter(|_| is_unbound);
+        let revision = job.context_revision.checked_add(1).filter(|_| is_unbound);
         let Some(revision) = revision else {
             return Self { context, erase: None };
         };
@@ -124,8 +131,7 @@ impl Opened {
         let write = if rest.is_empty() {
             StateWrite::DeleteRequestContext(job.id)
         } else {
-            let header = Header::current(header.key, revision);
-            let sealed = sealed_with(cipher, header, job, &rest);
+            let sealed = seal(&rest, revision);
             StateWrite::PutRequestContext { job: job.id, sealed }
         };
         Self {
@@ -135,24 +141,26 @@ impl Opened {
     }
 }
 
-/// `context` sealed with `cipher` under `header` for `job`, its secrets
-/// bound to the job's link.
-fn sealed_with(cipher: &XChaCha20Poly1305, header: Header, job: &JobRecord, context: &RequestContext) -> SealedContext {
-    let plain = plain::to_json(&context.clone().bound_to(&job.input));
-    let nonce = XNonce::generate();
-    let aad = header.aad(job.id);
-    let payload = Payload {
-        msg: &plain,
-        aad: &aad,
-    };
-    let sealed = cipher
-        .encrypt(&nonce, payload)
-        .expect("a context is far below the cipher's limit");
-    let mut ciphertext = header.to_bytes().to_vec();
-    ciphertext.extend_from_slice(&sealed);
-    SealedContext {
-        nonce: nonce.to_vec(),
-        ciphertext,
+impl Header {
+    /// `context` sealed with `cipher` under this header for `job`, its
+    /// secrets bound to the job's link.
+    fn seal(self, cipher: &XChaCha20Poly1305, job: &JobRecord, context: &RequestContext) -> SealedContext {
+        let plain = plain::to_json(&context.clone().bound_to(&job.input));
+        let nonce = XNonce::generate();
+        let aad = self.aad(job.id);
+        let payload = Payload {
+            msg: &plain,
+            aad: &aad,
+        };
+        let sealed = cipher
+            .encrypt(&nonce, payload)
+            .expect("a context is far below the cipher's limit");
+        let mut ciphertext = self.to_bytes().to_vec();
+        ciphertext.extend_from_slice(&sealed);
+        SealedContext {
+            nonce: nonce.to_vec(),
+            ciphertext,
+        }
     }
 }
 

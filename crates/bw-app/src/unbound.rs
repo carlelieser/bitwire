@@ -12,7 +12,11 @@ impl Shared {
     /// opened, with the revision in the same commit. Nothing is stored when
     /// there is nothing to erase, or when a change since the opening
     /// replaced the row already. The caller does not hold `editing`.
-    pub async fn erase_unbound(&self, job: &JobRecord, erase: Option<(u32, StateWrite)>) -> Result<(), AppError> {
+    pub async fn erase_unbound(
+        &self,
+        job: &JobRecord,
+        erase: Option<(u32, StateWrite)>,
+    ) -> Result<(), AppError> {
         let Some((revision, write)) = erase else {
             return Ok(());
         };
