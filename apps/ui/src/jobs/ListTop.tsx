@@ -12,7 +12,7 @@ import type { createSearchFocus } from "./searchFocus";
 import type { JobSearchView } from "./searchLive";
 import { SearchEmpty } from "./SearchEmpty";
 import { SearchField } from "./SearchField";
-import { titleCount } from "./searchText";
+import { readingCount, resultsAnnouncement, titleCount } from "./searchText";
 import { ViewTitle } from "./ViewTitle";
 
 const RESULT_ID = "search-result";
@@ -36,7 +36,12 @@ export function ListTop(props: ListTopProps) {
     const isKnown = data.counts() !== null && isEmptyKnown(props.view, data.hasHadJobs());
     return !search.isActive() && isKnown && rows() === 0;
   };
-  const count = () => titleCount(isShowingResults() ? (data.refresh.revision(), data.table.members) : undefined, data.viewCount());
+  const members = () => (data.refresh.revision(), data.table.members);
+  const announcement = () => (search.phase() === "results" && !search.isReading() ? resultsAnnouncement(members()) : "");
+  const count = () => {
+    const text = titleCount(isShowingResults() ? members() : undefined, data.viewCount());
+    return isShowingResults() && search.isReading() ? readingCount(text) : text;
+  };
   return (
     <>
       <ViewTitle name={viewName(props.view, data.queueNames())} count={count()} onAdd={props.onAdd}>
@@ -50,6 +55,9 @@ export function ListTop(props: ListTopProps) {
           attach={props.focus.attachField}
         />
       </ViewTitle>
+      <p class="search-announcement" role="status" aria-live="polite">
+        {announcement()}
+      </p>
       <Show when={data.failure()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
       <Show when={search.failureText()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
       <Show when={search.isActive() && rows() === 0}>

@@ -34,6 +34,8 @@ export interface JobListProps {
   isMac: boolean;
   /** The engine is away: rows stay, dimmed. */
   isDimmed: () => boolean;
+  /** A search is still reading, so the rows may not be all of its answer. */
+  isBusy: () => boolean;
   onAction: (action: JobAction, ids: string[], queue?: string) => void;
   onSort: (sort: Sort | null) => void;
   /** Jobs to select and scroll to once they are all in the table. */
@@ -207,7 +209,7 @@ export function JobList(props: JobListProps) {
   const pointer = pointerHandlers(props, ids, { drag, rows: () => rows });
   const focus = () => selection().focus;
   return (
-    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} aria-keyshortcuts={props.reorder.isAllowed() ? "Alt+ArrowUp Alt+ArrowDown" : undefined} tabIndex={0} onKeyDown={onKeyDown}>
+    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-busy={props.isBusy()} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} aria-keyshortcuts={props.reorder.isAllowed() ? "Alt+ArrowUp Alt+ArrowDown" : undefined} tabIndex={0} onKeyDown={onKeyDown}>
       <JobHeader table={props.table} revision={props.revision} columns={props.columns} onSort={props.onSort} />
       <div class="job-viewport" ref={view.attach} onScroll={view.onScroll}>
         <div ref={rows} class="job-rows" style={{ height: `${ids().length * props.rowHeight}px` }}>

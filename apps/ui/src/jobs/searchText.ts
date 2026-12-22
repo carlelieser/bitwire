@@ -32,6 +32,11 @@ export const PENDING_TEXT = "Searching…";
 /** Said where the list would be when a search failed before it had results. */
 export const FAILED_TEXT = "Nothing is listed because the search did not finish. It is tried again on its own.";
 
+/** The count beside the title while a search still reads its answer. */
+export function readingCount(text: string | undefined): string | undefined {
+  return text === undefined ? undefined : `${text}, still reading`;
+}
+
 /** What a screen reader hears once a search is read: how many it found. */
 export function resultsAnnouncement(matches: number): string {
   if (matches === 0) {

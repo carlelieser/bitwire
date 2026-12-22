@@ -103,7 +103,7 @@ function ListColumn(props: { list: ListAndDetailsProps; state: ListState; column
     list.refresh.now();
   };
   return (
-    <div class="jobs-column" aria-busy={list.isBusy()}>
+    <div class="jobs-column">
       {list.children}
       <Show when={(list.refresh.revision(), list.table.size) > 0}>
         <JobList
@@ -116,6 +116,7 @@ function ListColumn(props: { list: ListAndDetailsProps; state: ListState; column
           columns={props.columns}
           isMac={list.isMac}
           isDimmed={list.isDimmed}
+          isBusy={list.isBusy}
           onAction={list.onAction}
           onSort={sort}
           viewKey={() => `${viewKey(list.view())}\n${list.searchKey()}`}

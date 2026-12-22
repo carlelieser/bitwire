@@ -85,6 +85,17 @@
   }
 }
 
+/* Read aloud once a search is read, never drawn: the count beside the title says it. */
+.search-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .search-result-text {
   max-width: 480px;
   margin: 0;
