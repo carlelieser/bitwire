@@ -1,8 +1,8 @@
 //! `StatePort::find_jobs` in each order: by the time added, the name in
 //! any case and accent, the size with unknown below every known one, the
 //! state's rank in a job's life, and what the checksums found, ties by id,
-//! descending the exact reverse; pages follow their cursor, and a cursor
-//! of another sort or direction is refused. Its ids alone (`list_job_ids`)
+//! descending the exact reverse; pages follow their cursor, and every
+//! read refuses a cursor of another sort or direction. Its ids alone (`list_job_ids`)
 //! come in the same pages, each with the cursor the job would give, and a
 //! list of ids keeps only those jobs.
 
@@ -244,20 +244,19 @@ async fn a_cursor_of_another_order_is_refused(state: &dyn StatePort, jobs: &[Job
             after: Some(JobCursor::after(&jobs[0], from)),
             ..in_queue(order, 100)
         };
-        let error = state
-            .find_jobs(&query)
-            .await
-            .expect_err("a cursor of another order");
-        assert_eq!(error.kind, StateErrorKind::InvalidQuery, "{from:?} for {order:?}");
-        let error = state
-            .list_job_ids(&query)
-            .await
-            .expect_err("a cursor of another order");
-        assert_eq!(
-            error.kind,
-            StateErrorKind::InvalidQuery,
-            "ids, {from:?} for {order:?}"
-        );
+        let refusals = [
+            ("find_jobs", state.find_jobs(&query).await.err()),
+            ("list_jobs", state.list_jobs(&query).await.err()),
+            ("list_job_ids", state.list_job_ids(&query).await.err()),
+        ];
+        for (call, error) in refusals {
+            let kind = error.map(|error| error.kind);
+            assert_eq!(
+                kind,
+                Some(StateErrorKind::InvalidQuery),
+                "{call}, {from:?} for {order:?}"
+            );
+        }
     }
 }
 
