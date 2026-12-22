@@ -2,6 +2,7 @@
 
 import { menuGroups, queueChoices } from "../jobs/actions";
 import type { JobsData } from "../jobs/data";
+import type { SpeedLimit } from "../limits/speedLimit";
 import type { SelectedJobs } from "../jobs/selected";
 import type { ClientSettingsStore } from "../settings/client";
 import { type ActionDeps, paletteActions } from "./actions";
@@ -13,6 +14,7 @@ export interface ContextDeps extends ActionDeps {
   isDimmed: () => boolean;
   isMac: boolean;
   client: Pick<ClientSettingsStore, "settings" | "patch">;
+  limit: Pick<SpeedLimit, "current" | "presets">;
 }
 
 /** Read when the palette opens and as it changes, so it always reflects the list now. */
@@ -26,6 +28,7 @@ export function createPaletteContext(deps: ContextDeps): () => PaletteContext {
     counts: deps.data.counts(),
     jobs: () => deps.data.table.jobs(),
     settings: deps.client.settings(),
+    speedLimit: { current: deps.limit.current(), presets: deps.limit.presets() },
     actions,
   });
 }

@@ -25,6 +25,7 @@ function context(jobs: JobView[], changes: Partial<PaletteContext> = {}) {
     patchSettings: record("patchSettings"),
     restartEngine: record("restartEngine"),
     checkForUpdates: recordAsync("checkForUpdates"),
+    setSpeedLimit: recordAsync("setSpeedLimit"),
   };
   const built: PaletteContext = {
     isDimmed: false,
@@ -34,6 +35,7 @@ function context(jobs: JobView[], changes: Partial<PaletteContext> = {}) {
     counts: countJobs(jobs),
     jobs: () => jobs,
     settings: DEFAULTS,
+    speedLimit: { current: null, presets: [1_000_000, 5_000_000, 10_000_000] },
     actions,
     ...changes,
   };
@@ -161,5 +163,47 @@ describe("add link", () => {
     buildSources(built).addLink("https://example.com/a.zip").run();
 
     expect(calls).toEqual([["add", "https://example.com/a.zip"]]);
+  });
+});
+
+describe("speed limit", () => {
+  const limited = (current: number | null | undefined, changes: Partial<PaletteContext> = {}) => context([], { speedLimit: { current, presets: [1_000_000, 5_000_000] }, ...changes });
+
+  it("sets the limit to Unlimited or each preset, leaving out the one in effect", () => {
+    expect(labels(buildSources(limited(null).built).commands).filter((label) => label.startsWith("Set speed limit"))).toEqual(["Set speed limit to 1 MB/s", "Set speed limit to 5 MB/s"]);
+    expect(labels(buildSources(limited(5_000_000).built).commands).filter((label) => label.startsWith("Set speed limit"))).toEqual(["Set speed limit to Unlimited", "Set speed limit to 1 MB/s"]);
+  });
+
+  it("asks the engine for the limit of the item chosen", () => {
+    const { built, calls } = limited(null);
+
+    find(buildSources(built).commands, "limit:5000000")?.run();
+    find(buildSources(limited(5_000_000).built).commands, "limit:off")?.run();
+
+    expect(calls).toEqual([["setSpeedLimit", 5_000_000]]);
+  });
+
+  it("offers nothing while the limit is unknown or the engine is away", () => {
+    expect(labels(buildSources(limited(undefined).built).commands).join()).not.toContain("speed limit");
+    expect(labels(buildSources(limited(null, { isDimmed: true }).built).commands).join()).not.toContain("speed limit");
+    expect(buildSources(limited(undefined).built).speedLimit(5_000_000)).toBeUndefined();
+  });
+
+  it("words a typed limit, and removing it", () => {
+    const sources = buildSources(limited(null).built);
+
+    expect(sources.speedLimit(5_000_000)?.label).toBe("Set speed limit to 5 MB/s");
+    expect(sources.speedLimit(500_000)?.label).toBe("Set speed limit to 500 KB/s");
+    expect(sources.speedLimit(null)?.label).toBe("Remove speed limit");
+  });
+
+  it("sets the typed limit when chosen", () => {
+    const { built, calls } = limited(null);
+
+    const [typedLimit, typedNone] = [buildSources(built).speedLimit(500_000), buildSources(built).speedLimit(null)];
+    typedLimit?.run();
+    typedNone?.run();
+
+    expect(calls).toEqual([["setSpeedLimit", 500_000], ["setSpeedLimit", null]]);
   });
 });

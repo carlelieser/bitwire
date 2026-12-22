@@ -12,6 +12,7 @@ function Host() {
   const [isAdding, setAdding] = createSignal(false);
   const actions: Actions = {
     jobAction: () => undefined,
+    setSpeedLimit: () => Promise.resolve(),
     showJob: () => undefined,
     showView: () => undefined,
     openSettings: () => Promise.resolve(),
@@ -22,7 +23,7 @@ function Host() {
     restartEngine: () => undefined,
     checkForUpdates: () => Promise.resolve(),
   };
-  const context: PaletteContext = { isDimmed: false, isMac: true, selection: [], queueNames: new Map(), counts: null, jobs: () => [], settings: DEFAULTS, actions };
+  const context: PaletteContext = { isDimmed: false, isMac: true, selection: [], queueNames: new Map(), counts: null, jobs: () => [], settings: DEFAULTS, speedLimit: { current: null, presets: [] }, actions };
   return (
     <>
       <button type="button">Download list</button>

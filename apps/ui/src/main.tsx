@@ -6,6 +6,7 @@ import { render } from "solid-js/web";
 import { AddWindow } from "./add/AddWindow";
 import { App } from "./App";
 import { TauriTransport } from "./engine/tauri";
+import { LimitWindow } from "./limits/LimitWindow";
 import { SettingsWindow } from "./settings/SettingsWindow";
 import { tauriShell } from "./shell";
 import { createClientSettingsFor } from "./settings/apply";
@@ -20,6 +21,9 @@ render(() => {
   const transport = new TauriTransport();
   if (label === "settings") {
     return <SettingsWindow transport={transport} shell={tauriShell} client={client} />;
+  }
+  if (label === "limit") {
+    return <LimitWindow transport={transport} shell={tauriShell} />;
   }
   return label === "add" ? <AddWindow transport={transport} shell={tauriShell} /> : <App transport={transport} shell={tauriShell} client={client} />;
 }, root);

@@ -8,6 +8,7 @@ import type { ClientSettings } from "../settings/client";
 import type { Counts } from "../sidebar/counts";
 import { ALL, STATE_ORDER, type View } from "../sidebar/views";
 import type { JobView } from "../engine/rpc.gen";
+import { formatRate } from "../limits/rate";
 import { rank } from "./match";
 import type { Item, Sources } from "./model";
 
@@ -25,6 +26,8 @@ export interface Actions {
   patchSettings: (changes: Partial<ClientSettings>) => void;
   restartEngine: () => void;
   checkForUpdates: () => Promise<void>;
+  /** `null` removes the limit. */
+  setSpeedLimit: (bytesPerSecond: number | null) => Promise<void>;
 }
 
 export interface PaletteContext {
@@ -38,6 +41,8 @@ export interface PaletteContext {
   counts: Counts | null;
   jobs: () => Iterable<JobView>;
   settings: ClientSettings;
+  /** The engine's limit, `undefined` until it is known, and its presets, slowest first. */
+  speedLimit: { current: number | null | undefined; presets: readonly number[] };
   actions: Actions;
 }
 
@@ -99,11 +104,34 @@ function appearanceItems(context: PaletteContext): Item[] {
   ];
 }
 
+/** The id of the item that sets this limit, so the typed form and the listed one are one row. */
+const limitId = (bytesPerSecond: number | null) => `limit:${bytesPerSecond ?? "off"}`;
+
+function speedLimitItem(context: PaletteContext, bytesPerSecond: number | null): Item {
+  const isNone = bytesPerSecond === null;
+  return {
+    id: limitId(bytesPerSecond),
+    group: "Commands",
+    label: `Set speed limit to ${formatRate(bytesPerSecond)}`,
+    aliases: isNone ? ["Remove speed limit", "speed"] : ["speed"],
+    run: () => void context.actions.setSpeedLimit(bytesPerSecond),
+  };
+}
+
+function speedLimitItems(context: PaletteContext): Item[] {
+  const { current, presets } = context.speedLimit;
+  if (context.isDimmed || current === undefined) {
+    return [];
+  }
+  return [null, ...presets].filter((rate) => rate !== current).map((rate) => speedLimitItem(context, rate));
+}
+
 function commandItems(context: PaletteContext): Item[] {
   const { actions } = context;
   return [
     { id: "add", group: "Commands", label: "Add download", hint: context.isMac ? "⌘N" : "Ctrl+N", aliases: ["new", "link", "url"], run: () => actions.add("") },
     ...pauseItems(context),
+    ...speedLimitItems(context),
     ...appearanceItems(context),
     { id: "restart-engine", group: "Commands", label: "Restart engine", run: actions.restartEngine },
     { id: "check-for-updates", group: "Commands", label: "Check for updates", aliases: ["upgrade", "version"], run: () => void actions.checkForUpdates() },
@@ -115,6 +143,15 @@ function downloadItems(context: PaletteContext, query: string): Item[] {
   return rank(jobs, query, (job) => [job.name]).slice(0, DOWNLOAD_MATCHES).map((job) => ({ id: `job:${job.id}`, group: "Downloads", label: job.name, run: () => context.actions.showJob(job.id) }));
 }
 
+/** The typed `limit 5` or `limit off`, which stands for the listed item of the same limit. */
+function typedLimit(context: PaletteContext, bytesPerSecond: number | null): Item | undefined {
+  if (context.isDimmed || context.speedLimit.current === undefined) {
+    return undefined;
+  }
+  const label = bytesPerSecond === null ? "Remove speed limit" : `Set speed limit to ${formatRate(bytesPerSecond)}`;
+  return { ...speedLimitItem(context, bytesPerSecond), group: "Top", iconOf: "Commands", label };
+}
+
 export function buildSources(context: PaletteContext): Sources {
   return {
     selection: selectionItems(context),
@@ -122,5 +159,6 @@ export function buildSources(context: PaletteContext): Sources {
     commands: commandItems(context),
     downloads: (query) => downloadItems(context, query),
     addLink: (url) => ({ id: "add-link", group: "Top", label: `Add ${url}`, run: () => context.actions.add(url) }),
+    speedLimit: (rate) => typedLimit(context, rate),
   };
 }

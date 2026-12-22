@@ -10,6 +10,7 @@ const sources: Sources = {
   commands: [item("add", "Commands", "Add download"), item("pause-all", "Commands", "Pause all"), item("restart-engine", "Commands", "Restart engine")],
   downloads: (query) => (query === "pau" ? [item("job:1", "Downloads", "pause-video.mp4")] : []),
   addLink: (url) => item("add-link", "Top", `Add ${url}`),
+  speedLimit: (rate) => item(`limit:${rate ?? "off"}`, "Top", rate === null ? "Remove speed limit" : `Set speed limit to ${rate}`),
 };
 
 const ids = (query: string, recent: string[] = []) => results(query, sources, recent).map((found) => found.id);
@@ -41,6 +42,25 @@ describe("results", () => {
   it("does not offer Add for text that is not a link", () => {
     expect(ids("example.com/file.zip")).not.toContain("add-link");
     expect(ids("add")).not.toContain("add-link");
+  });
+
+  it.each([
+    ["limit 5", "limit:5000000"],
+    ["limit 500k", "limit:500000"],
+    ["LIMIT 1.5 MB/s", "limit:1500000"],
+    ["limit off", "limit:off"],
+  ])("puts the limit first for %j", (query, id) => {
+    expect(ids(query)[0]).toBe(id);
+  });
+
+  it.each(["limit", "limit fast", "limits 5", "limit 5 5"])("reads %j as no limit", (query) => {
+    expect(ids(query).filter((id) => id.startsWith("limit:"))).toEqual([]);
+  });
+
+  it("lists a limit once when a command for it matches too", () => {
+    const withLimit: Sources = { ...sources, commands: [...sources.commands, item("limit:5000000", "Commands", "Set speed limit to 5 MB/s")] };
+
+    expect(results("limit 5", withLimit, []).map((found) => found.id).filter((id) => id === "limit:5000000")).toHaveLength(1);
   });
 
   it("lists nothing when nothing matches", () => {

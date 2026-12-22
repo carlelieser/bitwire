@@ -69,6 +69,7 @@ export function createFakeShell(deps: ShellDeps, calls: ShellCalls): FakeShell {
       return text;
     },
     closeAddWindow: async () => record("closeAddWindow"),
+    closeLimitWindow: async () => record("closeLimitWindow"),
     onShowJob: () => () => undefined,
     onShowView: () => () => undefined,
     updateStatus: async () => NOT_CHECKED,
