@@ -136,7 +136,7 @@ pub const METHODS: [Method; 31] = [
         ..method(
             "job.refreshSource",
             "Gives a failed job a new link and queues it again. A link on another origin is \
-             refused while the job has saved cookies or headers, which go only to their own.",
+             refused while the job holds saved secrets, which go only to their own.",
             Scope::Control,
         )
     },

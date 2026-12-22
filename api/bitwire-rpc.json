@@ -690,6 +690,16 @@
             "type": "string"
           },
           {
+            "const": "credential",
+            "description": "The credential a job holds, named by `job.refreshSource`'s refusal.",
+            "type": "string"
+          },
+          {
+            "const": "answers",
+            "description": "A plugin's answers a job holds, named by `job.refreshSource`'s\nrefusal.",
+            "type": "string"
+          },
+          {
             "const": "query",
             "description": "`job.list`'s `query`.",
             "type": "string"
@@ -3500,7 +3510,7 @@
           "$ref": "#/components/schemas/JobView"
         }
       },
-      "summary": "Gives a failed job a new link and queues it again. A link on another origin is refused while the job has saved cookies or headers, which go only to their own.",
+      "summary": "Gives a failed job a new link and queues it again. A link on another origin is refused while the job holds saved secrets, which go only to their own.",
       "x-scope": "control"
     },
     {

@@ -116,7 +116,7 @@ export function checkMoved(view: RequestView | undefined, from: string, to: stri
   if (held === undefined || originOf(from) === originOf(to)) {
     return;
   }
-  throw new Refusal(held, held, `the job's saved ${held} go only to the site they were given for; clear them with job.update before giving a link on another site`).toError();
+  throw new Refusal(held, held, `the secrets saved as the job's ${held} reach only the site they were given for; clear them before giving a link on another site`).toError();
 }
 
 function planned(values: Values, limits: Limits): Planned {

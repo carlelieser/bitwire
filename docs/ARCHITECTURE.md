@@ -1278,10 +1278,15 @@ Conventions:
   bound to the origin they were given for ([§5](#5-domain-model)), so a
   new link on that origin keeps them, and one on any other origin, while
   the job holds any secret, is `invalid_input` with `data.field` and
-  `data.path` naming the saved option to clear (`cookies`, else
-  `headers`, as `job.update` takes them) and changes nothing: the client
-  clears them with `job.update`, or re-enters them for the new site after
-  the refresh. Refusing, rather than dropping them, matches `job.add`,
+  `data.path` naming the first secret held, in the order `cookies`,
+  `headers`, `credential`, `answers` (a plugin's), and changes nothing.
+  Cookies, headers, the credential, and the answers are the secrets; the
+  user agent and the referrer are the rest, and one list in the core
+  sorts each part of a context into one or the other, so checking a new
+  link, dropping secrets, and sending them all agree. The client clears
+  cookies and headers with `job.update`, or re-enters them for the new
+  site after the refresh; no option sets a credential or answers yet, so
+  a job holding them keeps its link's origin. Refusing, rather than dropping them, matches `job.add`,
   which refuses secrets that would reach more than one origin instead of
   leaving some inputs without them. The user agent and referrer move with
   the link. The context is sealed again under its next revision, bound to
@@ -1369,7 +1374,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`; `data.path`, where it is in the params); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`, and for `job.refreshSource` also `credential` and `answers`; `data.path`, where it is in the params, or the saved option's name); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit` (a queue's or a job's; a job's also has `data.path`), `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`); a refused category (`data.field`: `category`, `categories.builtin`, `categories.user`; `data.path`, where it is: `options.category`, `inputs[1].category`, `category`, `filter.category`, `categories.user[2].name`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |

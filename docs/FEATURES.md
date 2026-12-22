@@ -398,15 +398,16 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 Per job: headers, cookies, user agent, referrer, HTTP auth (Basic, Digest,
 Bearer), TLS insecure opt-out (explicit, per host).
 
-- Cookies, headers, and every other secret go only to the site (scheme,
-  host, and port) they were given for, whatever link the job has later.
-  **Update link…** with a link on another site, while the job has saved
-  cookies or headers, is refused and changes nothing: the sheet's field
-  says "Saved cookies and headers only go to the site they were given
-  for. Remove them with Edit… to use a link on another site."
-  (from `invalid_input` with `data.field` `cookies` or `headers`). The
-  user agent and the referrer's origin move with the link
-  (ARCHITECTURE §9.2).
+- Cookies, headers, and every other secret (a sign-in, a plugin's
+  answers) go only to the site (scheme, host, and port) they were given
+  for, whatever link the job has later. **Update link…** with a link on
+  another site, while the job has any saved secret, is refused and
+  changes nothing. For `invalid_input` with `data.field` `cookies` or
+  `headers`, the sheet's field says "Saved cookies and headers only go
+  to the site they were given for. Remove them with Edit… to use a link
+  on another site."; for `credential` or `answers` it says "Saved
+  sign-in details only go to the site they were given for." The user
+  agent and the referrer's origin move with the link (ARCHITECTURE §9.2).
 - **Accept:** each option is observable in the test server's request log; credentials are absent from the database and logs (NFR-S2).
 
 ### F-2.7 HTTP/3 — `v0.4` · FR-T6

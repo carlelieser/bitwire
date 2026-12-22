@@ -161,6 +161,13 @@ pub enum ErrorField {
     /// `job.add`'s and `job.update`'s `maxConnections`.
     #[serde(rename = "maxConnections")]
     MaxConnections,
+    /// The credential a job holds, named by `job.refreshSource`'s refusal.
+    #[serde(rename = "credential")]
+    Credential,
+    /// A plugin's answers a job holds, named by `job.refreshSource`'s
+    /// refusal.
+    #[serde(rename = "answers")]
+    Answers,
     /// `job.list`'s `query`.
     #[serde(rename = "query")]
     Query,
@@ -193,6 +200,8 @@ impl From<RequestField> for ErrorField {
             RequestField::UserAgent => Self::UserAgent,
             RequestField::Referrer => Self::Referrer,
             RequestField::MaxConnections => Self::MaxConnections,
+            RequestField::Credential => Self::Credential,
+            RequestField::Answers => Self::Answers,
         }
     }
 }

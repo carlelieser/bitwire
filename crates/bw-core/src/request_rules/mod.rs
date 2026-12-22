@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::request::{Referrer, RequestContext};
+use crate::request::{Referrer, RequestContext, SecretKind};
 
 mod origins;
 
@@ -26,6 +26,10 @@ pub enum RequestField {
     UserAgent,
     Referrer,
     MaxConnections,
+    /// The credential a job holds; no option sets it yet.
+    Credential,
+    /// A plugin's answers a job holds; no option sets them yet.
+    Answers,
 }
 
 impl RequestField {
@@ -37,6 +41,19 @@ impl RequestField {
             Self::UserAgent => "userAgent",
             Self::Referrer => "referrer",
             Self::MaxConnections => "maxConnections",
+            Self::Credential => "credential",
+            Self::Answers => "answers",
+        }
+    }
+}
+
+impl From<SecretKind> for RequestField {
+    fn from(kind: SecretKind) -> Self {
+        match kind {
+            SecretKind::Cookies => Self::Cookies,
+            SecretKind::Headers => Self::Headers,
+            SecretKind::Credential => Self::Credential,
+            SecretKind::Answers => Self::Answers,
         }
     }
 }
