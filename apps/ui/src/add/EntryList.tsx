@@ -65,9 +65,6 @@ function EntryStatus(props: { entry: Entry; onRetry: () => void }) {
           <span class="add-spinner" aria-hidden={true} />
           Checking…
         </Match>
-        <Match when={props.entry.status.kind === "ready" && props.entry.status.probe.size === undefined}>
-          <span class="secondary">Size unknown</span>
-        </Match>
         <Match when={props.entry.status.kind === "refused"}>
           <span class="failed">
             Options refused
@@ -79,6 +76,9 @@ function EntryStatus(props: { entry: Entry; onRetry: () => void }) {
             Options not valid
             <span class="failed-reason">See Advanced</span>
           </span>
+        </Match>
+        <Match when={props.entry.status.kind === "ready" && props.entry.status.probe.size === undefined}>
+          <span class="secondary">Size unknown</span>
         </Match>
         <Match when={props.entry.status.kind === "failed" ? props.entry.status : undefined}>
           {(failed) => (
