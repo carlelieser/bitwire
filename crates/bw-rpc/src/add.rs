@@ -5,17 +5,15 @@ use std::path::PathBuf;
 
 use bw_app::{AddJob, Engine, NewJob, check_connections};
 use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, AddResult};
-use bw_core::checksum::Checksum;
 use bw_core::api::request::OptionsChange;
 use bw_core::api::{ErrorKind, RpcError};
+use bw_core::checksum::Checksum;
 use bw_core::locator::Locator;
 use bw_core::request::RequestContext;
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use serde_json::Value;
 
-use crate::jobs::{
-    OPTIONS, app_error, invalid_params, job_view, locator, published_checksum, user_checksum,
-};
+use crate::jobs::{OPTIONS, app_error, invalid_params, job_view, locator, published_checksum, user_checksum};
 use crate::queues::queue_id;
 use crate::request::{refused, request_change, request_context};
 use crate::{Outcome, parse, reply};
