@@ -71,9 +71,9 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| General: category folders, open at login, language | Their features | With each feature |
+| General: open at login, language | Their features | With each feature |
 | Downloads: file conflicts, history retention; only **Look for published checksums** and **Clear completed** are there | Their features | With each feature |
-| Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
+| Advanced: diagnostics, experimental flags | Their features | With each feature |
 | Sections for Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 
 ### Tray and menu bar

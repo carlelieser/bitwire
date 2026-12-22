@@ -77,19 +77,38 @@ not work. Seeding and scheduler windows (F-3.5) are work once built.
 - Once idle for `engine.idle_exit` on the engine's clock, the engine stops
   as `engine.shutdown` stops it: it accepts no more connections,
   checkpoints and closes every job, releases `engine.lock`, and exits
-  with 0.
+  with 0. The server closes its endpoint, then sets the stop flag
+  `engine.shutdown` sets; the process running the engine (`bitwired`, or
+  any embedder of `bw-engine`) watches that flag and must then shut the
+  engine down, or `engine.lock` stays held with no endpoint.
+- A failed read of the engine's state while it decides tells nothing: the
+  engine looks again after 1 second, doubling while reads keep failing
+  to at most 1 minute, and logs the first failure of each streak as a
+  warning.
 - A client connecting, or a job's run starting or ending, during the wait
   starts it over from the full period.
 - A connection counts as a client from the moment it is accepted, before
   `api.hello`, until it closes; a call in progress, such as `job.add`,
   keeps its connection open, so its work is stored before its client
-  stops counting.
+  stops counting. So any process of the same user that holds a connection
+  open keeps the engine running, whether or not it ever says hello.
 - The server decides between accepts and reads the client count last, so
   no connection is accepted once it has decided. A client still connecting
   then is refused: the endpoint is gone, or the connection the engine had
-  not accepted is closed. An app that finds no endpoint starts a new
+  not accepted is closed. An app that finds no endpoint, or whose
+  connection closes or breaks before `api.hello` is answered, starts a new
   engine, which exits with 3 while the old one still holds `engine.lock`,
-  and starts it again until it holds the lock.
+  and starts it again until it holds the lock. A hello the engine answers
+  with a refusal (a wrong token, no common API version) is an error, not
+  a reason to start another. The desktop's event connection, opened while
+  its call connection holds the engine, reads a connection closed before
+  the answer as an unreachable engine.
+- Periodic maintenance, such as pruning history, is not work: it never
+  keeps the engine running. A pass that is due runs at engine start, so
+  an engine that idles out before a pass falls due misses none. A pass in
+  progress when the engine stops is either one store transaction, so a
+  stop leaves it done or not begun, or is awaited by the stop before the
+  engine exits. Every periodic pass follows this rule.
 
 ## 3. Layers
 
@@ -1589,6 +1608,10 @@ deltas rather than full snapshots:
   request. Without host permissions capture still works, without cookies.
 - Sends captures over a persistent native-messaging port to `bitwire-nmhost`,
   which forwards them to the engine over local RPC with the `capture` scope.
+  The host keeps its engine connection open while the port is open and
+  closes it when the port closes. A connection counts as a client from
+  accept ([§2](#2-system-context)), so the engine does not idle out for
+  as long as the browser keeps the port open.
   Host replies stay under the 1 MB native-messaging limit. The first message
   negotiates a relay protocol version, so a store-updated extension keeps
   working with an older install.
