@@ -12,8 +12,9 @@ import type { SectionId } from "./catalog";
 
 /** The engine settings each section's **Restore defaults** resets. */
 const SECTION_KEYS: Partial<Record<SectionId, SettingsKey[]>> = {
-  general: ["storage.default_dir", "clipboard.enabled", "clipboard.extensions", "update.check", "update.channel"],
+  general: ["storage.default_dir", "storage.sort_by_category", "clipboard.enabled", "clipboard.extensions", "update.check", "update.channel"],
   downloads: ["checksum.sidecar_discovery"],
+  categories: ["categories.builtin", "categories.user"],
   connections: [
     "connections.per_job",
     "connections.per_host",
