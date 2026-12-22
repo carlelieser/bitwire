@@ -20,21 +20,24 @@ pub const DEADLINES: Deadlines = Deadlines {
     call: Duration::from_secs(30),
 };
 
-/// Tries a second apart.
+/// Tries a second apart, and a start again half a second after one that
+/// found the data folder held.
 pub fn start<L: Launch>(launcher: L, attempts: u32) -> Start<L> {
     Start {
         launcher,
         poll: Duration::from_secs(1),
         attempts,
+        restart: Duration::from_millis(500),
         deadlines: DEADLINES,
     }
 }
 
-/// Tries with no pause between, for tests whose engine is ready by the
-/// time it is tried, so they never wait on the clock.
+/// Tries and starts again with no pause between, for tests whose engine
+/// is ready by the time it is tried, so they never wait on the clock.
 pub fn start_now<L: Launch>(launcher: L, attempts: u32) -> Start<L> {
     Start {
         poll: Duration::ZERO,
+        restart: Duration::ZERO,
         ..start(launcher, attempts)
     }
 }
@@ -151,5 +154,48 @@ impl Launch for Scripted {
             Self::Fails(kind, message) => Err(io::Error::new(*kind, *message)),
             Self::Ends(exited) => Ok(Box::new(Ended(exited.clone()))),
         }
+    }
+}
+
+/// Holds the data folder's lock, as an engine that is saving on its way
+/// out does, and lets go once the first launch has ended for it as
+/// `bitwired` does; every launch after starts the engine in this process.
+pub struct HeldOnce {
+    holder: Mutex<Option<std::fs::File>>,
+    pub engine: InProcess,
+    launches: Mutex<usize>,
+}
+
+impl HeldOnce {
+    pub fn holding(data_dir: &Path) -> Self {
+        std::fs::create_dir_all(data_dir).expect("create data dir");
+        let lock = std::fs::File::create(bw_core::paths::lock(data_dir)).expect("create lock");
+        lock.try_lock().expect("lock the data folder");
+        Self {
+            holder: Mutex::new(Some(lock)),
+            engine: InProcess::default(),
+            launches: Mutex::new(0),
+        }
+    }
+
+    pub fn launches(&self) -> usize {
+        *self.launches.lock().expect("launches")
+    }
+}
+
+impl Launch for &HeldOnce {
+    async fn launch(&self, location: &Location) -> io::Result<Box<dyn Launched>> {
+        *self.launches.lock().expect("launches") += 1;
+        let Some(holder) = self.holder.lock().expect("holder").take() else {
+            return self.engine.launch(location).await;
+        };
+        let config = EngineConfig::at(location.clone()).with_policy(Arc::new(NoPolicy));
+        let error = Engine::start(config).await.err().expect("the folder is held");
+        assert_eq!(error.exit_code(), exit::ALREADY_RUNNING, "{error}");
+        drop(holder);
+        Ok(Box::new(Ended(Exited {
+            code: Some(i32::from(error.exit_code())),
+            said: format!("bitwired: {error}\n"),
+        })))
     }
 }

@@ -26,6 +26,9 @@ pub(super) enum Missed {
     /// An engine listens but refused the token read, or wrote none yet:
     /// one that is starting, or that rotated the token since.
     Refused(Endpoint),
+    /// The connection closed or broke before the engine answered the
+    /// hello: the engine was on its way out.
+    Gone,
     /// A failure trying again does not mend.
     Failed(Failure),
 }
@@ -50,7 +53,7 @@ pub(super) async fn attempt(at: &Location, deadlines: Deadlines) -> Result<Sessi
         Ok(Err(ClientError::Rpc(rpc))) if rpc.kind() == Some(ErrorKind::Unauthorized) => {
             Err(Missed::Refused(endpoint))
         }
-        Ok(Err(ClientError::Io(_))) => Err(Missed::Refused(endpoint)),
+        Ok(Err(ClientError::Io(_))) => Err(Missed::Gone),
         Ok(Err(error)) => Err(Missed::Failed(error.into())),
         Err(_) => Err(Missed::Failed(silent(&endpoint, deadlines.connect))),
     }

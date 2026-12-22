@@ -6,7 +6,7 @@ mod support;
 
 use std::io;
 
-use support::launcher::{InProcess, Scripted, get, start_now};
+use support::launcher::{HeldOnce, InProcess, Scripted, get, start_now};
 
 #[tokio::test]
 async fn an_engine_the_launcher_starts_is_connected() {
@@ -88,4 +88,38 @@ async fn a_token_this_user_may_not_read_is_not_an_absent_engine() {
         "{error}"
     );
     assert_eq!(hint, "hint: run bitwire as the user the engine runs as.\n");
+}
+
+// The first launch ends with 3 and the holder lets go before it returns,
+// so whenever the run starts the engine again the folder is free.
+#[tokio::test]
+async fn an_engine_that_found_the_folder_held_is_started_again_once_it_is_free() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data = dir.path().join("data");
+    let launcher = HeldOnce::holding(&data);
+
+    let ran = get(&data, start_now(&launcher, 3)).await;
+
+    assert_eq!((ran.code, ran.out.as_str(), ran.err.as_str()), (0, "8\n", ""));
+    assert_eq!(launcher.launches(), 2);
+    assert_eq!(launcher.engine.started(), 1);
+    launcher.engine.stop().await;
+}
+
+// The fake closes each connection before the hello is answered, as an
+// engine on its way out does; the engine started then rewrites the record
+// before its launch returns, so the next try finds it.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_engine_that_closes_the_connection_unanswered_is_replaced_by_a_started_one() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data = dir.path().join("data");
+    support::fake::serve_closing(&data);
+    let launcher = InProcess::default();
+
+    let ran = get(&data, start_now(launcher.clone(), 3)).await;
+
+    assert_eq!((ran.code, ran.out.as_str(), ran.err.as_str()), (0, "8\n", ""));
+    assert_eq!(launcher.started(), 1);
+    launcher.stop().await;
 }

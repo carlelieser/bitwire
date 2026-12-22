@@ -15,6 +15,7 @@ use bw_core::paths::{self, Endpoint};
 mod events;
 pub mod location;
 mod methods;
+pub mod start;
 
 pub use events::Event;
 use serde::Serialize;

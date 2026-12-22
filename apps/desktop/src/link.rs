@@ -9,9 +9,8 @@ use std::time::{Duration, Instant};
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::{JobView, ListParams, MAX_PAGE};
 use bw_core::api::{ClientInfo, Request};
-use bw_core::exit;
 use bw_core::paths::Endpoint;
-use bw_rpc_client::{Client, ClientError, location, read_token};
+use bw_rpc_client::{Client, ClientError, location, read_token, start as restart};
 use failure::Spawned;
 use serde::Serialize;
 
@@ -31,8 +30,6 @@ pub use stop::{EXIT_WITHIN, KILL_AFTER, Stopper, TERMINATE_AFTER, stop, stop_own
 /// How long a freshly started engine may take to listen.
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(100);
-/// Between tries while another engine still holds the data folder.
-const RESPAWN: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -227,10 +224,8 @@ async fn start(
             return Ok((client, still_running(process.child)));
         }
         match process.child.try_wait() {
-            // Another engine has the data folder: either one that is still
-            // starting, or one on its way out. Only a new try can tell.
-            Ok(Some(status)) if status.code() == Some(i32::from(exit::ALREADY_RUNNING)) => {
-                tokio::time::sleep(RESPAWN).await;
+            Ok(Some(status)) if restart::is_started_again(status.code()) => {
+                tokio::time::sleep(restart::RESTART_PAUSE).await;
                 process = spawn(folders, engine)?;
             }
             Ok(Some(status)) => return Err(process.failure(status, folders)),

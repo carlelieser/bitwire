@@ -5,19 +5,19 @@ mod attempt;
 mod launch;
 mod session;
 mod started;
+mod wait;
 
 use std::path::PathBuf;
 use std::time::Duration;
 
-use bw_core::exit::Refusal;
 use bw_core::location::Location;
-use bw_core::paths::Endpoint;
-use bw_rpc_client::location;
+use bw_rpc_client::{location, start};
 
 pub use attempt::Deadlines;
 use attempt::{Missed, attempt};
 pub use launch::{Engine, Exited, Launch, Launched, Process};
 pub use session::{Log, Session};
+use wait::Started;
 
 use crate::cli::GlobalArgs;
 use crate::exit;
@@ -50,6 +50,8 @@ pub struct Start<L> {
     pub poll: Duration,
     /// Tries after the start before giving up.
     pub attempts: u32,
+    /// Before an engine that found the data folder held is started again.
+    pub restart: Duration,
     pub deadlines: Deadlines,
 }
 
@@ -59,6 +61,7 @@ impl Default for Start<Process> {
             launcher: Process::beside_this_program(),
             poll: POLL,
             attempts: ATTEMPTS,
+            restart: start::RESTART_PAUSE,
             deadlines: DEADLINES,
         }
     }
@@ -102,73 +105,22 @@ impl<L: Launch> LocalEngine<L> {
             Failure::new(exit::USAGE, "no per-user data folder on this system").hint("pass --data-dir.")
         })
     }
-
-    /// Tries until the engine answers, `attempts` times `poll` apart.
-    /// Before each try it looks whether the engine this run started, if
-    /// any, has ended: one that found another engine holding the folder
-    /// leaves that one to be tried; any other end ends the wait.
-    async fn wait(&self, at: &Location, mut started: Option<Box<dyn Launched>>) -> Result<Session, Failure> {
-        let mut last = Waiting::Absent;
-        for _ in 0..self.start.attempts {
-            tokio::time::sleep(self.start.poll).await;
-            if watch(&mut started)? {
-                last = Waiting::Held;
-            }
-            match attempt(at, self.start.deadlines).await {
-                Ok(session) => return Ok(session),
-                Err(Missed::Failed(failure)) => return Err(failure),
-                Err(Missed::Refused(endpoint)) => last = Waiting::Refused(endpoint),
-                Err(Missed::Absent) => {}
-            }
-        }
-        let endpoint = location::endpoint(&at.data);
-        Err(match last {
-            Waiting::Refused(endpoint) => Failure::refused_token(&endpoint),
-            Waiting::Held => Failure::held_elsewhere(&at.data, &endpoint),
-            Waiting::Absent => Failure::not_listening(&endpoint, self.start.attempts, self.start.poll),
-        })
-    }
-
-    async fn start_and_wait(&self, at: &Location) -> Result<Session, Failure> {
-        let started = self.start.launcher.launch(at).await;
-        let started = started.map_err(|error| Failure::not_started(&error))?;
-        self.wait(at, Some(started)).await
-    }
-}
-
-/// What the last tries met.
-enum Waiting {
-    Absent,
-    Refused(Endpoint),
-    /// The engine this run started found another holding the data folder.
-    Held,
-}
-
-/// Whether the started engine ended because another holds the data folder,
-/// which is no failure: that one may yet listen. Any other end is one.
-fn watch(started: &mut Option<Box<dyn Launched>>) -> Result<bool, Failure> {
-    let Some(engine) = started.as_mut() else {
-        return Ok(false);
-    };
-    let exited = engine.exited().map_err(|error| Failure::lost(&error))?;
-    let Some(exited) = exited else {
-        return Ok(false);
-    };
-    *started = None;
-    match exited.code.and_then(Refusal::of_status) {
-        Some(Refusal::AlreadyRunning) => Ok(true),
-        _ => Err(Failure::ended(&exited)),
-    }
 }
 
 impl<L: Launch> LocalEngine<L> {
+    /// Reaches the engine; one that is absent, or that closes the
+    /// connection before it answers the hello, is on its way out or never
+    /// ran, so one is started unless `--no-spawn` says not to.
     async fn reach(&self, at: &Location) -> Result<Session, Failure> {
         match attempt(at, self.start.deadlines).await {
             Ok(session) => Ok(session),
             Err(Missed::Failed(failure)) => Err(failure),
-            Err(Missed::Refused(_)) => self.wait(at, None).await,
-            Err(Missed::Absent) if self.may_spawn => self.start_and_wait(at).await,
-            Err(Missed::Absent) => Err(Failure::engine_unavailable()),
+            Err(Missed::Refused(_)) => self.wait(at, Started::None).await,
+            Err(Missed::Absent | Missed::Gone) if self.may_spawn => {
+                let started = self.launch(at).await?;
+                self.wait(at, started).await
+            }
+            Err(Missed::Absent | Missed::Gone) => Err(Failure::engine_unavailable()),
         }
     }
 }
