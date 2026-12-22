@@ -1,10 +1,9 @@
-//! File names that jobs hold in their folders, finished or not.
-
-use std::collections::HashSet;
+//! File names that jobs hold in their folders, finished or not, compared
+//! as each folder's volume compares names (ARCHITECTURE §7.5).
 
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::path::{ConflictPolicy, TargetPath, numbered};
+use bw_core::path::{ConflictPolicy, NameFolding, TargetPath, numbered};
 use bw_core::ports::JobRecord;
 
 use crate::engine::Shared;
@@ -16,10 +15,37 @@ pub(crate) fn taken(target: &TargetPath) -> AppError {
     AppError::NameTaken(name.to_string_lossy().into_owned())
 }
 
+/// The targets jobs hold. A target holds its part file's name too, so no
+/// job's file lands on another's part, nor its part on another's file.
+#[derive(Default)]
+pub(crate) struct Claims {
+    targets: Vec<TargetPath>,
+}
+
+impl Claims {
+    fn insert(&mut self, target: TargetPath) {
+        self.targets.push(target);
+    }
+
+    /// Whether `target`, or its part, is a name a held target or its part
+    /// has, as `folding` compares names.
+    fn holds(&self, target: &TargetPath, folding: NameFolding) -> bool {
+        let part = target.part_path();
+        self.targets.iter().any(|held| {
+            let is_its_part = folding.is_same(&held.part_path(), target.as_path());
+            folding.is_same(held.as_path(), target.as_path())
+                || is_its_part
+                || folding.is_same(held.as_path(), &part)
+        })
+    }
+}
+
 impl Engine {
     /// Refuses `target` when a job other than `id` has it as its own.
     pub(crate) async fn refuse_claimed(&self, id: JobId, target: &TargetPath) -> Result<(), AppError> {
-        if self.core.shared.claimed_targets(Some(id)).await?.contains(target) {
+        let shared = &self.core.shared;
+        let folding = shared.folding(target).await?;
+        if shared.claimed_targets(Some(id)).await?.holds(target, folding) {
             return Err(taken(target));
         }
         Ok(())
@@ -53,18 +79,25 @@ impl Shared {
             .await
     }
 
+    /// How the volume of `target`'s folder compares names.
+    async fn folding(&self, target: &TargetPath) -> Result<NameFolding, AppError> {
+        let folder = target.as_path().parent().unwrap_or(target.as_path());
+        self.storage.name_folding(folder).await.map_err(AppError::Storage)
+    }
+
     /// The policy decides only whether a file at `wanted` itself counts: a
     /// numbered name never replaces or stops at a file, under any policy.
     async fn first_free(
         &self,
         wanted: TargetPath,
-        claimed: &HashSet<TargetPath>,
+        claimed: &Claims,
         policy: ConflictPolicy,
     ) -> Result<TargetPath, AppError> {
+        let folding = self.folding(&wanted).await?;
         let mut candidate = wanted.clone();
         let mut attempt = 0;
         let mut is_file_ignored = policy != ConflictPolicy::Rename;
-        while self.is_taken(&candidate, claimed, is_file_ignored).await? {
+        while claimed.holds(&candidate, folding) || self.has_file(&candidate, is_file_ignored).await? {
             is_file_ignored = false;
             attempt += 1;
             candidate = TargetPath::new(numbered(wanted.as_path(), attempt)).map_err(AppError::from)?;
@@ -72,37 +105,33 @@ impl Shared {
         Ok(candidate)
     }
 
-    /// Whether another job holds `target`, or, unless `is_file_ignored`, a
-    /// file has it.
-    async fn is_taken(
-        &self,
-        target: &TargetPath,
-        claimed: &HashSet<TargetPath>,
-        is_file_ignored: bool,
-    ) -> Result<bool, AppError> {
-        if claimed.contains(target) {
+    /// Whether a file has `target`, unless `is_file_ignored`, or its part's
+    /// name, which a new job would take as its own part.
+    async fn has_file(&self, target: &TargetPath, is_file_ignored: bool) -> Result<bool, AppError> {
+        let part = TargetPath::new(target.part_path()).map_err(AppError::from)?;
+        let storage = &self.storage;
+        if storage.exists(&part).await.map_err(AppError::Storage)? {
             return Ok(true);
         }
         if is_file_ignored {
             return Ok(false);
         }
-        self.storage.exists(target).await.map_err(AppError::Storage)
+        storage.exists(target).await.map_err(AppError::Storage)
     }
 
     /// The targets of every job that holds its name, except job `except`,
     /// and of removed jobs while Undo can bring them back.
-    async fn claimed_targets(&self, except: Option<JobId>) -> Result<HashSet<TargetPath>, AppError> {
-        let mut targets: HashSet<TargetPath> = self
-            .removals
-            .held_targets(self.jobs.clock.now())
-            .into_iter()
-            .collect();
+    async fn claimed_targets(&self, except: Option<JobId>) -> Result<Claims, AppError> {
+        let mut claims = Claims::default();
+        for target in self.removals.held_targets(self.jobs.clock.now()) {
+            claims.insert(target);
+        }
         for job in self.jobs.state.jobs(None).await? {
             if Some(job.id) != except && holds_name(&job) {
-                targets.insert(self.claimed_target(&job).await?);
+                claims.insert(self.claimed_target(&job).await?);
             }
         }
-        Ok(targets)
+        Ok(claims)
     }
 
     /// Where `job`'s file is or will be: its stored name, else its job name.

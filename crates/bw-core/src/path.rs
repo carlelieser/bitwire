@@ -5,8 +5,12 @@ use std::path::{Component, Path, PathBuf};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
 
 use crate::filename::{MAX_NAME_BYTES, cut_to};
+
+/// The extension of the part file a target is written to before finalize.
+pub const PART_EXTENSION: &str = "bwpart";
 
 /// Why a path cannot be a download target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +79,49 @@ impl TargetPath {
 
     pub fn as_path(&self) -> &Path {
         &self.0
+    }
+
+    /// `<target>.bwpart`, beside the target, where its bytes are written
+    /// until finalize.
+    pub fn part_path(&self) -> PathBuf {
+        let mut name = self.0.file_name().unwrap_or_default().to_owned();
+        name.push(".");
+        name.push(PART_EXTENSION);
+        self.0.with_file_name(name)
+    }
+}
+
+/// How a volume compares file names (ARCHITECTURE §7.5): two names are one
+/// name there when their [`NameFolding::key`]s are equal.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NameFolding {
+    /// `Report.pdf` and `report.pdf` are one name.
+    pub is_case_insensitive: bool,
+    /// The composed and decomposed forms of a name, such as `é` as one code
+    /// point or as `e` and a combining accent, are one name.
+    pub is_normalization_insensitive: bool,
+}
+
+impl NameFolding {
+    /// The form of `name` that every name the volume holds as the same one
+    /// shares.
+    pub fn key(self, name: &str) -> String {
+        let composed: String = if self.is_normalization_insensitive {
+            name.nfc().collect()
+        } else {
+            name.to_owned()
+        };
+        if self.is_case_insensitive {
+            composed.to_lowercase()
+        } else {
+            composed
+        }
+    }
+
+    /// Whether `one` and `other` name the same entry of one folder.
+    pub fn is_same(self, one: &Path, other: &Path) -> bool {
+        let key = |path: &Path| path.file_name().map(|name| self.key(&name.to_string_lossy()));
+        one.parent() == other.parent() && key(one) == key(other)
     }
 }
 

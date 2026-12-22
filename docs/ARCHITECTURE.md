@@ -418,8 +418,17 @@ pub trait StoragePort: Send + Sync {
     async fn discard(&self, part: PartHandle) -> Result<(), StorageError>;
     async fn trash(&self, file: &TargetPath) -> Result<Trashed, StorageError>;
     async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError>;
+    async fn name_folding(&self, folder: &Path) -> Result<NameFolding, StorageError>;
 }
 ```
+
+`name_folding` says how the volume holding a folder compares names:
+whether it ignores case, and whether it holds a name's composed and
+decomposed Unicode forms as one. `bw-adapter-fs` learns case from the
+volume, looking up the deepest existing folder on the path with its
+letters' case swapped and comparing device and inode; normalization
+follows the platform (ignored on Apple file systems, compared bytewise
+elsewhere).
 
 `trash` says how the file can come back: `Restorable` with a handle that
 names where the Trash put it and a stamp telling it from a later file the
@@ -712,7 +721,14 @@ or a few bytes.
   A name a file has is numbered at add, and again after the probe, only
   under `Rename`. The policy applies to the wanted name alone: a numbered
   name (`name (1).ext` on) skips every file and every other job's name
-  under every policy. Under `Skip`, each attempt checks the name after the
+  under every policy. Names are compared as the target volume compares
+  them (`StoragePort::name_folding`), so a downloading `report.pdf` and a
+  new `Report.pdf` are one name on a volume that ignores case. A job's
+  name also holds its part's, `<name>.bwpart`: no job takes another's
+  part name, nor a name whose part name another job holds, and a name
+  whose part name a file already has is numbered, so a new job never
+  opens or deletes that file as a stale part; these hold under every
+  policy. Under `Skip`, each attempt checks the name after the
   probe and, when a file has it, fails the job with `file_exists` before
   fetching. Finalize applies the policy again, so a file that appears
   during the download is numbered around (`Rename`), replaced once the

@@ -204,7 +204,11 @@ async fn a_job_keeps_the_policy_it_was_added_under_when_the_setting_changes() {
 
 #[tokio::test(start_paused = true)]
 async fn a_numbered_name_skips_a_file_under_every_policy() {
-    for policy in [ConflictPolicy::Overwrite, ConflictPolicy::Skip, ConflictPolicy::Fail] {
+    for policy in [
+        ConflictPolicy::Overwrite,
+        ConflictPolicy::Skip,
+        ConflictPolicy::Fail,
+    ] {
         let fixture = under(policy, GatedProtocol::gated_at(BLOCK)).await;
         fixture.storage.put_file(folder().join("file (1).bin"), THEIRS);
         fixture.engine.add(download()).await.expect("add");

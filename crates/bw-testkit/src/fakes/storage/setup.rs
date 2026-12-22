@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use bw_core::path::NameFolding;
 use bw_core::ports::FreeSpace;
 
 use super::MemoryStorage;
@@ -35,6 +36,14 @@ impl MemoryStorage {
         state.folders.insert(path.clone(), true);
         state.spaces.insert(path, space);
         drop(state);
+        self
+    }
+
+    /// Makes every folder compare names as `folding` says, as a volume
+    /// that ignores case or normalization does.
+    #[must_use]
+    pub fn with_name_folding(self, folding: NameFolding) -> Self {
+        self.lock().folding = folding;
         self
     }
 

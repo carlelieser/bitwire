@@ -671,7 +671,9 @@ Free-form tags on jobs; filter and rules can match on tags.
   keeps the existing file, and fails the job with `file_exists`, keeping
   the download so **Retry** places it once the name is free. A name
   another job holds is numbered under every policy, and a numbered name
-  never lands on an existing file. A file that appears
+  never lands on an existing file. Names are compared as the folder's
+  volume compares them, so `Report.pdf` clashes with `report.pdf` where
+  case is ignored. A file that appears
   during the download meets the same policy at finalize
   ([ARCHITECTURE §7.5](ARCHITECTURE.md#75-disk-io)).
 - OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL.

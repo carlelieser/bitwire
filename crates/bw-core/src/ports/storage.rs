@@ -7,7 +7,7 @@ use bytes::Bytes;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
+use crate::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
 
 /// Part files on disk: allocate, write and read at offsets, finalize by
 /// atomic rename (FR-I3).
@@ -47,6 +47,10 @@ pub trait StoragePort: Send + Sync {
     async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError>;
     /// Whether a finished file already has the name `file`; parts do not count.
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError>;
+    /// How the volume holding `folder` compares names, so two jobs never
+    /// take names it holds as one. A folder that does not exist yet is
+    /// judged by the nearest one above it.
+    async fn name_folding(&self, folder: &Path) -> Result<NameFolding, StorageError>;
     /// Checks that `folder` is an existing folder that files can be created
     /// in. Fails with `NotFound` when it is missing or not a folder, and
     /// with `PermissionDenied` when it cannot be written.

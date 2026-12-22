@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath, numbered};
+use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath, numbered};
 use bw_core::ports::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
 use bytes::Bytes;
 
@@ -36,6 +36,8 @@ struct State {
     spaces: HashMap<PathBuf, FreeSpace>,
     /// Whether every write fails for lack of space.
     is_full: bool,
+    /// How every folder compares names; exact unless a test says otherwise.
+    folding: NameFolding,
 }
 
 #[derive(Debug)]
@@ -220,7 +222,16 @@ impl StoragePort for MemoryStorage {
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
         self.meeting.meet(file.as_path()).await;
-        Ok(self.lock().files.contains_key(file.as_path()))
+        let state = self.lock();
+        let folding = state.folding;
+        Ok(state
+            .files
+            .keys()
+            .any(|path| folding.is_same(path, file.as_path())))
+    }
+
+    async fn name_folding(&self, _folder: &Path) -> Result<NameFolding, StorageError> {
+        Ok(self.lock().folding)
     }
 
     async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
