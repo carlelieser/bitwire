@@ -398,7 +398,53 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 Per job: headers, cookies, user agent, referrer, HTTP auth (Basic, Digest,
 Bearer), TLS insecure opt-out (explicit, per host).
 
-- **Accept:** each option is observable in the test server's request log; credentials are absent from the database and logs (NFR-S2).
+- **Sign-in.** A job's credentials are a user name and password, or a
+  bearer token, sealed with its other request options
+  ([ARCHITECTURE §5](ARCHITECTURE.md#5-domain-model)). They are sent only
+  once the server answers `401` with a challenge, never before, and only
+  to the origin of the job's own link: never after a redirect to another
+  origin, which an `https` page sending the job to `http` always is. A
+  password answers the strongest scheme offered: Digest (RFC 7616,
+  `qop=auth` or a server without `qop`, SHA-256 before MD5, `-sess`
+  forms with `qop` only, their key made once from the first answer's
+  `cnonce`), else Basic; a token answers only Bearer. A Digest challenge
+  whose realm, nonce, or opaque holds more than 1 KiB is not answered. A
+  source remembers how its origin asked until its attempt ends, so its
+  later requests answer at once, a Digest nonce counting its uses (`nc`),
+  and an answer the server calls stale is given once more with the new
+  nonce.
+- **Unencrypted links.** Credentials for an `http` link are refused
+  unless `allowUnencrypted` says the person accepts that anyone on the
+  way can read them (Basic and Bearer send them as they are; Digest
+  hashes the password, but only weakly with MD5, and over `http` it gives
+  no protection against an active attacker, who can offer Basic in its
+  place, read the answer, or change the file, since `qop=auth` covers no
+  byte of it). A link that holds its
+  own user name and password (`https://user:pass@host/`) gives them as
+  credentials, which may go over `http` only when the link itself is
+  `http`; they leave the link the job stores and reports. A
+  `job.refreshSource` link that holds them is refused, and while a job
+  has credentials, so is one on another origin. A job added before
+  this keeps its link's login only until the engine next opens or tries
+  it, which moves the login into its credentials.
+- **Upgrades.** Credentials of an `http` link also go where a redirect
+  only upgrades it: `https` on the same host, both on their scheme's
+  default port (`http://host/` to `https://host/`). No other origin gets
+  them, nor a port that is not the scheme's default.
+- **Failure.** A `401` the job has no credentials for, or none of a
+  scheme offered, fails it with `auth_required` and `detail:
+  sign_in_needed`; one its credentials may not go to (another origin than
+  their link's, or `http` without `allowUnencrypted`), with
+  `sign_in_not_sent`, so a client never asks for a password that could
+  not be sent either; one that refuses the credentials sent, with
+  `sign_in_rejected`. Each carries `challenge { origin, schemes, realm?
+  }`: the origin that asked, the schemes offered that Bitwire answers,
+  and the server's realm, its own text cut to 128 characters without
+  control characters, shown and never acted on. A `407` comes
+  from a proxy, which the job's credentials never go to:
+  `proxy_sign_in_needed`, for the proxy settings (F-2.5). After
+  `job.update` gives new credentials, `job.retry` resumes from the part.
+- **Accept:** each option is observable in the test server's request log; credentials are absent in plain text from the database and logs, which hold them only sealed under a key that only the OS keychain holds; one key opens every job's secrets, and the keychain gives no access control per credential (NFR-S2).
 
 ### F-2.7 HTTP/3 — `v0.4` · FR-T6
 
@@ -1213,7 +1259,7 @@ the code and data.
 | Progress | Shown | 4 pt bar and percentage; during `Verifying` and `PostProcessing` the bar tracks that step and the label names it ("Verifying 63%") | Size unknown: indeterminate bar and bytes so far ("312 MB") |
 | Speed | Shown | "12.4 MB/s" | Blank when not downloading |
 | ETA | Shown | "<1 min", "3 min", "1 h 12 min", "2 d 4 h" | "—" |
-| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable" | — |
+| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`) | — |
 | Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
 | Connections | Hidden | Active connection count | Blank when not downloading |
 | Checksum | Hidden | "Mismatch" in the error color, "Unverified" muted, or "Verified" (F-4.1); sorts mismatches first | Blank without a checksum the engine computes |
@@ -1355,6 +1401,9 @@ are not updated until scrolled into view.
    | `disk_full`, volume unreadable | "The disk ran out of space." | **Resume** |
    | Credential store unavailable (`detail: credentials_unavailable`) | "Bitwire couldn't reach the system keychain. Unlock it, then retry." | **Retry** |
    | Saved request context unreadable (`detail: credentials_unreadable`) | "This download's saved cookies and headers can't be read." | — |
+   | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
+   | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Retry**; **Sign in…** once built |
+   | Proxy sign-in (`detail: proxy_sign_in_needed`) | "The proxy needs a sign-in." | — |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
 
@@ -1454,7 +1503,7 @@ out are in ARCHITECTURE §8.1; each reads:
 | `verified` | "Matches its {algorithms} checksum" |
 | `checksum_mismatch` | "Doesn't match its {algorithm} checksum. Downloading again." |
 | `completed` | "Completed" |
-| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message}; with neither, "Failed: couldn't write {file}"; with `detail`, "Failed: keychain unavailable" (`credentials_unavailable`) or "Failed: saved cookies unreadable" (`credentials_unreadable`), worded as the State column words it |
+| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message}; with neither, "Failed: couldn't write {file}"; with `detail`, "Failed: keychain unavailable" (`credentials_unavailable`), "Failed: saved cookies unreadable" (`credentials_unreadable`), or a sign-in's detail, worded as the State column words it |
 | `stopped` | "Bitwire quit. Queued again at the next start." |
 | `interrupted` | "Bitwire stopped while this was running. Queued again." |
 | `retried` | "Retried" |
@@ -1845,6 +1894,87 @@ and **Remove**.
 **Restore built-in categories** resets them. **Add category** opens a
 sheet with name, extensions, folder.
 
+The section has two rows, **Built-in categories** and **Your categories**,
+each listing its setting's categories in their order (F-3.3), read from the
+window's read of the settings, which the shared category list (§5 "Sidebar")
+is made from. A category shows its name, its first six extensions and how many
+more, and its folder (or that it is named after the category inside the
+download folder), with **Edit…** and, for the person's own, **Remove**. The
+built-in row ends with **Restore built-in categories**, behind a confirmation
+(below); the person's with **Add category…**, disabled at 64 with "There can
+be at most 64." There is no control to reorder the person's categories: they
+are matched in the order they were added. **Restore defaults** resets both
+lists.
+
+**Edit…** and **Add category…** open one sheet, 480 pt wide: **Name**,
+**Extensions** (a tag list: Enter or a comma adds what was typed, and Enter in the empty field saves the sheet like Enter in the other fields; a leading dot
+and capitals are dropped and a repeat kept once; a word that is not letters and
+digits, up to 16, is left out and named under the field), and **Folder** (blank,
+or a full path, with **Choose…**). **Save** (**Add** for a new category) is off
+while a name or folder is wrong. The window checks what the engine checks, and
+says it under the field before sending: a name that is not 1 to 64 characters,
+cannot be a folder's name, or that another category has (in NFC, ignoring case,
+across both lists), and a folder that is not a full path, which it says as
+"Enter a full path." and not as a folder that does not exist: a full path is
+one the engine reads as such, so a drive (`C:\Media`) or `\\` on Windows and
+one from the root (`/Volumes/Media`) everywhere else, by the platform the
+window runs on, which is where the engine runs. An extension another
+category lists is allowed, as the engine allows it; the field says which
+categories list it. A new category's id is its name's lowercase letters and
+digits joined by `-`, made unique with `-2`, `-3`, and so on (`category` where
+the name has none). **Remove** reads how many downloads are in the category
+and asks (below); while it reads, the row is busy ("Counting…") and every
+**Remove** is off, so a press cannot start a second read. The read is the
+first page of 1,000, and the question says "More than 1,000" when there is a
+page after it. If it cannot be read the row says why and nothing is asked.
+
+**Refused categories.** A refusal shows under the field of the category it
+names. The engine names the list in `data.field` and the place in `data.path`
+(`categories.user[2].name`), and no rule, so the window words each place from
+its list and field alone: a name, "The engine didn't accept this name. Use 1 to
+64 characters that can name a folder, and no name another category has."; extensions,
+"The engine didn't accept these extensions. Use letters and digits, up to 16
+each, and at most 64."; a folder, "This folder doesn't exist, or Bitwire can't
+write to it."; a list as a whole, "The engine didn't accept your categories.
+There can be at most 64." or "The engine didn't accept the built-in
+categories." A refusal about a category other than the one the sheet is open
+for (the engine checks every folder of the list it is given, so another
+category's folder on an unmounted drive refuses this save) shows on that
+category's row, which stays after the sheet is closed until something changes,
+and in the sheet as an alert that names the category: "Nothing was saved. The
+folder of {name} doesn't exist, or Bitwire can't write to it. Close this sheet
+and fix it in its row." (a name, "The name of {name} isn't one the engine
+accepts."; extensions, "The extensions of {name} aren't ones the engine
+accepts."). The alert does not open that category's sheet, which would drop what
+was typed. A removal the engine refuses keeps its dialog open and says in it,
+as an alert, "{name} was not removed." and the same sentence about the category
+the engine named. One the window has no sentence for shows the engine's message. A list a variable, a flag, or the policy fixes is worded from
+its layer, as for every setting, and its controls are disabled, except that
+**Edit…** reads **View…** and opens the category to be read: a sheet titled "View
+{name}" with the name, every extension (the row shows six), and the folder, none
+of them changeable, "{who fixes the list} Its categories can be read here, not
+changed.", and only **Close**. When the limit note ("There can be at most 64.")
+shows on a fixed list, the line saying who fixes the list follows it in the
+same message.
+
+**Edits that overlap.** Each list is sent whole, so the window sends one change
+of a list at a time: a second change (a removal while a save waits for its
+reply, say) waits for the reply and is made from the list as that reply left
+it, not from the list the person saw when asking. A category's sheet that was
+opened before another window removed the category refuses **Save** with "This
+category was removed elsewhere." in the sheet, and does not add it back. A new
+category whose id was taken in the meantime gets the next free one.
+
+Restoring the built-in categories gives them Bitwire's names back, and the
+engine refuses that while a category of the person's has one of those names
+(it reads the lists together), at that category's entry. The window checks
+first (the dialog table says what it shows); if the engine still refuses, the
+dialog stays open and says, from `data.field` and `data.path` and not from the
+engine's message, "Nothing was restored. {name} in Your categories has the name
+of a built-in category. Rename it first." **Restore defaults** of the section
+empties the person's list along with the built-in one, so it is refused only
+when something fixes that list.
+
 **Privacy**
 
 | Setting | Control | Default | Key |
@@ -2036,8 +2166,9 @@ Fields, top to bottom: Name; Folder (path, **Choose…**); Queue (select);
 Category (select, below); Speed limit (switch, number, unit); Connections (stepper 1–32, empty means
 "Use default ({n})", where {n} is `connections.per_job`); Checksum (as in the
 add dialog); **Advanced**, collapsed: headers (key/value list), cookies,
-username and password (the password field reads "Saved" when stored and is
-never prefilled), user agent, referrer.
+username and password (when stored, both read "Saved" and neither is
+prefilled: the engine reports only that credentials are stored, and their
+scheme), user agent, referrer.
 
 Until sign-in is built (see [TODO](TODO.md)), Advanced has no username or
 password. Checksum
@@ -2171,7 +2302,9 @@ is deleted.
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
-| Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost." | — | **Keep** / **Restore** |
+| Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten, and those that sorting put in its folder move to the folder of the category they get."; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets."; none: "No downloads are in it."; past the first page of 1,000: "More than 1,000 downloads in it will go to the category their names give them." | — | **Keep** / **Remove** |
+| Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
+| Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost."; in Categories, when the person's list is fixed (so it is not emptied) and has such a name, the text above for a fixed list, and **Restore** is off | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
 
 After confirming:

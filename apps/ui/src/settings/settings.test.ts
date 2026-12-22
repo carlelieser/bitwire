@@ -85,6 +85,10 @@ describe("search", () => {
     expect(search(SECTIONS, "retries").map((section) => [section.id, Object.keys(section.settings)])).toEqual([["connections", ["maxAttempts"]]]);
     expect(Object.keys(search(SECTIONS, "appear")[0]?.settings ?? {})).toEqual(["theme", "density"]);
     expect(search(SECTIONS, "zzz")).toEqual([]);
+    expect(search(SECTIONS, "categor").map((section) => [section.id, Object.keys(section.settings)])).toEqual([
+      ["general", ["sortByCategory"]],
+      ["categories", ["builtin", "user"]],
+    ]);
   });
 
   it("lists the connection limits in the order of the spec", () => {
@@ -111,8 +115,8 @@ describe("search", () => {
 
 describe("sections", () => {
   it("offers the menu bar and Dock settings on macOS only", () => {
-    expect(Object.keys(sectionsFor("MacIntel")[0]?.settings ?? {})).toEqual(["folder", "skipAddDialog", "clipboard", "updateCheck", "updateChannel", "updateNow", "showSpeed", "alwaysInDock"]);
-    expect(Object.keys(sectionsFor("Win32")[0]?.settings ?? {})).toEqual(["folder", "skipAddDialog", "clipboard", "updateCheck", "updateChannel", "updateNow"]);
+    expect(Object.keys(sectionsFor("MacIntel")[0]?.settings ?? {})).toEqual(["folder", "sortByCategory", "skipAddDialog", "clipboard", "updateCheck", "updateChannel", "updateNow", "showSpeed", "alwaysInDock"]);
+    expect(Object.keys(sectionsFor("Win32")[0]?.settings ?? {})).toEqual(["folder", "sortByCategory", "skipAddDialog", "clipboard", "updateCheck", "updateChannel", "updateNow"]);
   });
 });
 
@@ -185,7 +189,15 @@ describe("actions", () => {
 
     await restore(subject.stores, "general");
 
-    expect(subject.resets).toEqual([["clipboard.enabled", "clipboard.extensions", "update.channel"]]);
+    expect(subject.resets).toEqual([["storage.sort_by_category", "clipboard.enabled", "clipboard.extensions", "update.channel"]]);
+  });
+
+  it("restores both category lists with the Categories section, and sorting by category with General", async () => {
+    const subject = stores();
+
+    await restore(subject.stores, "categories");
+
+    expect(subject.resets).toEqual([["categories.builtin", "categories.user"]]);
   });
 
   it("restores the checksum discovery switch with the Downloads section", async () => {
@@ -221,7 +233,7 @@ describe("actions", () => {
 
     await restore(subject.stores, "general");
 
-    expect(subject.resets).toEqual([["storage.default_dir", "clipboard.enabled", "clipboard.extensions", "update.check", "update.channel"]]);
+    expect(subject.resets).toEqual([["storage.default_dir", "storage.sort_by_category", "clipboard.enabled", "clipboard.extensions", "update.check", "update.channel"]]);
     expect(subject.client.settings()).toEqual({ ...DEFAULTS, theme: "dark" });
   });
 

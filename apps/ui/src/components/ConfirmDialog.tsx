@@ -3,6 +3,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
+import { InlineAlert } from "./InlineAlert";
 
 /** An option the person sets before confirming. */
 export interface ConfirmCheck {
@@ -19,6 +20,13 @@ export interface ConfirmDialogProps {
   keep: string;
   confirm: string;
   checks?: ConfirmCheck[];
+  /** The confirm button is off, as when what it would do cannot be done yet. */
+  isConfirmOff?: boolean;
+  /** Confirming leaves the dialog open, for the caller to close once its work is done; the confirm button is off while `isBusy`. */
+  isHeld?: boolean;
+  isBusy?: boolean;
+  /** Why the confirmed work was not done, shown in the dialog as an alert. */
+  problem?: string | undefined;
   onClose: () => void;
   /** The ids of the checked options, when confirmed. */
   onConfirm: (checked: ReadonlySet<string>) => void;
@@ -58,7 +66,9 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   };
   const options = createChecked(props.checks ?? []);
   const confirm = () => {
-    props.onClose();
+    if (props.isHeld !== true) {
+      props.onClose();
+    }
     props.onConfirm(options.checked());
   };
   return (
@@ -70,9 +80,10 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
             <AlertDialog.Title class="bw-confirm-title">{props.title}</AlertDialog.Title>
             <AlertDialog.Description class="bw-confirm-body">{props.body}</AlertDialog.Description>
             <Show when={props.checks}>{(checks) => <Options checks={checks()} options={options} />}</Show>
+            <Show when={props.problem}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
             <div class="bw-confirm-buttons">
               <Button onClick={() => props.onClose()}>{props.keep}</Button>
-              <Button variant="destructive" onClick={confirm}>
+              <Button variant="destructive" disabled={props.isConfirmOff === true || props.isBusy === true} onClick={confirm}>
                 {props.confirm}
               </Button>
             </div>

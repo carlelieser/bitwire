@@ -110,6 +110,7 @@ async fn fail(shared: &Shared, id: JobId, failure: AdapterFailure) {
         edit: |job: &mut JobRecord| {
             job.error_message = Some(failure.message);
             job.error_detail = failure.detail;
+            job.error_challenge = failure.challenge.map(|challenge| *challenge);
         },
         extra: Vec::new(),
         notes: vec![failed],

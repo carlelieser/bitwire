@@ -587,12 +587,14 @@ dependencies = [
  "bw-runtime",
  "bw-testkit",
  "bytes",
+ "getrandom 0.3.4",
  "http",
  "http-body-util",
  "httpdate",
  "hyper",
  "hyper-rustls",
  "hyper-util",
+ "md-5",
  "mime",
  "percent-encoding",
  "rustls",
@@ -601,6 +603,7 @@ dependencies = [
  "tokio",
  "tower-service",
  "url",
+ "zeroize",
 ]
 
 [[package]]
@@ -680,11 +683,13 @@ dependencies = [
  "bw-testkit",
  "dirs",
  "getrandom 0.4.4",
+ "rusqlite",
  "serde_json",
  "sha2",
  "tempfile",
  "tokio",
  "toml",
+ "url",
 ]
 
 [[package]]
@@ -755,6 +760,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "md-5",
+ "percent-encoding",
  "rcgen",
  "rustls",
  "serde_json",

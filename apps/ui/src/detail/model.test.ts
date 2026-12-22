@@ -40,6 +40,16 @@ describe("problem", () => {
     expect(failed("credentials_unreadable")).toEqual({ text: "This download's saved cookies and headers can't be read." });
   });
 
+  it("words each sign-in failure from its detail, not from the message", () => {
+    const failed = (detail: "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed") =>
+      problem({ state: "failed", error: { kind: "auth_required", message: "cdn.example.net asked for a sign-in", detail } }, 1000)?.text;
+
+    expect(failed("sign_in_needed")).toBe("The server needs a sign-in.");
+    expect(failed("sign_in_not_sent")).toBe("Another site asked for a sign-in. This download's credentials only go to its own site.");
+    expect(failed("sign_in_rejected")).toBe("The server refused the sign-in.");
+    expect(failed("proxy_sign_in_needed")).toBe("The proxy needs a sign-in.");
+  });
+
   it("stays quiet about pauses the user made and running jobs", () => {
     expect(problem({ state: "paused", pausedReason: "user" }, 1000)).toBeUndefined();
     expect(problem({ state: "paused", pausedReason: "queue" }, 1000)).toBeUndefined();

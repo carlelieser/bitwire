@@ -7,8 +7,11 @@ export function wordsIn(text: string): string[] {
 
 export type TagKeyAction = "add" | "removeLast" | "none";
 
-/** Enter and a comma add what was typed; Backspace in an empty field takes the last tag back. */
+/** Enter and a comma add what was typed, except that Enter in an empty field is left to whatever holds the field, such as a form that Enter saves; Backspace in an empty field takes the last tag back. */
 export function tagKeyAction(key: string, typed: string, count: number): TagKeyAction {
+  if (key === "Enter" && typed.trim() === "") {
+    return "none";
+  }
   if (key === "Enter" || key === ",") {
     return "add";
   }

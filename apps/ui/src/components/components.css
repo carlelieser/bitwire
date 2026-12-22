@@ -152,6 +152,7 @@
 
 .bw-sheet-title {
   margin: 0;
+  overflow-wrap: anywhere;
   padding: var(--space-4) var(--space-4) 0;
   font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line) var(--type-title-family);
 }

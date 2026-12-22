@@ -12,12 +12,13 @@ use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
+use bw_core::request_rules;
 use bw_core::scheduler::holds_slot;
 use serde_json::Value;
 
 use crate::commands::jobs_result;
 use crate::errors::{app_error, invalid_params};
-use crate::request::{app_error_within, request_context};
+use crate::request::{app_error_within, refused, request_context};
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
 
@@ -44,9 +45,13 @@ pub async fn status(engine: &Engine, version: &str) -> Outcome {
 pub async fn probe(engine: &Engine, params: Value) -> Outcome {
     let params: ProbeParams = parse(params)?;
     let within = |error| app_error_within(OPTIONS, error);
-    let context =
+    let mut context =
         request_context(&params.options).map_err(|refusal| within(AppError::RequestOption(refusal)))?;
-    let input = locator(&params.input)?;
+    let (input, login) =
+        request_rules::take_login(locator(&params.input)?).map_err(|refusal| refused(refusal.at("input")))?;
+    if context.credentials.is_none() {
+        context.credentials = login;
+    }
     let (probe, published) = tokio::join!(
         engine.probe(input.clone(), context),
         engine.published_checksum(&input)

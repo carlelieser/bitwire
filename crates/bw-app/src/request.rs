@@ -7,7 +7,7 @@ use std::fmt;
 
 use bw_core::ids::JobId;
 use bw_core::ports::{JobRecord, StateWrite};
-use bw_core::request::{Referrer, RequestContext, Secret};
+use bw_core::request::{Credentials, Referrer, RequestContext, Secret};
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 
 use crate::settings::PER_JOB;
@@ -23,6 +23,7 @@ pub struct RequestChange {
     pub cookies: Option<Option<Secret>>,
     pub user_agent: Option<Option<String>>,
     pub referrer: Option<Option<Referrer>>,
+    pub credentials: Option<Option<Credentials>>,
 }
 
 impl fmt::Debug for RequestChange {
@@ -33,6 +34,7 @@ impl fmt::Debug for RequestChange {
             .field("cookies", &self.cookies.as_ref().map(Option::is_some))
             .field("user_agent", &self.user_agent.as_ref().map(Option::is_some))
             .field("referrer", &self.referrer.as_ref().map(Option::is_some))
+            .field("credentials", &self.credentials.as_ref().map(Option::is_some))
             .finish()
     }
 }
@@ -49,6 +51,7 @@ impl RequestChange {
             cookies: self.cookies.clone().flatten(),
             user_agent: self.user_agent.clone().flatten(),
             referrer: self.referrer.clone().flatten(),
+            credentials: self.credentials.clone().flatten(),
             ..RequestContext::default()
         }
     }
@@ -70,6 +73,9 @@ impl RequestChange {
         }
         if let Some(referrer) = self.referrer {
             context.referrer = referrer;
+        }
+        if let Some(credentials) = self.credentials {
+            context.credentials = credentials;
         }
     }
 }
@@ -120,6 +126,7 @@ impl Engine {
         let mut context = self.stored_context(job).await?;
         change.apply(&mut context);
         request_rules::check(&context).map_err(AppError::RequestOption)?;
+        request_rules::check_sent_to(&context, &job.input).map_err(AppError::RequestOption)?;
         let revision = job.context_revision.checked_add(1).ok_or_else(|| {
             AppError::InvalidInput("the job's request options cannot change again".to_owned())
         })?;

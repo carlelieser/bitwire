@@ -7,7 +7,7 @@ use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::job::JobView;
-use super::request::{OptionsChange, RequestHeader, RequestParams};
+use super::request::{CredentialsParams, OptionsChange, RequestHeader, RequestParams};
 use crate::request::Secret;
 
 /// `job.add`.
@@ -178,6 +178,10 @@ pub struct AddOptions {
     /// It can name a private page, so it is a secret like the cookies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub referrer: Option<Secret>,
+    /// How each job signs in when its server asks; only when every input
+    /// that takes them shares one origin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credentials: Option<CredentialsParams>,
 }
 
 impl AddOptions {
@@ -188,6 +192,7 @@ impl AddOptions {
             cookies: self.cookies.clone(),
             user_agent: self.user_agent.clone(),
             referrer: self.referrer.clone(),
+            credentials: self.credentials.clone(),
         }
     }
 }

@@ -85,6 +85,17 @@
             ],
             "description": "The `Cookie` header's value, such as `session=abc; theme=dark`."
           },
+          "credentials": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialsParams"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How each job signs in when its server asks; only when every input\nthat takes them shares one origin."
+          },
           "directory": {
             "description": "Absolute folder for the files; defaults to the queue's, then the\ncategory's while `storage.sort_by_category` is on, then\n`storage.default_dir`.",
             "type": [
@@ -176,6 +187,54 @@
           "jobs"
         ],
         "type": "object"
+      },
+      "AuthChallenge": {
+        "description": "How a server asked for a sign-in, for a client to ask the person.",
+        "properties": {
+          "origin": {
+            "description": "The origin that asked (`https://files.example.com`), which may be a\nredirect's rather than the link's own.",
+            "type": "string"
+          },
+          "realm": {
+            "description": "The server's name for what it protects: its own text, to show as it\nis and never to act on. At most [`AuthChallenge::MAX_REALM_CHARS`]\ncharacters, without control characters; absent when it gave none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schemes": {
+            "description": "The schemes the server offered that Bitwire answers, in the\nserver's order and without repeats; empty when it offered none of them.",
+            "items": {
+              "$ref": "#/components/schemas/AuthScheme"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "origin",
+          "schemes"
+        ],
+        "type": "object"
+      },
+      "AuthScheme": {
+        "description": "A way of signing in to a server that Bitwire can answer (RFC 9110 §11).",
+        "oneOf": [
+          {
+            "const": "basic",
+            "description": "With a user name and password (RFC 7617).",
+            "type": "string"
+          },
+          {
+            "const": "digest",
+            "description": "With a user name and password, which never cross the network (RFC 7616).",
+            "type": "string"
+          },
+          {
+            "const": "bearer",
+            "description": "With a token (RFC 6750).",
+            "type": "string"
+          }
+        ]
       },
       "CategorySetting": {
         "additionalProperties": false,
@@ -426,6 +485,84 @@
         ],
         "type": "object"
       },
+      "CredentialsParams": {
+        "description": "How to sign in, sent only once the server asks and only to the input's\nown origin. To an `http` input only with `allowUnencrypted`, as anyone\non the way could read them.",
+        "oneOf": [
+          {
+            "description": "Sent with HTTP Digest or Basic, as the server asks; Digest when it offers both.",
+            "properties": {
+              "allowUnencrypted": {
+                "default": false,
+                "type": "boolean"
+              },
+              "password": {
+                "$ref": "#/components/schemas/Secret"
+              },
+              "scheme": {
+                "const": "password",
+                "type": "string"
+              },
+              "userName": {
+                "$ref": "#/components/schemas/Secret",
+                "description": "Printable ASCII without a colon."
+              }
+            },
+            "required": [
+              "scheme",
+              "userName",
+              "password"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Sent as `Authorization: Bearer`.",
+            "properties": {
+              "allowUnencrypted": {
+                "default": false,
+                "type": "boolean"
+              },
+              "scheme": {
+                "const": "bearer",
+                "type": "string"
+              },
+              "token": {
+                "$ref": "#/components/schemas/Secret",
+                "description": "`token68`: letters, digits, and `-._~+/`, then any `=` signs."
+              }
+            },
+            "required": [
+              "scheme",
+              "token"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "CredentialsScheme": {
+        "description": "What a job's credentials are, as `scheme` names them in `credentials`.",
+        "enum": [
+          "password",
+          "bearer"
+        ],
+        "type": "string"
+      },
+      "CredentialsView": {
+        "description": "That the job has credentials, and of what kind, without them.",
+        "properties": {
+          "allowUnencrypted": {
+            "description": "Whether they may go to an `http` origin.",
+            "type": "boolean"
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/CredentialsScheme"
+          }
+        },
+        "required": [
+          "scheme",
+          "allowUnencrypted"
+        ],
+        "type": "object"
+      },
       "DiskFullView": {
         "description": "The volume a `disk_full` pause found full.",
         "properties": {
@@ -510,6 +647,17 @@
       "ErrorCause": {
         "description": "Why a probe failed, as a failed job would say it.",
         "properties": {
+          "challenge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthChallenge"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the server asked for a sign-in, for `auth_required`."
+          },
           "detail": {
             "anyOf": [
               {
@@ -690,6 +838,11 @@
             "type": "string"
           },
           {
+            "const": "credentials",
+            "description": "`job.add`'s, `job.update`'s, and `job.probe`'s `credentials`.",
+            "type": "string"
+          },
+          {
             "const": "query",
             "description": "`job.list`'s `query`.",
             "type": "string"
@@ -755,6 +908,26 @@
           {
             "const": "credentials_unreadable",
             "description": "The key that seals request contexts is missing or malformed, the\nstore holds it in a form it cannot hand back, or the job's saved\ncontext does not open with it.",
+            "type": "string"
+          },
+          {
+            "const": "sign_in_needed",
+            "description": "The server asked for a sign-in the job has no credentials for, or\nnone of a kind it offered.",
+            "type": "string"
+          },
+          {
+            "const": "sign_in_not_sent",
+            "description": "The server asked for a sign-in the job's credentials may not go\nto: another origin than their link's, or `http` without\n`allowUnencrypted`. New ones would not be sent either.",
+            "type": "string"
+          },
+          {
+            "const": "sign_in_rejected",
+            "description": "The server refused the job's credentials.",
+            "type": "string"
+          },
+          {
+            "const": "proxy_sign_in_needed",
+            "description": "A proxy asked for a sign-in (`407`); proxies sign in with their own\nsettings (F-2.5), never with the job's credentials.",
             "type": "string"
           }
         ]
@@ -861,6 +1034,17 @@
       },
       "JobErrorView": {
         "properties": {
+          "challenge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthChallenge"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the server asked for a sign-in, for `auth_required`."
+          },
           "detail": {
             "anyOf": [
               {
@@ -1841,6 +2025,18 @@
             "description": "Replaces the shared `Cookie` value, or `null` to send none.",
             "x-clearable": true
           },
+          "credentials": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialsParams"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replaces the shared credentials, or `null` to sign in with none.",
+            "x-clearable": true
+          },
           "downloadLimit": {
             "description": "1,000 to 100,000,000,000 bytes per second for this job alone, or\n`null` for none.",
             "format": "uint64",
@@ -2247,7 +2443,7 @@
         "type": "object"
       },
       "RequestParams": {
-        "description": "Cookies, headers, user agent, and referrer for a request. They are\nstored encrypted; cookies and headers go only to the input's own origin\n(scheme, host, and port).",
+        "description": "Cookies, headers, user agent, referrer, and credentials for a request.\nThey are stored encrypted; cookies, headers, and credentials go only to\nthe input's own origin (scheme, host, and port).",
         "properties": {
           "cookies": {
             "anyOf": [
@@ -2259,6 +2455,17 @@
               }
             ],
             "description": "The `Cookie` header's value, such as `session=abc; theme=dark`."
+          },
+          "credentials": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialsParams"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How to sign in when the server asks."
           },
           "headers": {
             "description": "Extra request headers, in order; a name may repeat.",
@@ -2289,7 +2496,7 @@
         "type": "object"
       },
       "RequestView": {
-        "description": "What a job's requests carry, as `job.get` with `include: [\"request\"]`\nshows it. It has no field for a header or cookie value, so no secret\ncan reach it (ARCHITECTURE §12.2).",
+        "description": "What a job's requests carry, as `job.get` with `include: [\"request\"]`\nshows it. It has no field for a header or cookie value, nor for a user\nname, password, or token, so no secret can reach it (ARCHITECTURE §12.2).",
         "properties": {
           "cookies": {
             "anyOf": [
@@ -2301,6 +2508,17 @@
               }
             ],
             "description": "Absent when the job sends no cookies."
+          },
+          "credentials": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialsView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Absent when the job has no credentials."
           },
           "headerNames": {
             "description": "The extra headers' names, in order; a repeated name repeats.",
@@ -3298,6 +3516,22 @@
               }
             ],
             "description": "Replaces the `Cookie` value, or `null` to remove it.",
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "credentials",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialsParams"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replaces the credentials, or `null` to remove them.",
             "x-clearable": true
           }
         },

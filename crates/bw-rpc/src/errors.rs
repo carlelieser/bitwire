@@ -37,6 +37,7 @@ pub fn app_error(error: AppError) -> RpcError {
                 kind: failure.kind,
                 status: failure.status,
                 detail: failure.detail,
+                challenge: failure.challenge.as_deref().cloned(),
             });
         }
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
