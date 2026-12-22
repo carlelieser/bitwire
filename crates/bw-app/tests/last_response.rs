@@ -172,3 +172,49 @@ async fn a_login_moved_out_of_the_link_clears_the_response() {
 
     assert_eq!(again.engine.last_response(id).await.expect("read"), None);
 }
+
+/// The probe of a resumed `probed()` job fails with `failure`.
+async fn failing_probe(failure: AdapterFailure) -> (Fixture, JobId) {
+    let (fixture, id) = probed().await;
+    fixture.engine.pause(id).await.expect("pause");
+    fixture.protocol.fail_next_probe(failure);
+    fixture.engine.resume(id).await.expect("resume");
+    fixture
+        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .await;
+    (fixture, id)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_probe_that_fails_stores_the_response_that_failed_it() {
+    let refused =
+        AdapterFailure::new(JobErrorKind::LinkExpired, Retry::Fatal, "403").with_response(answer(403));
+
+    let (fixture, id) = failing_probe(refused).await;
+
+    assert_eq!(
+        fixture.engine.last_response(id).await.expect("read"),
+        Some(answer(403))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_probe_that_gets_no_response_clears_the_stored_one() {
+    let unreachable = AdapterFailure::new(JobErrorKind::Network, Retry::Fatal, "no route");
+
+    let (fixture, id) = failing_probe(unreachable).await;
+
+    assert_eq!(fixture.engine.last_response(id).await.expect("read"), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_probe_that_reports_no_response_clears_the_stored_one() {
+    let (fixture, id) = probed().await;
+    fixture.engine.pause(id).await.expect("pause");
+    fixture.protocol.answer_without_response();
+    fixture.protocol.release();
+    fixture.engine.resume(id).await.expect("resume");
+    fixture.wait_for_state(id, State::Complete).await;
+
+    assert_eq!(fixture.engine.last_response(id).await.expect("read"), None);
+}

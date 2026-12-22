@@ -157,8 +157,13 @@ sends (`lastResponse`), replacing the previous one; only `job.get` with
 `include: request` reads it, so job lists, searches, and checkpoints never
 load it, and a stored value that no longer decodes reads as absent and is
 reported on stderr; it is the response to the
-probe's own `Range: bytes=0-0` request, after redirects, and a probe that
-fails stores nothing. Response headers can carry secrets (`Set-Cookie`, the
+probe's own `Range: bytes=0-0` request, after redirects. A probe that
+fails with an answer (`401`, `403`, `404`, `429`, `5xx`, a refused sign-in)
+stores that answer, redacted the same way, carried on the adapter's failure;
+a probe that gets none (a refused connection, a timeout, a certificate
+failure, too many redirects) clears the stored response. The stored response
+is never older than the last attempt, so the tab shows the answer that failed
+the job, not an earlier one. Response headers can carry secrets (`Set-Cookie`, the
 parameters of `WWW-Authenticate`, a `Location` with a token, an echoed
 `Authorization`), so the value of a header is kept only when its name is on a
 fixed list that cannot hold one (`Accept-Ranges`, `Age`, `Cache-Control`,

@@ -134,7 +134,8 @@ impl ProtocolPort for HttpProtocol {
             });
         }
         if !status.is_success() {
-            return Err(failure::from_status(&fetched.url, status, headers).into());
+            let failed = failure::from_status(&fetched.url, status, headers);
+            return Err(failed.with_response(response).into());
         }
         let redirected_to = (fetched.url != *plan.url).then(|| Locator::Url(fetched.url.clone()));
         Ok(Probe {

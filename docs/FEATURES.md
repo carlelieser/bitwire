@@ -1604,7 +1604,8 @@ rows as a line each, label then text, and confirms "Copied request". **Edit…**
 opens the job editor; it is offered for a download that is not finished while
 the engine answers, also when the options cannot be read. A **Last response**
 disclosure, collapsed by default, lists the status and response headers of the
-job's last probe, each as the engine reports it: a header whose value may be
+job's last probe, which is the answer that failed it when the probe failed
+with one, and none when it got no answer, each as the engine reports it: a header whose value may be
 secret shows "Value not shown.", a value the engine cut ends with "(cut)", and
 headers it did not list are counted ("3 more headers are not listed."). A job
 not probed yet has no disclosure. The **Method** row, after the link, shows the

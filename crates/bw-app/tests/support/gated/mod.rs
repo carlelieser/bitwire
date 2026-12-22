@@ -49,6 +49,8 @@ pub struct GatedProtocol {
     /// The options of every probe and open, in order.
     requests: watch::Sender<Vec<RequestOptions>>,
     failures: Mutex<VecDeque<AdapterFailure>>,
+    /// Failures the next probes answer with.
+    probe_failures: Mutex<VecDeque<AdapterFailure>>,
 }
 
 impl GatedProtocol {
@@ -71,7 +73,13 @@ impl GatedProtocol {
             opens: Mutex::new(Vec::new()),
             requests: watch::Sender::new(Vec::new()),
             failures: Mutex::new(VecDeque::new()),
+            probe_failures: Mutex::new(VecDeque::new()),
         }
+    }
+
+    /// Later probes report no response, as a protocol with none does.
+    pub fn answer_without_response(&self) {
+        *self.response.lock().expect("lock") = None;
     }
 
     /// The response every later probe reports.
@@ -172,6 +180,10 @@ impl GatedProtocol {
     /// The source's file changed: later probes answer with `validator`.
     pub fn changed_to(&self, validator: Validator) {
         *self.validator.lock().expect("lock") = validator;
+    }
+
+    pub fn fail_next_probe(&self, failure: AdapterFailure) {
+        self.probe_failures.lock().expect("lock").push_back(failure);
     }
 
     pub fn fail_next_open(&self, failure: AdapterFailure) {

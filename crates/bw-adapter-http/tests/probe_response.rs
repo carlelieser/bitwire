@@ -1,18 +1,20 @@
 //! The status and redacted headers a probe keeps (ARCHITECTURE §5): those
 //! of the answer it ended on, whether a plain `206`, the `416` of an empty
-//! resource, or the last hop of a redirect.
+//! resource, or the last hop of a redirect; and, for a probe that fails, the
+//! response that failed it.
 
 use std::sync::Arc;
 
 use bw_adapter_http::HttpProtocol;
 use bw_core::ids::{ResourceId, SourceId};
 use bw_core::locator::Locator;
-use bw_core::ports::ProtocolPort;
+use bw_core::ports::{ProtocolError, ProtocolPort};
 use bw_core::request::{RequestContext, RequestOptions, SourceRef};
 use bw_core::response::ProbeResponse;
 use bw_runtime::TokioClock;
-use bw_testkit::server::{FaultServer, Redirect, Resource};
+use bw_testkit::server::{Fault, FaultServer, Redirect, Resource, Scheme, SignIn};
 use bytes::Bytes;
+use std::time::Duration;
 
 const PATH: &str = "/files/alphabet.txt";
 const BODY: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
@@ -80,4 +82,59 @@ async fn a_redirect_keeps_the_response_of_its_last_hop() {
         response.headers.iter().all(|header| header.name != "location"),
         "the redirect's own headers are not the answer's: {response:?}"
     );
+}
+
+/// The response a failed probe carries.
+async fn failed_with(server: &FaultServer, path: &str) -> ProbeResponse {
+    let http = HttpProtocol::new(Arc::new(TokioClock)).expect("client builds");
+    let failed = http
+        .probe(
+            &source(server, path),
+            &RequestContext::default(),
+            RequestOptions::default(),
+        )
+        .await
+        .expect_err("the probe fails");
+    let ProtocolError::Failed(failure) = failed else {
+        panic!("not a failure: {failed:?}");
+    };
+    *failure.response.expect("the response that failed it")
+}
+
+#[tokio::test]
+async fn a_missing_file_carries_its_404() {
+    let server = FaultServer::start().await;
+
+    let response = failed_with(&server, "/files/missing.bin").await;
+
+    assert_eq!(response.status, 404);
+}
+
+#[tokio::test]
+async fn a_busy_server_carries_its_429_and_retry_after() {
+    let server = FaultServer::start().await;
+    server.serve(PATH, Resource::new(Bytes::from_static(BODY)));
+    let retry_after = Duration::from_secs(7);
+    server.inject(PATH, Fault::TooManyRequests { retry_after });
+
+    let response = failed_with(&server, PATH).await;
+
+    assert_eq!(response.status, 429);
+    assert_eq!(value(&response, "retry-after"), Some("7"));
+}
+
+#[tokio::test]
+async fn a_sign_in_request_carries_its_401_without_the_challenge() {
+    let server = FaultServer::start().await;
+    server.serve(PATH, Resource::new(Bytes::from_static(BODY)));
+    server.protect(PATH, SignIn::new(&[Scheme::Basic], "ann", "pa55"));
+
+    let response = failed_with(&server, PATH).await;
+
+    assert_eq!(response.status, 401);
+    let challenge = response
+        .headers
+        .iter()
+        .find(|header| header.name == "www-authenticate");
+    assert_eq!(challenge.expect("named").value, None);
 }
