@@ -41,6 +41,8 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         update_check: Some(false),
         update_channel: Some(UpdateChannel::Beta),
         insecure_hosts: Some(vec!["nas.local".to_owned()]),
+        download_limit: Some(Some("5MB".to_owned())),
+        limit_presets: Some(vec!["2MB".to_owned()]),
     };
     fixture.engine.patch_settings(&change).await.expect("patch");
     (state, fixture)

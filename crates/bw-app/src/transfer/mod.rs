@@ -17,6 +17,7 @@ use bw_core::segment::initial;
 use tokio::sync::watch;
 
 use crate::actor::{Halt, Stop};
+use crate::bandwidth::Paced;
 use crate::engine::Shared;
 use crate::halt::{no_adapter, protocol_failure, storage_halt};
 use crate::hosts;
@@ -55,6 +56,8 @@ impl Attempt<'_> {
         }
         let protocol = self.shared.protocol_for(&job).ok_or_else(no_adapter)?;
         let probe = self.probe(&*protocol, &source).await?;
+        // Held past the transfer, which asks the limiter whether it waited.
+        let paced = self.paced(&job, protocol).await?;
         let plan = {
             let _naming = self.shared.naming.lock().await;
             let plan = self.plan(&job, previous, &probe).await?;
@@ -67,11 +70,21 @@ impl Attempt<'_> {
             Ok(prefix) => prefix,
             Err(halt) => return Err(self.release(&prepared, halt).await),
         };
-        if let Err(halt) = self.transfer(protocol, source, &prepared).await {
+        if let Err(halt) = self.transfer(Arc::clone(&paced), source, &prepared).await {
             prefix.abort();
             return Err(halt);
         }
         self.finish(&prepared, prefix).await
+    }
+
+    /// The job's protocol with its streams paced under the queue the job
+    /// is in now: it may have moved while it probed. Joined first, so a
+    /// move after the look is applied by the move itself.
+    async fn paced(&self, job: &JobRecord, protocol: Arc<dyn ProtocolPort>) -> Result<Arc<Paced>, Halt> {
+        let paced = Paced::new(&self.shared.bandwidth, job, protocol);
+        let now = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
+        self.shared.bandwidth.moved(self.id, now.queue);
+        Ok(Arc::new(paced))
     }
 
     /// Stores what the probe found and moves the job to `Active`. After a
@@ -159,7 +172,7 @@ impl Attempt<'_> {
     /// releases the part.
     async fn transfer(
         &mut self,
-        protocol: Arc<dyn ProtocolPort>,
+        paced: Arc<Paced>,
         source: SourceRef,
         prepared: &Prepared,
     ) -> Result<(), Halt> {
@@ -168,11 +181,12 @@ impl Attempt<'_> {
             Err(halt) => return Err(self.release(prepared, halt).await),
         };
         let host = hosts::key(&source.locator).filter(|_| prepared.can_split);
-        let limits = self.limits(prepared, &source).await;
+        let pace = paced.pace();
+        let limits = self.limits(prepared, &source, pace.clone()).await;
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
         let missing = prepared.progress.coverage().missing(open_end);
         let fetch = Fetch {
-            protocol,
+            protocol: paced,
             storage: Arc::clone(&self.shared.storage),
             progress: Arc::clone(&prepared.progress),
             source,
@@ -190,9 +204,11 @@ impl Attempt<'_> {
         };
         let now = self.shared.jobs.clock.now();
         let mut connections = Connections::new(fetch, &limits, now);
-        connections.start(initial(&missing, limits.start, limits.min_segment), now);
+        let count = connections.allowed();
+        connections.start(initial(&missing, count, limits.min_segment), now);
         let (outcome, settled) = self.run_connections(connections).await;
-        if let Some(host) = host {
+        // A count learned under a limit says nothing about the host.
+        if let Some(host) = host.filter(|_| pace.waits() == 0) {
             hosts::remember(self.shared, &host, settled).await;
         }
         let kept = self.keep_learned(&range_checks).await;

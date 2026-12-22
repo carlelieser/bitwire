@@ -147,6 +147,16 @@ export interface DiskFullView {
 export type Edge = "top" | "bottom";
 
 /**
+ * The engine's limits in effect: what `engine.setLimits` answers.
+ */
+export interface EngineLimits {
+  /**
+   * Bytes per second; absent is unlimited.
+   */
+  download?: number;
+}
+
+/**
  * `engine.status`.
  */
 export interface EngineStatus {
@@ -192,6 +202,10 @@ export interface ErrorData {
    */
   error?: ErrorCause;
   /**
+   * `invalid_input`: the speed limit that was refused.
+   */
+  field?: LimitField;
+  /**
    * `duplicate`: the job that already has the input.
    */
   jobId?: string;
@@ -199,6 +213,10 @@ export interface ErrorData {
    * Repeats the code's name.
    */
   kind: ErrorKind;
+  /**
+   * `invalid_input`: the rule the refused speed limit broke.
+   */
+  rule?: LimitRule;
   /**
    * `storage`: what went wrong on disk.
    */
@@ -420,6 +438,36 @@ export interface JobsResult {
   jobs: JobView[];
 }
 
+/**
+ * The value a refused limit was given as.
+ */
+export type LimitField = "limits.download" | "limits.presets" | "download" | "downloadLimit";
+
+/**
+ * The rule a refused limit broke.
+ */
+export type LimitRule = {
+  max: number;
+  min: number;
+  name: "outOfRange";
+} | {
+  max: number;
+  name: "tooManyPresets";
+} | {
+  name: "notARate";
+};
+
+/**
+ * `engine.limits`: the engine's limits in effect, sent when they change.
+ */
+export interface LimitsEvent {
+  /**
+   * Download bytes per second; absent is unlimited.
+   */
+  download?: number;
+  seq: number;
+}
+
 export interface ListResult {
   jobs: JobView[];
   /**
@@ -581,6 +629,11 @@ export interface QueueView {
    */
   directory?: string;
   /**
+   * Bytes per second its jobs download at most together; absent is
+   * unlimited.
+   */
+  downloadLimit?: number;
+  /**
    * ULID.
    */
   id: string;
@@ -712,6 +765,15 @@ export interface SettingsView {
   "connections.per_job": number;
   "connections.read_timeout": string;
   "connections.stall_after": string;
+  /**
+   * The engine's download limit per second, such as `"5MB"`; absent is
+   * unlimited.
+   */
+  "limits.download"?: string;
+  /**
+   * The limits per second the tray and status bar offer, slowest first.
+   */
+  "limits.presets"?: string[];
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;
@@ -757,6 +819,16 @@ export interface SubscribeResult {
  * Which releases the desktop app offers (`update.channel`).
  */
 export type UpdateChannel = "stable" | "beta";
+
+/**
+ * `engine.setLimits` params.
+ */
+export interface EngineSetLimitsParams {
+  /**
+   * 1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.
+   */
+  download?: number | null;
+}
 
 /**
  * `job.get` params.
@@ -991,6 +1063,10 @@ export interface QueueCreateParams {
    */
   directory?: string;
   /**
+   * 1,000 to 100,000,000,000 bytes per second; absent is unlimited.
+   */
+  downloadLimit?: number;
+  /**
    * 1 to 32.
    */
   maxActive: number;
@@ -1008,6 +1084,10 @@ export interface QueueUpdateParams {
    * An absolute folder, or `null` to use `storage.default_dir`.
    */
   directory?: string | null;
+  /**
+   * 1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.
+   */
+  downloadLimit?: number | null;
   id: string;
   maxActive?: number;
   name?: string;
@@ -1059,6 +1139,15 @@ export interface SettingsPatchParams {
   "connections.per_job"?: number;
   "connections.read_timeout"?: string;
   "connections.stall_after"?: string;
+  /**
+   * 1KB to 100GB per second, or `null` for unlimited.
+   */
+  "limits.download"?: string | null;
+  /**
+   * At most 8 limits, each 1KB to 100GB per second; the whole list,
+   * replacing the one in effect.
+   */
+  "limits.presets"?: string[];
   "resume.on_remote_change"?: RemoteChange;
   "retry.base"?: string;
   "retry.cap"?: string;
@@ -1111,6 +1200,7 @@ export interface EngineEvents {
   "job.progress": ProgressEvent;
   "queue.changed": QueueChangedEvent;
   "settings.changed": SettingsChangedEvent;
+  "engine.limits": LimitsEvent;
   "events.resync": ResyncEvent;
 }
 
@@ -1141,6 +1231,13 @@ export class EngineApi {
    */
   engineResumeAll(): Promise<JobsResult> {
     return this.caller.call("engine.resumeAll") as Promise<JobsResult>;
+  }
+
+  /**
+   * Sets the engine's download limit, which applies to running jobs at once.
+   */
+  engineSetLimits(params: EngineSetLimitsParams = {}): Promise<EngineLimits> {
+    return this.caller.call("engine.setLimits", params) as Promise<EngineLimits>;
   }
 
   /**

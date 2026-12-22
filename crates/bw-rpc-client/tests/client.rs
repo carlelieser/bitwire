@@ -127,6 +127,7 @@ async fn a_settings_patch_sends_only_the_keys_it_sets() {
         "clipboard.enabled": false, "clipboard.extensions": ["iso"],
         "update.check": true, "update.channel": "stable", "tls.insecure_hosts": [],
         "checksum.sidecar_discovery": false,
+        "limits.presets": ["1MB"],
         "sources": { "connections.per_job": { "layer": "flag", "origin": "--set" } }
     });
     let reply = settings.clone();

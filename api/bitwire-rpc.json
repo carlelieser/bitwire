@@ -310,6 +310,21 @@
         ],
         "type": "string"
       },
+      "EngineLimits": {
+        "description": "The engine's limits in effect: what `engine.setLimits` answers.",
+        "properties": {
+          "download": {
+            "description": "Bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "EngineStatus": {
         "description": "`engine.status`.",
         "properties": {
@@ -394,6 +409,17 @@
             ],
             "description": "A probe that reached the source and failed."
           },
+          "field": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LimitField"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input`: the speed limit that was refused."
+          },
           "jobId": {
             "description": "`duplicate`: the job that already has the input.",
             "type": [
@@ -404,6 +430,17 @@
           "kind": {
             "$ref": "#/components/schemas/ErrorKind",
             "description": "Repeats the code's name."
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LimitRule"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input`: the rule the refused speed limit broke."
           },
           "storage": {
             "anyOf": [
@@ -924,6 +961,113 @@
         },
         "required": [
           "jobs"
+        ],
+        "type": "object"
+      },
+      "LimitField": {
+        "description": "The value a refused limit was given as.",
+        "oneOf": [
+          {
+            "enum": [
+              "limits.download",
+              "limits.presets"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "download",
+            "description": "`engine.setLimits`'s `download`.",
+            "type": "string"
+          },
+          {
+            "const": "downloadLimit",
+            "description": "A queue's `downloadLimit` in `queue.create` or `queue.update`.",
+            "type": "string"
+          }
+        ]
+      },
+      "LimitRule": {
+        "description": "The rule a refused limit broke.",
+        "oneOf": [
+          {
+            "description": "Outside `min` to `max` bytes per second.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "outOfRange",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "min",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "More presets than `max`.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "tooManyPresets",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Not a size per second such as `\"5MB\"`.",
+            "properties": {
+              "name": {
+                "const": "notARate",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "LimitsEvent": {
+        "description": "`engine.limits`: the engine's limits in effect, sent when they change.",
+        "properties": {
+          "download": {
+            "description": "Download bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seq": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq"
         ],
         "type": "object"
       },
@@ -1526,6 +1670,15 @@
               "null"
             ]
           },
+          "downloadLimit": {
+            "description": "Bytes per second its jobs download at most together; absent is\nunlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "id": {
             "description": "ULID.",
             "type": "string"
@@ -1821,6 +1974,21 @@
           "connections.stall_after": {
             "type": "string"
           },
+          "limits.download": {
+            "description": "The engine's download limit per second, such as `\"5MB\"`; absent is\nunlimited.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limits.presets": {
+            "default": [],
+            "description": "The limits per second the tray and status bar offer, slowest first.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "resume.on_remote_change": {
             "$ref": "#/components/schemas/RemoteChange"
           },
@@ -2001,6 +2169,34 @@
         }
       },
       "summary": "Queues again the jobs engine.pauseAll paused.",
+      "x-scope": "control"
+    },
+    {
+      "name": "engine.setLimits",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "download",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/EngineLimits"
+        }
+      },
+      "summary": "Sets the engine's download limit, which applies to running jobs at once.",
       "x-scope": "control"
     },
     {
@@ -2669,6 +2865,19 @@
           }
         },
         {
+          "name": "downloadLimit",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second; absent is unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "maxActive",
           "required": true,
           "schema": {
@@ -2708,6 +2917,20 @@
             "description": "An absolute folder, or `null` to use `storage.default_dir`.",
             "type": [
               "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "downloadLimit",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second, or `null` for unlimited.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
               "null"
             ],
             "x-clearable": true
@@ -2982,6 +3205,32 @@
           }
         },
         {
+          "name": "limits.download",
+          "required": false,
+          "schema": {
+            "description": "1KB to 100GB per second, or `null` for unlimited.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "limits.presets",
+          "required": false,
+          "schema": {
+            "description": "At most 8 limits, each 1KB to 100GB per second; the whole list,\nreplacing the one in effect.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "resume.on_remote_change",
           "required": false,
           "schema": {
@@ -3234,6 +3483,12 @@
       "name": "settings.changed",
       "params": {
         "$ref": "#/components/schemas/SettingsChangedEvent"
+      }
+    },
+    {
+      "name": "engine.limits",
+      "params": {
+        "$ref": "#/components/schemas/LimitsEvent"
       }
     },
     {

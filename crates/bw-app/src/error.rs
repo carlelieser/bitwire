@@ -3,6 +3,7 @@ use std::fmt;
 use bw_core::api::job::JobState;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
+use bw_core::limit_rules::LimitRefusal;
 use bw_core::path::PathError;
 use bw_core::ports::{AdapterFailure, StateError, StorageError};
 
@@ -23,6 +24,8 @@ pub enum AppError {
     },
     /// The input or folder cannot be downloaded, with the reason.
     InvalidInput(String),
+    /// A speed limit that is not one.
+    Limit(LimitRefusal),
     /// A file of this name is already in the folder.
     NameTaken(String),
     /// This job already has the input.
@@ -33,6 +36,12 @@ pub enum AppError {
     Adapter(AdapterFailure),
     Storage(StorageError),
     State(StateError),
+}
+
+impl From<LimitRefusal> for AppError {
+    fn from(refusal: LimitRefusal) -> Self {
+        Self::Limit(refusal)
+    }
 }
 
 /// The reason alone, so a failure's message names no folder.
@@ -60,6 +69,7 @@ impl fmt::Display for AppError {
                 JobState::from(*state).name()
             ),
             Self::InvalidInput(reason) => formatter.write_str(reason),
+            Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::NameTaken(name) => {
                 write!(formatter, "a file named {name} already exists in this folder")
             }

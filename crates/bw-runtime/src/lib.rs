@@ -1,4 +1,4 @@
-//! Async runtime glue: clocks, rate limiter, disk writer.
+//! Async runtime glue: clocks, disk writer.
 
 mod clock;
 mod events;

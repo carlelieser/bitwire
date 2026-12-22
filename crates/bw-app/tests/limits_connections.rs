@@ -1,0 +1,81 @@
+//! ARCHITECTURE §7.4: under a limit a job runs no more connections than
+//! its share keeps receiving, and gets its count back once the limit ends.
+
+mod support;
+
+use std::time::Duration;
+
+use bw_app::{ConnectionStatus, NewQueue, Settings};
+use support::flowing::Flowing;
+use support::limited::{Limited, settings};
+
+const BLOCK: u64 = 64 * 1024;
+/// What [`Flowing`] sends at a time.
+const CHUNK: u64 = 4 * 1024;
+
+#[tokio::test(start_paused = true)]
+async fn eight_jobs_at_the_lowest_limit_run_two_connections_each_and_none_stalls() {
+    let urls: Vec<String> = (0..8)
+        .map(|index| format!("https://example.com/{index}.bin"))
+        .collect();
+    let protocol = urls.iter().fold(Flowing::default(), |protocol, url| {
+        protocol.serving(url, 8 * BLOCK)
+    });
+    let fixture = Limited::start(protocol, settings(8)).await;
+    fixture
+        .engine
+        .set_download_limit(Some(1_000))
+        .await
+        .expect("limit");
+    let all_at_once = NewQueue {
+        name: "Wide".to_owned(),
+        max_active: 8,
+        directory: None,
+        download_limit: None,
+    };
+    let queue = fixture.engine.create_queue(all_at_once).await.expect("create").id;
+    let mut jobs = Vec::new();
+    for url in &urls {
+        jobs.push(fixture.add(url, Some(queue)).await);
+    }
+
+    // 125 B/s each, in 250 B pieces: two connections receive every 4 s,
+    // inside half of `connections.stall_after`.
+    fixture.delivered(8 * BLOCK * 2).await;
+    for id in jobs {
+        let shown = fixture.engine.connections(id).await.expect("connections");
+        let statuses: Vec<_> = shown.connections.iter().map(|shown| shown.status).collect();
+        assert!(statuses.len() <= 2, "{statuses:?}");
+        assert!(!statuses.contains(&ConnectionStatus::Stalled), "{statuses:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_gets_its_connections_back_once_the_limit_is_lifted() {
+    const A: &str = "https://example.com/a.bin";
+    let quick_to_stall = Settings {
+        stall_after: Duration::from_secs(1),
+        ..settings(4)
+    };
+    let fixture = Limited::start(Flowing::default().serving(A, 16 * BLOCK), quick_to_stall).await;
+    fixture
+        .engine
+        .set_download_limit(Some(1_000))
+        .await
+        .expect("limit");
+    let id = fixture.add(A, None).await;
+
+    // 1 KB/s in 250 B pieces: two connections receive every half second.
+    // One has passed its first chunk. Each has eight blocks left to split
+    // with the two that open once the limit is lifted.
+    fixture.delivered(3 * CHUNK).await;
+    assert_eq!(fixture.protocol.opens(A).len(), 2);
+    fixture
+        .protocol
+        .hold_after(*fixture.protocol.delivered().borrow());
+    fixture.engine.set_download_limit(None).await.expect("lift");
+    fixture.protocol.opened(4).await;
+    fixture.protocol.release();
+
+    fixture.completed(id, A).await;
+}

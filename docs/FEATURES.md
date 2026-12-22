@@ -367,6 +367,11 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 ### F-2.4 Bandwidth limits — `MVP` · FR-T4
 
 - Global, per-queue, per-job limits for download (and upload for torrents).
+- A limit is per second, 1 KB/s to 100 GB/s. A queue's limit holds for all
+  its jobs together and the global one for all jobs; the tightest above a
+  job wins, and what one job leaves unused goes to the others.
+- Jobs under one limit share it evenly, whatever their connection count,
+  and so do a job's connections.
 - Live change from the status-bar speed control, tray menu, or `bitwire limit 5M`.
 - **Accept:** with a 10 MB/s global cap, measured rate over 30 s is within ±3%; a changed limit takes effect within 1 s.
 

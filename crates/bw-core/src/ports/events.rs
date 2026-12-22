@@ -44,6 +44,8 @@ pub enum DomainEvent {
     },
     /// `settings.patch` changed the settings in effect.
     SettingsChanged,
+    /// The engine's download limit in effect changed.
+    LimitsChanged,
 }
 
 /// Publishes domain events. Must not block: implementations buffer, and a

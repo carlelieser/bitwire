@@ -20,5 +20,11 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 1420, strictPort: true },
   build: { target: "es2022" },
-  test: { environment: "node" },
+  test: {
+    // Pure tests stay in node; only `*.dom.test.tsx` pays for a DOM.
+    projects: [
+      { extends: true, test: { name: "node", environment: "node", include: ["src/**/*.test.ts"] } },
+      { extends: true, test: { name: "dom", environment: "jsdom", include: ["src/**/*.dom.test.tsx"], setupFiles: ["./src/testing/dom.ts"] } },
+    ],
+  },
 });

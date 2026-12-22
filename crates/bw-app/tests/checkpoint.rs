@@ -66,6 +66,7 @@ fn default_queue() -> QueueRecord {
         directory: None,
         is_paused: false,
         position: 0,
+        download_limit: None,
     }
 }
 
