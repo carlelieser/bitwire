@@ -123,4 +123,24 @@ describe("the list window read again after lost events", () => {
     expect(window.ids().indexOf("j500")).toBe(1_049);
     await expectEngineOrder(list, window, drain);
   });
+
+  it("reads again only through the view and its lookahead when too many jobs changed to check, though the whole order was read", async () => {
+    const list = new GatedList(jobs(20_000));
+    const { window, settle, drain } = await watched(list, MIDDLE);
+    window.reach(19_999);
+    await drain();
+    expect(window.isComplete).toBe(true);
+    const inView = window.ids()[MIDDLE.first] ?? "";
+    const before = list.calls.length;
+
+    await list.engine.jobUpdate({ id: inView, name: "zzzzz.iso" });
+    for (let at = 1; at <= 500; at += 1) {
+      await list.engine.jobUpdate({ id: `j${at}`, name: `${name(at)}.renamed` });
+    }
+    await settle();
+
+    const pages = list.calls.slice(before).filter((call) => call.cursor !== undefined);
+    expect(pages).toHaveLength(2);
+    await expectEngineOrder(list, window, drain);
+  });
 });

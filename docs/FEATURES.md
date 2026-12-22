@@ -1436,9 +1436,16 @@ the code and data.
   chosen: the engine pages only by cursor, so ids let go could not be read
   again by place.
 - Some parts still read every job, through the table the window keeps of
-  them all: the sidebar's counts, the details of a selected job whose row
-  the list let go, Add's duplicate check, and **Resume all**. Engine reads that replace them (counts, duplicates,
-  totals of a selection) are being built separately.
+  them all, loaded a page at a time when the window opens: the sidebar's
+  counts, the rows of selected jobs the list let go that the details and
+  their totals show, Add's duplicate check, **Resume all**, the jobs
+  **Edit…** opens on, the command palette's matching downloads, and showing
+  a job the shell names (a notification's or the tray's). The bulk actions
+  do not: they read the selected rows the list lacks by id (**Selection
+  and keyboard**). The table, and with it the time and memory of loading
+  every job, stays until the engine reads that replace it (counts,
+  duplicates, totals of a selection), in open pull requests #136 and #137,
+  are taken up.
 - A change of view, filter, or sort reads the list again from the top; the
   rows shown stay until the first page of the new read comes, except for a
   new search text (**Search**).
@@ -1458,11 +1465,15 @@ the code and data.
   it is when the answer comes, so a page of ids, another check, or a removal
   meanwhile is kept, and a job whose neighbour went, or that a page come
   meanwhile may hold, is checked again. More than 500 jobs touched at once
-  read the list again from the top, through the row in view. Lost events
+  read the list again from the top, through the view and the 200 rows past
+  it, looking there for the row the view was on; however much of the order
+  was read before, no more is read now. Lost events
   (`events.resync`) read it again around the view: from the page of ids the
   view is in, then the first page, which brings the count; the ids between
-  stay as read, and the rows in and near view are read again. The engine's
-  return builds the list again (below).
+  stay as read, and the rows in and near view are read again. Jobs touched
+  before lost events, and those of a check they cut short, stay touched and
+  are checked once that read is in. The engine's return builds the list
+  again (below).
 - Rows moving while the person looks: the first row in view that no event
   touched stays at its place on screen, so rows coming or going above it do
   not move what is being read. Under a sort by a live value no row moves:
@@ -1471,8 +1482,8 @@ the code and data.
   their page brings them.
 - A check that fails keeps the rows shown, says so in the banner (as
   **Search** words it), and checks the same jobs again after 1 s, then 2 s,
-  doubling up to 30 s; events during that wait join the check and do not
-  shorten it. A new read of the list, for a change of view, filters,
+  doubling up to 30 s; events during that wait, or while the failing check
+  ran, join the check and do not shorten it. A new read of the list, for a change of view, filters,
   search, or sort, ends the wait: events after it are checked at the pause.
 - A read the engine refuses for what it asks (`invalid_params`,
   `invalid_input`, or `not_found`) is not tried again until the view,
@@ -1509,7 +1520,9 @@ the code and data.
 | `⌘/Ctrl+C` | Copy URL(s) |
 | `⌘/Ctrl+E` | Edit |
 
-The selection is a set of job ids, whether their rows are read or not.
+The selection is a set of job ids, whether their rows are read or not,
+kept apart from the list's order and rows: select-all puts in it every id
+the list has read, and reading the list again leaves it as it is.
 `Home`, `End`, the page keys, and `⌘/Ctrl+A` go to rows the list may not have
 read: the list reads its order through them first, a page of ids at a time
 (100 reads for 100,000 jobs), then selects. While it waits the grid is busy
