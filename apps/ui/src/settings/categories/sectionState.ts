@@ -12,6 +12,8 @@ import type { ListKey } from "./problems";
 /** What a sheet is open for: a category, or a new one. */
 export interface Editing {
   item?: CategoryItem | undefined;
+  /** The category is shown and cannot be changed, because its list is fixed. */
+  isReadOnly?: boolean;
 }
 
 export interface Removing extends Count {

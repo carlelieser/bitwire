@@ -41,6 +41,8 @@ export interface CategoryEditor {
   problems: Accessor<readonly Problem[]>;
   /** Whether the list can be changed now; a variable, a flag, or the policy may fix it. */
   isEditable: (list: ListKey) => boolean;
+  /** Whether a variable, a flag, or the policy fixes the list, so its categories can be read here and not changed. */
+  isLocked: (list: ListKey) => boolean;
   /** Replaces the category of `target`, or adds it; `true` when the engine took it. A category removed elsewhere since the sheet opened is not added back, and says so. */
   save: (target: SaveTarget, draft: CategoryDraft) => Promise<boolean>;
   /** Why `item` was not removed, naming it; `undefined` when it was. */
@@ -101,6 +103,7 @@ export function createCategoryEditor(engine: EngineSettingsStore): CategoryEdito
     downloadFolder: () => live()?.downloadFolder ?? "",
     problems,
     isEditable: (list) => engine.isEditable(LIST_KEYS[list]),
+    isLocked: (list) => engine.fixedBy(LIST_KEYS[list]) !== undefined,
     save,
     remove,
     restoreBuiltin,

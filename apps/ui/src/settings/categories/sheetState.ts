@@ -18,6 +18,10 @@ export interface CategorySheetProps {
   /** Where a category without a folder of its own goes. */
   downloadFolder: string;
   problems: readonly Problem[];
+  /** The category is shown to be read: nothing in the sheet changes it. */
+  isReadOnly?: boolean;
+  /** Who fixes the category's list, when something does. */
+  fixedBy?: string | undefined;
   save: (target: SaveTarget, draft: CategoryDraft) => Promise<boolean>;
   /** The person changed a field, so what the engine refused no longer stands. */
   onEdit: () => void;
@@ -46,7 +50,7 @@ export function createSheetState(props: CategorySheetProps) {
     setTagProblem(tags.problem);
   };
   const shown = (field: "name" | "folder") => (draft()[field] === initial[field] ? undefined : local()[field]);
-  const canSave = () => Object.keys(local()).length === 0 && !isSaving();
+  const canSave = () => Object.keys(local()).length === 0 && !isSaving() && props.isReadOnly !== true;
   const submit = async () => {
     if (!canSave()) {
       return;
@@ -60,7 +64,7 @@ export function createSheetState(props: CategorySheetProps) {
       setSaving(false);
     }
   };
-  return { draft, edit, editTags, tagProblem, shown, engineProblem, wholeProblem, otherProblem, others, canSave, submit };
+  return { isReadOnly: () => props.isReadOnly === true, draft, edit, editTags, tagProblem, shown, engineProblem, wholeProblem, otherProblem, others, canSave, submit };
 }
 
 export type SheetState = ReturnType<typeof createSheetState>;

@@ -4,6 +4,7 @@
 
 import { Show } from "solid-js";
 
+import type { CategoryItem } from "../../categories/list";
 import type { EngineApi } from "../../engine/rpc.gen";
 import type { Section } from "../catalog";
 import type { EngineSettingsStore } from "../engine";
@@ -19,6 +20,11 @@ export interface CategoriesProps {
   chooseFolder: (current: string) => Promise<string | null>;
 }
 
+/** Who fixes the list `item` is in, when something does. */
+function fixedByList(engine: EngineSettingsStore, item: CategoryItem | undefined): string | undefined {
+  return item === undefined ? undefined : engine.fixedBy(item.isBuiltin ? "categories.builtin" : "categories.user");
+}
+
 export function CategoriesRows(props: CategoriesProps) {
   const state = createSectionState(props.engine, props.api);
   const { editor } = state;
@@ -27,7 +33,7 @@ export function CategoriesRows(props: CategoriesProps) {
       <Show when={props.section.settings.builtin}>{(label) => <BuiltinRow label={label()} engine={props.engine} state={state} />}</Show>
       <Show when={props.section.settings.user}>{(label) => <UserRow label={label()} engine={props.engine} state={state} />}</Show>
       <Show when={state.editing()} keyed>
-        {(target) => <CategorySheet item={target.item} items={editor.items()} downloadFolder={editor.downloadFolder()} problems={editor.problems()} save={editor.save} onEdit={editor.clearProblems} chooseFolder={props.chooseFolder} onClose={state.closeSheet} />}
+        {(target) => <CategorySheet item={target.item} isReadOnly={target.isReadOnly === true} fixedBy={fixedByList(props.engine, target.item)} items={editor.items()} downloadFolder={editor.downloadFolder()} problems={editor.problems()} save={editor.save} onEdit={editor.clearProblems} chooseFolder={props.chooseFolder} onClose={state.closeSheet} />}
       </Show>
       <Show when={state.removing()} keyed>
         {(target) => <RemoveDialog target={target} editor={editor} onClose={state.closeRemoval} />}

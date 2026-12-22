@@ -8,7 +8,7 @@ import { vi } from "vitest";
 import { useCategories } from "../categories/context";
 import { EngineApi } from "../engine/rpc.gen";
 import { FakeEngine } from "../preview/engine";
-import { type ScenarioName, SCENARIOS } from "../preview/scenario";
+import { type Scenario, type ScenarioName, SCENARIOS } from "../preview/scenario";
 import { FakeTransport } from "../preview/transport";
 import { SECTIONS } from "../settings/catalog";
 import { createClientSettings } from "../settings/client";
@@ -36,8 +36,8 @@ function LiveNames() {
   );
 }
 
-export async function openCategories(scenario: ScenarioName = "category-settings") {
-  const engine = new FakeEngine(SCENARIOS[scenario], NOW);
+export async function openCategories(scenario: ScenarioName | Scenario = "category-settings") {
+  const engine = new FakeEngine(typeof scenario === "string" ? SCENARIOS[scenario] : scenario, NOW);
   const transport = new FakeTransport(engine, { kind: "up" });
   await transport.connect();
   const api = new EngineApi(transport);

@@ -13,6 +13,8 @@ export interface CategoryListProps {
   /** What the engine refused about a category the open sheet is not about. */
   problems: readonly Problem[];
   isEditable: boolean;
+  /** A variable, a flag, or the policy fixes the list: its categories open to be read, not changed. */
+  isLocked: boolean;
   /** The category whose downloads are being counted for its removal; no category can be removed meanwhile. */
   counting?: string | undefined;
   onEdit: (item: CategoryItem) => void;
@@ -39,8 +41,8 @@ function CategoryRow(props: CategoryListProps & { item: CategoryItem }) {
         <span class="category-detail">{extensionsSummary(props.item.extensions)}</span>
         <span class="category-detail">{folderSummary(props.item)}</span>
       </div>
-      <Button disabled={!props.isEditable} label={`Edit ${props.item.name}`} onClick={() => props.onEdit(props.item)}>
-        Edit…
+      <Button disabled={!props.isEditable && !props.isLocked} label={`${props.isLocked ? "View" : "Edit"} ${props.item.name}`} onClick={() => props.onEdit(props.item)}>
+        {props.isLocked ? "View…" : "Edit…"}
       </Button>
       <Show when={!props.item.isBuiltin}>
         <Button disabled={!props.isEditable || props.counting !== undefined} label={`Remove ${props.item.name}`} onClick={() => props.onRemove(props.item)}>

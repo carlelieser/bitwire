@@ -154,13 +154,14 @@ describe("Settings Categories: the most of the person's own", () => {
 });
 
 describe("Settings Categories: a list that a variable, a flag, or the policy fixes", () => {
-  it("cannot be edited, and says who fixes each list", async () => {
+  it("cannot be changed, and says who fixes each list", async () => {
     const { user, engine } = await openCategories("category-settings-locked");
     const patch = vi.spyOn(engine, "settingsPatch");
 
     expect(screen.getByText("Set by the BITWIRE_CATEGORIES_BUILTIN variable.")).toBeTruthy();
     expect(screen.getByText("Set by your organization's policy.")).toBeTruthy();
-    const buttons = screen.getAllByRole("button").filter((button) => button.textContent !== "Restore defaults");
+    const buttons = screen.getAllByRole("button").filter((button) => !/^View |^Restore defaults$/.test(button.getAttribute("aria-label") ?? button.textContent ?? ""));
+    expect(buttons.map((button) => button.textContent)).toEqual(["Restore built-in categories", "Remove", "Remove", "Remove", "Add category…"]);
     expect(buttons.every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
     await user.click(screen.getByRole("button", { name: "Remove Fonts" }));
     await user.click(screen.getByRole("button", { name: "Add category…" }));

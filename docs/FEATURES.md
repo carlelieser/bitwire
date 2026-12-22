@@ -1900,7 +1900,13 @@ accepts."). The alert does not open that category's sheet, which would drop what
 was typed. A removal the engine refuses keeps its dialog open and says in it,
 as an alert, "{name} was not removed." and the same sentence about the category
 the engine named. One the window has no sentence for shows the engine's message. A list a variable, a flag, or the policy fixes is worded from
-its layer, as for every setting, and its controls are disabled.
+its layer, as for every setting, and its controls are disabled, except that
+**Edit…** reads **View…** and opens the category to be read: a sheet titled "View
+{name}" with the name, every extension (the row shows six), and the folder, none
+of them changeable, "{who fixes the list} Its categories can be read here, not
+changed.", and only **Close**. When the limit note ("There can be at most 64.")
+shows on a fixed list, the line saying who fixes the list follows it in the
+same message.
 
 **Edits that overlap.** Each list is sent whole, so the window sends one change
 of a list at a time: a second change (a removal while a save waits for its
