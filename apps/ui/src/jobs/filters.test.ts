@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { DATE_ORDER_PROBLEM, DATE_PROBLEM, isUnfiltered, NO_FILTERS, NOT_A_SIZE, resolveFilters, SIZE_ORDER_PROBLEM } from "./filters";
+import { DATE_ORDER_PROBLEM, DATE_PROBLEM, DATE_YEAR_PROBLEM, isUnfiltered, NO_FILTERS, NOT_A_SIZE, resolveFilters, SIZE_ORDER_PROBLEM } from "./filters";
 
 const resolve = (changes: Partial<typeof NO_FILTERS>, base: 1000 | 1024 = 1000) => resolveFilters({ ...NO_FILTERS, ...changes }, base);
 
@@ -44,6 +44,21 @@ describe("resolveFilters", () => {
     expect(resolve({ addedFrom: "2026-02-30" })).toMatchObject({ params: {}, problems: { date: { text: DATE_PROBLEM, ends: ["first"] } } });
     expect(resolve({ addedFrom: "2026-03-01", addedTo: "03/01/2026" }).problems.date).toEqual({ text: DATE_PROBLEM, ends: ["last"] });
     expect(resolve({ addedFrom: "2026-03-05", addedTo: "2026-03-05" }).problems).toEqual({});
+  });
+
+  it("refuses a month that is not 1 to 12 instead of rolling it into the next year", () => {
+    for (const text of ["2026-00-15", "2026-13-15", "2026-99-01"]) {
+      expect(resolve({ addedFrom: text })).toMatchObject({ params: {}, count: 0, problems: { date: { text: DATE_PROBLEM, ends: ["first"] } } });
+    }
+    expect(resolve({ addedTo: "2026-12-31" }).params).toEqual({ addedBefore: 1798779600 });
+    expect(resolve({ addedFrom: "2026-02-00" }).problems.date?.text).toBe(DATE_PROBLEM);
+  });
+
+  it("refuses a year below 1000 or of five digits, and says what is accepted", () => {
+    for (const text of ["0099-03-01", "0999-12-31", "12026-03-01", "275760-09-13"]) {
+      expect(resolve({ addedTo: text })).toMatchObject({ params: {}, problems: { date: { text: DATE_YEAR_PROBLEM, ends: ["last"] } } });
+    }
+    expect(resolve({ addedFrom: "1000-01-01" }).problems).toEqual({});
   });
 
   it("reads sizes in the unit and base of the Size column, both bounds included", () => {

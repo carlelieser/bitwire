@@ -55,6 +55,7 @@ export interface ResolvedFilters {
 }
 
 export const DATE_PROBLEM = "Enter dates as year, month, and day.";
+export const DATE_YEAR_PROBLEM = "Enter a year with four digits, from 1000 to 9999.";
 export const DATE_ORDER_PROBLEM = "The first date is after the last.";
 export const NOT_A_SIZE = "Enter a number, such as 5 or 1.5.";
 export const SIZE_ORDER_PROBLEM = "The smallest size is larger than the largest.";
@@ -63,28 +64,44 @@ export const SIZE_ORDER_PROBLEM = "The smallest size is larger than the largest.
 const ENGINE_STATES: Record<JobState, true> = { queued: true, starting: true, resolving: true, active: true, waiting: true, verifying: true, post_processing: true, complete: true, failed: true, paused: true };
 const EVERY_STATE = Object.keys(ENGINE_STATES) as JobState[];
 
-const DAY_TEXT = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DAY_TEXT = /^(\d+)-(\d{2})-(\d{2})$/;
 const AMOUNT_TEXT = /^\d+(\.\d+)?$/;
+const MIN_YEAR = 1000;
 
-/** The start of the day in the person's time zone, in Unix seconds; `NaN` for text that is no day. */
-function dayStart(text: string, daysAfter: number): number {
+/** What is wrong with a day's text, or `undefined` for a day that exists in the years the filter accepts. */
+function dayProblem(text: string): string | undefined {
   const parts = DAY_TEXT.exec(text);
   if (parts === null) {
-    return Number.NaN;
+    return DATE_PROBLEM;
   }
   const [year, month, day] = [Number(parts[1]), Number(parts[2]), Number(parts[3])];
-  const start = new Date(year, month - 1, day + daysAfter);
-  const isReal = new Date(year, month - 1, day).getDate() === day;
-  return isReal ? start.getTime() / 1000 : Number.NaN;
+  if ((parts[1] ?? "").length !== 4 || year < MIN_YEAR) {
+    return DATE_YEAR_PROBLEM;
+  }
+  const isReal = month >= 1 && month <= 12 && new Date(year, month - 1, day).getDate() === day;
+  return isReal ? undefined : DATE_PROBLEM;
+}
+
+/** The start of the day in the person's time zone, in Unix seconds; the text must be a day `dayProblem` accepts. */
+function dayStart(text: string, daysAfter: number): number {
+  const [year, month, day] = text.split("-").map(Number) as [number, number, number];
+  return new Date(year, month - 1, day + daysAfter).getTime() / 1000;
+}
+
+/** The first problem of the two dates' text, and which of the two have one. */
+function dateTextProblem(filters: JobFilters): FilterProblem | undefined {
+  const problems = [filters.addedFrom, filters.addedTo].map((text) => (text === "" ? undefined : dayProblem(text)));
+  const text = problems.find((problem) => problem !== undefined);
+  return text === undefined ? undefined : { text, ends: BOTH_ENDS.filter((_, index) => problems[index] !== undefined) };
 }
 
 function dateParams(filters: JobFilters): { params: FilterParams; problem?: FilterProblem } {
+  const problem = dateTextProblem(filters);
+  if (problem !== undefined) {
+    return { params: {}, problem };
+  }
   const since = filters.addedFrom === "" ? undefined : dayStart(filters.addedFrom, 0);
   const before = filters.addedTo === "" ? undefined : dayStart(filters.addedTo, 1);
-  const ends = badEnds(since, before);
-  if (ends.length > 0) {
-    return { params: {}, problem: { text: DATE_PROBLEM, ends } };
-  }
   if (since !== undefined && before !== undefined && since >= before) {
     return { params: {}, problem: { text: DATE_ORDER_PROBLEM, ends: BOTH_ENDS } };
   }

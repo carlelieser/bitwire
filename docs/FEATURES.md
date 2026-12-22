@@ -1081,6 +1081,8 @@ the code and data.
   categories.
 - Text that is wrong shows a message under its field and applies nothing of
   that field until it is right: "Enter dates as year, month, and day.",
+  "Enter a year with four digits, from 1000 to 9999." (a month that is not
+  1 to 12, and a day the month does not have, are the first of these),
   "The first date is after the last.", "Enter a number, such as 5 or 1.5.",
   or "The smallest size is larger than the largest.". The message is a live
   region, so it is announced as it appears, and the input that is wrong is
