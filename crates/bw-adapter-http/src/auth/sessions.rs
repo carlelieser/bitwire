@@ -160,3 +160,27 @@ fn key(source: SourceId, url: &Url) -> Key {
     (source, url.origin().ascii_serialization())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn source(index: usize) -> SourceId {
+        SourceId::from_parts(1, u128::try_from(index).expect("small"))
+    }
+
+    #[test]
+    fn past_the_cap_the_remembered_sign_ins_are_forgotten() {
+        let sessions = Sessions::default();
+        let url = Url::parse("https://example.com/a").expect("a URL");
+        for index in 0..MAX_SESSIONS {
+            sessions.put(source(index), &url, Session::Basic).expect("kept");
+        }
+        assert!(sessions.get(source(0), &url).expect("read").is_some(), "at the cap");
+
+        sessions.put(source(MAX_SESSIONS), &url, Session::Basic).expect("kept");
+
+        assert!(sessions.get(source(0), &url).expect("read").is_none(), "past the cap");
+        let newest = sessions.get(source(MAX_SESSIONS), &url).expect("read");
+        assert!(newest.is_some(), "the newest stays");
+    }
+}
