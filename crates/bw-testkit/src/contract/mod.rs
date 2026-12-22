@@ -22,6 +22,7 @@ pub mod records;
 pub mod resolver;
 pub mod search;
 pub mod sort;
+pub mod sort_cases;
 pub mod state;
 pub mod storage;
 pub mod verify;
