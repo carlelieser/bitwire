@@ -273,6 +273,8 @@ async fn at_the_lowest_limit_every_job_moves_and_none_shows_stalled() {
             .collect();
         assert!(!statuses.contains(&ConnectionStatus::Stalled), "{statuses:?}");
     }
-    assert_rate(2 * length, fixture.completed(first, A).await - start, 1_000);
-    assert_rate(2 * length, fixture.completed(second, B).await - start, 1_000);
+    // Each is timed when it completes, whichever completes first.
+    let (first_done, second_done) = tokio::join!(fixture.completed(first, A), fixture.completed(second, B));
+    assert_rate(2 * length, first_done - start, 1_000);
+    assert_rate(2 * length, second_done - start, 1_000);
 }

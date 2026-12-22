@@ -4,14 +4,18 @@
 
 import type { AddInput, AddOptions, ConflictPolicy, ErrorField, OptionsChange, RequestParams, RequestView } from "../engine/rpc.gen";
 import { SLOW_REQUEST_MS } from "./jobs";
-import { Refusal, type Values, check, checkConnections, referrerOf } from "./requestRules";
+import { Refusal, type Values, check, checkCappedLimit, checkConnections, checkDownloadLimit, referrerOf } from "./requestRules";
 
-/** What one job of a `job.add` takes: its request view, connection limit, and conflict policy. */
+/** What one job of a `job.add` takes: its request view, its own limits, and its conflict policy. */
 export interface Planned {
   request?: RequestView;
   maxConnections?: number;
+  downloadLimit?: number;
   conflict?: ConflictPolicy;
 }
+
+/** A job's own limits. */
+type Limits = Pick<Planned, "maxConnections" | "downloadLimit">;
 
 /** Runs `step`, placing a refusal's path under `prefix`. */
 function within<T>(prefix: string | undefined, step: () => T): T {
@@ -51,6 +55,7 @@ function changed(values: Values, change: OptionsChange): Values {
 function checkChange(change: OptionsChange): void {
   check(changed({ headers: [] }, change));
   checkConnections(change.maxConnections);
+  checkDownloadLimit(change.downloadLimit);
 }
 
 function cookieNames(cookies: string): RequestView["cookies"] {
@@ -106,9 +111,10 @@ function checkOrigins(inputs: readonly AddInput[], options: AddOptions): void {
   }
 }
 
-function planned(values: Values, maxConnections: number | undefined, conflict: ConflictPolicy | undefined): Planned {
+function planned(values: Values, limits: Limits, conflict: ConflictPolicy | undefined): Planned {
   const request = viewOf(values);
-  return { ...(request === undefined ? {} : { request }), ...(maxConnections === undefined ? {} : { maxConnections }), ...(conflict === undefined ? {} : { conflict }) };
+  const { maxConnections, downloadLimit } = limits;
+  return { ...(request === undefined ? {} : { request }), ...(maxConnections === undefined ? {} : { maxConnections }), ...(downloadLimit === undefined ? {} : { downloadLimit }), ...(conflict === undefined ? {} : { conflict }) };
 }
 
 const nameOf = (input: AddInput): string | undefined => (typeof input === "string" ? undefined : input.name);
@@ -129,6 +135,7 @@ export function planAdd(inputs: readonly AddInput[], options: AddOptions = {}): 
     const values = valuesOf(options);
     check(values);
     checkConnections(options.maxConnections);
+    checkDownloadLimit(options.downloadLimit);
     checkOrigins(inputs, options);
     return values;
   });
@@ -137,17 +144,18 @@ export function planAdd(inputs: readonly AddInput[], options: AddOptions = {}): 
     within(`inputs[${index}].options`, () => {
       const own = ownOf(input);
       if (own === undefined) {
-        return planned(shared, options.maxConnections, options.conflict);
+        return planned(shared, { maxConnections: options.maxConnections, downloadLimit: options.downloadLimit }, options.conflict);
       }
       checkChange(own);
+      checkCappedLimit(inputOf(input), own.downloadLimit);
       const values = changed(shared, own);
       check(values);
-      return planned(values, replaced(options.maxConnections, own.maxConnections), own.conflict ?? options.conflict);
+      return planned(values, { maxConnections: replaced(options.maxConnections, own.maxConnections), downloadLimit: replaced(options.downloadLimit, own.downloadLimit) }, own.conflict ?? options.conflict);
     }),
   );
 }
 
-/** Refuses `job.update`'s request options and connection limit as the engine does, before anything changes. */
+/** Refuses `job.update`'s request options and limits as the engine does, before anything changes. */
 export function checkUpdate(change: OptionsChange): void {
   within(undefined, () => checkChange(change));
 }

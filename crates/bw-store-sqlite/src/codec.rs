@@ -96,8 +96,9 @@ pub fn decode_validator(text: &str) -> Option<Validator> {
     }
 }
 
-/// `{"directory": "...", "maxConnections": 4, "conflict": "...",
-/// "fileReplaced": true}`, all but `conflict` only when set. Directories arrive as JSON strings over RPC, so
+/// `{"directory": "...", "maxConnections": 4, "downloadLimit": 500000,
+/// "conflict": "...", "fileReplaced": true}`, all but `conflict` only
+/// when set. Directories arrive as JSON strings over RPC, so
 /// they are UTF-8.
 pub fn encode_options(job: &JobRecord) -> String {
     let mut options = serde_json::Map::new();
@@ -107,6 +108,9 @@ pub fn encode_options(job: &JobRecord) -> String {
     }
     if let Some(count) = job.max_connections {
         options.insert("maxConnections".to_owned(), serde_json::Value::from(count));
+    }
+    if let Some(limit) = job.download_limit {
+        options.insert("downloadLimit".to_owned(), serde_json::Value::from(limit));
     }
     options.insert("conflict".to_owned(), encode_conflict(&job.conflict));
     if job.is_file_replaced {
@@ -162,6 +166,16 @@ pub fn decode_conflict(text: &str) -> Option<JobConflict> {
         },
         JobConflict::from,
     ))
+}
+
+/// The job's own download limit from stored options; `None` when the
+/// JSON is damaged.
+pub fn decode_download_limit(text: &str) -> Option<Option<u64>> {
+    let options: serde_json::Value = serde_json::from_str(text).ok()?;
+    match options.get("downloadLimit") {
+        None => Some(None),
+        Some(limit) => Some(Some(limit.as_u64()?)),
+    }
 }
 
 /// The directory from stored options; `None` when the JSON is damaged.

@@ -28,7 +28,8 @@ pub struct RequestParams {
     pub referrer: Option<Secret>,
 }
 
-/// Request options, connection limit, and conflict policy, each given one
+/// Request options, connection limit, download limit, and conflict
+/// policy, each given one
 /// in place of the one of the same name: in a `job.add` entry, the shared
 /// one for that job alone. `null`, and for `headers` an empty list, leaves
 /// the job none of it; a field left out keeps the shared one. Cookies,
@@ -44,6 +45,15 @@ pub struct OptionsChange {
     )]
     #[schemars(extend("x-clearable" = true))]
     pub max_connections: Option<Option<u16>>,
+    /// 1,000 to 100,000,000,000 bytes per second for this job alone, or
+    /// `null` for none.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub download_limit: Option<Option<u64>>,
     /// Replaces the shared headers; an empty list sends none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headers: Option<Vec<RequestHeader>>,

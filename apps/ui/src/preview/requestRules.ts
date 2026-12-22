@@ -2,13 +2,14 @@
 // and with its words, so the fake engine refuses what the real one refuses.
 
 import type { EngineError } from "../engine/errors";
-import type { ErrorField, RequestHeader } from "../engine/rpc.gen";
+import type { ErrorField, LimitRule, RequestHeader } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 
 const MAX_VALUE_BYTES = 8 * 1024;
 const MAX_TOTAL_BYTES = 64 * 1024;
 const MAX_HEADERS = 64;
 const CONNECTIONS = { min: 1, max: 32 };
+const RATES = { min: 1_000, max: 100_000_000_000 };
 
 /** Headers with an option of their own, by lowercase name. */
 const OWN_OPTION: ReadonlyMap<string, string> = new Map([
@@ -45,12 +46,13 @@ export class Refusal {
     readonly field: ErrorField,
     readonly path: string,
     readonly reason: string,
+    readonly rule?: LimitRule,
   ) {}
 
   /** The refusal as the engine sends it, its path under `prefix` when it has one. */
   toError(prefix?: string): EngineError {
     const path = prefix === undefined ? this.path : `${prefix}.${this.path}`;
-    return refused({ kind: "invalid_input", field: this.field, path }, this.reason);
+    return refused({ kind: "invalid_input", field: this.field, path, ...(this.rule === undefined ? {} : { rule: this.rule }) }, this.reason);
   }
 }
 
@@ -147,6 +149,23 @@ export function check(values: Values): void {
   }
   if (values.referrer !== undefined) {
     checkReferrer(values.referrer);
+  }
+}
+
+/** What a link with `limit-capped` in it takes as its own limit: the preview's stand-in for an engine that refuses a limit the window sent. */
+const CAPPED = { min: RATES.min, max: 2_000_000 };
+
+/** Refuses a limit above what `CAPPED` allows for such a link, with the bounds as the engine sends them. */
+export function checkCappedLimit(input: string, limit: number | null | undefined): void {
+  if (input.includes("limit-capped") && typeof limit === "number" && limit > CAPPED.max) {
+    throw new Refusal("downloadLimit", "downloadLimit", `a speed limit for this input must be from 1KB to 2MB per second`, { name: "outOfRange", ...CAPPED });
+  }
+}
+
+/** Refuses a job's own download limit outside 1 KB/s to 100 GB/s, as a queue's is refused. */
+export function checkDownloadLimit(limit: number | null | undefined): void {
+  if (typeof limit === "number" && (limit < RATES.min || limit > RATES.max)) {
+    throw new Refusal("downloadLimit", "downloadLimit", "a speed limit must be from 1KB to 100GB per second", { name: "outOfRange", ...RATES });
   }
 }
 

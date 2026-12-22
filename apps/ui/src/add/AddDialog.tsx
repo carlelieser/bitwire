@@ -4,6 +4,7 @@
 import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
 
 import { Button, FieldMessage, InlineAlert, Panel, Select, Sheet, SplitButton } from "../components";
+import { isComposingKey } from "../components/composition";
 import type { EngineApi, FsFreeSpaceParams, JobView, QueueView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { createDefaultConnections } from "../request/defaults";
@@ -91,7 +92,7 @@ function AddBody(props: AddBodyProps) {
   const amongSeveral = () => (isAlone() ? undefined : form.selected());
   const onKeyDown = (event: KeyboardEvent) => {
     const isModified = props.isMac ? event.metaKey : event.ctrlKey;
-    if (addsOnKey({ key: event.key, isModified, target: event.target as Element })) {
+    if (!isComposingKey(event) && addsOnKey({ key: event.key, isModified, target: event.target as Element })) {
       event.preventDefault();
       props.onAdd(isModified);
     }

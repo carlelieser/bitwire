@@ -110,9 +110,9 @@ pub struct ErrorData {
     /// `invalid_input` and `invalid_params`: the parameter that was refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<ErrorField>,
-    /// `invalid_input` with a request option's `field`: where in the params
-    /// the refused value is, such as `inputs[1].options.headers[0].value`;
-    /// never the value.
+    /// `invalid_input` with a request option's `field`, or a job's
+    /// `downloadLimit`: where in the params the refused value is, such as
+    /// `inputs[1].options.headers[0].value`; never the value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// `invalid_input`: the rule the refused speed limit broke.
@@ -134,7 +134,8 @@ pub enum ErrorField {
     /// `engine.setLimits`'s `download`.
     #[serde(rename = "download")]
     Download,
-    /// A queue's `downloadLimit` in `queue.create` or `queue.update`.
+    /// A queue's `downloadLimit` in `queue.create` or `queue.update`, or a
+    /// job's in `job.add` or `job.update`.
     #[serde(rename = "downloadLimit")]
     DownloadLimit,
     /// The setting `limits.download`.

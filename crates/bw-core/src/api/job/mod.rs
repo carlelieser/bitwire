@@ -79,6 +79,10 @@ pub struct JobView {
     /// The job's own connection limit; absent when it uses `connections.per_job`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_connections: Option<u16>,
+    /// The job's own download limit in bytes per second; absent when it
+    /// has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_limit: Option<u64>,
     /// What the job does when a file already has its name, fixed when it
     /// was added unless `job.update` changed it.
     pub conflict: ConflictPolicy,
@@ -158,10 +162,13 @@ fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
     }
 }
 
-fn checksums(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Vec<ChecksumView> {
-    let checksums = job.checksums.iter();
-    let view = |checksum| ChecksumView::new(checksum, &is_supported, job.ignores_content_digest);
-    checksums.map(view).collect()
+/// The job's checksums as clients see them; one whose algorithm
+/// `is_supported` refuses shows as unsupported.
+fn checksum_views(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Vec<ChecksumView> {
+    job.checksums
+        .iter()
+        .map(|checksum| ChecksumView::new(checksum, &is_supported, job.ignores_content_digest))
+        .collect()
 }
 
 impl JobView {
@@ -192,8 +199,9 @@ impl JobView {
                 .map(|at| at.0),
             elapsed_seconds: job.elapsed_seconds,
             position: job.position,
-            checksums: checksums(job, is_supported),
+            checksums: checksum_views(job, is_supported),
             max_connections: job.max_connections,
+            download_limit: job.download_limit,
             conflict: job.conflict.policy,
             file_replaced: job.is_file_replaced,
             segments: None,
