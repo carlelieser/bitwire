@@ -2826,9 +2826,9 @@ when the box is ticked.
 **Name preview:** each row to be added shows, on a second line under its
 name, what the add would do to the name now. The dialog asks the engine
 (`job.previewNames`, ARCHITECTURE §9.2) for the checked rows together, with
-the typed name, else the name the probe found, the folder, queue, category
-and Overwrite choice of each, once typing has settled for 300 ms; it asks
-again when any of them changes, when a row is checked or unchecked, and when
+the typed name, else the name the probe found, the type the probe found, the
+folder, queue, category and Overwrite choice of each, once typing has settled
+for 300 ms; it asks again when any of them changes, when a row is checked or unchecked, and when
 a setting changes (the policy included). A row shows nothing while its
 question is open, so a line never describes an earlier name. The answer is
 advice: nothing is reserved, a file can appear before the add, and the add

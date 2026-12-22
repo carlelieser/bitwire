@@ -37,6 +37,7 @@ pub async fn preview(engine: &Engine, params: Value) -> Outcome {
                 })
             },
             suggested_name: input.suggested_name.clone(),
+            media_type: input.mime.clone(),
         });
     }
     let names = engine.preview_names(rows).await.map_err(app_error)?;

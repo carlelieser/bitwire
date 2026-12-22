@@ -43,6 +43,7 @@ impl Row {
         PreviewRow {
             job: self.job(),
             suggested_name,
+            media_type: None,
         }
     }
 

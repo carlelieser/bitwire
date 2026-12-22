@@ -52,3 +52,13 @@ describe("the fake engine's name preview", () => {
     await expect(fake.jobPreviewNames({ inputs: [{ input: LINK }], options: { conflict: "overwrite" } })).rejects.toMatchObject({ data: { path: "options.conflict" } });
   });
 });
+
+describe("the fake engine's name preview with sorting on", () => {
+  it("looks in the folder the row's category sorts it into, by its name or the probe's type", async () => {
+    const fake = new FakeEngine(SCENARIOS["category-field"], NOW);
+    const ask = async (inputs: { input: string; name: string }[]) => (await fake.jobPreviewNames({ inputs })).names;
+
+    expect(await ask([{ input: LINK, name: "finished-report.pdf" }])).toEqual([numbered("finished-report (1).pdf")]);
+    expect(await ask([{ input: LINK, name: "finished-report.mkv" }])).toEqual([{ kind: "save_as", name: "finished-report.mkv", numbered: false }]);
+  });
+});

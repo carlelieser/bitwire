@@ -13,6 +13,9 @@ function numbered(name: string, attempt: number): string {
   return dot <= 0 ? `${name} (${attempt})` : `${name.slice(0, dot)} (${attempt})${name.slice(dot)}`;
 }
 
+/** What the fake reads of a job: its folder, its name, and whether it is finished. */
+export type NamedJob = Pick<JobView, "directory" | "name" | "state">;
+
 /** Refuses `overwrite` for a row without its own name, where the `overwrite` is, as the engine does. */
 function checkOverwrite(row: PreviewInput, index: number, shared: ConflictPolicy | undefined): void {
   if ((row.conflict ?? shared) === "overwrite" && row.name === undefined) {
@@ -26,7 +29,7 @@ class Names {
   private readonly files: ReadonlySet<string>;
   private readonly held: Set<string>;
 
-  constructor(jobs: readonly JobView[], directory: string | undefined) {
+  constructor(jobs: readonly NamedJob[], directory: string | undefined) {
     const here = jobs.filter((job) => job.directory === directory);
     this.files = new Set(here.filter((job) => job.state === "complete").map((job) => job.name));
     this.held = new Set(here.filter((job) => job.state !== "complete").map((job) => job.name));
@@ -80,10 +83,22 @@ function preview(names: Names, row: PreviewInput, shared: ConflictPolicy): NameP
   return outcome(names, given, names.settle(given, policy), policy);
 }
 
-/** `job.previewNames`; a row without its own policy takes the shared one, else `setting`, the setting as it is now. */
-export function previewNames(jobs: readonly JobView[], params: JobPreviewNamesParams, setting: ConflictPolicy): PreviewNamesResult {
+/** What the fake engine decides for a preview: the policy setting as it is now, and the folder each row goes to, undefined for the download folder. */
+export interface PreviewRules {
+  policy: ConflictPolicy;
+  folderOf?: (row: PreviewInput) => string | undefined;
+}
+
+/** `job.previewNames`; a row without its own policy takes the shared one, else the setting; each row is judged in the folder it goes to. */
+export function previewNames(jobs: readonly NamedJob[], params: JobPreviewNamesParams, rules: PreviewRules): PreviewNamesResult {
   const shared = params.options?.conflict;
   params.inputs.forEach((row, index) => checkOverwrite(row, index, shared));
-  const names = new Names(jobs, params.options?.directory);
-  return { names: params.inputs.map((row) => preview(names, row, shared ?? setting)) };
+  const folders = new Map<string | undefined, Names>();
+  const namesIn = (folder: string | undefined): Names => {
+    const names = folders.get(folder) ?? new Names(jobs, folder);
+    folders.set(folder, names);
+    return names;
+  };
+  const folderOf = rules.folderOf ?? (() => params.options?.directory);
+  return { names: params.inputs.map((row) => preview(namesIn(folderOf(row)), row, shared ?? rules.policy)) };
 }

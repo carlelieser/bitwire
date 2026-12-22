@@ -945,6 +945,11 @@ export interface PreviewInput {
    */
   input: string;
   /**
+   * The media type `job.probe` found, which category sorting places a
+   * file by once its name has no extension the categories know.
+   */
+  mime?: string;
+  /**
    * The name the person typed, as `job.add` takes it.
    */
   name?: string;

@@ -1473,12 +1473,15 @@ Conventions:
   server about one input and takes no folder, while the answer here depends
   on the folder, the category, the policy, the other jobs, and the rows
   before it, and none on a server. It takes `inputs[]`, each
-  `{ input, name?, suggestedName?, category?, conflict? }`, and shared
+  `{ input, name?, suggestedName?, mime?, category?, conflict? }`, and shared
   `options` `{ directory?, queue?, conflict?, category? }`, which `job.add`
   reads as it reads its own. `name` is the typed name, which the add takes
   as chosen; a row without one is judged by `suggestedName`, the name
   `job.probe` found, as the job is after its probe, and with neither the
-  answer is `unnamed`. `conflict: "overwrite"` is refused for a row without
+  answer is `unnamed`. `mime` is the media type `job.probe` reported: with
+  category sorting on, a job's plan places its file by it once the name has
+  no extension a category knows, and the preview places the row so.
+  `conflict: "overwrite"` is refused for a row without
   `name` exactly where and as `job.add` refuses it. The result is `names[]`,
   one for each input, in order, each tagged by `kind` and with no sentence in
   it: `save_as { name, numbered }` (`numbered` when a file, another job, or an

@@ -74,6 +74,7 @@ pub fn row(job: NewJob) -> PreviewRow {
     PreviewRow {
         job,
         suggested_name: None,
+        media_type: None,
     }
 }
 
@@ -85,6 +86,8 @@ pub struct Scene {
     pub folders: &'static [&'static str],
     /// A job added first, held at its start, so it keeps its name.
     pub holder: Option<&'static str>,
+    /// `storage.sort_by_category`.
+    pub is_sorting: bool,
 }
 
 impl Default for Scene {
@@ -94,6 +97,7 @@ impl Default for Scene {
             files: &[],
             folders: &[],
             holder: None,
+            is_sorting: false,
         }
     }
 }
@@ -112,6 +116,7 @@ pub async fn start(scene: Scene, conflict: ConflictPolicy) -> Fixture {
         storage: Arc::new(storage),
         settings: Settings {
             conflict,
+            sort_by_category: scene.is_sorting,
             ..settings()
         },
         ..Setup::default()

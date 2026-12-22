@@ -2428,6 +2428,13 @@
             "description": "The row's URL, magnet link, or absolute file path.",
             "type": "string"
           },
+          "mime": {
+            "description": "The media type `job.probe` found, which category sorting places a\nfile by once its name has no extension the categories know.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "description": "The name the person typed, as `job.add` takes it.",
             "type": [

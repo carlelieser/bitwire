@@ -22,6 +22,12 @@ describe("the row the engine is asked about", () => {
     expect(previewInput({ ...ready("server.zip"), isOverwriting: true })).toEqual({ input: LINK, suggestedName: "server.zip" });
   });
 
+  it("carries the type the probe found, so sorting places the row as its job will be", () => {
+    const typed: Entry = { ...checking(LINK), name: "minutes", status: { kind: "ready", probe: { hasRanges: true, mime: "application/pdf" } } };
+
+    expect(previewInput(typed)).toEqual({ input: LINK, name: "minutes", mime: "application/pdf" });
+  });
+
   it("carries the category the person chose, and none the rules picked", () => {
     expect(previewInput({ ...checking(LINK), category: "video" })).toEqual({ input: LINK, category: "video" });
   });

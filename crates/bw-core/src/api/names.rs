@@ -30,6 +30,10 @@ pub struct PreviewInput {
     /// The name `job.probe` found, taken while the row has no `name`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggested_name: Option<String>,
+    /// The media type `job.probe` found, which category sorting places a
+    /// file by once its name has no extension the categories know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
     /// The row's own category id, in place of the shared one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,

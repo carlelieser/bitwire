@@ -11,11 +11,13 @@ use crate::engine::Shared;
 use crate::plan::name_to_settle;
 use crate::{AppError, Engine};
 
-/// One row of a preview: the job the add would make, and the name the
-/// server suggested for it when it has no name of its own.
+/// One row of a preview: the job the add would make, the name the server
+/// suggested for it when it has no name of its own, and the media type the
+/// server reported.
 pub struct PreviewRow {
     pub job: NewJob,
     pub suggested_name: Option<String>,
+    pub media_type: Option<String>,
 }
 
 /// A row once the add has named it, before its probe.
@@ -70,6 +72,7 @@ impl Engine {
         record.name = file_name(&settled);
         let probe = (is_chosen || row.suggested_name.is_some()).then(|| Probe {
             suggested_name: row.suggested_name,
+            mime: row.media_type.and_then(|media_type| media_type.parse().ok()),
             ..Probe::default()
         });
         Ok(Named::Added {

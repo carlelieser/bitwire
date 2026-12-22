@@ -47,6 +47,7 @@ async fn a_row_without_a_typed_name_is_judged_by_the_probed_one_as_the_job_is_af
         let probed = PreviewRow {
             job: add(),
             suggested_name: Some("file.bin".to_owned()),
+            media_type: None,
         };
 
         let preview = fixture.engine.preview_names(vec![probed]).await.expect("preview");
@@ -71,6 +72,7 @@ async fn a_row_with_no_name_to_try_or_a_name_no_add_takes_says_so() {
             ..named("x")
         },
         suggested_name: None,
+        media_type: None,
     };
 
     let preview = fixture

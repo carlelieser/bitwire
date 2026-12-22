@@ -13,14 +13,16 @@ export interface Choices {
   queue?: string | undefined;
 }
 
-/** The row as the engine's preview takes it: its typed name, else the one its probe found, and its own policy when it overwrites, as `job.add` is sent it. */
+/** The row as the engine's preview takes it: its typed name, else the one its probe found, the type its probe found, and its own policy when it overwrites, as `job.add` is sent it. */
 export function previewInput(entry: Entry): PreviewInput {
   const name = (entry.name ?? "").trim();
-  const suggested = entry.status.kind === "ready" ? entry.status.probe.suggestedName : undefined;
+  const probe = entry.status.kind === "ready" ? entry.status.probe : undefined;
+  const suggested = probe?.suggestedName;
   return {
     input: entry.input,
     ...(name === "" ? {} : { name }),
     ...(name === "" && suggested !== undefined ? { suggestedName: suggested } : {}),
+    ...(probe?.mime === undefined ? {} : { mime: probe.mime }),
     ...(entry.category === undefined ? {} : { category: entry.category }),
     ...(isOverwritten(entry) ? { conflict: "overwrite" as const } : {}),
   };
