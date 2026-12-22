@@ -4,6 +4,7 @@ import type { AddEntry, AddResult, ChecksumView, ConflictPolicy, JobAddParams, J
 import type { EventBus } from "./events";
 import { checkKeychain, checkKeychainAdd, RecoveringKeychain } from "./fakeKeychain";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
+import { hasFile } from "./fakeConflicts";
 import { isListed, queryWords } from "./fakeSearch";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
@@ -116,7 +117,7 @@ export class FakeJobs {
     return this.all().filter((entry) => isChosen(entry) && isInQueue(entry) && isInState(entry));
   }
 
-  /** `job.add`; a job without its own policy takes `conflict`, the setting as it is now. A finished download stands for a file of its name: `skip` with that name adds nothing and lists the input in `notAdded`. */
+  /** `job.add`; a job without its own policy takes `conflict`, the setting as it is now, and `skip` leaves out a file's name. */
   add(params: JobAddParams, conflict: ConflictPolicy = "rename"): AddResult {
     const entries = params.inputs.map((given): AddEntry => (typeof given === "string" ? { input: given } : given));
     const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
@@ -135,7 +136,7 @@ export class FakeJobs {
     for (const [index, entry] of entries.entries()) {
       const existing = this.all().find((job) => job.input === entry.input);
       const plan = { conflict, ...plans[index] };
-      if (plan.conflict === "skip" && this.hasFile(entry.name, params.options?.directory)) {
+      if (plan.conflict === "skip" && hasFile(this.all(), entry.name, params.options?.directory)) {
         notAdded.push({ index, reason: "file_exists" });
       } else if (existing === undefined || policy === "add") {
         added.push(this.create(entry, queue, checksums.get(entry.input) ?? [], plan));
@@ -278,11 +279,6 @@ export class FakeJobs {
     } else {
       this.requests.set(id, request);
     }
-  }
-
-  /** Whether a finished download, standing for a file, has `name` in `directory`. */
-  private hasFile(name: string | undefined, directory: string | undefined): boolean {
-    return this.all().some((entry) => entry.state === "complete" && entry.name === name && entry.directory === directory);
   }
 
   private create(given: AddEntry, queue: string, checksums: ChecksumView[], plan: Planned): JobView {
