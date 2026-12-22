@@ -9,6 +9,7 @@ import { drained, GatedList } from "../testing/gatedList";
 import { ManualScheduler } from "../testing/manualScheduler";
 import { EVENT_MAX_WAIT_MS, EVENT_PAUSE_MS, ListEvents, MOST_CHECKED } from "./listEvents";
 import { listQuery } from "./listQuery";
+import { PAGE } from "./listRead";
 import { ListWindow } from "./listWindow";
 import type { Sort } from "./tableOrder";
 
@@ -165,5 +166,24 @@ describe("the list window under events", () => {
 
     expect(anchors).toEqual([38]);
     expect(window.ids()[38]).toBe(top);
+  });
+
+  it("finds the places of many touched jobs in a few reads of at most a page of ids each, not one read a job", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, settle, drain } = await watched(list);
+    window.reach(2_999);
+    await drain();
+    const before = list.calls.length;
+
+    for (let at = 1; at <= 40; at += 1) {
+      await list.engine.jobUpdate({ id: `j${at * 70}`, name: `n${String(at * 37).padStart(5, "0")}x.iso` });
+    }
+    await settle();
+
+    const checks = list.calls.slice(before);
+    expect(checks.length).toBeLessThanOrEqual(4);
+    expect(checks.every((call) => (call.ids?.length ?? call.limit ?? 0) <= PAGE)).toBe(true);
+    const { ids } = await list.engine.jobList({ sort: { by: "name", direction: "ascending" }, fields: "ids", limit: PAGE });
+    expect(window.ids().slice(0, PAGE)).toEqual(ids);
   });
 });

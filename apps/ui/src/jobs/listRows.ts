@@ -10,11 +10,20 @@ import type { Row } from "./tableOrder";
 /** The most rows held; past it, rows far from view are let go. */
 export const MAX_ROWS = 2_000;
 
+/** What a check of touched jobs moves; see `WindowRows.apply`. */
+export interface Moves {
+  out: ReadonlySet<string>;
+  after: ReadonlyMap<string, string | null>;
+  kept: readonly string[];
+  matched: readonly string[];
+}
+
 export class WindowRows {
   private readonly order: IdOrder;
   private readonly rows = new Map<string, Row>();
   private readonly outside = new Set<string>();
   private pinned: ReadonlySet<string> = new Set();
+  private pages = 0;
   /** How many jobs the list holds in all, from the engine. */
   count: number | undefined;
   private readonly meter: Meter;
@@ -46,6 +55,11 @@ export class WindowRows {
     return this.rows.size;
   }
 
+  /** Whether the job's id is in the order read. */
+  isRead(id: string): boolean {
+    return this.order.has(id);
+  }
+
   isOutside(id: string): boolean {
     return this.outside.has(id);
   }
@@ -62,9 +76,15 @@ export class WindowRows {
     this.count = count;
   }
 
-  /** A page of ids, after those read; an id read before is shown once. */
+  /** A page of ids, after those read; an id read before is shown once, where it was. */
   append(ids: readonly string[]): void {
     this.order.append(ids);
+    this.pages += 1;
+  }
+
+  /** How many pages of ids have come, so a check can tell whether the order grew under it. */
+  get pageCount(): number {
+    return this.pages;
   }
 
   /** The order up to `index`, to be read again from there on; the rows stay until read again. */
@@ -124,13 +144,25 @@ export class WindowRows {
     return released.length > 0;
   }
 
-  /** The order after events placed, moved, or let go of jobs: selected jobs that left stay, marked, and jobs that match again lose the mark. */
-  settle(order: readonly string[], marks: { kept: readonly string[]; rejoined: readonly string[] }, count: number): void {
+  /**
+   * Applies what a check of touched jobs found, to the order as it is now:
+   * the jobs in `out` leave their places, each job of `after` goes after the
+   * id it names (`null`: first), selected jobs that no longer match stay,
+   * marked, and jobs that match lose the mark.
+   */
+  apply(moves: Moves, count: number): void {
+    const following = new Map<string | null, string[]>();
+    moves.after.forEach((anchor, id) => following.set(anchor, [...(following.get(anchor) ?? []), id]));
+    const order = [...(following.get(null) ?? [])];
+    for (const id of this.order.ids()) {
+      if (!moves.out.has(id)) {
+        order.push(id, ...(following.get(id) ?? []));
+      }
+    }
     this.order.replace(order);
-    marks.kept.forEach((id) => this.outside.add(id));
-    marks.rejoined.forEach((id) => this.outside.delete(id));
-    [...this.outside].filter((id) => !this.order.has(id)).forEach((id) => this.outside.delete(id));
-    [...this.rows.keys()].filter((id) => !this.order.has(id) && !this.pinned.has(id)).forEach((id) => this.rows.delete(id));
+    moves.kept.forEach((id) => this.outside.add(id));
+    moves.matched.forEach((id) => this.outside.delete(id));
+    [...moves.out].filter((id) => !this.order.has(id)).forEach((id) => (this.outside.delete(id), this.pinned.has(id) ? undefined : this.rows.delete(id)));
     this.count = count;
   }
 

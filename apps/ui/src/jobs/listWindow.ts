@@ -164,8 +164,8 @@ export class ListWindow {
     this.restart({ id, until: this.range.last + LOOKAHEAD }, true, from);
   }
 
-  /** Reads again from the top through the row the view was on, as when the engine no longer takes a cursor. */
-  private rebuild(): void {
+  /** Reads again from the top through the row the view was on, as when the engine no longer takes a cursor or too many jobs changed to check. */
+  rebuild(): void {
     const id = this.held.ids()[this.range.first];
     this.restart(id === undefined ? null : { id, until: Math.max(this.held.length, this.range.last + 1) }, true);
   }
