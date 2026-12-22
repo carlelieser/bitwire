@@ -40,7 +40,6 @@ has decided yet.
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| `job.get` `include`: under `request` the probe's last response (status and headers) | Stored response headers | Unscheduled |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
 
@@ -103,7 +102,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | Sources tab | Source data in the API | Unscheduled |
-| Request method on the Request tab | A method field in `RequestView` | Unscheduled |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |
 

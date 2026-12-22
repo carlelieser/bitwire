@@ -18,10 +18,12 @@ use rustls_platform_verifier::Verifier;
 use url::Url;
 
 use bw_core::ports::AdapterFailure;
+use bw_core::response::ProbeResponse;
 
 use crate::auth::{self, Tried};
 use crate::failure;
 use crate::patience::Patience;
+use crate::probe;
 use crate::request::{RequestPlan, build};
 use crate::resolver::Resolver;
 use crate::unchecked::UncheckedChain;
@@ -145,10 +147,13 @@ impl Exchange<'_> {
             let response = self.send(url, authorization.as_ref()).await?;
             match response.status() {
                 StatusCode::UNAUTHORIZED => {}
-                StatusCode::PROXY_AUTHENTICATION_REQUIRED => return Err(auth::proxy_failure(url)),
+                StatusCode::PROXY_AUTHENTICATION_REQUIRED => {
+                    return Err(auth::proxy_failure(url).with_response(answered(self.plan, url, &response)));
+                }
                 _ => return Ok(response),
             }
-            let (answer, next) = auth::answer(self.plan, url, response.headers(), tried)?;
+            let (answer, next) = auth::answer(self.plan, url, response.headers(), tried)
+                .map_err(|failure| failure.with_response(answered(self.plan, url, &response)))?;
             authorization = Some(answer);
             tried = next;
         }
@@ -166,6 +171,10 @@ impl Exchange<'_> {
             .await?
             .map_err(|error| failure::from_transport(url, &error))
     }
+}
+
+fn answered(plan: &RequestPlan<'_>, url: &Url, response: &Response<Incoming>) -> ProbeResponse {
+    probe::response(response.status(), response.headers()).answered_from(plan.url, url)
 }
 
 fn redirect_target(current: &Url, response: &Response<Incoming>) -> Option<Url> {

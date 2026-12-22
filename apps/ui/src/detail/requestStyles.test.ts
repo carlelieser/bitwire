@@ -16,4 +16,15 @@ describe("the Request tab's stylesheet", () => {
     expect(own.size).toBeGreaterThan(0);
     expect(shared).toEqual([]);
   });
+
+  it("lets a long header name wrap in a column of its own instead of squeezing the value", () => {
+    const css = STYLESHEETS[OWN] ?? "";
+    const columns = /\.detail-list\.request-response \{[^}]*grid-template-columns: minmax\(0, 11rem\) minmax\(0, 1fr\)/;
+    const name = /\.request-response dt \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere/;
+    const value = /\.request-response dd \{[^}]*min-width: 0/;
+
+    expect(css).toMatch(columns);
+    expect(css).toMatch(name);
+    expect(css).toMatch(value);
+  });
 });

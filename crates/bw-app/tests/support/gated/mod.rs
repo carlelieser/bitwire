@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use bw_core::ports::AdapterFailure;
 use bw_core::request::{RangeRequest, RequestOptions};
+use bw_core::response::ProbeResponse;
 use bw_core::validator::Validator;
 use tokio::sync::watch;
 
@@ -39,6 +40,8 @@ pub struct GatedProtocol {
     /// Opens after the first `.0` take `.1` to answer.
     late_opens: Option<(usize, Duration)>,
     validator: Mutex<Validator>,
+    /// What the probe says the server answered; none until set.
+    response: Mutex<Option<ProbeResponse>>,
     /// The name and media type the probe gives per URL; `file.bin` for the rest.
     suggestions: Mutex<HashMap<String, (String, String)>>,
     gate: watch::Sender<bool>,
@@ -46,6 +49,8 @@ pub struct GatedProtocol {
     /// The options of every probe and open, in order.
     requests: watch::Sender<Vec<RequestOptions>>,
     failures: Mutex<VecDeque<AdapterFailure>>,
+    /// Failures the next probes answer with.
+    probe_failures: Mutex<VecDeque<AdapterFailure>>,
 }
 
 impl GatedProtocol {
@@ -62,12 +67,24 @@ impl GatedProtocol {
             slow_first_at: None,
             late_opens: None,
             validator: Mutex::new(Validator::StrongEtag("\"v1\"".to_owned())),
+            response: Mutex::new(None),
             suggestions: Mutex::default(),
             gate: watch::Sender::new(false),
             opens: Mutex::new(Vec::new()),
             requests: watch::Sender::new(Vec::new()),
             failures: Mutex::new(VecDeque::new()),
+            probe_failures: Mutex::new(VecDeque::new()),
         }
+    }
+
+    /// Later probes report no response, as a protocol with none does.
+    pub fn answer_without_response(&self) {
+        *self.response.lock().expect("lock") = None;
+    }
+
+    /// The response every later probe reports.
+    pub fn answer_with(&self, response: ProbeResponse) {
+        *self.response.lock().expect("lock") = Some(response);
     }
 
     pub fn open() -> Self {
@@ -163,6 +180,10 @@ impl GatedProtocol {
     /// The source's file changed: later probes answer with `validator`.
     pub fn changed_to(&self, validator: Validator) {
         *self.validator.lock().expect("lock") = validator;
+    }
+
+    pub fn fail_next_probe(&self, failure: AdapterFailure) {
+        self.probe_failures.lock().expect("lock").push_back(failure);
     }
 
     pub fn fail_next_open(&self, failure: AdapterFailure) {
