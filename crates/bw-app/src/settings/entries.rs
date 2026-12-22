@@ -8,11 +8,24 @@ use serde_json::Value;
 
 use super::keys::{KEYS, Key, Kind, key};
 use super::layers::{ConfigFile, Entry, Origin};
-use super::parse::Reason;
+use super::parse::{Reason, Refusal};
 use crate::AppError;
 
 pub(super) fn refused(origin: &Origin, name: &str, reason: &str) -> AppError {
-    let message = format!("{origin}: {name} {reason}");
+    in_layer(origin, &format!("{name} {reason}"))
+}
+
+/// A layer's refused value; a category's refusal names the key in its
+/// path already.
+pub(super) fn refused_entry(entry: &Entry, refusal: &Refusal) -> AppError {
+    match refusal {
+        Refusal::Category(refusal) => in_layer(&entry.origin, &refusal.to_string()),
+        refusal => refused(&entry.origin, entry.key.name, &refusal.to_string()),
+    }
+}
+
+fn in_layer(origin: &Origin, message: &str) -> AppError {
+    let message = format!("{origin}: {message}");
     match origin {
         Origin::Policy(_) => AppError::InvalidPolicy(message),
         _ => AppError::InvalidInput(message),

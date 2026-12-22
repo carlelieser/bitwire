@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 
 use super::categories::distinct_names;
 use super::conflicts::find;
-use super::entries::{from_environment, from_file, from_flags, refused};
+use super::entries::{from_environment, from_file, from_flags, refused_entry};
 use super::keys::{KEYS, Key, key};
 use super::policy::PolicyLayer;
 use super::values::{invalid, refused_value};
@@ -208,6 +208,5 @@ fn locked(entry: &Entry) -> AppError {
 }
 
 fn apply(settings: &mut Settings, entry: &Entry) -> Result<(), AppError> {
-    (entry.key.set)(settings, &entry.value)
-        .map_err(|refusal| refused(&entry.origin, entry.key.name, &refusal.to_string()))
+    (entry.key.set)(settings, &entry.value).map_err(|refusal| refused_entry(entry, &refusal))
 }

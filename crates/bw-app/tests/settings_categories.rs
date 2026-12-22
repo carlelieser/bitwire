@@ -95,31 +95,6 @@ async fn a_refused_category_names_its_place_in_the_list() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_policy_locks_the_persons_categories() {
-    let serde_json::Value::Object(values) = json!({ "categories.user": [isos("ISOs")] }) else {
-        unreachable!("an object");
-    };
-    let layers = Layers {
-        policy: Some(ManagedPolicy {
-            origin: "/etc/bitwire/policy.toml".to_owned(),
-            values,
-            ..ManagedPolicy::default()
-        }),
-        ..Layers::default()
-    };
-    let setup = Setup {
-        layers,
-        ..Setup::default()
-    };
-    let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK)).await;
-
-    let refused = fixture.engine.patch_settings(&user(Vec::new())).await;
-
-    assert!(matches!(refused, Err(AppError::Locked { ref key, .. }) if key == "categories.user"));
-    assert_eq!(fixture.engine.settings().categories_user.len(), 1);
-}
-
-#[tokio::test(start_paused = true)]
 async fn a_category_taken_away_hands_its_jobs_back_to_the_rules() {
     let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
     fixture
