@@ -4,6 +4,7 @@
 import { Search, X } from "lucide-solid";
 import { onCleanup, Show } from "solid-js";
 
+import { isDialogShowing } from "../components/dialogShowing";
 import { searchKey } from "./searchText";
 import "./search.css";
 
@@ -19,9 +20,6 @@ export interface SearchFieldProps {
   onLeave: () => void;
   attach: (input: HTMLInputElement) => void;
 }
-
-/** A sheet or dialog already holds the window; ⌘/Ctrl+F waits for it to close. */
-const isDialogShowing = () => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
 
 /** ⌘/Ctrl+F, unless a dialog is open. */
 function createFocusShortcut(isMac: boolean, focus: () => void) {
