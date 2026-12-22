@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use bw_core::bandwidth::{Bucket, piece};
 
-use super::Level;
+use super::tree::Level;
 
 #[derive(Default)]
 pub(super) struct Credit {

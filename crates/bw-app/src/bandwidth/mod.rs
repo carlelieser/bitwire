@@ -7,20 +7,21 @@
 
 mod credit;
 mod paced;
+mod tree;
 
 use std::collections::HashMap;
-use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
-use bw_core::bandwidth::{Bucket, piece};
+use bw_core::bandwidth::Bucket;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::ClockPort;
 use tokio::sync::watch;
 
-use self::credit::{Credit, Unused};
+use self::credit::Credit;
 pub(crate) use self::paced::Paced;
+use self::tree::{Member, Tree, set};
 
 pub(crate) struct Bandwidth {
     clock: Arc<dyn ClockPort>,
@@ -30,30 +31,6 @@ pub(crate) struct Bandwidth {
     is_limited: AtomicBool,
     /// Moves on with every rate change, so waiting pieces look again.
     changed: watch::Sender<u64>,
-}
-
-struct Tree {
-    global: Bucket,
-    /// Kept while their queue exists, limited or not, so a piece reserved
-    /// under one limit is never owed again under the next.
-    queues: HashMap<QueueId, Bucket>,
-    jobs: HashMap<JobId, Member>,
-}
-
-/// A job whose transfer runs.
-struct Member {
-    queue: QueueId,
-    /// Transfers of the job not yet dropped; an ending one may outlive
-    /// the start of the next.
-    transfers: usize,
-    /// A piece of it waited for a bucket.
-    has_waited: bool,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Level {
-    Global,
-    Queue(QueueId),
 }
 
 impl Bandwidth {
@@ -196,63 +173,4 @@ impl Bandwidth {
     fn lock(&self) -> MutexGuard<'_, Tree> {
         self.tree.lock().expect("bandwidth lock")
     }
-}
-
-impl Tree {
-    /// The buckets above `job`: the engine's, then its queue's.
-    fn levels(&self, job: JobId) -> impl Iterator<Item = Level> {
-        let queue = self.jobs.get(&job).map(|member| Level::Queue(member.queue));
-        std::iter::once(Level::Global).chain(queue)
-    }
-
-    /// The most of a chunk of `job` that may pass at once: a piece of the
-    /// tightest bucket above it; `None` when none has a rate.
-    fn piece(&self, job: JobId) -> Option<u64> {
-        let rates = self.levels(job).filter_map(|level| self.bucket(level)?.rate());
-        rates.min().map(piece)
-    }
-
-    fn bucket(&self, level: Level) -> Option<&Bucket> {
-        match level {
-            Level::Global => Some(&self.global),
-            Level::Queue(queue) => self.queues.get(&queue),
-        }
-    }
-
-    /// Returns to each bucket what a job held in it under its current rate.
-    fn give_back(&mut self, unused: Vec<Unused>) {
-        for Unused {
-            level,
-            version,
-            bytes,
-        } in unused
-        {
-            let bucket = match level {
-                Level::Global => Some(&mut self.global),
-                Level::Queue(queue) => self.queues.get_mut(&queue),
-            };
-            if let Some(bucket) = bucket.filter(|bucket| bucket.version() == version) {
-                bucket.give_back(bytes);
-            }
-        }
-    }
-
-    /// The buckets above `job` that have a rate.
-    fn limited(&mut self, job: JobId) -> Vec<(Level, &mut Bucket)> {
-        let queue = self.jobs.get(&job).map(|member| member.queue);
-        let global = std::iter::once((Level::Global, &mut self.global));
-        let queue = queue.and_then(|queue| Some((Level::Queue(queue), self.queues.get_mut(&queue)?)));
-        let buckets = global.chain(queue);
-        buckets.filter(|(_, bucket)| bucket.rate().is_some()).collect()
-    }
-}
-
-/// Sets `bucket`'s rate; false when it already had it.
-fn set(bucket: &mut Bucket, rate: Option<u64>, now: Instant) -> bool {
-    let rate = rate.and_then(NonZeroU64::new);
-    if bucket.rate() == rate {
-        return false;
-    }
-    bucket.set_rate(rate, now);
-    true
 }
