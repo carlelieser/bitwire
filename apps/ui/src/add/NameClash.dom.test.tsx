@@ -72,3 +72,26 @@ describe("the name clash line of an add row", () => {
     expect(asked.at(-1)).toMatchObject({ options: { directory: "/Users/preview/Elsewhere" } });
   });
 });
+
+describe("the name clash line and Overwrite", () => {
+  const overwrite = () => screen.getByRole("checkbox", { name: "Overwrite" }) as HTMLInputElement;
+
+  it("says the file is replaced once Overwrite is ticked, beside the words under the box, and numbers it again once unticked", async () => {
+    const { calls, user } = await open();
+    await user.type(name(), TAKEN);
+    await settled();
+
+    await user.click(overwrite());
+    await settled();
+
+    expect(screen.getByText(`Will replace ${TAKEN}; the old file goes to the Trash`)).toBeTruthy();
+    expect(screen.getByText(new RegExp(`^If ${TAKEN} exists in /.+, it goes to the Trash when the download is complete\\.$`))).toBeTruthy();
+    const asked = calls.filter(([method]) => method === "job.previewNames").map(([, params]) => params);
+    expect(asked.at(-1)).toMatchObject({ inputs: [{ name: TAKEN, conflict: "overwrite" }] });
+
+    await user.click(overwrite());
+    await settled();
+    expect(screen.queryByText(/^Will replace/)).toBeNull();
+    expect(screen.getByText("Will save as complete-example (1).pdf")).toBeTruthy();
+  });
+});

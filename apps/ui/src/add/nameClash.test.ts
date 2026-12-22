@@ -14,6 +14,14 @@ describe("the row the engine is asked about", () => {
     expect(previewInput(checking(LINK))).toEqual({ input: LINK });
   });
 
+  it("carries Overwrite as the row's own policy while it is on, as the add sends it", () => {
+    const typed = { ...ready("server.zip"), name: "mine.zip" };
+
+    expect(previewInput({ ...typed, isOverwriting: true })).toEqual({ input: LINK, name: "mine.zip", conflict: "overwrite" });
+    expect(previewInput({ ...typed, isOverwriting: false })).toEqual({ input: LINK, name: "mine.zip" });
+    expect(previewInput({ ...ready("server.zip"), isOverwriting: true })).toEqual({ input: LINK, suggestedName: "server.zip" });
+  });
+
   it("carries the category the person chose, and none the rules picked", () => {
     expect(previewInput({ ...checking(LINK), category: "video" })).toEqual({ input: LINK, category: "video" });
   });

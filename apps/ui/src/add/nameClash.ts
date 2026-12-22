@@ -3,7 +3,7 @@
 // the words for each typed answer.
 
 import type { JobPreviewNamesParams, NamePreview, PreviewInput } from "../engine/rpc.gen";
-import { type Entry, toAdd } from "./model";
+import { type Entry, isOverwritten, toAdd } from "./model";
 
 /** What the dialog's rows and folder choose, which the preview depends on. */
 export interface Choices {
@@ -13,7 +13,7 @@ export interface Choices {
   queue?: string | undefined;
 }
 
-/** The row as the engine's preview takes it: its typed name, else the one its probe found. */
+/** The row as the engine's preview takes it: its typed name, else the one its probe found, and its own policy when it overwrites, as `job.add` is sent it. */
 export function previewInput(entry: Entry): PreviewInput {
   const name = (entry.name ?? "").trim();
   const suggested = entry.status.kind === "ready" ? entry.status.probe.suggestedName : undefined;
@@ -22,6 +22,7 @@ export function previewInput(entry: Entry): PreviewInput {
     ...(name === "" ? {} : { name }),
     ...(name === "" && suggested !== undefined ? { suggestedName: suggested } : {}),
     ...(entry.category === undefined ? {} : { category: entry.category }),
+    ...(isOverwritten(entry) ? { conflict: "overwrite" as const } : {}),
   };
 }
 
