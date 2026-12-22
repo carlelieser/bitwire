@@ -653,17 +653,23 @@ User-editable.
   jobs, by its id (F-3.3); an id that names no category is refused.
 - Retention: keep forever / N days / N items; "clear completed" action.
 - The 100 ms bound holds up to 100,000 jobs, the history size search
-  supports. A page in any order, alone or with states, a queue, or a
-  category, reads about a page: a filter that keeps more than 2,000 jobs
-  is tested on each job the order's index reads, and one that keeps
-  fewer reads its own index and sorts what it keeps (under 1.5 ms over 1M
-  jobs for a common state, queue, or category in each order, and for two
-  states newest first). A search reads every match from
-  the index, so a page of a word nearly every job has costs about 13 ms
-  over 100k jobs and 140 ms over 1M, and its total about 4 ms and 40 ms.
-  A date or size bound beside a state, and a total with any filter, read
-  every job the state or index range holds: 6 to 13 ms over 100k, 70 to
-  130 ms over 1M (store benchmark, release build, macOS).
+  supports. A filter that keeps 2,000 jobs or fewer reads its own index
+  and sorts what it keeps. One that keeps more walks the order's index,
+  testing each job, in rounds of 4,000 jobs and then four times the last,
+  and sorts its matches once they are no more than the next round would
+  read. A page so reads at most 4,000 jobs and 11 more for each job of
+  the fewer of those the order holds before its last one and those its
+  filters keep (ARCHITECTURE §8.1). Where the filters' jobs come often
+  along the order, as for a common state, queue, or category in each
+  order, or two states newest first, a page costs under 2.5 ms over 1M
+  jobs; the newest 2,500 jobs by id cost about 1 ms. A search reads
+  every match from the index and sorts them after one round, so a page
+  of a word nearly every job has costs about 13 ms over 100k jobs and
+  155 ms over 1M, and its total about 5 ms and 40 ms. A date and size
+  bound beside a state whose jobs start half way along the order cost
+  about 25 ms over 100k and 210 ms over 1M; a total with any filter
+  reads every job the filter keeps: 6 to 15 ms over 100k, 70 to 140 ms
+  over 1M (store benchmark, release build, macOS).
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
