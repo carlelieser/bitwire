@@ -1304,7 +1304,10 @@ engine records the endpoint it listens on in `<data_dir>/rpc.endpoint`
 before trying the endpoint it would compute, so a client whose environment
 is not the engine's (an ssh session without `XDG_RUNTIME_DIR`, say) still
 finds the engine. A record left by an engine that has stopped is refused by
-the system on connect, as a missing socket is, and the next engine replaces it.
+the system on connect, as a missing socket is; the client then tries the
+endpoint it would compute, and the next engine replaces the record. A
+client waiting for an engine it started reads the record again at each
+try, as that engine may listen where the old record did not say.
 
 `config.toml` lives in the config folder. `bitwired --config-dir <path>` sets
 it; with `--data-dir` alone it is `<data_dir>/config.toml`, so tests and

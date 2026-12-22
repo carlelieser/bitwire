@@ -266,3 +266,64 @@ fn write_executable(path: &Path, text: &str) {
         .expect("spawn sh");
     assert!(status.success(), "writing {} failed: {status}", path.display());
 }
+
+/// Starts a stand-in engine that runs until killed, having rewritten the
+/// endpoint record to `listening` before it returns, as an engine that
+/// listens elsewhere does once it starts.
+#[cfg(unix)]
+struct Relisting {
+    listening: Endpoint,
+}
+
+#[cfg(unix)]
+impl link::Spawn for Relisting {
+    fn spawn(&self, folders: &Folders) -> Result<link::Spawned, String> {
+        let record = self.listening.record().expect("a record");
+        std::fs::write(paths::endpoint_record(&folders.data), record).expect("write record");
+        let child = std::process::Command::new("sleep")
+            .arg("600")
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("spawn sleep");
+        Ok(link::Spawned::new(child))
+    }
+}
+
+// The record names a socket nothing listens on, as one left by an engine
+// started from ssh does, and the engine listens elsewhere; the stand-in
+// rewrites the record before its spawn returns, so the first try after it
+// can find the engine whatever the timing.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stale_record_is_read_again_while_the_started_engine_comes_up() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let mut config = EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy));
+    config.endpoint = Endpoint::Socket(dir.path().join("run.sock"));
+    let engine = Engine::start(config).await.expect("engine");
+    let stale = Endpoint::Socket(data_dir.join("stale.sock")).record().expect("a record");
+    std::fs::write(paths::endpoint_record(&data_dir), stale).expect("write a stale record");
+    let folders = Folders::in_data(data_dir.clone());
+    let relisting = Relisting {
+        listening: engine.endpoint().clone(),
+    };
+    let pace = link::Pace {
+        poll: std::time::Duration::ZERO,
+        attempts: 3,
+        restart: std::time::Duration::ZERO,
+    };
+    let installed = link::Installed {
+        folders: &folders,
+        engine: &relisting,
+        pace,
+    };
+
+    let opened = link::open_through(&installed, &data_dir).await;
+
+    let (_client, info, process) = opened.expect("connected to the engine where it now listens");
+    assert_eq!(info.api_version, 1);
+    let mut process = process.expect("the stand-in still runs");
+    process.kill().expect("kill the stand-in");
+    process.wait().expect("reap the stand-in");
+    engine.shutdown().await;
+}

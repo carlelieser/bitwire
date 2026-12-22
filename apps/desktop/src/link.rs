@@ -4,14 +4,13 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::{JobView, ListParams, MAX_PAGE};
 use bw_core::api::{ClientInfo, Request};
 use bw_core::paths::Endpoint;
 use bw_rpc_client::{Client, ClientError, location, read_token, start as restart};
-use failure::Spawned;
 use serde::Serialize;
 
 mod clock;
@@ -22,13 +21,12 @@ mod reach;
 mod stop;
 
 pub use clock::TokioClock;
-pub use failure::{Failure, Reason};
+pub use failure::{Failure, Reason, Spawned};
 pub use folders::Folders;
-pub use reach::{Connect, Installed, Launch};
+pub use reach::{Connect, Installed, Launch, Pace, Recorded, Spawn};
 pub use stop::{EXIT_WITHIN, KILL_AFTER, Stopper, TERMINATE_AFTER, stop, stop_owned};
 
-/// How long a freshly started engine may take to listen.
-const START_TIMEOUT: Duration = Duration::from_secs(30);
+/// Between tries for an engine to listen, or to stop listening.
 const POLL: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -75,7 +73,7 @@ pub async fn open_owned(
     let installed = Installed {
         folders,
         engine,
-        endpoint: endpoint(&folders.data),
+        pace: Pace::default(),
     };
     open_through(&installed, &folders.data).await
 }
@@ -103,7 +101,7 @@ pub async fn open_through(
 /// Calls and events use separate connections so a slow call never holds
 /// events back.
 pub async fn open_events(data_dir: &Path) -> Result<Client, String> {
-    events_through(&endpoint(data_dir), data_dir).await
+    events_through(&Recorded(data_dir), data_dir).await
 }
 
 /// As [`open_events`], connecting through `reach`. An engine that closes
@@ -127,7 +125,7 @@ pub async fn events_through(reach: &impl Connect, data_dir: &Path) -> Result<Cli
 /// Every job the engine knows, over a connection of its own.
 pub async fn all_jobs(data_dir: &Path) -> Result<Vec<JobView>, String> {
     let refused = |error: ClientError| format!("Bitwire can't read the downloads: {error}.");
-    let client = Client::connect(&endpoint(data_dir))
+    let client = location::connect(data_dir)
         .await
         .map_err(|error| refused(error.into()))?;
     let (mut client, _) = hello(data_dir, client).await?;
@@ -211,26 +209,23 @@ fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
         .map_err(|error| format!("Bitwire can't start the engine at {}: {error}.", engine.display()))
 }
 
-/// Waits for the engine to listen where it records it does.
-async fn start(
-    folders: &Folders,
-    endpoint: &Endpoint,
-    engine: &Path,
-) -> Result<(Client, Option<Child>), Failure> {
-    let mut process = spawn(folders, engine)?;
-    let deadline = Instant::now() + START_TIMEOUT;
-    while Instant::now() < deadline {
-        if let Ok(client) = Client::connect(endpoint).await {
+/// Waits for the engine to listen where it records it does, reading the
+/// record again at each try: the engine started rewrites it.
+async fn start<S: Spawn + ?Sized>(installed: &Installed<'_, S>) -> Result<(Client, Option<Child>), Failure> {
+    let Installed { folders, engine, pace } = installed;
+    let mut process = engine.spawn(folders)?;
+    for _ in 0..pace.attempts {
+        if let Ok(client) = location::connect(&folders.data).await {
             return Ok((client, still_running(process.child)));
         }
         match process.child.try_wait() {
             Ok(Some(status)) if restart::is_started_again(status.code()) => {
-                tokio::time::sleep(restart::RESTART_PAUSE).await;
-                process = spawn(folders, engine)?;
+                tokio::time::sleep(pace.restart).await;
+                process = engine.spawn(folders)?;
             }
             Ok(Some(status)) => return Err(process.failure(status, folders)),
             Err(error) => return Err(format!("Bitwire lost track of the engine: {error}.").into()),
-            _ => tokio::time::sleep(POLL).await,
+            Ok(None) => tokio::time::sleep(pace.poll).await,
         }
     }
     Err("The engine didn't start listening in time.".to_owned().into())
