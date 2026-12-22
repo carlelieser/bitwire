@@ -1774,10 +1774,17 @@ window holds only some of the jobs, so the totals are read from the engine
 `totalBytes`, and `completedBytes`) and added up as the pages come; they
 say what has been read until the last page is in. {total} and the combined
 size are the sum of the sizes that are known, and a job of unknown size adds
-its downloaded bytes to neither {done} nor {total}. A job that stops
-existing or changes state while the totals are read is counted as the read
-found it, and the totals are read again once events about a selected job
-pause for 150 ms.
+its downloaded bytes to neither {done} nor {total}
+(`api/selection-totals-cases.json` holds the rule's cases). Once a job has
+been read, {done} and {total} follow `job.progress`, which carries its
+`completedBytes` and `totalBytes`: each event takes the numbers it gives in
+place of the job's last ones, so the totals move as the jobs download
+without a read. The engine is read again, by the `ids` of the selected jobs,
+only after `job.state`, `job.updated`, or `job.removed` for a selected job,
+once those events pause for 150 ms and at the latest 1 s after the first;
+`job.progress` never starts a read, as a downloading job sends one every
+250 ms and the totals would never settle. A job that stops existing or
+changes state while the totals are read is counted as the read found it.
 
 **Protocol tabs**, after Integrity: **Files** (v0.2, multi-resource jobs:
 select which resources download) and **Peers**, **Trackers** (v0.3,
