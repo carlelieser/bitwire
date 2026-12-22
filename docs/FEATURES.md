@@ -2588,20 +2588,27 @@ After confirming:
 | Keyboard | `↑/↓` move, `Enter` runs and closes, `Esc` closes |
 | Focus | Closing it, by `Esc` or by running an item, returns focus to the control that had it when it opened; the item runs after that, so a sheet it opens returns focus to the same control |
 | Accessibility | ARIA combobox with listbox; result count announced |
-| Matching | Fuzzy over labels and aliases ("speed" finds "Set speed limit") |
+| Matching | Commands (Selection, Go to, Commands, Plugin actions): fuzzy over labels and aliases ("speed" finds "Set speed limit"). The **Downloads** group is the exception: the engine's search (F-3.4), by the words of a job's name, URL, and host, each word of the query matching the start of a word, and the newest five matches first |
 
 Groups, in order: **Selection** (context-menu actions for the selected
-jobs, when any); **Downloads** (up to 5 jobs matching by name; choosing one
-selects it and opens the detail pane; the engine finds them: `job.list` with the
-trimmed query, `limit` 5, and the sort `added` descending, so the newest five
-matches show, whatever the window holds, by the engine's search (F-3.4) of
-name, URL, and host); **Go to** (every sidebar view and
+jobs, when any); **Downloads** (up to 5 jobs; choosing one
+selects it and opens the detail pane; the engine finds them, not the
+window's fuzzy match: `job.list` with the trimmed query, `limit` 5, and the
+sort `added` descending, so the newest five matches show, whatever the
+window holds, by F-3.4's word-prefix search of name, URL, and host); **Go to** (every sidebar view and
 Settings section); **Commands** (Add download, Pause all or Resume all, Set
 speed limit to Unlimited or each preset, Theme System/Light/Dark, Density,
 Restart engine, Check for updates); **Plugin actions** (v0.2: plugin
 global actions with placement `palette`, each prefixed by the plugin's
 name). Global actions with placement `tray` appear in a **Plugins** submenu
 of the tray menu.
+
+Moving the Downloads group to the engine changes what a person sees, which
+the slice of the window that does it states in its notes: a query of some of
+a name's letters, such as "ubnt", no longer finds ubuntu.iso (a word of the
+query must start a word of the job, so "ubu" and "ubuntu" still do), and a
+host matches the jobs from that host ("example.com" lists them). The
+commands keep their fuzzy match.
 
 | Input | Top result |
 | --- | --- |

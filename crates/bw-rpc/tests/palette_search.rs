@@ -63,3 +63,17 @@ async fn the_engines_search_reads_the_host_as_well_as_the_name() {
     assert_eq!(by_host["total"], FILMS + 1);
     assert_eq!(none["total"], 0);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_word_is_found_by_its_start_and_not_by_some_of_its_letters() {
+    let mut peer = Peer::ready().await;
+    held_jobs(&mut peer).await;
+    let total = async |peer: &mut Peer, query: &str| {
+        let page = peer.ok("job.list", json!({ "query": query, "limit": 5 })).await;
+        page["total"].clone()
+    };
+
+    assert_eq!(total(&mut peer, "fil").await, FILMS);
+    assert_eq!(total(&mut peer, "ilm").await, 0, "the middle of a word");
+    assert_eq!(total(&mut peer, "flm").await, 0, "letters of a word in order");
+}
