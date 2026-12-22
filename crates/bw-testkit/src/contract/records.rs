@@ -116,6 +116,9 @@ async fn detail_fields_read_back(state: &dyn StatePort) {
     failed.context_revision = 3;
     failed.ignores_content_digest = true;
     failed.has_seen_content_digest = true;
+    failed.category = "my-isos".to_owned();
+    failed.is_category_chosen = true;
+    failed.is_folder_by_category = true;
     commit(state, vec![StateWrite::put_job(failed.clone())]).await;
 
     let stored = state.job(failed.id).await.expect("job");

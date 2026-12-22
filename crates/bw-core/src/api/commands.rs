@@ -95,6 +95,15 @@ pub struct UpdateParams {
     /// Queue id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<String>,
+    /// A category's id, set by hand, or `null` for the one the job's name
+    /// and media type give. The only change a finished job takes.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub category: Option<Option<String>>,
     /// The file's checksum, written as in `job.add`, or `null` to remove it.
     /// Replaces the one given before; checksums from the server stay.
     #[serde(

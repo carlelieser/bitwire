@@ -13,6 +13,7 @@ pub fn job(id: &str, state: &str, more: Value) -> Value {
     let mut job = json!({
         "id": id, "queue": "main", "name": format!("{id}.zip"), "input": "https://example.com/a",
         "state": state, "completedBytes": 0, "createdAt": 1, "conflict": "rename", "directory": "/downloads",
+        "category": "other", "isCategoryChosen": false,
     });
     job.as_object_mut()
         .expect("object")

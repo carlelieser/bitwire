@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 import { parseInputs } from "../add/model";
 import { reasonOf } from "../engine/errors";
 import { Button, FieldMessage, Sheet } from "../components";
+import { isComposingKey } from "../components/composition";
 import type { EngineApi } from "../engine/rpc.gen";
 
 export interface UpdateLinkProps {
@@ -55,7 +56,7 @@ export function UpdateLink(props: UpdateLinkProps) {
             setLink(event.currentTarget.value);
             setFailure(undefined);
           }}
-          onKeyDown={(event) => event.key === "Enter" && void send()}
+          onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && void send()}
         />
         <FieldMessage id="update-link-message" severity={failure() === undefined ? "info" : "danger"} text={failure() ?? "Bitwire keeps what it has downloaded if the file is the same."} />
       </div>

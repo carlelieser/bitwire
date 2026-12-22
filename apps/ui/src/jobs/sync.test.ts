@@ -6,7 +6,7 @@ import { JobSync } from "./sync";
 import { JobTable } from "./table";
 
 function job(id: string, state: JobView["state"] = "queued"): JobView {
-  return { id, queue: "q", name: `${id}.iso`, input: "https://example.com", state, completedBytes: 0, createdAt: Number(id.slice(1)), position: 0, conflict: "rename" };
+  return { id, queue: "q", name: `${id}.iso`, input: "https://example.com", state, completedBytes: 0, createdAt: Number(id.slice(1)), position: 0, category: "disk_images", isCategoryChosen: false, conflict: "rename" };
 }
 
 /** An engine whose `job.list` answers when the test says so. */

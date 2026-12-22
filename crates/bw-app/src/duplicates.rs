@@ -1,4 +1,5 @@
-//! What `job.add` does with inputs that already have a job.
+//! What `job.add` does with inputs an existing job already has, or that
+//! repeat within one call.
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,7 +13,7 @@ use crate::{AppError, Data, Engine};
 impl Engine {
     /// Drops repeats within `records`, then refuses, skips, or replaces
     /// those an existing job has; returns the jobs skipped for.
-    pub(super) async fn settle_duplicates(
+    pub(crate) async fn settle_duplicates(
         &self,
         records: &mut Vec<JobRecord>,
         on_duplicate: OnDuplicate,

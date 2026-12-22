@@ -43,9 +43,15 @@ pub struct JobView {
     /// Set when `state` is `failed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<JobErrorView>,
-    /// The folder its files go to, fixed when the job was added.
+    /// The folder its files go to, fixed when the job was added; one
+    /// category sorting chose follows the category until the file is named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub directory: Option<String>,
+    /// The id of its category (FEATURES F-3.3).
+    pub category: String,
+    /// The person set the category; otherwise the job's name and media
+    /// type give it.
+    pub is_category_chosen: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_bytes: Option<u64>,
     pub completed_bytes: u64,
@@ -137,15 +143,6 @@ pub struct DiskFullView {
     pub needed_bytes: Option<u64>,
 }
 
-impl From<&DiskFull> for DiskFullView {
-    fn from(full: &DiskFull) -> Self {
-        Self {
-            volume: full.volume.clone(),
-            needed_bytes: full.needed_bytes,
-        }
-    }
-}
-
 /// Why a paused job waits, or what a failed one failed with.
 fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
     match job.state {
@@ -159,6 +156,15 @@ fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
             }),
         ),
         _ => (None, None),
+    }
+}
+
+impl DiskFullView {
+    fn new(full: &DiskFull) -> Self {
+        Self {
+            volume: full.volume.clone(),
+            needed_bytes: full.needed_bytes,
+        }
     }
 }
 
@@ -183,9 +189,11 @@ impl JobView {
             input: job.input.to_string(),
             state: job.state.into(),
             paused_reason,
-            disk_full: job.disk_full.as_ref().map(DiskFullView::from),
+            disk_full: job.disk_full.as_ref().map(DiskFullView::new),
             error,
             directory: job.directory.as_ref().map(|folder| folder.display().to_string()),
+            category: job.category.clone(),
+            is_category_chosen: job.is_category_chosen,
             total_bytes: job.total_bytes,
             completed_bytes: job.completed_bytes,
             mime: job.mime.clone(),

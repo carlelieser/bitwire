@@ -12,6 +12,7 @@ fn fields(state: &str, directory: &str) -> serde_json::Value {
     json!({
         "id": "a", "queue": "main", "name": "a.zip", "input": "https://example.com/a",
         "state": state, "completedBytes": 0, "createdAt": 1, "conflict": "rename", "directory": directory,
+        "category": "other", "isCategoryChosen": false,
     })
 }
 

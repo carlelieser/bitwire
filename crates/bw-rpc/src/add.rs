@@ -17,7 +17,7 @@ use serde_json::Value;
 use crate::errors::{app_error, invalid_params};
 use crate::jobs::{OPTIONS, job_view, locator, published_checksum, user_checksum};
 use crate::queues::queue_id;
-use crate::request::{limit_refused, refused, request_change, request_context, within};
+use crate::request::{app_error_within, limit_refused, refused, request_change, request_context, within};
 use crate::{Outcome, parse, reply};
 
 /// Why `overwrite` was refused, without the input.
@@ -29,6 +29,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     if params.inputs.is_empty() {
         return Err(invalid_params("inputs must not be empty"));
     }
+    check_categories(engine, &params)?;
     let shared = Shared::new(&params.options).map_err(|error| error.within(OPTIONS))?;
     let directory = directory(&params.options)?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
@@ -54,12 +55,12 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
         .add_all(adds, params.on_duplicate)
         .await
         .map_err(app_error)?;
-    reply(&result(engine, &added))
+    reply(&add_result(engine, &added))
 }
 
-/// What `job.add` replies: the jobs added, and what each input left out
-/// did instead.
-fn result(engine: &Engine, added: &Added) -> AddResult {
+/// What `job.add` answers: the jobs it added and skipped, and the entries
+/// whose request options were not applied, and those it left out.
+fn add_result(engine: &Engine, added: &Added) -> AddResult {
     AddResult {
         jobs: added.jobs.iter().map(|job| job_view(engine, job)).collect(),
         skipped: added.skipped.iter().map(|job| job_view(engine, job)).collect(),
@@ -106,6 +107,25 @@ fn wire_index(index: usize) -> u32 {
     u32::try_from(index).unwrap_or(u32::MAX)
 }
 
+/// Refuses a category that is not one, naming where it was given.
+fn check_categories(engine: &Engine, params: &AddParams) -> Result<(), RpcError> {
+    let shared = params.options.category.iter().map(|id| (OPTIONS.to_owned(), id));
+    let own = params
+        .inputs
+        .iter()
+        .enumerate()
+        .filter_map(|(index, input)| match input {
+            AddInput::Entry(entry) => entry.category.as_ref().map(|id| (format!("inputs[{index}]"), id)),
+            AddInput::Input(_) => None,
+        });
+    for (prefix, id) in shared.chain(own) {
+        engine
+            .check_category(id)
+            .map_err(|error| app_error_within(&prefix, error))?;
+    }
+    Ok(())
+}
+
 /// What every job of one `job.add` takes from its shared options, unless
 /// its entry gives its own.
 #[derive(Clone)]
@@ -114,6 +134,7 @@ struct Shared {
     max_connections: Option<u16>,
     conflict: Option<ConflictPolicy>,
     download_limit: Option<u64>,
+    category: Option<String>,
 }
 
 impl Shared {
@@ -127,6 +148,7 @@ impl Shared {
             max_connections: options.max_connections,
             conflict: options.conflict,
             download_limit: options.download_limit,
+            category: options.category.clone(),
         })
     }
 }
@@ -183,11 +205,12 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
             conflict: shared.conflict,
         },
     };
-    let (name, checksums) = match input {
-        AddInput::Input(_) => (None, Vec::new()),
+    let (name, checksums, category) = match input {
+        AddInput::Input(_) => (None, Vec::new(), None),
         AddInput::Entry(entry) => (
             entry.name.clone(),
             entry_checksums(entry).map_err(EntryError::Other)?,
+            entry.category.clone(),
         ),
     };
     if own.conflict == Some(ConflictPolicy::Overwrite) && name.is_none() {
@@ -201,6 +224,7 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
         context: own.context,
         max_connections: own.max_connections,
         download_limit: own.download_limit,
+        category: category.or_else(|| shared.category.clone()),
     })
 }
 

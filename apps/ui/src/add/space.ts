@@ -45,9 +45,9 @@ export function shortageText(found: Shortage, base: SizeBase): string {
 
 /**
  * Asks for the volume's room now, then again when `params` changes (after a
- * pause for typing) or `checked` does. An answer to an earlier question is dropped.
+ * pause for typing) or `checked` does; without `checked`, only `params` re-asks. An answer to an earlier question is dropped.
  */
-export function createFreeSpace(api: EngineApi, params: () => FsFreeSpaceParams | undefined, checked: () => string) {
+export function createFreeSpace(api: EngineApi, params: () => FsFreeSpaceParams | undefined, checked: () => string = () => "") {
   const [state, setState] = createSignal<SpaceState>({ kind: "checking" });
   let timer: ReturnType<typeof setTimeout> | undefined;
   let latest = 0;

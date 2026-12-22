@@ -43,6 +43,20 @@ export function parseRate(text: string): number | null | undefined {
   return Math.round(Number(match[1]) * multiplier);
 }
 
+/** A number alone, which takes the unit beside it; anything else carries its own, as `500k` does. */
+const AMOUNT = /^(\d+(\.\d+)?|\.\d+)$/;
+
+/** `parseRate` of what a number field and its unit select hold: a number alone takes the select's unit, one typed with a unit of its own keeps it. */
+export function parseTypedRate(amount: string, unit: "KB" | "MB"): number | null | undefined {
+  const typed = amount.trim();
+  return parseRate(AMOUNT.test(typed) ? `${typed}${unit}` : typed);
+}
+
+/** Whether the text is a number alone, with no unit of its own. */
+export function isBareAmount(text: string): boolean {
+  return AMOUNT.test(text.trim());
+}
+
 const UNITS: readonly (readonly [string, number])[] = [
   ["GB/s", 1_000_000_000],
   ["MB/s", 1_000_000],

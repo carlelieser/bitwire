@@ -132,7 +132,8 @@ describe("queue sheet speed limit", () => {
 
     expect(screen.getByText("Enter a speed from 1 KB/s to 100 GB/s.")).toBeTruthy();
     expect(screen.queryByText(/the engine's own words/)).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("alert").id).toBe("queue-limit-message");
+    expect(screen.getByRole("group", { name: "Speed limit" }).getAttribute("aria-describedby")).toBe("queue-limit-message");
     expect(screen.getByLabelText("Speed limit, amount").getAttribute("aria-invalid")).toBe("true");
   });
 

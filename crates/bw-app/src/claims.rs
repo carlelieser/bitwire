@@ -7,7 +7,7 @@ use bw_core::path::{ConflictPolicy, NameFolding, TargetPath, numbered};
 use bw_core::ports::JobRecord;
 
 use crate::engine::Shared;
-use crate::{AppError, Engine};
+use crate::{AppError, Engine, category};
 
 /// The refusal for a name that is already in the folder.
 pub(crate) fn taken(target: &TargetPath) -> AppError {
@@ -151,11 +151,14 @@ impl Shared {
         Ok(claims)
     }
 
-    /// Where `job`'s file is or will be: its stored name, else its job name.
+    /// Where `job`'s file is or will be: its stored name, else its job
+    /// name, in the folder its category has now while it follows it.
     pub(crate) async fn claimed_target(&self, job: &JobRecord) -> Result<TargetPath, AppError> {
         let resources = self.jobs.state.resources(job.id).await?;
         let name = resources.first().map_or(&job.name, |resource| &resource.name);
-        self.target(job, name)
+        let mut placed = job.clone();
+        category::place(&mut placed, &self.settings.get());
+        self.target(&placed, name)
     }
 }
 

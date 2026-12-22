@@ -3,7 +3,7 @@
 // combination stands for in bytes per second.
 
 import type { ErrorField } from "../engine/rpc.gen";
-import { parseRate } from "./rate";
+import { isBareAmount, parseRate, parseTypedRate } from "./rate";
 import { limitProblem } from "./refusal";
 
 /** The range the engine accepts, in bytes per second (F-2.4). */
@@ -26,8 +26,6 @@ export interface RateDraft {
 /** Turning the switch on starts here: 1 MB/s, the first of the default presets. */
 const FIRST_AMOUNT = "1";
 
-
-const AMOUNT = /^(\d+(\.\d+)?|\.\d+)$/;
 
 /** The field for a limit in bytes per second, `null` or absent for none: MB/s from 1 MB/s up when it is whole KB/s, else KB/s. */
 export function rateDraftOf(bytesPerSecond: number | null | undefined): RateDraft {
@@ -53,11 +51,27 @@ export function checkRate(draft: RateDraft): { value: number | null } | { proble
   if (!draft.isOn) {
     return { value: null };
   }
-  const typed = draft.amount.trim();
-  const bytes = AMOUNT.test(typed) ? parseRate(`${typed}${draft.unit}`) : undefined;
+  const bytes = parseTypedRate(draft.amount, draft.unit);
   const problem = rateProblem(bytes, "downloadLimit");
   return problem === undefined && typeof bytes === "number" ? { value: bytes } : { problem: problem ?? "" };
 }
+
+/** A number typed with a unit of its own (`500k`, `5 MB/s`) as the number and unit the field shows, so the two agree; the draft as it is when it has none or is not a limit. */
+export function settled(draft: RateDraft): RateDraft {
+  const checked = checkRate(draft);
+  if (!("value" in checked) || checked.value === null || isBareAmount(draft.amount)) {
+    return draft;
+  }
+  return rateDraftOf(checked.value);
+}
+
+/** The unit chosen in the select: a unit typed with the number gives way to it, and the number stays. */
+export function withUnit(draft: RateDraft, unit: RateUnit): RateDraft {
+  const number = NUMBER_PREFIX.exec(draft.amount.trim())?.[0];
+  return { ...draft, unit, amount: isBareAmount(draft.amount) || number === undefined ? draft.amount : number };
+}
+
+const NUMBER_PREFIX = /^(\d+(\.\d+)?|\.\d+)/;
 
 /** Why `bytes`, as parsed from what was typed, is not a limit the engine takes; `undefined` when it is one. */
 export function rateProblem(bytes: number | null | undefined, field: ErrorField): string | undefined {

@@ -1,8 +1,8 @@
 //! `job.update` (FEATURES, Job editor): renaming a job, moving it to
 //! another folder or queue, and changing its checksum, request options,
-//! connection limit, download limit, and conflict policy. Every part is checked before any
-//! applies, and the record takes them all in one batch, so a change that
-//! fails applies none of them. An active job is paused while its partial
+//! connection limit, download limit, conflict policy, and category. Every
+//! part is checked before any applies, and the record takes them all in
+//! one batch, so a change that fails applies none of them. An active job is paused while its partial
 //! file moves, then resumed.
 
 mod check;
@@ -18,7 +18,7 @@ use bw_core::ports::{DomainEvent, JobRecord, StateWrite};
 
 use crate::jobs::Edit;
 use crate::request::RequestChange;
-use crate::{AppError, Engine};
+use crate::{AppError, Engine, category};
 pub(crate) use check::valid_name;
 use relocate::Move;
 
@@ -44,6 +44,9 @@ pub struct JobChange {
     /// What the job does when a file already has its name; applies from
     /// its next check of the name.
     pub conflict: Option<ConflictPolicy>,
+    /// The category the person sets; `Some(None)` takes the one the job's
+    /// name and media type give.
+    pub category: Option<Option<String>>,
 }
 
 impl JobChange {
@@ -55,6 +58,7 @@ impl JobChange {
         }
         if let Some(directory) = &self.directory {
             job.directory = Some(directory.clone());
+            job.is_folder_by_category = false;
         }
         if let Some(checksum) = &self.checksum {
             job.checksums.retain(|kept| kept.origin != ChecksumOrigin::User);
@@ -76,18 +80,17 @@ impl JobChange {
 }
 
 impl Engine {
-    /// Changes a job that has not finished. When its file cannot move, the
-    /// job stays in its old folder, paused, and nothing else changes. A
-    /// running attempt keeps the request options and connection limit it
-    /// started with; the download limit and queue apply to it at once.
-    pub async fn update_job(&self, id: JobId, change: JobChange) -> Result<JobRecord, AppError> {
+    /// Changes a job that has not finished, or only the category of one
+    /// that has. When its file cannot move, the job stays in its old
+    /// folder, paused, and nothing else changes. A running attempt keeps
+    /// the request options and connection limit it started with; the
+    /// download limit and queue apply to it at once.
+    pub async fn update_job(&self, id: JobId, mut change: JobChange) -> Result<JobRecord, AppError> {
         let job = self.job(id).await?;
-        if job.state == State::Complete {
-            return Err(AppError::NotAllowed {
-                job: id,
-                state: job.state,
-                command: COMMAND,
-            });
+        let category = change.category.take();
+        refuse_finished(&job, &change)?;
+        if let Some(chosen) = category.as_ref().and_then(Option::as_deref) {
+            self.check_category(chosen)?;
         }
         let name = self.check_change(&job, &change).await?;
         let queue = change.queue.filter(|queue| *queue != job.queue);
@@ -102,6 +105,9 @@ impl Engine {
             self.relocate(&job, &change, planned).await?;
         } else if change != JobChange::default() {
             self.store(&job, &change, None).await?;
+        }
+        if let Some(category) = category {
+            self.set_category(id, category).await?;
         }
         self.job(id).await
     }
@@ -122,7 +128,14 @@ impl Engine {
         if let Some(planned) = file {
             extra.extend(self.move_part(job.id, planned, change.name.as_ref()).await?);
         }
-        let edit = |record: &mut JobRecord| change.apply(record, revision);
+        let settings = &shared.settings;
+        let edit = |record: &mut JobRecord| {
+            change.apply(record, revision);
+            if change.name.is_some() {
+                let media_type = record.mime.clone();
+                category::assign(record, &settings.get().categories, media_type.as_deref());
+            }
+        };
         let queue = change.queue;
         let stored = shared.jobs.edit(job.id, Edit { edit, extra, queue }).await;
         if let (Err(_), Some(planned)) = (&stored, file) {
@@ -152,4 +165,16 @@ impl Engine {
         let (next, write) = self.changed_context(&job, request.clone()).await?;
         Ok((Some(next), vec![write]))
     }
+}
+
+/// Refuses a change to a finished job other than to its category.
+fn refuse_finished(job: &JobRecord, change: &JobChange) -> Result<(), AppError> {
+    if job.state != State::Complete || *change == JobChange::default() {
+        return Ok(());
+    }
+    Err(AppError::NotAllowed {
+        job: job.id,
+        state: job.state,
+        command: COMMAND,
+    })
 }

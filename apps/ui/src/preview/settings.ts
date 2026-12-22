@@ -1,12 +1,15 @@
 // The engine settings the preview starts with, with a value from every layer.
 
 import type { SettingSource, SettingsView } from "../engine/rpc.gen";
+import { BUILTIN_CATEGORIES } from "./categories";
 
 export type SettingsValues = Omit<SettingsView, "sources">;
 export type SettingsKey = keyof SettingsValues;
 
 /** The engine's defaults; a setting added to the schema fails the check until it has one. */
 export const SETTING_DEFAULTS: SettingsValues = {
+  "categories.builtin": BUILTIN_CATEGORIES,
+  "categories.user": [],
   "checksum.sidecar_discovery": false,
   "clipboard.enabled": false,
   "clipboard.extensions": ["iso", "zip", "dmg", "exe", "msi", "7z", "rar"],
@@ -26,6 +29,7 @@ export const SETTING_DEFAULTS: SettingsValues = {
   "storage.conflict": "rename",
   "storage.default_dir": "/Users/preview/Downloads",
   "storage.preallocate": "auto",
+  "storage.sort_by_category": false,
   "tls.insecure_hosts": [],
   "update.channel": "stable",
   "update.check": true,

@@ -1,6 +1,6 @@
 // The fake engine's downloads: what each job method does to them.
 
-import type { AddEntry, AddResult, ChecksumView, ConflictPolicy, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, NotAdded, OptionsChange, ProbeResult, RequestView } from "../engine/rpc.gen";
+import type { AddEntry, AddResult, ChecksumView, ConflictPolicy, JobAddParams, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, NotAdded, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
 import { checkKeychain, checkKeychainAdd, RecoveringKeychain } from "./fakeKeychain";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
@@ -10,24 +10,12 @@ import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
 import { type Planned, checkProbe, checkUpdate, planAdd, updatedView } from "./fakeRequest";
+import type { JobChanges, Selection, Taken } from "./fakeJobTypes";
+import { BUILTIN_CATEGORIES, type CategoryList, categoryChange, categoryFields, checkAddCategories, checkCategory, withCategory } from "./categories";
 import { refused } from "./refusals";
 
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
 const PAGE = 1000;
-
-/** What `job.update` changes, apart from the job. */
-export type JobChanges = Partial<Pick<JobView, "name" | "directory" | "queue" | "input">> & { checksum?: string | null } & OptionsChange;
-
-/** A removed job and its place among the others. */
-export interface Taken {
-  entry: JobView;
-  place: number;
-}
-
-interface Selection {
-  ids?: readonly string[];
-  filter?: JobFilter;
-}
 
 export class FakeJobs {
   private readonly jobs = new Map<string, JobView>();
@@ -40,6 +28,8 @@ export class FakeJobs {
   private readonly firstNewId: number;
   /** Jobs that start downloading on the next tick. */
   readonly starting = new Set<string>();
+  /** The categories in effect; the engine points this at its settings. */
+  categories: CategoryList = () => BUILTIN_CATEGORIES;
 
   constructor(jobs: readonly JobView[], bus: EventBus, defaultQueue: string) {
     this.bus = bus;
@@ -68,6 +58,7 @@ export class FakeJobs {
   }
 
   list(params: JobListParams): ListResult {
+    checkCategory(params.category, this.categories(), "category");
     const wanted = queryWords(params);
     const matching = this.all().filter((entry) => isListed(entry, params, wanted));
     const from = params.cursor === undefined ? 0 : matching.findIndex((entry) => entry.id === params.cursor) + 1;
@@ -114,12 +105,16 @@ export class FakeJobs {
     const isChosen = (entry: JobView) => ids === undefined || ids.includes(entry.id);
     const isInQueue = (entry: JobView) => filter?.queue === undefined || entry.queue === filter.queue;
     const isInState = (entry: JobView) => filter?.state === undefined || entry.state === filter.state;
-    return this.all().filter((entry) => isChosen(entry) && isInQueue(entry) && isInState(entry));
+    const isInCategory = (entry: JobView) => filter?.category === undefined || entry.category === filter.category;
+    const isInFilter = (entry: JobView) => isInQueue(entry) && isInState(entry) && isInCategory(entry);
+    checkCategory(filter?.category, this.categories(), "filter.category");
+    return this.all().filter((entry) => isChosen(entry) && isInFilter(entry));
   }
 
   /** `job.add`; a job without its own policy takes `conflict`, the setting as it is now, and `skip` leaves out a file's name. */
   add(params: JobAddParams, conflict: ConflictPolicy = "rename"): AddResult {
-    const entries = params.inputs.map((given): AddEntry => (typeof given === "string" ? { input: given } : given));
+    checkAddCategories(params.inputs, params.options?.category, this.categories());
+    const entries = params.inputs.map((given): AddEntry => withCategory(typeof given === "string" ? { input: given } : given, params.options?.category));
     const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
     const added: JobView[] = [];
     const skipped: JobView[] = [];
@@ -204,7 +199,7 @@ export class FakeJobs {
   }
 
   update(id: string, changes: JobChanges): JobView {
-    const { checksum, headers, cookies, userAgent, referrer, maxConnections, downloadLimit, ...fields } = changes;
+    const { checksum, headers, cookies, userAgent, referrer, maxConnections, downloadLimit, category, ...fields } = changes;
     const isChangingOptions = [headers, cookies, userAgent, referrer].some((given) => given !== undefined);
     if (isChangingOptions) {
       checkKeychain(this.require(id), "save");
@@ -216,7 +211,9 @@ export class FakeJobs {
       ...(downloadLimit === undefined ? {} : { downloadLimit: downloadLimit ?? undefined }),
     };
     const checksums = checksum === undefined ? {} : { checksums: withUser(this.require(id).checksums, checksum) };
-    return this.change(id, { ...fields, ...checksums, ...limits });
+    checkCategory(category, this.categories(), "category");
+    const sorted = categoryChange(category, fields.name ?? this.require(id).name, this.categories());
+    return this.change(id, { ...fields, ...checksums, ...limits, ...sorted });
   }
 
   /** `job.update`: a name another download has in the folder, or a folder with `read-only` in its path, is refused as the engine refuses them: a new folder is checked before anything moves. */
@@ -295,7 +292,7 @@ export class FakeJobs {
       ...(plan.downloadLimit === undefined ? {} : { downloadLimit: plan.downloadLimit }),
     };
     const conflict = plan.conflict ?? "rename";
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, conflict, ...known, ...limits };
+    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, conflict, ...known, ...limits, ...categoryFields(given.category, name, this.categories()) };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
     this.starting.add(id);

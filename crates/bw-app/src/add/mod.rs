@@ -1,6 +1,5 @@
 //! `job.add`: new downloads, and what happens to inputs that already have a job.
 
-mod duplicates;
 mod existing;
 
 use std::collections::{HashMap, HashSet};
@@ -9,20 +8,19 @@ use std::path::PathBuf;
 use bw_core::api::add::OnDuplicate;
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
-use bw_core::job::State;
 use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
+use bw_core::ports::{ClockPort, DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::request::RequestContext;
 use bw_core::request_rules;
 
-use crate::contexts::FIRST_REVISION;
 use crate::edit::valid_name;
 use crate::engine::absolute;
 use crate::request::check_connections;
-use crate::{AppError, Engine, fresh, history, jobs, log, name};
+use crate::untouched::untouched;
+use crate::{AppError, Engine, category, fresh, history, jobs, log, name};
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +48,8 @@ pub struct NewJob {
     pub context: RequestContext,
     /// Its own connection limit; `None` uses `connections.per_job`.
     pub max_connections: Option<u16>,
+    /// The category the person chose; `None` takes the one its name gives.
+    pub category: Option<String>,
     /// Its own download limit in bytes per second; `None` has none.
     pub download_limit: Option<u64>,
 }
@@ -63,6 +63,7 @@ impl From<AddJob> for NewJob {
             conflict: None,
             context: RequestContext::default(),
             max_connections: None,
+            category: None,
             download_limit: None,
         }
     }
@@ -118,8 +119,10 @@ impl Engine {
 
     /// Adds every job or, when one is refused, none. A job whose name
     /// another job holds in its folder is numbered, and so is one whose name
-    /// a file has under `ConflictPolicy::Rename`. A job's folder is fixed now, so a
-    /// later change to `storage.default_dir` leaves its part file where it is.
+    /// a file has under `ConflictPolicy::Rename`. A job's folder is fixed
+    /// now, so a later change to `storage.default_dir` leaves its part file
+    /// where it is, unless category sorting chose it: then it follows the
+    /// category until the file is first named.
     pub async fn add_all(
         &self,
         adds: Vec<impl Into<NewJob>>,
@@ -187,46 +190,30 @@ impl Engine {
         let (add, name) = (new.job, new.name.as_deref().map(valid_name).transpose()?);
         self.check(&add)?;
         let shared = &self.core.shared;
+        let settings = shared.settings.get();
+        if let Some(category) = &new.category {
+            category::check(&settings.categories, category)?;
+        }
         let queue = self.queue(add.queue.unwrap_or(self.default_queue)).await?;
-        let directory = self.folder(add.directory, queue.directory);
+        let is_placed = add.directory.is_none() && queue.directory.is_none();
+        let directory = add.directory.or(queue.directory);
         let id = fresh::id(&*shared.jobs.clock, JobId::from_parts);
-        let record = JobRecord {
-            id,
-            queue: queue.id,
+        let mut record = JobRecord {
             name: name.clone().unwrap_or_else(|| name::from_locator(&add.input)),
-            input: add.input,
-            state: State::Queued,
-            directory: Some(directory),
-            total_bytes: None,
-            completed_bytes: 0,
-            created_at: shared.jobs.clock.wall(),
-            completed_at: None,
-            error_message: None,
-            error_detail: None,
-            context_revision: FIRST_REVISION,
-            disk_full: None,
-            mime: None,
-            has_ranges: None,
-            started_at: None,
-            retry_at: None,
-            elapsed_seconds: 0,
-            position: 0,
+            directory: Some(directory.unwrap_or_else(|| settings.default_dir.clone())),
             checksums: new.checksums,
-            mismatch_restarts: 0,
             max_connections: new.max_connections,
             download_limit: new.download_limit,
-            ignores_content_digest: false,
-            has_seen_content_digest: false,
-            is_file_replaced: false,
-            conflict: new.conflict.unwrap_or(shared.settings.get().conflict).into(),
+            conflict: new.conflict.unwrap_or(settings.conflict).into(),
+            is_category_chosen: new.category.is_some(),
+            category: new.category.unwrap_or_default(),
+            is_folder_by_category: is_placed && settings.sort_by_category,
+            created_at: shared.jobs.clock.wall(),
+            ..untouched(id, queue.id, add.input)
         };
+        category::assign(&mut record, &settings.categories, None);
+        category::place(&mut record, &settings);
         Ok((record, name.map(|_| id)))
-    }
-
-    /// The folder chosen for the job, else its queue's, else `storage.default_dir`.
-    fn folder(&self, chosen: Option<PathBuf>, queue: Option<PathBuf>) -> PathBuf {
-        let default = || self.core.shared.settings.get().default_dir.clone();
-        chosen.or(queue).unwrap_or_else(default)
     }
 
     /// Refuses a relative folder and an input no protocol takes.
@@ -241,38 +228,22 @@ impl Engine {
     }
 
     /// Stores the jobs with their sealed contexts; a chosen name is stored
-    /// as the job's resource, so the server's suggestion does not replace it.
+    /// as the job's resource, so the server's suggestion does not replace
+    /// it. Each category is checked again under the jobs lock, as one may
+    /// have been removed since the add read the settings.
     async fn store_new(&self, records: &mut [JobRecord], extras: &Extras) -> Result<(), AppError> {
-        let jobs = &self.core.shared.jobs;
+        let shared = &self.core.shared;
+        let jobs = &shared.jobs;
         for (position, record) in (jobs.next_position().await?..).zip(records.iter_mut()) {
             record.position = position;
         }
-        let mut writes: Vec<StateWrite> = records
-            .iter()
-            .flat_map(|record| {
-                let added = log::note(record.id, record.created_at, LogEvent::Added);
-                jobs::stored(record, &[]).into_iter().chain([added])
-            })
-            .collect();
-        let chosen = records.iter().filter(|record| extras.named.contains(&record.id));
-        writes.extend(chosen.map(|record| {
-            StateWrite::PutResource(ResourceRecord {
-                id: fresh::id(&*jobs.clock, ResourceId::from_parts),
-                job: record.id,
-                name: record.name.clone(),
-                size: None,
-                validator: None,
-            })
-        }));
-        let sealed = records
-            .iter()
-            .filter_map(|record| extras.sealed.get(&record.id).map(|sealed| (record.id, sealed)));
-        writes.extend(sealed.map(|(job, sealed)| StateWrite::PutRequestContext {
-            job,
-            sealed: sealed.clone(),
-        }));
-        writes.push(history::started());
-        jobs.commit(writes).await?;
+        let held = jobs.hold().await;
+        let settings = shared.settings.get();
+        for record in records.iter_mut() {
+            category::keep_known(record, &settings);
+        }
+        held.commit(new_writes(records, extras, &*jobs.clock)).await?;
+        drop(held);
         for record in records.iter() {
             jobs.events.publish(DomainEvent::JobAdded {
                 job: record.id,
@@ -282,4 +253,35 @@ impl Engine {
         self.core.kick();
         Ok(())
     }
+}
+
+/// The writes that store new `records`: each with its log entry, the
+/// resource of a chosen name, and its sealed context.
+fn new_writes(records: &[JobRecord], extras: &Extras, clock: &dyn ClockPort) -> Vec<StateWrite> {
+    let mut writes: Vec<StateWrite> = records
+        .iter()
+        .flat_map(|record| {
+            let added = log::note(record.id, record.created_at, LogEvent::Added);
+            jobs::stored(record, &[]).into_iter().chain([added])
+        })
+        .collect();
+    let chosen = records.iter().filter(|record| extras.named.contains(&record.id));
+    writes.extend(chosen.map(|record| {
+        StateWrite::PutResource(ResourceRecord {
+            id: fresh::id(clock, ResourceId::from_parts),
+            job: record.id,
+            name: record.name.clone(),
+            size: None,
+            validator: None,
+        })
+    }));
+    let sealed = records
+        .iter()
+        .filter_map(|record| extras.sealed.get(&record.id).map(|sealed| (record.id, sealed)));
+    writes.extend(sealed.map(|(job, sealed)| StateWrite::PutRequestContext {
+        job,
+        sealed: sealed.clone(),
+    }));
+    writes.push(history::started());
+    writes
 }
