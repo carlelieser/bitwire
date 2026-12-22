@@ -86,19 +86,37 @@ async fn a_value_the_engine_refuses_is_worded_from_its_typed_data() {
     let too_many = server
         .bitwire(&["config", "set", "limits.presets", presets])
         .await;
+    let choice = server.bitwire(&["config", "set", "resume.on_remote_change", "x"]).await;
+    let size = server.bitwire(&["config", "set", "connections.min_segment", "1KiB"]).await;
+    let duration = server.bitwire(&["config", "set", "retry.base", "soon"]).await;
     let category = r#"[{"id":"Bad Id","name":"Mine"}]"#;
     let path = server
         .bitwire(&["config", "set", "categories.user", category])
         .await;
 
-    assert!(refusal(("connections.per_job", "99"), &range).contains("connections.per_job"));
+    assert_eq!(
+        refusal(("connections.per_job", "99"), &range),
+        "expected a whole number from 1 to 32"
+    );
+    assert_eq!(
+        refusal(("resume.on_remote_change", "x"), &choice),
+        "expected one of restart, fail, trust"
+    );
+    assert_eq!(
+        refusal(("connections.min_segment", "1KiB"), &size),
+        "expected a size from 256KiB to 16MiB, such as 1MiB"
+    );
+    assert_eq!(
+        refusal(("retry.base", "soon"), &duration),
+        "expected a duration from 100ms to 1h, such as 30s"
+    );
     assert_eq!(
         refusal(("limits.download", "fast"), &not_a_rate),
         "expected a size per second such as 5MB or 500KB, or unlimited"
     );
     assert_eq!(
         refusal(("limits.download", "1B"), &out_of_range),
-        "expected from 1000 to 100000000000 bytes per second, such as 5MB"
+        "expected from 1KB to 100GB per second, such as 5MB"
     );
     assert_eq!(too_many.code, 2);
     assert!(

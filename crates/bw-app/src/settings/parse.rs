@@ -7,17 +7,20 @@ use std::time::Duration;
 use bw_core::category::CategoryRefusal;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::limit_rules::{LimitField, LimitRefusal, LimitRule, MAX_PRESETS, checked_rate};
-use bw_core::units::{parse_duration, parse_size};
+use bw_core::setting_rules::{AllowedValues, choices};
+use bw_core::units::{format_duration, format_size, parse_duration, parse_size};
+use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 /// The reason a value is refused, without the key.
 pub(crate) type Reason = String;
 
-/// Why a value is refused: a reason, a speed limit's broken rule, or a
-/// category's place and reason.
+/// Why a value is refused: a reason, what the setting allows, a speed
+/// limit's broken rule, or a category's place and reason.
 pub(crate) enum Refusal {
     Reason(Reason),
+    Allowed(AllowedValues),
     Limit(LimitRefusal),
     Category(CategoryRefusal),
 }
@@ -38,28 +41,47 @@ impl std::fmt::Display for Refusal {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Reason(reason) => formatter.write_str(reason),
+            Self::Allowed(allowed) => formatter.write_str(&allowed_reason(allowed)),
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::Category(refusal) => write!(formatter, "{refusal}"),
         }
     }
 }
 
-pub(super) fn count<T>(value: &Value, range: &RangeInclusive<T>) -> Result<T, Reason>
-where
-    T: TryFrom<u64> + PartialOrd + std::fmt::Debug,
-{
-    let out_of_range = || format!("must be from {:?} to {:?}", range.start(), range.end());
-    let number = value.as_u64().ok_or_else(|| match value {
-        Value::Number(_) => out_of_range(),
-        _ => "must be a whole number".to_owned(),
-    })?;
-    let number = T::try_from(number).map_err(|_| out_of_range())?;
-    within(number, range)
+/// The engine's words for a value outside what its setting allows.
+pub(crate) fn allowed_reason(allowed: &AllowedValues) -> String {
+    let millis = |count: u64| format_duration(Duration::from_millis(count));
+    match allowed {
+        AllowedValues::OneOf { values } => format!("must be one of {}", values.join(", ")),
+        AllowedValues::WholeNumber { min, max } => format!("must be a whole number from {min} to {max}"),
+        AllowedValues::Size { min, max } => {
+            format!("must be a size from {} to {}", format_size(*min), format_size(*max))
+        }
+        AllowedValues::Duration { min, max } => {
+            format!("must be a duration from {} to {}", millis(*min), millis(*max))
+        }
+    }
 }
 
-pub(super) fn size(value: &Value, range: &RangeInclusive<u64>) -> Result<u64, Reason> {
-    let text = value.as_str().ok_or("must be text such as \"1MiB\"")?;
-    within(parse_size(text).ok_or("is not a size")?, range)
+pub(super) fn count<T>(value: &Value, range: &RangeInclusive<T>) -> Result<T, Refusal>
+where
+    T: TryFrom<u64> + Into<u64> + Copy + PartialOrd,
+{
+    let refused = || {
+        let (min, max) = ((*range.start()).into(), (*range.end()).into());
+        Refusal::Allowed(AllowedValues::WholeNumber { min, max })
+    };
+    let number = value.as_u64().and_then(|number| T::try_from(number).ok());
+    number.filter(|number| range.contains(number)).ok_or_else(refused)
+}
+
+pub(super) fn size(value: &Value, range: &RangeInclusive<u64>) -> Result<u64, Refusal> {
+    let refused = || {
+        let (min, max) = (*range.start(), *range.end());
+        Refusal::Allowed(AllowedValues::Size { min, max })
+    };
+    let bytes = value.as_str().and_then(parse_size);
+    bytes.filter(|bytes| range.contains(bytes)).ok_or_else(refused)
 }
 
 /// A limit per second such as `"5MB"`; `null` or `"unlimited"` is none.
@@ -101,14 +123,23 @@ fn limit(value: &Value, field: LimitField) -> Result<u64, Refusal> {
     checked_rate(bytes, field).map_err(Refusal::Limit)
 }
 
-pub(super) fn duration(value: &Value, range: &RangeInclusive<Duration>) -> Result<Duration, Reason> {
-    let not_a_duration = "is not a duration such as 500ms, 1s, or 5m";
-    let text = value.as_str().ok_or(not_a_duration)?;
-    within(parse_duration(text).ok_or(not_a_duration)?, range)
+pub(super) fn duration(value: &Value, range: &RangeInclusive<Duration>) -> Result<Duration, Refusal> {
+    let refused = || {
+        let millis = |duration: &Duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
+        let (min, max) = (millis(range.start()), millis(range.end()));
+        Refusal::Allowed(AllowedValues::Duration { min, max })
+    };
+    let duration = value.as_str().and_then(parse_duration);
+    duration.filter(|duration| range.contains(duration)).ok_or_else(refused)
 }
 
-pub(super) fn choice<T: DeserializeOwned>(value: &Value) -> Result<T, Reason> {
-    serde_json::from_value(value.clone()).map_err(|error| error.to_string())
+/// One of an enum's names, such as `"restart"`.
+pub(super) fn choice<T: DeserializeOwned + JsonSchema>(value: &Value) -> Result<T, Refusal> {
+    serde_json::from_value(value.clone()).map_err(|_| {
+        Refusal::Allowed(AllowedValues::OneOf {
+            values: choices::<T>(),
+        })
+    })
 }
 
 pub(super) fn hosts(value: &Value) -> Result<InsecureHosts, Reason> {
@@ -156,11 +187,4 @@ pub(super) fn extensions(value: &Value) -> Result<Vec<String>, Reason> {
 fn is_extension(text: &str) -> bool {
     let is_short = (1..=MAX_EXTENSION_LENGTH).contains(&text.len());
     is_short && text.chars().all(|letter| letter.is_ascii_alphanumeric())
-}
-
-fn within<T: PartialOrd + std::fmt::Debug>(value: T, range: &RangeInclusive<T>) -> Result<T, Reason> {
-    if range.contains(&value) {
-        return Ok(value);
-    }
-    Err(format!("must be from {:?} to {:?}", range.start(), range.end()))
 }

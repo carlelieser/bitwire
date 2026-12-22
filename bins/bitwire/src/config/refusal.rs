@@ -1,10 +1,16 @@
-//! Wording an engine refusal of a settings change from its typed data:
-//! the kind, `data.field`, `data.path`, `data.rule`, and `data.locked`.
-//! The engine's message is the reason only.
+//! Wording a refused settings change: text of the wrong kind from its
+//! `KindRefusal`, and an engine refusal from its typed data, `data.rule`,
+//! `data.allowed`, `data.path`, and `data.locked`. Only a refusal with none
+//! of them quotes the engine's own reason: of `storage.default_dir`,
+//! `tls.insecure_hosts`, and `clipboard.extensions`.
+
+use std::time::Duration;
 
 use bw_core::api::settings::{KindRefusal, SettingLayer, SettingLocked};
 use bw_core::api::{ErrorData, ErrorKind, RpcError};
 use bw_core::limit_rules::LimitRule;
+use bw_core::setting_rules::AllowedValues;
+use bw_core::units::{format_duration, format_size};
 use bw_rpc_client::ClientError;
 
 use crate::connect::Session;
@@ -67,19 +73,52 @@ fn is_refused_value(data: &ErrorData) -> bool {
     matches!(data.kind, ErrorKind::InvalidInput | ErrorKind::InvalidParams)
 }
 
-/// What a refused value should be, from the rule it broke or where in the
-/// value it is; else the engine's reason.
+/// What a refused value should be, from the rule it broke, what its
+/// setting allows, or where in the value it is; else the engine's reason.
+/// Sizes and speeds are written in units, never in bytes.
 fn reason(data: &ErrorData, message: &str) -> String {
-    match (&data.rule, &data.path) {
-        (Some(LimitRule::OutOfRange { min, max }), _) => {
-            format!("expected from {min} to {max} bytes per second, such as 5MB")
-        }
-        (Some(LimitRule::TooManyPresets { max }), _) => format!("expected at most {max} speeds"),
-        (Some(LimitRule::NotARate), _) => {
-            "expected a size per second such as 5MB or 500KB, or unlimited".to_owned()
-        }
+    if let Some(rule) = &data.rule {
+        return limit_reason(*rule);
+    }
+    match (&data.allowed, &data.path) {
+        (Some(allowed), _) => allowed_reason(allowed),
         (None, Some(path)) => format!("{path}: {message}"),
         (None, None) => message.to_owned(),
+    }
+}
+
+fn limit_reason(rule: LimitRule) -> String {
+    match rule {
+        LimitRule::OutOfRange { min, max } => {
+            format!("expected from {} to {} per second, such as 5MB", decimal(min), decimal(max))
+        }
+        LimitRule::TooManyPresets { max } => format!("expected at most {max} speeds"),
+        LimitRule::NotARate => "expected a size per second such as 5MB or 500KB, or unlimited".to_owned(),
+    }
+}
+
+/// A speed bound in the largest decimal unit that holds it whole, as the
+/// limits are set: `1KB`, `100GB`.
+fn decimal(bytes: u64) -> String {
+    let units = [("GB", 1_000_000_000), ("MB", 1_000_000), ("KB", 1_000)];
+    let unit = units.iter().find(|(_, size)| bytes.is_multiple_of(*size));
+    match unit {
+        Some((name, size)) => format!("{}{name}", bytes / size),
+        None => format!("{bytes}B"),
+    }
+}
+
+fn allowed_reason(allowed: &AllowedValues) -> String {
+    let millis = |count: u64| format_duration(Duration::from_millis(count));
+    match allowed {
+        AllowedValues::OneOf { values } => format!("expected one of {}", values.join(", ")),
+        AllowedValues::WholeNumber { min, max } => format!("expected a whole number from {min} to {max}"),
+        AllowedValues::Size { min, max } => {
+            format!("expected a size from {} to {}, such as 1MiB", format_size(*min), format_size(*max))
+        }
+        AllowedValues::Duration { min, max } => {
+            format!("expected a duration from {} to {}, such as 30s", millis(*min), millis(*max))
+        }
     }
 }
 

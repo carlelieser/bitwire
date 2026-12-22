@@ -2848,7 +2848,7 @@ bitwire config set connections.per_job 12
 | `get <url>` | TTY: one line redrawn in place, `big.iso  42% ██████▌░░░░░░  1.9/4.4 GiB  24.3 MiB/s  ETA 2m`; off a TTY, a plain line every 5 s. Done: `Saved ./big.iso (4.4 GiB in 3m 12s, sha256 verified)`. `Ctrl-C` cancels, deletes the partial file unless `--keep-partial`, prints `Cancelled.`, exits `130` |
 | `watch` | Full-screen TUI: header with total speeds, active count, limit; the `ls` table; footer with key hints. Keys: `↑↓`/`jk` select, `p` pause or resume, `r` retry, `d` remove (inline confirm), `/` filter, `s` cycle sort, `?` help, `q` quit. Refreshes at 4 Hz; on disconnect the header reads `Engine disconnected, reconnecting…`. Off a TTY: exit `2`, `hint: use 'bitwire watch --json' to stream progress` |
 | `limit [rate\|off]` | No argument prints global and per-queue limits; `limit 5M` sets 5 MB/s; `off` clears; `--queue <name>` targets a queue |
-| `config show\|get\|set\|reset` | See *`bitwire config`* below. Invalid value: `error: invalid value 'x' for resume.on_remote_change` / `hint: {reason}`, exit `2` |
+| `config show\|get\|set\|reset` | See *`bitwire config`* below. Invalid value: `error: invalid value 'x' for resume.on_remote_change` / `hint: expected one of restart, fail, trust`, exit `2` |
 | `engine status\|start\|stop\|restart\|logs\|diagnostics` | `status` prints version, uptime, data folder, connected clients; `restart` per F-5.1 *Engine connection* |
 | `integrate browser` | One line per detected browser: `✓ Chrome  connected`, `✗ Firefox  native host missing, repaired` |
 | `completions <shell>` | Prints the script for bash, zsh, fish, or PowerShell |
@@ -2862,14 +2862,19 @@ CLI never has a list of limits of its own.
 | `config show [--effective]` | One `key = value` line per setting. A list is comma-separated, a list of categories is JSON, and no speed limit reads `unlimited`. `--effective` ends each line with where the value comes from, `(default)`, `(file: {path})`, `(stored)`, `(environment: {variable})`, `(flag: --set)`, or `(policy: {origin})`, then names the managed policy and the keys it names that this version leaves out |
 | `config get <key>` | The value alone, written as `show` writes it |
 | `config set <key> <value>` | Keeps the value, as the settings window does, and prints it. Text, numbers, and `true` or `false` are written as they are; a list is comma-separated (`a.example, b.example`) and empty text is the empty list; `categories.builtin` and `categories.user` are JSON; `limits.download` is a speed such as `5MB`, or `unlimited` |
-| `config reset [<key>…]` | Forgets what was kept for the keys, so the file's value or the default applies, and prints what is in effect. With no key it resets every setting **except the two category lists**, which are the person's own and are reset only when named; the help says so |
+| `config reset [<key>…]` | Forgets what was kept for the keys, so the file's value or the default applies, and prints what is in effect. With no key it resets every setting **except the two category lists**, which are the person's own and are reset only when named; the help says so. |
 
 - A value that is not of its setting's kind (`many` for a number, `yes` for
   `true` or `false`, text that is not JSON) is refused before the engine
   sees it, with the reason as the hint. A value the engine refuses is worded
   from the refusal's typed data: a speed limit by `data.rule` (the range,
-  the most presets, a size per second), a category by `data.path`, any other
-  by the engine's reason. Both exit `2`.
+  the most presets, a size per second); a choice, number, size, or duration
+  by `data.allowed` (`expected one of …`, `expected a whole number from 1
+  to 32`, `expected a size from 256KiB to 16MiB`, `expected a duration from
+  100ms to 1h`), with sizes, speeds, and durations in units, never bytes;
+  a category by `data.path`; only `storage.default_dir`,
+  `tls.insecure_hosts`, and `clipboard.extensions`, which carry no typed
+  data, by the engine's reason. Both exit `2`.
 - A key that another layer fixes is refused with exit `1`, naming who fixed
   it, from `data.locked` and the layer's origin: `error: connections.per_job
   is fixed by the managed policy /etc/bitwire/policy.toml` / `hint: ask your

@@ -162,7 +162,7 @@ async fn one_invalid_value_leaves_every_setting_as_it_was() {
     for change in refused {
         let result = fixture.engine.patch_settings(&change).await;
         assert!(
-            matches!(result, Err(AppError::InvalidInput(_))),
+            matches!(result, Err(AppError::InvalidInput(_) | AppError::Setting(_))),
             "{change:?} gave {result:?}"
         );
     }

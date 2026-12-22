@@ -23,10 +23,20 @@ use crate::category;
 use crate::jobs::Jobs;
 use crate::{AppError, Settings};
 pub(crate) use keys::PER_JOB;
+pub(crate) use parse::allowed_reason;
 use keys::{KEYS, is_persons_data, key};
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers};
-use values::{invalid, usable_folder, view};
+use values::{invalid, refused_value, usable_folder, view};
+
+/// Why the engine would refuse `value` for the setting `key`, by the key's
+/// own rule, for a caller that could not read the value as the key's type;
+/// none when the key is no setting or the rule takes it.
+pub fn refusal_of(key: &str, value: &Value) -> Option<AppError> {
+    let mut scratch = Settings::new(std::path::PathBuf::new());
+    let refusal = (self::key(key)?.set)(&mut scratch, value).err()?;
+    Some(refused_value(key, refusal))
+}
 
 /// The settings in effect and where each value comes from.
 struct Effective {
