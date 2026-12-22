@@ -19,7 +19,7 @@ use super::request::RequestView;
 use crate::checksum::Algorithm;
 use crate::job::{Failure, State};
 pub use crate::job::{JobState, PauseReason as PausedReason};
-use crate::ports::{FailureDetail, JobRecord};
+use crate::ports::{DiskFull, FailureDetail, JobRecord};
 
 /// A job as clients see it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -152,6 +152,15 @@ fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
     }
 }
 
+impl DiskFullView {
+    fn new(full: &DiskFull) -> Self {
+        Self {
+            volume: full.volume.clone(),
+            needed_bytes: full.needed_bytes,
+        }
+    }
+}
+
 impl JobView {
     /// The view of `job`; a checksum whose algorithm `is_supported` refuses
     /// shows as unsupported.
@@ -164,10 +173,7 @@ impl JobView {
             input: job.input.to_string(),
             state: job.state.into(),
             paused_reason,
-            disk_full: job.disk_full.as_ref().map(|full| DiskFullView {
-                volume: full.volume.clone(),
-                needed_bytes: full.needed_bytes,
-            }),
+            disk_full: job.disk_full.as_ref().map(DiskFullView::new),
             error,
             directory: job.directory.as_ref().map(|folder| folder.display().to_string()),
             category: job.category.clone(),
