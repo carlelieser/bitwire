@@ -58,13 +58,13 @@ describe("requestRows", () => {
 });
 
 describe("the speed limit row", () => {
-  it("reads as the editor's field does: in MB/s from 1 MB/s when whole KB/s, else in KB/s", () => {
+  it("reads as the app writes a speed everywhere it only shows one, in the largest unit that holds it", () => {
     const text = (limit: number) => rowsOf({}, undefined, limit).find((row) => row.label === "Speed limit")?.text;
 
     expect(text(1_500_000)).toBe("1.5 MB/s");
     expect(text(500_000)).toBe("500 KB/s");
-    expect(text(1_234)).toBe("1.234 KB/s");
-    expect(text(100_000_000_000)).toBe("100000 MB/s");
+    expect(text(1_234)).toBe("1.2 KB/s");
+    expect(text(100_000_000_000)).toBe("100 GB/s");
   });
 
   it("is copied with the others", () => {

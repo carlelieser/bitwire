@@ -2,7 +2,7 @@
 // names and counts, never a value (ARCHITECTURE §9.2), worded as the editor words them.
 
 import type { JobView, RequestView } from "../engine/rpc.gen";
-import { rateDraftOf } from "../limits/rateDraft";
+import { formatRate } from "../limits/rate";
 import { savedOf, savedSummary } from "../request/model";
 
 export interface RequestRow {
@@ -35,13 +35,9 @@ export function withoutUserinfo(link: string): string {
   return url.href;
 }
 
-/** The job's own limit as the editor's field shows it: "5 MB/s", or "None" when it has none. */
+/** The job's own limit as the app writes a speed it only shows: "5 MB/s", "100 GB/s", or "None" when it has none. */
 function limitText(bytesPerSecond: number | undefined): string {
-  if (bytesPerSecond === undefined) {
-    return "None";
-  }
-  const { amount, unit } = rateDraftOf(bytesPerSecond);
-  return `${amount} ${unit}/s`;
+  return bytesPerSecond === undefined ? "None" : formatRate(bytesPerSecond);
 }
 
 /** The tab's rows for a job and what `job.get` reported of its options. */

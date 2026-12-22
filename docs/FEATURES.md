@@ -1416,7 +1416,9 @@ is not announced.
 speed limit, custom headers, and cookies, worded as the job editor words them:
 "Bitwire's own" without a user agent, "None" without a referrer, header,
 cookie, or speed limit of its own, "Default" without the job's own connection
-limit, the speed limit as the editor's field shows it ("5 MB/s", "500 KB/s"),
+limit, the speed limit as the app writes a speed it only shows, in the largest
+unit that holds it ("5 MB/s", "500 KB/s", "100 GB/s"; the editable field keeps
+its number and unit),
 the referrer as its site alone with
 "Only its site is shown.", and headers and cookies as "{n} headers saved:
 {names}. Values are not shown." ("1 header saved: {name}. Its value is not
