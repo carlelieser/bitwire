@@ -38,7 +38,8 @@ export function LogTab(props: LogTabProps) {
   const wording = () => ({ sizeBase: props.sizeBase, now: now() });
   const entries = createMemo(() => filterLevels(live.log().entries, shown()));
   const announcer = createAnnouncer(live.added, shown, wording);
-  createEffect(on(() => props.row.job.id, announcer.clear, { defer: true }));
+  const jobId = createMemo(() => props.row.job.id);
+  createEffect(on(jobId, announcer.clear, { defer: true }));
   const isLoading = () => !live.isLoaded() && live.failure() === undefined;
   const emptyText = () => {
     const log = live.log();
@@ -55,7 +56,7 @@ export function LogTab(props: LogTabProps) {
       <LogToolbar shown={shown()} onToggle={toggle} isCopyDisabled={entries().length === 0} onCopy={() => void copyText(logText(entries(), live.log().hasEarlier, wording()), "log")} />
       <Show when={live.failure()}>{(failure) => <InlineAlert severity="danger">Bitwire couldn't load the log: {reasonOf(failure())}</InlineAlert>}</Show>
       <LogList
-        jobId={props.row.job.id}
+        jobId={jobId()}
         entries={entries()}
         hasEarlier={live.log().hasEarlier}
         wording={wording()}
