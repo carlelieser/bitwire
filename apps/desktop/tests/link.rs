@@ -230,3 +230,24 @@ async fn stop_returns_once_the_engine_no_longer_listens() {
     assert!(gone.is_err(), "the engine still listens");
     link::stop(&data_dir).await.expect("nothing left to stop");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_asks_the_engine_where_it_listens_past_a_stale_record() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy)))
+        .await
+        .expect("engine");
+    let running = tokio::spawn(async move {
+        engine.stop_requested().await;
+        engine.shutdown().await;
+    });
+    let stale = Endpoint::Socket(data_dir.join("stale.sock"))
+        .record()
+        .expect("a record");
+    std::fs::write(paths::endpoint_record(&data_dir), stale).expect("write a stale record");
+
+    link::stop(&data_dir).await.expect("stop");
+
+    running.await.expect("the engine was asked to stop");
+}
