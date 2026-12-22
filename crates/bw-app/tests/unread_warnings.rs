@@ -14,13 +14,18 @@ use bw_core::locator::Locator;
 use bw_core::response::ProbeResponse;
 use bw_testkit::fakes::MemoryState;
 use support::faulty_state::FaultyState;
-use support::{Fixture, GatedProtocol, Setup, URL};
+use support::{Fixture, GatedProtocol, Setup, URL, within};
 
 const READER: &str = "a_corrupt_response_reads_as_absent_with_a_warning";
 
 #[tokio::test(start_paused = true)]
 #[ignore = "run by the test below as a process of its own"]
 async fn a_corrupt_response_reads_as_absent_with_a_warning() {
+    let read = within(read_a_corrupt_response()).await;
+    read.expect("the read ends within the test's patience in paused time");
+}
+
+async fn read_a_corrupt_response() {
     let state = Arc::new(MemoryState::default());
     let port = Arc::new(FaultyState::corrupting_last_responses(Arc::clone(&state)));
     let setup = Setup {
@@ -50,17 +55,27 @@ async fn a_corrupt_response_reads_as_absent_with_a_warning() {
     assert!(warning.contains(&id.to_string()), "{warning}");
 }
 
+// The child's every wait is bounded in its own paused time, so it ends.
 #[test]
 fn a_corrupt_response_read_with_nobody_reading_stderr_answers() {
     let (reader, writer) = std::io::pipe().expect("a pipe");
     drop(reader);
 
-    let status = Command::new(std::env::current_exe().expect("this test binary"))
+    let output = Command::new(std::env::current_exe().expect("this test binary"))
         .args(["--exact", READER, "--ignored", "--nocapture", "--test-threads=1"])
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(writer)
-        .status()
+        .output()
         .expect("run the reader");
 
-    assert!(status.success(), "the read ended with {status}");
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "the read ended with {}: {said}",
+        output.status
+    );
+    assert!(
+        said.contains("\ntest result: ok. 1 passed; 0 failed;"),
+        "the reader did not run exactly once: {said}"
+    );
 }
