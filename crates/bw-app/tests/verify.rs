@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, Digest};
 use bw_core::job::{Failure, JobErrorKind, State};
+use bw_core::log::LogEvent;
 use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, Preallocate, StatePort, StoragePort};
 use bw_testkit::fakes::{FNV1A_64, MemoryState};
@@ -91,6 +92,16 @@ async fn a_wrong_digest_downloads_again_once_then_fails_and_keeps_the_part() {
         message.contains(&fnv(&body).await.to_hex()),
         "message {message:?}"
     );
+    let log = fixture.engine.log(id, None).await.expect("log");
+    let events: Vec<_> = log.entries.into_iter().map(|logged| logged.entry.event).collect();
+    let restart = LogEvent::ChecksumMismatch {
+        algorithm: "fnv1a64".to_owned(),
+    };
+    let restarts = events.iter().filter(|event| **event == restart).count();
+    assert_eq!(restarts, 1, "{events:?}");
+    let failed_entry = events.last().expect("entries");
+    let is_mismatch = matches!(failed_entry, LogEvent::Failed { error: JobErrorKind::ChecksumMismatch, message: Some(text), .. } if *text == message);
+    assert!(is_mismatch, "{events:?}");
     let target = TargetPath::new(fixture.target()).expect("absolute");
     let part = fixture
         .storage
