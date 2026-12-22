@@ -1,17 +1,27 @@
 import { describe, expect, it } from "vitest";
 
 import builtinTable from "../../../../api/builtin-categories.json";
+import sharedCases from "../../../../api/category-cases.json";
 import { type CategoryItem, itemsOf } from "../categories/list";
 import type { CategorySetting } from "../engine/rpc.gen";
-import { assignCategory, categoryChoices, categoryFolder, categoryName, OTHER } from "./match";
+import { assignCategory, categoryChoices, categoryFolder, categoryName } from "./match";
 
 const BUILTIN: CategorySetting[] = builtinTable.map(({ id, name, extensions }) => ({ id, name, extensions }));
 const DEFAULTS = itemsOf(BUILTIN, []);
 const ANIME: CategorySetting = { id: "anime", name: "Anime", extensions: ["mkv"], folder: "/media/anime" };
 
+interface SharedCase {
+  about: string;
+  name: string;
+  mediaType?: string;
+  userCategories?: { id: string; name: string; extensions: string[] }[];
+  expected: string;
+}
+const cases: SharedCase[] = sharedCases;
+
 const assigned = (name: string, mediaType?: string, lists: readonly CategoryItem[] = DEFAULTS) => assignCategory(name, mediaType, lists);
 
-// The engine's own tests (crates/bw-core/tests/categories.rs and builtin_categories.rs) run these cases and this table.
+// The engine's own tests (crates/bw-core/tests/category_cases.rs and builtin_categories.rs) run these cases and this table.
 describe("the table the engine is checked against", () => {
   it("sorts each listed extension, in any case, into its category", () => {
     for (const { id, extensions } of builtinTable) {
@@ -30,50 +40,12 @@ describe("the table the engine is checked against", () => {
   });
 });
 
-describe("the engine's cases", () => {
-  it("goes by the extension, the last one", () => {
-    const cases = [["film.MKV", "video"], ["report.pdf", "documents"], ["backup.tar.gz", "archives"], ["song.flac", "audio"], ["photo.png", "images"], ["setup.exe", "programs"], ["ubuntu.iso", "disk_images"]];
-    for (const [name, expected] of cases) {
-      expect(assigned(name as string), name).toBe(expected);
+describe("the cases shared with the engine", () => {
+  it("sorts every case as listed", () => {
+    for (const { about, name, mediaType, userCategories, expected } of cases) {
+      const user = (userCategories ?? []).map(({ id, name: label, extensions }) => ({ id, name: label, extensions }));
+      expect(assigned(name, mediaType, itemsOf(BUILTIN, user)), `${about}: ${JSON.stringify(name)} ${mediaType}`).toBe(expected);
     }
-  });
-
-  it("goes by the media type without parameters and in any case when the name has no known extension", () => {
-    const cases = [
-      ["report", "application/pdf", "documents"],
-      ["report", "Application/PDF; charset=binary", "documents"],
-      ["clip", "video/x-matroska", "video"],
-      ["sheet", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "documents"],
-      ["data.unknown", "application/zip", "archives"],
-    ];
-    for (const [name, mediaType, expected] of cases) {
-      expect(assigned(name as string, mediaType), mediaType).toBe(expected);
-    }
-  });
-
-  it("sorts the name the engine saves the file under: no trailing dots or spaces, no control characters, the last path component, cut at 255 bytes", () => {
-    const cases: [string, string][] = [["report.pdf ", "documents"], ["movie.mkv.", "video"], ["  clip.mp4", "video"], ["pa\u0000per.pdf", "documents"], ["a/b/photo.png", "images"], [`${"a".repeat(300)}.zip`, OTHER]];
-    for (const [name, expected] of cases) {
-      expect(assigned(name), name).toBe(expected);
-    }
-  });
-
-  it("lets the extension win over the media type", () => {
-    expect(assigned("setup.exe", "application/pdf")).toBe("programs");
-  });
-
-  it("puts a file no category claims in Other, and sorts nothing by the types servers send for every file", () => {
-    const cases: [string, string | undefined][] = [["README", undefined], [".profile", undefined], ["notes.unknown", "application/octet-stream"], ["page", "not a media type"], ["download", "text/plain"], ["library", "application/java-archive"], ["slides.key", undefined], ["trailing.", undefined]];
-    for (const [name, mediaType] of cases) {
-      expect(assigned(name, mediaType), name).toBe(OTHER);
-    }
-  });
-
-  it("matches the person's categories before the built-in ones, by extension only", () => {
-    const lists = itemsOf(BUILTIN, [ANIME]);
-
-    expect(assigned("episode.mkv", undefined, lists)).toBe("anime");
-    expect(assigned("clip", "video/mp4", lists)).toBe("video");
   });
 });
 
