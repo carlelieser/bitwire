@@ -7,11 +7,14 @@ import { refused } from "./refusals";
 
 export type Access = "read" | "save";
 
+const LOCKED = "the credential store could not be reached: User interaction is not allowed.";
+const LOST = "the key for this job's saved cookies and headers is missing from the credential store";
+
 const FAILURES: readonly (readonly [string, Access, FailureDetail, string])[] = [
-  ["keychain-read-locked", "read", "credentials_unavailable", "the credential store could not be reached: User interaction is not allowed."],
-  ["keychain-read-lost", "read", "credentials_unreadable", "the key for this job's saved cookies and headers is missing from the credential store"],
-  ["keychain-save-locked", "save", "credentials_unavailable", "the credential store could not be reached: User interaction is not allowed."],
-  ["keychain-save-lost", "save", "credentials_unreadable", "the key for this job's saved cookies and headers is missing from the credential store"],
+  ["keychain-read-locked", "read", "credentials_unavailable", LOCKED],
+  ["keychain-read-lost", "read", "credentials_unreadable", LOST],
+  ["keychain-save-locked", "save", "credentials_unavailable", LOCKED],
+  ["keychain-save-lost", "save", "credentials_unreadable", LOST],
 ];
 
 /** Throws when a job's name asks for the credential store to fail on `access`. */
@@ -19,6 +22,20 @@ export function checkKeychain(job: Pick<JobView, "name">, access: Access): void 
   const failure = FAILURES.find(([word, when]) => when === access && job.name.includes(word));
   if (failure !== undefined) {
     const [, , detail, message] = failure;
+    throw refused({ kind: "storage", error: { kind: "storage", detail } }, message);
+  }
+}
+
+/** The words of a link that make `job.add` fail as it does when the keychain cannot keep the add's cookies and headers. */
+const ADD_FAILURES: readonly (readonly [string, FailureDetail, string])[] = [
+  ["keychain-locked", "credentials_unavailable", LOCKED],
+  ["keychain-lost", "credentials_unreadable", LOST],
+];
+
+export function checkKeychainAdd(inputs: readonly string[]): void {
+  const failure = ADD_FAILURES.find(([word]) => inputs.some((input) => input.includes(word)));
+  if (failure !== undefined) {
+    const [, detail, message] = failure;
     throw refused({ kind: "storage", error: { kind: "storage", detail } }, message);
   }
 }

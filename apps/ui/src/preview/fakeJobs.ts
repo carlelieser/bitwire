@@ -2,7 +2,7 @@
 
 import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, OptionsChange, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
-import { checkKeychain } from "./fakeKeychain";
+import { checkKeychain, checkKeychainAdd } from "./fakeKeychain";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
@@ -126,10 +126,7 @@ export class FakeJobs {
     }
     const plans = planAdd(params.inputs, params.options);
     const notApplied: number[] = [];
-    if (entries.some((entry) => entry.input.includes("keychain-locked"))) {
-      const error = { kind: "storage", detail: "credentials_unavailable" } as const;
-      throw refused({ kind: "storage", error }, "the credential store could not be reached: User interaction is not allowed.");
-    }
+    checkKeychainAdd(entries.map((entry) => entry.input));
     for (const [index, entry] of entries.entries()) {
       const existing = this.all().find((job) => job.input === entry.input);
       const plan = plans[index] ?? {};

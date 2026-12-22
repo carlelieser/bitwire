@@ -6,7 +6,7 @@ import { formatSize, type SizeBase, VIEW_LABELS, viewState } from "../jobs/forma
 import { FileIcon } from "../jobs/icons";
 import type { AddForm } from "./form";
 import { entryOptions } from "../request/model";
-import { blocksAdding, displayName, type Entry, typeLabel } from "./model";
+import { blocksAdding, displayName, hasBadChecksum, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
   { value: "skip", label: "Skip" },
@@ -39,7 +39,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
         <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       </Show>
       <EntryStatus entry={props.entry} onRetry={() => props.form.probe(props.entry.input)} />
-      <Show when={props.form.entries().length > 1 && blocksAdding(props.entry)}>
+      <Show when={props.form.entries().length > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
       </Show>
       <Show when={props.entry.duplicate}>
@@ -47,11 +47,11 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
           <div class="add-entry-duplicate">
             <span>Already in downloads ({VIEW_LABELS[viewState(duplicate().of.state)].toLowerCase()})</span>
             <SegmentedControl label={`What to do with ${name()}`} value={duplicate().choice} options={CHOICES} onChange={(choice) => props.form.choose(props.entry.input, choice)} />
-            <Show when={duplicate().choice === "skip" && entryOptions(props.entry.request) !== undefined}>
-              <span class="secondary">Its options won't be applied while it is skipped.</span>
-            </Show>
           </div>
         )}
+      </Show>
+      <Show when={props.entry.duplicate?.choice === "skip" && entryOptions(props.entry.request) !== undefined}>
+        <div class="add-entry-note">Its options won't be applied while it is skipped.</div>
       </Show>
     </div>
   );

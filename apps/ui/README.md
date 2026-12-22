@@ -42,7 +42,7 @@ Every load starts from empty browser storage, so an address always shows the sam
 thing. The add dialog is probed with fake links: a link containing `big` is
 4.7 GB, `huge` 40 GB, `small` 3 MB, `unknown-size` has no size; `broken`
 answers 404, `unresolvable` has a host that does not resolve, `untrusted` has a
-certificate that is not trusted, `needs-cookie` answers 403 until the probe sends a cookie, `unsupported` is refused when added, and `keychain-locked` is refused as an engine whose keychain is locked refuses an add with cookies; a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
+certificate that is not trusted, `needs-cookie` answers 403 until the probe sends a cookie, `unsupported` is refused when added, `keychain-locked` and `keychain-lost` are refused as an engine whose keychain is locked, or lost the key of saved ones, refuses an add with cookies; a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
 does, with the same codes, data, and wording: renaming a download to another's
 name, moving one to a folder with `read-only` in its path or renaming
 `paused-all.bin`, which sits in such a folder, and setting the download folder
@@ -65,7 +65,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
-| `request-options` | Downloads with saved headers and cookies, a user agent, a referrer, and a connection limit, for the editor's Advanced section: one with all of them, headers only, a cookie only, none, and one downloading |
+| `request-options` | Downloads with saved headers and cookies, a user agent, a referrer, and a connection limit, for the editor's Advanced section: one with all of them, headers only, a cookie only, none, one downloading, and four whose keychain fails reading (`keychain-read-locked`, `keychain-read-lost`) or saving (`keychain-save-locked`, `keychain-save-lost`) the options, as the word in the name says |
 | `low-space` | 2 GB free, for the add dialog's warning |
 | `space-unreadable` | The engine cannot read the free space |
 | `undo-files-gone` | **Undo** brings rows back, but the Trash was emptied of their files |
