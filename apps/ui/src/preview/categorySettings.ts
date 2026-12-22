@@ -35,3 +35,10 @@ export function withLockedUserCategories(): SettingsView {
   const settings = withCategorySettings();
   return { ...settings, sources: { ...settings.sources, "categories.user": { layer: "policy", origin: "/etc/bitwire/policy.toml" } } };
 }
+
+/** `withCategorySettings` with Anime's folder on a drive that is not mounted: the engine refuses every change to the person's list, naming Anime, as it checks each folder of a list it is given. */
+export function withUnmountedFolder(): SettingsView {
+  const settings = withCategorySettings();
+  const user = settings["categories.user"].map((category) => (category.id === ANIME.id ? { ...category, folder: "/Volumes/missing-drive/Anime" } : category));
+  return { ...settings, "categories.user": user };
+}
