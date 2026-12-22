@@ -186,6 +186,7 @@ describe("the list window under events", () => {
     const { ids } = await list.engine.jobList({ sort: { by: "name", direction: "ascending" }, fields: "ids", limit: PAGE });
     expect(window.ids().slice(0, PAGE)).toEqual(ids);
   });
+
   it("forgets a failed check's wait when the list is read again, so events after it are checked at the pause", async () => {
     const list = new GatedList(jobs(5));
     const { window, scheduler, settle } = await watched(list);
@@ -208,6 +209,7 @@ describe("the list window under events", () => {
     expect(names(window)).toEqual(["n00003.iso", "n00004.iso", "n00005.iso", "n00008.iso", "n00009.iso"]);
     expect(scheduler.pending).toBe(0);
   });
+
   it("leaves a job that comes to match under a live sort to its page when it sorts past the rows read", async () => {
     const list = new GatedList(jobs(3_000));
     const { window, settle } = await watched(list);
@@ -221,6 +223,7 @@ describe("the list window under events", () => {
     expect(names(window)).not.toContain("zzz.iso");
     expect(window.total).toBe(3_002);
   });
+
   it("keeps a selected job that sorts past the rows read unmarked where it was, until its page brings it to its place", async () => {
     const list = new GatedList(jobs(3_000));
     const { window, settle, drain } = await watched(list);
@@ -236,5 +239,21 @@ describe("the list window under events", () => {
     expect(window.ids().indexOf("j5")).toBe(2_999);
     expect(window.ids()).toHaveLength(3_000);
     expect(window.rows.isOutside("j5")).toBe(false);
+  });
+
+  it("checks a job again when progress makes its size known under a size filter, whether its row is held or not", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, events, settle } = await watched(list);
+    window.setQuery(listQuery(null, { view: ALL, filters: { minSize: 1 }, query: "", sort: BY_NAME }));
+    await settle(0);
+    const before = list.calls.length;
+    const progress = { method: "job.progress", params: { jobs: [{ id: "j2900", completedBytes: 1, totalBytes: 10, bytesPerSecond: 1, connections: 1 }] } };
+
+    events.receive(progress);
+    await settle();
+    expect(list.calls.slice(before).filter((call) => call.ids?.includes("j2900"))).toHaveLength(1);
+    events.receive(progress);
+    await settle();
+    expect(list.calls.slice(before).filter((call) => call.ids?.includes("j2900"))).toHaveLength(1);
   });
 });

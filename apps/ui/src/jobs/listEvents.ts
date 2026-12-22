@@ -54,6 +54,8 @@ export class ListEvents {
   private running: Running | null = null;
   /** A check fell due while one ran: it runs once that one is done. */
   private isDue = false;
+  /** Jobs whose total size the window has seen known, so progress makes it known once. */
+  private sized = new Set<string>();
 
   constructor(deps: EventDeps) {
     this.deps = deps;
@@ -103,14 +105,18 @@ export class ListEvents {
     this.touch(job.id);
   }
 
+  /** A size that becomes known re-checks its job where the size decides who matches or where, whether its row is held or not. */
   private progress(updates: readonly JobProgress[]): void {
     const window = this.deps.window;
     const params = window.params;
+    const isSized = params !== null && isSizeRead(params);
     for (const update of updates) {
-      const before = window.row(update.id)?.job.totalBytes;
       window.rows.update(update.id, (row) => progressRow(row, update));
-      const isNewSize = before === undefined && update.totalBytes !== undefined && window.row(update.id) !== undefined;
-      if (isNewSize && params !== null && isSizeRead(params)) {
+      const isNewSize = update.totalBytes !== undefined && !this.sized.has(update.id) && window.row(update.id)?.job.totalBytes === undefined;
+      if (update.totalBytes !== undefined) {
+        this.sized.add(update.id);
+      }
+      if (isNewSize && isSized) {
         this.touch(update.id);
       }
     }
