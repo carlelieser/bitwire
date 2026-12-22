@@ -10,6 +10,7 @@ const button = () => screen.getByRole("button", { name: /^Filter/ });
 const field = () => screen.getByRole("searchbox", { name: "Search downloads" }) as HTMLInputElement;
 const rowStates = () => within(screen.queryByRole("grid", { name: "Downloads" }) ?? document.createElement("div")).queryAllByRole("row").slice(1);
 const rowNames = () => rowStates().map((row) => row.querySelector(".file-name")?.textContent ?? "");
+const labelOf = (element: Element | null) => (element as HTMLInputElement | null)?.labels?.[0]?.textContent ?? element?.getAttribute("aria-label") ?? element?.textContent ?? "";
 const title = () => document.querySelector(".job-list-title .count")?.textContent ?? "";
 
 /** What a filter edit shows needs no read. */
@@ -68,23 +69,28 @@ describe("the Filter popover", () => {
     expect((screen.getByRole("button", { name: "Clear" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("leaves out a job of unknown size once a size bound is set, and sizes in the unit chosen", async () => {
+  it("leaves out a job of unknown size once a size bound is set, and sizes in the unit chosen from the list", async () => {
     await mountMainWindow(SCENARIOS["search-filter"]);
-    await person().type(field(), "live");
+    const user = person();
+    await user.type(field(), "live");
     await answered();
     expect(rowNames()).toContain("live-capture.ts");
-    await openPopover();
+    await user.click(button());
 
     fireEvent.input(screen.getByLabelText("At least"), { target: { value: "0" } });
     await applied();
 
     expect(rowNames()).not.toContain("live-capture.ts");
     expect(rowNames()).toContain("live-report-alpha.zip");
-    fireEvent.input(screen.getByLabelText("At most"), { target: { value: "5" } });
-    fireEvent.change(screen.getByLabelText("Size unit"));
+    fireEvent.input(screen.getByLabelText("At most"), { target: { value: "7" } });
     await applied();
     expect(rowNames()).toEqual([]);
     expect(screen.getByText('No results for "live" with these filters')).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Size unit/ }));
+    await user.click(screen.getByRole("option", { name: "GB" }));
+    await applied();
+    expect(rowNames()).toContain("live-report-alpha.zip");
+    expect(rowNames()).not.toContain("live-capture.ts");
   });
 
   it("says what is wrong with a size where a reader finds it, marks only the input that is wrong, and applies nothing until it is right", async () => {
@@ -185,5 +191,66 @@ describe("the Filter popover", () => {
     await settleReads();
 
     expect(screen.getByRole("combobox")).toBeTruthy();
+  });
+
+  it("closes on Esc without touching the text the search field holds, and gives the button its focus", async () => {
+    await mountMainWindow();
+    const user = person();
+    await user.type(field(), "report");
+    await user.click(button());
+    expect(screen.getByRole("dialog", { name: "Filter downloads" })).toBeTruthy();
+
+    await user.keyboard("{Escape}");
+    await settleReads();
+
+    expect(screen.queryByRole("dialog", { name: "Filter downloads" })).toBeNull();
+    expect(field().value).toBe("report");
+    expect(document.activeElement).toBe(button());
+  });
+
+  it("closes only the list on Esc inside an open select, and the popover on the next", async () => {
+    await mountMainWindow(SCENARIOS["search-filter"]);
+    const user = await openPopover();
+    await user.click(screen.getByRole("button", { name: /Size unit/ }));
+    expect(screen.getByRole("listbox")).toBeTruthy();
+
+    await user.keyboard("{Escape}");
+    await settleReads();
+
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Filter downloads" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await settleReads();
+    expect(screen.queryByRole("dialog", { name: "Filter downloads" })).toBeNull();
+  });
+
+  it("closes when the pointer goes down outside it", async () => {
+    await mountMainWindow();
+    const user = await openPopover();
+    expect(screen.getByRole("dialog", { name: "Filter downloads" })).toBeTruthy();
+
+    await user.click(field());
+    await settleReads();
+
+    expect(screen.queryByRole("dialog", { name: "Filter downloads" })).toBeNull();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("takes Tab through every field and out of the popover, which then closes with the focus on the page", async () => {
+    await mountMainWindow(SCENARIOS["search-filter"]);
+    const user = await openPopover();
+    const popover = screen.getByRole("dialog", { name: "Filter downloads" });
+    const stops: string[] = [labelOf(document.activeElement)];
+
+    for (let count = 0; count < 40 && popover.isConnected; count += 1) {
+      await user.tab();
+      await settleReads();
+      stops.push(labelOf(document.activeElement));
+    }
+
+    expect(stops.slice(0, 3)).toEqual(["Downloading", "Queued", "Waiting"]);
+    expect(stops).toContain("Size unit");
+    expect(popover.isConnected).toBe(false);
+    expect(document.activeElement).not.toBe(document.body);
   });
 });

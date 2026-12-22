@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { DATE_ORDER_PROBLEM, DATE_PROBLEM, isUnfiltered, NO_FILTERS, NOT_A_SIZE, resolveFilters, SIZE_ORDER_PROBLEM } from "./filters";
 
 const resolve = (changes: Partial<typeof NO_FILTERS>, base: 1000 | 1024 = 1000) => resolveFilters({ ...NO_FILTERS, ...changes }, base);
-const localSeconds = (year: number, month: number, day: number) => new Date(year, month - 1, day).getTime() / 1000;
+
+beforeAll(() => void vi.stubEnv("TZ", "America/New_York"));
+afterAll(() => void vi.unstubAllEnvs());
 
 describe("resolveFilters", () => {
   it("is no filter for empty fields", () => {
@@ -24,10 +26,17 @@ describe("resolveFilters", () => {
   });
 
   it("reads dates as whole days in the person's time zone, the last one included", () => {
-    const { params } = resolve({ addedFrom: "2026-03-01", addedTo: "2026-03-31" });
+    expect(resolve({ addedFrom: "2026-06-15", addedTo: "2026-06-15" }).params).toEqual({ addedSince: 1781496000, addedBefore: 1781582400 });
+  });
 
-    expect(params.addedSince).toBe(localSeconds(2026, 3, 1));
-    expect(params.addedBefore).toBe(localSeconds(2026, 4, 1));
+  it("makes the day the spring clocks go forward 23 hours long", () => {
+    expect(resolve({ addedFrom: "2026-03-08", addedTo: "2026-03-08" }).params).toEqual({ addedSince: 1772946000, addedBefore: 1773028800 });
+    expect(resolve({ addedFrom: "2026-03-07", addedTo: "2026-03-09" }).params).toEqual({ addedSince: 1772859600, addedBefore: 1773115200 });
+  });
+
+  it("makes the day the autumn clocks go back 25 hours long", () => {
+    expect(resolve({ addedFrom: "2026-11-01", addedTo: "2026-11-01" }).params).toEqual({ addedSince: 1793505600, addedBefore: 1793595600 });
+    expect(resolve({ addedFrom: "2026-10-31", addedTo: "2026-11-02" }).params).toEqual({ addedSince: 1793419200, addedBefore: 1793682000 });
   });
 
   it("applies neither date of a range that is backwards, and none that is no day", () => {
