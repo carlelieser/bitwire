@@ -6,11 +6,17 @@
 //! fails while others run is retried on its own.
 
 mod adapt;
+mod content_check;
+mod failed_bytes;
 mod link;
 mod measure;
 mod open;
+mod pending;
+mod quiet;
+mod range_checks;
 mod received;
 mod replace;
+mod response;
 mod retrying;
 mod segment;
 
@@ -19,19 +25,24 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort};
+use bw_core::ids::JobId;
+use bw_core::ports::{ClockPort, NetEnvPort, ProtocolPort, StoragePort, VerifyPort};
 use bw_core::request::{RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use tokio::task::{Id, JoinSet};
 
 use self::adapt::Adapt;
 use self::link::Link;
+use self::pending::Pending;
+pub(crate) use self::quiet::Quiet;
+pub(crate) use self::range_checks::{RangeChecks, with_pieces};
 use self::replace::Handover;
 use self::retrying::Retrying;
 use crate::Tuning;
 use crate::actor::Halt;
 use crate::bandwidth::Pace;
 use crate::caps::{Acquiring, HostCaps, Permit};
+use crate::jobs::Jobs;
 use crate::progress::Progress;
 use crate::retry::Backoff;
 
@@ -48,6 +59,20 @@ pub(crate) struct Fetch {
     pub options: RequestOptions,
     /// Times each chunk as it arrives.
     pub clock: Arc<dyn ClockPort>,
+    /// Hash each response that gives digests of its content.
+    pub verifiers: Vec<Arc<dyn VerifyPort>>,
+    /// Which content digests are checked, and what failing one does.
+    pub range_checks: Arc<RangeChecks>,
+    /// The source serves ranges of a known size, so a checked range can be
+    /// asked for a piece at a time.
+    pub can_split: bool,
+    /// `Tuning::checked_piece`.
+    pub piece: u64,
+    /// Where connections keep, before bytes count, what those bytes rely on.
+    pub jobs: Arc<Jobs>,
+    pub job: JobId,
+    /// Holds back every request of the job while it or its host is quiet.
+    pub quiet: Quiet,
 }
 
 /// How many connections, how small a range may get, and how a failed
@@ -77,26 +102,6 @@ pub(crate) enum Turn {
     Due,
 }
 
-/// A range waiting for a connection, and how often it was already retried.
-#[derive(Debug)]
-struct Pending {
-    range: Range<u64>,
-    retries: u32,
-    /// Where the bytes written in order up to `range` begin.
-    first: u64,
-}
-
-impl Pending {
-    fn fresh(range: Range<u64>) -> Self {
-        let first = range.start;
-        Self {
-            range,
-            retries: 0,
-            first,
-        }
-    }
-}
-
 /// The running connections of one attempt.
 pub(crate) struct Connections {
     fetch: Arc<Fetch>,
@@ -115,8 +120,6 @@ pub(crate) struct Connections {
     backoff: Backoff,
     clock: Arc<dyn ClockPort>,
     net_env: Arc<dyn NetEnvPort>,
-    /// The server asked for no new request before this.
-    quiet_until: Option<Instant>,
     sampled_at: Instant,
     caps: HostCaps,
     /// At most one wait at a time, so jobs take turns under a full cap.
@@ -146,7 +149,6 @@ impl Connections {
             backoff: limits.backoff,
             clock: Arc::clone(&limits.clock),
             net_env: Arc::clone(&limits.net_env),
-            quiet_until: None,
             sampled_at: now,
             caps: limits.caps.clone(),
             acquiring: None,
@@ -230,20 +232,25 @@ impl Connections {
     }
 
     /// Hands the ended connection's slot on. A connection that failed
-    /// while it still held a range is retried or fails the attempt. Any
+    /// while it still held a range is retried or fails the attempt, and the
+    /// claims of a response it ended before checking are fetched again. Any
     /// `Retry-After` quiets the host for every job.
     fn on_ended(&mut self, id: Id, outcome: Result<(), Halt>, now: Instant) -> Result<(), Halt> {
         let link = self.links.remove(&id).expect("every task has a link");
-        if let (Err(Halt::Failure { failure, .. }), Some(quiet)) = (&outcome, self.caps.quiet()) {
-            quiet.hold_back(failure, now, &self.backoff);
+        if let Err(Halt::Failure { failure, .. }) = &outcome {
+            self.fetch.quiet.hold_back_host(failure, now);
         }
         match outcome {
-            // The connection still writing the last claim ends on its own;
-            // retiring it would let `close` cancel the write.
-            Ok(()) if link.segment.is_writing() => {}
-            Ok(()) => self.retire_segment(&link.segment),
-            Err(_) if link.is_retired || link.is_racer => {}
-            Err(halt) => self.on_failed(&link, halt, now)?,
+            Err(halt) if link.read.rejected().is_some() => self.on_rejected(&link, halt)?,
+            Err(halt) if !link.is_retired && !link.is_racer => self.on_failed(&link, halt, now)?,
+            outcome => {
+                self.requeue(&link);
+                // The connection still writing the last claim ends on its
+                // own; retiring it would let `close` cancel the write.
+                if outcome.is_ok() && !link.segment.is_writing() {
+                    self.retire_segment(&link.segment);
+                }
+            }
         }
         self.fill(now);
         self.publish();
@@ -258,8 +265,11 @@ impl Connections {
 
     /// Starts a connection; it holds `permit` until it ends.
     fn open(&mut self, link: Link, permit: Permit) {
-        let (segment, read) = (Arc::clone(&link.segment), Arc::clone(&link.read));
-        let task = link::run(Arc::clone(&self.fetch), segment, read);
+        let hold = link.segment.hold();
+        if link.is_recheck {
+            hold.keep(link.segment.remaining().end);
+        }
+        let task = link::run(Arc::clone(&self.fetch), hold, Arc::clone(&link.read));
         let id = self
             .tasks
             .spawn(async move {

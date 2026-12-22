@@ -86,6 +86,6 @@ describe("paletteActions", () => {
 
     await actions.setSpeedLimit(5_000_000);
 
-    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't set the speed limit: That isn't a speed. Enter a number, such as 5 or 1.5."]);
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't set the speed limit: Enter a speed such as 5 or 500k."]);
   });
 });

@@ -32,7 +32,9 @@ export function PaletteHost(props: { context: () => PaletteContext }) {
       remember(localStorage, item.id);
       setRecent(loadRecent(localStorage));
     }
-    item.run();
+    // After the palette has given focus back, so what the item opens remembers
+    // the control that had it, not the palette's field.
+    setTimeout(item.run, 0);
   };
   return <Palette isOpen={isOpen()} onClose={() => setOpen(false)} sources={() => buildSources(props.context())} recent={recent} onChoose={choose} />;
 }

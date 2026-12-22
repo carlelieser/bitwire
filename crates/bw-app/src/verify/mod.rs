@@ -3,17 +3,19 @@
 //! the file is placed only when every checksum a verifier computes matches.
 
 mod digests;
+mod hashers;
 mod prefix;
 
 use std::sync::Arc;
 
 use bw_core::checksum::{Algorithm, Checksum, ChecksumScope, Digest};
-use bw_core::ports::{DomainEvent, JobRecord, StorageError, VerifyPort};
+use bw_core::ports::{DomainEvent, JobRecord, StorageError};
 use bw_core::time::Timestamp;
 use tokio::sync::MutexGuard;
 
 pub(crate) use self::digests::Digests;
-use self::digests::{HasherFailure, PartFile, is_covered};
+use self::digests::{PartFile, is_covered};
+pub(crate) use self::hashers::{HasherFailure, Hashers, computing};
 pub(crate) use self::prefix::Prefix;
 use crate::actor::Halt;
 use crate::engine::Shared;
@@ -37,7 +39,7 @@ impl<'a> Attempt<'a> {
         progress: &Arc<Progress>,
         checksums: &[Checksum],
     ) -> Result<Prefix, Halt> {
-        let digests = hashers_for(&self.shared.verifiers, checksums).await?;
+        let digests = hashers_for(self.shared, checksums).await?;
         let storage = Arc::clone(&self.shared.storage);
         Ok(Prefix::start(storage, Arc::clone(progress), digests))
     }
@@ -57,7 +59,7 @@ impl<'a> Attempt<'a> {
         let mut digests = self.until_stopped(prefix.stop()).await?.map_err(storage_halt)?;
         let job = shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         if !digests.covers(verifiers, &job.checksums) {
-            digests = hashers_for(verifiers, &job.checksums).await?;
+            digests = hashers_for(shared, &job.checksums).await?;
         }
         loop {
             let hashing = hash_rest(shared, progress, digests);
@@ -68,21 +70,25 @@ impl<'a> Attempt<'a> {
                 return Ok((verdict(job, &found, shared.jobs.clock.wall()), placing));
             }
             drop(placing);
-            digests = hashers_for(verifiers, &job.checksums).await?;
+            digests = hashers_for(shared, &job.checksums).await?;
         }
     }
 }
 
-async fn hashers_for(verifiers: &[Arc<dyn VerifyPort>], checksums: &[Checksum]) -> Result<Digests, Halt> {
-    Digests::new(verifiers, checksums)
+async fn hashers_for(shared: &Shared, checksums: &[Checksum]) -> Result<Digests, Halt> {
+    let chunk = shared.settings.get().tuning.hash_chunk;
+    Digests::new(&shared.verifiers, checksums, chunk)
         .await
         .map_err(HasherFailure::halt)
 }
 
 fn verdict(job: JobRecord, found: &[(Algorithm, Digest)], now: Timestamp) -> Verdict {
     let checksums = checked(job.checksums, found, now);
+    let is_mismatch = checksums
+        .iter()
+        .any(|checksum| checksum.scope == ChecksumScope::WholeFile && checksum.is_mismatch());
     Verdict {
-        is_mismatch: checksums.iter().any(Checksum::is_mismatch),
+        is_mismatch,
         checksums,
         has_restarted: job.mismatch_restarts > 0,
     }

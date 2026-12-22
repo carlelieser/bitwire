@@ -53,7 +53,7 @@ describe("results", () => {
     expect(ids(query)[0]).toBe(id);
   });
 
-  it.each(["limit", "limit fast", "limit 0", "limits 5", "limit 5 5"])("reads %j as no limit", (query) => {
+  it.each(["limit", "limit fast", "limits 5", "limit 5 5"])("reads %j as no limit", (query) => {
     expect(ids(query).filter((id) => id.startsWith("limit:"))).toEqual([]);
   });
 

@@ -63,6 +63,44 @@ proptest! {
     }
 
     #[test]
+    fn failed_blocks_survive_encoding(size in 1..400 * BLOCK_SIZE, written in ranges_within(400 * BLOCK_SIZE), failed in ranges_within(400 * BLOCK_SIZE)) {
+        let mut map = SegmentMap::new(size).unwrap();
+        for range in written {
+            map.mark_complete(range);
+        }
+        for range in failed {
+            map.mark_failed(range);
+        }
+
+        prop_assert_eq!(SegmentMap::decode(size, &map.encode()).unwrap(), map);
+    }
+
+    #[test]
+    fn failing_a_range_flags_only_its_blocks_that_are_not_complete(size in 1..40 * BLOCK_SIZE, failed in (0..40 * BLOCK_SIZE, 1..4 * BLOCK_SIZE)) {
+        let start = failed.0.min(size - 1);
+        let end = (start + failed.1).min(size);
+        let mut map = SegmentMap::new(size).unwrap();
+        map.mark_complete(0..size);
+        map.mark_failed(start..end);
+        prop_assert!(map.is_complete(), "a complete block was dropped");
+        prop_assert!(map.failed().is_empty());
+
+        let mut map = SegmentMap::new(size).unwrap();
+        map.mark_complete(0..start);
+        map.mark_complete(end..size);
+        let missing = map.missing();
+        map.mark_failed(start..end);
+
+        prop_assert_eq!(map.missing(), missing.clone());
+        prop_assert_eq!(map.failed(), missing.clone());
+        for range in missing {
+            map.mark_complete(range);
+        }
+        prop_assert!(map.is_complete());
+        prop_assert!(map.failed().is_empty());
+    }
+
+    #[test]
     fn splits_are_block_aligned_halves(start in 0..1_000 * BLOCK_SIZE, len in 0..1_000 * BLOCK_SIZE, min_segment in 1..64 * BLOCK_SIZE) {
         let range = start..start + len;
 
@@ -165,8 +203,39 @@ fn decoding_refuses_damage_and_blocks_past_the_end() {
 }
 
 #[test]
+fn a_map_without_failures_encodes_as_the_complete_blocks_alone() {
+    let mut map = SegmentMap::new(10 * BLOCK_SIZE).unwrap();
+    map.mark_complete(0..4 * BLOCK_SIZE);
+    let plain = map.encode();
+    map.mark_failed(BLOCK_SIZE..BLOCK_SIZE + 1);
+    map.mark_complete(BLOCK_SIZE..2 * BLOCK_SIZE);
+
+    assert_eq!(map.encode(), plain, "an older engine reads it unchanged");
+}
+
+#[test]
 fn resources_beyond_the_block_index_are_refused() {
     let size = (u64::from(u32::MAX) + 1) * BLOCK_SIZE;
 
     assert_eq!(SegmentMap::new(size), Err(SegmentMapError::TooLarge { size }));
+}
+
+/// How engines from before failed blocks were kept read a map: the
+/// complete blocks, and nothing after them.
+fn decode_as_before(bytes: &[u8]) -> roaring::RoaringBitmap {
+    roaring::RoaringBitmap::deserialize_from(bytes).expect("an older engine reads the map")
+}
+
+#[test]
+fn an_older_engine_reads_a_map_with_failed_blocks_as_missing_them() {
+    let size = 8 * BLOCK_SIZE;
+    let mut map = SegmentMap::new(size).expect("map");
+    map.mark_complete(0..2 * BLOCK_SIZE);
+    map.mark_complete(4 * BLOCK_SIZE..size);
+    map.mark_failed(2 * BLOCK_SIZE..3 * BLOCK_SIZE);
+
+    let complete = decode_as_before(&map.encode());
+
+    assert_eq!(complete.iter().collect::<Vec<_>>(), [0, 1, 4, 5, 6, 7]);
+    assert!(!complete.contains(2), "a failed block read as complete");
 }

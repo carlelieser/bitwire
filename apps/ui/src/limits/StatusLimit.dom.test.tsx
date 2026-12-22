@@ -97,7 +97,7 @@ describe("status bar speed limit popover", () => {
     await user.type(field, "500{Enter}");
     settle();
 
-    const message = screen.getByText("A speed limit must be from 1 KB/s to 100 GB/s.");
+    const message = screen.getByText("Enter a speed from 1 KB/s to 100 GB/s.");
     expect(field.getAttribute("aria-invalid")).toBe("true");
     expect(field.getAttribute("aria-describedby")).toBe(message.id);
     expect(screen.getAllByRole("radio")).toHaveLength(4);

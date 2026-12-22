@@ -357,7 +357,7 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 ### F-2.3 Retries and backoff — `MVP` · FR-T5, NFR-R3
 
 - Exponential backoff with full jitter, base 1 s, cap 5 min, default 10 attempts per source.
-- Honors `Retry-After`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
+- Honors `Retry-After`. A request already under way goes on, but no connection sends a new one while the job or its host is quiet: one asking for a file piece by piece (F-4.1) ends before its next piece instead, and the rest of its range waits in line, holding no connection, until the period is over; the job's own period lasts at least the 250 ms retry gap (NFR-R3), even after `Retry-After: 0`. 429/503 reduce the host's connection budget. A job held back by a host's quiet period before its probe shows as `Waiting` with `retryAt` set to when the period ends ("Waiting · retry in 30 s"); a longer reply from another job moves that time.
 - A `Retry-After` is honored up to `retry.max_after` (default 1 h, a range of 1 s to 24 h). A longer one is cut to that limit: the job and the host wait the limit, then the job tries again, and a new `Retry-After` starts a new wait that counts as an attempt.
 - **Retry** on a failed job starts it at once, ignoring its host's quiet period for that attempt only; the period still holds back other jobs. A new `Retry-After` in reply to the retried attempt quiets the host as usual.
 - A server that sends nothing for `connections.read_timeout` (default 30 s, a range of 5 s to 10 min), for a response or mid-body, fails that connection with a transient error, and its range is retried from the last byte received. A body that keeps sending, however slowly, never times out. A changed value applies from the next attempt.
@@ -373,6 +373,14 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 - Jobs under one limit share it evenly, whatever their connection count,
   and so do a job's connections.
 - Live change from the status-bar speed control, tray menu, or `bitwire limit 5M`.
+- A rate typed anywhere (the palette, the tray's **Custom…**, a preset) is a
+  number, a decimal point allowed, with an optional unit: `k`, `m`, `g`
+  (also `KB`, `MB`, `GB`, with or without `/s`, in any case; `KiB`, `MiB`,
+  `GiB` are binary), and a bare number is MB/s. Units are decimal, so 1 KB/s
+  is 1,000 bytes per second. `off` or `unlimited` is no limit. The result
+  rounds to a whole byte. A rate is shown in the largest of GB/s, MB/s, KB/s
+  that holds it, to one decimal, none shown for a whole number: "5 MB/s",
+  "1.5 MB/s"; no limit reads "Unlimited".
 - **Accept:** with a 10 MB/s global cap, measured rate over 30 s is within ±3%; a changed limit takes effect within 1 s.
 
 ### F-2.5 Proxies — `MVP` · FR-T11
@@ -565,7 +573,82 @@ Free-form tags on jobs; filter and rules can match on tags.
   obsolete but still common `Digest` and `Content-MD5` headers, Metalink
   (v0.2), sidecar files (`.sha256`, `SHA256SUMS`) discovered next to the URL
   (opt-in).
-- Status shown in list: unverified / verified / mismatch.
+- Status shown in list: unverified / verified / mismatch, in the job list's
+  Checksum column ([Job list](#job-list)). A job with no checksum the
+  engine can compute shows none.
+- **Server digests.** `Repr-Digest` and `Digest` describe the whole file;
+  `Content-Digest` and `Content-MD5` describe one response, so on a range
+  they check only that range. The obsolete field counts only without its
+  replacement ([ARCHITECTURE §7.6](ARCHITECTURE.md#76-verification)).
+- **Per-chunk check.** A range whose response fails its `Content-Digest`
+  is checked when the response ends and its bytes are fetched again
+  alone, once; its blocks show as failed in the segment map until written
+  again. The budget follows the bytes: if any response covering some of
+  them fails again, other than the same range hashing as before, the job
+  fails with `checksum_mismatch` at once, without retrying, however the
+  range was cut since. If the same range fails the same way and the
+  job has a whole-file checksum Bitwire can compute, the server's digest
+  is taken to be wrong: the job keeps them, stops checking the server's
+  per-response digests, and still verifies the whole file against that
+  checksum. Without one, nothing would catch a bad copy a cache served
+  twice, so the job fails with `checksum_mismatch`. The Checksum column
+  shows "Mismatch" for a job that failed a piece (a plain retry fetches
+  and checks those bytes again); for a job that went on it follows the
+  whole-file checksum the ignore relies on: "Unverified" until the file
+  verifies, then "Verified" or "Mismatch". The Integrity tab shows the
+  failed digest with its byte range, as "Mismatch", or as "Ignored: the
+  server's digest of bytes {start}–{end} failed the same bytes twice, so
+  it is no longer checked" for a job that went on. Re-download checks
+  them again. A server whose digest covers more bytes than were asked
+  for (it ignores the range's end, or answers `200` from byte 0) cannot
+  be checked: after the second such reply to the same request the job
+  stops checking its per-response digests and goes on as without them,
+  whole-file checks still applying, and the Integrity tab shows the
+  digest with the bytes it covers as "Ignored". No byte of a checked
+  response counts as downloaded until its check passes: one cut short by
+  a pause, a stop, a crash, a dropped connection, or a racer leaves its
+  bytes to be fetched again. So once a server sends these digests, the
+  job asks for 16 MiB pieces, and an interruption costs at most the piece
+  under way. A piece under check is kept whole by its connection, so a
+  connection that finishes takes over only what lies past the pieces
+  under way: in a file under 16 MiB each connection's range is one
+  piece, and none is split, so only the endgame race speeds up the
+  last ranges. While a piece is under check its bytes show in the speed as
+  they arrive, but the progress bar, the segment map and the time left
+  move when it passes, one piece at a time. A server that cannot be asked
+  for pieces (no ranges, or no size) sends one body. From the first byte,
+  its digest is checked as the whole file's when the download verifies;
+  a body resumed from a later byte, as a server that takes ranges but
+  gives no size sends after an interruption, covers only the rest, so
+  its digest is not checked, but the first body's digest still holds for
+  the file, whose validator a resume needs to match, and the finished
+  file is verified against it. Either way its bytes count as they
+  arrive.
+- **Sidecar files.** While `checksum.sidecar_discovery` is on, probing a
+  link looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder,
+  without the URL's query, through the same adapter and settings as the
+  download. The lookup runs alongside the probe and ends within 2
+  seconds on the engine's clock; past that nothing is published, so
+  `job.probe` replies at most 2 seconds after its probe would have. Each
+  sidecar request counts against the host's and the global connection
+  limits, waiting in line for a free connection within those 2 seconds,
+  and none is sent while the host is quiet after a `Retry-After`; a
+  `Retry-After` reply quiets the host for every job. A `.sha256` file is
+  read up to 64 KiB and a `SHA256SUMS` up to 1 MiB; a longer one, a
+  failed request, or no entry for the file means nothing is published. Lines are read as `sha256sum` writes them
+  (`<hex>  <name>`, `<hex> *<name>`) or BSD-style (`SHA256 (<name>) =
+  <hex>`, and only with the `SHA256` tag), with `\n` or `\r\n` line
+  ends, skipping `#` comments and a leading `./`. A `.sha256` file may
+  also hold the bare digest. Otherwise only entries for the URL's last
+  path segment, percent-decoded, count, in either file: a `.sha256` whose
+  one entry names another file publishes nothing, and entries for the
+  file that give different digests are ambiguous and publish nothing. The sidecar is labelled with the URL that answered,
+  after redirects. A published checksum that verifies shows the file
+  matches the checksum the same server publishes: transfer integrity,
+  not authenticity. The add dialog offers what it finds with **Use
+  published checksum**; the filled field reads "SHA-256 from
+  {sidecar file}", and the job keeps the sidecar file as the checksum's
+  origin. Edited, it is the user's own checksum.
 - **Accept:** a server sending a wrong `Repr-Digest` yields a job `Failed`
   with `checksum_mismatch` after one automatic restart, the part file is kept
   for inspection, and nothing appears at the final path.
@@ -704,7 +787,7 @@ Order and contents, top to bottom:
    | Detail | Behavior |
    | --- | --- |
    | Menu | Right-click, `Shift+F10`, or the Menu key on a queue. **Pause** or **Resume**, whichever applies; **Delete…** is hidden for the Default queue. Nothing opens while the engine is disconnected |
-   | Sheet | Titled "New queue" or "Edit queue". Fields: **Name** (1–64 characters, unlike any other queue's name ignoring case: "Enter a name.", "Use at most 64 characters.", "A queue named {name} already exists."); **Downloads at once** (stepper 1–32, "Enter a whole number from 1 to 32."; 3 for a new queue, as the Default queue starts with); **Folder** (path and **Choose…**; blank uses the default folder, "Enter a full folder path." otherwise). A field's message shows once its value is changed. **Save** is disabled while a field is invalid; `Enter` in a field saves, `Esc` cancels. An engine refusal shows as an inline alert at the top of the sheet, "Bitwire couldn't save the queue: {reason}.", and the sheet stays open |
+   | Sheet | Titled "New queue" or "Edit queue". Fields: **Name** (1–64 characters, unlike any other queue's name ignoring case: "Enter a name.", "Use at most 64 characters.", "A queue named {name} already exists."); **Downloads at once** (stepper 1–32, "Enter a whole number from 1 to 32."; 3 for a new queue, as the Default queue starts with); **Folder** (path and **Choose…**; blank uses the default folder, "Enter a full folder path." otherwise); **Speed limit** (switch, number, and KB/s or MB/s; off for a new queue, which reads "No limit", and "Shared by every download in this queue." while on; a number that is not a speed: "Enter a speed from 1 KB/s to 100 GB/s." or "Enter a speed such as 5 or 500k." (see Settings → Limits); turning the switch on starts the number at 1; a limit of 1 MB/s or more that is whole KB/s reads in MB/s, any other in KB/s; sent in bytes per second, and `null` when switched off). A field's message shows once its value is changed. **Save** is disabled while a field is invalid; `Enter` in a field saves, `Esc` cancels. An engine refusal shows as an inline alert at the top of the sheet, "Bitwire couldn't save the queue: {reason}.", and the sheet stays open; when the engine refuses the queue's `downloadLimit`, the window's wording for that refusal shows under the **Speed limit** field instead, until the limit changes |
    | Order | User queues drag to a new place among themselves, or move one place with `Alt+↑` / `Alt+↓` on the focused queue; a line marks where a dragged queue lands. The Default queue stays first and does not move. The order is kept by the engine (`queue.move`) |
    | Failures | Pause, resume, delete, or move refused by the engine: toast "Bitwire couldn't {pause, resume, delete, move} the queue {name}: {reason}" |
    | Focus | After the sheet or the delete question closes, focus returns to the queue (to **+** after a new queue; to the Default queue after a delete) |
@@ -812,7 +895,8 @@ effect checked, with the arrow keys moving between them; below them a
 window does, and **Set limit** (or Enter) applies it. A choice closes the
 popover. When the engine refuses a preset, a toast says why; when it refuses
 the custom value, the popover stays open and the reason shows under the field,
-or as a message when the refusal is not about the value, in the engine's words.
+or as a message when the refusal is not about the value; a refusal is worded as
+under "Refused speed limits". The control follows `engine.limits`.
 Of the status bar's other parts only the speed limit control is built yet.
 
 #### Feedback components
@@ -842,6 +926,8 @@ the code and data.
   dialog's failed probe (an HTTP status, a host that did not resolve, an
   untrusted certificate) and the edit sheet's taken name and unwritable
   folder.
+- Refused speed limits are worded the same way (Settings → Limits, "Refused
+  speed limits").
 - Everywhere else, `{reason}` and "the engine's reason" are the engine's
   message exactly as sent: no letter changes case and nothing is cut from it.
   A template that ends in "{reason}." adds no second period to a reason that
@@ -875,6 +961,7 @@ the code and data.
 | State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting" | — |
 | Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
 | Connections | Hidden | Active connection count | Blank when not downloading |
+| Checksum | Hidden | "Mismatch" in the error color, "Unverified" muted, or "Verified" (F-4.1); sorts mismatches first | Blank without a checksum the engine computes |
 | Plugin columns | Hidden | Per the plugin's ui-schema document | — |
 
 - Header context menu (right-click, `Shift+F10`, or the Menu key on a
@@ -886,7 +973,8 @@ the code and data.
   to its place and width. The switches keep the menu open so several columns
   can change at once; `Esc` or **Reset columns** closes it.
 - When the list is too narrow for every shown column, Added goes first, then
-  ETA, Size, Speed, and Connections; Name, Progress, and State always stay.
+  ETA, Size, Speed, Checksum, and Connections; Name, Progress, and State
+  always stay.
 - Connections counts the connections open now, from `job.progress`, so it
   follows the 4 Hz refresh; those waiting out a retry backoff are not open.
 - Row height: 36 pt comfortable, 28 pt compact.
@@ -1017,9 +1105,10 @@ are not updated until scrolled into view.
 3. **Segment map**: 6 × 6 pt cells with 1 pt gaps, filling the pane width,
    at most 8 rows; each cell is an equal byte slice. Colors: complete =
    accent, in flight = accent at 40%, missing = neutral, failed chunk
-   verification = error. Hover shows the cell's byte range and status.
-   Exposed as `role="img"` labeled with a summary ("1,204 of 1,800 blocks
-   complete, 6 in progress"). With size unknown, replaced by "Shown once the
+   verification = error. A cell with any failed byte shows as failed, ahead
+   of complete and in flight. Hover shows the cell's byte range and status
+   ("Failed verification"). Exposed as `role="img"` labeled with a summary
+   ("1,204 of 1,800 blocks complete, 6 in progress, 2 failed"). With size unknown, replaced by "Shown once the
    file size is known."
 4. **Post-processing** (when steps are configured): one row per step with
    status Pending, Running {n}% (with the step's progress message), Waiting
@@ -1052,7 +1141,7 @@ Connections open while the download is active."
 **Integrity:** table with Algorithm, Expected (monospace, truncated in the
 middle, **Copy**), Origin (You, Server header, Metalink, Sidecar file,
 Plugin), and Status (Not yet verified, Verifying {n}%, Verified {time},
-Mismatch). {time} follows the Added column: "just now", "12 min ago", or
+Mismatch, Ignored). {time} follows the Added column: "just now", "12 min ago", or
 "3 h ago" within 24 h, otherwise the localized date, with the absolute time
 in a tooltip. A mismatch row uses the error color with the computed value on a
 second line. **Add checksum…** opens Edit with the Checksum field focused (Edit otherwise
@@ -1065,6 +1154,22 @@ A weak algorithm (MD5, SHA-1) carries the word "Weak" under its name in the
 **Copy** confirms with the toast "Copied checksum". An expected or computed
 digest longer than 13 digits shows its first 6 and last 6, the whole value in
 its tooltip and in the text screen readers read.
+
+A piece checksum (a server's `Content-Digest` that failed, F-4.1) names
+its bytes under the algorithm, "Bytes {first}–{last}", the first and
+last byte in the locale's digit grouping. A Mismatch row shows what the
+bytes hashed to, as any mismatch does; an Ignored row is not in the
+error color and says why on a second line: "The server's digest of
+these bytes failed the same bytes twice, so it is no longer checked.",
+or, for a digest that covered more than was asked for (a row with no
+computed digest): "The server sent this digest for more bytes than were
+asked for, so it is no longer checked."
+While any whole-file checksum came from the server or a sidecar file, a
+note under the table says what Verified proves (a piece checksum never
+reads Verified, so it brings no note): "A checksum from the server, or
+from a file it publishes next to the download, shows the file arrived
+as that server sent it. It does not show who made the file; only a
+checksum from the publisher, entered as yours, does."
 
 **Log:** the job's events from the `events` table: time (`HH:MM:SS`, with
 the date when it is not today), level icon (info, warning, error), message.
@@ -1207,9 +1312,12 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
    **Custom…** (small window with a number field and KB/s or MB/s);
    the active choice is checked.
    A preset reads as a rate, "5 MB/s": decimal units, the largest that holds it,
-   at most two decimals ("1.05 MB/s"). **Custom…** is the one checked while the
-   limit in effect is none of the presets. The menu follows `settings.get` and
-   `settings.changed`, so a limit set elsewhere shows at once, and its items
+   one decimal ("1.1 MB/s"). **Custom…** is the one checked while the
+   limit in effect is none of the presets. The menu follows `engine.limits`,
+   which the engine sends on every change of its limit, for the limit in
+   effect, and `settings.changed` for the presets, both read with
+   `settings.get` before the first event, so a limit set elsewhere shows at
+   once, and its items
    cannot be chosen while the engine is away. A choice calls `engine.setLimits`;
    a refusal shows as the shell's other failures do, over the main window.
    **Custom…** opens a window of its own, 360 pt wide and 230 pt high, in front,
@@ -1217,8 +1325,9 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
    choice, starting from the limit in effect; **Set limit** or Enter applies it
    and closes the window, **Cancel** or Esc closes it. What is not a number is
    refused under the field before anything is sent, and a value the engine
-   refuses, such as one outside 1 KB/s to 100 GB/s or one a variable fixes,
-   shows its message there, as sent.
+   refuses is worded as under "Refused speed limits" below, from the
+   refusal's field and rule; a refusal that names no rule, such as a limit a
+   variable fixes, shows the engine's message there, as sent.
 7. **Recent downloads ▸**: the last 5 completed jobs as "{name} · 12 min
    ago", each with a submenu **Open**, **Reveal**; then **Show all**
    (Completed view).
@@ -1380,6 +1489,29 @@ with the reason and is not sent.
 | Limit upload speed | Same; shown once the torrent adapter is installed | Off | `limits.upload` |
 | Presets | Editable list; used by the tray and the status-bar popover | 1, 5, 10 MB/s | `limits.presets` |
 | Yield to other apps | Switch: "Slows downloads when other apps need the network." | Off | `limits.auto` |
+
+Limit download speed is the same control as the queue sheet's. The switch and
+the unit apply when changed and the number on `Enter` or when left, like any
+number field; a number that is not a speed stays in the field with the
+wording in "Refused speed limits" below and is not sent. Presets lists each as
+"5 MB/s" with **Remove**, and a field with **Add** that takes a rate as typed
+anywhere. The window sends the whole list and shows what the engine answers:
+at most 8, slowest first, each once, so a repeat changes nothing and a ninth is
+refused under the list. Both rows name where the value comes from as the other sections do
+("Set in {file}.", or the variable or flag that fixes it, which disables
+them), and **Restore defaults** resets both.
+
+**Refused speed limits.** The window words them from the refusal's
+`field` and `rule` ([ARCHITECTURE §9.3](ARCHITECTURE.md#93-errors)), with
+bounds written as a rate, and shows each under the control that holds the
+value, whichever control changed. A refusal whose rule the window does not know
+shows the engine's message.
+
+| Rule | `field` `download`, `downloadLimit`, `limits.download` | `field` `limits.presets` |
+| --- | --- | --- |
+| `outOfRange` | "Enter a speed from {min} to {max}." | "Each preset must be from {min} to {max}." |
+| `notARate` | "Enter a speed such as 5 or 500k." | "Enter a preset such as 5 or 500k." |
+| `tooManyPresets` | — | "Keep at most {max} presets." |
 
 **Proxies**
 
@@ -1691,6 +1823,7 @@ After confirming:
 | Placeholder | "Type a command or search downloads" |
 | Row | Icon, label, shortcut hint right-aligned |
 | Keyboard | `↑/↓` move, `Enter` runs and closes, `Esc` closes |
+| Focus | Closing it, by `Esc` or by running an item, returns focus to the control that had it when it opened; the item runs after that, so a sheet it opens returns focus to the same control |
 | Accessibility | ARIA combobox with listbox; result count announced |
 | Matching | Fuzzy over labels and aliases ("speed" finds "Set speed limit") |
 
@@ -1794,9 +1927,12 @@ resolver as answers.
 **Checksum:** one field; the algorithm is detected from length or an
 `algo:` prefix (MD5, SHA-1, SHA-256, SHA-512, BLAKE3; bare BLAKE3 digests are
 as long as SHA-256's, so it needs its prefix). A prefix the engine does not
-know is taken as a verifier plugin's name and shown as typed. When a
-`{url}.sha256` sibling exists and `checksum.sidecar_discovery` is on, the field
-shows a **Use published checksum** button.
+know is taken as a verifier plugin's name and shown as typed. When
+`checksum.sidecar_discovery` is on and the probe finds a published checksum
+(a `{url}.sha256` sibling, or the file's entry in `SHA256SUMS` in its
+folder; F-4.1), the field shows a **Use published checksum** button
+while it is empty, so using it never replaces a checksum the user typed;
+clearing the field brings the button back.
 
 **Name clashes** with an existing file in the target folder follow
 `storage.conflict` (default `rename`: `name (1).ext`); overwriting is

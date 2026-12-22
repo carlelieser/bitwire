@@ -1,33 +1,33 @@
-// The words for a speed limit the engine refused, built from the refusal's
-// `data.field` and `data.rule` (ARCHITECTURE §9.3), never from its message.
+// The window's words for a refused speed limit (FEATURES §5 "Engine errors"),
+// built from the refusal's field and rule, never from the engine's message.
 
-import { EngineError } from "../engine/errors";
+import { engineData } from "../engine/errors";
 import type { LimitField, LimitRule } from "../engine/rpc.gen";
 import { formatRate } from "./rate";
 
-const isPreset = (field: LimitField) => field === "limits.presets";
+const EXAMPLE = "such as 5 or 500k";
 
-function outOfRange(field: LimitField, min: number, max: number): string {
-  const subject = isPreset(field) ? "A preset" : "A speed limit";
-  return `${subject} must be from ${formatRate(min)} to ${formatRate(max)}.`;
+function isPresetField(field: LimitField): boolean {
+  return field === "limits.presets";
 }
 
-function wording(field: LimitField, rule: LimitRule): string {
+/** The wording for a limit that broke `rule`; the checks the window makes before sending use it too. */
+export function limitProblem(field: LimitField, rule: LimitRule): string {
   switch (rule.name) {
     case "outOfRange":
-      return outOfRange(field, rule.min, rule.max);
+      return `${isPresetField(field) ? "Each preset must be" : "Enter a speed"} from ${formatRate(rule.min)} to ${formatRate(rule.max)}.`;
     case "tooManyPresets":
-      return `At most ${rule.max} presets can be kept.`;
+      return `Keep at most ${rule.max} presets.`;
     case "notARate":
-      return isPreset(field) ? "A preset must be a speed, such as 5 MB." : "That isn't a speed. Enter a number, such as 5 or 1.5.";
+      return `Enter ${isPresetField(field) ? "a preset" : "a speed"} ${EXAMPLE}.`;
   }
 }
 
-/** The wording for a refused speed limit; `undefined` when the engine's refusal is not one it knows the rule of. */
+/** The wording for a refused limit; `undefined` when `error` is not a refusal the window knows, so the caller shows the engine's message. */
 export function limitRefusal(error: unknown): string | undefined {
-  const data = error instanceof EngineError ? error.data : undefined;
+  const data = engineData(error);
   if (data?.kind !== "invalid_input" || data.field === undefined || data.rule === undefined) {
     return undefined;
   }
-  return wording(data.field, data.rule);
+  return limitProblem(data.field, data.rule);
 }

@@ -3,7 +3,7 @@
 
 import { digestBytes } from "../checksum/algorithm";
 import { parseChecksum } from "../checksum/text";
-import type { ChecksumOriginView, ChecksumView } from "../engine/rpc.gen";
+import type { AddEntry, ChecksumOriginView, ChecksumView } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 
 /** A digest ending in this does not match the file; every other one does. */
@@ -20,6 +20,13 @@ export function viewOf(text: string, origin: ChecksumOriginView): ChecksumView {
   return { algorithm: parsed.algorithm, expected: parsed.expected, origin, status: isBuiltIn ? "unverified" : "unsupported", isWeak: WEAK.has(parsed.algorithm) };
 }
 
+/** The checksums an added entry carries: the user's, then the published one, kept as found in its sidecar file. */
+export function givenChecksums(entry: AddEntry): ChecksumView[] {
+  const user = entry.checksum === undefined ? [] : [viewOf(entry.checksum, "user")];
+  const published = entry.publishedChecksum === undefined ? [] : [viewOf(entry.publishedChecksum, "sidecar")];
+  return [...user, ...published];
+}
+
 /** The checksums with the user's replaced by `text`, or removed by `null`. */
 export function withUser(existing: readonly ChecksumView[] | undefined, text: string | null): ChecksumView[] {
   const others = (existing ?? []).filter((checksum) => checksum.origin !== "user");
@@ -31,13 +38,18 @@ export function isHashed(checksums: readonly ChecksumView[] | undefined): boolea
   return (checksums ?? []).some((checksum) => checksum.status !== "unsupported");
 }
 
-/** Back to unverified, as when a file is fetched again. */
+/** Back to unverified, as when a file is fetched again, without the server's piece checksums. */
 export function cleared(checksums: readonly ChecksumView[] | undefined): ChecksumView[] {
-  return (checksums ?? []).map(({ actual: _actual, verifiedAt: _verifiedAt, ...rest }) => ({ ...rest, status: rest.status === "unsupported" ? "unsupported" : "unverified" }));
+  return (checksums ?? []).filter((checksum) => checksum.range === undefined).map(({ actual: _actual, verifiedAt: _verifiedAt, ...rest }) => ({ ...rest, status: rest.status === "unsupported" ? "unsupported" : "unverified" }));
+}
+
+/** As a plain retry leaves them: a piece that failed is fetched and checked again, an ignored one stays. */
+export function withoutFailedPieces(checksums: readonly ChecksumView[] | undefined): ChecksumView[] | undefined {
+  return checksums?.filter((checksum) => checksum.range === undefined || checksum.status === "ignored");
 }
 
 function judged(checksum: ChecksumView, now: number): ChecksumView {
-  if (checksum.status === "unsupported") {
+  if (checksum.status === "unsupported" || checksum.range !== undefined) {
     return checksum;
   }
   if (checksum.expected.endsWith(MISMATCH_ENDING)) {

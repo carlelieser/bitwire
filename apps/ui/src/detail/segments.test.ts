@@ -41,6 +41,17 @@ describe("segment map", () => {
     expect(cells({ complete: [] }, [], 376)).toEqual([]);
   });
 
+  it("marks a cell failed while any of its bytes failed verification", () => {
+    const segments = { size: 100, complete: [[0, 40]], failed: [[45, 50]] };
+
+    expect(cells(segments, [connection(40, 100)], 5)).toEqual(["done", "done", "failed", "missing", "missing"]);
+  });
+
+  it("counts failed cells in the summary", () => {
+    expect(summary(["done", "active", "failed", "failed"])).toBe("1 of 4 blocks complete, 1 in progress, 2 failed");
+    expect(summary(["done", "failed"])).toBe("1 of 2 blocks complete, 1 failed");
+  });
+
   it("summarizes the counts", () => {
     expect(summary([...Array<"done">(1204).fill("done"), ...Array<"active">(6).fill("active"), ...Array<"missing">(590).fill("missing")])).toBe(
       `${(1204).toLocaleString()} of ${(1800).toLocaleString()} blocks complete, 6 in progress`,

@@ -57,7 +57,7 @@ describe("speed limit window", () => {
     await user.type(field, "0.0001{Enter}");
     await flush();
 
-    const message = screen.getByText("A speed limit must be from 1 KB/s to 100 GB/s.");
+    const message = screen.getByText("Enter a speed from 1 KB/s to 100 GB/s.");
     expect(field.getAttribute("aria-describedby")).toBe(message.id);
     expect(closed).toEqual([]);
   });

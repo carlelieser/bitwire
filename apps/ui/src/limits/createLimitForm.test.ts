@@ -66,7 +66,7 @@ describe("createLimitForm", () => {
 
     await form.submit();
 
-    expect(form.refusal()).toEqual({ kind: "field", text: "A speed limit must be from 1 KB/s to 100 GB/s." });
+    expect(form.refusal()).toEqual({ kind: "field", text: "Enter a speed from 1 KB/s to 100 GB/s." });
   });
 
   it("gives the field the engine's text for a refusal with no rule, such as a fixed limit", async () => {

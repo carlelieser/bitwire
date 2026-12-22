@@ -5,9 +5,10 @@ use async_trait::async_trait;
 use bw_core::ids::AdapterId;
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort, Retry};
+use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort, Retry};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bytes::Bytes;
+use url::Url;
 
 /// Serves registered bodies by URL, in small chunks so callers see
 /// several reads per range.
@@ -89,5 +90,12 @@ struct Chunks(std::collections::VecDeque<Bytes>);
 impl ByteStream for Chunks {
     async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError> {
         Ok(self.0.pop_front())
+    }
+    fn content_digests(&self) -> Option<&ContentDigests> {
+        None
+    }
+
+    fn answered_by(&self) -> Option<&Url> {
+        None
     }
 }

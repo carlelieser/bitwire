@@ -40,6 +40,13 @@ describe("engine settings", () => {
     expect(settings.resets()).toBe(0);
   });
 
+  it("words a refused speed limit from its field and rule, not from the engine's message", async () => {
+    const data = { kind: "invalid_input", field: "limits.download", rule: { name: "outOfRange", min: 1_000, max: 100_000_000_000 } } as const;
+    const { settings } = subject(() => Promise.reject(new EngineError({ code: 1104, message: "the engine's own words", data })));
+
+    expect(await settings.patch({ "limits.download": "101GB" })).toBe("Enter a speed from 1 KB/s to 100 GB/s.");
+  });
+
   it("reads everything again after missed events", async () => {
     let attempts = 3;
     const { settings, send } = subject(() => Promise.resolve({ "retry.max_attempts": attempts }));
