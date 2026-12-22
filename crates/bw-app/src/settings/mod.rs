@@ -3,6 +3,7 @@
 //! stored per key as its JSON value, in the layer between `config.toml` and
 //! the `BITWIRE_*` variables; it applies to transfers that start after it.
 
+mod conflicts;
 mod layers;
 mod parse;
 mod policy;
@@ -37,10 +38,11 @@ pub(crate) struct LiveSettings {
 
 impl LiveSettings {
     /// `defaults` with `layers` and the stored values over them. Refuses a
-    /// layer value this build does not accept; a stored value it does not
-    /// accept is left out instead.
+    /// layer value this build does not accept, and a policy that disagrees
+    /// with itself; a stored value it does not accept, or one that
+    /// disagrees with the policy, is left out instead.
     pub async fn load(jobs: &Jobs, defaults: Settings, layers: Layers) -> Result<Self, AppError> {
-        let layers = Resolved::new(defaults, layers)?;
+        let mut layers = Resolved::new(defaults, layers)?;
         layers.effective(&Map::new())?;
         let mut stored = Map::new();
         for key in KEYS {
@@ -54,6 +56,8 @@ impl LiveSettings {
             with_key.insert(key.name.to_owned(), value);
             if layers.effective(&with_key).is_ok() {
                 stored = with_key;
+            } else {
+                layers.note_overridden(key.name, &with_key);
             }
         }
         let settings = Arc::new(layers.effective(&stored)?);

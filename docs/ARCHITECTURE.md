@@ -1525,6 +1525,17 @@ table above that are not built yet. The engine skips it, logs a warning
 for it at start, and lists it in `settings.get` under `policy.ignoredKeys`
 so an administrator can see what did not apply.
 
+Keys that must agree (`retry.base` not longer than `retry.cap`,
+`connections.stall_after` shorter than `connections.read_timeout`) are
+checked on the values in effect. When a value of a layer below the policy
+disagrees with a key the policy fixes, the policy wins and the engine starts:
+that value is left out, the topmost layer's first, and listed in
+`policy.ignoredKeys` with its layer and the reason `conflicts_with_policy`
+(and in the start warning). Two keys the policy fixes that disagree refuse
+the start, naming the policy and both keys. Any other disagreement, between
+layers below the policy or in a change, is `invalid_input` naming both keys
+and where each value comes from.
+
 ## 13. Key dependencies
 
 | Concern        | Choice                               | Rationale                                    |

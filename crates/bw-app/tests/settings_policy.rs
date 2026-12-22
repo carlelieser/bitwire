@@ -222,16 +222,3 @@ async fn a_policy_value_the_key_refuses_refuses_the_start_naming_the_policy_and_
     assert!(reason.contains(ORIGIN), "{reason}");
     assert!(reason.contains("connections.per_job"), "{reason}");
 }
-
-#[tokio::test(start_paused = true)]
-async fn the_policy_is_checked_across_keys_with_the_values_around_it() {
-    let layers = Layers {
-        policy: policy(json!({ "retry.cap": "1m" })),
-        flags: vec![("retry.base".into(), "2m".into())],
-        ..Layers::default()
-    };
-
-    let refused = start(layers, Arc::default()).await;
-
-    assert!(matches!(refused, Err(AppError::InvalidInput(_))), "refused");
-}

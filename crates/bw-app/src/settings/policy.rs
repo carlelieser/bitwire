@@ -53,6 +53,16 @@ impl PolicyLayer {
         })
     }
 
+    /// Lists `name`, set by `layer`, as left out for disagreeing with a
+    /// value the policy fixes.
+    pub fn ignore(&mut self, name: &str, layer: SettingLayer) {
+        self.ignored.push(IgnoredSetting {
+            key: name.to_owned(),
+            layer,
+            reason: IgnoredReason::ConflictsWithPolicy,
+        });
+    }
+
     pub fn entry(&self, name: &str) -> Option<&Entry> {
         self.entries.iter().find(|entry| entry.key.name == name)
     }

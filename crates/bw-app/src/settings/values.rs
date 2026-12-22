@@ -244,20 +244,6 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
     }
 }
 
-/// The check across keys, once every layer is applied.
-pub(crate) fn check_across(settings: &Settings) -> Result<(), AppError> {
-    if settings.retry_base > settings.retry_cap {
-        return Err(invalid("retry.base", "is longer than retry.cap"));
-    }
-    if settings.stall_after >= settings.read_timeout {
-        return Err(invalid(
-            "connections.stall_after",
-            "is not shorter than connections.read_timeout",
-        ));
-    }
-    Ok(())
-}
-
 /// Refuses a folder that is missing or cannot be written to.
 pub(crate) async fn usable_folder(storage: &dyn StoragePort, folder: &Path) -> Result<(), AppError> {
     let Err(error) = storage.check_folder(folder).await else {

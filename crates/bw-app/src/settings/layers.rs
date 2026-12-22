@@ -10,9 +10,10 @@ use bw_core::api::settings::{PolicyView, SettingLayer, SettingSource, SettingSou
 use bw_core::ports::ManagedPolicy;
 use serde_json::{Map, Value};
 
+use super::conflicts::find;
 use super::parse::Reason;
 use super::policy::PolicyLayer;
-use super::values::{KEYS, Key, Kind, check_across, invalid, key, refused_value};
+use super::values::{KEYS, Key, Kind, invalid, key, refused_value};
 use crate::{AppError, Settings};
 
 /// `config.toml` as read: its values by dotted key, such as
@@ -44,7 +45,7 @@ pub(super) enum Origin {
 }
 
 impl Origin {
-    fn source(&self) -> SettingSource {
+    pub(super) fn source(&self) -> SettingSource {
         let layer = match self {
             Self::File(_) => SettingLayer::File,
             Self::Environment(_) => SettingLayer::Environment,
@@ -79,11 +80,11 @@ pub(super) struct Entry {
 pub(crate) struct Resolved {
     defaults: Settings,
     /// `config.toml`, under the stored settings.
-    below: Vec<Entry>,
+    pub(super) below: Vec<Entry>,
     /// Variables, then flags, over the stored settings.
-    above: Vec<Entry>,
+    pub(super) above: Vec<Entry>,
     /// The managed policy, over everything.
-    policy: PolicyLayer,
+    pub(super) policy: PolicyLayer,
 }
 
 impl Resolved {
@@ -97,17 +98,28 @@ impl Resolved {
         let mut above = from_environment(layers.environment)?;
         above.extend(from_flags(layers.flags)?);
         let policy = PolicyLayer::new(layers.policy);
-        Ok(Self {
+        let mut resolved = Self {
             defaults,
             below,
             above,
             policy,
-        })
+        };
+        resolved.drop_overridden()?;
+        Ok(resolved)
     }
 
     /// The settings in effect with `stored` between the file and the
     /// variables.
     pub fn effective(&self, stored: &Map<String, Value>) -> Result<Settings, AppError> {
+        let settings = self.build(stored)?;
+        match find(&settings) {
+            Some(conflict) => Err(self.conflict_error(&conflict, stored)),
+            None => Ok(settings),
+        }
+    }
+
+    /// Every layer applied, each value checked alone.
+    pub(super) fn build(&self, stored: &Map<String, Value>) -> Result<Settings, AppError> {
         let mut settings = self.defaults.clone();
         for entry in &self.below {
             apply(&mut settings, entry)?;
@@ -119,7 +131,6 @@ impl Resolved {
         for entry in self.above.iter().chain(&self.policy.entries) {
             apply(&mut settings, entry)?;
         }
-        check_across(&settings)?;
         Ok(settings)
     }
 
@@ -131,7 +142,7 @@ impl Resolved {
             .collect()
     }
 
-    fn source(&self, name: &str, stored: &Map<String, Value>) -> SettingSource {
+    pub(super) fn source(&self, name: &str, stored: &Map<String, Value>) -> SettingSource {
         let named = |entry: &&Entry| entry.key.name == name;
         if let Some(entry) = self.fixing(name) {
             return entry.origin.source();
