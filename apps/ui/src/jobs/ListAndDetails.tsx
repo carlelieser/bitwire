@@ -30,6 +30,12 @@ interface ListAndDetailsProps {
   onAction: (action: JobAction, ids: string[], queue?: string) => void;
   reorder: RowMoves;
   chosen: SelectedJobs;
+  /** The query whose results the list shows, empty for the whole list; a new one starts with nothing selected and the list at its top. */
+  searchKey: Accessor<string>;
+  /** The answer to the query is on its way. */
+  isBusy: Accessor<boolean>;
+  /** Hands over the grid, so focus can go to it from outside. */
+  attachGrid: (grid: HTMLDivElement) => void;
   /** Above the list. */
   children: JSX.Element;
 }
@@ -45,6 +51,8 @@ function createListState(props: ListAndDetailsProps) {
   };
   /** A new view starts with nothing selected; the spec is silent on carrying a selection across. */
   createComputed(on(() => viewKey(props.view()), () => setSelection(EMPTY), { defer: true }));
+  /** Results of a new search replace the list, and selected jobs outside them would stay listed; clearing the search keeps the selection. */
+  createComputed(on(props.searchKey, (query) => query !== "" && setSelection(EMPTY), { defer: true }));
   /** Selected jobs that leave the view stay listed until deselected (FEATURES §5 "Sorting and order"). */
   createEffect(() => props.table.keep(selection().selected) && props.refresh.now());
   /** A removed job leaves the selection, so **Undo** brings it back unselected (FEATURES §5.1). */
@@ -108,14 +116,15 @@ function ListColumn(props: { list: ListAndDetailsProps; state: ListState; column
           columns={props.columns}
           isMac={list.isMac}
           isDimmed={list.isDimmed}
+          isBusy={list.isBusy}
           onAction={list.onAction}
           onSort={sort}
-          viewKey={() => viewKey(list.view())}
+          viewKey={() => `${viewKey(list.view())}\n${list.searchKey()}`}
           reveal={list.reveal}
           onSelect={state.setSelection}
           onEnter={state.enter}
           onMenu={state.openMenu}
-          attach={(element) => (state.elements.grid = element)}
+          attach={(element) => ((state.elements.grid = element), list.attachGrid(element))}
           reorder={list.reorder}
         />
       </Show>

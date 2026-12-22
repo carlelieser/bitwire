@@ -1,6 +1,7 @@
 // A speed limit: a switch, a number, and KB/s or MB/s (FEATURES §5).
 
 import { Select, Switch } from "../components";
+import { isComposingKey } from "../components/composition";
 import "./rate.css";
 import { RATE_UNITS, type RateDraft, type RateUnit, withSwitch } from "./rateDraft";
 
@@ -37,7 +38,7 @@ export function RateField(props: RateFieldProps) {
         value={props.draft.amount}
         onInput={(event) => props.onEdit({ ...props.draft, amount: event.currentTarget.value })}
         onBlur={(event) => props.onCommit({ ...props.draft, amount: event.currentTarget.value })}
-        onKeyDown={(event) => event.key === "Enter" && !event.isComposing && props.onCommit({ ...props.draft, amount: event.currentTarget.value })}
+        onKeyDown={(event) => event.key === "Enter" && !isComposingKey(event) && props.onCommit({ ...props.draft, amount: event.currentTarget.value })}
       />
       <Select<RateUnit>
         label={`${props.label}, unit`}

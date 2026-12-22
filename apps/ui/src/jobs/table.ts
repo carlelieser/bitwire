@@ -30,8 +30,12 @@ export interface Sort {
 /** Live values order rows once, when the sort is chosen; later changes move nothing. */
 const LIVE_KEYS: ReadonlySet<SortKey> = new Set(["progress", "speed", "eta", "connections"]);
 
-/** What an event did to the table. */
-export type Change = "none" | "rows" | "membership" | "resync";
+/**
+ * What an event did to the table. `identity` is a job whose name or input
+ * is not what the table had, which can change who a search matches; it may
+ * have moved the list as well.
+ */
+export type Change = "none" | "rows" | "membership" | "identity" | "resync";
 
 type Compare = (left: Row, right: Row) => number;
 
@@ -75,6 +79,10 @@ function verified(bytes: number | undefined): Pick<Row, "verifiedBytes"> {
   return bytes === undefined ? {} : { verifiedBytes: bytes };
 }
 
+function isIdentityChanged(before: JobView, after: JobView): boolean {
+  return before.name !== after.name || before.input !== after.input;
+}
+
 /** A row's revision after an event for its job; a job the table did not have starts at 0. */
 function nextRevision(existing: Row | undefined): number {
   return existing === undefined ? 0 : existing.revision + 1;
@@ -88,7 +96,10 @@ export class JobTable {
   private shown: string[] = [];
   private currentView: View = ALL;
   private kept: ReadonlySet<string> = new Set();
+  /** The ids a search found; `null` when none runs. */
+  private matches: ReadonlySet<string> | null = null;
   private currentSort: Sort | null = null;
+  private memberCount = 0;
 
   /** Replaces every job, as after `job.list`. */
   load(jobs: readonly JobView[]): void {
@@ -102,6 +113,11 @@ export class JobTable {
     return this.shown.length;
   }
 
+  /** The rows of the view, and of the search's results, that the list shows; selected jobs kept on screen after they left are not among them. */
+  get members(): number {
+    return this.memberCount;
+  }
+
   /** Every job the table knows, whatever the view. */
   *jobs(): Generator<JobView> {
     for (const row of this.rows.values()) {
@@ -109,10 +125,16 @@ export class JobTable {
     }
   }
 
-  /** Whether the job belongs to the view, as against a selected job kept on screen after it left. */
+  /** Whether the job belongs to the view and to the search's results, as against a selected job kept on screen after it left. */
   isMember(id: string): boolean {
     const row = this.rows.get(id);
-    return row !== undefined && isInView(this.currentView, row.job);
+    return row !== undefined && isInView(this.currentView, row.job) && (this.matches === null || this.matches.has(id));
+  }
+
+  /** Shows only these jobs of the view; `null` ends the search. Returns whether the list changed. */
+  setMatches(ids: ReadonlySet<string> | null): boolean {
+    this.matches = ids;
+    return this.refilter();
   }
 
   get sort(): Sort | null {
@@ -186,6 +208,11 @@ export class JobTable {
 
   /** A changed job moves the list only when it joined or left the view, or a queue's order changed. */
   private settle(before: JobView, after: JobView): Change {
+    const change = this.arrange(before, after);
+    return isIdentityChanged(before, after) ? "identity" : change;
+  }
+
+  private arrange(before: JobView, after: JobView): Change {
     const isOrderChange = this.currentView.kind === "queue" && this.currentSort === null && before.position !== after.position;
     if (isOrderChange) {
       this.reorder();
@@ -253,7 +280,9 @@ export class JobTable {
 
   /** Returns whether the shown ids changed. */
   private refilter(): boolean {
-    const next = this.order.filter((id) => this.kept.has(id) || this.isMember(id));
+    const members = this.order.filter((id) => this.isMember(id));
+    this.memberCount = members.length;
+    const next = this.kept.size === 0 ? members : this.order.filter((id) => this.kept.has(id) || this.isMember(id));
     const isSame = next.length === this.shown.length && next.every((id, index) => id === this.shown[index]);
     this.shown = isSame ? this.shown : next;
     return !isSame;

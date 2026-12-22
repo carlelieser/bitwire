@@ -5,14 +5,16 @@ import { createComputed, createEffect, createMemo, createSignal, on, onCleanup }
 
 import { createQueues } from "../detail/live";
 import { EngineApi } from "../engine/rpc.gen";
-import type { EngineTransport } from "../engine/transport";
+import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { countJobs, countOf, sameCounts } from "../sidebar/counts";
 import type { SidebarState } from "../sidebar/state";
 import { reasonOf } from "../engine/errors";
 import { createRefresh } from "./hooks";
 import { createHistory } from "./history";
 import { JobSync } from "./sync";
-import { JobTable } from "./table";
+import { type Change, JobTable } from "./table";
+
+export type AppliedListener = (notification: EngineNotification, change: Change) => void;
 
 export function createJobsData(transport: EngineTransport, sidebar: SidebarState) {
   const api = new EngineApi(transport);
@@ -20,7 +22,15 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
   const refresh = createRefresh();
   const [failure, setFailure] = createSignal<string | null>(null);
   const [isLoaded, setLoaded] = createSignal(false);
-  const sync = new JobSync(api, table, refresh.markDirty);
+  const listeners = new Set<AppliedListener>();
+  const sync = new JobSync(api, table, (change, notification) => {
+    refresh.markDirty();
+    if (notification !== null) {
+      listeners.forEach((listener) => listener(notification, change));
+    }
+  });
+  /** Hears each event after the table has applied it, with what it did; returns how to stop. */
+  const onApplied = (listener: AppliedListener) => (listeners.add(listener), () => void listeners.delete(listener));
   onCleanup(() => sync.stop());
   sync.start(transport).then(
     () => setLoaded(true),
@@ -45,7 +55,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
       refresh.now();
     }),
   );
-  return { api, table, refresh, failure, queueNames, counts, viewCount, pausedIds, hasHadJobs };
+  return { api, table, refresh, onApplied, failure, queueNames, counts, viewCount, pausedIds, hasHadJobs };
 }
 
 export type JobsData = ReturnType<typeof createJobsData>;
