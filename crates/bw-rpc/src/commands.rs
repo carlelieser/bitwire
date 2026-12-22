@@ -17,7 +17,8 @@ use bw_core::ids::JobId;
 use bw_core::ports::JobRecord;
 use serde_json::Value;
 
-use crate::jobs::{app_error, invalid_params, job_id, job_view, locator, user_checksum};
+use crate::errors::{app_error, invalid_params};
+use crate::jobs::{job_id, job_view, locator, user_checksum};
 use crate::queues::queue_id;
 use crate::request::{app_error_within, refused, request_change};
 use crate::select::Selected;

@@ -5,14 +5,16 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 
 use bitwire_desktop::link::{self, Failure, Folders, Reason};
 use bitwire_desktop::settings_file;
 use bw_core::{exit, paths};
-use bw_engine::{Engine, EngineConfig};
+use bw_engine::{Engine, EngineConfig, NoPolicy, TomlPolicy};
 
 const DATA_DIR: &str = "BITWIRE_TEST_DATA_DIR";
 const CONFIG_DIR: &str = "BITWIRE_TEST_CONFIG_DIR";
+const POLICY: &str = "BITWIRE_TEST_POLICY";
 const BAD_FILE: &str = "[connections]\nper_jobs = 2\n";
 
 #[test]
@@ -23,9 +25,12 @@ fn engine() {
     };
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
     runtime.block_on(async {
-        let mut config = EngineConfig::for_data_dir(data_dir.into());
+        let mut config = EngineConfig::for_data_dir(data_dir.into()).with_policy(Arc::new(NoPolicy));
         if let Some(config_dir) = std::env::var_os(CONFIG_DIR) {
             config.config_dir = config_dir.into();
+        }
+        if let Some(policy) = std::env::var_os(POLICY) {
+            config = config.with_policy(Arc::new(TomlPolicy::new(policy.into())));
         }
         match Engine::start(config).await {
             Ok(engine) => {
@@ -98,6 +103,27 @@ async fn an_invalid_variable_is_named_and_is_not_a_file_to_set_aside() {
 
     assert_eq!(failure.reason, Reason::InvalidSettings);
     assert!(failure.cause.contains("BITWIRE_RETRY_MAX_ATTEMPTS"), "{failure}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_policy_the_engine_refuses_is_the_organizations_to_fix_and_says_so() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let policy = dir.path().join("policy.toml");
+    std::fs::write(&policy, "[connections]\nper_job = 99\n").expect("write policy");
+    let engine = launcher(dir.path(), &format!("export {POLICY}='{}'", policy.display()));
+
+    let failure = refused(&Folders::in_data(data_dir), &engine).await;
+
+    assert_eq!(failure.reason, Reason::InvalidPolicy);
+    let prefix = "Your organization's policy for Bitwire can't be applied: ";
+    assert!(failure.cause.starts_with(prefix), "{failure}");
+    assert!(
+        failure.cause.ends_with(". Contact your administrator."),
+        "{failure}"
+    );
+    assert!(failure.cause.contains(&policy.display().to_string()), "{failure}");
+    assert!(failure.cause.contains("connections.per_job"), "{failure}");
 }
 
 #[tokio::test]

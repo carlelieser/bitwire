@@ -1,0 +1,35 @@
+[
+  {
+    "failure": {
+      "kind": "engine",
+      "error": {
+        "code": 1104,
+        "message": "limits.download is set by /etc/bitwire/policy.toml, which takes precedence",
+        "data": { "kind": "invalid_input", "locked": { "key": "limits.download", "layer": "policy" } }
+      }
+    },
+    "text": "Set by your organization's policy."
+  },
+  {
+    "failure": {
+      "kind": "engine",
+      "error": {
+        "code": 1104,
+        "message": "limits.download is set by BITWIRE_LIMITS_DOWNLOAD, which takes precedence",
+        "data": { "kind": "invalid_input", "locked": { "key": "limits.download", "layer": "environment" } }
+      }
+    },
+    "text": "Set by the BITWIRE_LIMITS_DOWNLOAD variable."
+  },
+  {
+    "failure": {
+      "kind": "engine",
+      "error": {
+        "code": 1104,
+        "message": "limits.download is set by --set, which takes precedence",
+        "data": { "kind": "invalid_input", "locked": { "key": "limits.download", "layer": "flag" } }
+      }
+    },
+    "text": "Set by the --set flag the engine started with."
+  }
+]

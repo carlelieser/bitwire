@@ -1,6 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::api::settings::SettingLocked;
 use crate::job::JobErrorKind;
 use crate::limit_rules::{LimitField, LimitRule};
 use crate::ports::{FailureDetail, StorageErrorKind};
@@ -116,6 +117,9 @@ pub struct ErrorData {
     /// `invalid_input`: the rule the refused speed limit broke.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<LimitRule>,
+    /// `invalid_input`: the setting a layer above the stored ones fixes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked: Option<SettingLocked>,
 }
 
 /// The parameter a refusal is about (`data.field`), by the name the caller
@@ -187,6 +191,7 @@ impl ErrorData {
             field: None,
             path: None,
             rule: None,
+            locked: None,
         }
     }
 }

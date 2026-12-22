@@ -6,7 +6,7 @@ import { FakeEngine } from "../preview/engine";
 import { logJobs } from "../preview/logJobs";
 import { SCENARIOS } from "../preview/scenario";
 import { FakeTransport } from "../preview/transport";
-import { RETRY_FIRST_MS } from "./logFeed";
+import { RETRY_FIRST_MS } from "./retry";
 import { createLog } from "./logLive";
 
 const NOW = 1_800_000_000;

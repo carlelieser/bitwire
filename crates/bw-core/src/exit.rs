@@ -8,3 +8,7 @@ pub const NEWER_DATABASE: u8 = 65;
 /// A settings layer holds a value the engine refuses (ARCHITECTURE §12.4).
 /// `EX_CONFIG` of `sysexits.h`; it is not `bitwire`'s `4`, checksum mismatch.
 pub const INVALID_SETTINGS: u8 = 78;
+/// The managed policy cannot be read or holds a value the engine refuses
+/// (ARCHITECTURE §12.4). Not a `sysexits.h` code; it follows `EX_CONFIG`, as
+/// the person to act is an administrator, not the user.
+pub const INVALID_POLICY: u8 = 79;

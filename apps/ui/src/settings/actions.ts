@@ -45,9 +45,9 @@ export function canRestore(section: SectionId): boolean {
   return SECTION_KEYS[section] !== undefined || CLIENT_KEYS[section] !== undefined;
 }
 
-/** The engine's first: if it refuses, nothing at all has changed. */
+/** The engine's first: if it refuses, nothing at all has changed. What the policy locks stays as it sets it. */
 export async function restore(stores: Stores, section: SectionId): Outcome {
-  const engineKeys = SECTION_KEYS[section];
+  const engineKeys = SECTION_KEYS[section]?.filter((key) => !stores.engine.isPolicyLocked(key));
   const refusal = engineKeys === undefined ? undefined : await stores.engine.reset(engineKeys);
   if (refusal === undefined) {
     stores.client.reset(CLIENT_KEYS[section] ?? []);

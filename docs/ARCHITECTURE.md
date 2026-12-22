@@ -207,9 +207,11 @@ the keychain cannot seal adds nothing and fails with `storage` and the same
 `data.error.detail`. `job.update` opens the job's row under the revision
 stored with the job, applies its change, and seals the result under the
 next revision and a fresh nonce, storing that revision with the job in the
-same transaction, so a row from before the change no longer opens. A
-change that leaves nothing deletes the row, which empties the WAL as a
-removal does, and still advances the revision. `job.update` finds or makes
+same transaction, so a row from before the change no longer opens. The
+store deletes the old row and inserts the new one, so the old row is
+overwritten and leaves the WAL as a removal's does ([§8.1](#81-engine-state-sqlite)).
+A change that leaves nothing deletes the row and still advances the
+revision. `job.update` finds or makes
 its key as `job.add` does, and fails like `job.add` when the keychain
 cannot open or seal; it then changes nothing.
 
@@ -946,15 +948,20 @@ implementations where available.
   `synchronous=NORMAL`, checkpoint on idle. After power loss the database may
   roll back to its last WAL sync; this only under-reports progress.
   `secure_delete=ON` overwrites what a delete frees in the database file,
-  but the WAL keeps the older frames until a checkpoint, so a commit that
-  deletes a sealed request context then runs `wal_checkpoint(TRUNCATE)`,
-  and so does every open, for a deletion a crash cut off before its
-  checkpoint. The removed context then leaves the database file and the
-  WAL before the commit returns; backups written before the delete still
-  hold it, sealed. `secure_delete` costs nothing measurable on the
-  checkpoint benchmark; the checkpoint adds about 0.6 ms to removing a job
-  with a context (0.83–0.93 ms against 0.21–0.24 ms without, release build,
-  macOS, 200 removals).
+  but the WAL keeps the older frames until a checkpoint. Storing a sealed
+  request context deletes the job's row first, so replacing one is a
+  delete too, and a commit that deletes a row (a removed job, a
+  `job.update` that replaces or clears the context) then runs
+  `wal_checkpoint(TRUNCATE)`, and so does every open, for a commit a crash
+  cut off before its checkpoint. The old context then leaves the database
+  file and the WAL before the commit returns; a commit that only adds a
+  row leaves the WAL to the idle checkpoint. Backups written before the
+  delete still hold it, sealed. `secure_delete` costs nothing measurable
+  on the checkpoint benchmark; the checkpoint adds about 0.6 ms to
+  removing a job with a context (0.83–0.93 ms against 0.21–0.24 ms
+  without, release build, macOS, 200 removals) and about 0.2 ms to a
+  `job.update` commit that replaces one (0.29–0.34 ms against
+  0.11–0.12 ms without, same conditions, 200 updates).
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
@@ -1134,13 +1141,19 @@ Conventions:
   second, `null` for unlimited, as `settings.patch` would; an absent field
   leaves its limit as it is. It answers the limits in effect, absent being
   unlimited; it lets a `control` client change the limit. A value
-  outside 1,000 to 100,000,000,000, or one a variable or flag fixes, is
+  outside 1,000 to 100,000,000,000, or one a variable, a flag, or the managed policy fixes, is
   `invalid_input`. A queue's limit is `downloadLimit` in `queue.create`,
   `queue.update` (`null` removes it), and the queue view; absent is
   unlimited in what the engine answers. Clients read the
   engine's limit from `settings.get` and see it change in
   `engine.limits` and `settings.changed`, and a queue's in
   `queue.changed`.
+- `settings.get` reports the managed policy when the machine has one, as
+  `policy { origin, ignoredKeys[] }`: where it was read from, and each
+  entry of any layer the engine left out, as `{ key, layer, reason }` with
+  `reason` `no_such_setting` (a policy key this version has no setting
+  for) or `conflicts_with_policy` ([§12.4](#124-configuration)). `policy` is
+  absent on a machine with none.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options? }` for the options only its own job
@@ -1503,8 +1516,9 @@ on, so its secrets, the request-context key included, go in the vault.
 Layered, later wins: built-in defaults → `config.toml` in config dir →
 settings stored in DB (`settings.patch`, `bitwire config set`) → environment
 (`BITWIRE_*`) → CLI flags → managed policy. Managed policy
-(`/etc/bitwire/policy.toml`, macOS managed preferences, Windows
-`HKLM\Software\Policies\Bitwire`) locks the keys it sets. The effective config
+(`/etc/bitwire/policy.toml`, `/usr/local/etc/bitwire/policy.toml` on FreeBSD, macOS managed preferences, Windows
+`HKLM\Software\Policies\Bitwire`) locks the keys it sets
+([Managed policy](#managed-policy) below). The effective config
 is inspectable via `bitwire config show --effective`. A variable or `--set`
 writes a list as comma-separated text (`a.example, b.example`); empty text
 is the empty list.
@@ -1552,6 +1566,48 @@ is the empty list.
 | `plugins.registry_url`, `plugins.registry_keys` | official registry | Index location and trusted keys |
 | `remote.enabled`, `remote.listen` | `false`, `"127.0.0.1:8617"` | Remote mode                         |
 | `experimental.<flag>`          | `false`       | Feature flags ([FEATURES §8](FEATURES.md#8-feature-flags)) |
+
+#### Managed policy
+
+An administrator sets keys for the whole machine in one place per system,
+read as the engine starts, whatever its data folder:
+
+| System          | Where                                                                  | Shape |
+| --------------- | ---------------------------------------------------------------------- | ----- |
+| Linux           | `/etc/bitwire/policy.toml`                                             | TOML as in `config.toml`: tables or dotted keys |
+| FreeBSD         | `/usr/local/etc/bitwire/policy.toml`, where FreeBSD keeps the configuration of software it does not ship | The same TOML |
+| macOS           | `/Library/Managed Preferences/io.github.carlelieser.bitwire.plist`, the file a device-scope configuration profile for the app's bundle identifier writes; a profile installed for one user writes under that user's folder and is not read | A property list of dictionaries or dotted keys; strings, numbers, booleans, and arrays only |
+| Windows         | Values under `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`          | One value per key, named by the dotted key: `REG_DWORD` for a number, or 0 or 1 for a switch; `REG_SZ` for text, or for a number or list written as a variable writes it (`3`, `a, b`); `REG_MULTI_SZ` for a list. Value names are read without regard to case, as the registry does. `REG_EXPAND_SZ` is refused: the engine expands no variables, so the value must be `REG_SZ`; any other type, and a subkey, is refused too |
+
+No file or key is no policy. A key the policy names is locked: its value
+is the policy's, `settings.get` reports its source as `policy` with the
+file or key as origin, `settings.patch` refuses it, and `settings.reset`
+refuses it when it names the key; a reset of every key resets the others
+and leaves it as the policy sets it. A policy is read at start only, as
+`config.toml` is: a change applies after the engine restarts. A policy that
+exists and cannot be read (not TOML, not a property list, a value of
+another type), or that names a value its key refuses, refuses the start
+with the reason naming the file or key, and the exit status 79, which the
+shell tells apart from an invalid setting (78) to say that an administrator
+must act; the engine never runs without a policy that is there, since that
+would lift what it locks.
+
+A policy key this version has no setting for does not refuse the start: a
+fleet policy may be written for a newer version, and may name keys of the
+table above that are not built yet. The engine skips it, logs a warning
+for it at start, and lists it in `settings.get` under `policy.ignoredKeys`
+so an administrator can see what did not apply.
+
+Keys that must agree (`retry.base` not longer than `retry.cap`,
+`connections.stall_after` shorter than `connections.read_timeout`) are
+checked on the values in effect. When a value of a layer below the policy
+disagrees with a key the policy fixes, the policy wins and the engine starts:
+that value is left out, the topmost layer's first, and listed in
+`policy.ignoredKeys` with its layer and the reason `conflicts_with_policy`
+(and in the start warning). Two keys the policy fixes that disagree refuse
+the start, naming the policy and both keys. Any other disagreement, between
+layers below the policy or in a change, is `invalid_input` naming both keys
+and where each value comes from.
 
 ## 13. Key dependencies
 

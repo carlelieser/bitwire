@@ -157,7 +157,7 @@ describe("the download limit", () => {
 
     await limit.commit({ isOn: false, amount: "5", unit: "MB" });
 
-    expect(limit.problem()).toBe("limits.download is set by BITWIRE_LIMITS_DOWNLOAD, which takes precedence");
+    expect(limit.problem()).toBe("Set by the BITWIRE_LIMITS_DOWNLOAD variable.");
     expect(limit.draft()).toEqual({ isOn: true, amount: "5", unit: "MB" });
     expect(settings.isEditable("limits.download")).toBe(false);
   });

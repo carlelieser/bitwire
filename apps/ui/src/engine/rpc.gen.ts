@@ -269,6 +269,10 @@ export interface ErrorData {
    */
   kind: ErrorKind;
   /**
+   * `invalid_input`: the setting a layer above the stored ones fixes.
+   */
+  locked?: SettingLocked;
+  /**
    * `invalid_input` with a request option's `field`, or a job's
    * `downloadLimit`: where in the params the refused value is, such as
    * `inputs[1].options.headers[0].value`; never the value.
@@ -313,6 +317,23 @@ export interface FreeSpaceResult {
    * The volume's label, else its mount point or drive.
    */
   volume: string;
+}
+
+/**
+ * Why a layer's entry is not in effect although the policy is.
+ */
+export type IgnoredReason = "no_such_setting" | "conflicts_with_policy";
+
+/**
+ * An entry of a layer that is left out of what is in effect.
+ */
+export interface IgnoredSetting {
+  key: string;
+  /**
+   * The layer that holds the entry.
+   */
+  layer: SettingLayer;
+  reason: IgnoredReason;
 }
 
 export type Include = "segments" | "connections" | "request" | "log";
@@ -677,6 +698,22 @@ export interface OptionsChange {
 export type PausedReason = "disk_full" | "adapter_disabled" | "user" | "all" | "queue" | "input_required";
 
 /**
+ * The managed policy in effect (ARCHITECTURE §12.4), absent when the
+ * machine has none.
+ */
+export interface PolicyView {
+  /**
+   * What the engine left out, so an administrator can see a key a
+   * policy names for another version.
+   */
+  ignoredKeys: IgnoredSetting[];
+  /**
+   * The file or registry key it was read from.
+   */
+  origin: string;
+}
+
+/**
  * How much a part reserves up front (`storage.preallocate`).
  */
 export type Preallocate = "auto" | "full" | "none";
@@ -908,7 +945,16 @@ export interface SegmentsView {
 /**
  * The layer a setting's value comes from (ARCHITECTURE §12.4), lowest first.
  */
-export type SettingLayer = "default" | "file" | "stored" | "environment" | "flag";
+export type SettingLayer = "default" | "file" | "stored" | "environment" | "flag" | "policy";
+
+/**
+ * The key a refused change named and the layer that fixes its value
+ * (`data.locked` of an `invalid_input` error).
+ */
+export interface SettingLocked {
+  key: string;
+  layer: SettingLayer;
+}
 
 /**
  * Where one setting's value comes from.
@@ -961,6 +1007,10 @@ export interface SettingsView {
    * The limits per second the tray and status bar offer, slowest first.
    */
   "limits.presets"?: string[];
+  /**
+   * The managed policy, when the machine has one.
+   */
+  policy?: PolicyView;
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;

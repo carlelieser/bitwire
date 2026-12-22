@@ -51,6 +51,15 @@ export function savedOf(maxConnections: number | undefined, view: RequestView | 
   };
 }
 
+/** "2 headers saved: Authorization, X-Api-Key. Values are not shown."; nothing when none is saved. */
+export function savedSummary(noun: "header" | "cookie", names: readonly string[], count: number): string | undefined {
+  if (count === 0) {
+    return undefined;
+  }
+  const listed = names.length === 0 ? "" : `: ${names.join(", ")}`;
+  return `${count} ${noun}${count === 1 ? "" : "s"} saved${listed}. ${count === 1 ? "Its value is" : "Values are"} not shown.`;
+}
+
 /** The editor's start: what is saved is kept until the person replaces or removes it. */
 export function draftOf(saved: SavedRequest): RequestDraft {
   return {

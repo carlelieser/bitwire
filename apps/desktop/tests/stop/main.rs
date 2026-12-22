@@ -8,11 +8,12 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Lines, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, ExitStatus, Stdio};
+use std::sync::Arc;
 use std::time::Duration;
 
 use bitwire_desktop::link::Stopper;
 use bw_core::paths;
-use bw_engine::{Engine, EngineConfig};
+use bw_engine::{Engine, EngineConfig, NoPolicy};
 use clock::ManualClock;
 
 const LOCK: &str = "BITWIRE_TEST_LOCK";
@@ -249,7 +250,7 @@ async fn a_process_that_only_opens_the_lock_file_is_left_alone() {
 async fn an_engine_inside_this_process_is_never_signalled() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
-    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()))
+    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy)))
         .await
         .expect("engine");
     let (clock, binary) = (ManualClock::new(), this_binary());

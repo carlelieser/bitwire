@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EngineApi, type JobLogView } from "../engine/rpc.gen";
-import { RETRY_FIRST_MS, RETRY_LAST_MS, watchLog } from "./logFeed";
+import { RETRY_FIRST_MS, RETRY_LAST_MS } from "./retry";
+import { watchLog } from "./logFeed";
 
 function engine() {
   const waiting: { resolve: (job: unknown) => void; reject: (error: unknown) => void }[] = [];

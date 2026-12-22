@@ -529,6 +529,17 @@
             "$ref": "#/components/schemas/ErrorKind",
             "description": "Repeats the code's name."
           },
+          "locked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingLocked"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input`: the setting a layer above the stored ones fixes."
+          },
           "path": {
             "description": "`invalid_input` with a request option's `field`, or a job's\n`downloadLimit`: where in the params the refused value is, such as\n`inputs[1].options.headers[0].value`; never the value.",
             "type": [
@@ -684,6 +695,42 @@
         "required": [
           "volume",
           "freeBytes"
+        ],
+        "type": "object"
+      },
+      "IgnoredReason": {
+        "description": "Why a layer's entry is not in effect although the policy is.",
+        "oneOf": [
+          {
+            "const": "no_such_setting",
+            "description": "This version has no setting of that name, such as a key a newer one\nhas.",
+            "type": "string"
+          },
+          {
+            "const": "conflicts_with_policy",
+            "description": "The value conflicts with one the policy fixes; the policy's wins.",
+            "type": "string"
+          }
+        ]
+      },
+      "IgnoredSetting": {
+        "description": "An entry of a layer that is left out of what is in effect.",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "layer": {
+            "$ref": "#/components/schemas/SettingLayer",
+            "description": "The layer that holds the entry."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/IgnoredReason"
+          }
+        },
+        "required": [
+          "key",
+          "layer",
+          "reason"
         ],
         "type": "object"
       },
@@ -1784,6 +1831,27 @@
           }
         ]
       },
+      "PolicyView": {
+        "description": "The managed policy in effect (ARCHITECTURE §12.4), absent when the\nmachine has none.",
+        "properties": {
+          "ignoredKeys": {
+            "description": "What the engine left out, so an administrator can see a key a\npolicy names for another version.",
+            "items": {
+              "$ref": "#/components/schemas/IgnoredSetting"
+            },
+            "type": "array"
+          },
+          "origin": {
+            "description": "The file or registry key it was read from.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin",
+          "ignoredKeys"
+        ],
+        "type": "object"
+      },
       "Preallocate": {
         "description": "How much a part reserves up front (`storage.preallocate`).",
         "oneOf": [
@@ -2261,8 +2329,29 @@
             "const": "flag",
             "description": "A `--set` flag. It fixes the value: `settings.patch` refuses the key.",
             "type": "string"
+          },
+          {
+            "const": "policy",
+            "description": "The machine's managed policy, above every other layer. It locks the\nkey: `settings.patch` and `settings.reset` refuse it.",
+            "type": "string"
           }
         ]
+      },
+      "SettingLocked": {
+        "description": "The key a refused change named and the layer that fixes its value\n(`data.locked` of an `invalid_input` error).",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "layer": {
+            "$ref": "#/components/schemas/SettingLayer"
+          }
+        },
+        "required": [
+          "key",
+          "layer"
+        ],
+        "type": "object"
       },
       "SettingSource": {
         "description": "Where one setting's value comes from.",
@@ -2360,6 +2449,17 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PolicyView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The managed policy, when the machine has one."
           },
           "resume.on_remote_change": {
             "$ref": "#/components/schemas/RemoteChange"

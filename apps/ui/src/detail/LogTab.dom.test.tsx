@@ -27,7 +27,7 @@ function engine(entries: LogEntryView[]) {
   return { api, reads, add: (entry: LogEntryView) => void entries.push(entry) };
 }
 
-const rowOf = (data: JobView): Row => ({ job: data, speed: 0, connections: 0 });
+const rowOf = (data: JobView): Row => ({ job: data, speed: 0, connections: 0, revision: 0 });
 const running = () => job("j1", { state: "active" });
 
 /** jsdom lays nothing out: give the list a height, and a scroll position that stays where it is put. */

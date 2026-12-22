@@ -121,6 +121,12 @@ describe("speed limit", () => {
     expect(saveRefusal(refusal("downloadLimit", { name: "notARate" }))).toEqual({ field: "limit", text: "Enter a speed such as 5 or 500k." });
   });
 
+  it("words a setting the policy fixes from its layer, on the sheet", () => {
+    const locked = new EngineError({ code: 1104, message: "engine text", data: { kind: "invalid_input", locked: { key: "limits.download", layer: "policy" } } });
+
+    expect(saveRefusal(locked)).toEqual({ field: "sheet", text: "Set by your organization's policy." });
+  });
+
   it("routes by the refusal's field, not by which control changed", () => {
     expect(saveRefusal(refusal("limits.download", { name: "notARate" })).field).toBe("sheet");
   });

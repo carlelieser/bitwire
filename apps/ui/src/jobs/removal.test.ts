@@ -5,7 +5,7 @@ import { planRemoval, removalDialog, removalRequests, removalToast } from "./rem
 import type { Row } from "./table";
 
 function row(id: string, state: JobState, completedBytes = 0): Row {
-  return { job: { id, name: `${id}.zip`, state, completedBytes } as JobView, speed: 0, connections: 0 };
+  return { job: { id, name: `${id}.zip`, state, completedBytes } as JobView, speed: 0, connections: 0, revision: 0 };
 }
 
 const labels = (rows: Row[], base: 1000 | 1024 = 1000) => removalDialog(planRemoval(rows), base);
