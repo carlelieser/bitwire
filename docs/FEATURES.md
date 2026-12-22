@@ -1662,6 +1662,7 @@ After confirming:
 | Placeholder | "Type a command or search downloads" |
 | Row | Icon, label, shortcut hint right-aligned |
 | Keyboard | `↑/↓` move, `Enter` runs and closes, `Esc` closes |
+| Focus | Closing it, by `Esc` or by running an item, returns focus to the control that had it when it opened; the item runs after that, so a sheet it opens returns focus to the same control |
 | Accessibility | ARIA combobox with listbox; result count announced |
 | Matching | Fuzzy over labels and aliases ("speed" finds "Set speed limit") |
 

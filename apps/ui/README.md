@@ -172,3 +172,8 @@ Time is fake in every DOM test (`src/testing/dom.ts`). Never wait on the clock:
 a component that defers work to the next task (a sheet focusing its first field,
 a dialog giving focus back) is run with `settle()`, which advances the fake
 clock by nothing more than that task. No `sleep`, no `waitFor`, no real timers.
+
+A component that reads from the engine is given an `EngineApi` over a stub
+caller, and `await settleReads()` lets the reads it started answer. jsdom lays
+nothing out, so a test of scrolling gives the element its `scrollHeight`,
+`clientHeight`, and a `scrollTop` that stays where it is put (`LogTab.dom.test.tsx`).
