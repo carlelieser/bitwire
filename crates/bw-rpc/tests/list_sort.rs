@@ -87,6 +87,8 @@ async fn a_cursor_of_another_order_or_not_sent_by_job_list_is_refused() {
         json!({ "cursor": named, "sort": { "by": "name", "direction": "descending" } }),
         json!({ "cursor": "name.asc.not-an-id.ubuntu", "sort": by_name }),
         json!({ "cursor": "size.asc.01J00000000000000000000000.big", "sort": by_size }),
+        json!({ "cursor": "garbage" }),
+        json!({ "cursor": "a.b.c" }),
     ];
     for params in cases {
         let response = peer.call("job.list", params.clone()).await;

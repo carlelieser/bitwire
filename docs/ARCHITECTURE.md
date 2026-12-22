@@ -1469,9 +1469,11 @@ Conventions:
   order"); without it jobs go by id, oldest first. The cursor is opaque: in
   the default order it stays the last job's id; sorted, it holds the sort
   and its direction, the last job's id, and the key it sorted at, so a page starts after that
-  key even when the job changed or went. A cursor from a list in another
-  sort or direction, or none `job.list` sent, is `invalid_params` with `data.field`
-  `cursor`. The store refuses a cursor of another order too, but `job.list`
+  key even when the job changed or went. A malformed cursor, or one from a
+  list in another sort or direction, is `invalid_params` with `data.field`
+  `cursor`, in the default order too; a well-formed one only sets where
+  the page starts, so one naming no job, or a key no job has, pages from
+  where that job or key would sort. The store refuses a cursor of another order too, but `job.list`
   decodes one only in the order it reads, so that refusal never reaches a
   client. A job
   whose state or sort key changes between pages may move into or out of a

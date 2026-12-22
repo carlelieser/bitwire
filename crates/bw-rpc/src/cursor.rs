@@ -1,8 +1,8 @@
 //! `job.list`'s cursor. In the default order it is the last job's id;
 //! sorted, it is `<by>.<direction>.<id>.<key>`, the key being what the
 //! last job sorted at, so the next page starts where the last ended even
-//! if that job changed or went, and a cursor of another order is refused
-//! with `data.field` `cursor` rather than read as this one.
+//! if that job changed or went. A cursor of another order, or a malformed
+//! one, is refused with `data.field` `cursor` rather than read as this one.
 
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
 use bw_core::job::JobState;
@@ -49,8 +49,9 @@ fn default_order(text: &str, order: JobOrder) -> Result<JobCursor, RpcError> {
     if order != JobOrder::default() {
         return Err(refused("cursor is from a list in another order"));
     }
+    let id = job_id(text).map_err(|_| refused("cursor is not one job.list sent"))?;
     Ok(JobCursor {
-        id: job_id(text)?,
+        id,
         key: SortKey::Id,
         direction: Direction::Ascending,
     })
