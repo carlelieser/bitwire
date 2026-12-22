@@ -1,17 +1,17 @@
 //! A finished job's history, as the retention tests drive it: an engine
 //! on a manual clock, so each pass runs at a moment the test picks and ends
-//! where its next timer is set; the wall clock can be moved apart from it.
+//! where its next timer is set; the wall clock can be set apart from it,
+//! and the machine put to sleep.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
-use async_trait::async_trait;
 use bw_app::{Pace, Settings};
 use bw_core::api::settings::SettingsPatch;
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::ports::{ClockPort, StatePort, StateWrite};
+use bw_core::ports::{StatePort, StateWrite};
 use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::{ManualClock, Sleeper};
@@ -24,35 +24,35 @@ pub const EVERY: Duration = Duration::from_secs(900);
 pub const PAUSE: Duration = Duration::from_secs(1);
 pub const SEEN: &str = "history.seen";
 
-/// The manual clock with a wall time the test can set apart from it.
-pub struct Skewed {
-    pub inner: ManualClock,
-    skew: AtomicI64,
-}
-
-#[async_trait]
-impl ClockPort for Skewed {
-    fn now(&self) -> Instant {
-        self.inner.now()
-    }
-
-    fn wall(&self) -> Timestamp {
-        Timestamp(self.inner.wall().0 + self.skew.load(Ordering::SeqCst))
-    }
-
-    fn since_boot(&self) -> Duration {
-        self.inner.since_boot()
-    }
-
-    async fn sleep(&self, duration: Duration) {
-        self.inner.sleep(duration).await;
-    }
-}
-
 pub struct History {
     pub fixture: Fixture,
-    pub clock: Arc<Skewed>,
+    pub clock: Arc<ManualClock>,
     next: AtomicU64,
+}
+
+/// How a history's engine starts.
+pub struct Begin {
+    pub setup: Setup,
+    pub policy: Retention,
+    pub batch: usize,
+    /// How many seconds the wall clock reads off from the start.
+    pub skew: i64,
+    /// What `history.seen` holds as the engine starts; `None` leaves the
+    /// store as it is.
+    pub seen: Option<String>,
+}
+
+impl Begin {
+    /// The engine started before, on time, with nothing else stored.
+    pub fn new(policy: Retention) -> Self {
+        Self {
+            setup: Setup::default(),
+            policy,
+            batch: 100,
+            skew: 0,
+            seen: Some(START.to_string()),
+        }
+    }
 }
 
 fn pace(batch: usize) -> Pace {
@@ -65,23 +65,31 @@ fn pace(batch: usize) -> Pace {
 
 impl History {
     pub async fn start(policy: Retention, batch: usize) -> Self {
-        Self::start_on(Setup::default(), policy, batch, 0).await
+        Self::begin(Begin {
+            batch,
+            ..Begin::new(policy)
+        })
+        .await
     }
 
-    /// An engine whose wall clock is `skew` seconds off from the start.
-    pub async fn start_on(setup: Setup, policy: Retention, batch: usize, skew: i64) -> Self {
-        let clock = Arc::new(Skewed {
-            inner: ManualClock::new(Timestamp(START)),
-            skew: AtomicI64::new(skew),
-        });
+    pub async fn begin(begin: Begin) -> Self {
+        let clock = Arc::new(ManualClock::new(Timestamp(START)));
+        clock.set_wall_skew(begin.skew);
+        if let Some(value) = begin.seen {
+            let seen = StateWrite::PutSetting {
+                key: SEEN.to_owned(),
+                value,
+            };
+            begin.setup.state.commit(vec![seen]).await.expect("seen");
+        }
         let setup = Setup {
             clock: clock.clone(),
             settings: Settings {
-                history_retention: policy,
-                retention_pace: pace(batch),
+                history_retention: begin.policy,
+                retention_pace: pace(begin.batch),
                 ..settings()
             },
-            ..setup
+            ..begin.setup
         };
         let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
         let history = Self {
@@ -102,14 +110,14 @@ impl History {
     /// Waits until a sleep of `length` began `at` after the clock's start.
     pub async fn waits(&self, at: Duration, length: Duration) {
         let begun = |sleeper: &Sleeper| sleeper.started == at && sleeper.due == at + length;
-        let seen = within(self.clock.inner.sleeping(begun)).await;
+        let seen = within(self.clock.sleeping(begun)).await;
         assert!(seen.is_some(), "no sleep of {length:?} began at {at:?}");
     }
 
     /// Moves time to `by` after its last move, and waits for the pass it wakes.
     pub async fn pass_after(&self, by: Duration) {
-        let at = self.clock.inner.elapsed() + by;
-        self.clock.inner.advance_to(at);
+        let at = self.clock.elapsed() + by;
+        self.clock.advance_to(at);
         self.finished_pass(at).await;
     }
 
@@ -146,7 +154,7 @@ impl History {
     }
 
     pub fn set_skew(&self, seconds: i64) {
-        self.clock.skew.store(seconds, Ordering::SeqCst);
+        self.clock.set_wall_skew(seconds);
     }
 
     pub async fn seen(&self) -> Option<String> {

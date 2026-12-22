@@ -11,6 +11,7 @@ use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, ProtocolPort, StatePort, StateWrite};
 use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
+use bw_core::trusted_time::{Reading, TrustedTime};
 use tokio::sync::Mutex;
 
 use crate::bandwidth::{Bandwidth, Paced};
@@ -41,6 +42,8 @@ pub(crate) struct Jobs {
     pub clock: Arc<dyn ClockPort>,
     /// The download limiter, which paces the jobs' transfers.
     pub bandwidth: Arc<Bandwidth>,
+    /// What the wall clock is believed to read; the retention pass keeps it.
+    pub trust: std::sync::Mutex<TrustedTime>,
     lock: Mutex<()>,
     running: Running,
 }
@@ -52,8 +55,17 @@ impl Jobs {
             state,
             events,
             clock,
+            trust: std::sync::Mutex::default(),
             lock: Mutex::new(()),
             running: Running::default(),
+        }
+    }
+
+    /// The wall clock now, with the time since boot it was read at.
+    pub fn reading(&self) -> Reading {
+        Reading {
+            wall: self.clock.wall(),
+            at: self.clock.since_boot(),
         }
     }
 

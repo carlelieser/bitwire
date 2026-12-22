@@ -1,40 +1,117 @@
 //! `history.retention` (FEATURES F-3.4) under a wall clock that is wrong:
-//! the history ages by the time the engine trusts.
+//! the history ages by the time the engine trusts, which follows the wall
+//! clock while it keeps pace with the time since boot.
 
 mod support;
 
 use std::sync::Arc;
+use std::time::Duration;
 
+use bw_core::job::State;
+use bw_core::ports::{DomainEvent, EngineNotice};
 use bw_core::retention::Retention;
 use support::Setup;
-use support::history::{DAY, EVERY, History, START};
+use support::history::{Begin, DAY, EVERY, History, START};
+
+const HOUR: Duration = Duration::from_secs(3_600);
+const MINUTE: Duration = Duration::from_secs(60);
+
+/// Passes every 15 minutes until `until` after the clock's start.
+async fn passes_until(history: &History, until: Duration) {
+    while history.clock.elapsed() + EVERY <= until {
+        history.pass_after(EVERY).await;
+    }
+}
 
 #[tokio::test(start_paused = true)]
-async fn a_wall_clock_set_far_forward_does_not_age_the_history_at_once() {
+async fn time_asleep_counts_toward_age() {
     let history = History::start(Retention::Days(30), 100).await;
-    let young = history.complete(1).await;
-    history.set_skew(365 * DAY);
+    let old = history.complete(29).await;
 
+    history.clock.suspend(Duration::from_secs(2 * DAY as u64));
     history.pass_after(EVERY).await;
+
+    assert!(!history.is_listed(old).await, "29 days and 2 asleep is past 30");
+}
+
+/// Awake 20 minutes a day, asleep the rest, with the engine running: each
+/// day's pass ages the history by the day that passed.
+#[tokio::test(start_paused = true)]
+async fn twenty_minutes_a_day_keeps_up() {
+    let history = History::start(Retention::Days(30), 100).await;
+    let mut jobs = Vec::new();
+    for day in 0..4 {
+        // Turns 30 days old an hour before day `day + 1`'s pass.
+        let completed = START - 30 * DAY + day * DAY - 3_600;
+        jobs.push(history.seed(State::Complete, Some(completed)).await);
+    }
+    let awake = 20 * MINUTE;
+
+    for day in 1..=4 {
+        if day == 1 {
+            history.pass_after(EVERY).await;
+        } else {
+            history.clock.suspend(Duration::from_secs(DAY as u64) - awake);
+            history.pass_after(EVERY - (awake - EVERY)).await;
+        }
+        for (index, job) in jobs.iter().enumerate() {
+            let is_kept = index >= day;
+            assert_eq!(history.is_listed(*job).await, is_kept, "day {day}, job {index}");
+        }
+        history.clock.advance(awake - EVERY);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_brief_backwards_glitch_does_not_stop_the_history_ageing() {
+    let history = History::start(Retention::Days(30), 100).await;
+    let near = history.seed(State::Complete, Some(START - 30 * DAY + 600)).await;
+
+    history.set_skew(-3 * DAY);
+    history.pass_after(EVERY).await;
+    assert!(history.is_listed(near).await, "a clock set back ages nothing");
+
+    history.set_skew(0);
+    history.pass_after(EVERY).await;
+    assert!(
+        !history.is_listed(near).await,
+        "back on time, 30 days and 20 minutes"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_forward_jump_put_right_within_the_hour_removes_nothing() {
+    let history = History::start(Retention::Days(30), 100).await;
+    let young = history.complete(29).await;
+
+    history.set_skew(400 * DAY);
+    history.pass_after(EVERY).await;
+    history.pass_after(EVERY).await;
+    history.set_skew(0);
+    passes_until(&history, 3 * HOUR).await;
 
     assert!(history.is_listed(young).await);
-    let believed = START + 900 + 3_600;
-    assert_eq!(history.seen().await, Some(believed.to_string()));
+    let seen: i64 = history.seen().await.expect("seen").parse().expect("time");
+    assert_eq!(seen, START + 3 * 3_600, "the jumped time was never trusted");
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_wall_clock_set_back_keeps_the_history() {
+async fn a_forward_jump_that_lasts_is_believed_after_an_hour() {
     let history = History::start(Retention::Days(30), 100).await;
-    let old = history.complete(40).await;
-    history.set_skew(-400 * DAY);
+    let young = history.complete(29).await;
+    let later = history.complete(1).await;
+
+    history.set_skew(2 * DAY);
+    passes_until(&history, EVERY + HOUR - EVERY).await;
+    assert!(history.is_listed(young).await, "held for the hour");
 
     history.pass_after(EVERY).await;
-
-    assert!(history.is_listed(old).await);
+    assert!(!history.is_listed(young).await, "believed, and applied in full");
+    assert!(history.is_listed(later).await);
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_restart_does_not_believe_a_date_set_forward_while_off() {
+async fn a_restart_holds_a_date_set_forward_while_off_for_an_hour() {
     let first = History::start(Retention::Days(30), 100).await;
     let young = first.complete(29).await;
     let setup = Setup {
@@ -44,7 +121,103 @@ async fn a_restart_does_not_believe_a_date_set_forward_while_off() {
     };
     drop(first.fixture);
 
-    let second = History::start_on(setup, Retention::Days(30), 100, 365 * DAY).await;
+    let second = History::begin(Begin {
+        setup,
+        skew: 365 * DAY,
+        seen: None,
+        ..Begin::new(Retention::Days(30))
+    })
+    .await;
+    passes_until(&second, HOUR - EVERY).await;
+    assert!(
+        second.is_listed(young).await,
+        "a long shutdown is held like a jump"
+    );
 
-    assert!(second.is_listed(young).await);
+    second.pass_after(EVERY).await;
+    assert!(!second.is_listed(young).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_first_start_holds_for_an_hour() {
+    let history = History::begin(Begin {
+        seen: None,
+        ..Begin::new(Retention::Days(30))
+    })
+    .await;
+    let old = history.complete(40).await;
+
+    passes_until(&history, HOUR - EVERY).await;
+    assert!(history.is_listed(old).await);
+
+    history.pass_after(EVERY).await;
+    assert!(!history.is_listed(old).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_clock_wrong_only_at_boot_removes_nothing_by_it() {
+    let history = History::begin(Begin {
+        seen: None,
+        skew: 365 * DAY,
+        ..Begin::new(Retention::Days(30))
+    })
+    .await;
+    let young = history.complete(29).await;
+    let old = history.complete(40).await;
+
+    history.set_skew(0);
+    passes_until(&history, EVERY + HOUR - EVERY).await;
+    assert!(history.is_listed(old).await, "the corrected time is watched anew");
+
+    history.pass_after(EVERY).await;
+    assert!(!history.is_listed(old).await);
+    assert!(history.is_listed(young).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unreadable_seen_time_is_reported_and_held() {
+    let history = History::begin(Begin {
+        seen: Some("yesterday".to_owned()),
+        ..Begin::new(Retention::Days(30))
+    })
+    .await;
+    let old = history.complete(40).await;
+
+    history.pass_after(EVERY).await;
+
+    assert!(history.is_listed(old).await, "not read as the wall clock");
+    let notice = EngineNotice::UnreadableSeen {
+        stored: "yesterday".to_owned(),
+    };
+    assert!(
+        history
+            .fixture
+            .events
+            .events()
+            .contains(&DomainEvent::Notice(notice))
+    );
+    passes_until(&history, HOUR).await;
+    assert!(!history.is_listed(old).await);
+}
+
+/// A pass a change of policy runs mid-hold sets its next timer for the
+/// moment the hold ends.
+#[tokio::test(start_paused = true)]
+async fn a_hold_wakes_the_pass_as_it_ends() {
+    let history = History::start(Retention::Days(31), 100).await;
+    let young = history.complete(29).await;
+    history.set_skew(2 * DAY);
+    passes_until(&history, 4 * EVERY).await;
+    history.clock.advance(5 * MINUTE);
+    let at = history.clock.elapsed();
+
+    history.patch("30d").await;
+    history.waits(at, 10 * MINUTE).await;
+    assert!(
+        history.is_listed(young).await,
+        "held until an hour after 15 minutes"
+    );
+
+    history.pass_after(10 * MINUTE).await;
+    assert!(!history.is_listed(young).await);
 }

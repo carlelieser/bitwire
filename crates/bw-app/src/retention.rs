@@ -10,15 +10,16 @@ use std::time::Duration;
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::JobState;
-use bw_core::ports::{ClockPort, JobMatch, JobQuery, StateWrite};
-use bw_core::retention::{Finished, Retention, trusted};
+use bw_core::ports::{DomainEvent, EngineNotice, JobMatch, JobQuery, StateWrite};
+use bw_core::retention::{Finished, Retention};
 use bw_core::time::Timestamp;
+use bw_core::trusted_time::{TrustedTime, Verdict};
 
 use crate::engine::Core;
 use crate::jobs::Jobs;
 use crate::{AppError, Engine};
 
-/// What the engine stores of the time it trusted, so a restart does not
+/// Where the engine keeps the time it trusted, so a restart does not
 /// believe a wall clock that was set forward while it was off.
 const SEEN_SETTING: &str = "history.seen";
 
@@ -47,31 +48,6 @@ impl Default for Pace {
     }
 }
 
-/// The time jobs are aged by, and the moments it was taken from.
-struct Trust {
-    time: Timestamp,
-    at: std::time::Instant,
-}
-
-impl Trust {
-    /// The last time stored, or the wall clock's when none was.
-    async fn load(jobs: &Jobs) -> Result<Self, AppError> {
-        let stored = jobs.state.setting(SEEN_SETTING).await?;
-        let seen = stored.and_then(|text| text.parse().ok()).map(Timestamp);
-        Ok(Self {
-            time: seen.unwrap_or_else(|| jobs.clock.wall()),
-            at: jobs.clock.now(),
-        })
-    }
-
-    fn advance(&mut self, clock: &dyn ClockPort) -> Timestamp {
-        let now = clock.now();
-        self.time = trusted(self.time, now.saturating_duration_since(self.at), clock.wall());
-        self.at = now;
-        self.time
-    }
-}
-
 impl Engine {
     pub(crate) fn retention(&self) -> Retention {
         policy_in_effect(self)
@@ -85,7 +61,8 @@ impl Engine {
     }
 }
 
-/// Runs the pass at start, every `Pace::every`, and whenever the policy is set.
+/// Runs the pass at start, every `Pace::every`, and whenever the policy is
+/// set; while the wall clock is held, also as the hold ends.
 pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
     let Some(strong) = core.upgrade() else {
         return;
@@ -95,40 +72,76 @@ pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
         Arc::clone(&strong.retention),
     );
     drop(strong);
-    let mut trust = None;
+    let mut is_loaded = false;
     loop {
         let Some(core) = core.upgrade() else {
             return;
         };
         let engine = Engine { core, default_queue };
-        // A failed pass is tried again at the next one.
-        drop(sweep(&engine, &mut trust).await);
-        let every = engine.core.shared.settings.get().retention_pace.every;
+        let next = sweep(&engine, &mut is_loaded).await;
         drop(engine);
         tokio::select! {
-            () = clock.sleep(every) => {}
+            () = clock.sleep(next) => {}
             () = wake.notified() => {}
         }
     }
 }
 
-async fn sweep(engine: &Engine, trust: &mut Option<Trust>) -> Result<(), AppError> {
+/// Runs one pass, and says how long until the next.
+async fn sweep(engine: &Engine, is_loaded: &mut bool) -> Duration {
+    let every = engine.core.shared.settings.get().retention_pace.every;
+    // A failed pass is tried again at the next one.
+    match pass(engine, is_loaded).await {
+        Ok(Some(held)) => every.min(held),
+        Ok(None) | Err(_) => every,
+    }
+}
+
+/// Ages the history by the trusted time, if there is one; otherwise says
+/// how long the wall clock is still held.
+async fn pass(engine: &Engine, is_loaded: &mut bool) -> Result<Option<Duration>, AppError> {
     let jobs = &engine.core.shared.jobs;
-    let trust = match trust {
-        Some(trust) => trust,
-        None => trust.insert(Trust::load(jobs).await?),
+    if !*is_loaded {
+        let seen = stored_seen(jobs).await?;
+        *jobs.trust.lock().expect("trust lock") = TrustedTime::starting_from(seen, jobs.clock.since_boot());
+        *is_loaded = true;
+    }
+    let now = jobs.reading();
+    let (verdict, seen) = {
+        let mut trust = jobs.trust.lock().expect("trust lock");
+        (trust.observe(now), trust.seen(now.at))
     };
-    let now = trust.advance(&*jobs.clock);
-    let seen = StateWrite::PutSetting {
-        key: SEEN_SETTING.to_owned(),
-        value: now.0.to_string(),
+    if let Some(seen) = seen {
+        let value = seen.0.to_string();
+        let key = SEEN_SETTING.to_owned();
+        jobs.commit(vec![StateWrite::PutSetting { key, value }]).await?;
+    }
+    match verdict {
+        Verdict::Trusted(at) => remove_expired(engine, at).await.map(|()| None),
+        Verdict::Held { until } => Ok(Some(until.saturating_sub(now.at))),
+    }
+}
+
+/// The time last trusted, as stored. Text that is not a time is reported
+/// and read as none, so the wall clock is watched before it is believed.
+async fn stored_seen(jobs: &Jobs) -> Result<Option<Timestamp>, AppError> {
+    let Some(stored) = jobs.state.setting(SEEN_SETTING).await? else {
+        return Ok(None);
     };
-    jobs.commit(vec![seen]).await?;
+    if let Ok(seconds) = stored.parse() {
+        return Ok(Some(Timestamp(seconds)));
+    }
+    let notice = EngineNotice::UnreadableSeen { stored };
+    jobs.events.publish(DomainEvent::Notice(notice));
+    Ok(None)
+}
+
+async fn remove_expired(engine: &Engine, now: Timestamp) -> Result<(), AppError> {
     let policy = policy_in_effect(engine);
     if policy == Retention::Forever {
         return Ok(());
     }
-    let expired = policy.expired(&finished(jobs).await?, now);
+    let expired = policy.expired(&finished(&engine.core.shared.jobs).await?, now);
     remove_in_batches(engine, policy, &expired).await
 }
 

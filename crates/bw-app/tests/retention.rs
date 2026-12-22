@@ -89,18 +89,18 @@ async fn a_pass_removes_one_batch_then_waits_before_the_next() {
     for _ in 0..7 {
         history.complete(40).await;
     }
-    let at = history.clock.inner.elapsed() + EVERY;
+    let at = history.clock.elapsed() + EVERY;
 
-    history.clock.inner.advance_to(at);
+    history.clock.advance_to(at);
     history.waits(at, PAUSE).await;
     assert_eq!(history.listed().await, 4, "one batch of three went");
 
-    history.clock.inner.advance(PAUSE);
+    history.clock.advance(PAUSE);
     let at = at + PAUSE;
     history.waits(at, PAUSE).await;
     assert_eq!(history.listed().await, 1);
 
-    history.clock.inner.advance(PAUSE);
+    history.clock.advance(PAUSE);
     history.finished_pass(at + PAUSE).await;
     assert_eq!(history.listed().await, 0);
 }
@@ -111,8 +111,8 @@ async fn setting_the_policy_applies_it_at_once() {
     let old = history.complete(40).await;
     history.pass_after(EVERY).await;
     assert!(history.is_listed(old).await);
-    history.clock.inner.advance(PAUSE);
-    let at = history.clock.inner.elapsed();
+    history.clock.advance(PAUSE);
+    let at = history.clock.elapsed();
 
     history.patch("30d").await;
     history.finished_pass(at).await;
@@ -126,12 +126,12 @@ async fn a_policy_set_to_forever_stops_a_pass_between_batches() {
     for _ in 0..7 {
         history.complete(40).await;
     }
-    let at = history.clock.inner.elapsed() + EVERY;
-    history.clock.inner.advance_to(at);
+    let at = history.clock.elapsed() + EVERY;
+    history.clock.advance_to(at);
     history.waits(at, PAUSE).await;
 
     history.patch("forever").await;
-    history.clock.inner.advance(PAUSE);
+    history.clock.advance(PAUSE);
     history.finished_pass(at + PAUSE).await;
 
     assert_eq!(history.listed().await, 4);

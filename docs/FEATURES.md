@@ -664,12 +664,27 @@ User-editable.
   never touched. Such a removal cannot be undone. Jobs go 100 at a time with
   a second between batches, so a long history does not hold the engine; a
   change of the setting ends the pass under way and starts another.
-- The wall clock is not believed past the monotonic one: a pass ages jobs by
-  the time it trusts, which follows the wall clock only as far as the time
-  that passed on the monotonic clock plus an hour per pass, and is stored
-  as `history.seen` so a restart keeps it. A clock set back ages nothing; a
-  clock set years forward ages the history by that hour each pass, not at once.
-- **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
+- The history ages by the time the engine trusts, never by the wall clock
+  alone. While the engine runs, the trusted time moves with the time that
+  passes on a clock that keeps counting while the machine sleeps
+  (`CLOCK_BOOTTIME` on Linux, `mach_continuous_time` on macOS, the
+  interrupt time on Windows). At each pass, a wall clock within 2 minutes
+  of the trusted time plus the time that passed becomes the trusted time.
+  A wall clock behind that is followed down at once, since ageing by an
+  earlier time removes less, and is believed again as soon as it is back
+  in step. A wall clock ahead of it by more than 2 minutes, whether it
+  jumped while the engine ran or reads ahead of the stored `history.seen`
+  at start (a long shutdown looks the same), removes nothing on that
+  reading: the engine watches it for an hour of elapsed time, and if it is
+  still in step with that reading, believes it and applies the policy at
+  once and in full. A first start with no `history.seen` is held the same
+  way, as is one whose `history.seen` cannot be read, which the engine
+  log reports; it is never read as the wall clock. `history.seen` keeps
+  the trusted time after each pass. So the policy holds within an hour
+  while the clock keeps step and within about two hours after a jump or a
+  long shutdown, and a clock that is wrong only briefly as the machine
+  starts, before it syncs, removes nothing.
+- **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour while the wall clock keeps step with the trusted time, and within about two hours after it jumps forward or the engine starts for the first time or after a long shutdown.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
 

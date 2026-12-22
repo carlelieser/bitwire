@@ -8,10 +8,11 @@ use bw_adapter_fs::FsStorage;
 use bw_adapter_http::HttpProtocol;
 use bw_adapter_os::{Keychain, OsNetEnv};
 use bw_app::{AppError, Layers, Ports, Settings};
-use bw_core::ports::ClockPort;
+use bw_core::ports::{ClockPort, DomainEvent};
 use bw_rpc::Subscribe;
 use bw_runtime::{BroadcastEvents, TokioClock};
 use bw_store_sqlite::SqliteStore;
+use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::StartError;
 
@@ -30,6 +31,7 @@ pub async fn app(
         let events = events.clone();
         Arc::new(move || events.subscribe())
     };
+    tokio::spawn(log_notices(events.subscribe()));
     let ports = Ports {
         state: Arc::new(store),
         storage: Arc::new(FsStorage::new()),
@@ -48,4 +50,16 @@ pub async fn app(
             error => StartError::Setup(error.to_string()),
         })?;
     Ok((engine, subscribe))
+}
+
+/// Writes the engine's notices to its standard error, the engine's log
+/// until the rotated logs of ARCHITECTURE §12.2 exist.
+async fn log_notices(mut events: broadcast::Receiver<DomainEvent>) {
+    loop {
+        match events.recv().await {
+            Ok(DomainEvent::Notice(notice)) => eprintln!("bitwired: notice: {notice}"),
+            Ok(_) | Err(RecvError::Lagged(_)) => {}
+            Err(RecvError::Closed) => return,
+        }
+    }
 }

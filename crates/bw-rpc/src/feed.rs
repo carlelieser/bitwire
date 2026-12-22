@@ -98,6 +98,8 @@ impl Delivery {
             DomainEvent::QueueRemoved { queue } => self.send_queue(queue, false).await,
             DomainEvent::SettingsChanged => self.send_settings().await,
             DomainEvent::LimitsChanged => self.send_limits().await,
+            // The engine's log, not the clients' feed, takes these.
+            DomainEvent::Notice(_) => Ok(()),
         }
     }
 

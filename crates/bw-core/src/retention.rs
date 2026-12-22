@@ -1,10 +1,8 @@
 //! How long finished downloads stay in the history (FEATURES F-3.4,
-//! `history.retention`): the setting's text, which jobs it has run out for,
-//! and how far a wall clock is trusted to have moved.
+//! `history.retention`): the setting's text, and which jobs it has run out for.
 
 use std::fmt;
 use std::str::FromStr;
-use std::time::Duration;
 
 use crate::ids::JobId;
 use crate::time::Timestamp;
@@ -16,11 +14,6 @@ pub const MAX_DAYS: u32 = 36_500;
 pub const MAX_ITEMS: u32 = 1_000_000;
 
 const SECONDS_PER_DAY: i64 = 86_400;
-
-/// How far, beyond the time that passed on the monotonic clock, the wall
-/// clock may be believed to have moved at once. A clock set forward is
-/// taken in at this pace, so a wrong date cannot age the history in one step.
-const CATCH_UP: Duration = Duration::from_secs(3_600);
 
 /// What history `history.retention` keeps.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -64,17 +57,6 @@ impl Retention {
             }
         }
     }
-}
-
-/// The time to measure age by, given the time `previous` it was last judged
-/// to be, the `elapsed` time on the monotonic clock since, and the `wall`
-/// clock now: the wall clock, unless it ran ahead of what elapsed by more
-/// than a catch-up allowance. One that ran behind is believed, so a clock
-/// set back keeps history rather than ages it.
-pub fn trusted(previous: Timestamp, elapsed: Duration, wall: Timestamp) -> Timestamp {
-    let reach = (elapsed + CATCH_UP).as_secs();
-    let reach = i64::try_from(reach).unwrap_or(i64::MAX);
-    Timestamp(wall.0.min(previous.0.saturating_add(reach)))
 }
 
 impl fmt::Display for Retention {
@@ -187,28 +169,5 @@ mod tests {
         assert_eq!(expired, vec![list[1].job, list[2].job]);
         assert!(Retention::Items(4).expired(&list, Timestamp(0)).is_empty());
         assert!(Retention::Forever.expired(&list, Timestamp(i64::MAX)).is_empty());
-    }
-
-    #[test]
-    fn the_wall_clock_is_trusted_while_it_keeps_pace() {
-        let wall = Timestamp(10_000 + 600);
-
-        assert_eq!(trusted(Timestamp(10_000), Duration::from_secs(600), wall), wall);
-    }
-
-    #[test]
-    fn a_clock_set_forward_is_taken_in_at_the_catch_up_pace() {
-        let year = Timestamp(10_000 + 365 * 86_400);
-
-        let step = trusted(Timestamp(10_000), Duration::from_secs(900), year);
-
-        assert_eq!(step, Timestamp(10_000 + 900 + 3_600));
-    }
-
-    #[test]
-    fn a_clock_set_back_is_believed() {
-        let back = Timestamp(5_000);
-
-        assert_eq!(trusted(Timestamp(10_000), Duration::from_secs(900), back), back);
     }
 }

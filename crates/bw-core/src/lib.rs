@@ -24,5 +24,6 @@ pub mod search;
 pub mod segment;
 pub mod sidecar;
 pub mod time;
+pub mod trusted_time;
 pub mod units;
 pub mod validator;
