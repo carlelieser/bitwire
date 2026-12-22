@@ -6,8 +6,7 @@ use std::io;
 use std::path::Path;
 
 use bw_app::{ConfigFile, Layers};
-use bw_core::paths;
-use serde_json::{Map, Value};
+use bw_core::{dotted, paths};
 
 use crate::{EngineConfig, StartError};
 
@@ -37,29 +36,11 @@ fn read_file(path: &Path) -> Result<Option<ConfigFile>, StartError> {
     let table = text
         .parse::<toml::Table>()
         .map_err(|error| StartError::Settings(format!("{}: {error}", path.display())))?;
-    let mut values = Map::new();
-    flatten("", table, &mut values);
+    let json = serde_json::to_value(table).expect("a TOML table converts to JSON");
     Ok(Some(ConfigFile {
         path: path.to_owned(),
-        values,
+        values: dotted::flatten(json),
     }))
-}
-
-/// `[connections] per_job = 8` as `connections.per_job`.
-fn flatten(prefix: &str, table: toml::Table, values: &mut Map<String, Value>) {
-    for (name, value) in table {
-        let key = match prefix {
-            "" => name,
-            _ => format!("{prefix}.{name}"),
-        };
-        match value {
-            toml::Value::Table(inner) => flatten(&key, inner, values),
-            other => {
-                let json = serde_json::to_value(other).expect("a TOML value converts to JSON");
-                values.insert(key, json);
-            }
-        }
-    }
 }
 
 fn environment() -> Vec<(String, OsString)> {
