@@ -173,6 +173,18 @@ describe("saving a sign-in", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("shows a refusal that names no field at the top of the sheet", async () => {
+    await open(PASSWORD_ERROR, { "job.update": new EngineError({ code: 1001, message: "the engine is shutting down" }) });
+    await fill("ann", "pw");
+
+    await person().click(screen.getByRole("button", { name: "Sign in" }));
+    await settleReads();
+
+    const first = sheet().querySelector(".bw-sheet-body")?.firstElementChild;
+    expect(first?.getAttribute("role")).toBe("alert");
+    expect(first?.textContent).toBe("the engine is shutting down");
+  });
+
   it("clears a field's refusal when the field is edited", async () => {
     await open(PASSWORD_ERROR, { "job.update": refusedAt("credentials.userName") });
     await fill("a:b", "pw");

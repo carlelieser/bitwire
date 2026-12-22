@@ -37,6 +37,7 @@ function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
   );
   return (
     <Sheet title="Sign in" width={480} isOpen={true} onClose={() => props.onClose()} footer={footer}>
+      <Show when={form.refusal()?.place === undefined ? form.refusal() : undefined}>{(found) => <InlineAlert severity="danger">{found().text}</InlineAlert>}</Show>
       <SheetDescription>
         <Receiver ask={props.ask} />
         <Warnings ask={props.ask} />
@@ -46,7 +47,6 @@ function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
       <Show when={props.ask.isUnencrypted}>
         <UnencryptedChoice form={form} gateId={gateId} refusalId={refusalId} />
       </Show>
-      <Show when={form.refusal()?.place === undefined ? form.refusal() : undefined}>{(found) => <InlineAlert severity="danger">{found().text}</InlineAlert>}</Show>
     </Sheet>
   );
 }
