@@ -1,6 +1,7 @@
 // The fake engine's settings: patches and resets that respect the layers.
 
 import type { SettingSource, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
+import { checkDistinctNames, patchedCategories } from "./fakeCategories";
 import type { EventBus } from "./events";
 import { checkedPresets, parsedRate, rateText } from "./fakeLimits";
 import { settingLocked, settingRefused } from "./refusals";
@@ -84,8 +85,10 @@ export class FakeSettings {
     const extensions = params["clipboard.extensions"];
     const hosts = params["tls.insecure_hosts"];
     const { "limits.download": limit, "limits.presets": presets, ...rest } = params;
+    const hasCategories = "categories.builtin" in params || "categories.user" in params;
     const normalized = {
       ...rest,
+      ...(hasCategories ? patchedCategories(params, this.view) : {}),
       ...(limit === undefined ? {} : { "limits.download": downloadLimit(limit) }),
       ...(presets === undefined ? {} : { "limits.presets": checkedPresets(presets) }),
       ...(extensions === undefined ? {} : { "clipboard.extensions": normalizeExtensions(extensions) }),
@@ -106,7 +109,9 @@ export class FakeSettings {
       values[key] = isFromFile ? this.baseline[key] : SETTING_DEFAULTS[key];
       sources[key] = isFromFile ? (this.baseline.sources[key] ?? DEFAULT_SOURCE) : DEFAULT_SOURCE;
     }
-    return this.publish({ ...this.view, ...values, sources } as SettingsView);
+    const next = { ...this.view, ...values, sources } as SettingsView;
+    checkDistinctNames(next["categories.builtin"], next["categories.user"]);
+    return this.publish(next);
   }
 
   private isFixed(key: string): boolean {

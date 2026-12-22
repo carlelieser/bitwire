@@ -3,13 +3,14 @@
 import { createSignal, Show } from "solid-js";
 
 import { Button, ConfirmDialog } from "../components";
-import { restore } from "./actions";
+import { restore, type Stores } from "./actions";
 import type { Section } from "./catalog";
-import type { SectionsProps } from "./SectionContent";
+import { sectionRestoreBlock } from "./categories/restore";
 
-export function RestoreDefaults(props: SectionsProps & { section: Section }) {
+export function RestoreDefaults(props: Stores & { section: Section }) {
   const [isAsking, setAsking] = createSignal(false);
   const [problem, setProblem] = createSignal<string>();
+  const block = () => (props.section.id === "categories" ? sectionRestoreBlock(props.engine.view(), props.engine.fixedBy("categories.user")) : undefined);
   const isEnabled = () => props.section.id === "appearance" || props.engine.isReady();
   return (
     <div class="settings-restore">
@@ -20,7 +21,8 @@ export function RestoreDefaults(props: SectionsProps & { section: Section }) {
       <Show when={isAsking()}>
         <ConfirmDialog
           title={`Restore defaults for ${props.section.label}?`}
-          body="Your changes in this section will be lost."
+          body={block() ?? "Your changes in this section will be lost."}
+          isConfirmOff={block() !== undefined}
           keep="Keep"
           confirm="Restore"
           onClose={() => setAsking(false)}

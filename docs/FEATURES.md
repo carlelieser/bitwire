@@ -1904,6 +1904,87 @@ and **Remove**.
 **Restore built-in categories** resets them. **Add category** opens a
 sheet with name, extensions, folder.
 
+The section has two rows, **Built-in categories** and **Your categories**,
+each listing its setting's categories in their order (F-3.3), read from the
+window's read of the settings, which the shared category list (§5 "Sidebar")
+is made from. A category shows its name, its first six extensions and how many
+more, and its folder (or that it is named after the category inside the
+download folder), with **Edit…** and, for the person's own, **Remove**. The
+built-in row ends with **Restore built-in categories**, behind a confirmation
+(below); the person's with **Add category…**, disabled at 64 with "There can
+be at most 64." There is no control to reorder the person's categories: they
+are matched in the order they were added. **Restore defaults** resets both
+lists.
+
+**Edit…** and **Add category…** open one sheet, 480 pt wide: **Name**,
+**Extensions** (a tag list: Enter or a comma adds what was typed, and Enter in the empty field saves the sheet like Enter in the other fields; a leading dot
+and capitals are dropped and a repeat kept once; a word that is not letters and
+digits, up to 16, is left out and named under the field), and **Folder** (blank,
+or a full path, with **Choose…**). **Save** (**Add** for a new category) is off
+while a name or folder is wrong. The window checks what the engine checks, and
+says it under the field before sending: a name that is not 1 to 64 characters,
+cannot be a folder's name, or that another category has (in NFC, ignoring case,
+across both lists), and a folder that is not a full path, which it says as
+"Enter a full path." and not as a folder that does not exist: a full path is
+one the engine reads as such, so a drive (`C:\Media`) or `\\` on Windows and
+one from the root (`/Volumes/Media`) everywhere else, by the platform the
+window runs on, which is where the engine runs. An extension another
+category lists is allowed, as the engine allows it; the field says which
+categories list it. A new category's id is its name's lowercase letters and
+digits joined by `-`, made unique with `-2`, `-3`, and so on (`category` where
+the name has none). **Remove** reads how many downloads are in the category
+and asks (below); while it reads, the row is busy ("Counting…") and every
+**Remove** is off, so a press cannot start a second read. The read is the
+first page of 1,000, and the question says "More than 1,000" when there is a
+page after it. If it cannot be read the row says why and nothing is asked.
+
+**Refused categories.** A refusal shows under the field of the category it
+names. The engine names the list in `data.field` and the place in `data.path`
+(`categories.user[2].name`), and no rule, so the window words each place from
+its list and field alone: a name, "The engine didn't accept this name. Use 1 to
+64 characters that can name a folder, and no name another category has."; extensions,
+"The engine didn't accept these extensions. Use letters and digits, up to 16
+each, and at most 64."; a folder, "This folder doesn't exist, or Bitwire can't
+write to it."; a list as a whole, "The engine didn't accept your categories.
+There can be at most 64." or "The engine didn't accept the built-in
+categories." A refusal about a category other than the one the sheet is open
+for (the engine checks every folder of the list it is given, so another
+category's folder on an unmounted drive refuses this save) shows on that
+category's row, which stays after the sheet is closed until something changes,
+and in the sheet as an alert that names the category: "Nothing was saved. The
+folder of {name} doesn't exist, or Bitwire can't write to it. Close this sheet
+and fix it in its row." (a name, "The name of {name} isn't one the engine
+accepts."; extensions, "The extensions of {name} aren't ones the engine
+accepts."). The alert does not open that category's sheet, which would drop what
+was typed. A removal the engine refuses keeps its dialog open and says in it,
+as an alert, "{name} was not removed." and the same sentence about the category
+the engine named. One the window has no sentence for shows the engine's message. A list a variable, a flag, or the policy fixes is worded from
+its layer, as for every setting, and its controls are disabled, except that
+**Edit…** reads **View…** and opens the category to be read: a sheet titled "View
+{name}" with the name, every extension (the row shows six), and the folder, none
+of them changeable, "{who fixes the list} Its categories can be read here, not
+changed.", and only **Close**. When the limit note ("There can be at most 64.")
+shows on a fixed list, the line saying who fixes the list follows it in the
+same message.
+
+**Edits that overlap.** Each list is sent whole, so the window sends one change
+of a list at a time: a second change (a removal while a save waits for its
+reply, say) waits for the reply and is made from the list as that reply left
+it, not from the list the person saw when asking. A category's sheet that was
+opened before another window removed the category refuses **Save** with "This
+category was removed elsewhere." in the sheet, and does not add it back. A new
+category whose id was taken in the meantime gets the next free one.
+
+Restoring the built-in categories gives them Bitwire's names back, and the
+engine refuses that while a category of the person's has one of those names
+(it reads the lists together), at that category's entry. The window checks
+first (the dialog table says what it shows); if the engine still refuses, the
+dialog stays open and says, from `data.field` and `data.path` and not from the
+engine's message, "Nothing was restored. {name} in Your categories has the name
+of a built-in category. Rename it first." **Restore defaults** of the section
+empties the person's list along with the built-in one, so it is refused only
+when something fixes that list.
+
 **Privacy**
 
 | Setting | Control | Default | Key |
@@ -2231,7 +2312,9 @@ is deleted.
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
-| Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost." | — | **Keep** / **Restore** |
+| Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten, and those that sorting put in its folder move to the folder of the category they get."; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets."; none: "No downloads are in it."; past the first page of 1,000: "More than 1,000 downloads in it will go to the category their names give them." | — | **Keep** / **Remove** |
+| Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
+| Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost."; in Categories, when the person's list is fixed (so it is not emptied) and has such a name, the text above for a fixed list, and **Restore** is off | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
 
 After confirming:
