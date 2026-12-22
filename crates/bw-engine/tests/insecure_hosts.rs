@@ -110,3 +110,28 @@ async fn a_self_signed_host_downloads_only_while_it_is_listed() {
     let second = download.add(Locator::Url(server.url("/second.bin"))).await;
     assert_eq!(failed_kind(download.ended(second).await), Some(JobErrorKind::Tls));
 }
+
+/// A sidecar file is fetched as the download is: over a self-signed
+/// certificate only while its host is listed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sidecar_on_a_self_signed_host_is_read_only_while_it_is_listed() {
+    let server = FaultServer::start_self_signed().await;
+    let digest = "ab".repeat(32);
+    server.serve("/file.bin", Resource::new(BODY));
+    server.serve("/file.bin.sha256", Resource::new(format!("{digest}  file.bin\n")));
+    let download = Download::start().await;
+    let discovering = SettingsPatch {
+        sidecar_discovery: Some(true),
+        ..SettingsPatch::default()
+    };
+    download.engine.patch_settings(&discovering).await.expect("patch");
+    let input = Locator::Url(server.url("/file.bin"));
+
+    let refused = download.engine.published_checksum(&input).await;
+    download.list(&["127.0.0.1"]).await;
+    let listed = download.engine.published_checksum(&input).await;
+
+    assert_eq!(refused, None);
+    let listed = listed.expect("a published checksum");
+    assert_eq!(listed.checksum.expected.to_hex(), digest);
+}

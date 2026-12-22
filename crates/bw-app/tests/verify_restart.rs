@@ -9,7 +9,7 @@ use std::sync::Arc;
 use bw_core::checksum::Digest;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_testkit::fakes::FNV1A_64;
-use support::served::{Fixture, MIB, Served, Setup, body, checksum, stopped_at};
+use support::served::{Fixture, Served, Setup, UNIT, body, checksum, stopped_at};
 use support::within;
 
 fn wrong(byte: u8) -> Digest {
@@ -28,7 +28,7 @@ async fn a_server_reporting_a_new_wrong_digest_each_probe_fails_after_one_restar
     let protocol = Arc::new(Served {
         expires_after: 2,
         later_digests: Some(vec![checksum(FNV1A_64.clone(), wrong(1))]),
-        ..Served::new(body(MIB), vec![checksum(FNV1A_64.clone(), wrong(0))])
+        ..Served::new(body(UNIT), vec![checksum(FNV1A_64.clone(), wrong(0))])
     });
     let fixture = Fixture::start(Setup::new(protocol.clone())).await;
 
@@ -43,7 +43,7 @@ async fn a_server_reporting_a_new_wrong_digest_each_probe_fails_after_one_restar
 async fn a_digest_the_first_file_failed_stays_enforced_when_the_server_drops_it() {
     let protocol = Arc::new(Served {
         later_digests: Some(Vec::new()),
-        ..Served::new(body(MIB), vec![checksum(FNV1A_64.clone(), wrong(0))])
+        ..Served::new(body(UNIT), vec![checksum(FNV1A_64.clone(), wrong(0))])
     });
     let fixture = Fixture::start(Setup::new(protocol.clone())).await;
 
@@ -61,9 +61,9 @@ async fn a_digest_the_first_file_failed_stays_enforced_when_the_server_drops_it(
 #[tokio::test(start_paused = true)]
 async fn the_download_after_a_restart_reads_as_not_yet_verified() {
     let protocol = Arc::new(Served {
-        gate_at: MIB / 2,
+        gate_at: UNIT / 2,
         gate_downloads_from: 1,
-        ..Served::new(body(MIB), vec![checksum(FNV1A_64.clone(), wrong(0))])
+        ..Served::new(body(UNIT), vec![checksum(FNV1A_64.clone(), wrong(0))])
     });
     let fixture = Fixture::start(Setup::new(protocol.clone())).await;
     let id = fixture.add().await;
@@ -81,16 +81,16 @@ async fn the_download_after_a_restart_reads_as_not_yet_verified() {
 async fn a_restart_is_remembered_across_an_engine_restart() {
     let digests = vec![checksum(FNV1A_64.clone(), wrong(0))];
     let (id, state, storage) = stopped_at(Served {
-        gate_at: MIB / 2,
+        gate_at: 2 * UNIT,
         gate_downloads_from: 1,
-        ..Served::new(body(MIB), digests.clone())
+        ..Served::new(body(4 * UNIT), digests.clone())
     })
     .await;
 
     // A second restart would probe again and find the link expired.
     let open = Arc::new(Served {
         expires_after: 1,
-        ..Served::new(body(MIB), digests)
+        ..Served::new(body(4 * UNIT), digests)
     });
     let second = Fixture::start(Setup {
         state,

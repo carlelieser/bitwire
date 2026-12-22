@@ -10,10 +10,11 @@ use hyper::body::Incoming;
 use url::Url;
 
 use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, ByteStream, ProtocolError, Retry};
+use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, ProtocolError, Retry};
 use bw_core::request::RangeRequest;
 
 use crate::client::Fetched;
+use crate::digest_headers;
 use crate::failure::{from_status, from_transport, wrong_response};
 use crate::headers::{content_range, text};
 use crate::patience::Patience;
@@ -25,6 +26,7 @@ pub(crate) struct HttpStream {
     remaining: Option<u64>,
     /// How long each wait for the next frame may last.
     patience: Patience,
+    digests: Option<ContentDigests>,
 }
 
 /// The stream for `fetched`, or why the response is not the requested range.
@@ -42,7 +44,28 @@ pub(crate) fn accept(
         url,
         remaining,
         patience,
+        digests: content_digests(&parts),
     })
+}
+
+/// The response's content digests and the bytes they cover: the range of
+/// a `206`, or the whole body of a `200`, to its end when it gives no
+/// length. They are of the content as sent, any content coding included,
+/// which is what is written, since nothing here decodes it.
+fn content_digests(parts: &Parts) -> Option<ContentDigests> {
+    let headers = &parts.headers;
+    let covers = match parts.status {
+        StatusCode::PARTIAL_CONTENT => {
+            let range = text(headers, header::CONTENT_RANGE).and_then(content_range)?;
+            range.first..range.last.checked_add(1)?
+        }
+        _ => match text(headers, header::CONTENT_LENGTH) {
+            Some(length) => 0..length.parse().ok()?,
+            None => 0..RangeRequest::OPEN_END,
+        },
+    };
+    let digests = digest_headers::of_content(headers);
+    (!digests.is_empty()).then_some(ContentDigests { covers, digests })
 }
 
 /// Why the response in `parts` is not the requested range, if it is not.
@@ -100,6 +123,10 @@ impl HttpStream {
 
 #[async_trait]
 impl ByteStream for HttpStream {
+    fn answered_by(&self) -> Option<&Url> {
+        Some(&self.url)
+    }
+
     async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError> {
         loop {
             if self.remaining == Some(0) {
@@ -122,5 +149,44 @@ impl ByteStream for HttpStream {
                 return Ok(Some(data));
             }
         }
+    }
+
+    fn content_digests(&self) -> Option<&ContentDigests> {
+        self.digests.as_ref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DIGEST: &str = "sha-256=:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=:";
+
+    fn parts(status: u16, headers: &[(&str, &str)]) -> Parts {
+        let mut response = http::Response::builder().status(status);
+        for (name, value) in headers {
+            response = response.header(*name, *value);
+        }
+        response.body(()).expect("response").into_parts().0
+    }
+
+    #[test]
+    fn an_encoded_response_is_checked_as_sent() {
+        let headers = [
+            ("content-encoding", "gzip"),
+            ("content-range", "bytes 10-19/40"),
+            ("content-digest", DIGEST),
+        ];
+
+        let digests = content_digests(&parts(206, &headers)).expect("digests");
+
+        assert_eq!(digests.covers, 10..20);
+    }
+
+    #[test]
+    fn a_whole_body_without_a_length_is_covered_to_its_end() {
+        let digests = content_digests(&parts(200, &[("content-digest", DIGEST)])).expect("digests");
+
+        assert_eq!(digests.covers, 0..RangeRequest::OPEN_END);
     }
 }

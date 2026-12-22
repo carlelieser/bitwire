@@ -7,12 +7,13 @@ use std::time::Duration;
 use async_trait::async_trait;
 use bw_core::ids::{AdapterId, JobId};
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{ByteStream, JobRecord, Probe, ProtocolError, ProtocolPort};
+use bw_core::ports::{ByteStream, ContentDigests, JobRecord, Probe, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bytes::Bytes;
 
 use super::Bandwidth;
 use super::turns::{Quantum, Reader, Turns};
+use url::Url;
 
 pub(crate) struct Paced {
     inner: Arc<dyn ProtocolPort>,
@@ -122,5 +123,13 @@ impl ByteStream for PacedStream {
         let passed = self.turns.take(self.held.len() as u64, &mut self.reader).await;
         let passed = usize::try_from(passed).expect("at most the held bytes");
         Ok(Some(self.held.split_to(passed)))
+    }
+
+    fn content_digests(&self) -> Option<&ContentDigests> {
+        self.inner.content_digests()
+    }
+
+    fn answered_by(&self) -> Option<&Url> {
+        self.inner.answered_by()
     }
 }

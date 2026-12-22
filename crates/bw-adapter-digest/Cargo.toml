@@ -12,9 +12,11 @@ publish.workspace = true
 async-trait = "0.1"
 blake3 = "1.8"
 bw-core.workspace = true
+bytes = "1"
 md-5 = "0.11"
 sha1 = "0.11"
 sha2 = "0.11"
+tokio = { version = "1", features = ["rt"] }
 
 [dev-dependencies]
 bw-testkit.workspace = true

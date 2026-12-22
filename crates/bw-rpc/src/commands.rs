@@ -61,10 +61,12 @@ pub async fn get(engine: &Engine, params: Value) -> Outcome {
 
 async fn segments(engine: &Engine, id: JobId) -> Result<SegmentsView, RpcError> {
     let segments = engine.segments(id).await.map_err(app_error)?;
-    let complete = segments.complete.iter().map(|range| [range.start, range.end]);
+    let pairs =
+        |ranges: &[std::ops::Range<u64>]| ranges.iter().map(|range| [range.start, range.end]).collect();
     Ok(SegmentsView {
         size: segments.size,
-        complete: complete.collect(),
+        complete: pairs(&segments.complete),
+        failed: pairs(&segments.failed),
     })
 }
 

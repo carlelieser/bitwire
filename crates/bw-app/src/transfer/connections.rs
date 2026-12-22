@@ -1,5 +1,4 @@
-//! The connections of an attempt: how many, from what was learned about
-//! the host, and running them while their speeds are sampled.
+//! How an attempt's connections are limited and run (ARCHITECTURE §7.2).
 
 use std::sync::Arc;
 
@@ -7,12 +6,41 @@ use bw_core::request::SourceRef;
 
 use super::{Attempt, Prepared, stopped};
 use crate::actor::Halt;
-use crate::bandwidth::Pace;
+use crate::bandwidth::{Pace, Paced};
 use crate::hosts;
 use crate::retry::Backoff;
-use crate::segmented::{Connections, Limits};
+use crate::segmented::{Connections, Fetch, Limits, Quiet};
 
 impl Attempt<'_> {
+    /// What fetches the job's ranges, and the limits it runs under.
+    pub(super) async fn fetching(
+        &self,
+        paced: Arc<Paced>,
+        source: SourceRef,
+        prepared: &Prepared,
+    ) -> Result<(Fetch, Limits), Halt> {
+        let range_checks = self.range_checks(prepared).await?;
+        let limits = self.limits(prepared, &source, paced.pace()).await;
+        let fetch = Fetch {
+            protocol: paced,
+            storage: Arc::clone(&self.shared.storage),
+            progress: Arc::clone(&prepared.progress),
+            source,
+            validator: prepared.resource.validator.clone(),
+            size: prepared.resource.size,
+            options: self.shared.settings.get().request_options(),
+            clock: Arc::clone(&self.shared.jobs.clock),
+            verifiers: self.shared.verifiers.clone(),
+            range_checks,
+            can_split: prepared.can_split,
+            piece: limits.tuning.checked_piece,
+            jobs: Arc::clone(&self.shared.jobs),
+            job: self.id,
+            quiet: Quiet::new(limits.caps.clone(), limits.backoff),
+        };
+        Ok((fetch, limits))
+    }
+
     /// One connection unless the source serves ranges of a known size;
     /// otherwise start from what was learned about the host. Either way the
     /// connections count against the host's caps, and under a limit

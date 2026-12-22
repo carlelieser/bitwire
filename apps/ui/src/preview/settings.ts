@@ -7,6 +7,7 @@ export type SettingsKey = keyof SettingsValues;
 
 /** The engine's defaults; a setting added to the schema fails the check until it has one. */
 export const SETTING_DEFAULTS: SettingsValues = {
+  "checksum.sidecar_discovery": false,
   "clipboard.enabled": false,
   "clipboard.extensions": ["iso", "zip", "dmg", "exe", "msi", "7z", "rar"],
   "connections.global": 64,

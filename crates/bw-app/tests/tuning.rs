@@ -3,7 +3,7 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_app::{AddJob, Settings, Tuning};
+use bw_app::{AddJob, AppError, Settings, Tuning};
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{AdapterFailure, DomainEvent, HostProfile, Retry, StatePort, StateWrite};
@@ -202,4 +202,22 @@ async fn a_host_without_a_learned_count_reports_no_limit() {
 
     assert_eq!((open.target, open.host_limit), (Some(2), None));
     fixture.protocol.release();
+}
+
+/// A checked piece is a whole number of segment-map blocks; any other
+/// value would make requests that disagree on where a piece ends.
+#[tokio::test(start_paused = true)]
+async fn a_checked_piece_of_part_of_a_block_stops_the_engine_from_starting() {
+    for checked_piece in [0, BLOCK + 1] {
+        let tuning = Tuning {
+            checked_piece,
+            ..Tuning::default()
+        };
+        let started = Fixture::try_start_with(halves(Arc::default(), tuning), GatedProtocol::open()).await;
+
+        assert!(
+            matches!(started, Err(AppError::InvalidInput(_))),
+            "{checked_piece} was accepted"
+        );
+    }
 }

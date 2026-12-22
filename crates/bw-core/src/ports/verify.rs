@@ -2,6 +2,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use async_trait::async_trait;
+use bytes::Bytes;
 
 use super::AdapterFailure;
 use crate::checksum::{Algorithm, Digest};
@@ -20,6 +21,11 @@ pub trait VerifyPort: Send + Sync {
     fn signature_schemes(&self) -> &[String];
 
     async fn hasher(&self, algorithm: &Algorithm) -> Result<Box<dyn Hasher>, VerifyError>;
+
+    /// Feeds `chunks`, in order, to `hasher`, one of its own, and hands it
+    /// back. Hashing is CPU work: the built-in adapter does it on the
+    /// blocking pool, so it holds up no async task.
+    async fn hash(&self, hasher: Box<dyn Hasher>, chunks: Vec<Bytes>) -> Box<dyn Hasher>;
 
     async fn verify_signature(&self, check: SignatureCheck) -> Result<Signer, VerifyError>;
 }

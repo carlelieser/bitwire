@@ -4,6 +4,7 @@
 mod connections;
 mod finish;
 mod host_wait;
+mod range_checks;
 
 use std::sync::Arc;
 
@@ -25,7 +26,7 @@ use crate::log;
 use crate::plan::Plan;
 use crate::progress::Progress;
 use crate::retry::Backoff;
-use crate::segmented::{Connections, Fetch};
+use crate::segmented::Connections;
 
 /// A plan with its part file open and its progress tracked.
 struct Prepared {
@@ -63,7 +64,7 @@ impl Attempt<'_> {
             self.record(&plan).await?;
             plan
         };
-        let probed = self.store_probe(&probe).await?;
+        let probed = self.store_probe(&probe, &plan).await?;
         let prepared = self.prepare(plan).await?;
         let prefix = match self.start_hashing(&prepared.progress, &probed.checksums).await {
             Ok(prefix) => prefix,
@@ -87,8 +88,11 @@ impl Attempt<'_> {
     }
 
     /// Stores what the probe found and moves the job to `Active`. After a
-    /// mismatch restart, the checksums the file failed stay.
-    async fn store_probe(&self, probe: &Probe) -> Result<JobRecord, Halt> {
+    /// mismatch restart, the checksums the file failed stay. A body's
+    /// digest of the whole file stays while `plan` resumes that file,
+    /// which its validator still matches.
+    async fn store_probe(&self, probe: &Probe, plan: &Plan) -> Result<JobRecord, Halt> {
+        let is_resumed = plan.coverage.completed_bytes() > 0;
         let redirected = probe.redirected_to.as_ref().and_then(log::redirected);
         let change = Change {
             event: Event::ProbeSucceeded,
@@ -96,10 +100,13 @@ impl Attempt<'_> {
             edit: |job: &mut JobRecord| {
                 job.mime = probe.mime.as_ref().map(ToString::to_string);
                 job.has_ranges = Some(probe.has_ranges);
-                job.checksums = if job.mismatch_restarts == 0 {
+                job.checksums = if job.mismatch_restarts > 0 {
+                    with_added(&job.checksums, &probe.digests)
+                } else if is_resumed {
                     with_found(&job.checksums, &probe.digests, ChecksumOrigin::Header)
                 } else {
-                    with_added(&job.checksums, &probe.digests)
+                    let found = with_found(&job.checksums, &probe.digests, ChecksumOrigin::Header);
+                    with_found(&found, &[], ChecksumOrigin::Body)
                 };
             },
             extra: Vec::new(),
@@ -170,20 +177,13 @@ impl Attempt<'_> {
         prepared: &Prepared,
     ) -> Result<(), Halt> {
         let host = hosts::key(&source.locator).filter(|_| prepared.can_split);
-        let pace = paced.pace();
-        let limits = self.limits(prepared, &source, pace.clone()).await;
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
         let missing = prepared.progress.coverage().missing(open_end);
-        let fetch = Fetch {
-            protocol: paced,
-            storage: Arc::clone(&self.shared.storage),
-            progress: Arc::clone(&prepared.progress),
-            source,
-            validator: prepared.resource.validator.clone(),
-            size: prepared.resource.size,
-            options: self.shared.settings.get().request_options(),
-            clock: Arc::clone(&self.shared.jobs.clock),
+        let (fetch, limits) = match self.fetching(paced, source, prepared).await {
+            Ok(ready) => ready,
+            Err(halt) => return Err(self.release(prepared, halt).await),
         };
+        let (range_checks, pace) = (Arc::clone(&fetch.range_checks), limits.pace.clone());
         let now = self.shared.jobs.clock.now();
         let mut connections = Connections::new(fetch, &limits, now);
         let count = connections.allowed();
@@ -193,7 +193,8 @@ impl Attempt<'_> {
         if let Some(host) = host.filter(|_| pace.waits() == 0) {
             hosts::remember(self.shared, &host, settled).await;
         }
-        match outcome {
+        let kept = self.keep_learned(&range_checks).await;
+        match outcome.and(kept) {
             Ok(()) => Ok(()),
             Err(halt) => Err(self.release(prepared, halt).await),
         }
