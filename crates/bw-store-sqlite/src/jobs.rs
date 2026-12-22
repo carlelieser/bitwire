@@ -163,7 +163,8 @@ pub fn jobs(connection: &mut Connection, queue: Option<QueueId>) -> rusqlite::Re
 pub fn categorize_unsorted(connection: &mut Connection) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
     let unsorted: Vec<(String, String, Option<String>)> = {
-        let mut statement = transaction.prepare_cached("SELECT id, name, mime FROM jobs WHERE category IS NULL")?;
+        let mut statement =
+            transaction.prepare_cached("SELECT id, name, mime FROM jobs WHERE category IS NULL")?;
         let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
         rows.collect::<rusqlite::Result<_>>()?
     };
