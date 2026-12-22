@@ -73,6 +73,35 @@ describe("watchLog", () => {
     stop();
   });
 
+  it("replaces a failure with its merged entry, then asks after the merged entry's seq", async () => {
+    const fake = engine();
+    const heard = listener();
+    const failure = (seq: number, count: number) => ({ seq, at: 1, level: "warning", kind: "connection_failed", error: "network", message: "reset", count, firstAt: 1 });
+    const stop = watchLog(fake.api, { id: "j1", everyMs: 250 }, heard);
+
+    fake.waiting[0]?.resolve({ log: { hasEarlier: false, entries: [failure(1, 1)] } });
+    await vi.advanceTimersByTimeAsync(250);
+    fake.waiting[1]?.resolve({ log: { hasEarlier: false, entries: [failure(4, 2)] } });
+    await vi.advanceTimersByTimeAsync(250);
+
+    expect(fake.calls[2]).toEqual(["job.get", { id: "j1", include: ["log"], logAfter: 4 }]);
+    expect(heard.onLog.mock.calls.at(-1)?.[0].entries).toEqual([failure(4, 2)]);
+    stop();
+  });
+
+  it("reports an empty log that lost earlier entries, and keeps asking for the whole log", async () => {
+    const fake = engine();
+    const heard = listener();
+    const stop = watchLog(fake.api, { id: "j1", everyMs: 250 }, heard);
+
+    fake.waiting[0]?.resolve({ log: { hasEarlier: true, entries: [] } });
+    await vi.advanceTimersByTimeAsync(250);
+
+    expect(heard.onLog).toHaveBeenCalledWith({ entries: [], hasEarlier: true }, []);
+    expect(fake.calls[1]).toEqual(["job.get", { id: "j1", include: ["log"] }]);
+    stop();
+  });
+
   it("goes on from what the tab already shows", async () => {
     const fake = engine();
     const from = { entries: log(1, 3).entries, hasEarlier: false };

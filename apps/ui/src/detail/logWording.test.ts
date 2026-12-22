@@ -24,7 +24,8 @@ describe("describe", () => {
     ["downloading, resumable", { kind: "downloading", totalBytes: 4_700_000_000, hasRanges: true }, "Downloading 4.7 GB, resumable"],
     ["downloading, not resumable", { kind: "downloading", totalBytes: 3_000_000, hasRanges: false }, "Downloading 3.0 MB, not resumable"],
     ["downloading, size unknown", { kind: "downloading", hasRanges: true }, "Downloading size unknown, resumable"],
-    ["connection_failed", { kind: "connection_failed", error: "network", message: "cdn1 reset the connection" }, "A connection failed: cdn1 reset the connection. Retrying it."],
+    ["connection_failed", { kind: "connection_failed", error: "network", message: "cdn1 reset the connection", count: 1, firstAt: AT }, "A connection failed: cdn1 reset the connection. Retrying it."],
+    ["connection_failed, merged", { kind: "connection_failed", error: "network", message: "cdn1 timed out", count: 7, firstAt: AT - 90 }, "Connections failed 7 times from 14:01:52 to 14:03:22: cdn1 timed out. Retrying."],
     ["retrying", { kind: "retrying", error: "network", message: "cdn1 answered 503", retryAt: RETRY_AT }, "cdn1 answered 503. Retrying at 14:04:02."],
     ["offline", { kind: "offline" }, "Waiting for the network."],
     ["host_busy", { kind: "host_busy", retryAt: RETRY_AT }, "The server asked to wait until 14:04:02."],
@@ -42,6 +43,13 @@ describe("describe", () => {
     ["completed", { kind: "completed" }, "Completed"],
     ["failed with a message", { kind: "failed", error: "network", message: "cdn1 closed the connection" }, "Failed: cdn1 closed the connection"],
     ["failed without one", { kind: "failed", error: "tls" }, "Failed"],
+    ["failed, disk full", { kind: "failed", error: "storage", message: "raw", storage: { kind: "no_space", file: "a.iso" } }, "Failed: couldn't write a.iso: the disk is full"],
+    ["failed, no permission", { kind: "failed", error: "storage", storage: { kind: "permission_denied", file: "a.iso" } }, "Failed: couldn't write a.iso: Bitwire can't write to this folder"],
+    ["failed, folder gone, no file", { kind: "failed", error: "storage", storage: { kind: "not_found" } }, "Failed: couldn't write the file: the folder is gone"],
+    ["failed, name in the way", { kind: "failed", error: "storage", storage: { kind: "already_exists", file: "a.iso" } }, "Failed: couldn't write a.iso: a file of that name is in the way"],
+    ["failed, other storage fault", { kind: "failed", error: "storage", message: "Unexpected disk error", storage: { kind: "other", file: "a.iso" } }, "Failed: couldn't write a.iso: Unexpected disk error"],
+    ["failed, unknown storage fault without a message", { kind: "failed", error: "storage", storage: { kind: "other" } }, "Failed"],
+    ["interrupted", { kind: "interrupted" }, "Bitwire stopped while this was running. Queued again."],
     ["retried", { kind: "retried" }, "Retried"],
     ["link_updated", { kind: "link_updated" }, "Link updated"],
   ])("words %s", (_name, event, text) => {
@@ -54,6 +62,12 @@ describe("describe", () => {
 
     expect(say(tomorrow)).toBe("cdn1 answered 503. Retrying at Dec 22, 2026 14:03:22.");
     expect(say(busyTomorrow)).toBe("The server asked to wait until Dec 22, 2026 14:03:22.");
+  });
+
+  it("names the date of a merged failure's first time when it was not today", () => {
+    const event = { kind: "connection_failed", error: "network", message: "cdn1 timed out", count: 3, firstAt: AT - 86_400 } as Kinded;
+
+    expect(say(event)).toBe("Connections failed 3 times from Dec 20, 2026 14:03:22 to 14:03:22: cdn1 timed out. Retrying.");
   });
 
   it("uses the size base the list uses", () => {

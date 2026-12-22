@@ -2,6 +2,8 @@
 
 import type { JobLogView, JobView, LogEntryView, LogLevel, PausedReason } from "../engine/rpc.gen";
 
+type ConnectionFailed = Extract<LogEntryView, { kind: "connection_failed" }>;
+
 /** The part of an entry that says what happened. */
 export type LogEvent = LogEntryView extends infer Entry ? (Entry extends unknown ? Omit<Entry, "seq" | "at" | "level"> : never) : never;
 
@@ -12,7 +14,7 @@ export interface LogSeed {
 }
 
 const QUIET_PAUSES: readonly PausedReason[] = ["user", "all", "queue"];
-const WARNINGS: ReadonlySet<string> = new Set(["connection_failed", "retrying", "offline", "host_busy", "checksum_mismatch"]);
+const WARNINGS: ReadonlySet<string> = new Set(["connection_failed", "retrying", "offline", "host_busy", "checksum_mismatch", "interrupted"]);
 
 /** ARCHITECTURE §8.1: the level each kind has. */
 export function levelOf(event: LogEvent): LogLevel {
@@ -45,11 +47,17 @@ function derived(job: JobView): LogEntryView[] {
 
 /** What a job that is gaining entries adds, one a second, in turn. */
 const GROWTH: readonly LogEvent[] = [
-  { kind: "connection_failed", error: "network", message: "cdn2.example.com reset the connection" },
+  { kind: "connection_failed", error: "network", message: "cdn2.example.com reset the connection", count: 1, firstAt: 0 },
+  { kind: "connection_failed", error: "network", message: "cdn2.example.com timed out", count: 1, firstAt: 0 },
+  { kind: "connection_failed", error: "network", message: "cdn4.example.com reset the connection", count: 1, firstAt: 0 },
   { kind: "resumed" },
   { kind: "offline" },
   { kind: "resumed" },
 ];
+
+function merged(newest: ConnectionFailed, event: LogEvent & { kind: "connection_failed" }): LogEvent {
+  return { ...event, count: newest.count + 1, firstAt: newest.firstAt };
+}
 
 export class FakeLogs {
   private readonly logs = new Map<string, LogSeed>();
@@ -86,8 +94,20 @@ export class FakeLogs {
     const event = GROWTH[this.growth % GROWTH.length];
     this.growth += 1;
     if (event !== undefined) {
-      log.entries.push(entryOf((log.entries.at(-1)?.seq ?? 0) + 1, now, event));
+      this.write(log, now, event);
     }
+  }
+
+  /** The engine's rule (ARCHITECTURE §8.1): a failure right after one of its kind replaces it, with a new seq. */
+  private write(log: LogSeed, now: number, event: LogEvent): void {
+    const seq = (log.entries.at(-1)?.seq ?? 0) + 1;
+    const newest = log.entries.at(-1);
+    if (event.kind === "connection_failed" && newest?.kind === "connection_failed" && newest.error === event.error) {
+      log.entries.pop();
+      log.entries.push(entryOf(seq, now, merged(newest, event)));
+      return;
+    }
+    log.entries.push(entryOf(seq, now, event.kind === "connection_failed" ? { ...event, firstAt: now } : event));
   }
 
   private start(job: JobView): LogSeed {

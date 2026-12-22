@@ -2,7 +2,7 @@
 // built from the entry's kind and fields.
 
 import { algorithmLabel } from "../checksum/algorithm";
-import type { LogEntryView, PausedReason } from "../engine/rpc.gen";
+import type { LogEntryView, PausedReason, StorageErrorKind } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "../jobs/format";
 
 export interface Wording {
@@ -20,6 +20,13 @@ const PAUSE_REASONS: Record<PausedReason, string> = {
   disk_full: " because the disk is full",
   adapter_disabled: " because a plugin is off",
   input_required: " until you answer",
+};
+
+const STORAGE_REASONS: Partial<Record<StorageErrorKind, string>> = {
+  no_space: "the disk is full",
+  permission_denied: "Bitwire can't write to this folder",
+  not_found: "the folder is gone",
+  already_exists: "a file of that name is in the way",
 };
 
 export const EARLIER_REMOVED = "Earlier entries were removed.";
@@ -57,6 +64,24 @@ function momentText(at: number, wording: Wording): string {
   return isToday ? clockTime(at, wording.zone) : `${dayLabel(at, wording.zone)} ${clockTime(at, wording.zone)}`;
 }
 
+type Failed = Extract<LogEntryView, { kind: "failed" }>;
+type ConnectionFailed = Extract<LogEntryView, { kind: "connection_failed" }>;
+
+function failedText(entry: Failed): string {
+  if (entry.storage === undefined) {
+    return entry.message === undefined ? "Failed" : `Failed: ${entry.message}`;
+  }
+  const reason = STORAGE_REASONS[entry.storage.kind] ?? entry.message;
+  return reason === undefined ? "Failed" : `Failed: couldn't write ${entry.storage.file ?? "the file"}: ${reason}`;
+}
+
+function connectionFailedText(entry: ConnectionFailed, wording: Wording): string {
+  if (entry.count <= 1) {
+    return `A connection failed: ${entry.message}. Retrying it.`;
+  }
+  return `Connections failed ${entry.count} times from ${momentText(entry.firstAt, wording)} to ${momentText(entry.at, wording)}: ${entry.message}. Retrying.`;
+}
+
 function sizeText(totalBytes: number | undefined, sizeBase: SizeBase): string {
   return totalBytes === undefined ? "size unknown" : formatSize(totalBytes, sizeBase);
 }
@@ -77,7 +102,7 @@ export function describe(entry: LogEntryView, wording: Wording): string {
     case "downloading":
       return `Downloading ${sizeText(entry.totalBytes, wording.sizeBase)}, ${entry.hasRanges ? "resumable" : "not resumable"}`;
     case "connection_failed":
-      return `A connection failed: ${entry.message}. Retrying it.`;
+      return connectionFailedText(entry, wording);
     case "retrying":
       return `${entry.message}. Retrying at ${momentText(entry.retryAt, wording)}.`;
     case "offline":
@@ -97,7 +122,9 @@ export function describe(entry: LogEntryView, wording: Wording): string {
     case "completed":
       return "Completed";
     case "failed":
-      return entry.message === undefined ? "Failed" : `Failed: ${entry.message}`;
+      return failedText(entry);
+    case "interrupted":
+      return "Bitwire stopped while this was running. Queued again.";
     case "retried":
       return "Retried";
     case "link_updated":

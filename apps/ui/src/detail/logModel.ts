@@ -24,9 +24,18 @@ export function newEntries(state: LogState, reply: JobLogView): LogEntryView[] {
   return reply.entries.filter((entry) => entry.seq > last);
 }
 
+/** Whether `entry` is a merged connection failure that takes the place of the newest entry held (ARCHITECTURE §9.2). */
+function replacesNewest(newest: LogEntryView | undefined, entry: LogEntryView): boolean {
+  return entry.kind === "connection_failed" && entry.count > 1 && newest?.kind === "connection_failed" && newest.error === entry.error;
+}
+
+function withEntry(entries: LogEntryView[], entry: LogEntryView): LogEntryView[] {
+  return replacesNewest(entries.at(-1), entry) ? [...entries.slice(0, -1), entry] : [...entries, entry];
+}
+
 /** The state with the new entries after its own, within the limit. */
 export function mergeLog(state: LogState, reply: JobLogView): LogState {
-  const entries = [...state.entries, ...newEntries(state, reply)];
+  const entries = newEntries(state, reply).reduce(withEntry, [...state.entries]);
   const isTrimmed = entries.length > LOG_LIMIT;
   return { entries: isTrimmed ? entries.slice(-LOG_LIMIT) : entries, hasEarlier: reply.hasEarlier || isTrimmed };
 }

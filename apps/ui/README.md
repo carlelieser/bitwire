@@ -54,7 +54,7 @@ Scenarios (`src/preview/scenario.ts`):
 | --- | --- |
 | `all` | A job in every state, pause reason, and failure kind; each disk-full message; running jobs with and without a connection target and host limit; every connection status; four queues, one paused; settings from every layer, including environment and `--set`; a left-over `config.toml`; 200 GB free |
 | `integrity` | Checksums in every state on the Integrity tab: unverified, verifying 63% (held there), verified from two origins, mismatch on a failed job, an unsupported plugin algorithm, weak MD5 and SHA-1, and none; two running downloads go on to verify, one matching and one not |
-| `log` | The Log tab: a job with every entry kind, one with 500 entries over three days, one with earlier entries removed, an empty log, a log with only the removal notice, and a running download gaining an entry a second |
+| `log` | The Log tab: a job with every entry kind, one with 500 entries over three days, one with earlier entries removed, an empty log, a log with only the removal notice, and a running download gaining an entry a second, its connection failures merging into one entry; the every-kind job has merged failures from yesterday, an interrupted entry, and storage failures |
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |

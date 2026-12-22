@@ -1087,13 +1087,15 @@ does.
 The tab reads the log with `job.get` (`include: ["log"]`) as the pane
 refreshes (4 Hz) while the job downloads and the window shows, and once on
 each state change, asking with `logAfter` only for entries after the last
-it holds; it keeps at most the newest 500 and reads nothing while it is not
-the selected tab. Each entry opens with a date header when it is the first
+it holds, and replacing its newest entry by a merged connection failure as
+ARCHITECTURE §9.2 says; it keeps at most the newest 500 and reads nothing
+while it is not the selected tab. Each entry opens with a date header when it is the first
 shown of its day; the header is the localized date. A time inside a message
 that is not today names its date. Level toggles are buttons that are
 pressed while their level shows, all three at first; with none shown or no
 entry yet, the list says "No entries at the levels shown." or "No events
-yet." **Copy log** copies what is shown, a line each: date, time, level,
+yet."; a log with no entry that lost earlier ones shows only "Earlier entries
+were removed." **Copy log** copies what is shown, a line each: date, time, level,
 message, with "Earlier entries were removed." first when it is shown, and
 confirms "Copied log". The list is a scrollable region reachable by `Tab`;
 a status region announces new entries (the level and message, or their count

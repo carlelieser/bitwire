@@ -22,7 +22,7 @@ const seeds: Seed[] = [
 const REPEATED: readonly LogEvent[] = [
   { kind: "retrying", error: "network", message: "The connection timed out", retryAt: 0 },
   { kind: "resumed" },
-  { kind: "connection_failed", error: "network", message: "cdn1.example.com reset the connection" },
+  { kind: "connection_failed", error: "network", message: "cdn1.example.com reset the connection", count: 1, firstAt: 0 },
   { kind: "paused", reason: "user" },
 ];
 
@@ -32,7 +32,8 @@ function everyKind(start: number): LogEvent[] {
     { kind: "started" },
     { kind: "redirected", to: "https://mirror.example.net/files/log-every-kind.iso" },
     { kind: "downloading", totalBytes: GB, hasRanges: true },
-    { kind: "connection_failed", error: "network", message: "cdn1.example.com reset the connection" },
+    { kind: "connection_failed", error: "network", message: "cdn1.example.com reset the connection", count: 1, firstAt: start + 80 },
+    { kind: "connection_failed", error: "http_status", message: "cdn1.example.com answered 504", count: 14, firstAt: start - DAY },
     { kind: "retrying", error: "http_status", message: "cdn1.example.com answered 503", retryAt: start + 130 },
     { kind: "offline" },
     { kind: "host_busy", retryAt: start + 170 },
@@ -55,6 +56,11 @@ function everyKind(start: number): LogEvent[] {
     { kind: "failed", error: "network", message: "cdn1.example.com closed the connection" },
     { kind: "retried" },
     { kind: "failed", error: "tls" },
+    { kind: "interrupted" },
+    { kind: "failed", error: "storage", message: "No space left on device", storage: { kind: "no_space", file: "log-every-kind.iso" } },
+    { kind: "retried" },
+    { kind: "failed", error: "storage", storage: { kind: "permission_denied" } },
+    { kind: "failed", error: "storage", message: "Unexpected disk error", storage: { kind: "other", file: "log-every-kind.iso" } },
   ];
 }
 
@@ -72,14 +78,14 @@ export function logJobs(now: number): SampleJobs {
   const jobs = build(seeds, now);
   const id = (name: string) => (jobs.find((entry: JobView) => entry.name === name) as JobView).id;
   const every = everyKind(now - 600);
-  const evicted: LogEvent[] = [{ kind: "connection_failed", error: "network", message: "cdn3.example.com timed out" }, { kind: "resumed" }, { kind: "paused", reason: "user" }];
+  const evicted: LogEvent[] = [{ kind: "connection_failed", error: "network", message: "cdn3.example.com timed out", count: 1, firstAt: 0 }, { kind: "resumed" }, { kind: "paused", reason: "user" }];
   const logs = {
     [id("log-every-kind.iso")]: seedOf(every, 1, now - 600, 20),
     [id("log-long.iso")]: seedOf(longEvents(500, now), 1, now - 3 * DAY, Math.floor((3 * DAY) / 500)),
     [id("log-evicted.iso")]: seedOf(evicted, 301, now - 3_600, 600),
     [id("log-empty.iso")]: { entries: [], hasEarlier: false },
     [id("log-all-removed.iso")]: { entries: [], hasEarlier: true },
-    [id(GROWING_NAME)]: seedOf(everyKind(now - 300).slice(0, 5), 1, now - 300, 30),
+    [id(GROWING_NAME)]: seedOf(everyKind(now - 300).slice(0, 4), 1, now - 300, 30),
   };
   return { jobs, retrying: [], held: [], logs, growing: [id(GROWING_NAME)] };
 }

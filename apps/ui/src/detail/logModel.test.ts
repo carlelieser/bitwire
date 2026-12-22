@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { JobLogView, LogEntryView, LogLevel } from "../engine/rpc.gen";
+import type { JobErrorKind, JobLogView, LogEntryView, LogLevel } from "../engine/rpc.gen";
 import { announcement, dayHeader, EMPTY_LOG, filterLevels, LOG_LIMIT, logText, mergeLog } from "./logModel";
 
 const WORDING = { sizeBase: 1000 as const, zone: "UTC", now: Date.UTC(2026, 11, 21, 12, 0, 0) / 1000 };
@@ -29,6 +29,10 @@ describe("mergeLog", () => {
     expect(mergeLog({ entries: [entry(1)], hasEarlier: false }, reply(2, 2, false)).hasEarlier).toBe(false);
   });
 
+  it("keeps an empty log's word that earlier entries were removed", () => {
+    expect(mergeLog(EMPTY_LOG, { entries: [], hasEarlier: true })).toEqual({ entries: [], hasEarlier: true });
+  });
+
   it("keeps the newest entries within the limit and says earlier ones went", () => {
     const merged = mergeLog(mergeLog(EMPTY_LOG, reply(1, LOG_LIMIT)), reply(LOG_LIMIT + 1, LOG_LIMIT + 2));
 
@@ -36,6 +40,65 @@ describe("mergeLog", () => {
     expect(merged.entries[0]?.seq).toBe(3);
     expect(merged.entries.at(-1)?.seq).toBe(LOG_LIMIT + 2);
     expect(merged.hasEarlier).toBe(true);
+  });
+});
+
+function failure(seq: number, count: number, error: JobErrorKind = "network"): LogEntryView {
+  return { seq, at: NOON + seq, level: "warning", kind: "connection_failed", error, message: `failure ${seq}`, count, firstAt: NOON };
+}
+
+function replyOf(...entries: LogEntryView[]): JobLogView {
+  return { hasEarlier: false, entries };
+}
+
+describe("mergeLog, merged connection failures", () => {
+  it("replaces the newest entry with the merged one, which has a new seq", () => {
+    const held = mergeLog(EMPTY_LOG, replyOf(entry(1), failure(2, 1)));
+    const merged = mergeLog(held, replyOf(failure(5, 3)));
+
+    expect(merged.entries.map((each) => each.seq)).toEqual([1, 5]);
+    expect(merged.entries.at(-1)).toMatchObject({ count: 3, message: "failure 5" });
+  });
+
+  it("pages on from the merged entry's seq without a duplicate or a stale row", () => {
+    const held = mergeLog(EMPTY_LOG, replyOf(failure(2, 1)));
+    const merged = mergeLog(held, replyOf(failure(5, 2)));
+    const next = mergeLog(merged, replyOf(failure(5, 2), entry(6)));
+
+    expect(next.entries.map((each) => each.seq)).toEqual([5, 6]);
+  });
+
+  it("replaces within one reply that carries a merged entry after the one it replaces", () => {
+    const merged = mergeLog(EMPTY_LOG, replyOf(entry(1), failure(2, 1), failure(4, 2)));
+
+    expect(merged.entries.map((each) => each.seq)).toEqual([1, 4]);
+  });
+
+  it("appends a merged entry when the newest held entry is another kind", () => {
+    const held = mergeLog(EMPTY_LOG, replyOf(failure(2, 1), entry(3)));
+    const merged = mergeLog(held, replyOf(failure(6, 2)));
+
+    expect(merged.entries.map((each) => each.seq)).toEqual([2, 3, 6]);
+  });
+
+  it("appends a merged entry when the newest entry has its error but is another kind", () => {
+    const retrying: LogEntryView = { seq: 2, at: NOON, level: "warning", kind: "retrying", error: "network", message: "again", retryAt: NOON + 9 };
+    const merged = mergeLog(mergeLog(EMPTY_LOG, replyOf(retrying)), replyOf(failure(5, 2)));
+
+    expect(merged.entries.map((each) => each.seq)).toEqual([2, 5]);
+  });
+
+  it("appends a merged entry when the newest failure has another error", () => {
+    const held = mergeLog(EMPTY_LOG, replyOf(failure(2, 1, "tls")));
+    const merged = mergeLog(held, replyOf(failure(5, 2, "network")));
+
+    expect(merged.entries.map((each) => each.seq)).toEqual([2, 5]);
+  });
+
+  it("appends a failure with a count of one", () => {
+    const merged = mergeLog(mergeLog(EMPTY_LOG, replyOf(failure(2, 1))), replyOf(failure(3, 1)));
+
+    expect(merged.entries.map((each) => each.seq)).toEqual([2, 3]);
   });
 });
 
@@ -71,7 +134,7 @@ describe("dayHeader", () => {
 describe("logText", () => {
   const entries: LogEntryView[] = [
     { seq: 1, at: NOON, level: "info", kind: "started" },
-    { seq: 2, at: NOON + 5, level: "warning", kind: "connection_failed", error: "network", message: "cdn1 reset the connection" },
+    { seq: 2, at: NOON + 5, level: "warning", kind: "connection_failed", error: "network", message: "cdn1 reset the connection", count: 1, firstAt: NOON + 5 },
   ];
 
   it("writes a line for each entry shown", () => {
