@@ -252,7 +252,7 @@ impl Fixture {
 
     /// What the job's log holds, oldest first.
     pub async fn logged(&self, id: JobId) -> Vec<LogEvent> {
-        let log = self.engine.log(id, None).await.expect("log");
+        let log = self.engine.job_and_log(id, None).await.expect("log").1;
         log.entries.into_iter().map(|logged| logged.entry.event).collect()
     }
 

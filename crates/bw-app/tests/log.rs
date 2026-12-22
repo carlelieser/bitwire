@@ -46,7 +46,7 @@ async fn a_waiting_job_logs_why_and_until_when_at_the_clock_time() {
     let id = fixture.engine.add(add()).await.expect("add").id;
     fixture.wait_for_state(id, State::Waiting).await;
 
-    let log = fixture.engine.log(id, None).await.expect("log");
+    let log = fixture.engine.job_and_log(id, None).await.expect("log").1;
 
     let last = log.entries.last().expect("entries").entry.clone();
     let retrying = LogEvent::Retrying {
@@ -175,7 +175,7 @@ async fn the_log_leaves_with_its_job_and_comes_back_with_undo() {
     let id = fixture.engine.add(add()).await.expect("add").id;
     fixture.wait_for_state(id, State::Active).await;
     fixture.engine.pause(id).await.expect("pause");
-    let before = fixture.engine.log(id, None).await.expect("log");
+    let before = fixture.engine.job_and_log(id, None).await.expect("log").1;
 
     let removed = fixture.engine.remove(id, Data::Keep).await.expect("remove");
     let gone = fixture.state.job_log(id, None).await.expect("log");
@@ -187,7 +187,7 @@ async fn the_log_leaves_with_its_job_and_comes_back_with_undo() {
         .expect("restore");
 
     assert_eq!(gone.entries, Vec::new(), "the log outlived its job");
-    assert_eq!(fixture.engine.log(id, None).await.expect("log"), before);
+    assert_eq!(fixture.engine.job_and_log(id, None).await.expect("log").1, before);
 }
 
 #[tokio::test(start_paused = true)]
@@ -198,7 +198,7 @@ async fn a_forgotten_job_leaves_no_log() {
 
     fixture.engine.forget(id).await.expect("forget");
 
-    let unknown = fixture.engine.log(id, None).await;
+    let unknown = fixture.engine.job_and_log(id, None).await;
     assert!(matches!(unknown, Err(AppError::UnknownJob(_))), "{unknown:?}");
     assert_eq!(
         fixture.state.job_log(id, None).await.expect("log").entries,
@@ -245,7 +245,7 @@ async fn a_change_is_logged_at_the_time_it_is_stamped_with() {
     fixture.wait_for_state(id, State::Complete).await;
 
     let job = fixture.engine.job(id).await.expect("job");
-    let log = fixture.engine.log(id, None).await.expect("log");
+    let log = fixture.engine.job_and_log(id, None).await.expect("log").1;
 
     let at = |event: &LogEvent| {
         let found = log.entries.iter().find(|logged| &logged.entry.event == event);
