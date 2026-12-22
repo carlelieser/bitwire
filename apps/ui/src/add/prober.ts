@@ -26,11 +26,13 @@ export function createProber(api: EngineApi, entries: () => readonly Entry[], up
   /** The probe each input is waiting on. */
   const latest = new Map<string, number>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  /** Forgets what is waiting or in flight for a row, so no answer or timer of the past reaches it. */
-  const cancel = (input: string) => {
+  /** Forgets what is waiting or in flight for a row, so no answer or timer of the past reaches it; whether an edit was still waiting for its probe. */
+  const cancel = (input: string): boolean => {
+    const isWaiting = timers.has(input);
     clearTimeout(timers.get(input));
     timers.delete(input);
     latest.set(input, (latest.get(input) ?? 0) + 1);
+    return isWaiting;
   };
   const probe = (input: string) => {
     const run = (latest.get(input) ?? 0) + 1;
@@ -45,7 +47,13 @@ export function createProber(api: EngineApi, entries: () => readonly Entry[], up
   };
   const reprobe = (input: string) => {
     clearTimeout(timers.get(input));
-    timers.set(input, setTimeout(() => probe(input), PROBE_DELAY_MS));
+    timers.set(
+      input,
+      setTimeout(() => {
+        timers.delete(input);
+        probe(input);
+      }, PROBE_DELAY_MS),
+    );
   };
   onCleanup(() => timers.forEach((pending) => clearTimeout(pending)));
   return { probe, reprobe, cancel };

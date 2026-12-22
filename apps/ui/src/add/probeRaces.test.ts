@@ -157,3 +157,36 @@ describe("a refusal from job.add", () => {
     expect(session.form.selected()?.status.kind).toBe("refused");
   });
 });
+
+describe("a refusal from job.add that is cleared again", () => {
+  it("probes the row again when an edit the probe carries was still waiting, rather than restoring the older answer", async () => {
+    const session = await open([LINK]);
+    session.form.changeRequest(LINK, { userAgent: "Agent" });
+    await vi.advanceTimersByTimeAsync(100);
+    await pressDownload(session, "maxConnections");
+
+    session.form.edited(LINK, "maxConnections");
+    await vi.advanceTimersByTimeAsync(300);
+    session.probes()[1]?.answer(found(2));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(session.probes()).toHaveLength(2);
+    expect(session.form.selected()?.status).toMatchObject({ kind: "ready", probe: { size: 2 } });
+  });
+
+  it("probes a row refused before its first probe finished", async () => {
+    const engine = stubEngine();
+    const form = createRoot(() => createAddForm(engine.api, LINK, () => undefined));
+    const session = { ...engine, form };
+    await pressDownload(session, "maxConnections");
+    expect(form.selected()?.status.kind).toBe("refused");
+
+    form.edited(LINK, "maxConnections");
+    await vi.advanceTimersByTimeAsync(300);
+    engine.probes()[1]?.answer(found(3));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(engine.probes()).toHaveLength(2);
+    expect(form.selected()?.status).toMatchObject({ kind: "ready", probe: { size: 3 } });
+  });
+});

@@ -5,7 +5,7 @@ import { createSignal, onCleanup } from "solid-js";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { blankDraft, type RequestDraft } from "../request/model";
 import { type OptionField, type RequestRefusals, withoutRefusal } from "../request/refusal";
-import { checking, type DuplicateChoice, type Entry, parseInputs, probed, publishedChecksum, refusedStatus } from "./model";
+import { checking, type DuplicateChoice, type Entry, parseInputs, probed, publishedChecksum, refusedStatus, type Status } from "./model";
 import { createProber, PROBE_DELAY_MS, type Update } from "./prober";
 
 /** The job that already has an input, if any. */
@@ -33,13 +33,14 @@ function entryEdits(update: Update) {
 }
 
 /** What the dialog does to the list as a whole. */
-function rowActions(setEntries: (change: (all: Entry[]) => Entry[]) => void, cancel: (input: string) => void) {
+function rowActions(setEntries: (change: (all: Entry[]) => Entry[]) => void, cancel: (input: string) => boolean) {
   /** Forgets every secret typed: the options of every row, once they have been sent. */
   const scrub = () => setEntries((all) => all.map((entry) => ({ ...entry, request: blankDraft() })));
-  /** Puts the engine's refusal of an option on the row it concerned. */
+  /** Puts the engine's refusal of an option on the row it concerned; an edit still waiting for its probe leaves the row's older answer behind, which is not kept. */
   const refuse = (input: string, refusals: RequestRefusals) => {
-    cancel(input);
-    setEntries((all) => all.map((entry): Entry => (entry.input === input ? { ...entry, status: refusedStatus(entry), refusals } : entry)));
+    const isStale = cancel(input);
+    const statusOf = (entry: Entry): Status => (isStale ? { kind: "refused" } : refusedStatus(entry));
+    setEntries((all) => all.map((entry): Entry => (entry.input === input ? { ...entry, status: statusOf(entry), refusals } : entry)));
   };
   return { scrub, refuse };
 }
