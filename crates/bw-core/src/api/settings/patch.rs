@@ -1,0 +1,122 @@
+//! `settings.patch`: the keys a change sets.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use super::{RemoteChange, UpdateChannel};
+use crate::ports::Preallocate;
+
+/// `settings.patch`: the keys to change. Every value is checked before
+/// any is applied; one invalid value changes nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsPatch {
+    #[serde(
+        rename = "connections.per_job",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub connections_per_job: Option<u16>,
+    #[serde(
+        rename = "connections.per_host",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub connections_per_host: Option<u16>,
+    #[serde(
+        rename = "connections.global",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub connections_global: Option<u16>,
+    #[serde(
+        rename = "connections.min_segment",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub min_segment: Option<String>,
+    #[serde(
+        rename = "connections.read_timeout",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub read_timeout: Option<String>,
+    #[serde(
+        rename = "connections.stall_after",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub stall_after: Option<String>,
+    #[serde(
+        rename = "retry.max_attempts",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub max_attempts: Option<u32>,
+    #[serde(rename = "retry.base", default, skip_serializing_if = "Option::is_none")]
+    pub retry_base: Option<String>,
+    #[serde(rename = "retry.cap", default, skip_serializing_if = "Option::is_none")]
+    pub retry_cap: Option<String>,
+    #[serde(rename = "retry.max_after", default, skip_serializing_if = "Option::is_none")]
+    pub retry_max_after: Option<String>,
+    #[serde(
+        rename = "resume.on_remote_change",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub on_remote_change: Option<RemoteChange>,
+    #[serde(
+        rename = "storage.preallocate",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub preallocate: Option<Preallocate>,
+    #[serde(
+        rename = "storage.default_dir",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub default_dir: Option<String>,
+    #[serde(
+        rename = "checksum.sidecar_discovery",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sidecar_discovery: Option<bool>,
+    #[serde(
+        rename = "clipboard.enabled",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub clipboard_enabled: Option<bool>,
+    #[serde(
+        rename = "clipboard.extensions",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub clipboard_extensions: Option<Vec<String>>,
+    #[serde(rename = "update.check", default, skip_serializing_if = "Option::is_none")]
+    pub update_check: Option<bool>,
+    #[serde(rename = "update.channel", default, skip_serializing_if = "Option::is_none")]
+    pub update_channel: Option<UpdateChannel>,
+    /// The whole list, replacing the one in effect.
+    #[serde(
+        rename = "tls.insecure_hosts",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub insecure_hosts: Option<Vec<String>>,
+    /// 1KB to 100GB per second, or `null` for unlimited.
+    #[serde(
+        rename = "limits.download",
+        default,
+        deserialize_with = "crate::api::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub download_limit: Option<Option<String>>,
+    /// At most 8 limits, each 1KB to 100GB per second; the whole list,
+    /// replacing the one in effect.
+    #[serde(rename = "limits.presets", default, skip_serializing_if = "Option::is_none")]
+    pub limit_presets: Option<Vec<String>>,
+}
