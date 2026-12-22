@@ -897,7 +897,7 @@ implementations where available.
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
 | `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, and whether the job ignores `Content-Digest` (§7.6) |
-| `jobs_fts`      | FTS5 index over name, URL, host (history search)      |
+| `jobs_fts`      | FTS5 index over name and URL, whose words hold the host (history search); `unicode61` tokenizer with `remove_diacritics 2` |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
@@ -1089,7 +1089,15 @@ Conventions:
   final at once, and so is every forgotten job; `undo` is absent when no
   removed job can come back.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
-  `query`.
+  `query` (FEATURES F-3.4), and filters that each narrow the page: `states`
+  (any of them, at least one), `queue` (an unknown queue is `not_found`, as
+  in a command's `filter`), `addedSince` and `addedBefore` (Unix seconds, the
+  first included), and `minSize` and `maxSize` (bytes of the total size, both
+  included). The store answers the page itself, from `jobs_fts` and the job
+  rows, so a search reads one page however long the history is. The cursor
+  stays the last job's id: a job whose state changes between pages may move
+  into or out of a filtered view, and a client that shows one applies the
+  same filters to `job.*` events.
 - `job.get` takes `include` (`segments`, `connections`, `log`). `log` adds
   `log { entries, hasEarlier }`, oldest first, each entry `seq`, `at`,
   `level`, `kind`, and the kind's fields ([§8.1](#81-engine-state-sqlite));

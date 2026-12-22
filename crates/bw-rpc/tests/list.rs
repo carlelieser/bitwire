@@ -1,7 +1,8 @@
 mod support;
 
+use bw_core::api::ErrorKind;
 use serde_json::{Value, json};
-use support::Peer;
+use support::{Peer, URL};
 
 const ALPHA: &str = "https://example.com/hang/alpha.iso";
 const BETA: &str = "https://example.com/hang/beta.iso";
@@ -72,5 +73,74 @@ async fn a_query_without_words_lists_no_jobs() {
     for query in ["", " -- ", "\"*\""] {
         let found = listed(&mut peer, json!({ "query": query })).await;
         assert!(found.is_empty(), "query {query:?}");
+    }
+}
+
+async fn settled(peer: &mut Peer, input: &str, state: &str) -> Value {
+    let id = add(peer, &[input]).await.remove(0);
+    loop {
+        let event = peer.notification_named("job.state").await;
+        if event["id"] == id && event["job"]["state"] == state {
+            return id;
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn filters_keep_the_jobs_that_match_every_one_given() {
+    let mut peer = Peer::ready().await;
+    peer.serve(URL, b"twelve bytes");
+    peer.ok("events.subscribe", json!({ "kinds": ["job.state"] }))
+        .await;
+    let other = peer
+        .ok("queue.create", json!({ "name": "Other", "maxActive": 2 }))
+        .await["id"]
+        .clone();
+    let complete = settled(&mut peer, URL, "complete").await;
+    let failed = settled(&mut peer, "https://example.com/missing.iso", "failed").await;
+    let params = json!({ "inputs": [ALPHA], "options": { "queue": other } });
+    let aside = peer.ok("job.add", params).await["jobs"][0]["id"].clone();
+    let added = peer.ok("job.get", json!({ "id": aside })).await["createdAt"].clone();
+
+    let cases = [
+        (
+            json!({ "states": ["failed", "complete"] }),
+            vec![complete.clone(), failed.clone()],
+        ),
+        (json!({ "queue": other }), vec![aside.clone()]),
+        (json!({ "minSize": 12, "maxSize": 12 }), vec![complete.clone()]),
+        (json!({ "minSize": 13 }), Vec::new()),
+        (
+            json!({ "addedSince": added, "query": "alpha" }),
+            vec![aside.clone()],
+        ),
+        (json!({ "addedBefore": added }), Vec::new()),
+        (
+            json!({ "states": ["failed"], "query": "missing" }),
+            vec![failed.clone()],
+        ),
+    ];
+    for (params, expected) in cases {
+        let found = listed(&mut peer, params.clone()).await;
+        assert_eq!(found, expected, "params {params}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn malformed_filters_are_refused() {
+    let mut peer = Peer::ready().await;
+    let unknown_queue = "01HF8Q2K0000000000000000QQ";
+
+    let cases = [
+        (json!({ "states": [] }), ErrorKind::InvalidParams),
+        (json!({ "states": ["downloading"] }), ErrorKind::InvalidParams),
+        (json!({ "queue": "not a queue" }), ErrorKind::InvalidParams),
+        (json!({ "queue": unknown_queue }), ErrorKind::NotFound),
+        (json!({ "minSize": -1 }), ErrorKind::InvalidParams),
+    ];
+    for (params, kind) in cases {
+        let response = peer.call("job.list", params.clone()).await;
+        let error = response.error.as_ref().and_then(|error| error.kind());
+        assert_eq!(error, Some(kind), "params {params}");
     }
 }

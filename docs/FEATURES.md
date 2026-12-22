@@ -508,6 +508,14 @@ User-editable.
 ### F-3.4 History and search — `MVP` · FR-O6
 
 - Full-text search over name, URL, host; filters by state, queue, category, date, size.
+- A word is a run of letters and digits; anything else separates words and
+  has no other meaning, so search has no operators. Every word of the query
+  must start a word of the job's name or URL (the host's words are the URL's),
+  ignoring case and the accents of Latin letters; a query without words
+  matches nothing. Filters combine with the query and with each other: state
+  is any of the states given, date is the time added, size is the total size,
+  and a job of unknown size is outside any size bound. Results keep the job
+  list's order, oldest first. Category filters come with categories (F-3.3).
 - Retention: keep forever / N days / N items; "clear completed" action.
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 

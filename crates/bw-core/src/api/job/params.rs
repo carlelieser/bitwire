@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::JobView;
+use super::{JobState, JobView};
 use crate::api::commands::Edge;
 use crate::api::select::Selection;
 use crate::ports::Probe;
@@ -38,8 +38,10 @@ pub struct JobsResult {
     pub jobs: Vec<JobView>,
 }
 
-/// `job.list`: jobs oldest first, a page at a time.
+/// `job.list`: jobs oldest first, a page at a time; with filters, only
+/// the jobs that match every one given (FEATURES F-3.4).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ListParams {
     /// 1 to 1,000; defaults to 100.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -47,9 +49,33 @@ pub struct ListParams {
     /// `nextCursor` from the previous page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
-    /// Only jobs whose name or URL has a word starting with every word of this.
+    /// Only jobs whose name or URL, its host included, has a word starting
+    /// with every word of this, ignoring case and the accents of Latin
+    /// letters. A word is a run of letters and digits; everything else
+    /// separates words and means nothing more, so a query without words
+    /// lists no jobs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
+    /// Only jobs in one of these states; at least one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub states: Option<Vec<JobState>>,
+    /// Only jobs in this queue, by id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<String>,
+    /// Only jobs added at or after this, in Unix seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_since: Option<i64>,
+    /// Only jobs added before this, in Unix seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_before: Option<i64>,
+    /// Only jobs of at least this many bytes in all; leaves out jobs of
+    /// unknown size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_size: Option<u64>,
+    /// Only jobs of at most this many bytes in all; leaves out jobs of
+    /// unknown size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_size: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

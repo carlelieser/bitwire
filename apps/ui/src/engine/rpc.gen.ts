@@ -320,7 +320,7 @@ export interface JobRemovedEvent {
 }
 
 /**
- * A job's state on the wire.
+ * A job's state without its details; `job.state` on the wire.
  */
 export type JobState = "queued" | "starting" | "resolving" | "active" | "waiting" | "verifying" | "post_processing" | "complete" | "failed" | "paused";
 
@@ -850,6 +850,14 @@ export interface JobGetParams {
  */
 export interface JobListParams {
   /**
+   * Only jobs added before this, in Unix seconds.
+   */
+  addedBefore?: number;
+  /**
+   * Only jobs added at or after this, in Unix seconds.
+   */
+  addedSince?: number;
+  /**
    * `nextCursor` from the previous page.
    */
   cursor?: string;
@@ -858,9 +866,31 @@ export interface JobListParams {
    */
   limit?: number;
   /**
-   * Only jobs whose name or URL has a word starting with every word of this.
+   * Only jobs of at most this many bytes in all; leaves out jobs of
+   * unknown size.
+   */
+  maxSize?: number;
+  /**
+   * Only jobs of at least this many bytes in all; leaves out jobs of
+   * unknown size.
+   */
+  minSize?: number;
+  /**
+   * Only jobs whose name or URL, its host included, has a word starting
+   * with every word of this, ignoring case and the accents of Latin
+   * letters. A word is a run of letters and digits; everything else
+   * separates words and means nothing more, so a query without words
+   * lists no jobs.
    */
   query?: string;
+  /**
+   * Only jobs in this queue, by id.
+   */
+  queue?: string;
+  /**
+   * Only jobs in one of these states; at least one.
+   */
+  states?: JobState[];
 }
 
 /**

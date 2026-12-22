@@ -710,7 +710,7 @@
         "type": "object"
       },
       "JobState": {
-        "description": "A job's state on the wire.",
+        "description": "A job's state without its details; `job.state` on the wire.",
         "enum": [
           "queued",
           "starting",
@@ -2262,6 +2262,30 @@
       "paramStructure": "by-name",
       "params": [
         {
+          "name": "addedBefore",
+          "required": false,
+          "schema": {
+            "description": "Only jobs added before this, in Unix seconds.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "addedSince",
+          "required": false,
+          "schema": {
+            "description": "Only jobs added at or after this, in Unix seconds.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "cursor",
           "required": false,
           "schema": {
@@ -2286,12 +2310,63 @@
           }
         },
         {
+          "name": "maxSize",
+          "required": false,
+          "schema": {
+            "description": "Only jobs of at most this many bytes in all; leaves out jobs of\nunknown size.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "minSize",
+          "required": false,
+          "schema": {
+            "description": "Only jobs of at least this many bytes in all; leaves out jobs of\nunknown size.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "query",
           "required": false,
           "schema": {
-            "description": "Only jobs whose name or URL has a word starting with every word of this.",
+            "description": "Only jobs whose name or URL, its host included, has a word starting\nwith every word of this, ignoring case and the accents of Latin\nletters. A word is a run of letters and digits; everything else\nseparates words and means nothing more, so a query without words\nlists no jobs.",
             "type": [
               "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "queue",
+          "required": false,
+          "schema": {
+            "description": "Only jobs in this queue, by id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "states",
+          "required": false,
+          "schema": {
+            "description": "Only jobs in one of these states; at least one.",
+            "items": {
+              "$ref": "#/components/schemas/JobState"
+            },
+            "type": [
+              "array",
               "null"
             ]
           }
