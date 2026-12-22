@@ -22,12 +22,12 @@ export async function loadAll(api: EngineApi): Promise<JobView[]> {
 export class JobSync {
   private readonly api: EngineApi;
   private readonly table: JobTable;
-  private readonly changed: (change: Change) => void;
+  private readonly changed: (change: Change, notification: EngineNotification | null) => void;
   /** Events held while a load runs; `null` once live. */
   private pending: EngineNotification[] | null = [];
   private stopListening: () => void = () => undefined;
 
-  constructor(api: EngineApi, table: JobTable, changed: (change: Change) => void) {
+  constructor(api: EngineApi, table: JobTable, changed: (change: Change, notification: EngineNotification | null) => void) {
     this.api = api;
     this.table = table;
     this.changed = changed;
@@ -49,12 +49,11 @@ export class JobSync {
       return;
     }
     const change = this.table.apply(notification);
+    if (change !== "none") {
+      this.changed(change, notification);
+    }
     if (change === "resync") {
       void this.reload();
-      return;
-    }
-    if (change !== "none") {
-      this.changed(change);
     }
   }
 
@@ -64,7 +63,7 @@ export class JobSync {
     this.table.load(jobs);
     const held = this.pending;
     this.pending = null;
-    this.changed("membership");
+    this.changed("membership", null);
     for (const notification of held) {
       this.receive(notification);
     }

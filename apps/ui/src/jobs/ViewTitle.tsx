@@ -1,15 +1,15 @@
 import { Plus } from "lucide-solid";
+import type { JSX } from "solid-js";
 
 import { Button } from "../components";
 
-const countFormat = new Intl.NumberFormat();
-
-/** The view's name and job count, and the Add button (FEATURES §5 "Job list"). */
-export function ViewTitle(props: { name: string; count: number | undefined; onAdd: () => void }) {
+/** The view's name and job count, the search field, and the Add button (FEATURES §5 "Job list"). */
+export function ViewTitle(props: { name: string; count: string | undefined; onAdd: () => void; children: JSX.Element }) {
   return (
     <header class="job-list-title">
       <h1>{props.name}</h1>
-      {props.count === undefined ? null : <span class="count numeric">· {countFormat.format(props.count)}</span>}
+      {props.count === undefined ? null : <span class="count numeric">· {props.count}</span>}
+      {props.children}
       <Button onClick={() => props.onAdd()}>
         <Plus size={16} stroke-width={1.75} aria-hidden={true} />
         Add

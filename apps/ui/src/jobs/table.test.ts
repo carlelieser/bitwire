@@ -32,6 +32,18 @@ describe("JobTable", () => {
     expect(table.row("j1")?.job.state).toBe("active");
   });
 
+  it("reports a job whose name or input is not what it had as an identity change, from updates and state events alike", () => {
+    const table = new JobTable();
+    table.load([job("j1"), job("j2")]);
+    const state = (id: string, changes: Partial<JobView>) => ({ method: "job.state", params: { seq: 2, id, previous: "queued", job: job(id, { state: "active", ...changes }) } });
+
+    expect(table.apply({ method: "job.updated", params: { seq: 1, job: job("j1", { name: "renamed.iso" }) } })).toBe("identity");
+    expect(table.apply({ method: "job.updated", params: { seq: 2, job: job("j1", { name: "renamed.iso", input: "https://example.com/other" }) } })).toBe("identity");
+    expect(table.apply({ method: "job.updated", params: { seq: 3, job: job("j1", { name: "renamed.iso", input: "https://example.com/other", completedBytes: 5 }) } })).toBe("rows");
+    expect(table.apply(state("j2", { name: "found-out.iso" }))).toBe("identity");
+    expect(table.apply(state("j2", { name: "found-out.iso", state: "paused" }))).toBe("rows");
+  });
+
   it("takes bytes and speed from progress and drops speed when a job stops", () => {
     const table = new JobTable();
     table.load([job("j1", { state: "active" })]);
