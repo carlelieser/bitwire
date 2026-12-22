@@ -4,87 +4,15 @@
 
 mod support;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bw_app::{AddJob, AppError, Data, NewQueue, Settings};
-use bw_core::ids::{JobId, QueueId};
+use bw_app::{AppError, Data, NewQueue};
+use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::locator::Locator;
-use bw_core::path::{ConflictPolicy, TargetPath};
-use bw_core::ports::{Preallocate, StoragePort};
-use bw_testkit::fakes::{MemoryState, MemoryStorage};
-use bytes::Bytes;
-use support::{BLOCK, Fixture, GatedProtocol, Setup, URL, body, folder, settings};
-
-const WINDOW: Duration = Duration::from_secs(60);
-
-struct Undo {
-    fixture: Fixture,
-}
-
-impl Undo {
-    async fn start(protocol: GatedProtocol) -> Self {
-        Self::start_with(Setup::default(), protocol).await
-    }
-
-    async fn start_with(setup: Setup, protocol: GatedProtocol) -> Self {
-        let setup = Setup {
-            settings: Settings {
-                undo_window: WINDOW,
-                ..settings()
-            },
-            ..setup
-        };
-        let fixture = Fixture::start_with(setup, protocol).await;
-        Self { fixture }
-    }
-
-    async fn add(&self, queue: Option<QueueId>) -> JobId {
-        let add = AddJob {
-            input: Locator::parse(URL).expect("URL"),
-            directory: None,
-            queue,
-        };
-        self.fixture.engine.add(add).await.expect("add").id
-    }
-
-    async fn finished(&self) -> JobId {
-        let id = self.add(None).await;
-        self.fixture.wait_for_state(id, State::Complete).await;
-        id
-    }
-
-    /// Removes the job and keeps it for Undo.
-    async fn remove(&self, id: JobId, data: Data) -> bw_core::ids::RemovalId {
-        let engine = &self.fixture.engine;
-        let removed = engine.remove(id, data).await.expect("remove");
-        let removed = removed.expect("the removal can be undone");
-        engine.keep_for_undo(vec![removed]).expect("kept")
-    }
-}
-
-fn path() -> PathBuf {
-    folder().join("file.bin")
-}
-
-/// A finished file at `path()` that no job made.
-async fn file_at_path(storage: &MemoryStorage, data: &'static [u8]) {
-    let target = TargetPath::new(path()).expect("absolute");
-    let part = storage
-        .prepare(&target, None, Preallocate::Auto)
-        .await
-        .expect("prepare");
-    storage
-        .write_at(&part, 0, Bytes::from_static(data))
-        .await
-        .expect("write");
-    storage
-        .finalize(part, ConflictPolicy::Fail)
-        .await
-        .expect("finalize");
-}
+use bw_testkit::fakes::MemoryState;
+use support::undo::{Undo, WINDOW, path};
+use support::{BLOCK, GatedProtocol, Setup, body};
 
 #[tokio::test(start_paused = true)]
 async fn a_removed_job_comes_back_as_it_was() {
@@ -100,63 +28,6 @@ async fn a_removed_job_comes_back_as_it_was() {
     assert_eq!(restored.files_not_restored, Vec::<JobId>::new());
     assert_eq!(undo.fixture.engine.job(id).await, Ok(before));
     assert_eq!(undo.fixture.storage.file(&path()).as_deref(), Some(&body()[..]));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_trashed_file_comes_back_from_the_trash() {
-    let undo = Undo::start(GatedProtocol::open()).await;
-    let id = undo.finished().await;
-    let removal = undo.remove(id, Data::Delete).await;
-    assert_eq!(undo.fixture.storage.file(&path()), None);
-
-    let restored = undo.fixture.engine.restore(removal).await.expect("restore");
-
-    assert_eq!(restored.files_not_restored, Vec::<JobId>::new());
-    assert_eq!(undo.fixture.storage.file(&path()).as_deref(), Some(&body()[..]));
-    assert_eq!(undo.fixture.storage.trashed(&path()), None);
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_file_stays_in_the_trash_rather_than_replace_one_that_took_its_name() {
-    let undo = Undo::start(GatedProtocol::open()).await;
-    let id = undo.finished().await;
-    let removal = undo.remove(id, Data::Delete).await;
-    file_at_path(&undo.fixture.storage, b"someone else's").await;
-
-    let restored = undo.fixture.engine.restore(removal).await.expect("restore");
-
-    assert_eq!(restored.files_not_restored, vec![id]);
-    assert_eq!(restored.jobs[0].id, id);
-    let kept = undo.fixture.storage.file(&path());
-    assert_eq!(kept.as_deref(), Some(&b"someone else's"[..]));
-    assert_eq!(
-        undo.fixture.storage.trashed(&path()).as_deref(),
-        Some(&body()[..])
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_trash_that_gives_nothing_back_still_returns_the_job() {
-    let storage = MemoryStorage::default().with_folder(folder()).with_final_trash();
-    let setup = Setup {
-        storage: Arc::new(storage),
-        ..Setup::default()
-    };
-    let undo = Undo::start_with(setup, GatedProtocol::open()).await;
-    let id = undo.finished().await;
-    let removal = undo.remove(id, Data::Delete).await;
-
-    let restored = undo.fixture.engine.restore(removal).await.expect("restore");
-
-    assert_eq!(restored.files_not_restored, vec![id]);
-    assert_eq!(
-        undo.fixture.engine.job(id).await.map(|job| job.state),
-        Ok(State::Complete)
-    );
-    assert_eq!(
-        undo.fixture.storage.trashed(&path()).as_deref(),
-        Some(&body()[..])
-    );
 }
 
 #[tokio::test(start_paused = true)]

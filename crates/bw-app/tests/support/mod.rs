@@ -25,6 +25,7 @@ mod served_faults;
 mod served_stream;
 pub mod splitting;
 mod streams;
+pub mod undo;
 pub mod verifying;
 mod wait;
 
