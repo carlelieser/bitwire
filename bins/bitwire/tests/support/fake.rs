@@ -19,11 +19,7 @@ pub type Answer = dyn Fn(&Request, &Path) -> Option<Response> + Send + Sync;
 
 /// Writes `token` and a record of its socket in `data_dir`, and serves.
 pub fn serve(data_dir: &Path, token: &str, answer: Arc<Answer>) -> PathBuf {
-    std::fs::create_dir_all(data_dir).expect("create data dir");
-    std::fs::write(paths::token(data_dir), token).expect("write token");
-    let socket = data_dir.join("fake.sock");
-    let record = Endpoint::Socket(socket.clone()).record().expect("a record");
-    std::fs::write(paths::endpoint_record(data_dir), record).expect("write record");
+    let socket = record(data_dir, token);
     let listener = UnixListener::bind(&socket).expect("bind");
     let data_dir = data_dir.to_owned();
     tokio::spawn(async move {
@@ -31,6 +27,28 @@ pub fn serve(data_dir: &Path, token: &str, answer: Arc<Answer>) -> PathBuf {
             tokio::spawn(answer_on(stream, data_dir.clone(), Arc::clone(&answer)));
         }
     });
+    socket
+}
+
+/// Writes a token and a record of its socket in `data_dir`, and closes
+/// each connection it accepts unanswered.
+pub fn serve_closing(data_dir: &Path) -> PathBuf {
+    let socket = record(data_dir, "t");
+    let listener = UnixListener::bind(&socket).expect("bind");
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            drop(stream);
+        }
+    });
+    socket
+}
+
+fn record(data_dir: &Path, token: &str) -> PathBuf {
+    std::fs::create_dir_all(data_dir).expect("create data dir");
+    std::fs::write(paths::token(data_dir), token).expect("write token");
+    let socket = data_dir.join("fake.sock");
+    let record = Endpoint::Socket(socket.clone()).record().expect("a record");
+    std::fs::write(paths::endpoint_record(data_dir), record).expect("write record");
     socket
 }
 

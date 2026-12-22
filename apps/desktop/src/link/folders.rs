@@ -22,8 +22,8 @@ impl Folders {
     }
 
     /// Where this user's engine lives (ARCHITECTURE §8.2), as `bitwired`
-    /// and the CLI find it: portable mode, `BITWIRE_DATA_DIR`, else the
-    /// platform's per-user folders.
+    /// and the CLI find it: `BITWIRE_DATA_DIR`, else the platform's
+    /// per-user folders.
     pub fn per_user() -> Option<Self> {
         let location = location::this_user(None)?;
         Some(Self {

@@ -110,12 +110,15 @@ impl Engine {
     }
 
     /// The status and headers of the job's last probe. A stored value that
-    /// no longer decodes reads as absent, and the engine says so on stderr.
+    /// no longer decodes reads as absent, and the engine says so among its
+    /// warnings.
     pub async fn last_response(&self, id: JobId) -> Result<Option<ProbeResponse>, AppError> {
         self.job(id).await?;
         match self.core.shared.jobs.state.last_response(id).await {
             Err(error) if error.kind == StateErrorKind::Corrupt => {
-                eprintln!("bitwire: the last response of job {id} is unreadable and is ignored: {error}");
+                let warning = format!("the last response of job {id} is unreadable and is ignored: {error}");
+                // No log writer listening is no reason to fail the read.
+                let _ = self.core.warnings.send(warning);
                 Ok(None)
             }
             read => read.map_err(AppError::from),
