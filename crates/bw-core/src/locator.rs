@@ -45,6 +45,8 @@ pub enum LocatorErrorKind {
 /// An input that is not a usable locator.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocatorError {
+    /// The input as given, without the user name and password a URL's
+    /// authority may hold, so no error quotes them.
     pub input: String,
     pub kind: LocatorErrorKind,
 }
@@ -63,10 +65,12 @@ impl fmt::Display for LocatorError {
 
 impl std::error::Error for LocatorError {}
 
-/// The URL, magnet link, or path as a user would type it.
+/// The URL, magnet link, or path as a user would type it, without the user
+/// name and password a URL may hold: these are secrets (FEATURES F-2.6).
 impl fmt::Display for Locator {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Url(url) if has_login(url) => formatter.write_str(without_url_login(url).as_str()),
             Self::Url(url) => formatter.write_str(url.as_str()),
             Self::Magnet(magnet) => formatter.write_str(magnet.as_str()),
             Self::File(path) => write!(formatter, "{}", path.display()),
@@ -77,6 +81,20 @@ impl fmt::Display for Locator {
 const INFO_HASH_PREFIXES: [&str; 2] = ["urn:btih:", "urn:btmh:"];
 
 impl Locator {
+    /// Whether the input is a URL holding a user name or password.
+    pub fn has_login(&self) -> bool {
+        matches!(self, Self::Url(url) if has_login(url))
+    }
+
+    /// The input without the user name and password its URL may hold.
+    #[must_use]
+    pub fn without_login(&self) -> Self {
+        match self {
+            Self::Url(url) => Self::Url(without_url_login(url)),
+            other => other.clone(),
+        }
+    }
+
     /// The origin (scheme, host, and port) the input's cookies and headers
     /// are bound to. A magnet link or file is an origin of its own, equal
     /// to no other.
@@ -91,7 +109,7 @@ impl Locator {
     pub fn parse(input: &str) -> Result<Self, LocatorError> {
         let trimmed = input.trim();
         let error = |kind| LocatorError {
-            input: trimmed.to_owned(),
+            input: without_login(trimmed),
             kind,
         };
         let url = Url::parse(trimmed).map_err(|_| error(LocatorErrorKind::NotAnAbsoluteUrl))?;
@@ -119,6 +137,33 @@ impl Locator {
             input: path.display().to_string(),
             kind: LocatorErrorKind::NotAnAbsolutePath,
         })
+    }
+}
+
+fn has_login(url: &Url) -> bool {
+    !url.username().is_empty() || url.password().is_some()
+}
+
+fn without_url_login(url: &Url) -> Url {
+    let mut bare = url.clone();
+    // Only a URL with a host can hold a login, and such a URL can drop it.
+    let _ = bare.set_username("");
+    let _ = bare.set_password(None);
+    bare
+}
+
+/// `text` without what comes before the last `@` of the authority that
+/// follows its `://`, if any: the user name and password of a URL, even
+/// one that does not parse.
+fn without_login(text: &str) -> String {
+    let Some((scheme, rest)) = text.split_once("://") else {
+        return text.to_owned();
+    };
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, after) = rest.split_at(authority_end);
+    match authority.rsplit_once('@') {
+        Some((_, host)) => format!("{scheme}://{host}{after}"),
+        None => text.to_owned(),
     }
 }
 

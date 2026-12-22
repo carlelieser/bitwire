@@ -14,13 +14,13 @@ use bw_core::log::LogEvent;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{ClockPort, DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::request::RequestContext;
-use bw_core::request_rules;
+use bw_core::request_rules::{self, RequestRefusal};
 
 use crate::edit::valid_name;
 use crate::engine::absolute;
 use crate::request::check_connections;
 use crate::untouched::untouched;
-use crate::{AppError, Engine, category, fresh, history, jobs, log, name};
+use crate::{AppError, Engine, category, fresh, history, jobs, link_logins, log, name};
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,6 +92,16 @@ fn unsealed(contexts: &HashMap<JobId, (usize, RequestContext)>, extras: &Extras)
     positions
 }
 
+/// `new` with the user name and password its link holds moved into its
+/// credentials, unless it has its own, and gone from the link it stores
+/// and reports.
+fn login_moved(mut new: NewJob) -> Result<NewJob, RequestRefusal> {
+    let (input, login) = request_rules::take_login(new.job.input)?;
+    new.job.input = input;
+    link_logins::adopt(&mut new.context, login);
+    Ok(new)
+}
+
 /// What `Engine::add_all` did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Added {
@@ -133,8 +143,9 @@ impl Engine {
         let mut extras = Extras::default();
         let mut contexts = HashMap::new();
         for (index, add) in adds.into_iter().enumerate() {
-            let new: NewJob = add.into();
+            let new = login_moved(add.into()).map_err(AppError::RequestOption)?;
             request_rules::check(&new.context).map_err(AppError::RequestOption)?;
+            request_rules::check_sent_to(&new.context, &new.job.input).map_err(AppError::RequestOption)?;
             check_connections(new.max_connections).map_err(AppError::RequestOption)?;
             check_limit(new.download_limit, LimitField::DownloadLimit)?;
             let context = new.context.clone();

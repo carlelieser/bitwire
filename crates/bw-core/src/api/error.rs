@@ -5,7 +5,7 @@ use crate::api::settings::SettingLocked;
 use crate::category::CategoryField;
 use crate::job::JobErrorKind;
 use crate::limit_rules::{LimitField, LimitRule};
-use crate::ports::{FailureDetail, StorageErrorKind};
+use crate::ports::{AuthChallenge, FailureDetail, StorageErrorKind};
 use crate::request_rules::RequestField;
 use crate::search::QueryLimit;
 
@@ -164,6 +164,9 @@ pub enum ErrorField {
     /// `job.add`'s and `job.update`'s `conflict`.
     #[serde(rename = "conflict")]
     Conflict,
+    /// `job.add`'s, `job.update`'s, and `job.probe`'s `credentials`.
+    #[serde(rename = "credentials")]
+    Credentials,
     /// `job.list`'s `query`.
     #[serde(rename = "query")]
     Query,
@@ -197,6 +200,7 @@ impl From<RequestField> for ErrorField {
             RequestField::Referrer => Self::Referrer,
             RequestField::MaxConnections => Self::MaxConnections,
             RequestField::Conflict => Self::Conflict,
+            RequestField::Credentials => Self::Credentials,
         }
     }
 }
@@ -240,4 +244,7 @@ pub struct ErrorCause {
     /// What went wrong beyond the kind, when the adapter could tell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<FailureDetail>,
+    /// How the server asked for a sign-in, for `auth_required`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub challenge: Option<AuthChallenge>,
 }

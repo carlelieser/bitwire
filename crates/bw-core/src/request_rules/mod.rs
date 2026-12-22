@@ -4,6 +4,8 @@
 //! [`MAX_VALUE_BYTES`], all of them together [`MAX_TOTAL_BYTES`], and there
 //! are at most [`MAX_HEADERS`] headers. A refusal names the option, and a
 //! header by its place in `headers`, never by its name or value.
+//! Credentials go only to an `https` origin unless the person allowed
+//! otherwise.
 
 use std::fmt;
 
@@ -11,8 +13,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use self::values::{check_filled, check_length, check_printable, is_token};
 use crate::locator::Locator;
 use crate::request::{Referrer, RequestContext};
+
+mod credentials;
+mod values;
+
+pub use self::credentials::{check_sent_to, may_send_to, take_login};
 
 /// The per-job option a refusal is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -24,6 +32,7 @@ pub enum RequestField {
     Referrer,
     MaxConnections,
     Conflict,
+    Credentials,
 }
 
 impl RequestField {
@@ -36,6 +45,7 @@ impl RequestField {
             Self::Referrer => "referrer",
             Self::MaxConnections => "maxConnections",
             Self::Conflict => "conflict",
+            Self::Credentials => "credentials",
         }
     }
 }
@@ -66,8 +76,14 @@ impl RequestRefusal {
         self
     }
 
-    fn at_header(mut self, index: usize, part: &str) -> Self {
-        self.path = format!("headers[{index}].{part}");
+    fn at_header(self, index: usize, part: &str) -> Self {
+        self.at(&format!("headers[{index}].{part}"))
+    }
+
+    /// The same refusal at `path` in the params, such as a link's.
+    #[must_use]
+    pub fn at(mut self, path: &str) -> Self {
+        path.clone_into(&mut self.path);
         self
     }
 }
@@ -133,6 +149,9 @@ pub fn check(context: &RequestContext) -> Result<(), RequestRefusal> {
         check_header(index, name, value.expose())?;
     }
     check_total(context)?;
+    if let Some(given) = &context.credentials {
+        credentials::check(given)?;
+    }
     if let Some(cookies) = &context.cookies {
         check_filled(RequestField::Cookies, "cookies", cookies.expose())?;
     }
@@ -142,9 +161,10 @@ pub fn check(context: &RequestContext) -> Result<(), RequestRefusal> {
     context.referrer.as_deref().map_or(Ok(()), check_referrer)
 }
 
-/// Refuses cookies or headers given once for several inputs when the
-/// inputs that take them are on more than one origin (scheme, host, and
-/// port), so no site gets another's secrets; cookies are checked first.
+/// Refuses cookies, headers, or credentials given once for several inputs
+/// when the inputs that take them are on more than one origin (scheme,
+/// host, and port), so no site gets another's secrets; checked in that
+/// order.
 /// `takes(index, field)` says whether `inputs[index]` takes the shared
 /// `field` rather than its own. A magnet or file is an origin of its own.
 pub fn check_one_origin(
@@ -155,6 +175,7 @@ pub fn check_one_origin(
     let secrets = [
         (RequestField::Cookies, shared.cookies.is_some()),
         (RequestField::Headers, !shared.headers.is_empty()),
+        (RequestField::Credentials, shared.credentials.is_some()),
     ];
     for (field, _) in secrets.into_iter().filter(|(_, is_given)| *is_given) {
         let mut origins = inputs
@@ -184,7 +205,7 @@ pub fn referrer(text: &str) -> Result<Referrer, RequestRefusal> {
 }
 
 /// Refuses options that hold more than [`MAX_TOTAL_BYTES`] together; only
-/// headers can get there, as each other option is one value.
+/// headers can get there, as each other option holds at most two values.
 fn check_total(context: &RequestContext) -> Result<(), RequestRefusal> {
     let headers = context
         .headers
@@ -196,7 +217,8 @@ fn check_total(context: &RequestContext) -> Result<(), RequestRefusal> {
         .map_or(0, |cookies| cookies.expose().len());
     let user_agent = context.user_agent.as_ref().map_or(0, String::len);
     let referrer = context.referrer.as_ref().map_or(0, |url| url.as_str().len());
-    let total = headers.sum::<usize>() + cookies + user_agent + referrer;
+    let login = context.credentials.as_ref().map_or(0, credentials::length);
+    let total = headers.sum::<usize>() + cookies + user_agent + referrer + login;
     if total <= MAX_TOTAL_BYTES {
         return Ok(());
     }
@@ -241,39 +263,4 @@ fn check_header(index: usize, name: &str, value: &str) -> Result<(), RequestRefu
     }
     check_printable(RequestField::Headers, &header, value)
         .map_err(|refusal| refusal.at_header(index, "value"))
-}
-
-fn check_filled(field: RequestField, what: &str, value: &str) -> Result<(), RequestRefusal> {
-    if value.trim().is_empty() {
-        return Err(RequestRefusal::new(field, format!("{what} must not be empty")));
-    }
-    check_printable(field, what, value)
-}
-
-fn check_length(field: RequestField, what: &str, value: &str) -> Result<(), RequestRefusal> {
-    if value.len() <= MAX_VALUE_BYTES {
-        return Ok(());
-    }
-    let reason = format!("{what} may hold at most {} KiB", MAX_VALUE_BYTES / 1024);
-    Err(RequestRefusal::new(field, reason))
-}
-
-fn check_printable(field: RequestField, what: &str, value: &str) -> Result<(), RequestRefusal> {
-    check_length(field, what, value)?;
-    if value.bytes().all(is_printable) {
-        return Ok(());
-    }
-    Err(RequestRefusal::new(
-        field,
-        format!("{what} may hold only printable ASCII characters"),
-    ))
-}
-
-fn is_printable(byte: u8) -> bool {
-    byte == b'\t' || (0x20..=0x7e).contains(&byte)
-}
-
-/// A `tchar` of RFC 9110 §5.6.2.
-fn is_token(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte)
 }

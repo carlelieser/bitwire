@@ -2,9 +2,9 @@
 // `job.update` check them, each entry's own in place of the shared ones,
 // and kept only as `job.get` shows them, so no value is ever held.
 
-import type { AddInput, AddOptions, ConflictPolicy, ErrorField, OptionsChange, RequestParams, RequestView } from "../engine/rpc.gen";
+import type { AddEntry, AddInput, AddOptions, ConflictPolicy, ErrorField, OptionsChange, RequestParams, RequestView } from "../engine/rpc.gen";
 import { SLOW_REQUEST_MS } from "./jobs";
-import { Refusal, type Values, check, checkCappedLimit, checkConnections, checkDownloadLimit, referrerOf } from "./requestRules";
+import { Refusal, type Values, check, checkCappedLimit, checkConnections, checkDownloadLimit, checkSentTo, referrerOf } from "./requestRules";
 
 /** What one job of a `job.add` takes: its request view, its own limits, and its conflict policy. */
 export interface Planned {
@@ -32,6 +32,7 @@ function valuesOf(params: RequestParams): Values {
     ...(params.cookies === undefined ? {} : { cookies: params.cookies }),
     ...(params.userAgent === undefined ? {} : { userAgent: params.userAgent }),
     ...(params.referrer === undefined ? {} : { referrer: referrerOf(params.referrer) }),
+    ...(params.credentials === undefined ? {} : { credentials: params.credentials }),
   };
 }
 
@@ -47,6 +48,7 @@ function changed(values: Values, change: OptionsChange): Values {
     cookies: replaced(values.cookies, change.cookies),
     userAgent: replaced(values.userAgent, change.userAgent),
     referrer: replaced(values.referrer, referrer),
+    credentials: replaced(values.credentials, change.credentials),
   };
   return Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== undefined)) as unknown as Values;
 }
@@ -77,19 +79,47 @@ function viewOf(values: Values): RequestView | undefined {
     ...(values.referrer === undefined ? {} : { referrerOrigin: new URL(values.referrer).origin }),
     ...(values.headers.length === 0 ? {} : { headerNames: values.headers.map((header) => header.name) }),
     ...(values.cookies === undefined ? {} : { cookies: cookieNames(values.cookies) }),
+    ...(values.credentials === undefined ? {} : { credentials: { scheme: values.credentials.scheme, allowUnencrypted: values.credentials.allowUnencrypted ?? false } }),
   };
   return Object.keys(view).length === 0 ? undefined : view;
 }
 
-/** `job.probe`'s options, refused as the engine refuses them. */
-export function checkProbe(options: RequestParams | undefined): void {
-  within("options", () => check(valuesOf(options ?? {})));
+/** Refuses a new link on another origin than `current` for a job that has credentials. */
+export function checkRefreshOrigin(hasCredentials: boolean, current: string, next: string): void {
+  if (hasCredentials && originOf(current) !== originOf(next)) {
+    const reason = "the job's credentials may not go to another site; the new link must keep its origin";
+    throw new Refusal("credentials", "credentials", reason).toError();
+  }
+}
+
+/** `job.probe`'s options for `input`, refused as the engine refuses them. */
+export function checkProbe(options: RequestParams | undefined, input: string): void {
+  within("options", () => {
+    const values = valuesOf(options ?? {});
+    check(values);
+  });
+  checkLinkLogin(input, "input");
+  within("options", () => checkSentTo(valuesOf(options ?? {}).credentials, input));
+}
+
+/** Refuses a login `link` holds that the engine could not send, at `path`, the link's own place in the params. */
+function checkLinkLogin(link: string, path: string): void {
+  const login = loginOf(link);
+  if (login === undefined) {
+    return;
+  }
+  try {
+    check({ headers: [], credentials: login });
+  } catch (error) {
+    throw error instanceof Refusal ? new Refusal(error.field, path, error.reason).toError() : error;
+  }
 }
 
 /** The options bound to one origin, in the order the engine checks them. */
 const SECRETS: readonly (readonly [ErrorField, (options: AddOptions) => boolean, (own: OptionsChange) => boolean])[] = [
   ["cookies", (options) => options.cookies !== undefined, (own) => own.cookies !== undefined],
   ["headers", (options) => (options.headers?.length ?? 0) > 0, (own) => own.headers !== undefined],
+  ["credentials", (options) => options.credentials !== undefined, (own) => own.credentials !== undefined],
 ];
 
 const ownOf = (input: AddInput): OptionsChange | undefined => (typeof input === "string" ? undefined : input.options);
@@ -101,7 +131,7 @@ function originOf(input: string): string | symbol {
   return origin === undefined || origin === "null" ? Symbol(input) : origin;
 }
 
-/** Refuses shared cookies or headers that inputs of more than one origin would take. */
+/** Refuses shared cookies, headers, or credentials that inputs of more than one origin would take. */
 function checkOrigins(inputs: readonly AddInput[], options: AddOptions): void {
   for (const [field, isShared, isReplaced] of SECRETS) {
     const inheriting = inputs.filter((input) => isShared(options) && !isReplaced(ownOf(input) ?? {}));
@@ -109,6 +139,27 @@ function checkOrigins(inputs: readonly AddInput[], options: AddOptions): void {
       throw new Refusal(field, field, `the shared ${field} would reach more than one site; give each input its own`);
     }
   }
+}
+
+/** The user name and password a link holds, as credentials that may go over `http` only when the link is `http`. */
+function loginOf(input: string): Values["credentials"] {
+  const url = URL.parse(input);
+  if (url === null || url.username === "") {
+    return undefined;
+  }
+  const decode = (text: string) => decodeURIComponent(text);
+  return { scheme: "password", userName: decode(url.username), password: decode(url.password), allowUnencrypted: url.protocol === "http:" };
+}
+
+/** `entry` without the user name and password its link holds, as the engine stores and reports it. */
+export function withoutLogin(entry: AddEntry): AddEntry {
+  const url = URL.parse(entry.input);
+  if (url === null || (url.username === "" && url.password === "")) {
+    return entry;
+  }
+  url.username = "";
+  url.password = "";
+  return { ...entry, input: url.href };
 }
 
 function planned(values: Values, limits: Limits, conflict: ConflictPolicy | undefined): Planned {
@@ -140,24 +191,39 @@ export function planAdd(inputs: readonly AddInput[], options: AddOptions = {}): 
     return values;
   });
   inputs.forEach((input, index) => checkOverwrite(input, index, options));
-  return inputs.map((input, index) =>
-    within(`inputs[${index}].options`, () => {
-      const own = ownOf(input);
+  inputs.forEach((input, index) => checkLinkLogin(inputOf(input), typeof input === "string" ? `inputs[${index}]` : `inputs[${index}].input`));
+  return inputs.map((input, index) => {
+    const own = ownOf(input);
+    const isShared = own?.credentials === undefined;
+    const values = within(`inputs[${index}].options`, () => {
       if (own === undefined) {
-        return planned(shared, { maxConnections: options.maxConnections, downloadLimit: options.downloadLimit }, options.conflict);
+        return shared;
       }
       checkChange(own);
       checkCappedLimit(inputOf(input), own.downloadLimit);
-      const values = changed(shared, own);
-      check(values);
-      return planned(values, { maxConnections: replaced(options.maxConnections, own.maxConnections), downloadLimit: replaced(options.downloadLimit, own.downloadLimit) }, own.conflict ?? options.conflict);
-    }),
-  );
+      const merged = changed(shared, own);
+      check(merged);
+      return merged;
+    });
+    within(isShared ? "options" : `inputs[${index}].options`, () => checkSentTo(values.credentials, inputOf(input)));
+    const login = loginOf(inputOf(input));
+    const signed = values.credentials === undefined && login !== undefined ? { ...values, credentials: login } : values;
+    const limits =
+      own === undefined
+        ? { maxConnections: options.maxConnections, downloadLimit: options.downloadLimit }
+        : { maxConnections: replaced(options.maxConnections, own.maxConnections), downloadLimit: replaced(options.downloadLimit, own.downloadLimit) };
+    return planned(signed, limits, own?.conflict ?? options.conflict);
+  });
 }
 
-/** Refuses `job.update`'s request options and limits as the engine does, before anything changes. */
-export function checkUpdate(change: OptionsChange): void {
-  within(undefined, () => checkChange(change));
+/** Refuses `job.update`'s request options and limits as the engine does, before anything changes; credentials for the job's `input` too. */
+export function checkUpdate(change: OptionsChange, input?: string): void {
+  within(undefined, () => {
+    checkChange(change);
+    if (input !== undefined) {
+      checkSentTo(change.credentials ?? undefined, input);
+    }
+  });
 }
 
 /** A job's view after `job.update`'s `change`; the fake keeps no values, so a kept option keeps its names. */
@@ -171,6 +237,7 @@ export function updatedView(current: RequestView | undefined, change: OptionsCha
     referrerOrigin: keep("referrerOrigin", change.referrer),
     headerNames: keep("headerNames", change.headers),
     cookies: keep("cookies", change.cookies),
+    credentials: keep("credentials", change.credentials),
   } as RequestView;
   const shown = Object.fromEntries(Object.entries(view).filter(([, value]) => value !== undefined)) as RequestView;
   return Object.keys(shown).length === 0 ? undefined : shown;

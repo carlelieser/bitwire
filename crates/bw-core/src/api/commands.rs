@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::request::{OptionsChange, RequestHeader};
+use super::request::{CredentialsParams, OptionsChange, RequestHeader};
 use super::select::Selection;
 use crate::path::ConflictPolicy;
 use crate::request::Secret;
@@ -161,6 +161,14 @@ pub struct UpdateParams {
     /// needs the job's name to be known, or `name` in the same update.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conflict: Option<ConflictPolicy>,
+    /// Replaces the credentials, or `null` to remove them.
+    #[serde(
+        default,
+        deserialize_with = "super::queue::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(extend("x-clearable" = true))]
+    pub credentials: Option<Option<CredentialsParams>>,
 }
 
 impl UpdateParams {
@@ -174,6 +182,7 @@ impl UpdateParams {
             user_agent: self.user_agent.clone(),
             referrer: self.referrer.clone(),
             conflict: self.conflict,
+            credentials: self.credentials.clone(),
         }
     }
 }

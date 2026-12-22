@@ -88,9 +88,14 @@ fn a_failure_with_a_detail_reads_as_its_detail_rather_than_its_kind() {
         serde_json::from_str(include_str!("../../../ui/src/jobs/failureDetails.json")).expect("a map");
     let mut job = job("a.iso", "failed");
 
-    assert_eq!(words.len(), 5);
+    assert_eq!(words.len(), 9);
     for (detail, words) in words {
-        let error = json!({ "kind": "storage", "detail": detail });
+        let kind = if detail.contains("sign_in") {
+            "auth_required"
+        } else {
+            "storage"
+        };
+        let error = json!({ "kind": kind, "detail": detail });
         job.error = Some(serde_json::from_value::<JobErrorView>(error).expect("an error"));
         assert_eq!(failed(&job).body, format!("Failed · {words}"));
     }

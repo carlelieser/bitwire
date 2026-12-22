@@ -12,19 +12,19 @@ use std::sync::Arc;
 
 use bw_core::ids::JobId;
 use bw_core::path::TargetPath;
-use bw_core::ports::{Preallocate, ProtocolPort, ResourceRecord};
-use bw_core::request::RangeRequest;
+use bw_core::ports::{JobRecord, Preallocate, ProtocolPort, ResourceRecord};
+use bw_core::request::{RangeRequest, SourceRef};
 use bw_core::segment::initial;
 use tokio::sync::watch;
 
 use crate::actor::{Halt, Stop};
 use crate::bandwidth::Paced;
 use crate::engine::Shared;
-use crate::halt::storage_halt;
-use crate::hosts;
-use crate::plan::Plan;
+use crate::halt::{app_failure, storage_halt};
+use crate::plan::{Plan, Previous};
 use crate::progress::Progress;
 use crate::segmented::Connections;
+use crate::{hosts, link_logins};
 use remote::Remote;
 
 /// A plan with its part file open and its progress tracked.
@@ -50,19 +50,34 @@ pub(crate) struct Attempt<'a> {
 }
 
 impl Attempt<'_> {
+    /// Runs the attempt, then lets the adapter forget what it kept for the
+    /// attempt's source.
     pub async fn run(&mut self) -> Result<(), Halt> {
-        let job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
+        let mut job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
+        if job.input.has_login() {
+            let moving = link_logins::move_one(self.shared, self.id);
+            job = self.until_stopped(moving).await?.map_err(app_failure)?;
+        }
         let (previous, source) = self.source(&job).await?;
-        if let Some(plan) = self.downloaded(&job, &previous).await? {
+        let source_id = source.id;
+        let outcome = self.fetch(&job, previous, source).await;
+        if let Some(protocol) = self.shared.protocol_for(&job) {
+            protocol.release(source_id);
+        }
+        outcome
+    }
+
+    async fn fetch(&mut self, job: &JobRecord, previous: Previous, source: SourceRef) -> Result<(), Halt> {
+        if let Some(plan) = self.downloaded(job, &previous).await? {
             return self.verify_downloaded(plan, &job.checksums).await;
         }
-        let remote = self.remote(&job, source).await?;
+        let remote = self.remote(job, source).await?;
         let probe = self.probe(&remote).await?;
         // Held past the transfer, which asks the limiter whether it waited.
         let paced = self.paced(Arc::clone(&remote.protocol)).await?;
         let plan = {
             let _naming = self.shared.naming.lock().await;
-            let plan = self.plan(&job, previous, &probe).await?;
+            let plan = self.plan(job, previous, &probe).await?;
             self.record(&plan).await?;
             plan
         };

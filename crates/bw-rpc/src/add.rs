@@ -9,6 +9,7 @@ use bw_core::api::request::OptionsChange;
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::Checksum;
 use bw_core::limit_rules::{LimitField, LimitRefusal, check_limit};
+use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
 use bw_core::request::RequestContext;
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
@@ -33,11 +34,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     let shared = Shared::new(&params.options).map_err(|error| error.within(OPTIONS))?;
     let directory = directory(&params.options)?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
-    let inputs = params
-        .inputs
-        .iter()
-        .map(|input| locator(input.input()))
-        .collect::<Result<Vec<_>, _>>()?;
+    let inputs = links(&params.inputs)?;
     let takes = |index: usize, field| takes_shared(&params.inputs[index], field);
     request_rules::check_one_origin(&shared.context, &inputs, takes)
         .map_err(|refusal| refused(refusal.within(OPTIONS)))?;
@@ -78,6 +75,26 @@ fn add_result(engine: &Engine, added: &Added) -> AddResult {
             })
             .collect(),
     }
+}
+
+/// Each entry's input, in order, or the first refusal.
+fn links(inputs: &[AddInput]) -> Result<Vec<Locator>, RpcError> {
+    let links = inputs.iter().enumerate();
+    links.map(|(index, input)| link(index, input)).collect()
+}
+
+/// The entry's input, refused at its own path when the login it holds could
+/// not be sent; the engine moves that login into the credentials.
+fn link(index: usize, input: &AddInput) -> Result<Locator, RpcError> {
+    let link = locator(input.input())?;
+    if let Err(refusal) = request_rules::take_login(link.clone()) {
+        let path = match input {
+            AddInput::Input(_) => format!("inputs[{index}]"),
+            AddInput::Entry(_) => format!("inputs[{index}].input"),
+        };
+        return Err(refused(refusal.at(&path)));
+    }
+    Ok(link)
 }
 
 /// The call's folder, which must be absolute.
@@ -205,6 +222,12 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
             conflict: shared.conflict,
         },
     };
+    if let Err(refusal) = request_rules::check_sent_to(&own.context, &job.input) {
+        if takes_shared(input, RequestField::Credentials) {
+            return Err(EntryError::Other(refused(refusal.within(OPTIONS))));
+        }
+        return Err(EntryError::Option(refusal));
+    }
     let (name, checksums, category) = match input {
         AddInput::Input(_) => (None, Vec::new(), None),
         AddInput::Entry(entry) => (
@@ -270,5 +293,6 @@ fn takes_shared(input: &AddInput, field: RequestField) -> bool {
         RequestField::Referrer => own.referrer.is_none(),
         RequestField::MaxConnections => own.max_connections.is_none(),
         RequestField::Conflict => own.conflict.is_none(),
+        RequestField::Credentials => own.credentials.is_none(),
     }
 }

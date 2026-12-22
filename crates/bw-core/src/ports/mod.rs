@@ -23,7 +23,7 @@ pub use clock::ClockPort;
 pub use conflict::JobConflict;
 pub use credentials::{CredentialError, CredentialErrorKind, CredentialPort};
 pub use events::{DomainEvent, EventSink};
-pub use failure::{AdapterFailure, FailureDetail, InputForm, Retry};
+pub use failure::{AdapterFailure, AuthChallenge, AuthScheme, FailureDetail, InputForm, Retry};
 pub use job_query::{JobMatch, JobQuery, SizeRange, TimeRange};
 pub use net_env::NetEnvPort;
 pub use policy::{ManagedPolicy, PolicyError, PolicyPort};
