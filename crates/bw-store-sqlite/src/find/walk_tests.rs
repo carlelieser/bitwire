@@ -12,7 +12,7 @@ use bw_core::time::Timestamp;
 use rusqlite::Connection;
 use rusqlite::functions::FunctionFlags;
 
-use super::fixture::{COMMON_QUEUE, RARE_QUEUE, by, category, first_page};
+use super::fixture::{COMMON_QUEUE, RARE_QUEUE, by, category, first_page, text};
 use super::walk::{WALK_BUDGET, find_with};
 use super::{Clause, Conditions, page};
 use crate::SqliteStore;
@@ -188,4 +188,30 @@ fn matches_the_next_round_could_hold_are_sorted_rather_than_walked() {
 
     assert_eq!(page, (RARE_FROM..RARE_FROM + 101).collect::<Vec<_>>());
     assert_eq!(visits, budget() + JOBS - RARE_FROM);
+}
+
+/// The same jobs as the longer round walks, searched for a word every job
+/// has: a search sorts its matches after the first round, reading each job
+/// the word is in once, rather than read them all again for a second.
+#[test]
+fn a_search_sorts_its_matches_after_one_round() {
+    let store = SqliteStore::in_memory().expect("open");
+    let connection = store.connection.lock().expect("connection");
+    spread(&connection);
+    let older = JOBS - budget();
+    let searched = JobMatch {
+        added: TimeRange {
+            since: None,
+            before: Some(Timestamp(i64::try_from(older).expect("small"))),
+        },
+        ..text("common")
+    };
+
+    let (page, visits) = visited(
+        &connection,
+        &first_page(searched, by(SortBy::Size, Direction::Descending)),
+    );
+
+    assert_eq!(page, (older - 101..older).rev().collect::<Vec<_>>());
+    assert_eq!(visits, budget() + JOBS);
 }

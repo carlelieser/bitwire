@@ -5,7 +5,8 @@
 //! cursor, up to that round's length; when they are no more, it reads them
 //! through the filters' own index and sorts them instead of walking it.
 //! So a page costs a few times the cheaper of walking to its last job and
-//! reading its matches, and `WALK_BUDGET` jobs more at most.
+//! reading its matches, and `WALK_BUDGET` jobs more at most. A search
+//! sorts after its first round.
 
 use bw_core::ports::JobQuery;
 use rusqlite::types::Value;
@@ -64,7 +65,7 @@ where
                 return Ok(found);
             }
             budget = budget.saturating_mul(GROWTH);
-            if self.has_at_most(budget)? {
+            if self.is_search() || self.has_at_most(budget)? {
                 return self.sorted();
             }
             round = conditions.clone();
@@ -106,6 +107,13 @@ where
             ..self.query.clone()
         };
         (self.read)(self.connection, bounded, &rest)
+    }
+
+    /// Every read of a search, a round or a count, first reads every match
+    /// from `jobs_fts`, so a search sorts its matches after one round
+    /// rather than read them all again for each next one.
+    fn is_search(&self) -> bool {
+        self.query.filter.text.is_some()
     }
 
     /// Whether the page's matches past its cursor are `budget` or fewer,
