@@ -1611,7 +1611,7 @@ export class EngineApi {
   }
 
   /**
-   * Gives a failed job a new link and queues it again.
+   * Gives a failed job a new link and queues it again. A link on another origin is refused while the job has saved cookies or headers, which go only to their own.
    */
   jobRefreshSource(params: JobRefreshSourceParams): Promise<JobView> {
     return this.caller.call("job.refreshSource", params) as Promise<JobView>;

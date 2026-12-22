@@ -3334,7 +3334,7 @@
           "$ref": "#/components/schemas/JobView"
         }
       },
-      "summary": "Gives a failed job a new link and queues it again.",
+      "summary": "Gives a failed job a new link and queues it again. A link on another origin is refused while the job has saved cookies or headers, which go only to their own.",
       "x-scope": "control"
     },
     {
