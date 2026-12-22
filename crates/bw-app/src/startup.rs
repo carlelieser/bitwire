@@ -35,8 +35,9 @@ pub(crate) async fn default_queue(jobs: &Jobs) -> Result<QueueId, AppError> {
     Ok(id)
 }
 
-/// Work in flight died with the previous process; such jobs queue again and
-/// resume from their last checkpoint. This is recovery, not a transition.
+/// Work in flight ended with the previous process; such jobs queue again
+/// and resume from their last checkpoint. This is recovery, not a
+/// transition. A job the engine did not log as stopped was interrupted.
 pub(crate) async fn requeue_interrupted(jobs: &Jobs) -> Result<(), AppError> {
     let interrupted = jobs
         .state
@@ -45,18 +46,25 @@ pub(crate) async fn requeue_interrupted(jobs: &Jobs) -> Result<(), AppError> {
         .into_iter()
         .filter(|job| holds_slot(job.state));
     let at = jobs.clock.wall();
-    let writes: Vec<StateWrite> = interrupted
-        .flat_map(|job| {
-            let logged = log::note(job.id, at, LogEvent::Interrupted);
-            let requeued = StateWrite::put_job(JobRecord {
-                state: State::Queued,
-                // When the crash ended the run is unknown, so it adds no time.
-                started_at: None,
-                retry_at: None,
-                ..job
-            });
-            [requeued, logged]
-        })
-        .collect();
+    let mut writes = Vec::new();
+    for job in interrupted {
+        if !was_stopped(jobs, &job).await? {
+            writes.push(log::note(job.id, at, LogEvent::Interrupted));
+        }
+        writes.push(StateWrite::put_job(JobRecord {
+            state: State::Queued,
+            // When the run ended is unknown, so it adds no time.
+            started_at: None,
+            retry_at: None,
+            ..job
+        }));
+    }
     jobs.commit(writes).await
+}
+
+/// Whether the engine logged quitting as the job's newest entry.
+async fn was_stopped(jobs: &Jobs, job: &JobRecord) -> Result<bool, AppError> {
+    let log = jobs.state.job_log(job.id, None).await?;
+    let newest = log.entries.last().map(|logged| &logged.entry.event);
+    Ok(newest == Some(&LogEvent::Stopped))
 }

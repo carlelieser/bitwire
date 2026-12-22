@@ -479,6 +479,8 @@ export type LogEntryView = {
   message?: string;
   storage?: StorageFault;
 } | {
+  kind: "stopped";
+} | {
   kind: "interrupted";
 } | {
   kind: "retried";

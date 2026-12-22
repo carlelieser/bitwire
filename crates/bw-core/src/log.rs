@@ -91,6 +91,8 @@ pub enum LogEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         storage: Option<StorageFault>,
     },
+    /// The engine quit while the job ran; it queues again at the next start.
+    Stopped,
     /// The engine stopped without stopping the job, as in a crash; the
     /// job was queued again as the engine started.
     Interrupted,

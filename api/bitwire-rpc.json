@@ -1205,6 +1205,19 @@
             "type": "object"
           },
           {
+            "description": "The engine quit while the job ran; it queues again at the next start.",
+            "properties": {
+              "kind": {
+                "const": "stopped",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
             "description": "The engine stopped without stopping the job, as in a crash; the\njob was queued again as the engine started.",
             "properties": {
               "kind": {
