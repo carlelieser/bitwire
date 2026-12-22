@@ -1,10 +1,11 @@
-//! How a retention pass runs beside the engine's life (FEATURES F-3.4,
-//! ARCHITECTURE §2): it runs as the engine starts, skips a job it cannot
-//! remove, and a stop waits for the job under way and ends the pass there.
+//! How a retention pass runs through the jobs it lists (FEATURES F-3.4,
+//! ARCHITECTURE §2): it runs as the engine starts, goes in the order the
+//! jobs started to age, skips a job that is gone or cannot be removed, and
+//! a stop waits for the job under way and ends the pass there.
 
 mod support;
 
-use bw_core::ports::{DomainEvent, StateWrite};
+use bw_core::ports::{DomainEvent, StatePort, StateWrite};
 use bw_core::retention::Retention;
 use support::history::{Begin, EVERY, History, PAUSE};
 use support::{Setup, idle, within};
@@ -32,6 +33,21 @@ async fn a_due_pass_runs_as_the_engine_starts() {
     .await;
 
     assert!(!again.is_listed(old).await, "gone before the first timer");
+}
+
+#[tokio::test(start_paused = true)]
+async fn jobs_are_removed_and_announced_in_the_order_they_started_to_age() {
+    let history = History::start(Retention::Days(30), 100).await;
+    let ids = [
+        history.complete(43).await,
+        history.complete(41).await,
+        history.complete(42).await,
+    ];
+
+    history.pass_after(EVERY).await;
+
+    let order = [ids[0], ids[2], ids[1]].map(|job| DomainEvent::JobRemoved { job });
+    assert_eq!(removals(&history), order);
 }
 
 #[tokio::test(start_paused = true)]
@@ -76,6 +92,32 @@ async fn a_stop_waits_for_a_pass_under_way_which_then_removes_nothing() {
 
     assert!(history.is_listed(old).await, "left for the next start");
     assert_eq!(removals(&history), []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_gone_between_listing_and_removal_is_skipped() {
+    let (history, gated) = History::gated(Retention::Forever).await;
+    let ids = [
+        history.complete(42).await,
+        history.complete(41).await,
+        history.complete(40).await,
+    ];
+    history.clock.advance(PAUSE);
+    let at = history.clock.elapsed();
+    gated.hold_next_job_read();
+    history.patch("30d").await;
+    gated.read_held().await;
+
+    let gone = StateWrite::DeleteJob(ids[1]);
+    history.fixture.state.commit(vec![gone]).await.expect("delete");
+    gated.release();
+    history.finished_pass(at).await;
+
+    assert!(!history.is_listed(ids[0]).await);
+    assert!(!history.is_listed(ids[2]).await);
+    let announced = [ids[0], ids[2]].map(|job| DomainEvent::JobRemoved { job });
+    assert_eq!(removals(&history), announced);
+    assert_eq!(history.warnings(), Vec::<String>::new());
 }
 
 #[tokio::test(start_paused = true)]

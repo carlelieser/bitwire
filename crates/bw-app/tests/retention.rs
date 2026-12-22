@@ -5,7 +5,7 @@ mod support;
 
 use std::time::Duration;
 
-use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
+use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::ports::{DomainEvent, JobMatch, JobQuery, SealedContext, StatePort, StateWrite};
 use bw_core::retention::Retention;
 use bw_core::search::SearchText;
@@ -56,13 +56,22 @@ async fn only_finished_jobs_age() {
         resume_step: None,
     };
     let old = Some(START - 400 * DAY);
-    let kept = [
-        history.seed(failure, old).await,
-        history.seed(paused, old).await,
-        history.seed(State::Waiting, old).await,
-        history.seed(State::Verifying, old).await,
-        history.seed(State::Complete, None).await,
+    let processing = State::PostProcessing { step: StepIndex(0) };
+    let unfinished = [
+        State::Queued,
+        State::Starting,
+        State::Resolving,
+        State::Active,
+        processing,
+        failure,
+        paused,
+        State::Waiting,
+        State::Verifying,
     ];
+    let mut kept = vec![history.seed(State::Complete, None).await];
+    for state in unfinished {
+        kept.push(history.seed(state, old).await);
+    }
     let removed = history.complete(400).await;
 
     history.pass_after(EVERY).await;
@@ -121,6 +130,23 @@ async fn setting_the_policy_applies_it_at_once() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn resetting_the_policy_applies_it_at_once() {
+    let history = History::start(Retention::Days(30), 100).await;
+    history.patch("forever").await;
+    let old = history.complete(40).await;
+    history.pass_after(EVERY).await;
+    assert!(history.is_listed(old).await);
+    history.clock.advance(PAUSE);
+    let at = history.clock.elapsed();
+
+    let keys = Some(vec!["history.retention".to_owned()]);
+    history.fixture.engine.reset_settings(keys).await.expect("reset");
+    history.finished_pass(at).await;
+
+    assert!(!history.is_listed(old).await, "back to 30 days");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_policy_set_to_forever_stops_a_pass_between_batches() {
     let history = History::start(Retention::Days(30), 3).await;
     for _ in 0..7 {
@@ -173,7 +199,7 @@ async fn a_removed_job_is_announced_and_leaves_no_context_or_search_words() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_file_of_a_removed_job_stays_on_disk() {
+async fn a_removed_job_takes_its_log_and_leaves_its_file_on_disk() {
     let history = History::start(Retention::Days(30), 100).await;
     let add = bw_app::AddJob {
         input: bw_core::locator::Locator::parse(support::URL).expect("URL"),
@@ -182,10 +208,13 @@ async fn the_file_of_a_removed_job_stays_on_disk() {
     };
     let id = history.fixture.engine.add(add).await.expect("add").id;
     history.fixture.wait_for_state(id, State::Complete).await;
+    assert!(!history.fixture.logged(id).await.is_empty());
 
     history.pass_after(Duration::from_secs(31 * DAY as u64)).await;
 
     assert!(!history.is_listed(id).await);
+    let log = history.fixture.state.job_log(id, None).await.expect("log");
+    assert!(log.entries.is_empty(), "{:?}", log.entries);
     let file = support::folder().join("file.bin");
     assert_eq!(
         history.fixture.storage.file(&file).as_deref(),

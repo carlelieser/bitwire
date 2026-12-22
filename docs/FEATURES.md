@@ -671,14 +671,14 @@ User-editable.
   never touched. Such a removal cannot be undone. Jobs go 100 at a time with
   a second between batches, so a long history does not hold the engine; a
   change of the setting ends the pass under way before its next job and
-  starts another. A job the store fails to remove is skipped, reported in
-  the engine's log with its id, and tried again at the next pass, so it
-  never holds back the rest. The pass
-  is not work for idle exit (ARCHITECTURE §2): it never keeps the engine
-  running, and a stop, idle exit's included, waits for the job it is
-  removing and ends the pass there; the jobs left go at the next start's
-  pass.
-  A person's removal and the pass never both remove a job: whichever
+  starts another. Jobs go in the order they started to age, and one that
+  is gone by the time the pass reaches it is skipped. A job the store
+  fails to remove is skipped too, reported in the engine's log with its
+  id, and tried again at the next pass, so it never holds back the rest.
+  The pass is not work for idle exit (ARCHITECTURE §2): it never keeps the
+  engine running, and a stop, idle exit's included, waits for the job it
+  is removing and ends the pass there; the jobs left go at the next
+  start's pass. A person's removal and the pass never both remove a job: whichever
   reaches it first removes it, and the other finds it gone, so a person's
   removal of a job the pass removed fails as an unknown job and offers no
   Undo. Undo of a person's removal brings a complete job back as if it had

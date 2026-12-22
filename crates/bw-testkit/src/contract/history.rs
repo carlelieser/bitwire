@@ -3,7 +3,7 @@
 //! by when they started to age or by how many newer ones there are.
 
 use bw_core::ids::{JobId, QueueId};
-use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
+use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::ports::{HistoryCut, HistoryEntry, JobRecord, StatePort, StateWrite};
 use bw_core::time::Timestamp;
 
@@ -58,7 +58,12 @@ fn seeded() -> Vec<JobRecord> {
     jobs.push(unordered);
     let others = [
         State::Queued,
+        State::Starting,
+        State::Resolving,
         State::Active,
+        State::Waiting,
+        State::Verifying,
+        State::PostProcessing { step: StepIndex(0) },
         State::Failed(Failure {
             kind: JobErrorKind::Network,
             failed_step: None,
