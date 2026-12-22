@@ -14,7 +14,7 @@ import { folded } from "./searchWords";
 type Key = string | number | null;
 
 /** Where each state comes in a job's life, as `JobState::rank`. */
-const STATE_RANK: Readonly<Record<JobState, number>> = {
+export const STATE_RANK: Readonly<Record<JobState, number>> = {
   queued: 0,
   starting: 1,
   resolving: 2,

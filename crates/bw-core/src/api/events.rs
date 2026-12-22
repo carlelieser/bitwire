@@ -39,11 +39,26 @@ pub struct UnsubscribeParams {
     pub subscription: u64,
 }
 
-/// `job.added` and `job.updated`.
+/// `job.added`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct JobEvent {
     pub seq: u64,
     pub job: JobView,
+}
+
+/// `job.updated`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobUpdatedEvent {
+    pub seq: u64,
+    /// The job after the change.
+    pub job: JobView,
+    /// The change put the job in another queue or category, so the
+    /// sidebar's counts changed (`job.counts`). A change of anything else,
+    /// a reorder or a new name among them, leaves them as they were. Absent
+    /// from an engine that predates it, which reads as false.
+    #[serde(default)]
+    pub has_moved: bool,
 }
 
 /// `job.removed`.

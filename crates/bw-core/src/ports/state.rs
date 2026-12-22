@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 
-use super::{FoundJobs, JobConflict, JobCursor, JobMatch, JobPage, JobQuery, StateError};
+use super::{FoundJobs, JobConflict, JobCounts, JobCursor, JobMatch, JobPage, JobQuery, StateError};
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
@@ -63,6 +63,14 @@ pub trait StatePort: Send + Sync {
 
     /// How many jobs `filter` matches in all.
     async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError>;
+
+    /// How many jobs there are in all, in each state, queue, and category,
+    /// in one read, so the counts agree.
+    async fn job_counts(&self) -> Result<JobCounts, StateError>;
+
+    /// The jobs whose input is one of `inputs`, by position, then id, with
+    /// their checksums.
+    async fn jobs_with_inputs(&self, inputs: &[Locator]) -> Result<Vec<JobRecord>, StateError>;
 
     /// The log of a job that exists, oldest first; with `after`, only
     /// entries after that `seq`.
