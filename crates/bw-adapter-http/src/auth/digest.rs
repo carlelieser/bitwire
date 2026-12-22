@@ -128,7 +128,8 @@ pub(crate) fn session_key(
     if !algorithm.is_session() {
         return key;
     }
-    Zeroizing::new(algorithm.hash(&format!("{}:{}:{cnonce}", *key, challenge.nonce)))
+    let joined = Zeroizing::new(format!("{}:{}:{cnonce}", *key, challenge.nonce));
+    Zeroizing::new(algorithm.hash(&joined))
 }
 
 /// The `Authorization` value answering `challenge`.
@@ -137,15 +138,13 @@ pub(crate) fn authorization(challenge: &DigestChallenge, answer: &Answer<'_>) ->
     let first = answer.key;
     let second = algorithm.hash(&format!("{}:{}", answer.method, answer.uri));
     let count = format!("{:08x}", answer.count);
-    let response = if challenge.has_qop {
-        let nonce = &challenge.nonce;
-        algorithm.hash(&format!(
-            "{first}:{nonce}:{count}:{}:auth:{second}",
-            answer.cnonce
-        ))
+    let nonce = &challenge.nonce;
+    let joined = if challenge.has_qop {
+        Zeroizing::new(format!("{first}:{nonce}:{count}:{}:auth:{second}", answer.cnonce))
     } else {
-        algorithm.hash(&format!("{first}:{}:{second}", challenge.nonce))
+        Zeroizing::new(format!("{first}:{nonce}:{second}"))
     };
+    let response = algorithm.hash(&joined);
     let mut header = format!(
         "Digest username={}, realm={}, uri={}, algorithm={}, nonce={}",
         quoted(answer.user_name),
