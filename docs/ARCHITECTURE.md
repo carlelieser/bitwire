@@ -1866,19 +1866,29 @@ deltas rather than full snapshots:
   effect, in bytes per second (absent is unlimited), sent only when it
   changes: by `engine.setLimits`, `settings.patch` or `settings.reset`, and
   by auto mode once it exists (v1.0).
-- The sidebar's counts (`job.counts`) change on `job.added` (the job's
-  place in each count, +1 and all), `job.removed` (−1), `job.state` (the
-  job leaves its state's count for another's), and `job.updated` (a move
-  to another queue, or a category given or changed, as when the person
-  edits it or a category's rules or removal sort a job again). No
-  event carries the job's place before the change, so a client that holds
-  no jobs cannot adjust a count from an event: it reads `job.counts` again
-  once these events pause for 150 ms and at the latest 1 s after the
-  first, and after `events.resync` and the engine's return. `job.progress`,
-  `queue.changed`, `engine.limits`, and `plugin.changed` change no count.
-  No `counts.changed` event exists: the events above already say when to
-  read, and a notification would cost every subscriber for what only the
-  sidebar needs.
+- `job.updated` `{ seq, job, hasMoved }`: the job after the change, and
+  whether the change put it in another queue or category (`job.move` to
+  another queue, a removed queue's jobs going to the default queue, a
+  category set by hand, a new name that the rules sort into another
+  category, a removed category's jobs sorted again). A reorder, a new name
+  that keeps the category, a link's login moved to the job's request
+  context, and a file marked replaced leave it false. The event carries
+  the job as it is and not where it was, so `hasMoved` is what tells a
+  client that holds no jobs whether a count changed.
+- The sidebar's counts (`job.counts`) change on `job.added` and
+  `job.removed` (always), on `job.updated` when `hasMoved` is true, and on
+  `job.state` when the job's state is in another sidebar group than its
+  `previous` (the groups are FEATURES §5 "Sidebar", and
+  `api/sidebar-groups.json` holds them for the tests of the engine and the
+  window), so `starting` to `active` changes none. A client reads
+  `job.counts` again only after those, once they pause for 150 ms and at
+  the latest 1 s after the first, and after `events.resync` and the
+  engine's return: the store holds one connection, so each read makes
+  every writer wait (§9.2). `job.progress`, `queue.changed`,
+  `engine.limits`, `plugin.changed`, and a `job.updated` that did not move
+  a job change no count. No `counts.changed` event exists: the events
+  above already say when to read, and a notification would cost every
+  subscriber for what only the sidebar needs.
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`.

@@ -1016,9 +1016,14 @@ history included; a state's is the jobs in the engine states of its group
 category's are the jobs in it, a queue or category with none showing 0. They
 count every job whatever the search or the filters say, so a search changes
 the count beside the view's name ("12 of 1,284") and no sidebar number. They
-are read when the window opens, again once `job.added`, `job.removed`,
-`job.state`, or `job.updated` events pause for 150 ms and at the latest 1 s
-after the first, and after `events.resync` and the engine's return; until
+are read when the window opens, and again after the events that change
+one (ARCHITECTURE §9.4): `job.added` and `job.removed`; `job.updated` only
+when its `hasMoved` is true, as it is not for a reorder or a rename that
+keeps the category; `job.state` only when the sidebar group of its
+`previous` is not the group of the job's state now, as a job going from
+Starting to Active stays in Downloading; and `events.resync` and the
+engine's return. The read waits until those events pause for 150 ms, and
+at the latest 1 s after the first of them; until
 the first read comes an item shows no number, and a read that fails shows
 the last numbers and is tried again after 1 s, then 2 s, doubling up to
 30 s. A count the engine gives for a queue or category the window does not
