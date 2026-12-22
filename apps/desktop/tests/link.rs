@@ -1,11 +1,15 @@
 //! The shell's engine link against a real engine in a temporary data folder.
 
+use std::io;
 use std::path::Path;
+use std::process::Child;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use bitwire_desktop::link::{self, Folders};
-use bw_core::paths;
+use bitwire_desktop::link::{self, Connect, Failure, Folders, Launch};
+use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
+use bw_rpc_client::Client;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn connects_to_a_running_engine_without_starting_another() {
@@ -103,6 +107,109 @@ async fn the_event_connection_receives_job_events() {
     let first = received.recv().await;
     assert_eq!(first.as_deref(), Some("job.added"));
     engine.shutdown().await;
+}
+
+/// Reaches an engine on its way out: the first connection is closed before
+/// it is answered; starting connects to `started`, the engine that took
+/// over, and counts each start.
+struct Leaving {
+    started: Endpoint,
+    starts: AtomicUsize,
+}
+
+impl Leaving {
+    fn new(started: &Endpoint) -> Self {
+        Self {
+            started: started.clone(),
+            starts: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl Connect for Leaving {
+    async fn connect(&self) -> io::Result<Client> {
+        let (client, engine) = tokio::io::duplex(64);
+        drop(engine);
+        Ok(Client::over(client))
+    }
+}
+
+impl Launch for Leaving {
+    async fn start(&self) -> Result<(Client, Option<Child>), Failure> {
+        self.starts.fetch_add(1, Ordering::SeqCst);
+        let client = Client::connect(&self.started).await;
+        let client = client.map_err(|error| Failure::from(error.to_string()))?;
+        Ok((client, None))
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_engine_that_closes_the_connection_unanswered_is_started_again() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy)))
+        .await
+        .expect("engine");
+    let leaving = Leaving::new(engine.endpoint());
+
+    let opened = link::open_through(&leaving, &data_dir).await;
+
+    let (_client, info, _) = opened.expect("connected to the engine started after");
+    assert_eq!(info.api_version, 1);
+    assert_eq!(leaving.starts.load(Ordering::SeqCst), 1);
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hello_the_engine_refuses_starts_no_engine() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy)))
+        .await
+        .expect("engine");
+    std::fs::write(paths::token(&data_dir), "not-the-token").expect("write a wrong token");
+    let leaving = Leaving::new(engine.endpoint());
+
+    let error = link::open_through(&Listening(&leaving), &data_dir)
+        .await
+        .map(|(_, info, _)| info)
+        .expect_err("a wrong token is refused");
+
+    assert_eq!(error.cause, "The engine refused the connection: invalid token.");
+    assert_eq!(leaving.starts.load(Ordering::SeqCst), 0);
+    engine.shutdown().await;
+}
+
+/// As [`Leaving`], but connecting reaches the engine that listens.
+struct Listening<'a>(&'a Leaving);
+
+impl Connect for Listening<'_> {
+    async fn connect(&self) -> io::Result<Client> {
+        Client::connect(&self.0.started).await
+    }
+}
+
+impl Launch for Listening<'_> {
+    async fn start(&self) -> Result<(Client, Option<Child>), Failure> {
+        self.0.start().await
+    }
+}
+
+#[tokio::test]
+async fn an_event_connection_closed_unanswered_reads_as_unreachable() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    std::fs::write(paths::token(dir.path()), "a-token").expect("write a token");
+    let leaving = Leaving::new(&Endpoint::Pipe(String::new()));
+
+    let error = link::events_through(&leaving, dir.path())
+        .await
+        .map(|_| ())
+        .expect_err("nothing answered");
+
+    assert!(
+        error.starts_with("Bitwire can't reach the engine for updates: "),
+        "{error}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
