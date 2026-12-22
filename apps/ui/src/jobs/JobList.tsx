@@ -5,24 +5,39 @@ import { type Accessor, createEffect, createMemo, createSignal, Index, on, onCle
 
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
-import { editableIds, isAvailable, type JobAction, openableIds } from "./actions";
-import { pointAnchor, rowAnchor } from "./anchors";
-import { spaceActions } from "./commands";
+import type { JobAction } from "./actions";
+import { pointAnchor } from "./anchors";
 import type { ColumnState } from "./columnState";
 import { JobHeader } from "./JobHeader";
 import { JobRow } from "./JobRow";
-import { type KeyIntent, keyIntent } from "./keys";
+import { createKeyHandler } from "./listKeys";
 import { createRowDrag, type RowDrag, type RowMoves } from "./rowDrag";
-import { reorderKey, stepMove } from "./rowOrder";
-import { createRowSignals } from "./rowSignals";
-import { click, contextTarget, move, prune, type Selection, selectAll } from "./selection";
-import type { JobTable, Row, Sort } from "./table";
+import { createRowSignals, type RowSource } from "./rowSignals";
+import { click, contextTarget, prune, type Selection } from "./selection";
+import type { Row, Sort } from "./table";
 
 /** Rows drawn beyond each edge so fast scrolling shows no gaps. */
 const OVERSCAN = 8;
 
+/** The list as the window read it. */
+export interface ListRows extends RowSource {
+  ids: Accessor<readonly string[]>;
+  /** How many jobs the list holds in all; `undefined` until the engine said. */
+  total: () => number | undefined;
+  sort: () => Sort | null;
+  /** The rows from `first` to `last` are in view. */
+  show: (first: number, last: number) => void;
+  /** Reads the order through this index. */
+  reach: (index: number) => void;
+  /** Where the list wants the view's top row to be, after rows above it came or went or the list was read again. */
+  anchorIndex: Accessor<number | null>;
+  clearAnchor: () => void;
+}
+
 export interface JobListProps {
-  table: JobTable;
+  list: ListRows;
+  /** Every job the window knows, for what the keys do to selected jobs that are not in view. */
+  rowOf: (id: string) => Row | undefined;
   /** Changes whenever the table does, at most 4 times a second. */
   revision: Accessor<number>;
   /** Unix seconds. */
@@ -54,8 +69,8 @@ export interface JobListProps {
   reorder: RowMoves;
 }
 
-/** Scroll position, viewport height, and the rows they put in view. */
-function createWindow(ids: Accessor<readonly string[]>, rowHeight: Accessor<number>, onWidth: (width: number) => void) {
+/** Scroll position, viewport height, and the rows they put in view: every index up to the list's extent, with the id read for it if any. */
+function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (width: number) => void) {
   const [scrollTop, setScrollTop] = createSignal(0);
   const [height, setHeight] = createSignal(0);
   let viewport: HTMLDivElement | undefined;
@@ -69,12 +84,24 @@ function createWindow(ids: Accessor<readonly string[]>, rowHeight: Accessor<numb
     }
     onCleanup(() => observer.disconnect());
   });
+  const extent = () => Math.max(list.total() ?? 0, list.ids().length);
+  const inView = createMemo(() => {
+    const first = Math.floor(scrollTop() / rowHeight());
+    return { first, last: Math.max(first, Math.ceil((scrollTop() + height()) / rowHeight()) - 1) };
+  }, undefined, { equals: (left, right) => left.first === right.first && left.last === right.last });
+  createEffect(() => list.show(inView().first, inView().last));
   const visible = createMemo(() => {
-    const all = ids();
-    const first = Math.max(0, Math.floor(scrollTop() / rowHeight()) - OVERSCAN);
-    const last = Math.min(all.length, Math.ceil((scrollTop() + height()) / rowHeight()) + OVERSCAN);
-    return all.slice(first, last).map((id, offset) => ({ id, index: first + offset }));
+    const ids = list.ids();
+    const first = Math.max(0, inView().first - OVERSCAN);
+    const last = Math.min(ids.length, inView().last + 1 + OVERSCAN);
+    return ids.slice(first, last).map((id, offset) => ({ id, index: first + offset }));
   });
+  const scrollTo = (top: number) => {
+    if (viewport !== undefined) {
+      viewport.scrollTop = top;
+    }
+    setScrollTop(top);
+  };
   /** Scrolls the least distance that brings row `index` into view. */
   const reveal = (index: number) => {
     if (viewport === undefined || index < 0) {
@@ -82,73 +109,19 @@ function createWindow(ids: Accessor<readonly string[]>, rowHeight: Accessor<numb
     }
     const top = index * rowHeight();
     const bottom = top + rowHeight() - viewport.clientHeight;
-    viewport.scrollTop = Math.min(Math.max(viewport.scrollTop, bottom), top);
+    scrollTo(Math.min(Math.max(viewport.scrollTop, bottom), top));
   };
-  const toTop = () => {
-    if (viewport !== undefined) {
-      viewport.scrollTop = 0;
+  createEffect(() => {
+    const anchor = list.anchorIndex();
+    if (anchor !== null) {
+      scrollTo(anchor * rowHeight());
+      list.clearAnchor();
     }
-    setScrollTop(0);
-  };
+  });
   const attach = (element: HTMLDivElement) => (viewport = element);
   const onScroll = () => setScrollTop(viewport?.scrollTop ?? 0);
-  return { visible, reveal, toTop, attach, onScroll };
-}
-
-interface Keys {
-  selection: Accessor<Selection>;
-  select: (next: Selection) => void;
-  ids: Accessor<readonly string[]>;
-}
-
-/** Where the keyboard opens the context menu: at the row it is on. */
-function openMenuAtFocus(props: JobListProps, focus: string | null) {
-  const anchor = focus === null ? null : rowAnchor(focus);
-  if (anchor !== null) {
-    props.onMenu(anchor);
-  }
-}
-
-function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
-  const selected = [...keys.selection().selected];
-  const rows = selected.flatMap((id) => props.table.row(id) ?? []);
-  switch (intent.type) {
-    case "move":
-      return keys.select(move(keys.selection(), intent.step, intent.extend, keys.ids()));
-    case "select-all":
-      return keys.select(selectAll(keys.selection(), keys.ids()));
-    case "space":
-      return props.isDimmed() ? undefined : spaceActions(rows).forEach((action) => props.onAction(action.command, action.ids));
-    case "enter":
-      return props.onEnter();
-    case "reveal":
-      return props.onAction("reveal", openableIds(rows));
-    case "copy":
-      return props.onAction("copy", selected);
-    case "edit":
-      return props.onAction("edit", editableIds(rows));
-    case "remove":
-      return isAvailable("remove", props.isDimmed()) ? props.onAction("remove", selected) : undefined;
-    case "menu":
-      return openMenuAtFocus(props, keys.selection().focus);
-  }
-}
-
-/** Alt+↑/↓ reorders, arrows move, ⌘/Ctrl+A selects all, Space pauses or resumes, ⌘/Ctrl+R reveals, Delete removes, Shift+F10 opens the menu. */
-function keyHandler(props: JobListProps, keys: Keys) {
-  return (event: KeyboardEvent) => {
-    const step = props.reorder.isAllowed() ? reorderKey(event) : undefined;
-    if (step !== undefined) {
-      event.preventDefault();
-      const params = stepMove(keys.ids(), keys.selection().selected, step);
-      return params === undefined ? undefined : props.reorder.move(params);
-    }
-    const intent = keyIntent(event, props.isMac);
-    if (intent !== undefined) {
-      run(props, keys, intent);
-      event.preventDefault();
-    }
-  };
+  const pageRows = () => Math.max(1, Math.floor(height() / rowHeight()) - 1);
+  return { visible, extent, reveal, toTop: () => scrollTo(0), attach, onScroll, pageRows };
 }
 
 interface Pointer {
@@ -195,24 +168,24 @@ function selectRevealed(reveal: Accessor<readonly string[]>, ids: Accessor<reado
 
 export function JobList(props: JobListProps) {
   const selection = () => props.selection();
-  const ids = createMemo(() => (props.revision(), props.table.ids()), undefined, { equals: false });
-  const view = createWindow(ids, () => props.rowHeight, props.columns.setAvailable);
+  const ids = props.list.ids;
+  const view = createViewport(props.list, () => props.rowHeight, props.columns.setAvailable);
   createEffect(on(props.viewKey, view.toTop, { defer: true }));
   const select = (next: Selection) => {
-    props.onSelect(prune(next, (id) => props.table.row(id) !== undefined));
+    props.onSelect(prune(next, (id) => props.rowOf(id) !== undefined));
     view.reveal(next.focus === null ? -1 : ids().indexOf(next.focus));
   };
   selectRevealed(props.reveal, ids, select);
-  const onKeyDown = keyHandler(props, { selection, select, ids });
+  const onKeyDown = createKeyHandler({ ...props, selection, select, ids, extent: view.extent, pageRows: view.pageRows, reach: props.list.reach, rowOf: props.rowOf });
   let rows: HTMLDivElement | undefined;
   const drag = createRowDrag({ ids, selected: () => selection().selected, rowHeight: () => props.rowHeight, onMove: props.reorder.move });
   const pointer = pointerHandlers(props, ids, { drag, rows: () => rows });
   const focus = () => selection().focus;
   return (
-    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={ids().length + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-busy={props.isBusy()} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} aria-keyshortcuts={props.reorder.isAllowed() ? "Alt+ArrowUp Alt+ArrowDown" : undefined} tabIndex={0} onKeyDown={onKeyDown}>
-      <JobHeader table={props.table} revision={props.revision} columns={props.columns} onSort={props.onSort} />
+    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={view.extent() + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-busy={props.isBusy()} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} aria-keyshortcuts={props.reorder.isAllowed() ? "Alt+ArrowUp Alt+ArrowDown" : undefined} tabIndex={0} onKeyDown={onKeyDown}>
+      <JobHeader sort={props.list.sort} columns={props.columns} onSort={props.onSort} />
       <div class="job-viewport" ref={view.attach} onScroll={view.onScroll}>
-        <div ref={rows} class="job-rows" style={{ height: `${ids().length * props.rowHeight}px` }}>
+        <div ref={rows} class="job-rows" style={{ height: `${view.extent() * props.rowHeight}px` }}>
           <Show when={drag.line() !== null}>
             <div class="row-drop-line" style={{ transform: `translateY(${(drag.line() ?? 0) * props.rowHeight - 1}px)` }} />
           </Show>
@@ -236,7 +209,7 @@ function startDrag(pointer: Pointer, id: string, event: PointerEvent) {
 
 /** One visible position; shows whichever job scrolled into it. */
 function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: number; isSelected: boolean }) {
-  const { row, isOutside } = createRowSignals(props.list.table, props.list.revision, () => props.id);
+  const { row, isOutside } = createRowSignals(props.list.list, props.list.revision, () => props.id);
   return (
     <>
       {row() === undefined ? null : (

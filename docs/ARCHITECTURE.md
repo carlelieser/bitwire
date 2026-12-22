@@ -1663,8 +1663,9 @@ Conventions:
   transaction with the page so the two agree; later pages leave it out, so
   each costs a page. `fields: "ids"` answers with `ids`,
   the page's job ids in its order, and an empty `jobs`, paged by the same
-  cursor and with the same `total`, so a client holding the jobs learns
-  which match and in what order without reading them again; it reads no
+  cursor and with the same `total`, so a client learns which jobs match and
+  in what order without reading their rows: the window reads its order this
+  way, a page at a time ahead of the rows it shows; it reads no
   checksum and, by name, the name index alone. `ids`, 1 to 1,000 job ids,
   keeps only those jobs, so a client re-checks a few changed jobs against
   its query and filters; an id of no job matches none, and an empty, longer,
@@ -1672,11 +1673,12 @@ Conventions:
   with `ids` carries no `total`, as the client already holds the total of
   its list, and its search is tested on each named job, so it reads about
   as many jobs as it names however many the search matches. A client cannot apply a `query` itself,
-  as only the engine's search words decide what it matches, so a client
-  that shows a list with a query reads `job.list` again, debounced, when
-  `job.*` events arrive. Filters it may apply itself, to the jobs it holds
-  and to the events, with a query or without one, and then asks the engine
-  for the query alone.
+  as only the engine's search words decide what it matches. The window
+  applies neither the query nor the filters itself: it sends the sidebar
+  view's condition, the filters, the query, and the sort with every read,
+  and re-checks the jobs `job.*` events touched by `ids` under them,
+  debounced, which also places each among the rows it holds (FEATURES §5
+  "Reading the list").
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
   `request` adds `request { method?, lastResponse?, userAgent?,
   referrerOrigin?, headerNames, cookies? { count, names }, credentials?

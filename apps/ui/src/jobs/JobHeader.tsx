@@ -1,4 +1,4 @@
-import { type Accessor, createSignal, For } from "solid-js";
+import { createSignal, For } from "solid-js";
 
 import { boxAnchor, pointAnchor } from "./anchors";
 import type { MenuAnchor } from "../components";
@@ -8,14 +8,14 @@ import { columnLabel, isEndColumn, type ColumnKey, neighbour } from "./columns";
 import { trackPointer } from "./columnPointer";
 import { createReorder, type Reorder } from "./columnReorder";
 import { nextSort } from "./commands";
-import type { JobTable, Sort } from "./table";
+import type { Sort } from "./table";
 
 /** Pixels a column changes by for each Alt+Shift+arrow press. */
 const KEY_STEP = 16;
 
 interface HeaderProps {
-  table: JobTable;
-  revision: Accessor<number>;
+  /** The column sort in force; `null` for the view's default order. */
+  sort: () => Sort | null;
   columns: ColumnState;
   onSort: (sort: Sort | null) => void;
 }
@@ -29,8 +29,7 @@ export function JobHeader(props: HeaderProps) {
   const [menu, setMenu] = createSignal<MenuAnchor | null>(null);
   const [tabKey, setTabKey] = createSignal<ColumnKey>("name");
   const direction = (key: ColumnKey) => {
-    props.revision();
-    const sort = props.table.sort;
+    const sort = props.sort();
     return sort?.key === key ? sort.direction : "none";
   };
   const tabStop = () => (props.columns.keys().includes(tabKey()) ? tabKey() : props.columns.keys()[0]);
@@ -52,7 +51,7 @@ export function JobHeader(props: HeaderProps) {
               reorder={reorder}
               isTabStop={tabStop() === key}
               onFocus={() => setTabKey(key)}
-              onSort={() => props.onSort(nextSort(props.table.sort, key))}
+              onSort={() => props.onSort(nextSort(props.sort(), key))}
               onMenu={setMenu}
             />
             <ColumnEdge column={key} columns={props.columns} />

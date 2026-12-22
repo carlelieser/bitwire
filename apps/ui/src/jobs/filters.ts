@@ -212,3 +212,15 @@ export function filterSource(filters: () => JobFilters, base: SizeBase): () => (
     return cached.test;
   };
 }
+
+/** Resolves the fields when asked: the days are those of the time zone now, so a change of zone shows at the next ask. The same answer comes back while neither the fields nor the zone changed. */
+export function filterResolver(base: SizeBase): (fields: JobFilters) => ResolvedFilters {
+  let cached: { fields: JobFilters; zone: string; resolved: ResolvedFilters } | undefined;
+  return (fields) => {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (cached?.fields !== fields || cached.zone !== zone) {
+      cached = { fields, zone, resolved: resolveFilters(fields, base) };
+    }
+    return cached.resolved;
+  };
+}

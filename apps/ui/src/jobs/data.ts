@@ -1,7 +1,7 @@
-// What the jobs view reads: the table kept current from the engine, the
+// What the jobs view reads: every job, kept current from the engine, the
 // queues, and the live counts shared with the sidebar.
 
-import { createComputed, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 import { createQueues } from "../detail/live";
 import { EngineApi } from "../engine/rpc.gen";
@@ -59,13 +59,9 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
     }
   });
   createEffect(() => sidebar.setCounts(counts()));
-  createComputed(
-    on(sidebar.view, (view) => {
-      table.setView(view);
-      refresh.now();
-    }),
-  );
-  return { api, table, refresh, onApplied, failure, queueNames, liveCategories, categories: () => liveCategories().items, categoryLabels, isCategoriesLoaded: () => liveCategories().isLoaded, counts, viewCount, pausedIds, hasHadJobs };
+  /** Every event as it comes, before the table is loaded too: the list reads its own window. */
+  const listen = (listener: (notification: EngineNotification) => void) => transport.listen(listener);
+  return { api, table, refresh, onApplied, listen, failure, queueNames, liveCategories, categories: () => liveCategories().items, categoryLabels, isCategoriesLoaded: () => liveCategories().isLoaded, counts, viewCount, pausedIds, hasHadJobs };
 }
 
 export type JobsData = ReturnType<typeof createJobsData>;

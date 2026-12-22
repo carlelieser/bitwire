@@ -1200,24 +1200,16 @@ the code and data.
   bulk actions therefore act on matches alone. The field's text stays across
   views and across the engine's restarts.
 - Reading: the query is read once the typing has paused for 150 ms, and at
-  the latest 1 s after the first keystroke or event of a run, so steady
-  events cannot starve it. The answer is read a page at a time and each page
-  shows as it arrives: the first rows show after one read of a page once the
-  pause is over (the UI's latency target), and until the last page is in the
-  count says "still reading", the field's icon pulses, and the grid is marked
-  busy. A query that is superseded, or a read the engine's going away cuts
-  off, stops at its next page boundary. The field's text, when it changes,
-  starts a new answer and drops what the old one read.
-- Events keep the answer current without reading all of it (ARCHITECTURE
-  §9.2). A removed job leaves the matches with no read. A job's state change
-  reads nothing: the query matches name, URL, and host only. An update (or a
-  state change that carries one) that changes a job's name or input reads
-  the second the job was added in, to see whether it matches now. An added
-  job reads the jobs added since it, which join the matches. Lost events
-  (`events.resync`), the engine's return, and more than eight renamed jobs
-  at once read the whole answer again; while that is read the rows already
-  shown stay until the last page replaces them. Progress reads nothing.
-  Rows shown stay current from events as always.
+  the latest 1 s after the first keystroke of a run. It is read as the list
+  always is (**Reading the list**): the first read brings the first rows and
+  the count of every match, so the first rows and the count show after one
+  read once the pause is over (the UI's latency target), and the rest of the
+  answer is read as the list scrolls. Until that first read answers the
+  field's icon pulses. An answer to a text that has since changed is never
+  shown.
+- Events keep the answer current as they keep any list current (**Reading
+  the list**): the jobs they touch are checked again against the query, so a
+  renamed job comes into the matches or leaves them.
 - A read that fails shows "Bitwire couldn't search your downloads: {reason}"
   in a banner. If the query had results they stay, and the banner says "The
   list shows the results from before."; if not, the list says "Nothing is
@@ -1225,11 +1217,11 @@ the code and data.
   never "No results". It is tried again after 1 s, then 2 s, doubling up to
   30 s, and events during that wait do not shorten it. While the engine is
   away nothing is read and the list keeps its last rows, dimmed; the search
-  is read in full when it returns.
+  is read again from the top when it returns.
 - The count beside the view's name reads "12 of 1,284": the matches in the
-  view, against all of its jobs; a selected job kept on screen after it
-  stopped matching is not counted. While the answer is not in, the count is
-  the view's jobs alone.
+  view, which the engine counts, against all of its jobs; a selected job kept
+  on screen after it stopped matching is not counted. While the answer is not
+  in, the count is the view's jobs alone.
 - A polite live region says "{n} results", "1 result", or "No results" once
   the answer is read; a refusal keeps its alert.
 - A new query starts with nothing selected. Clearing the search keeps the
@@ -1292,14 +1284,12 @@ the code and data.
   come back to be set again in All or a queue view.
 - The list shows the jobs of the sidebar view that the query and the filters
   all let through, so a filter narrows a view and never widens it: a queue
-  filter inside another queue's view lists nothing. The client applies the
-  filters itself, to each job it knows, and never asks the engine for them
-  (ARCHITECTURE §9.2): a filter edit reads nothing and the list changes with
-  it, with no "Searching…" and no "still reading" until a query reads. With a
-  query the engine is asked for the query alone, and a job is listed when the
-  view, the query's matches, and the filters all hold. The count reads "12 of
-  1,284" as for a search.
-- The filters copy the engine's `job.list` conditions. A job passes the
+  filter inside another queue's view lists nothing, and reads nothing. The
+  engine applies the filters: each read of the list sends them with the
+  view's condition and the query (ARCHITECTURE §9.2), so a filter edit reads
+  the list again from the top, and the rows shown stay until its first page
+  comes, with no "Searching…". The count reads "12 of 1,284" as for a search.
+- The filters are the engine's `job.list` conditions. A job passes the
   state filter when its state is one the ticked groups stand for, and the
   queue filter when its queue is the one chosen. Its time added is in the
   first day from the start of **From**, up to but not including the day
@@ -1307,13 +1297,14 @@ the code and data.
   exclusive). A job whose total
   size is not known is outside a size bound, whichever bound is set and
   whatever its value, 0 included (ARCHITECTURE §9.2). The days are read in
-  the time zone of the moment the list is checked, which is each event and
-  each edit, so a change of zone while the app is open shows at the next one.
-- Events keep the list current from what they carry, with no read: a job
-  whose state, queue, or total size changes, from an update or from
-  progress, enters or leaves the list at once. Reads belong to the query
-  alone, as in **Search**. A date filter never changes for an event: a job's
-  time added does not change.
+  the time zone of the moment the filters are read, which is each edit and
+  each redraw of the list, so a change of zone while the app is open shows at
+  the next one.
+- Events keep the list current as in **Reading the list**: a job whose state,
+  queue, or name changes is checked again, and so is one whose total size
+  becomes known from progress while a size filter or the Size sort is in
+  force. A date filter never changes for an event: a job's time added does
+  not change.
 - Nothing listed with filters on says "No results with these filters", or
   "No results for "{query}" with these filters" beside a query, with **Clear
   filters** and, beside a query, **Clear search**. **Clear filters** empties
@@ -1364,8 +1355,12 @@ the code and data.
   moves the selected rows one place. Neither works while the engine is
   disconnected. A refused move shows the toast "Bitwire couldn't move
   {the download | n downloads}: {reason}".
-- Sorting by Speed, ETA, or Progress orders rows once, when the header is
-  clicked; live values do not move rows. Clicking the header again re-sorts.
+- Sorting by Progress, Speed, ETA, or Connections orders the rows the window
+  holds once, when the header is clicked, with no read; live values do not
+  move rows. Rows read later, as the list scrolls, come in the order the list
+  was read in before: the column sort before it, or the view's default
+  order. Clicking the header again re-sorts. The header of the column sorted
+  by carries `aria-sort`.
 - The engine sorts by Added, Name, Size, State, and Checksum, the values
   it stores, and by queue position, a queue view's default order
   (`job.list` `sort`, ARCHITECTURE §9.2). Progress, Speed, ETA, and Connections change live and only the
@@ -1389,7 +1384,56 @@ the code and data.
   once.
 - A row whose job leaves the current view (finishes while viewing
   Downloading) is removed, unless selected; a selected row stays, dimmed,
-  until deselected.
+  where it was, until deselected, and is not counted.
+
+**Reading the list:**
+
+- The window does not hold the whole list. It reads the engine's
+  (`job.list`, ARCHITECTURE §9.2) in the order and with the view, filters,
+  and query in force: the first read brings the first 100 rows and the count
+  of every job the list holds, which sizes the scrollbar and the grid's row
+  count; the rest of the order is read 1,000 ids at a time, at least 200
+  rows ahead of the last row in view; and the rows in view and 50 on either
+  side are read by id as they come near. At most 2,000 rows are held; rows
+  far from view are let go, selected ones never, and read again when scrolled
+  back to. Scrolling to the end of 100,000 jobs reads 100 pages of ids.
+- A change of view, filter, or sort reads the list again from the top; the
+  rows shown stay until the first page of the new read comes, except for a
+  new search text (**Search**).
+- Events keep the list current without reading it again. Rows held take
+  what each event carries. The jobs that events add, update, change the
+  state of, or remove are checked again together, once events pause for
+  150 ms and at the latest 1 s after the first: one `job.list` read naming
+  them by `ids`, under the list's query, says which still match and, with up
+  to 1,000 ids in all of rows read spread evenly through the order, between
+  which two of those rows each falls; a second read naming the rows between
+  those two finds its exact place. A job that matches now goes there; one
+  that falls after the last row read while more of the order is to come is
+  left to the page that brings it; one that no longer matches leaves. A
+  one-row read gives the count again. More than 500 jobs touched at once,
+  lost events (`events.resync`), and the engine's return read the list again
+  from the top.
+- Rows moving while the person looks: the first row in view that no event
+  touched stays at its place on screen, so rows coming or going above it do
+  not move what is being read. Under a sort by a live value no row moves:
+  jobs that no longer match leave, and jobs that come to match go first.
+- A check that fails keeps the rows shown, says so in the banner (as
+  **Search** words it), and checks the same jobs again after 1 s, then 2 s,
+  doubling up to 30 s; events during that wait join the check and do not
+  shorten it.
+- A read the engine refuses for what it asks (`invalid_params`,
+  `invalid_input`, or `not_found`) is not tried again until the view,
+  filters, search, or sort change: a refused sort shows "Bitwire couldn't
+  sort your downloads by {column}: {reason}" in a banner, and any other
+  refusal "Bitwire couldn't list your downloads: {reason}". A cursor the
+  engine no longer takes reads the list again from the top and goes back to
+  the row the view was on. Any other failure shows "Bitwire couldn't load
+  your downloads: {reason}" and is tried again after 1 s, then 2 s, doubling
+  up to 30 s.
+- While the engine is away nothing is read and the list keeps its rows,
+  dimmed. When it returns the list is built again: it reads from the top and
+  opens at the job that was at the top of the view, looking for it in the
+  first 5,000 rows, and keeps the search, filters, sort, and selection.
 
 **Selection and keyboard:**
 
@@ -1398,12 +1442,21 @@ the code and data.
 | Click | Select one row |
 | `⌘/Ctrl`+click, `Shift`+click, `⌘/Ctrl+A` | Toggle, range, select all |
 | `↑` / `↓`, `Shift+↑/↓` | Move selection, extend selection |
+| `Home` / `End`, `Page Up` / `Page Down`, with `Shift` | First row, last row, a page up or down; with `Shift`, extend the selection |
 | Double-click or `Enter` | Completed: open the file; otherwise focus the detail pane |
 | `Space` | Pause or resume |
 | `Delete` | Cancel or remove, after the confirmation dialog (F-3.2) |
 | `⌘/Ctrl+R` | Reveal in Finder / Show in Explorer |
 | `⌘/Ctrl+C` | Copy URL(s) |
 | `⌘/Ctrl+E` | Edit |
+
+The selection is a set of job ids, whether their rows are read or not.
+`Home`, `End`, the page keys, and `⌘/Ctrl+A` go to rows the list may not have
+read: the list reads its order through them first, a page of ids at a time
+(100 reads for 100,000 jobs), then selects; a click, another key, or a new
+read from the top meanwhile cancels the wait. A bulk action acts on the jobs
+selected when it is given: a job added since is not among them, and a
+selected job that has since left the list is.
 
 With two or more rows selected, the detail pane shows "{n} selected",
 combined size and progress, and buttons for every applicable action.

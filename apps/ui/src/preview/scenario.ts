@@ -9,7 +9,7 @@ import { withCategorySettings, withLockedCategories, withLockedUserCategories, w
 import { integrityJobs } from "./integrityJobs";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
-import { manyJobs } from "./manyJobs";
+import { hugeJobs, manyJobs } from "./manyJobs";
 import { signInJobs } from "./signInJobs";
 import { BUSY_TICK_MS, busySearchJobs, filterSearchJobs, searchJobs } from "./searchJobs";
 import { requestJobs, requestTabJobs } from "./requestJobs";
@@ -109,8 +109,8 @@ export const SCENARIOS = {
   "sign-in": { ...EVERYTHING, description: "Downloads a server asked a sign-in of, each way the engine reports it: a user name and password (Digest and Basic offered, or Bearer and Basic), a token (Bearer alone), refused once already, asked by another site than the link's (nothing offered), over an http link, over an http link the same host asks of over https, with nothing Bitwire answers, with realms that are markup, imitate the sheet's words, or look like a site, one the job's credentials may not go to, and a proxy's. A password or token of `wrong` is refused again after the retry; any other is taken.", jobs: signInJobs },
   log: { ...EVERYTHING, description: "Logs on the Log tab: every entry kind, 500 entries over three days, evicted earlier entries, an empty log, and one gaining an entry a second.", jobs: logJobs },
   search: { ...EVERYTHING, description: "Search: 1,200 quarterly reports (a search for \"report\" reads two pages), 6,000 archives (a search for \"archive\" reads six pages, each taking 0.7 s, so the pages are seen arriving) and three running downloads, names with accents, `ß`, strokes, a host written in Unicode (`bücher`), and Chinese, Japanese, and Thai text; a search for \"slow\" answers after 4 s; a query of 17 words or 1,025 bytes is refused. `bitwirePreview.engine.queryReads` lists the reads.", jobs: searchJobs },
-  "search-busy": { ...EVERYTHING, description: "The search scenario with an engine that is never quiet: four downloads change between running and paused ten times a second, so job.state events keep coming. A search reads nothing for them (see `bitwirePreview.engine.queryReads`).", jobs: busySearchJobs, progressEveryMs: BUSY_TICK_MS },
-  "search-filter": { ...EVERYTHING, description: "The Filter popover over the busy search scenario: four downloads flip between running and paused ten times a second, so a state filter lists and drops them at each flip and the engine is never read for a filter (see `bitwirePreview.engine.queryReads`), and three running downloads have no known size, which a size filter leaves out. Queued reports are in the Work queue.", jobs: filterSearchJobs, progressEveryMs: BUSY_TICK_MS },
+  "search-busy": { ...EVERYTHING, description: "The search scenario with an engine that is never quiet: four downloads change between running and paused ten times a second, so job.state events keep coming. A search checks only the downloads they touched, by id (see `bitwirePreview.engine.queryReads`).", jobs: busySearchJobs, progressEveryMs: BUSY_TICK_MS },
+  "search-filter": { ...EVERYTHING, description: "The Filter popover over the busy search scenario: four downloads flip between running and paused ten times a second, so a state filter lists and drops them at each flip, checking only those four by id (see `bitwirePreview.engine.queryReads`), and three running downloads have no known size, which a size filter leaves out. Queued reports are in the Work queue.", jobs: filterSearchJobs, progressEveryMs: BUSY_TICK_MS },
   "search-reconnects": { ...EVERYTHING, description: "The search scenario, with the engine going away after 10 s and answering the first reconnect.", jobs: searchJobs, connection: { kind: "drops", afterMs: 10_000, recoversOn: 1 } },
   "empty-cleared": { ...EVERYTHING, description: "No downloads left after a cleared history.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null },
   "log-reconnects": { ...EVERYTHING, description: "The log scenario, with the engine going away after 10 s and answering the first reconnect.", jobs: logJobs, connection: { kind: "drops", afterMs: 10_000, recoversOn: 1 } },
@@ -119,6 +119,7 @@ export const SCENARIOS = {
   "undo-files-gone": { ...EVERYTHING, description: "Undo brings rows back, but the Trash was emptied of their files.", undo: "filesGone" },
   "undo-expired": { ...EVERYTHING, description: "Undo comes too late: the engine has made the removal final.", undo: "expired" },
   "many-jobs": { ...EVERYTHING, description: "10,000 downloads, 100 of them running and reporting progress every 250 ms: for measuring scrolling (`bitwirePreview.measureScroll`).", jobs: manyJobs, progressEveryMs: 250 },
+  "huge-list": { ...EVERYTHING, description: "100,000 downloads, 100 of them running: the list reads its rows a page at a time as it scrolls, and select-all reads every id.", jobs: hugeJobs, progressEveryMs: 250 },
   "engine-stops": { ...EVERYTHING, description: "The engine goes away after 3 s and never comes back.", connection: { kind: "drops", afterMs: 3_000 } },
   "engine-reconnects": { ...EVERYTHING, description: "The engine goes away after 3 s and answers the second reconnect.", connection: { kind: "drops", afterMs: 3_000, recoversOn: 2 } },
   "start-failed": { ...EVERYTHING, description: "The engine does not start.", connection: { kind: "refused", cause: "Another engine holds the data folder." } },

@@ -5,8 +5,7 @@ import type { JobListParams } from "../engine/rpc.gen";
 import { SCENARIOS } from "../preview/scenario";
 import { mountMainWindow } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
-import { SEARCH_DEBOUNCE_MS } from "./search";
-import { JobTable } from "./table";
+import { SEARCH_DEBOUNCE_MS } from "./searchQuery";
 
 const field = () => screen.getByRole("searchbox", { name: "Search downloads" }) as HTMLInputElement;
 const grid = () => screen.queryByRole("grid", { name: "Downloads" });
@@ -39,30 +38,30 @@ async function recordedSearch() {
 
 afterEach(() => void vi.restoreAllMocks());
 
+/** Whether a read only checks named jobs or counts, as against reading a page of the list. */
+const isCheck = (read: JobListParams) => read.ids !== undefined || read.limit === 1;
+
 describe("searching a history of many pages", () => {
-  it("shows the first page while the next is read, and marks the list busy until the last", async () => {
+  it("shows the count of every match from the first answer, while the later pages are still to read", async () => {
     const { reads, gate } = await recordedSearch();
     gate.isHeld = true;
 
     await person().type(field(), "report");
     await answered();
 
-    expect(reads).toHaveLength(2);
-    expect(title()).toMatch(/1,000 of [\d,]+, still reading/);
-    expect(grid()?.getAttribute("aria-busy")).toBe("true");
-    expect(document.querySelector(".jobs-column")?.hasAttribute("aria-busy")).toBe(false);
-    expect(announcement()).toBe("");
+    expect(reads[0]).toEqual({ query: "report", sort: { by: "added", direction: "descending" }, limit: 100 });
+    expect(title()).toMatch(/^All· 1,203 of 7,215FilterAdd$/);
+    expect(announcement()).toBe("1,203 results");
+    expect(grid()?.getAttribute("aria-rowcount")).toBe("1204");
     gate.release();
     await answered();
 
-    expect(title()).toMatch(/1,203 of [\d,]+FilterAdd$/);
-    expect(grid()?.getAttribute("aria-busy")).toBe("false");
-    expect(announcement()).toBe("1,203 results");
+    expect(title()).toMatch(/^All· 1,203 of 7,215FilterAdd$/);
   });
 });
 
 describe("searching while jobs change", () => {
-  it("reads only the jobs added since for a new job, and lists it", async () => {
+  it("checks a new job by its id against the query, and lists and counts it", async () => {
     const { engine, reads } = await recordedSearch();
     await person().type(field(), "report");
     await answered();
@@ -71,12 +70,12 @@ describe("searching while jobs change", () => {
     const { jobs } = await engine.jobAdd({ inputs: [{ input: "https://example.com/report-extra.pdf" }] });
     await answered();
 
-    expect(reads[0]).toEqual({ query: "report", limit: 1000, addedSince: jobs[0]?.createdAt });
-    expect(reads.every((read) => read.addedSince === jobs[0]?.createdAt)).toBe(true);
+    expect(reads.some((read) => read.query === "report" && read.ids?.includes(jobs[0]?.id ?? "") === true)).toBe(true);
+    expect(reads.every(isCheck)).toBe(true);
     expect(title()).toMatch(/1,204 of/);
   });
 
-  it("reads nothing for a job that changes state or progresses", async () => {
+  it("checks a job that changes state by its id, and reads no page of the list", async () => {
     const { engine, reads, list } = await recordedSearch();
     await person().type(field(), "report");
     await answered();
@@ -87,10 +86,11 @@ describe("searching while jobs change", () => {
     await answered();
     await vi.advanceTimersByTimeAsync(5_000);
 
-    expect(reads).toEqual([]);
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.every(isCheck)).toBe(true);
   });
 
-  it("reads the second of a renamed job, and lists it once it matches", async () => {
+  it("checks a renamed job by its id, and lists it once it matches", async () => {
     const { engine, reads, list } = await recordedSearch();
     await person().type(field(), "report");
     await answered();
@@ -101,21 +101,9 @@ describe("searching while jobs change", () => {
     await engine.jobUpdate({ id: holiday?.id ?? "", name: "report-holiday.zip" });
     await answered();
 
-    expect(reads).toEqual([{ query: "report", limit: 1000, addedSince: holiday?.createdAt, addedBefore: (holiday?.createdAt ?? 0) + 1 }]);
+    expect(reads.some((read) => read.ids?.includes(holiday?.id ?? "") === true)).toBe(true);
+    expect(reads.every(isCheck)).toBe(true);
     expect(title()).toMatch(/1,204 of/);
-  });
-
-  it("asks the table again only when the answer changes, and not while it waits to read", async () => {
-    const { engine } = await recordedSearch();
-    await person().type(field(), "report");
-    await answered();
-    const setMatches = vi.spyOn(JobTable.prototype, "setMatches");
-
-    await engine.jobAdd({ inputs: [{ input: "https://example.com/another.iso" }] });
-    expect(setMatches).not.toHaveBeenCalled();
-    await answered();
-
-    expect(setMatches).toHaveBeenCalled();
   });
 
   it("leaves a selected job that stopped matching out of the count, and lists it while selected", async () => {

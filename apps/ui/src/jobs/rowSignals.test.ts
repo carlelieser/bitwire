@@ -16,7 +16,7 @@ function watched() {
   const [revision, setRevision] = createSignal(0);
   const seen: Record<string, number[]> = { j1: [], j2: [] };
   for (const id of ["j1", "j2"]) {
-    const { row } = createRowSignals(table, revision, () => id);
+    const { row } = createRowSignals({ row: (each) => table.row(each), isOutside: () => false }, revision, () => id);
     createComputed(() => seen[id]?.push(row()?.job.completedBytes ?? -1));
   }
   const refresh = () => setRevision((value) => value + 1);

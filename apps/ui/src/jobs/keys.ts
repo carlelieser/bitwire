@@ -7,8 +7,14 @@ export interface KeyInput {
   shiftKey: boolean;
 }
 
+/** Where Home, End, Page Up, and Page Down go: the first row, the last, or a page of rows up or down. */
+export type Jump = "first" | "last" | "pageUp" | "pageDown";
+
+const JUMPS: Readonly<Record<string, Jump>> = { Home: "first", End: "last", PageUp: "pageUp", PageDown: "pageDown" };
+
 export type KeyIntent =
   | { type: "move"; step: -1 | 1; extend: boolean }
+  | { type: "jump"; to: Jump; extend: boolean }
   | { type: "select-all" }
   | { type: "space" }
   | { type: "enter" }
@@ -21,6 +27,10 @@ export type KeyIntent =
 /** `undefined` for keys the list leaves alone. */
 export function keyIntent(input: KeyInput, isMac: boolean): KeyIntent | undefined {
   const hasToggleKey = isMac ? input.metaKey : input.ctrlKey;
+  const jump = JUMPS[input.key];
+  if (jump !== undefined) {
+    return { type: "jump", to: jump, extend: input.shiftKey };
+  }
   switch (input.key) {
     case "ArrowDown":
       return { type: "move", step: 1, extend: input.shiftKey };

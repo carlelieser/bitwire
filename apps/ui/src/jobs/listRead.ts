@@ -5,7 +5,7 @@
 import { engineData } from "../engine/errors";
 import type { EngineApi, JobView, QueryLimit } from "../engine/rpc.gen";
 import type { ListParams } from "./listQuery";
-import { queryLimitOf } from "./search";
+import { queryLimitOf } from "./searchQuery";
 
 /** The most ids one call pages or names (`job.list` `limit` and `ids`). */
 export const PAGE = 1000;

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
 import { ALL } from "../sidebar/views";
-import { DATE_ORDER_PROBLEM, DATE_PROBLEM, DATE_YEAR_PROBLEM, filterSource, filtersForView, isUnfiltered, NO_FILTERS, NOT_A_SIZE, resolveFilters, SIZE_ORDER_PROBLEM } from "./filters";
+import { DATE_ORDER_PROBLEM, DATE_PROBLEM, DATE_YEAR_PROBLEM, filterResolver, filterSource, filtersForView, isUnfiltered, NO_FILTERS, NOT_A_SIZE, resolveFilters, SIZE_ORDER_PROBLEM } from "./filters";
 
 const resolve = (changes: Partial<typeof NO_FILTERS>, base: 1000 | 1024 = 1000) => resolveFilters({ ...NO_FILTERS, ...changes }, base);
 
@@ -126,6 +126,22 @@ describe("filterSource", () => {
 
   it("is no filter while the fields hold none", () => {
     expect(filterSource(() => NO_FILTERS, 1000)()).toBeNull();
+  });
+});
+
+describe("filterResolver", () => {
+  it("reads the days in the time zone of the moment it is asked, and keeps its answer while nothing changed", () => {
+    const fields = { ...NO_FILTERS, addedFrom: "2026-06-15" };
+    const resolve = filterResolver(1000);
+
+    const inNewYork = resolve(fields);
+    expect(resolve(fields)).toBe(inNewYork);
+    vi.stubEnv("TZ", "Asia/Tokyo");
+    const inTokyo = resolve(fields);
+
+    expect(inTokyo).not.toBe(inNewYork);
+    expect((inTokyo.params.addedSince ?? 0) < (inNewYork.params.addedSince ?? 0)).toBe(true);
+    vi.stubEnv("TZ", "America/New_York");
   });
 });
 

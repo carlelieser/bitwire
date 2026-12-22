@@ -5,16 +5,12 @@
 // query is never shown.
 
 import { createBackoff } from "../detail/retry";
-import { engineData } from "../engine/errors";
 import type { EngineApi, QueryLimit } from "../engine/rpc.gen";
 import { SearchAnswer } from "./searchAnswer";
 import { PendingWork, type ReadPlan, type SearchEvent } from "./searchEvents";
+import { queryLimitOf, queryOf, SEARCH_DEBOUNCE_MS, SEARCH_MAX_WAIT_MS, type SearchPhase } from "./searchQuery";
 
-/** The pause after the last keystroke or event before the engine is asked (FEATURES §5 "Job list"). */
-export const SEARCH_DEBOUNCE_MS = 150;
-
-/** The longest a read waits for that pause to hold, so a steady stream of events cannot starve it. */
-export const SEARCH_MAX_WAIT_MS = 1_000;
+export { queryLimitOf, queryOf, SEARCH_DEBOUNCE_MS, SEARCH_MAX_WAIT_MS, type SearchPhase };
 
 export interface SearchResult {
   /** The query these ids answer. */
@@ -37,17 +33,6 @@ export interface SearchState {
 
 export const NO_SEARCH: SearchState = { query: "", result: null, isReading: false, refusal: null, failure: null };
 
-/** Only spaces and characters that draw nothing, such as a zero-width space. */
-const INVISIBLE_ONLY = /^[\p{White_Space}\p{Default_Ignorable_Code_Point}]*$/u;
-
-/** The query a field's text is: trimmed, and none at all when it holds nothing a person can see. */
-export function queryOf(text: string): string {
-  return INVISIBLE_ONLY.test(text) ? "" : text.trim();
-}
-
-/** Where a search stands, as the list shows it. */
-export type SearchPhase = "idle" | "pending" | "results" | "refused" | "failed";
-
 export function phaseOf(state: SearchState): SearchPhase {
   if (state.query === "") {
     return "idle";
@@ -59,14 +44,6 @@ export function phaseOf(state: SearchState): SearchPhase {
     return "results";
   }
   return state.failure === null ? "pending" : "failed";
-}
-
-/** The limit in a refusal of the query, from the error's data alone. */
-export function queryLimitOf(error: unknown): QueryLimit | undefined {
-  const data = engineData(error);
-  const limit = data?.queryLimit;
-  const isKnown = limit?.name === "tooLong" || limit?.name === "tooManyWords";
-  return data?.field === "query" && isKnown ? limit : undefined;
 }
 
 type Outcome = "done" | "stale" | { error: unknown };

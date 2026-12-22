@@ -6,7 +6,7 @@ import { QUEUE_WORK } from "../preview/queues";
 import { SCENARIOS } from "../preview/scenario";
 import { mountMainWindow, redrawn } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
-import { SEARCH_DEBOUNCE_MS } from "./search";
+import { SEARCH_DEBOUNCE_MS } from "./searchQuery";
 
 const button = () => screen.getByRole("button", { name: /^Filter/ });
 const field = () => screen.getByRole("searchbox", { name: "Search downloads" }) as HTMLInputElement;
@@ -49,7 +49,7 @@ describe("a queue filter", () => {
 });
 
 describe("a state filter over a busy engine", () => {
-  it("lists a download the moment its state enters the filter and drops it as it leaves, and the engine is never read", async () => {
+  it("lists a download once its state enters the filter and drops it as it leaves, without a search read", async () => {
     const { engine } = await mountMainWindow(SCENARIOS["search-filter"]);
     await tickState("Paused");
     expect(busyRows()).toEqual([]);
@@ -65,7 +65,7 @@ describe("a state filter over a busy engine", () => {
     expect(document.querySelector("[aria-busy='true']")).toBeNull();
   });
 
-  it("with a query asks only for the query when it changes, and never for a state change", async () => {
+  it("with a query checks the jobs a state change touched by their ids, with the query and the filter, and never reads the list from the top", async () => {
     const { engine } = await mountMainWindow(SCENARIOS["search-filter"]);
     await person().type(field(), "busy");
     await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
@@ -76,11 +76,13 @@ describe("a state filter over a busy engine", () => {
     await tick(engine, 1);
     await tick(engine, 2);
 
-    expect(engine.queryReads).toHaveLength(reads);
-    expect(engine.queryReads.every((read) => read.query === "busy" && read.states === undefined)).toBe(true);
+    const checks = engine.queryReads.slice(reads);
+    expect(checks.length).toBeGreaterThan(0);
+    expect(checks.every((read) => read.query === "busy" && read.states?.includes("paused") === true)).toBe(true);
+    expect(checks.every((read) => read.ids !== undefined || read.limit === 1)).toBe(true);
   });
 
-  it("keeps the filters while the engine is away and reads only the query when it returns", async () => {
+  it("keeps the filters while the engine is away and reads the list with them and the query when it returns", async () => {
     const drops = { ...SCENARIOS["search-filter"], connection: { kind: "drops", afterMs: 3_000, recoversOn: 1 } } as const;
     const { engine } = await mountMainWindow(drops);
     await person().type(field(), "busy");
@@ -94,6 +96,6 @@ describe("a state filter over a busy engine", () => {
 
     expect(button().textContent).toBe("Filter · 1");
     expect(engine.queryReads.length).toBeGreaterThan(reads);
-    expect(engine.queryReads.slice(reads).every((read) => read.states === undefined && read.query === "busy")).toBe(true);
+    expect(engine.queryReads.slice(reads).every((read) => read.states?.includes("paused") === true && read.query === "busy")).toBe(true);
   });
 });

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SCENARIOS } from "../preview/scenario";
 import { mountMainWindow } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
-import { SEARCH_DEBOUNCE_MS } from "./search";
+import { SEARCH_DEBOUNCE_MS } from "./searchQuery";
 
 const field = () => screen.getByRole("searchbox", { name: "Search downloads" }) as HTMLInputElement;
 const grid = () => screen.getByRole("grid", { name: "Downloads" });

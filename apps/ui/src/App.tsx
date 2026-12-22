@@ -8,7 +8,7 @@ import { EngineApi } from "./engine/rpc.gen";
 import { createConnection, type EngineConnection } from "./engine/session";
 import type { EngineInfo, EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
-import { createSearchInput } from "./jobs/searchLive";
+import { createListInput } from "./jobs/listLive";
 import { StatusLimit } from "./limits/StatusLimit";
 import { createSpeedLimit } from "./limits/speedLimit";
 import { createQueueControls } from "./sidebar/queueControls";
@@ -53,7 +53,7 @@ function createSettingsShortcut(shell: Shell) {
 
 function Window(props: AppProps & { engine: EngineConnection }) {
   const sidebar = createSidebarState(localStorage);
-  const searchInput = createSearchInput();
+  const listInput = createListInput();
   onCleanup(props.shell.onShowView(sidebar.selectKey));
   reportShownView(sidebar.view, props.shell.viewShown);
   const connection = () => props.engine.connection();
@@ -73,7 +73,7 @@ function Window(props: AppProps & { engine: EngineConnection }) {
       <main class="content">
         <ConnectionBanner connection={connection()} onRestart={props.engine.restart} />
         <Show when={session()} keyed fallback={<div class="job-list" aria-busy={true} />}>
-          <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} limit={limit} onRestartEngine={props.engine.restart} searchInput={searchInput} />
+          <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} limit={limit} onRestartEngine={props.engine.restart} listInput={listInput} />
         </Show>
       </main>
       <footer class="status-bar">

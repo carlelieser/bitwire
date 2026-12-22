@@ -1,7 +1,7 @@
 // What the palette lists for a query (FEATURES §5 "Command palette"), as
 // pure steps over the items its sources offer.
 
-import { queryOf } from "../jobs/search";
+import { queryOf } from "../jobs/searchQuery";
 import { parseRate } from "../limits/rate";
 import { rank } from "./match";
 

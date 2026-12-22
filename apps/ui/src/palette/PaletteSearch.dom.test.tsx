@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
 import { SCENARIOS } from "../preview/scenario";
-import { SEARCH_DEBOUNCE_MS } from "../jobs/search";
+import { SEARCH_DEBOUNCE_MS } from "../jobs/searchQuery";
 import { mountMainWindow } from "../testing/mainWindow";
 import { person, settle, settleReads } from "../testing/user";
 

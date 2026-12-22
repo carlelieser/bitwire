@@ -10,17 +10,17 @@ import { isEmptyKnown } from "./empty";
 import { EmptyState } from "./EmptyState";
 import { FilterPopover } from "./FilterPopover";
 import type { createSearchFocus } from "./searchFocus";
-import type { JobSearchView } from "./searchLive";
+import type { JobListView } from "./listLive";
 import { SearchEmpty } from "./SearchEmpty";
 import { SearchField } from "./SearchField";
-import { readingCount, resultsAnnouncement, titleCount } from "./searchText";
+import { resultsAnnouncement, titleCount } from "./searchText";
 import { ViewTitle } from "./ViewTitle";
 
 const RESULT_ID = "search-result";
 
 export interface ListTopProps {
   data: JobsData;
-  search: JobSearchView;
+  search: JobListView;
   focus: ReturnType<typeof createSearchFocus>;
   view: View;
   isMac: boolean;
@@ -30,20 +30,17 @@ export interface ListTopProps {
 
 export function ListTop(props: ListTopProps) {
   const { data, search } = props;
-  const rows = () => (data.refresh.revision(), data.table.size);
+  const rows = () => search.ids().length;
   const clear = () => (search.clear(), props.focus.focusField());
   const clearFilters = () => (search.clearFilters(), props.focus.focusField());
   const isShowingResults = () => search.phase() === "results";
   const isEmptyViewShown = () => {
     const isKnown = data.counts() !== null && isEmptyKnown(props.view, data.hasHadJobs());
-    return !search.isActive() && isKnown && rows() === 0;
+    return !search.isActive() && isKnown && search.total() === 0;
   };
-  const members = () => (data.refresh.revision(), data.table.members);
-  const announcement = () => (search.phase() === "results" && !search.isReading() ? resultsAnnouncement(members()) : "");
-  const count = () => {
-    const text = titleCount(isShowingResults() ? members() : undefined, data.viewCount());
-    return isShowingResults() && search.isReading() ? readingCount(text) : text;
-  };
+  const matches = () => search.total() ?? 0;
+  const announcement = () => (search.phase() === "results" ? resultsAnnouncement(matches()) : "");
+  const count = () => titleCount(isShowingResults() ? matches() : undefined, data.viewCount());
   return (
     <>
       <ViewTitle name={viewName(props.view, { queues: data.queueNames(), categories: data.categoryLabels() })} count={count()} onAdd={props.onAdd}>
@@ -51,7 +48,7 @@ export function ListTop(props: ListTopProps) {
           value={search.text()}
           isMac={props.isMac}
           isBusy={search.isReading()}
-          describedBy={search.refusalText() === undefined ? undefined : RESULT_ID}
+          describedBy={search.problem().refusal === undefined ? undefined : RESULT_ID}
           onInput={search.change}
           onLeave={props.focus.enterList}
           attach={props.focus.attachField}
@@ -62,9 +59,9 @@ export function ListTop(props: ListTopProps) {
         {announcement()}
       </p>
       <Show when={data.failure()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
-      <Show when={search.failureText()}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
+      <Show when={search.problem().banner}>{(message) => <Banner severity="danger">{message()}</Banner>}</Show>
       <Show when={search.isActive() && rows() === 0}>
-        <SearchEmpty id={RESULT_ID} phase={search.phase()} query={search.query()} isFiltered={search.isFiltered()} refusal={search.refusalText()} onClear={clear} onClearFilters={clearFilters} />
+        <SearchEmpty id={RESULT_ID} phase={search.phase()} query={search.query()} isFiltered={search.isFiltered()} refusal={search.problem().refusal} onClear={clear} onClearFilters={clearFilters} />
       </Show>
       <Show when={isEmptyViewShown()}>
         <EmptyState view={props.view} hasPaused={(data.counts()?.states.paused ?? 0) > 0} hasHadJobs={data.hasHadJobs() === true} isMac={props.isMac} onAdd={props.onAdd} onResumeAll={props.onResumeAll} />

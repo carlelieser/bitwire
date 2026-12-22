@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SCENARIOS } from "../preview/scenario";
 import { mountMainWindow } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
-import { SEARCH_DEBOUNCE_MS } from "./search";
+import { SEARCH_DEBOUNCE_MS } from "./searchQuery";
 
 const button = () => screen.getByRole("button", { name: /^Filter/ });
 const field = () => screen.getByRole("searchbox", { name: "Search downloads" }) as HTMLInputElement;
@@ -195,7 +195,7 @@ describe("the Filter popover", () => {
     expect(document.activeElement).toBe(field());
   });
 
-  it("combines with the query without a read for the filter, and says so when both find nothing", async () => {
+  it("combines with the query in one read of both, and says so when both find nothing", async () => {
     const { engine } = await mountMainWindow();
     const user = person();
     await user.type(field(), "queued");
@@ -205,7 +205,7 @@ describe("the Filter popover", () => {
     await user.click(screen.getByRole("checkbox", { name: "Failed" }));
     await applied();
 
-    expect(engine.queryReads).toHaveLength(reads);
+    expect(engine.queryReads.slice(reads)).toEqual([expect.objectContaining({ query: "queued", states: ["failed"] })]);
 
     expect(screen.getByText('No results for "queued" with these filters')).toBeTruthy();
     expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();

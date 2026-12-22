@@ -5,7 +5,7 @@ import { SCENARIOS } from "../preview/scenario";
 import { SLOW_SEARCH_MS } from "../preview/searchJobs";
 import { mountMainWindow } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
-import { SEARCH_DEBOUNCE_MS } from "./search";
+import { SEARCH_DEBOUNCE_MS } from "./searchQuery";
 
 const field = () => screen.getByRole("searchbox", { name: "Search downloads" }) as HTMLInputElement;
 const grid = () => screen.queryByRole("grid", { name: "Downloads" });

@@ -8,17 +8,20 @@ import type { MenuAnchor } from "../components";
 import { type JobAction, menuGroups, openOnEnter, queueChoices } from "./actions";
 import type { SizeBase } from "./format";
 import { createClock, type createRefresh } from "./hooks";
-import { JobList } from "./JobList";
+import { JobList, type ListRows } from "./JobList";
 import { JobMenu } from "./JobMenu";
 import type { RowMoves } from "./rowDrag";
 import { type View, viewKey } from "../sidebar/views";
 import { EMPTY, prune } from "./selection";
 import type { SelectedJobs } from "./selected";
+import type { JobListView } from "./listLive";
 import type { JobTable, Sort } from "./table";
 
 interface ListAndDetailsProps {
   api: EngineApi;
+  /** Every job the window knows, for the selection's details. */
   table: JobTable;
+  list: JobListView;
   refresh: ReturnType<typeof createRefresh>;
   queueNames: Accessor<ReadonlyMap<string, string>>;
   reveal: Accessor<readonly string[]>;
@@ -54,7 +57,7 @@ function createListState(props: ListAndDetailsProps) {
   /** Results of a new search replace the list, and selected jobs outside them would stay listed; clearing the search keeps the selection. */
   createComputed(on(props.searchKey, (query) => query !== "" && setSelection(EMPTY), { defer: true }));
   /** Selected jobs that leave the view stay listed until deselected (FEATURES §5 "Sorting and order"). */
-  createEffect(() => props.table.keep(selection().selected) && props.refresh.now());
+  createEffect(() => props.list.window.pin(selection().selected));
   /** A removed job leaves the selection, so **Undo** brings it back unselected (FEATURES §5.1). */
   createEffect(on(props.refresh.revision, () => {
     const pruned = prune(selection(), (id) => props.table.row(id) !== undefined);
@@ -98,16 +101,26 @@ export function ListAndDetails(props: ListAndDetailsProps) {
 function ListColumn(props: { list: ListAndDetailsProps; state: ListState; columns: ColumnState }) {
   const { list, state } = props;
   const now = createClock();
-  const sort = (next: Sort | null) => {
-    list.table.setSort(next);
-    list.refresh.now();
+  const sort = (next: Sort | null) => list.list.setSort(next);
+  const window = list.list.window;
+  const rows: ListRows = {
+    ids: list.list.ids,
+    total: list.list.total,
+    sort: list.list.sort,
+    show: list.list.show,
+    reach: (index) => window.reach(index),
+    row: (id) => window.row(id),
+    isOutside: (id) => window.rows.isOutside(id),
+    anchorIndex: list.list.anchorIndex,
+    clearAnchor: list.list.clearAnchor,
   };
   return (
     <div class="jobs-column">
       {list.children}
-      <Show when={(list.refresh.revision(), list.table.size) > 0}>
+      <Show when={list.list.ids().length > 0}>
         <JobList
-          table={list.table}
+          list={rows}
+          rowOf={(id) => list.table.row(id)}
           rowHeight={list.rowHeight}
           revision={list.refresh.revision}
           now={now}

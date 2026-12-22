@@ -60,6 +60,14 @@ export function move(selection: Selection, step: -1 | 1, extend: boolean, ids: r
   return { selected: new Set([next]), anchor: next, focus: next };
 }
 
+/** Home, End, and the page keys: the selection goes to `id`; with Shift it extends from the anchor. */
+export function moveTo(selection: Selection, id: string, extend: boolean, ids: readonly string[]): Selection {
+  if (extend) {
+    return { selected: range(ids, selection.anchor ?? id, id), anchor: selection.anchor ?? id, focus: id };
+  }
+  return { selected: new Set([id]), anchor: id, focus: id };
+}
+
 export function selectAll(selection: Selection, ids: readonly string[]): Selection {
   return { selected: new Set(ids), anchor: selection.anchor, focus: selection.focus ?? ids[0] ?? null };
 }

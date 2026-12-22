@@ -1,0 +1,100 @@
+import { fireEvent, screen, within } from "@solidjs/testing-library";
+import { describe, expect, it } from "vitest";
+
+import type { JobListParams } from "../engine/rpc.gen";
+import { MANY_JOBS } from "../preview/manyJobs";
+import { SCENARIOS } from "../preview/scenario";
+import { mountMainWindow, redrawn } from "../testing/mainWindow";
+import { person, settleReads } from "../testing/user";
+import { ROW_HEIGHTS } from "../settings/client";
+
+const grid = () => screen.getByRole("grid", { name: "Downloads" });
+const viewport = () => document.querySelector(".job-viewport") as HTMLDivElement;
+const rowAt = (index: number) => grid().querySelector(`[aria-rowindex="${index + 2}"]`);
+const selected = () => within(grid()).queryAllByRole("row", { selected: true });
+
+/** The many-jobs scenario, its `job.list` calls recorded. */
+async function manyJobs() {
+  const mounted = await mountMainWindow(SCENARIOS["many-jobs"]);
+  const reads: JobListParams[] = [];
+  const real = mounted.engine.jobList;
+  mounted.engine.jobList = async (params) => (reads.push({ ...params }), real(params));
+  return { ...mounted, reads };
+}
+
+/** Reads answer and the list draws what came, as often as reading through the order needs. */
+async function readThrough() {
+  for (let page = 0; page <= MANY_JOBS / 1000 + 1; page += 1) {
+    await settleReads();
+  }
+  await redrawn();
+}
+
+async function scrollTo(index: number) {
+  viewport().scrollTop = index * ROW_HEIGHTS.comfortable;
+  fireEvent.scroll(viewport());
+  await readThrough();
+}
+
+describe("a list longer than the rows it holds", () => {
+  it("sizes itself from the engine's count and reads the rows scrolled to", async () => {
+    const { reads } = await manyJobs();
+    expect(grid().getAttribute("aria-rowcount")).toBe(String(MANY_JOBS + 1));
+    expect(rowAt(6_000)).toBeNull();
+
+    await scrollTo(6_000);
+
+    expect(rowAt(6_000)?.querySelector(".file-name")?.textContent).toMatch(/-6001\.(zip|iso)$/);
+    expect(reads.some((read) => read.fields === "ids" && read.cursor !== undefined)).toBe(true);
+    expect(reads.some((read) => (read.ids?.length ?? 0) > 0)).toBe(true);
+  });
+
+  it("asks the engine for a column's order when its header is clicked, and says so on the header", async () => {
+    const { reads } = await manyJobs();
+    const size = within(grid()).getByRole("columnheader", { name: /Size/ });
+
+    fireEvent.click(within(size).getByRole("button"));
+    await readThrough();
+
+    expect(size.getAttribute("aria-sort")).toBe("ascending");
+    expect(reads[0]).toEqual({ sort: { by: "size", direction: "ascending" }, limit: 100 });
+  });
+
+  it("goes to the last row with End and the first with Home, reading the order through to the end", async () => {
+    await manyJobs();
+    grid().focus();
+
+    await person().keyboard("{End}");
+    await readThrough();
+    expect(selected().map((row) => row.getAttribute("aria-rowindex"))).toEqual([String(MANY_JOBS + 1)]);
+
+    await person().keyboard("{Home}");
+    await readThrough();
+    expect(selected().map((row) => row.getAttribute("aria-rowindex"))).toEqual(["2"]);
+    await person().keyboard("{PageDown}");
+    await readThrough();
+    expect(selected().map((row) => row.getAttribute("aria-rowindex"))).not.toEqual(["2"]);
+  });
+
+  it("selects every job with select-all, rows not read included, and acts on that selection though the list changes", async () => {
+    const { engine } = await manyJobs();
+    const removed: string[][] = [];
+    const remove = engine.jobRemove;
+    engine.jobRemove = async (params) => (removed.push([...(params?.ids ?? [])]), remove(params));
+    grid().focus();
+
+    await person().keyboard("{Control>}a{/Control}");
+    await readThrough();
+    await engine.jobAdd({ inputs: [{ input: "https://example.com/came-after.iso" }] });
+    await readThrough();
+    await person().keyboard("{Delete}");
+    await settleReads();
+
+    expect(screen.getByRole("alertdialog").textContent).toContain(`Remove ${MANY_JOBS.toLocaleString("en-US").replace(",", "")} downloads?`);
+    await person().click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }));
+    await settleReads();
+    expect(removed.flat()).toHaveLength(MANY_JOBS);
+    const { jobs } = await engine.jobList({ query: "came-after" });
+    expect(removed.flat()).not.toContain(jobs[0]?.id);
+  });
+});

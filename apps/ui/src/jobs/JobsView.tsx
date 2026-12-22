@@ -27,7 +27,7 @@ import { createSelected } from "./selected";
 import type { RowMoves } from "./rowDrag";
 import { canReorder } from "./rowOrder";
 import { sendMove } from "./runners";
-import { createJobSearch, type SearchInput } from "./searchLive";
+import { createJobList, type ListInput } from "./listLive";
 import { createSearchFocus } from "./searchFocus";
 import "./joblist.css";
 import "./listtitle.css";
@@ -43,14 +43,14 @@ export interface JobsViewProps {
   limit: SpeedLimit;
   onRestartEngine: () => void;
   isDimmed: () => boolean;
-  /** What the search field holds; the window keeps it across the engine's restarts. */
-  searchInput: SearchInput;
+  /** What the person set on the list: search, filters, sort, selection; the window keeps it across the engine's restarts. */
+  listInput: ListInput;
 }
 
 export function JobsView(props: JobsViewProps) {
   const data = createJobsData(props.transport, props.sidebar);
   const { api, table } = data;
-  const search = createJobSearch(data, { input: props.searchInput, isDimmed: props.isDimmed, view: props.sidebar.view });
+  const search = createJobList(data, { input: props.listInput, isDimmed: props.isDimmed, view: props.sidebar.view });
   const isMac = /mac/i.test(navigator.platform);
   const base = sizeBase(navigator.platform);
   const findJob = (input: string) => table.withInput(input)?.job;
@@ -70,15 +70,15 @@ export function JobsView(props: JobsViewProps) {
   const dialogs = createDialogs(api, table, data.refresh.revision);
   const onAction = whileConnected(props.isDimmed, actionRunner(api, props.shell, dialogs.handlers));
   const reorder: RowMoves = {
-    isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: table.sort, isDimmed: props.isDimmed(), isSearching: search.isActive() })),
+    isAllowed: () => (data.refresh.revision(), canReorder({ view: props.sidebar.view(), sort: search.sort(), isDimmed: props.isDimmed(), isSearching: search.isActive() })),
     move: (params) => void sendMove(api, params),
   };
-  const chosen = createSelected(table, data.refresh);
-  const focus = createSearchFocus(table, chosen, search);
+  const chosen = createSelected(table, data.refresh, props.listInput);
+  const focus = createSearchFocus(search, chosen);
   const searchDownloads = (text: string) => (search.change(text), focus.focusField());
   const window = { jobAction: onAction, showJob: reveal.showId, showView: props.sidebar.select, add: (text: string) => adder.open(text), searchDownloads, restartEngine: props.onRestartEngine };
   const palette = createPaletteContext({ api, shell: props.shell, client: props.client, limit: props.limit, window, data, chosen, isDimmed: props.isDimmed, isMac });
-  const list = { chosen, reorder, searchKey: search.query, isBusy: search.isReading, attachGrid: focus.attachGrid, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
+  const list = { list: search, chosen, reorder, searchKey: search.query, isBusy: search.isReading, attachGrid: focus.attachGrid, api, table, refresh: data.refresh, queueNames: data.queueNames, reveal: reveal.ids, sizeBase: base, isMac, onAction, isDimmed: props.isDimmed, view: props.sidebar.view };
   return (
     <>
       <ListAndDetails {...list} rowHeight={props.rowHeight}>

@@ -1,7 +1,7 @@
 import { screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
-import { SEARCH_DEBOUNCE_MS } from "../jobs/search";
+import { SEARCH_DEBOUNCE_MS } from "../jobs/searchQuery";
 import { FONTS } from "../preview/categoryJobs";
 import { SCENARIOS } from "../preview/scenario";
 import { mountMainWindow, redrawn } from "../testing/mainWindow";
