@@ -925,8 +925,13 @@ the code and data.
   sentence from the code and data alone, never from the message: the add
   dialog's failed probe (an HTTP status, a host that did not resolve, an
   untrusted certificate), an add or a failed job the credential store
-  refused (`credentials_unavailable`, `credentials_unreadable`), and the
-  edit sheet's taken name and unwritable folder.
+  refused (`credentials_unavailable`, `credentials_unreadable`), a refused
+  request option (from `data.field` and `data.path`: which option, and for
+  headers which row and whether its name or its value), and the edit sheet's
+  taken name and unwritable folder. The engine never sends a request option's
+  value, nor the rule it broke, so the sentence says where, and what the
+  option may hold. A kind the window has no words for shows the engine's
+  message.
 - Refused speed limits are worded the same way (Settings → Limits, "Refused
   speed limits").
 - Everywhere else, `{reason}` and "the engine's reason" are the engine's
@@ -1727,17 +1732,46 @@ this device. Nothing is moved or deleted.
 
 Fields, top to bottom: Name; Folder (path, **Choose…**); Queue (select);
 Speed limit (switch, number, unit); Connections (stepper 1–32, empty means
-"Use default ({n})"); Checksum (as in the add dialog); **Advanced**,
-collapsed: headers (key/value list), username and password (the password
-field reads "Saved" when stored and is never prefilled), user agent,
-referrer.
+"Use default ({n})", where {n} is `connections.per_job`); Checksum (as in the
+add dialog); **Advanced**, collapsed: headers (key/value list), cookies,
+username and password (the password field reads "Saved" when stored and is
+never prefilled), user agent, referrer.
 
-Until per-job request options are built (see [TODO](TODO.md)), the sheet has
-Name, Folder, Queue, and Checksum only. Checksum holds the one the user gave,
-written `algorithm:hex`, and **Save** replaces it; clearing the field removes
-it. Checksums from the server or a sidecar file are not editable. With several
-jobs selected only Folder and Queue appear; a field whose values differ shows
-"Mixed" as placeholder; fields left untouched are not applied.
+Until the per-job speed limit and sign-in are built (see [TODO](TODO.md)), the
+sheet has no Speed limit field and Advanced no username or password. Checksum
+holds the one the user gave, written `algorithm:hex`, and **Save** replaces it;
+clearing the field removes it. Checksums from the server or a sidecar file are
+not editable. With several jobs selected only Folder and Queue appear; a field
+whose values differ shows "Mixed" as placeholder; fields left untouched are
+not applied.
+
+**Request options.** The engine never reports a header or cookie value, so the
+sheet cannot show one. It reads the job's saved options when it opens
+(`job.get` with `include: ["request"]`) and Advanced shows them as follows:
+
+- **Headers** and **Cookies**, when the job has some saved, read "{n} headers
+  saved: {names}. Values are not shown." and "{n} cookies saved: {names}.
+  Values are not shown." (one: "1 header saved: {name}. Its value is not
+  shown.") with **Replace…** and **Remove**. **Replace…** opens the same fields
+  as the add dialog, empty, and a **Keep saved** button; **Save** then sends
+  what was typed in place of everything saved (a replaced header list holds
+  the whole list, since the engine replaces it whole), and sends nothing for an
+  option left empty. **Remove** says "Headers will be removed when you save." with
+  **Keep** to undo; **Save** then removes them. With nothing saved the
+  fields are shown empty.
+- **User agent** and **Referrer** show what is saved and are plain fields;
+  emptying one returns it to Bitwire's own or to none. The engine reports a
+  referrer as its origin only (its path and query can name a private page),
+  so the field shows that and says "Only its site is shown; the page is kept
+  unless you change it." A referrer left untouched is not sent again.
+- **Connections** shows the job's own limit, empty for none. Emptying it
+  returns the job to the setting.
+- Only what differs from what is saved is sent, in the same `job.update` as the
+  other fields. For a download that is running (Starting, Resolving,
+  Downloading) Advanced says "A running download keeps the options it started
+  with; pause and resume it to use the new ones."
+- Nothing typed in a header or cookie field is kept once **Save** has been
+  pressed successfully or the sheet is closed.
 
 The engine checks the name and the folder when **Save** is pressed, before
 it changes anything. A refusal (`invalid_input`, or `storage` with
@@ -1761,6 +1795,10 @@ completes; the sheet then closes.
 | Name taken in the folder (the engine refuses on **Save**) | Field message, error, under Name | "A file named {name} already exists in this folder." | Disabled |
 | Folder not writable | Field message, error, under Folder | "Bitwire can't write to this folder." | Disabled |
 | Another check refused | Field message, error, under the field that changed | "{reason}." | Disabled |
+| A request option refused | Field message, error, under Headers, Cookies, User agent, Referrer, or Connections, whichever `data.field` names; for a header, under its row, with that row's name or value marked | The window's words from `data.field` and `data.path`: "Header 2's name can't be used. Use letters, digits, and !#$%&'*+-.^_`\|~ only, and not a header that Bitwire or another option sets, such as Host, Range, or Cookie.", "Header 2's value can't be used: it must be printable ASCII, at most 8 KiB.", "This referrer can't be used: it must be an http or https address without a user name or password, at most 8 KiB." and likewise for the others | Disabled until an option or field is edited |
+| Saving options failed because the keychain did (`data.error.detail`) | Inline alert, error, top of the sheet | "Couldn't save the changes: keychain unavailable." or "…: saved cookies unreadable." | Sheet stays open |
+| Saving options failed for a reason that names no option | Inline alert, error, top of the sheet | "Couldn't save the changes: {reason}." | Sheet stays open |
+| Saved options could not be read | Inline alert, error, in Advanced | "Bitwire couldn't read this download's saved options: {reason}", where {reason} for a keychain failure is "keychain unavailable" or "saved cookies unreadable" and otherwise the engine's reason | Enabled for the other fields |
 | Too little space in the new folder | Field message, warning, under Folder | "{volume} has {free} free; this download needs {remaining}." ("these downloads need" for several) | Enabled |
 | Move failed | Inline alert, error, top of the sheet | "Couldn't move the file: {reason}." | Sheet stays open; job stays in its old folder, paused |
 | Saved | None | — | Row and detail pane update |
@@ -1918,16 +1956,62 @@ even when another row is selected.
 3. The category's folder (F-3.3), when category sorting is on.
 4. The download folder from the welcome flow or Settings → General.
 
-**Advanced** (per job): connections, speed limit, custom headers (key/value
-list), username and password (stored via `CredentialPort`), user agent,
-referrer, and a **Private download** toggle (F-7.3).
+**Advanced** (per job), in this order: connections, speed limit, custom
+headers (key/value list), cookies, username and password (stored via
+`CredentialPort`), user agent, referrer, and a **Private download** toggle
+(F-7.3). Until the speed limit, sign-in, and Private download are built (see
+[TODO](TODO.md)), the section holds connections, headers, cookies, user agent,
+and referrer.
+
+- **Connections:** a stepper, 1–32; empty reads "Use default ({n})" with {n}
+  the `connections.per_job` setting ("Default" while it is unknown). A number
+  outside 1–32 reads "Enter a whole number from 1 to 32." under the field and
+  disables **Download**.
+- **Headers:** a list of name and value rows, **Add header** below it, and a
+  remove button on each row. **Add header** moves focus to the new row's name;
+  removing a row moves it to the row that took its place, else the one before,
+  else **Add header**. A row with neither name nor value is ignored. Values are
+  masked, with a show/hide button on each.
+- **Cookies:** one masked field, a `Cookie` value such as `name=value;
+  name=value`, with the same show/hide button.
+- **User agent** and **Referrer:** plain fields; empty sends Bitwire's own
+  user agent and no referrer.
+- Header and cookie values are secrets: they are masked, never filled in by
+  the browser, never written to local storage, and cleared when the dialog
+  closes or the jobs are added.
+- Each row has its own Advanced section (with several URLs, in the selected
+  row's detail panel). The disclosure is open while the engine's refusal sits
+  in it.
+- The options that reach a request (headers, cookies, user agent, referrer) go
+  with `job.probe` too, so a link that needs a cookie probes correctly. The row
+  probes again once typing in them settles (300 ms, as for the URL field). A
+  row whose probe failed and then succeeds is checked again; a row the person
+  unchecked stays unchecked.
+- The engine refuses an option in `job.probe` and `job.add` alike, naming it
+  (`data.field`) and, for `job.add`, the row and header (`data.path`, whose
+  header index counts the headers sent, so rows left empty do not shift it).
+  The message, in the window's words, shows under that field of that row (for
+  a header, under its row); the row reads "Options refused" with "See
+  Advanced" below, stays checked, and its **Download** is disabled until the
+  field is edited. A refusal of options shared by the whole call (the dialog
+  sends none: each row carries its own) shows in the alert at the top.
+- A row that is already a download and set to **Skip** is not sent, so what
+  was typed in its Advanced section is not used; the row says "Its options
+  won't be applied while it is skipped." If a link became a job after the
+  dialog looked and `job.add` skips it (`requestOptionsNotApplied`, by index
+  in the call), the toast "Options not applied to {names}: already in
+  downloads." follows the add ("{a}, {b} and {n} more" beyond two names).
+  The standalone add window has no toast: it closes, and the same sentence
+  is the body of its "Added" notification, or its title when no job was added.
 
 All checked rows go in one `job.add`, each row's Advanced values as its
 entry's own options (ARCHITECTURE §9.2), so the rows are added together or
-not at all. A value a row sets replaces the shared one for that row alone,
-field by field; a value left unset keeps the shared one. Cookies and
-headers apply only to the site (scheme, host, and port) of the row that
-carries them: shared ones are refused when rows of more than one site
+not at all. Rows set to **Add again** or **Replace** cannot share that call,
+since the duplicate treatment belongs to the call: they go in a call of their
+own for each treatment. A value a row sets replaces the shared one for that row alone,
+field by field; a value left unset keeps the shared one. Cookies and headers
+apply only to the site (scheme, host, and port) of the row
+that carries them: shared ones are refused when rows of more than one site
 would take them. A refusal names the row and field (`data.path`, such as
 `inputs[1].options.headers[0].value`), and the dialog shows it under that
 row's field.
@@ -1975,7 +2059,8 @@ by the name `/Volumes` lists.
 | Invalid lines in input | Inline alert, warning | Above the list | "{n} lines aren't valid URLs and were skipped." | **Show lines** (expands the rejected lines inside the alert) | Enabled |
 | Probing | Row status | Status column | Spinner, "Checking…" | — | Enabled; probing continues in the engine after adding |
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
-| Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
+| Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
+| Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
 | Sign-in required | Row status | Status column; username and password fields expand under the row | "Sign-in required" | **Sign in** (probes again with the credentials) | Row unchecked until signed in |
 | Duplicate of an existing job | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
@@ -1987,7 +2072,9 @@ by the name `/Volumes` lists.
 | The key for cookies and headers can't be read (`data.error.detail: credentials_unreadable`) | Inline alert, error | Top of the dialog | "Bitwire can't keep new cookies and headers: the system keychain holds their key in a form it can't read." | **Retry** | Dialog stays open; input kept |
 | Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
-| Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads" | **Show** (opens the window with the jobs selected) | — |
+| Added, a skipped duplicate's options not applied (`requestOptionsNotApplied`) | Toast | Bottom-center of the main window | "Options not applied to {names}: already in downloads." | — | Dialog closes |
+| Duplicate set to Skip with options typed | Row status, info | Third line under the name | "Its options won't be applied while it is skipped." | — | — |
+| Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads", with "Options not applied to {names}: already in downloads." as its body when a skipped duplicate's options were not applied (its title when no job was added, with no button) | **Show** (opens the window with the jobs selected) | — |
 | Quick add | Toast | Bottom-center | "Added {name}" | **Undo** (removes the job) | — |
 
 Free space is checked when the dialog opens, when the folder changes, and

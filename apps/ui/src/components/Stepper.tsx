@@ -1,6 +1,9 @@
 import { Minus, Plus } from "lucide-solid";
 
 export interface StepperProps {
+  /** The field's id, for a visible label. */
+  id?: string;
+  placeholder?: string;
   label: string;
   /** What the field shows, which may not be a valid number yet. */
   text: string;
@@ -42,7 +45,9 @@ export function Stepper(props: StepperProps) {
         type="text"
         inputmode="numeric"
         role="spinbutton"
-        aria-label={props.label}
+        id={props.id}
+        aria-label={props.id === undefined ? props.label : undefined}
+        placeholder={props.placeholder}
         aria-valuemin={props.min}
         aria-valuemax={props.max}
         aria-valuenow={props.value}

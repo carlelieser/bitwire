@@ -35,6 +35,7 @@ export class FakeEngine implements EngineMethods {
     const sample = scenario.jobs(now);
     const queueList = scenario.queues();
     this.jobs = new FakeJobs(sample.jobs, this.bus, queueList.find((queue) => queue.isDefault)?.id ?? "");
+    this.jobs.seedRequests(sample.requests ?? new Map());
     this.logs = new FakeLogs(sample, (id) => this.jobs.all().find((entry) => entry.id === id));
     this.queues = new FakeQueues(queueList, this.bus, this.jobs);
     this.settings = new FakeSettings(scenario.settings(), this.bus);
