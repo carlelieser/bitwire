@@ -5,8 +5,9 @@
 use bw_core::api::settings::{SettingLayer, SettingLocked};
 use bw_core::api::{ErrorData, ErrorKind, RpcError};
 use bw_core::limit_rules::LimitRule;
-use bw_rpc_client::{Client, ClientError};
+use bw_rpc_client::ClientError;
 
+use crate::connect::Session;
 use crate::exit;
 use crate::failure::Failure;
 
@@ -24,7 +25,7 @@ pub fn invalid(key: &str, text: &str, reason: &str) -> Failure {
     Failure::new(exit::USAGE, message).hint(reason)
 }
 
-pub async fn of_change(error: ClientError, (key, text): (&str, &str), client: &mut Client) -> Failure {
+pub async fn of_change(error: ClientError, (key, text): (&str, &str), client: &mut Session) -> Failure {
     let ClientError::Rpc(rpc) = &error else {
         return error.into();
     };
@@ -38,7 +39,7 @@ pub async fn of_change(error: ClientError, (key, text): (&str, &str), client: &m
     }
 }
 
-pub async fn of_reset(error: ClientError, client: &mut Client) -> Failure {
+pub async fn of_reset(error: ClientError, client: &mut Session) -> Failure {
     let locked = match &error {
         ClientError::Rpc(rpc) => data_of(rpc).and_then(|data| data.locked),
         _ => None,
@@ -75,7 +76,7 @@ fn reason(data: &ErrorData, message: &str) -> String {
 
 /// Who fixed the key, which the refusal names by layer; the origin comes
 /// from the settings in effect.
-async fn locked_failure(locked: &SettingLocked, client: &mut Client) -> Failure {
+async fn locked_failure(locked: &SettingLocked, client: &mut Session) -> Failure {
     let view = match client.settings_get().await {
         Ok(view) => view,
         Err(error) => return error.into(),

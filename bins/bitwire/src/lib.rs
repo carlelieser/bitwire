@@ -13,7 +13,7 @@ use std::ffi::OsString;
 use clap::Parser;
 
 pub use cli::GlobalArgs;
-pub use connect::{Connect, LocalEngine};
+pub use connect::{Connect, Deadlines, Engine, Exited, Launch, Launched, LocalEngine, Process, Session, Start};
 pub use console::Console;
 pub use failure::Failure;
 

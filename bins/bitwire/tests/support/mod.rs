@@ -4,9 +4,12 @@
 
 use std::sync::Arc;
 
-use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine};
+pub mod launcher;
+#[cfg(unix)]
+pub mod fake;
+
+use bitwire::{Connect, Console, Failure, GlobalArgs, LocalEngine, Session};
 use bw_engine::{Engine, EngineConfig, NoPolicy, TomlPolicy};
-use bw_rpc_client::Client;
 use tempfile::TempDir;
 
 /// What a run printed and ended with.
@@ -134,7 +137,7 @@ fn elsewhere(dir: &std::path::Path) -> bw_core::paths::Endpoint {
 pub struct Unreachable;
 
 impl Connect for Unreachable {
-    async fn connect(&self) -> Result<Client, Failure> {
+    async fn connect(&self) -> Result<Session, Failure> {
         Err(Failure::engine_unavailable())
     }
 }

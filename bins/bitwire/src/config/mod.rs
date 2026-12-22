@@ -6,11 +6,10 @@ mod render;
 mod view;
 
 use bw_core::api::settings::{SettingsResetParams, SettingsView, kind_of};
-use bw_rpc_client::Client;
 use serde_json::{Value, json};
 
 use crate::cli::ConfigCommand;
-use crate::connect::Connect;
+use crate::connect::{Connect, Session};
 use crate::exit;
 use crate::failure::Failure;
 use view::Settings;
@@ -59,7 +58,7 @@ fn known(key: &str) -> Result<(), Failure> {
     }
 }
 
-async fn show(client: &mut Client, is_effective: bool) -> Result<Reply, Failure> {
+async fn show(client: &mut Session, is_effective: bool) -> Result<Reply, Failure> {
     let settings = Settings::new(client.settings_get().await?);
     Ok(Reply {
         text: render::show_text(&settings, is_effective),
@@ -67,7 +66,7 @@ async fn show(client: &mut Client, is_effective: bool) -> Result<Reply, Failure>
     })
 }
 
-async fn get(client: &mut Client, key: &str) -> Result<Reply, Failure> {
+async fn get(client: &mut Session, key: &str) -> Result<Reply, Failure> {
     let settings = Settings::new(client.settings_get().await?);
     Ok(entry(&settings, key))
 }
@@ -79,7 +78,7 @@ fn entry(settings: &Settings, key: &str) -> Reply {
     }
 }
 
-async fn set(client: &mut Client, (key, text): (&str, &str)) -> Result<Reply, Failure> {
+async fn set(client: &mut Session, (key, text): (&str, &str)) -> Result<Reply, Failure> {
     let kind = kind_of(key).expect("the key was checked");
     let value = kind
         .value_of(text)
@@ -92,7 +91,7 @@ async fn set(client: &mut Client, (key, text): (&str, &str)) -> Result<Reply, Fa
     Ok(entry(&Settings::new(view), key))
 }
 
-async fn reset(client: &mut Client, keys: &[String]) -> Result<Reply, Failure> {
+async fn reset(client: &mut Session, keys: &[String]) -> Result<Reply, Failure> {
     let named = (!keys.is_empty()).then(|| keys.to_vec());
     let params = SettingsResetParams { keys: named };
     let view = match client.settings_reset(&params).await {

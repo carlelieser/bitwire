@@ -2832,6 +2832,7 @@ bitwire config set connections.per_job 12
 | Job references | Full ULID or a unique prefix of at least 4 characters; an ambiguous prefix exits `2` listing the candidates |
 | Errors | `error: {message}`, optionally followed by `hint: {fix}` |
 | Engine unavailable | The CLI starts the engine unless `--no-spawn`; failing that: `error: Bitwire engine isn't running.` / `hint: run 'bitwire engine start'.`, exit `3` |
+| Waiting for the engine | An engine the CLI started is tried every 100 ms for up to 30 s. A connection and its hello may take 5 s, and each call 30 s; past either the command ends with `error: {what} got no answer within {n} s`, exit `3`. An engine that refuses the token the CLI read is tried again, as it may have just rotated it; a token the CLI may not read is `error: Bitwire can't read the engine's access token {path}: {reason}`, exit `3`, never "isn't running" |
 | Confirmations | On a TTY: `{question} [y/N]`, default No. Off a TTY without `--yes`: `error: refusing to {action} without --yes`, exit `2` |
 | Partial failure | One `error:` line per failed job, then `{Verb} {k} of {n}.`, exit `1` |
 
