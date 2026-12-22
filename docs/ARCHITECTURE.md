@@ -1761,7 +1761,12 @@ Conventions:
   `add` every row is added whatever this says. An input the add refuses
   (`unsupported_locator`, or a login that could not be sent, with
   `data.path` `inputs[N]`) refuses the whole call as the add does. The
-  scope is `read`: it says only which jobs exist, as `job.list` does. A
+  scope is `read`: it says only which jobs exist, as `job.list` does. The
+  answer is advice, as `job.previewNames` is: nothing is reserved, and the
+  add decides again by what exists then. A job added between the check and
+  the add (another window's, say) is still caught by the add, whatever the
+  check said of its link; one removed in between leaves nothing for
+  `replace` to remove, so the add is a plain add. A
   job is found by its `input` through the index `jobs_by_input`, so the
   call and the add read the jobs that have the links, not every job: about
   0.02 ms for one link and 5 ms for 500 over 100,000 or 1,000,000 jobs

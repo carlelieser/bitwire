@@ -6,7 +6,7 @@
 
 mod support;
 
-use bw_app::{AddJob, AppError, Duplicate};
+use bw_app::{AddJob, AppError, Data, Duplicate};
 use bw_core::api::add::OnDuplicate;
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
@@ -221,4 +221,65 @@ async fn a_repeat_rows_login_is_dropped_and_reported() {
         [1],
         "the second row's login went with the row"
     );
+}
+
+const SAME: &str = "https://example.com/files/same.bin";
+
+#[tokio::test(start_paused = true)]
+async fn a_job_added_after_the_check_is_still_caught_by_the_add() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
+    let link = Locator::parse(SAME).expect("URL");
+    let found = fixture
+        .engine
+        .duplicates_of(vec![link])
+        .await
+        .expect("duplicates");
+    assert_eq!(found, [Duplicate::Fresh]);
+
+    let seeded = fixture
+        .engine
+        .add(download(SAME))
+        .await
+        .expect("another window adds it");
+    let added = fixture
+        .engine
+        .add_all(vec![download(SAME)], OnDuplicate::Skip)
+        .await
+        .expect("skip");
+
+    assert!(
+        added.jobs.is_empty(),
+        "the add did not add what the check called fresh"
+    );
+    assert_eq!(
+        added.skipped.iter().map(|job| job.id).collect::<Vec<_>>(),
+        [seeded.id]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_removed_after_the_check_leaves_replace_a_plain_add() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
+    let seeded = fixture.engine.add(download(SAME)).await.expect("seed");
+    let link = Locator::parse(SAME).expect("URL");
+    let found = fixture
+        .engine
+        .duplicates_of(vec![link])
+        .await
+        .expect("duplicates");
+    assert!(matches!(found.as_slice(), [Duplicate::Existing(job)] if job.id == seeded.id));
+
+    fixture
+        .engine
+        .remove(seeded.id, Data::Keep)
+        .await
+        .expect("another window removes it");
+    let added = fixture
+        .engine
+        .add_all(vec![download(SAME)], OnDuplicate::Replace)
+        .await
+        .expect("replace");
+
+    assert_eq!(added.jobs.len(), 1, "nothing was left to replace");
+    assert_eq!(fixture.engine.jobs().await.expect("jobs").len(), 1);
 }
