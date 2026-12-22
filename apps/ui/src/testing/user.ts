@@ -12,3 +12,8 @@ export function settle(): void {
 export function person(): UserEvent {
   return userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
 }
+
+/** Lets the reads a component started answer: promises settle, and timers due now run. */
+export async function settleReads(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(0);
+}
