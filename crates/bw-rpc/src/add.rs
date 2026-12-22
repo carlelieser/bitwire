@@ -24,13 +24,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
         return Err(invalid_params("inputs must not be empty"));
     }
     let shared = Shared::new(&params.options).map_err(|refusal| refused(refusal.within(OPTIONS)))?;
-    let directory = params.options.directory.as_deref().map(PathBuf::from);
-    if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
-        return Err(RpcError::new(
-            ErrorKind::InvalidInput,
-            "directory must be an absolute path",
-        ));
-    }
+    let directory = directory(&params.options)?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
     let inputs = params
         .inputs
@@ -60,6 +54,18 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
             .map(|&index| wire_index(index))
             .collect(),
     })
+}
+
+/// The call's folder, which must be absolute.
+fn directory(options: &AddOptions) -> Result<Option<PathBuf>, RpcError> {
+    let directory = options.directory.as_deref().map(PathBuf::from);
+    if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
+        return Err(RpcError::new(
+            ErrorKind::InvalidInput,
+            "directory must be an absolute path",
+        ));
+    }
+    Ok(directory)
 }
 
 fn wire_index(index: usize) -> u32 {

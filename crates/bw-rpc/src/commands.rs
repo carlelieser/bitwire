@@ -10,7 +10,7 @@ use bw_core::api::commands::{
     ConnectionStatus, ConnectionView, GetParams, Include, RefreshParams, RetryParams, SegmentsView,
     UpdateParams,
 };
-use bw_core::api::job::{JobLogView, JobsResult};
+use bw_core::api::job::{JobLogView, JobView, JobsResult};
 use bw_core::api::remove::RemoveResult;
 use bw_core::api::request::RequestView;
 use bw_core::ids::JobId;
@@ -45,24 +45,30 @@ pub async fn get(engine: &Engine, params: Value) -> Outcome {
         view.segments = Some(segments(engine, id).await?);
     }
     if params.include.contains(&Include::Connections) {
-        let open = engine.connections(id).await.map_err(app_error)?;
-        let views = open.connections.iter().map(|connection| ConnectionView {
-            status: status(connection.status),
-            host: open.host.clone(),
-            remaining: [connection.remaining.start, connection.remaining.end],
-            bytes_per_second: connection.bytes_per_second,
-            is_racer: connection.is_racer,
-            retries: connection.retries,
-        });
-        view.connections = Some(views.collect());
-        view.target_connections = open.target.map(wire_count);
-        view.host_connection_limit = open.host_limit.map(wire_count);
+        add_connections(engine, id, &mut view).await?;
     }
     if params.include.contains(&Include::Request) {
         let context = engine.request_context(id).await.map_err(app_error)?;
         view.request = Some(RequestView::from(&context));
     }
     reply(&view)
+}
+
+/// The job's running connections, the target, and the host's limit.
+async fn add_connections(engine: &Engine, id: JobId, view: &mut JobView) -> Result<(), RpcError> {
+    let open = engine.connections(id).await.map_err(app_error)?;
+    let views = open.connections.iter().map(|connection| ConnectionView {
+        status: status(connection.status),
+        host: open.host.clone(),
+        remaining: [connection.remaining.start, connection.remaining.end],
+        bytes_per_second: connection.bytes_per_second,
+        is_racer: connection.is_racer,
+        retries: connection.retries,
+    });
+    view.connections = Some(views.collect());
+    view.target_connections = open.target.map(wire_count);
+    view.host_connection_limit = open.host_limit.map(wire_count);
+    Ok(())
 }
 
 async fn segments(engine: &Engine, id: JobId) -> Result<SegmentsView, RpcError> {
