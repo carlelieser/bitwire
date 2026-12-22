@@ -10,8 +10,9 @@ function hasOnlyPlatformModifier(event: KeyboardEvent, isMac: boolean): boolean 
   return isModifier && !event.altKey && !event.shiftKey;
 }
 
+/** By the key's place on the keyboard, so a layout of another script finds it where the Latin one does. */
 function isFindKey(event: KeyboardEvent, isMac: boolean): boolean {
-  return event.key.toLowerCase() === "f" && hasOnlyPlatformModifier(event, isMac);
+  return event.code === "KeyF" && hasOnlyPlatformModifier(event, isMac);
 }
 
 /** ⌘/Ctrl+F, unless a dialog is open. */

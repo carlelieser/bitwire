@@ -24,7 +24,7 @@ describe("SearchField", () => {
     await user.type(field(), "report");
     await user.click(screen.getByRole("button", { name: "Elsewhere" }));
 
-    fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: "f", code: "KeyF", ctrlKey: true });
 
     expect(document.activeElement).toBe(field());
     expect([field().selectionStart, field().selectionEnd]).toEqual([0, 6]);
@@ -38,7 +38,7 @@ describe("SearchField", () => {
       </>
     ));
 
-    fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: "f", code: "KeyF", ctrlKey: true });
 
     expect(document.activeElement).not.toBe(field());
   });
@@ -126,5 +126,27 @@ describe("SearchField", () => {
     fireEvent.compositionEnd(field());
     expect(fireEvent.keyDown(field(), { key: "Enter" })).toBe(false);
     expect(onLeave).toHaveBeenCalledTimes(1);
+  });
+
+  it("finds the key by where it is, so a layout of another script focuses it too, and not the modifier-less or other keys", () => {
+    render(() => <Host />);
+
+    fireEvent.keyDown(document.body, { key: "а", code: "KeyF", ctrlKey: true });
+    expect(document.activeElement).toBe(field());
+    field().blur();
+    fireEvent.keyDown(document.body, { key: "а", code: "KeyF" });
+    fireEvent.keyDown(document.body, { key: "f", code: "KeyG", ctrlKey: true });
+
+    expect(document.activeElement).not.toBe(field());
+  });
+
+  it("takes the Command key on a Mac and not Control", () => {
+    render(() => <SearchField value="" isMac={true} isBusy={false} describedBy={undefined} onInput={() => undefined} onLeave={() => undefined} attach={() => undefined} />);
+
+    fireEvent.keyDown(document.body, { key: "f", code: "KeyF", ctrlKey: true });
+    expect(document.activeElement).not.toBe(field());
+    fireEvent.keyDown(document.body, { key: "f", code: "KeyF", metaKey: true });
+
+    expect(document.activeElement).toBe(field());
   });
 });
