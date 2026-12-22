@@ -5,6 +5,7 @@ import type { LeftOver } from "../settings/leftOver";
 import { integrityJobs } from "./integrityJobs";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { manyJobs } from "./manyJobs";
+import { requestJobs } from "./requestJobs";
 import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
 import type { UndoPlan } from "./fakeUndo";
@@ -66,6 +67,7 @@ export const SCENARIOS = {
   all: EVERYTHING,
   empty: { ...EVERYTHING, description: "First run: no downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null, hasHadJobs: false },
   integrity: { ...EVERYTHING, description: "Checksums in every state: unverified, verifying 63%, verified, mismatch, unsupported, weak, none; two downloads go on to verify. A digest ending in dead never matches.", jobs: integrityJobs },
+  "request-options": { ...EVERYTHING, description: "Downloads with request options saved: all of them, headers only, a cookie only, none, and one downloading. A link with `needs-cookie` answers 403 until a cookie is given.", jobs: requestJobs },
   "empty-cleared": { ...EVERYTHING, description: "No downloads left after a cleared history.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null },
   "low-space": { ...EVERYTHING, description: "2 GB free: the add dialog warns for 4.7 GB (a link with `big`).", space: { kind: "free", freeBytes: 2 * GB } },
   "space-unreadable": { ...EVERYTHING, description: "The engine cannot read the volume's free space.", space: { kind: "unreadable" } },

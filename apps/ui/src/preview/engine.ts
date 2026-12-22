@@ -31,6 +31,7 @@ export class FakeEngine implements EngineMethods {
     const sample = scenario.jobs(now);
     const queueList = scenario.queues();
     this.jobs = new FakeJobs(sample.jobs, this.bus, queueList.find((queue) => queue.isDefault)?.id ?? "");
+    this.jobs.seedRequests(sample.requests ?? new Map());
     this.queues = new FakeQueues(queueList, this.bus, this.jobs);
     this.settings = new FakeSettings(scenario.settings(), this.bus);
     this.simulation = new Simulation(this.jobs, this.bus, sample);
@@ -56,7 +57,7 @@ export class FakeEngine implements EngineMethods {
 
   jobGet: EngineApi["jobGet"] = async (params) => this.jobs.get(params);
   jobList: EngineApi["jobList"] = async (params = {}) => this.jobs.list(params);
-  jobProbe: EngineApi["jobProbe"] = async (params) => this.jobs.probe(params.input);
+  jobProbe: EngineApi["jobProbe"] = async (params) => this.jobs.probe(params);
   jobAdd: EngineApi["jobAdd"] = async (params) => this.jobs.add(params);
   jobPause: EngineApi["jobPause"] = async (params = {}) => ({ jobs: this.jobs.pause(params) });
   jobResume: EngineApi["jobResume"] = async (params = {}) => ({ jobs: this.jobs.resume(params, (queue) => this.queues.isPaused(queue)) });

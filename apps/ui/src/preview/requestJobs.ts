@@ -1,0 +1,44 @@
+// The downloads of the request-options scenario: one with every option
+// saved, one with only headers, one with a cookie, and one with none, so the
+// editor shows what it reads back and how Replace and Remove start.
+
+import type { RequestView } from "../engine/rpc.gen";
+import { build, type SampleJobs, type Seed } from "./jobs";
+
+const GB = 1_000_000_000;
+
+export const EVERYTHING_SAVED = "options-all-saved.iso";
+export const ONLY_HEADERS = "options-headers-only.iso";
+export const WITH_COOKIE = "options-cookie-only.iso";
+export const NO_OPTIONS = "options-none.iso";
+export const RUNNING = "options-while-downloading.iso";
+
+const VIEWS: Readonly<Record<string, RequestView>> = {
+  [EVERYTHING_SAVED]: {
+    headerNames: ["Authorization", "X-Api-Key"],
+    cookies: { count: 2, names: ["session", "theme"] },
+    userAgent: "Mozilla/5.0 (preview)",
+    referrer: "https://example.com/downloads",
+  },
+  [ONLY_HEADERS]: { headerNames: ["Authorization"] },
+  [WITH_COOKIE]: { cookies: { count: 1, names: ["session"] } },
+  [NO_OPTIONS]: {},
+  [RUNNING]: { headerNames: ["X-Token"] },
+};
+
+function seeds(now: number): Seed[] {
+  const paused = { state: "paused" as const, pausedReason: "user" as const, totalBytes: GB, completedBytes: GB / 5 };
+  return [
+    { ...paused, name: EVERYTHING_SAVED, maxConnections: 6 },
+    { ...paused, name: ONLY_HEADERS },
+    { ...paused, name: WITH_COOKIE },
+    { ...paused, name: NO_OPTIONS },
+    { name: RUNNING, state: "active", totalBytes: GB, completedBytes: GB / 4, startedAt: now - 30, hasRanges: true },
+  ];
+}
+
+export function requestJobs(now: number): SampleJobs {
+  const jobs = build(seeds(now), now);
+  const requests = new Map(jobs.flatMap((entry) => (VIEWS[entry.name] === undefined ? [] : [[entry.id, VIEWS[entry.name] as RequestView] as const])));
+  return { jobs, retrying: [], held: [], requests };
+}

@@ -1,7 +1,7 @@
 // The downloads the preview starts with: one or more for every state, pause
 // reason, and failure kind the UI words.
 
-import type { ConnectionStatus, ConnectionView, JobState, JobView } from "../engine/rpc.gen";
+import type { ConnectionStatus, ConnectionView, JobState, JobView, RequestView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
 import { QUEUE_DEFAULT, QUEUE_NIGHT, QUEUE_WORK } from "./queues";
 
@@ -16,6 +16,8 @@ export interface SampleJobs {
   retrying: string[];
   /** Jobs that stay part-way through verifying, with the bytes hashed. */
   held: { id: string; verifiedBytes: number }[];
+  /** What `job.get` reports of each job's request options, by job id; a job not listed has none. */
+  requests?: ReadonlyMap<string, RequestView>;
 }
 
 /** One name per state; a state added to the schema fails the check until it has one. */
