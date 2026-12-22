@@ -891,7 +891,8 @@ Order and contents, top to bottom:
    | Live | The categories are read from `settings.get` (`categories.builtin` and `categories.user`), follow `settings.changed`, are read again on `events.resync`, and after a failed read in 1 s, then 2 s, doubling up to 30 s, as the Log tab does, so an added, renamed, reordered, or removed category shows at once. A read that began before a change never replaces it, and a change no newer than the last one seen is ignored. A selected category that is removed falls back to All, as a removed queue's view does; a built-in category cannot be removed |
 5. **Tags** — from v1.
 
-Each item shows a live count. The selection at launch is the last view
+Each item shows a live count, and its name as a tooltip, as a long name is cut
+short with an ellipsis. The selection at launch is the last view
 used; on first launch it is **All**. With nothing selected in the job list,
 the detail pane is hidden.
 

@@ -77,7 +77,7 @@ export function SidebarItem(props: SidebarItemProps) {
         onContextMenu={(event) => props.queue?.onContextMenu(event)}
       >
         <ViewIcon view={props.view} />
-        <span class="sidebar-label">{props.label}</span>
+        <span class="sidebar-label" title={props.label}>{props.label}</span>
         <Show when={props.count !== undefined}>
           <span class="sidebar-count numeric">{countFormat.format(props.count ?? 0)}</span>
         </Show>

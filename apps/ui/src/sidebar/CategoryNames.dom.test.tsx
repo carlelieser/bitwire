@@ -43,3 +43,19 @@ describe("a built-in category's name", () => {
     expect(item("Sounds").getAttribute("data-view-key")).toBe("category:audio");
   });
 });
+
+describe("a long name in the sidebar", () => {
+  it("is cut short by the item but shown whole as the item's tooltip, for a category and for a queue", async () => {
+    const { engine } = await mountMainWindow(SCENARIOS.categories);
+    const longName = "Scanned receipts and invoices from the accountant, 2019 to 2026";
+
+    await engine.settingsPatch({ "categories.user": [{ id: "receipts", name: longName, extensions: ["tif"] }] });
+    await engine.queueCreate({ name: longName.replace("Scanned", "Queued"), maxActive: 3 });
+    await settleReads();
+
+    const label = (name: string) => screen.getByText(name, { selector: ".sidebar-label" });
+    expect(label(longName).getAttribute("title")).toBe(longName);
+    expect(label(longName.replace("Scanned", "Queued")).getAttribute("title")).toBe(longName.replace("Scanned", "Queued"));
+    expect(label("Documents").getAttribute("title")).toBe("Documents");
+  });
+});
