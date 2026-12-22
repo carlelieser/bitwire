@@ -19,6 +19,7 @@ const TO_SCHEMA_17: &str = "
     DROP INDEX jobs_complete_order; DROP INDEX jobs_complete_age;
     ALTER TABLE jobs DROP COLUMN completion_seq; ALTER TABLE jobs DROP COLUMN ages_from;
     DELETE FROM refinery_schema_history WHERE version = 19;
+    DELETE FROM settings WHERE key = 'history.completions';
     DROP TRIGGER jobs_name_key_insert; DROP TRIGGER jobs_name_key_update;
     DROP TRIGGER checksums_key_insert; DROP TRIGGER checksums_key_update;
     DROP TRIGGER checksums_key_delete; DROP TRIGGER jobs_checksum_key_update;

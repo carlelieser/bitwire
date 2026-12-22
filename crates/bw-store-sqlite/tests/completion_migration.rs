@@ -1,9 +1,10 @@
-//! Jobs stored before the completion order was kept take their place in it
-//! by their completion time, then their id, and age from that time; one
-//! without a completion time gets neither (FEATURES F-3.4).
+//! Complete jobs stored before the completion order was kept take their
+//! place in it in the order they were stored, never by the completion time
+//! a wall clock wrote, and have no ageing start, so the first trusted pass
+//! starts them ageing (FEATURES F-3.4).
 
 use bw_core::ids::{JobId, QueueId};
-use bw_core::ports::StatePort;
+use bw_core::ports::{HistoryCut, StatePort};
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use refinery::Target;
@@ -17,13 +18,14 @@ mod embedded {
 /// The schema just before the completion order.
 const BEFORE_ORDER: i32 = 18;
 
-/// Ids, states, and completion times as the schema before it stored them.
+/// Ids, states, and completion times as the schema before it stored them,
+/// in the order it stored them: one completed under a clock that read 1970.
 const STORED: [(u64, &str, Option<i64>); 5] = [
-    (1, "complete", Some(300)),
-    (2, "complete", Some(100)),
-    (3, "failed:network", Some(200)),
+    (5, "complete", Some(1_700_000_300)),
+    (2, "complete", Some(1_700_000_100)),
+    (3, "failed:network", Some(1_700_000_200)),
+    (1, "complete", Some(5)),
     (4, "complete", None),
-    (5, "complete", Some(100)),
 ];
 
 fn id(n: u64) -> JobId {
@@ -67,7 +69,7 @@ fn before_completion_order(path: &std::path::Path) {
 }
 
 #[tokio::test]
-async fn jobs_stored_before_the_order_are_placed_by_completion_time_then_id() {
+async fn jobs_stored_before_the_order_are_placed_as_stored_and_not_yet_ageing() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bitwire.db");
     before_completion_order(&path);
@@ -78,9 +80,8 @@ async fn jobs_stored_before_the_order_are_placed_by_completion_time_then_id() {
     for (n, _, completed_at) in STORED {
         let job = store.job(id(n)).await.expect("read").expect("kept");
         assert_eq!(
-            job.ages_from,
-            completed_at.map(Timestamp),
-            "job {n} ages from its time"
+            job.ages_from, None,
+            "job {n} starts ageing at the first trusted pass"
         );
         assert_eq!(
             job.completed_at,
@@ -89,7 +90,10 @@ async fn jobs_stored_before_the_order_are_placed_by_completion_time_then_id() {
         );
         placed.push(job.completion);
     }
-    assert_eq!(placed, [Some(4), Some(1), Some(3), None, Some(2)]);
+    assert_eq!(placed, [Some(1), Some(2), None, Some(3), Some(4)]);
+    let unaged = store.history(HistoryCut::Unaged).await.expect("history");
+    let unaged: Vec<JobId> = unaged.iter().map(|entry| entry.job).collect();
+    assert_eq!(unaged, [1, 2, 4, 5].map(id), "every complete job, by id");
     let last = store.setting("history.completions").await.expect("read");
     assert_eq!(last.as_deref(), Some("4"), "the last place handed out");
 }

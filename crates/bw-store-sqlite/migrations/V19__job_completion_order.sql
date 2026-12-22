@@ -1,18 +1,18 @@
 -- Schema v19: the order jobs completed in, and when each started to age in
 -- the history by the time the engine trusts (FEATURES F-3.4), so retention
--- never goes by what the wall clock read as a job completed. Jobs that
--- completed before this are ordered by their completion time, then their
--- id, and age from that time, the only one known for them; a job without a
--- completion time gets neither, so it is never removed. The partial
--- indexes serve the retention pass, which reads only complete jobs.
+-- never goes by what the wall clock read as a job completed. Complete jobs
+-- stored before this take their place in the order they were stored in,
+-- not by a completion time that clock wrote, and have no ageing start: the
+-- first retention pass that trusts a time starts them ageing then. The
+-- partial indexes serve the retention pass, which reads only complete jobs.
 
 ALTER TABLE jobs ADD COLUMN completion_seq INTEGER;
 ALTER TABLE jobs ADD COLUMN ages_from INTEGER;
 
-UPDATE jobs SET completion_seq = ordered.seq, ages_from = jobs.completed_at
+UPDATE jobs SET completion_seq = ordered.seq
 FROM (
-    SELECT id, ROW_NUMBER() OVER (ORDER BY completed_at, id) AS seq
-    FROM jobs WHERE completed_at IS NOT NULL
+    SELECT id, ROW_NUMBER() OVER (ORDER BY rowid) AS seq
+    FROM jobs WHERE state = 'complete'
 ) AS ordered
 WHERE jobs.id = ordered.id;
 

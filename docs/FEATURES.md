@@ -680,9 +680,12 @@ User-editable.
   in, which only moves forward whatever the clock reads: a job's place is
   handed out as it completes, in the same write, and never again, even once
   the newest job is removed. The completion time
-  shown stays the wall clock's. A job that completed before this order was
-  kept takes its place by its completion time, then its id, and ages from
-  that time; a complete job without a completion time is never removed.
+  shown stays the wall clock's. History from before the upgrade that keeps
+  this order takes its place in it in the order its jobs were stored, never
+  by the completion time a wall clock wrote then, and starts ageing when
+  retention first runs: at the first pass that trusts a time, which stamps
+  it then, so it is removed later than its completion time would have it,
+  never sooner.
   The engine applies the policy as it starts, every 15 minutes, and when the
   setting changes, and removes the jobs it has run out for the way a
   person's removal from history does: `job.removed` is sent for each, the
