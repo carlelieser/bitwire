@@ -23,14 +23,24 @@ enum Anchor {
     /// start can be checked only for not being behind it.
     Stored(Timestamp),
     /// A reading of this run, which the wall clock must keep pace with.
-    Read(Reading),
+    Read {
+        reading: Reading,
+        /// The stored expected time it was resumed against, while this run
+        /// has added no running time: a reading off it then, such as a
+        /// clock stepped by the network just after the start, is checked
+        /// again as a start is.
+        resumed_from: Option<Timestamp>,
+    },
 }
 
 impl Pending {
     pub(super) fn begin(now: Reading) -> Self {
         Self {
             first: now.wall,
-            anchor: Anchor::Read(now),
+            anchor: Anchor::Read {
+                reading: now,
+                resumed_from: None,
+            },
             watched: Duration::ZERO,
         }
     }
@@ -52,20 +62,36 @@ impl Pending {
     }
 
     /// This watch followed to `now`, or `None` when `now` is not in step
-    /// with it: behind it beyond the slack after a start, or off it either
-    /// way while running.
+    /// with it: behind the stored expected time beyond the slack after a
+    /// start or off the anchor before this run added running time, or off
+    /// the anchor once it has.
     pub(super) fn follow(self, now: Reading) -> Option<Self> {
         match self.anchor {
-            Anchor::Stored(expected) => {
-                let is_behind = now.wall.0 < expected.0.saturating_sub(slack_seconds());
-                let resumed = Self {
-                    anchor: Anchor::Read(now),
-                    ..self
+            Anchor::Stored(expected) => self.resume(expected, now),
+            Anchor::Read {
+                reading,
+                resumed_from,
+            } if reading.keeps_pace(now) => {
+                let has_added = now.at > reading.at;
+                let anchor = Anchor::Read {
+                    reading,
+                    resumed_from: resumed_from.filter(|_| !has_added),
                 };
-                (!is_behind).then_some(resumed)
+                Some(Self { anchor, ..self })
             }
-            Anchor::Read(anchor) => anchor.keeps_pace(now).then_some(self),
+            Anchor::Read { resumed_from, .. } => resumed_from.and_then(|expected| self.resume(expected, now)),
         }
+    }
+
+    /// Goes on from `now` with the time watched before, unless `now` is
+    /// behind `expected` beyond the slack.
+    fn resume(self, expected: Timestamp, now: Reading) -> Option<Self> {
+        let is_behind = now.wall.0 < expected.0.saturating_sub(slack_seconds());
+        let anchor = Anchor::Read {
+            reading: now,
+            resumed_from: Some(expected),
+        };
+        (!is_behind).then_some(Self { anchor, ..self })
     }
 
     /// What this watch has confirmed by `at`: the reading first watched
@@ -82,7 +108,7 @@ impl Pending {
     pub(super) fn is_in_step(self, now: Reading) -> bool {
         match self.anchor {
             Anchor::Stored(_) => false,
-            Anchor::Read(anchor) => anchor.keeps_pace(now),
+            Anchor::Read { reading, .. } => reading.keeps_pace(now),
         }
     }
 
@@ -90,14 +116,14 @@ impl Pending {
     pub(super) fn watched(self, at: Duration) -> Duration {
         match self.anchor {
             Anchor::Stored(_) => self.watched,
-            Anchor::Read(anchor) => self.watched + at.saturating_sub(anchor.at),
+            Anchor::Read { reading, .. } => self.watched + at.saturating_sub(reading.at),
         }
     }
 
     fn expected(self, at: Duration) -> Timestamp {
         match self.anchor {
             Anchor::Stored(expected) => expected,
-            Anchor::Read(anchor) => anchor.expected(at),
+            Anchor::Read { reading, .. } => reading.expected(at),
         }
     }
 }

@@ -14,7 +14,8 @@
 //! | watch the last run stored       | not behind its expected time beyond the slack | resume it from this reading with its watched time |
 //! | watch the last run stored       | behind its expected time beyond the slack | drop it; take the reading as with no watch |
 //! | watch read in this run          | in step with it                     | add the running time since; age by the lower bound |
-//! | watch read in this run          | off it                              | drop it; take the reading as with no watch |
+//! | watch resumed, no running time added in this run | off it             | as a watch the last run stored: resume it from this reading with its watched time, or drop it |
+//! | watch with running time added in this run | off it                    | drop it; take the reading as with no watch |
 //! | watch whose time reaches [`HOLD`] | any                               | believe its first reading plus the running time watched, never the reading now; then take the reading as with no watch |
 //!
 //! A job that completes starts to age, never before the highest time ever

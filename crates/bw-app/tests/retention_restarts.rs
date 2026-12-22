@@ -12,6 +12,7 @@ use bw_core::retention::Retention;
 use support::history::{Begin, DAY, EVERY, History, START};
 
 const YEAR: i64 = 365 * DAY;
+const MINUTE: Duration = Duration::from_secs(60);
 const HIGHEST: &str = "history.highest";
 
 /// A session that ends with its pass, 15 minutes in.
@@ -76,4 +77,43 @@ async fn a_start_a_year_ahead_does_not_inherit_the_time_watched_before_it() {
     );
     use_for_a_pass(&history).await;
     assert!(history.is_listed(days_old).await, "six days old");
+}
+
+/// A dual-boot machine whose hardware clock keeps local time: each start
+/// reads two hours ahead until the clock is stepped back a minute in, in
+/// sessions of 30 minutes. The step comes before the run added running
+/// time, so the watch goes on from the corrected reading.
+#[tokio::test(start_paused = true)]
+async fn a_clock_stepped_back_early_in_each_run_is_still_believed() {
+    let mut history = History::begin(Begin {
+        seen: Some((START - DAY).to_string()),
+        skew: 2 * 3_600,
+        ..Begin::new(Retention::Days(7))
+    })
+    .await;
+    let due = history.seed(State::Complete, Some(START - 7 * DAY + 1_800)).await;
+    let near = history.seed(State::Complete, Some(START - 4 * DAY + 3_600)).await;
+    let young = history.seed(State::Complete, Some(START - 3 * DAY)).await;
+    for day in 1..=4 {
+        if day > 1 {
+            let off = Duration::from_secs(DAY as u64) - 2 * EVERY;
+            history = history.restart(off, 2 * 3_600).await;
+        }
+        history.clock.advance(MINUTE);
+        history.set_skew(0);
+        history.pass_after(EVERY - MINUTE).await;
+        history.pass_after(EVERY).await;
+        assert_eq!(history.is_listed(due).await, day < 4, "day {day}");
+    }
+
+    assert_eq!(
+        mark_time(&history, "history.seen").await,
+        START + 15 * 60 + 3_600,
+        "the first corrected reading and the hour watched since"
+    );
+    assert!(
+        history.is_listed(near).await,
+        "not by the reading two hours ahead"
+    );
+    assert!(history.is_listed(young).await);
 }

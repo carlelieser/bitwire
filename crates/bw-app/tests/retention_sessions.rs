@@ -53,7 +53,7 @@ async fn a_download_after_a_shutdown_ages_from_the_watched_reading() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_clock_wrong_at_one_start_and_put_right_removes_nothing_and_is_forgotten() {
+async fn a_clock_wrong_at_one_start_and_put_right_removes_nothing_and_is_not_watched() {
     let history = History::begin(last_ran_a_day_ago(Retention::Days(7))).await;
     let young = history.seed(State::Complete, Some(START - 5 * DAY)).await;
     use_for_a_session(&history).await;
@@ -69,8 +69,8 @@ async fn a_clock_wrong_at_one_start_and_put_right_removes_nothing_and_is_forgott
     let now = history.now();
     assert_eq!(
         history.mark(PENDING).await,
-        Some(format!("{now} {now} 0")),
-        "the wrong reading and the time it was watched are gone"
+        Some(format!("{START} {now} 1200")),
+        "the wrong reading is gone, the 20 minutes watched before it stay"
     );
 }
 

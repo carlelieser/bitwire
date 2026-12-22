@@ -742,7 +742,11 @@ User-editable.
   clock stays within 2 minutes of the reading plus the time that passed;
   across a shutdown only "not behind it" can be checked, so at a start the
   wall clock must not read more than 2 minutes behind the time the reading
-  is next expected at. A wall clock that reads behind the reading beyond
+  is next expected at. Until a run has added running time to the watch, a
+  wall clock off the reading it resumed from, as when the network steps a
+  clock that a dual-boot machine kept in local time, is checked again the
+  same way and goes on from its new reading with the time watched before;
+  once the run has added time, it must keep step. A wall clock that reads behind the reading beyond
   that drops it, as one that starts before it syncs or on a firmware date
   does, and the next reading ahead is watched from nothing. Once a reading
   has kept step for an hour of running time in all, over as many runs as
