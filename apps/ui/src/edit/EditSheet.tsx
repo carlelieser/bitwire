@@ -21,6 +21,8 @@ import "./edit.css";
 export interface EditSheetProps {
   api: EngineApi;
   jobs: readonly JobView[];
+  /** The ids of those jobs the list no longer has, which were last seen as `jobs` shows them. */
+  removed?: readonly string[];
   /** Queue names by id, in the engine's order. */
   queues: ReadonlyMap<string, string>;
   sizeBase: SizeBase;
@@ -35,16 +37,23 @@ export function EditSheet(props: EditSheetProps) {
   const fields = fieldsFor(props.jobs.length);
   const isChecksumFocused = props.focus === "checksum" && fields.includes("checksum");
   const fallback = createDefaultConnections(props.api);
+  const isRemoved = () => (props.removed ?? []).length > 0;
+  const canSave = () => form.canSave() && !isRemoved();
   const title = props.jobs.length === 1 ? "Edit download" : `Edit ${props.jobs.length} downloads`;
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Enter" && !isComposingKey(event) && !(event.target instanceof HTMLButtonElement)) {
       event.preventDefault();
-      void form.submit();
+      if (canSave()) {
+        void form.submit();
+      }
     }
   };
   return (
-    <Sheet title={title} width={520} isOpen={true} onClose={() => props.onClose()} footer={<Footer form={form} onCancel={() => props.onClose()} />}>
+    <Sheet title={title} width={520} isOpen={true} onClose={() => props.onClose()} footer={<Footer form={form} canSave={canSave()} onCancel={() => props.onClose()} />}>
       <div class="edit-form" onKeyDown={onKeyDown}>
+        <Show when={isRemoved()}>
+          <InlineAlert severity="warning">{removedText(props.removed?.length ?? 0, props.jobs.length)}</InlineAlert>
+        </Show>
         <Show when={form.refused()?.field === "sheet" ? form.refused() : undefined}>{(refused) => <InlineAlert severity="danger">{refused().text}</InlineAlert>}</Show>
         <Show when={fields.includes("name")}>
           <NameField form={form} isFocused={!isChecksumFocused} />
@@ -64,11 +73,18 @@ export function EditSheet(props: EditSheetProps) {
   );
 }
 
-function Footer(props: { form: EditForm; onCancel: () => void }) {
+function removedText(removed: number, total: number): string {
+  if (total === 1) {
+    return "This download was removed, so there is nothing to save.";
+  }
+  return `${removed === 1 ? "1 of these downloads was" : `${removed} of these downloads were`} removed. Close this sheet and edit the rest again.`;
+}
+
+function Footer(props: { form: EditForm; canSave: boolean; onCancel: () => void }) {
   return (
     <>
       <Button onClick={() => props.onCancel()}>Cancel</Button>
-      <Button variant="primary" disabled={!props.form.canSave()} onClick={() => void props.form.submit()}>
+      <Button variant="primary" disabled={!props.canSave} onClick={() => void props.form.submit()}>
         {props.form.isSaving() ? "Moving…" : "Save"}
       </Button>
     </>

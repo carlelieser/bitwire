@@ -56,6 +56,7 @@ describe("createEdit", () => {
       setRevision(1);
 
       expect(edit.jobs()?.map((job) => job.name)).toEqual(["renamed.iso", "b.iso"]);
+      expect(edit.gone()).toEqual(["j2"]);
       edit.close();
       expect(edit.jobs()).toBeNull();
       dispose();

@@ -1974,7 +1974,9 @@ job had, shows the job's new value; a field they changed keeps their text.
 since come to have is not sent again and one that still differs is. This holds
 for Name, Folder, Queue, Checksum, Speed limit, and Connections. User agent,
 referrer, headers, and cookies are not in the job's events: they are what the
-sheet read when it opened, and **Save** compares with those.
+sheet read when it opened, and **Save** compares with those. A job that is
+removed while the sheet is open (`job.removed`) leaves the sheet showing it as
+it was last seen, with the warning alert below and **Save** disabled.
 
 **Request options.** The engine never reports a header or cookie value, so the
 sheet cannot show one. It reads the job's saved options when it opens
@@ -2033,6 +2035,7 @@ completes; the sheet then closes.
 | Saved options could not be read | Inline alert, error, in Advanced | "Bitwire couldn't read this download's saved options: {reason}", where {reason} for a keychain failure is "keychain unavailable" or "saved cookies unreadable" and otherwise the engine's reason | Enabled for the other fields |
 | Too little space in the new folder | Field message, warning, under Folder | "{volume} has {free} free; this download needs {remaining}." ("these downloads need" for several) | Enabled |
 | Move failed | Inline alert, error, top of the sheet | "Couldn't move the file: {reason}." | Sheet stays open; job stays in its old folder, paused |
+| A job was removed while the sheet is open | Inline alert, warning, top of the sheet | "This download was removed, so there is nothing to save." With several jobs: "1 of these downloads was removed. Close this sheet and edit the rest again." ("{n} of these downloads were removed.") | Disabled |
 | Saved | None | — | Row and detail pane update |
 
 #### Confirmation dialogs

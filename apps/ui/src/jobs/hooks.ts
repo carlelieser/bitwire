@@ -114,7 +114,7 @@ export function createDialogs(api: EngineApi, table: JobTable, revision: Accesso
 /** The field the edit sheet opens on. */
 export type EditFocus = "name" | "checksum";
 
-/** The edit sheet: the unfinished jobs it is about while it is open, as the table has them now, and the field it opens on. A job the table lost stays as it was last seen. */
+/** The edit sheet: the unfinished jobs it is about while it is open, as the table has them now, and the field it opens on. A job the table lost stays as it was last seen, and `gone` names it. */
 export function createEdit(table: JobTable, revision: Accessor<number>) {
   const [ids, setIds] = createSignal<readonly string[] | null>(null);
   const [focus, setFocus] = createSignal<EditFocus>("name");
@@ -133,8 +133,10 @@ export function createEdit(table: JobTable, revision: Accessor<number>) {
     seen.clear();
     setIds(opened);
   };
+  const gone = createMemo(() => (revision(), (ids() ?? []).filter((id) => table.row(id) === undefined)), [], { equals: (before, after) => before.join() === after.join() });
   return {
     jobs,
+    gone,
     focus,
     ask: (opened: string[]) => open(opened, "name"),
     askChecksum: (opened: string[]) => open(opened, "checksum"),

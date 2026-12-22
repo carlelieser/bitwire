@@ -32,3 +32,23 @@ describe("the editor while the job changes elsewhere", () => {
     expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(false);
   });
 });
+
+describe("the editor when its job is removed", () => {
+  it("says so and keeps Save disabled, however the person edits", async () => {
+    const user = person();
+    const { api, calls } = await fakeApi("request-options");
+    const job = (await api.jobList()).jobs.find((entry) => entry.name === EVERYTHING_SAVED) as JobView;
+    const [removed, setRemoved] = createSignal<readonly string[]>([]);
+    render(() => <EditSheet api={api} jobs={[job]} removed={removed()} queues={new Map()} sizeBase={1000} chooseFolder={() => Promise.resolve(null)} onClose={() => undefined} />);
+    await settleReads();
+    expect(screen.queryByText("This download was removed, so there is nothing to save.")).toBeNull();
+
+    setRemoved([job.id]);
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "other.bin{Enter}");
+
+    expect(screen.getByText("This download was removed, so there is nothing to save.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+    expect(calls.filter(([method]) => method === "job.update")).toEqual([]);
+  });
+});
