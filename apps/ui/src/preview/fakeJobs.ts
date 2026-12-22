@@ -10,6 +10,7 @@ import { placed } from "./order";
 import { probeOf } from "./probes";
 import { type Planned, checkProbe, checkUpdate, planAdd, updatedView } from "./fakeRequest";
 import type { JobChanges, Selection, Taken } from "./fakeJobTypes";
+import { categoryChange, categoryFields, withCategory } from "./categories";
 import { refused } from "./refusals";
 
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
@@ -104,7 +105,7 @@ export class FakeJobs {
   }
 
   add(params: JobAddParams): AddResult {
-    const entries = params.inputs.map((given): AddEntry => (typeof given === "string" ? { input: given } : given));
+    const entries = params.inputs.map((given): AddEntry => withCategory(typeof given === "string" ? { input: given } : given, params.options?.category));
     const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
     const added: JobView[] = [];
     const skipped: JobView[] = [];
@@ -186,7 +187,7 @@ export class FakeJobs {
   }
 
   update(id: string, changes: JobChanges): JobView {
-    const { checksum, headers, cookies, userAgent, referrer, maxConnections, ...fields } = changes;
+    const { checksum, headers, cookies, userAgent, referrer, maxConnections, category, ...fields } = changes;
     const isChangingOptions = [headers, cookies, userAgent, referrer].some((given) => given !== undefined);
     if (isChangingOptions) {
       checkKeychain(this.require(id), "save");
@@ -195,7 +196,8 @@ export class FakeJobs {
     this.keepRequest(id, request);
     const limit = maxConnections === undefined ? {} : { maxConnections: maxConnections ?? undefined };
     const checksums = checksum === undefined ? {} : { checksums: withUser(this.require(id).checksums, checksum) };
-    return this.change(id, { ...fields, ...checksums, ...limit });
+    const sorted = categoryChange(category, fields.name ?? this.require(id).name);
+    return this.change(id, { ...fields, ...checksums, ...limit, ...sorted });
   }
 
   /** `job.update`: a name another download has in the folder, or a folder with `read-only` in its path, is refused as the engine refuses them: a new folder is checked before anything moves. */
@@ -270,7 +272,7 @@ export class FakeJobs {
     const name = given.name ?? probe.suggestedName ?? input;
     const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(checksums.length === 0 ? {} : { checksums }) };
     const limit = plan.maxConnections === undefined ? {} : { maxConnections: plan.maxConnections };
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known, ...limit };
+    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known, ...limit, ...categoryFields(given.category, name) };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
     this.starting.add(id);

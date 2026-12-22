@@ -3,7 +3,7 @@
 import type { JobFilter, JobView, OptionsChange } from "../engine/rpc.gen";
 
 /** What `job.update` changes, apart from the job. */
-export type JobChanges = Partial<Pick<JobView, "name" | "directory" | "queue" | "input">> & { checksum?: string | null } & OptionsChange;
+export type JobChanges = Partial<Pick<JobView, "name" | "directory" | "queue" | "input">> & { checksum?: string | null; category?: string | null } & OptionsChange;
 
 /** A removed job and its place among the others. */
 export interface Taken {

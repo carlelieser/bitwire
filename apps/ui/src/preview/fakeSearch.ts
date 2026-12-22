@@ -42,9 +42,10 @@ function isInRange(value: number | undefined, from: number | undefined, to: numb
 export function isListed(entry: JobView, params: JobListParams, wanted: string[] | undefined): boolean {
   const isInState = params.states === undefined || params.states.includes(entry.state);
   const isInQueue = params.queue === undefined || params.queue === entry.queue;
+  const isInCategory = params.category === undefined || params.category === entry.category;
   const isAdded = isInRange(entry.createdAt, params.addedSince, params.addedBefore === undefined ? undefined : params.addedBefore - 1);
   const isSized = isInRange(entry.totalBytes, params.minSize, params.maxSize);
-  const isFound = wanted === undefined || hasWords(entry, wanted);
+  const isFound = (wanted === undefined || hasWords(entry, wanted)) && isInCategory;
   const isFiltered = isInState && isInQueue;
   const isInRanges = isAdded && isSized;
   return isFiltered && isInRanges && isFound;
