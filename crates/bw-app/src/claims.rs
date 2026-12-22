@@ -75,6 +75,11 @@ pub(crate) struct Settled {
 }
 
 impl Shared {
+    /// The targets every job and every removal Undo can undo holds.
+    pub(crate) async fn all_claims(&self) -> Result<Claims, AppError> {
+        self.claimed_targets(None).await
+    }
+
     /// Settles the name of `record`, a job about to be added, against
     /// `claims` and the folder's files, and adds the name to `claims` so the
     /// next job of the add numbers around it. The one rule that decides

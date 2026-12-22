@@ -2070,6 +2070,118 @@
         ],
         "type": "string"
       },
+      "NamePreview": {
+        "description": "What an add would do to one row's name.",
+        "oneOf": [
+          {
+            "description": "The file is saved as `name`, which is a numbered name (`name (1).ext`)\nwhen `numbered`: a file or another job's name, or a row before this\none, has the name asked for.",
+            "properties": {
+              "kind": {
+                "const": "save_as",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "numbered": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "numbered"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Policy `overwrite`: a file has `name`, and goes to the Trash when the\ndownload is complete.",
+            "properties": {
+              "kind": {
+                "const": "replace",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Policy `skip`: the add leaves the row out (`notAdded`), as a file has\nthe name the row chose.",
+            "properties": {
+              "kind": {
+                "const": "left_out",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A file has the name the row will take after its probe, so the job\nis added and fails with `file_exists` before it fetches anything,\nunder `policy`: `skip` or `fail`.",
+            "properties": {
+              "kind": {
+                "const": "will_fail",
+                "type": "string"
+              },
+              "policy": {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              }
+            },
+            "required": [
+              "kind",
+              "policy"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Policy `overwrite`: a folder has the name, which no policy replaces,\nso the job fails with `file_exists` and detail `folder_in_the_way`\nwhen its download is complete.",
+            "properties": {
+              "kind": {
+                "const": "folder_in_the_way",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The row has neither `name` nor `suggestedName`: the server names it.",
+            "properties": {
+              "kind": {
+                "const": "unnamed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`name` is not a file name `job.add` accepts.",
+            "properties": {
+              "kind": {
+                "const": "invalid_name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "NotAdded": {
         "description": "An input `job.add` added no job for.",
         "properties": {
@@ -2289,6 +2401,103 @@
             "type": "string"
           }
         ]
+      },
+      "PreviewInput": {
+        "additionalProperties": false,
+        "description": "One row of the add, with what decides its name and its folder.",
+        "properties": {
+          "category": {
+            "description": "The row's own category id, in place of the shared one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conflict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The row's own policy, in place of the shared one; `overwrite` needs\n`name`."
+          },
+          "input": {
+            "description": "The row's URL, magnet link, or absolute file path.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name the person typed, as `job.add` takes it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suggestedName": {
+            "description": "The name `job.probe` found, taken while the row has no `name`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "type": "object"
+      },
+      "PreviewNamesResult": {
+        "description": "`job.previewNames`'s result.",
+        "properties": {
+          "names": {
+            "description": "One answer for each of `inputs`, in order.",
+            "items": {
+              "$ref": "#/components/schemas/NamePreview"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "type": "object"
+      },
+      "PreviewOptions": {
+        "additionalProperties": false,
+        "description": "What every row takes unless it has its own, as `job.add`'s options.",
+        "properties": {
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conflict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "directory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
       },
       "ProbeResult": {
         "properties": {
@@ -3406,6 +3615,39 @@
         }
       },
       "summary": "What a download would be, without adding it.",
+      "x-scope": "read"
+    },
+    {
+      "name": "job.previewNames",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "inputs",
+          "required": true,
+          "schema": {
+            "description": "The rows of one add, in order: a row's name is numbered around the\nnames of the rows before it.",
+            "items": {
+              "$ref": "#/components/schemas/PreviewInput"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "options",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/PreviewOptions",
+            "default": {}
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PreviewNamesResult"
+        }
+      },
+      "summary": "What job.add would do to each row's name now; advice, as nothing is reserved.",
       "x-scope": "read"
     },
     {

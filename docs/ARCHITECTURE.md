@@ -1247,7 +1247,7 @@ the connection's scope, or fails with `version_unsupported`.
 | Namespace  | Methods                                                                                      | Scope     | Since |
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
 | `api`      | `api.hello`                                                                                  | —         | v0.1  |
-| `job`      | `job.get`, `job.list`, `job.probe`                                                           | `read`    | v0.1  |
+| `job`      | `job.get`, `job.list`, `job.probe`, `job.previewNames`                                        | `read`    | v0.1  |
 | `job`      | `job.add`, `job.update`, `job.pause`, `job.resume`, `job.retry`, `job.move`, `job.remove`, `job.restore`, `job.refreshSource`, `job.forget` | `control` | v0.1 |
 | `job`      | `job.setFiles` (resource selection and priority)                                             | `control` | v0.3  |
 | `queue`    | `queue.list`                                                                                 | `read`    | v0.1  |
@@ -1380,6 +1380,34 @@ Conventions:
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored.
+- `job.previewNames` answers, before an add, what `job.add` would do to
+  each row's name under the policy and choices it would be given. It is a
+  sibling of `job.probe` and not an extension of it: a probe asks a
+  server about one input and takes no folder, while the answer here depends
+  on the folder, the category, the policy, the other jobs, and the rows
+  before it, and none on a server. It takes `inputs[]`, each
+  `{ input, name?, suggestedName?, category?, conflict? }`, and shared
+  `options` `{ directory?, queue?, conflict?, category? }`, which `job.add`
+  reads as it reads its own. `name` is the typed name, which the add takes
+  as chosen; a row without one is judged by `suggestedName`, the name
+  `job.probe` found, as the job is after its probe, and with neither the
+  answer is `unnamed`. `conflict: "overwrite"` is refused for a row without
+  `name` exactly where and as `job.add` refuses it. The result is `names[]`,
+  one for each input, in order, each tagged by `kind` and with no sentence in
+  it: `save_as { name, numbered }` (`numbered` when a file, another job, or an
+  earlier row has the name asked for), `replace { name }` (policy `overwrite`
+  and a file there), `left_out` (policy `skip`, name chosen, file there: the
+  add lists it in `notAdded`), `will_fail { policy }` (`skip` with a name the
+  server gave, or `fail`, and a file there: the job is added and fails with
+  `file_exists` before fetching), `folder_in_the_way` (policy `overwrite`,
+  a folder there), `unnamed`, and `invalid_name` (a name `job.add` refuses).
+  The answer comes from the one rule the add settles names with
+  (`Shared::settle_name`, [§7.5](#75-disk-io)): rows are settled in order,
+  each against the names of the jobs, the removals Undo holds, and the rows
+  before it that the add would keep, and a row `left_out` holds nothing. The
+  call reserves nothing, writes nothing, and takes no lock the add takes. It
+  is advice: a file or a job can take the name before the add, which decides
+  again, and a client states it so. Duplicates are not looked at.
 - `conflict: "overwrite"`, an entry's own or the shared one, is accepted
   only for an entry with its own `name`, so the file it replaces is the one
   the add dialog shows; otherwise it is `invalid_input` with `data.field`

@@ -17,6 +17,7 @@ import { FakeSettings } from "./fakeSettings";
 import { FakeSignIns } from "./fakeSignIn";
 import { isSignInRequest } from "../signin/ask";
 import { FakeUndo } from "./fakeUndo";
+import { previewNames } from "./fakeNames";
 import { refused } from "./refusals";
 import type { Scenario } from "./scenario";
 import { Simulation } from "./simulation";
@@ -133,6 +134,7 @@ export class FakeEngine implements EngineMethods {
   };
   jobProbe: EngineApi["jobProbe"] = async (params) => this.jobs.probe(params, this.settings.get()["checksum.sidecar_discovery"]);
   jobAdd: EngineApi["jobAdd"] = async (params) => this.jobs.add(params, this.settings.get()["storage.conflict"]);
+  jobPreviewNames: EngineApi["jobPreviewNames"] = async (params) => previewNames(this.jobs.all(), params, this.settings.get()["storage.conflict"]);
   jobPause: EngineApi["jobPause"] = async (params = {}) => ({ jobs: this.jobs.pause(params) });
   jobResume: EngineApi["jobResume"] = async (params = {}) => ({ jobs: this.jobs.resume(params, (queue) => this.queues.isPaused(queue)) });
   jobRemove: EngineApi["jobRemove"] = async (params = {}) => this.undo.remove(params);

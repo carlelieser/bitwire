@@ -811,6 +811,29 @@ export type LogEntryView = {
 export type LogLevel = "info" | "warning" | "error";
 
 /**
+ * What an add would do to one row's name.
+ */
+export type NamePreview = {
+  kind: "save_as";
+  name: string;
+  numbered: boolean;
+} | {
+  kind: "replace";
+  name: string;
+} | {
+  kind: "left_out";
+} | {
+  kind: "will_fail";
+  policy: ConflictPolicy;
+} | {
+  kind: "folder_in_the_way";
+} | {
+  kind: "unnamed";
+} | {
+  kind: "invalid_name";
+};
+
+/**
  * An input `job.add` added no job for.
  */
 export interface NotAdded {
@@ -903,6 +926,53 @@ export interface PolicyView {
  * How much a part reserves up front (`storage.preallocate`).
  */
 export type Preallocate = "auto" | "full" | "none";
+
+/**
+ * One row of the add, with what decides its name and its folder.
+ */
+export interface PreviewInput {
+  /**
+   * The row's own category id, in place of the shared one.
+   */
+  category?: string;
+  /**
+   * The row's own policy, in place of the shared one; `overwrite` needs
+   * `name`.
+   */
+  conflict?: ConflictPolicy;
+  /**
+   * The row's URL, magnet link, or absolute file path.
+   */
+  input: string;
+  /**
+   * The name the person typed, as `job.add` takes it.
+   */
+  name?: string;
+  /**
+   * The name `job.probe` found, taken while the row has no `name`.
+   */
+  suggestedName?: string;
+}
+
+/**
+ * `job.previewNames`'s result.
+ */
+export interface PreviewNamesResult {
+  /**
+   * One answer for each of `inputs`, in order.
+   */
+  names: NamePreview[];
+}
+
+/**
+ * What every row takes unless it has its own, as `job.add`'s options.
+ */
+export interface PreviewOptions {
+  category?: string;
+  conflict?: ConflictPolicy;
+  directory?: string;
+  queue?: string;
+}
 
 export interface ProbeResult {
   /**
@@ -1370,6 +1440,18 @@ export interface JobProbeParams {
 }
 
 /**
+ * `job.previewNames` params.
+ */
+export interface JobPreviewNamesParams {
+  /**
+   * The rows of one add, in order: a row's name is numbered around the
+   * names of the rows before it.
+   */
+  inputs: PreviewInput[];
+  options?: PreviewOptions;
+}
+
+/**
  * `job.add` params.
  */
 export interface JobAddParams {
@@ -1814,6 +1896,13 @@ export class EngineApi {
    */
   jobProbe(params: JobProbeParams): Promise<ProbeResult> {
     return this.caller.call("job.probe", params) as Promise<ProbeResult>;
+  }
+
+  /**
+   * What job.add would do to each row's name now; advice, as nothing is reserved.
+   */
+  jobPreviewNames(params: JobPreviewNamesParams): Promise<PreviewNamesResult> {
+    return this.caller.call("job.previewNames", params) as Promise<PreviewNamesResult>;
   }
 
   /**

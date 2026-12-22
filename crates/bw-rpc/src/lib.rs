@@ -12,6 +12,7 @@ mod frame;
 mod fs;
 mod jobs;
 mod list;
+mod names;
 mod listener;
 mod openrpc;
 mod queues;

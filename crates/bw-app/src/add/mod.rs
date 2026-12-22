@@ -1,6 +1,8 @@
 //! `job.add`: new downloads, and what happens to inputs that already have a job.
 
 mod existing;
+mod preview;
+pub use preview::PreviewRow;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;

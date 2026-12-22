@@ -1,0 +1,89 @@
+//! Wire types of `job.previewNames`.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::path::ConflictPolicy;
+
+/// `job.previewNames`: what `job.add` would do to each row's name now. The
+/// answer is advice: nothing is reserved or changed, and the add decides
+/// again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewNamesParams {
+    /// The rows of one add, in order: a row's name is numbered around the
+    /// names of the rows before it.
+    pub inputs: Vec<PreviewInput>,
+    #[serde(default)]
+    pub options: PreviewOptions,
+}
+
+/// One row of the add, with what decides its name and its folder.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PreviewInput {
+    /// The row's URL, magnet link, or absolute file path.
+    pub input: String,
+    /// The name the person typed, as `job.add` takes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The name `job.probe` found, taken while the row has no `name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_name: Option<String>,
+    /// The row's own category id, in place of the shared one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    /// The row's own policy, in place of the shared one; `overwrite` needs
+    /// `name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<ConflictPolicy>,
+}
+
+/// What every row takes unless it has its own, as `job.add`'s options.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PreviewOptions {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<ConflictPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+}
+
+/// `job.previewNames`'s result.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PreviewNamesResult {
+    /// One answer for each of `inputs`, in order.
+    pub names: Vec<NamePreview>,
+}
+
+/// What an add would do to one row's name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
+pub enum NamePreview {
+    /// The file is saved as `name`, which is a numbered name (`name (1).ext`)
+    /// when `numbered`: a file or another job's name, or a row before this
+    /// one, has the name asked for.
+    SaveAs { name: String, numbered: bool },
+    /// Policy `overwrite`: a file has `name`, and goes to the Trash when the
+    /// download is complete.
+    Replace { name: String },
+    /// Policy `skip`: the add leaves the row out (`notAdded`), as a file has
+    /// the name the row chose.
+    LeftOut,
+    /// A file has the name the row will take after its probe, so the job
+    /// is added and fails with `file_exists` before it fetches anything,
+    /// under `policy`: `skip` or `fail`.
+    WillFail { policy: ConflictPolicy },
+    /// Policy `overwrite`: a folder has the name, which no policy replaces,
+    /// so the job fails with `file_exists` and detail `folder_in_the_way`
+    /// when its download is complete.
+    FolderInTheWay,
+    /// The row has neither `name` nor `suggestedName`: the server names it.
+    Unnamed,
+    /// `name` is not a file name `job.add` accepts.
+    InvalidName,
+}

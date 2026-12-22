@@ -22,7 +22,7 @@ use crate::request::{app_error_within, limit_refused, refused, request_change, r
 use crate::{Outcome, parse, reply};
 
 /// Why `overwrite` was refused, without the input.
-const OVERWRITE_NEEDS_NAME: &str = "overwrite needs the file's name, so the file it replaces is known";
+pub(crate) const OVERWRITE_NEEDS_NAME: &str = "overwrite needs the file's name, so the file it replaces is known";
 
 /// Checks every input before adding any, so one bad input adds nothing.
 pub async fn add(engine: &Engine, params: Value) -> Outcome {
@@ -32,7 +32,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     }
     check_categories(engine, &params)?;
     let shared = Shared::new(&params.options).map_err(|error| error.within(OPTIONS))?;
-    let directory = directory(&params.options)?;
+    let directory = directory(params.options.directory.as_deref())?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
     let inputs = links(&params.inputs)?;
     let takes = |index: usize, field| takes_shared(&params.inputs[index], field);
@@ -98,8 +98,8 @@ fn link(index: usize, input: &AddInput) -> Result<Locator, RpcError> {
 }
 
 /// The call's folder, which must be absolute.
-fn directory(options: &AddOptions) -> Result<Option<PathBuf>, RpcError> {
-    let directory = options.directory.as_deref().map(PathBuf::from);
+pub(crate) fn directory(folder: Option<&str>) -> Result<Option<PathBuf>, RpcError> {
+    let directory = folder.map(PathBuf::from);
     if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
         return Err(RpcError::new(
             ErrorKind::InvalidInput,

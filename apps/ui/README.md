@@ -46,7 +46,7 @@ certificate that is not trusted, `needs-cookie` answers 403 until the probe send
 does, with the same codes, data, and wording: renaming a download to another's
 name, moving one to a folder with `read-only` in its path or renaming
 `paused-all.bin`, which sits in such a folder, and setting the download folder
-to a path with `missing` or `read-only` in it. Request options given to `job.add`, `job.probe`, and
+to a path with `missing` or `read-only` in it. `job.previewNames` treats a finished download as a file of its name in its folder, an unfinished one as holding its name, and `Documents` as a folder, so a name typed in the add dialog shows each outcome. Request options given to `job.add`, `job.probe`, and
 `job.update` (shared, or an entry's own) are checked by the engine's rules
 and refused with its words, `data.field`, and `data.path`; shared cookies,
 headers, referrer, or sign-in that links of two sites would take are refused,
