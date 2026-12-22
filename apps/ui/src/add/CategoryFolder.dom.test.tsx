@@ -1,7 +1,8 @@
 import { render, screen } from "@solidjs/testing-library";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { EngineApi } from "../engine/rpc.gen";
+import { QUEUE_WORK } from "../preview/queues";
 import type { ScenarioName } from "../preview/scenario";
 import { type Call, fakeApi } from "../request/fakeApi";
 import { LiveCategoriesWindow } from "../testing/liveCategories";
@@ -9,6 +10,7 @@ import { settleReads } from "../testing/user";
 import { AddDialog } from "./AddDialog";
 
 const FILM = "https://files.example/film.mkv";
+const REPORT = "https://files.example/report.pdf";
 
 interface Opening {
   scenario?: ScenarioName;
@@ -47,8 +49,37 @@ async function open(text: string, { scenario = "category-field", queue, holds, f
 
 const trigger = () => screen.getByRole("button", { name: /^Category/ });
 const folder = () => screen.getByLabelText("Folder") as HTMLInputElement;
+const spaceAsked = (calls: Call[]) => calls.filter(([method]) => method === "fs.freeSpace").map(([, params]) => params as { directory?: string; queue?: string });
 
 describe("the folder the add dialog says rows go to", () => {
+  it("is the queue's own folder when the queue has one, not the category's", async () => {
+    const { calls } = await open(FILM, { queue: QUEUE_WORK });
+    await vi.advanceTimersByTimeAsync(400);
+
+    expect(folder().placeholder).toBe("/Users/preview/Work");
+    expect(screen.getByText("From queue Work")).toBeTruthy();
+    expect(screen.queryByText(/^From the/)).toBeNull();
+    expect(spaceAsked(calls).at(-1)).toEqual({ queue: QUEUE_WORK });
+  });
+
+  it("asks the free space of the default folder when the rows go to several category folders", async () => {
+    const { calls } = await open(`${FILM}\n${REPORT}`);
+    await vi.advanceTimersByTimeAsync(400);
+
+    expect(screen.getByText("From each file's category")).toBeTruthy();
+    expect(spaceAsked(calls).at(-1)?.directory).toBeUndefined();
+  });
+
+  it("is the default folder while sorting by category is off, though the field still says the category", async () => {
+    const { calls } = await open(FILM, { scenario: "all" });
+    await vi.advanceTimersByTimeAsync(400);
+
+    expect(trigger().textContent).toContain("Automatic (Video)");
+    expect(folder().placeholder).toBe("/Users/preview/Stored");
+    expect(screen.getByText("Default folder")).toBeTruthy();
+    expect(spaceAsked(calls).at(-1)?.directory).toBeUndefined();
+  });
+
   it("claims no category while the probe that names a row is running, then follows its name", async () => {
     const { release } = await open(FILM, { holds: "job.probe" });
 
