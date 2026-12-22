@@ -628,7 +628,7 @@ offers no validator).
 
 `job.refreshSource` replaces an expired URL (403/410 → `Failed` with
 `link_expired`). Progress is kept when size and validator match the stored
-ones; otherwise `resume.on_remote_change` applies Saved cookies and headers
+ones; otherwise `resume.on_remote_change` applies. Saved cookies and headers
 stay on their origin ([§9.2](#92-protocol)).
 
 ### 7.4 Bandwidth control
