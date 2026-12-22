@@ -4,7 +4,7 @@
 
 mod support;
 
-use bw_app::{AddJob, Settings};
+use bw_app::{AddJob, Data, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::path::ConflictPolicy;
@@ -88,4 +88,15 @@ async fn fail_leaves_the_file_fetches_nothing_and_a_retry_downloads_once_the_nam
 
     assert_eq!(settled(&download, id).await, State::Complete);
     assert_eq!(read(&download, "data.bin"), download.body);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn removing_a_job_stopped_by_a_file_with_its_data_leaves_that_file() {
+    let download = over_their_file(ConflictPolicy::Fail).await;
+    let id = add(&download).await;
+    assert_eq!(settled(&download, id).await, file_exists());
+
+    download.engine.remove(id, Data::Delete).await.expect("remove");
+
+    assert_eq!(read(&download, "data.bin"), THEIRS);
 }
