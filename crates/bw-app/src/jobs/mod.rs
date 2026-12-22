@@ -95,11 +95,7 @@ impl Jobs {
         let _guard = self.lock.lock().await;
         let mut job = self.get(id).await?;
         let previous = job.state;
-        let (current, _effects) = transition(previous, change.event).map_err(|_| AppError::NotAllowed {
-            job: id,
-            state: previous,
-            command: change.command,
-        })?;
+        let current = allowed(&job, change.event, change.command)?;
         if previous != current {
             forget_the_last_state(&mut job);
         }
@@ -258,4 +254,16 @@ fn stamp(job: &mut JobRecord, previous: State, at: Timestamp) {
         }
         _ => {}
     }
+}
+
+/// The state `event` moves `job` to, or `NotAllowed` naming `command`
+/// when its state does not take it.
+pub(crate) fn allowed(job: &JobRecord, event: Event, command: &'static str) -> Result<State, AppError> {
+    transition(job.state, event)
+        .map(|(current, _effects)| current)
+        .map_err(|_| AppError::NotAllowed {
+            job: job.id,
+            state: job.state,
+            command,
+        })
 }
