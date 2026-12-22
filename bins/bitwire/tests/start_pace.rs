@@ -44,3 +44,36 @@ async fn an_engine_held_elsewhere_is_started_again_after_each_pause_for_30_s() {
     assert_eq!(launcher.launches(), 1 + 300 / 6);
     assert_eq!(ran.code, 3);
 }
+
+// The wait's last try comes right after a start again, before that engine
+// has ended; the end still names the one holding the folder.
+#[tokio::test(start_paused = true)]
+async fn the_wait_names_the_engine_holding_the_folder_whatever_its_last_try_met() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data = dir.path().join("data");
+    let launcher = held_elsewhere();
+    let start = Start {
+        launcher: &launcher,
+        pace: Pace {
+            attempts: 6,
+            ..Pace::default()
+        },
+        deadlines: DEADLINES,
+    };
+
+    let ran = tokio::time::timeout(BOUND, get(&data, start)).await;
+
+    let ran = ran.expect("the run ends by its own wait");
+    assert_eq!(launcher.launches(), 2, "the last try follows a start again");
+    let endpoint = bw_rpc_client::location::endpoint(&data);
+    let shown = match endpoint {
+        bw_core::paths::Endpoint::Socket(path) => path.display().to_string(),
+        bw_core::paths::Endpoint::Pipe(name) => name,
+    };
+    let held = format!(
+        "error: an engine holds {} but does not listen at {shown}\n\
+         hint: stop that engine, then run the command again.\n",
+        data.display()
+    );
+    assert_eq!((ran.code, ran.err), (3, held));
+}

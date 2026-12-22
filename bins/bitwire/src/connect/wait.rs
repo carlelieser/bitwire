@@ -22,11 +22,12 @@ pub(super) enum Started {
     Held,
 }
 
-/// What the last tries met.
+/// What the tries met: an engine that refused the token at the last, else
+/// whether one this run started ever found another holding the data folder.
 enum Waiting {
     Absent,
     Refused(Endpoint),
-    /// The engine this run started found another holding the data folder.
+    /// Kept to the end, whatever the engine started again then does.
     Held,
 }
 
@@ -44,11 +45,9 @@ impl<L: Launch> LocalEngine<L> {
             if was_running && matches!(started, Started::Held) {
                 tries.pause();
             }
-            last = match (&started, last) {
-                (Started::Held, _) => Waiting::Held,
-                (Started::Running(_), Waiting::Held) => Waiting::Absent,
-                (_, last) => last,
-            };
+            if matches!(started, Started::Held) {
+                last = Waiting::Held;
+            }
             let is_ours_absent = matches!(started, Started::None) && self.may_spawn;
             match attempt(at, self.start.deadlines).await {
                 Ok(session) => return Ok(session),
