@@ -148,7 +148,7 @@ async fn the_insecure_hosts_are_reported_patched_whole_and_checked() {
 
 #[tokio::test(start_paused = true)]
 async fn a_patch_and_a_reset_of_a_policy_key_name_the_key_and_the_layer() {
-    let Value::Object(values) = json!({ "connections.per_job": 6 }) else {
+    let Value::Object(values) = json!({ "connections.per_job": 6, "remote.enabled": false }) else {
         unreachable!("an object");
     };
     let layers = Layers {
@@ -182,4 +182,13 @@ async fn a_patch_and_a_reset_of_a_policy_key_name_the_key_and_the_layer() {
     }
     assert_eq!(peer.ok("settings.get", json!(null)).await, before);
     assert_eq!(before["sources"]["connections.per_job"]["layer"], "policy");
+    assert_eq!(
+        before["policy"],
+        json!({
+            "origin": "/etc/bitwire/policy.toml",
+            "ignoredKeys": [
+                { "key": "remote.enabled", "layer": "policy", "reason": "no_such_setting" }
+            ],
+        })
+    );
 }

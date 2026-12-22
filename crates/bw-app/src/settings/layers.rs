@@ -6,11 +6,12 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
 
-use bw_core::api::settings::{SettingLayer, SettingSource, SettingSources};
+use bw_core::api::settings::{PolicyView, SettingLayer, SettingSource, SettingSources};
 use bw_core::ports::ManagedPolicy;
 use serde_json::{Map, Value};
 
 use super::parse::Reason;
+use super::policy::PolicyLayer;
 use super::values::{KEYS, Key, Kind, check_across, invalid, key, refused_value};
 use crate::{AppError, Settings};
 
@@ -82,12 +83,12 @@ pub(crate) struct Resolved {
     /// Variables, then flags, over the stored settings.
     above: Vec<Entry>,
     /// The managed policy, over everything.
-    policy: Vec<Entry>,
+    policy: PolicyLayer,
 }
 
 impl Resolved {
-    /// Refuses a key the file, a flag, or the policy names that is not a
-    /// setting, and a variable or flag whose text is not of its key's kind.
+    /// Refuses a key the file or a flag names that is not a setting, and a
+    /// variable or flag whose text is not of its key's kind.
     pub fn new(defaults: Settings, layers: Layers) -> Result<Self, AppError> {
         let below = match layers.file {
             Some(file) => from_file(file)?,
@@ -95,10 +96,7 @@ impl Resolved {
         };
         let mut above = from_environment(layers.environment)?;
         above.extend(from_flags(layers.flags)?);
-        let policy = match layers.policy {
-            Some(policy) => super::policy::entries(policy)?,
-            None => Vec::new(),
-        };
+        let policy = PolicyLayer::new(layers.policy);
         Ok(Self {
             defaults,
             below,
@@ -118,7 +116,7 @@ impl Resolved {
             let key = key(name).ok_or_else(|| invalid(name, "is not a setting"))?;
             (key.set)(&mut settings, value).map_err(|refusal| refused_value(name, refusal))?;
         }
-        for entry in self.above.iter().chain(&self.policy) {
+        for entry in self.above.iter().chain(&self.policy.entries) {
             apply(&mut settings, entry)?;
         }
         check_across(&settings)?;
@@ -158,6 +156,7 @@ impl Resolved {
     fn fixing(&self, name: &str) -> Option<&Entry> {
         let named = |entry: &&Entry| entry.key.name == name;
         self.policy
+            .entries
             .iter()
             .find(named)
             .or_else(|| self.above.iter().rev().find(named))
@@ -172,9 +171,14 @@ impl Resolved {
         }
     }
 
+    /// The managed policy and what it names that is left out.
+    pub fn policy(&self) -> Option<PolicyView> {
+        self.policy.view()
+    }
+
     /// Refuses a reset of a key the policy locks.
     pub fn check_resettable(&self, name: &str) -> Result<(), AppError> {
-        match self.policy.iter().find(|entry| entry.key.name == name) {
+        match self.policy.entry(name) {
             Some(entry) => Err(locked(entry)),
             None => Ok(()),
         }

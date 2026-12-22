@@ -1130,6 +1130,12 @@ Conventions:
   engine's limit from `settings.get` and see it change in
   `engine.limits` and `settings.changed`, and a queue's in
   `queue.changed`.
+- `settings.get` reports the managed policy when the machine has one, as
+  `policy { origin, ignoredKeys[] }`: where it was read from, and each
+  entry of any layer the engine left out, as `{ key, layer, reason }` with
+  `reason` `no_such_setting` (a policy key this version has no setting
+  for) or `conflicts_with_policy` ([§12.4](#124-configuration)). `policy` is
+  absent on a machine with none.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum? }` for the options only its own job takes. A
@@ -1507,10 +1513,16 @@ refuses it when it names the key; a reset of every key resets the others
 and leaves it as the policy sets it. A policy is read at start only, as
 `config.toml` is: a change applies after the engine restarts. A policy that
 exists and cannot be read (not TOML, not a property list, a value of
-another type), or that names a key that is no setting or a value the key
-refuses, refuses the start with the reason naming the file or key and the
-exit status of any invalid setting; the engine never runs without a policy
-that is there, since that would lift what it locks.
+another type), or that names a value its key refuses, refuses the start
+with the reason naming the file or key and the exit status of any invalid
+setting; the engine never runs without a policy that is there, since that
+would lift what it locks.
+
+A policy key this version has no setting for does not refuse the start: a
+fleet policy may be written for a newer version, and may name keys of the
+table above that are not built yet. The engine skips it, logs a warning
+for it at start, and lists it in `settings.get` under `policy.ignoredKeys`
+so an administrator can see what did not apply.
 
 ## 13. Key dependencies
 

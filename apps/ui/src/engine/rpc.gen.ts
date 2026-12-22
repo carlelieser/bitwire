@@ -282,6 +282,23 @@ export interface FreeSpaceResult {
   volume: string;
 }
 
+/**
+ * Why a layer's entry is not in effect although the policy is.
+ */
+export type IgnoredReason = "no_such_setting" | "conflicts_with_policy";
+
+/**
+ * An entry of a layer that is left out of what is in effect.
+ */
+export interface IgnoredSetting {
+  key: string;
+  /**
+   * The layer that holds the entry.
+   */
+  layer: SettingLayer;
+  reason: IgnoredReason;
+}
+
 export type Include = "segments" | "connections" | "log";
 
 /**
@@ -596,6 +613,22 @@ export type OnDuplicate = "error" | "add" | "skip" | "replace";
 export type PausedReason = "disk_full" | "adapter_disabled" | "user" | "all" | "queue" | "input_required";
 
 /**
+ * The managed policy in effect (ARCHITECTURE §12.4), absent when the
+ * machine has none.
+ */
+export interface PolicyView {
+  /**
+   * What the engine left out, so an administrator can see a key a
+   * policy names for another version.
+   */
+  ignoredKeys: IgnoredSetting[];
+  /**
+   * The file or registry key it was read from.
+   */
+  origin: string;
+}
+
+/**
  * How much a part reserves up front (`storage.preallocate`).
  */
 export type Preallocate = "auto" | "full" | "none";
@@ -838,6 +871,10 @@ export interface SettingsView {
    * The limits per second the tray and status bar offer, slowest first.
    */
   "limits.presets"?: string[];
+  /**
+   * The managed policy, when the machine has one.
+   */
+  policy?: PolicyView;
   "resume.on_remote_change": RemoteChange;
   "retry.base": string;
   "retry.cap": string;

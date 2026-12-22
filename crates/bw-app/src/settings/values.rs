@@ -240,6 +240,7 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
         download_limit: settings.download_limit.map(format_rate),
         limit_presets: settings.limit_presets.iter().copied().map(format_rate).collect(),
         sources,
+        policy: None,
     }
 }
 

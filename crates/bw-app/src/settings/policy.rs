@@ -1,30 +1,61 @@
 //! The managed policy as the topmost settings layer (ARCHITECTURE §12.4).
 
+use bw_core::api::settings::{IgnoredReason, IgnoredSetting, PolicyView, SettingLayer};
 use bw_core::ports::ManagedPolicy;
 use serde_json::Value;
 
-use super::layers::{Entry, Origin, refused};
+use super::layers::{Entry, Origin};
 use super::values::{Key, Kind, key};
-use crate::AppError;
 
-/// One entry per key the policy names. A key that is no setting refuses
-/// the start, as in `config.toml`: a policy that cannot be applied as
-/// written is not run without.
-pub(super) fn entries(policy: ManagedPolicy) -> Result<Vec<Entry>, AppError> {
-    let origin = Origin::Policy(policy.origin);
-    policy
-        .values
-        .into_iter()
-        .map(|(name, value)| {
-            let key = key(&name).ok_or_else(|| refused(&origin, &name, "is not a setting"))?;
-            let value = as_kind(key, value);
-            Ok(Entry {
-                key,
-                value,
-                origin: origin.clone(),
-            })
+/// What the policy sets, and what it names that this build has no setting
+/// for.
+#[derive(Default)]
+pub(super) struct PolicyLayer {
+    origin: Option<String>,
+    pub entries: Vec<Entry>,
+    ignored: Vec<IgnoredSetting>,
+}
+
+impl PolicyLayer {
+    /// One entry per key the policy names that is a setting. A key that is
+    /// not one is skipped and reported: a policy written for a newer
+    /// version must not stop this one. A known key's value is checked when
+    /// the layers are applied, and refuses the start.
+    pub fn new(policy: Option<ManagedPolicy>) -> Self {
+        let Some(policy) = policy else {
+            return Self::default();
+        };
+        let mut layer = Self {
+            origin: Some(policy.origin.clone()),
+            ..Self::default()
+        };
+        for (name, value) in policy.values {
+            match key(&name) {
+                Some(key) => layer.entries.push(Entry {
+                    key,
+                    value: as_kind(key, value),
+                    origin: Origin::Policy(policy.origin.clone()),
+                }),
+                None => layer.ignored.push(IgnoredSetting {
+                    key: name,
+                    layer: SettingLayer::Policy,
+                    reason: IgnoredReason::NoSuchSetting,
+                }),
+            }
+        }
+        layer
+    }
+
+    pub fn view(&self) -> Option<PolicyView> {
+        Some(PolicyView {
+            origin: self.origin.clone()?,
+            ignored_keys: self.ignored.clone(),
         })
-        .collect()
+    }
+
+    pub fn entry(&self, name: &str) -> Option<&Entry> {
+        self.entries.iter().find(|entry| entry.key.name == name)
+    }
 }
 
 /// The registry has no boolean, so a switch may be 0 or 1.

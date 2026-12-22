@@ -104,14 +104,34 @@ async fn a_policy_that_is_not_toml_refuses_the_start_and_names_the_file() {
 }
 
 #[tokio::test]
-async fn a_policy_naming_no_setting_refuses_the_start() {
+async fn a_policy_naming_no_setting_starts_and_says_which_it_left_out() {
     let folder = tempfile::tempdir().expect("temp dir");
-    std::fs::write(folder.path().join("policy.toml"), "[connections]\nper_jobs = 6\n").expect("policy");
+    std::fs::write(
+        folder.path().join("policy.toml"),
+        "[connections]\nper_job = 6\n\n[remote]\nenabled = false\n",
+    )
+    .expect("policy");
+    let config = config(folder.path());
+
+    let engine = Engine::start(config).await.expect("starts");
+    let notices = engine.policy_notices();
+    engine.shutdown().await;
+
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(notices[0].contains("remote.enabled"), "{notices:?}");
+    assert!(notices[0].contains("policy.toml"), "{notices:?}");
+}
+
+#[tokio::test]
+async fn a_policy_value_a_setting_refuses_refuses_the_start_naming_the_key() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    std::fs::write(folder.path().join("policy.toml"), "[connections]\nper_job = 99\n").expect("policy");
 
     let error = refusal(config(folder.path())).await;
 
     let StartError::Settings(reason) = &error else {
         panic!("refused for another reason: {error}");
     };
-    assert!(reason.contains("connections.per_jobs"), "{reason}");
+    assert!(reason.contains("connections.per_job"), "{reason}");
+    assert!(reason.contains("policy.toml"), "{reason}");
 }

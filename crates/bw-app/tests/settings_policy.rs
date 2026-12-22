@@ -216,15 +216,11 @@ async fn refusal(values: Value) -> String {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_policy_value_the_engine_refuses_refuses_the_start_and_names_the_policy() {
-    for values in [
-        json!({ "connections.per_job": 99 }),
-        json!({ "connections.per_jobs": 4 }),
-    ] {
-        let reason = refusal(values.clone()).await;
+async fn a_policy_value_the_key_refuses_refuses_the_start_naming_the_policy_and_the_key() {
+    let reason = refusal(json!({ "connections.per_job": 99 })).await;
 
-        assert!(reason.contains(ORIGIN), "{values}: {reason}");
-    }
+    assert!(reason.contains(ORIGIN), "{reason}");
+    assert!(reason.contains("connections.per_job"), "{reason}");
 }
 
 #[tokio::test(start_paused = true)]

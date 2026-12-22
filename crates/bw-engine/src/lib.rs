@@ -5,6 +5,7 @@
 //! opening the database.
 
 mod layers;
+mod notices;
 mod token;
 mod wiring;
 
@@ -174,6 +175,13 @@ impl Engine {
             server,
             _lock: lock,
         })
+    }
+
+    /// What the engine left out of the managed policy, one line each, for
+    /// the process that runs it to log.
+    pub fn policy_notices(&self) -> Vec<String> {
+        let policy = self.app.settings().policy;
+        policy.as_ref().map(notices::policy_notices).unwrap_or_default()
     }
 
     pub fn endpoint(&self) -> &Endpoint {

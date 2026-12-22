@@ -72,7 +72,10 @@ impl LiveSettings {
     /// The settings in effect with the layer of each value.
     pub fn view(&self) -> SettingsView {
         let current = self.current.read().expect("settings lock");
-        view(&current.settings, current.sources.clone())
+        SettingsView {
+            policy: self.layers.policy(),
+            ..view(&current.settings, current.sources.clone())
+        }
     }
 
     /// Checks every value, stores the changed keys, then puts them in
