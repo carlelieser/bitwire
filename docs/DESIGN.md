@@ -63,6 +63,7 @@ Bitwire is a download manager people leave running for hours. The interface is a
 
 - Hover: `surface-2` behind rows and ghost buttons; primary buttons darken to `accent-hover`.
 - Focus: a 2px solid `focus-ring` at 2px offset on every focusable element, shown for keyboard focus (`:focus-visible`). It holds at least 3:1 on every surface in both themes.
+- Input methods: a key pressed while an input method composes, including the `Enter` that commits it (Safari delivers it with key code 229), belongs to the method. No field acts on it: not to add, apply, send, or step.
 - Disabled: `ink-disabled` text, no hover, `border` instead of `border-control`. Prefer hiding actions that do not apply (F-5.1 context menu rule) over disabling them.
 - Selected rows: `surface-selected`, text stays `ink`.
 
