@@ -1221,7 +1221,10 @@ the code and data.
 - The count beside the view's name reads "12 of 1,284": the matches in the
   view against all of its jobs, both counted by the engine: the view's own
   count is read (`job.list` with the view alone, one row) each time the
-  matches change, so the two numbers come from one source. A selected job
+  matches' count is, with the first page and with each check of what events
+  touched (**Reading the list**), so the two numbers come from one source
+  and a job added to or removed from the view outside the matches counts at
+  the same pause; progress reads neither. A selected job
   kept on screen after it stopped matching is not counted. While the answer
   is not in, the count is the matches alone; without a search or filters it
   is the list's own count.

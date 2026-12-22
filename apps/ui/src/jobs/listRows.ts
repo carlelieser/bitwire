@@ -35,6 +35,8 @@ export class WindowRows {
   private lastPage: readonly string[] = [];
   /** How many jobs the list holds in all, from the engine. */
   count: number | undefined;
+  /** How many times the engine has given the count. */
+  private reads = 0;
   private readonly meter: Meter;
 
   constructor(meter: Meter) {
@@ -144,7 +146,18 @@ export class WindowRows {
     ids.forEach((id) => this.moved.delete(id));
     this.order.replace([...ids, ...this.order.ids().filter((id) => !first.has(id))]);
     this.take(jobs);
+    this.counted(count);
+  }
+
+  /** The engine gave the list's count. */
+  counted(count: number | undefined): void {
     this.count = count;
+    this.reads += 1;
+  }
+
+  /** Bumps each time the engine gives the list's count: its first page, and each check of what events touched. */
+  get countReads(): number {
+    return this.reads;
   }
 
   take(jobs: readonly JobView[]): void {
@@ -223,7 +236,7 @@ export class WindowRows {
     moves.kept.forEach((id) => this.outside.add(id));
     moves.matched.forEach((id) => this.outside.delete(id));
     [...moves.out].filter((id) => !this.order.has(id)).forEach((id) => (this.outside.delete(id), this.pinned.has(id) ? undefined : this.rows.delete(id)));
-    this.count = count;
+    this.counted(count);
   }
 
   reorder(order: readonly string[]): void {

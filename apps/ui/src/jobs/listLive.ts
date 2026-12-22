@@ -89,7 +89,8 @@ function createReadState(data: JobsData, window: ListWindow, read: { environment
   const isFiltered = createMemo(() => read.resolved().count > 0);
   const isActive = createMemo(() => query() !== "" || isFiltered());
   const total = () => (revision(), window.total);
-  const viewTotal = createViewTotal(data.api, { view: environment.view, isActive, matches: total, isDimmed: environment.isDimmed });
+  const reads = createMemo(() => (revision(), window.countReads));
+  const viewTotal = createViewTotal(data.api, { view: environment.view, isActive, matches: () => window.total, reads, isDimmed: environment.isDimmed });
   const isPending = () => queryOf(environment.input.text()) !== query() || (revision(), window.total === undefined);
   const phase = createMemo(() => (revision(), listPhase(window, { query: query(), isFiltered: isFiltered(), isPending: isPending() })));
   return {

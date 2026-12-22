@@ -160,7 +160,9 @@ export class ListReader {
     }
     held.append(page.ids);
     held.take(page.jobs ?? []);
-    held.count = this.pages.isStarted ? held.count : page.total;
+    if (!this.pages.isStarted) {
+      held.counted(page.total);
+    }
     this.pages.done(page);
     this.phase.ready();
     this.deps.onPage();

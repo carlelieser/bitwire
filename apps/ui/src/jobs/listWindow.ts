@@ -77,6 +77,11 @@ export class ListWindow {
     return this.held.count;
   }
 
+  /** Bumps each time the engine gives the list's count, so what follows it can read again. */
+  get countReads(): number {
+    return this.held.countReads;
+  }
+
   /** How many rows the list has, read or not: the jobs it holds and the selected ones kept on screen, marked, after they stopped matching. */
   get extent(): number {
     return Math.max(this.held.length, (this.held.count ?? 0) + this.held.outsideCount);
