@@ -146,20 +146,26 @@ async fn the_insecure_hosts_are_reported_patched_whole_and_checked() {
     assert_eq!(peer.ok("settings.get", json!(null)).await, patched);
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_patch_and_a_reset_of_a_policy_key_name_the_key_and_the_layer() {
+/// A policy that sets `connections.per_job` and names a key the engine lacks.
+async fn peer_under_policy() -> Peer {
     let Value::Object(values) = json!({ "connections.per_job": 6, "remote.enabled": false }) else {
         unreachable!("an object");
     };
+    let policy = ManagedPolicy {
+        origin: "/etc/bitwire/policy.toml".to_owned(),
+        values,
+        ..ManagedPolicy::default()
+    };
     let layers = Layers {
-        policy: Some(ManagedPolicy {
-            origin: "/etc/bitwire/policy.toml".to_owned(),
-            values,
-            ..ManagedPolicy::default()
-        }),
+        policy: Some(policy),
         ..Layers::default()
     };
-    let mut peer = Peer::ready_with(MemoryStorage::default(), layers).await;
+    Peer::ready_with(MemoryStorage::default(), layers).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_patch_and_a_reset_of_a_policy_key_name_the_key_and_the_layer() {
+    let mut peer = peer_under_policy().await;
     let before = peer.ok("settings.get", json!(null)).await;
 
     let patched = peer
