@@ -643,8 +643,12 @@ User-editable.
   jobs, by its id (F-3.3); an id that names no category is refused.
 - Retention: keep forever / N days / N items; "clear completed" action.
 - The 100 ms bound holds up to 100,000 jobs, the history size search
-  supports. A page in any order, alone or with one state or a queue, reads
-  about a page (under 1 ms over 1M jobs). A search reads every match from
+  supports. A page in any order, alone or with states, a queue, or a
+  category, reads about a page: a filter that keeps more than 2,000 jobs
+  is tested on each job the order's index reads, and one that keeps
+  fewer reads its own index and sorts what it keeps (under 1.5 ms over 1M
+  jobs for a common state, queue, or category in each order, and for two
+  states newest first). A search reads every match from
   the index, so a page of a word nearly every job has costs about 13 ms
   over 100k jobs and 140 ms over 1M, and its total about 4 ms and 40 ms.
   A date or size bound beside a state, and a total with any filter, read
