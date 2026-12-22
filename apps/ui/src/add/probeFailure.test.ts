@@ -22,6 +22,14 @@ describe("probeFailure", () => {
     expect(probeFailure(failed({ kind: "tls", detail: "untrusted_certificate" }, certificate))).toBe("Certificate not trusted");
   });
 
+  it("words a keychain failure from its detail, not from the message", () => {
+    const stored = (detail: "credentials_unavailable" | "credentials_unreadable") =>
+      new EngineError({ code: 1301, message: "the credential store could not be reached: locked", data: { kind: "storage", error: { kind: "storage", detail } } });
+
+    expect(probeFailure(stored("credentials_unavailable"))).toBe("keychain unavailable");
+    expect(probeFailure(stored("credentials_unreadable"))).toBe("saved cookies unreadable");
+  });
+
   it("shows the engine's message as sent where FEATURES gives no wording", () => {
     const expired = "TLS with old.example failed: invalid peer certificate: Expired";
     const odd = "files.example.org answered 599 <unknown status code>";

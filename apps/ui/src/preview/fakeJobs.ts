@@ -2,6 +2,7 @@
 
 import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, OptionsChange, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
+import { checkKeychain, checkKeychainAdd } from "./fakeKeychain";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
@@ -47,6 +48,13 @@ export class FakeJobs {
     }
   }
 
+  /** The request options jobs start with, as the scenario describes them. */
+  seedRequests(views: ReadonlyMap<string, RequestView>): void {
+    for (const [id, view] of views) {
+      this.requests.set(id, view);
+    }
+  }
+
   /** Whether a job was added through `job.add`, even if it is gone now. */
   hasAdded(): boolean {
     return this.nextId > this.firstNewId;
@@ -69,6 +77,9 @@ export class FakeJobs {
     const entry = this.require(params.id);
     if (params.include === undefined) {
       return entry;
+    }
+    if (params.include.includes("request")) {
+      checkKeychain(entry, "read");
     }
     const request = params.include.includes("request") ? { request: this.requests.get(entry.id) ?? {} } : {};
     return { ...entry, ...detailOf(entry), ...request };
@@ -115,14 +126,7 @@ export class FakeJobs {
     }
     const plans = planAdd(params.inputs, params.options);
     const notApplied: number[] = [];
-    if (entries.some((entry) => entry.input.includes("keychain-locked"))) {
-      const error = { kind: "storage", detail: "credentials_unavailable" } as const;
-      throw refused({ kind: "storage", error }, "the credential store could not be reached: User interaction is not allowed.");
-    }
-    if (entries.some((entry) => entry.input.includes("keychain-unreadable"))) {
-      const error = { kind: "storage", detail: "credentials_unreadable" } as const;
-      throw refused({ kind: "storage", error }, "the saved request context cannot be read: the credential store cannot hand back the key");
-    }
+    checkKeychainAdd(entries.map((entry) => entry.input));
     for (const [index, entry] of entries.entries()) {
       const existing = this.all().find((job) => job.input === entry.input);
       const plan = plans[index] ?? {};
@@ -193,6 +197,10 @@ export class FakeJobs {
 
   update(id: string, changes: JobChanges): JobView {
     const { checksum, headers, cookies, userAgent, referrer, maxConnections, ...fields } = changes;
+    const isChangingOptions = [headers, cookies, userAgent, referrer].some((given) => given !== undefined);
+    if (isChangingOptions) {
+      checkKeychain(this.require(id), "save");
+    }
     const request = updatedView(this.requests.get(id), { headers, cookies, userAgent, referrer });
     this.keepRequest(id, request);
     const limit = maxConnections === undefined ? {} : { maxConnections: maxConnections ?? undefined };
@@ -239,7 +247,7 @@ export class FakeJobs {
   /** With discovery on, a link with "published" in it has a checksum file beside it. */
   probe(params: JobProbeParams, isDiscovering: boolean): ProbeResult {
     checkProbe(params.options);
-    return probeOf(params.input, isDiscovering);
+    return probeOf(params.input, isDiscovering, params.options);
   }
 
   /** Puts the job to work now; the next tick runs it. */

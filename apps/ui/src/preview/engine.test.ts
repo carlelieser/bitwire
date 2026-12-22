@@ -190,6 +190,15 @@ describe("refusals", () => {
       data: { kind: "storage", error: { kind: "storage", detail: "credentials_unavailable" } },
     });
   });
+
+  it("refuses an add as an engine that lost the key of saved cookies does", async () => {
+    const { engine } = start();
+
+    await expect(engine.jobAdd({ inputs: ["https://a.example/keychain-unreadable.zip"] })).rejects.toMatchObject({
+      code: 1301,
+      data: { kind: "storage", error: { kind: "storage", detail: "credentials_unreadable" } },
+    });
+  });
 });
 
 describe("settings", () => {

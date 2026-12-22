@@ -114,13 +114,19 @@ export function createFakeDesktop(deps: DesktopDeps): FakeDesktop {
   const [offers, failures, showJobs] = [listeners<CopiedLink[]>(), listeners<string>(), listeners<string[]>()];
   let isAttended = true;
   const show = (ids: string[]) => () => showJobs.send(ids);
-  const added = (jobs: { id: string; name: string }[]) => (jobs.length === 1 ? `Added ${jobs[0]?.name}` : `Added ${jobs.length} downloads`);
+  const added = (jobs: { id: string; name: string }[], notice: string | undefined) => {
+    if (jobs.length === 0 && notice !== undefined) {
+      return { title: notice, body: "", actions: [] };
+    }
+    const title = jobs.length === 1 ? `Added ${jobs[0]?.name}` : `Added ${jobs.length} downloads`;
+    return { title, body: notice ?? "", actions: ["Show"] };
+  };
   const shell: DesktopShell = {
     clipboardAccess: () => asked(deps.plan.clipboardAccess),
     onClipboardOffer: offers.on,
     onClipboardFailed: failures.on,
     onNotificationRefused: center.refusals.on,
-    notifyAdded: (jobs) => center.post({ title: added(jobs), body: "", actions: ["Show"], onActivated: show(jobs.map((job) => job.id)) }),
+    notifyAdded: (jobs, notice) => center.post({ ...added(jobs, notice), onActivated: show(jobs.map((job) => job.id)) }),
     notificationPermission: () => asked(deps.plan.permission),
     openNotificationSettings: async () => deps.record("openNotificationSettings"),
     onShowJobs: showJobs.on,

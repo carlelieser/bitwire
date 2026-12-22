@@ -6,6 +6,7 @@
 //! and the assertion follows it, so a handler that does nothing fails the
 //! assertion instead of leaving the test waiting.
 
+mod added;
 #[path = "../stop/clock.rs"]
 #[allow(dead_code, reason = "only the clock itself is needed here")]
 mod clock;

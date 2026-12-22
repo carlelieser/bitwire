@@ -207,9 +207,11 @@ the keychain cannot seal adds nothing and fails with `storage` and the same
 `data.error.detail`. `job.update` opens the job's row under the revision
 stored with the job, applies its change, and seals the result under the
 next revision and a fresh nonce, storing that revision with the job in the
-same transaction, so a row from before the change no longer opens. A
-change that leaves nothing deletes the row, which empties the WAL as a
-removal does, and still advances the revision. `job.update` finds or makes
+same transaction, so a row from before the change no longer opens. The
+store deletes the old row and inserts the new one, so the old row is
+overwritten and leaves the WAL as a removal's does ([§8.1](#81-engine-state-sqlite)).
+A change that leaves nothing deletes the row and still advances the
+revision. `job.update` finds or makes
 its key as `job.add` does, and fails like `job.add` when the keychain
 cannot open or seal; it then changes nothing.
 
@@ -942,15 +944,20 @@ implementations where available.
   `synchronous=NORMAL`, checkpoint on idle. After power loss the database may
   roll back to its last WAL sync; this only under-reports progress.
   `secure_delete=ON` overwrites what a delete frees in the database file,
-  but the WAL keeps the older frames until a checkpoint, so a commit that
-  deletes a sealed request context then runs `wal_checkpoint(TRUNCATE)`,
-  and so does every open, for a deletion a crash cut off before its
-  checkpoint. The removed context then leaves the database file and the
-  WAL before the commit returns; backups written before the delete still
-  hold it, sealed. `secure_delete` costs nothing measurable on the
-  checkpoint benchmark; the checkpoint adds about 0.6 ms to removing a job
-  with a context (0.83–0.93 ms against 0.21–0.24 ms without, release build,
-  macOS, 200 removals).
+  but the WAL keeps the older frames until a checkpoint. Storing a sealed
+  request context deletes the job's row first, so replacing one is a
+  delete too, and a commit that deletes a row (a removed job, a
+  `job.update` that replaces or clears the context) then runs
+  `wal_checkpoint(TRUNCATE)`, and so does every open, for a commit a crash
+  cut off before its checkpoint. The old context then leaves the database
+  file and the WAL before the commit returns; a commit that only adds a
+  row leaves the WAL to the idle checkpoint. Backups written before the
+  delete still hold it, sealed. `secure_delete` costs nothing measurable
+  on the checkpoint benchmark; the checkpoint adds about 0.6 ms to
+  removing a job with a context (0.83–0.93 ms against 0.21–0.24 ms
+  without, release build, macOS, 200 removals) and about 0.2 ms to a
+  `job.update` commit that replaces one (0.29–0.34 ms against
+  0.11–0.12 ms without, same conditions, 200 updates).
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.

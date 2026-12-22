@@ -1,6 +1,6 @@
 // What the fake server says about a link, chosen by words in it.
 
-import type { ErrorCause, ProbeResult } from "../engine/rpc.gen";
+import type { ErrorCause, ProbeResult, RequestParams } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 
 const MB = 1_000_000;
@@ -36,6 +36,7 @@ const FAILURES: readonly (readonly [string, ErrorCause, (host: string) => string
     { kind: "network", detail: "unresolved_host" },
     (host) => `request to ${host} failed: client error (Connect): dns error: failed to lookup address information: nodename nor servname provided, or not known`,
   ],
+  ["needs-cookie", { kind: "no_source", status: 403 }, (host) => `${host} answered 403 Forbidden`],
   [
     "untrusted",
     { kind: "tls", detail: "untrusted_certificate" },
@@ -43,8 +44,12 @@ const FAILURES: readonly (readonly [string, ErrorCause, (host: string) => string
   ],
 ];
 
-export function probeOf(input: string, isDiscovering = false): ProbeResult {
-  const failure = FAILURES.find(([word]) => input.includes(word));
+/** The word of a link the server answers 403 to until the probe sends a cookie. */
+const COOKIE_WALL = "needs-cookie";
+
+export function probeOf(input: string, isDiscovering = false, options?: RequestParams): ProbeResult {
+  const hasCookie = (options?.cookies ?? "") !== "";
+  const failure = FAILURES.find(([word]) => input.includes(word) && !(word === COOKIE_WALL && hasCookie));
   if (failure !== undefined) {
     const [, cause, message] = failure;
     throw refused({ kind: "invalid_input", error: cause }, message(URL.parse(input)?.host ?? input));
