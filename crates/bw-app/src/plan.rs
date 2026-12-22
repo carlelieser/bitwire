@@ -67,13 +67,16 @@ impl Attempt<'_> {
         let resume = self.resume_with(stored.as_ref(), job, probe)?;
         let coverage = self.coverage(job, probe.size, resume).await?;
         let (file_name, target) = match stored {
+            // Its folder may have moved since the name was checked.
+            Some(stored) if job.is_folder_by_category => self.free_name(job, &stored.name, probe).await?,
             Some(stored) => {
-                let target = self
-                    .shared
-                    .target(&self.placed(job, &stored.name, probe), &stored.name);
+                let target = self.shared.target(job, &stored.name);
                 (stored.name, target.map_err(invalid_target)?)
             }
-            None => self.first_name(job, probe).await?,
+            None => {
+                let wanted = sanitize(probe.suggested_name.as_deref().unwrap_or(&job.name));
+                self.free_name(job, &wanted, probe).await?
+            }
         };
         let resource = ResourceRecord {
             id,
@@ -119,13 +122,12 @@ impl Attempt<'_> {
         }))
     }
 
-    /// The name a job's file first takes: the server's suggestion, else the
-    /// job's name, numbered when a file or another job holds it.
-    async fn first_name(&self, job: &JobRecord, probe: &Probe) -> Result<(String, TargetPath), Halt> {
-        let wanted = sanitize(probe.suggested_name.as_deref().unwrap_or(&job.name));
+    /// The name a job's file takes in the folder it goes to: `wanted`,
+    /// numbered when a file or another job holds it.
+    async fn free_name(&self, job: &JobRecord, wanted: &str, probe: &Probe) -> Result<(String, TargetPath), Halt> {
         let target = self
             .shared
-            .free_target(&self.placed(job, &wanted, probe), &wanted)
+            .free_target(&self.placed(job, wanted, probe), wanted)
             .await
             .map_err(invalid_target)?;
         let name = target.as_path().file_name().unwrap_or_default();
