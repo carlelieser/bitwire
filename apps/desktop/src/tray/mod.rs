@@ -6,7 +6,9 @@ pub mod face;
 mod glyph;
 mod inputs;
 pub mod jobs;
+pub mod limits;
 mod menu;
+pub mod rate;
 mod show;
 pub mod text;
 pub mod unseen;
@@ -15,14 +17,16 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use bw_core::api::Request;
 use bw_core::api::job::JobView;
 use tauri::{AppHandle, Manager, Runtime};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
-use crate::{link, window};
-pub use act::on_menu;
-use face::{Face, Link, face};
+use crate::{link, session, window};
+pub use act::{choose, on_menu};
+use face::{Engine, Face, Link, face};
 use jobs::{Applied, Jobs};
+use limits::Limits;
 
 /// Menus and icons change at most this often.
 const REFRESH: Duration = Duration::from_secs(1);
@@ -31,10 +35,20 @@ const AGING: Duration = Duration::from_secs(30);
 /// Before reading the jobs again after that failed.
 const RETRY: Duration = Duration::from_secs(5);
 
-#[derive(Default)]
 pub struct Tray {
     known: Mutex<Known>,
+    limits: watch::Sender<Limits>,
     changed: Notify,
+}
+
+impl Default for Tray {
+    fn default() -> Self {
+        Self {
+            known: Mutex::default(),
+            limits: watch::channel(Limits::default()).0,
+            changed: Notify::new(),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -71,6 +85,23 @@ impl Tray {
     /// The main window shows another sidebar view, named by its stored key.
     pub fn set_shown_view(&self, key: String) {
         self.change(|known| known.shown_view = Some(key));
+    }
+
+    /// The limits the **Speed limit** submenu shows, as the engine's settings change them.
+    pub fn limits(&self) -> watch::Receiver<Limits> {
+        self.limits.subscribe()
+    }
+
+    fn set_limits(&self, limits: Limits) {
+        self.limits.send_replace(limits);
+        self.refresh();
+    }
+
+    /// Takes in what an engine notification says of the limits.
+    pub fn follow_limits(&self, event: &Request) {
+        if self.limits.send_if_modified(|limits| limits.apply(event)) {
+            self.refresh();
+        }
     }
 
     /// Looks again, such as after the main window came forward.
@@ -142,7 +173,12 @@ fn look(app: &AppHandle) -> (Face, bool) {
         known.jobs.mark_seen();
     }
     known.remember_unseen();
-    (face(&known.jobs, known.link, unix_now()), known.shows_speed)
+    let limits = tray.limits.borrow().clone();
+    let engine = Engine {
+        link: known.link,
+        limits: &limits,
+    };
+    (face(&known.jobs, &engine, unix_now()), known.shows_speed)
 }
 
 fn unix_now() -> i64 {
@@ -166,12 +202,15 @@ async fn follow_once<R: Runtime>(app: &AppHandle<R>, data_dir: &std::path::Path)
     let mut events = link::open_events(data_dir).await?;
     let loaded = link::all_jobs(data_dir).await?;
     tray.change(|known| known.jobs.load(loaded));
+    tray.set_limits(Limits::of(&session::settings(app).await?));
     while let Ok(event) = events.notification().await {
+        tray.follow_limits(&event);
         let mut applied = Applied::Done;
         tray.change(|known| applied = known.jobs.apply(&event));
         if applied == Applied::Reload {
             let loaded = link::all_jobs(data_dir).await?;
             tray.change(|known| known.jobs.load(loaded));
+            tray.set_limits(Limits::of(&session::settings(app).await?));
         }
     }
     Ok(())

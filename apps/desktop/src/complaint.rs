@@ -1,14 +1,14 @@
 //! Says what went wrong in something the person did outside a window, such
 //! as from the tray menu or a notification.
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 use crate::window;
 
 /// Shows `cause` over the main window, since a message of its own would
 /// look like the system's.
-pub fn show(app: &AppHandle, cause: &str) {
+pub fn show<R: Runtime>(app: &AppHandle<R>, cause: &str) {
     window::show(app);
     let message = app
         .dialog()

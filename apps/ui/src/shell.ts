@@ -50,6 +50,8 @@ export interface Shell {
   takeAddText(): Promise<string>;
   /** Closes the add dialog's own window. */
   closeAddWindow(): Promise<void>;
+  /** Closes the speed limit window, which the tray's **Custom…** opens. */
+  closeLimitWindow(): Promise<void>;
   /** The tray menu asked to see a job. */
   onShowJob(listener: (id: string) => void): () => void;
   /** A notification asked to see jobs, now or before this window started. */
@@ -97,6 +99,7 @@ export const tauriShell: Shell = {
   onAddDownload: (listener) => subscribe("add-download", listener),
   takeAddText: () => invoke<string>("take_add_text"),
   closeAddWindow: () => invoke("close_add"),
+  closeLimitWindow: () => invoke("close_limit"),
   onShowJob: (listener) => subscribe("show-job", listener),
   onShowView: (listener) => subscribe("show-view", listener),
   viewShown: (key) => void invoke("view_shown", { key }),
