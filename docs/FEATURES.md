@@ -1446,8 +1446,17 @@ are not updated until scrolled into view.
    | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Sign in…** |
    | Proxy sign-in (`detail: proxy_sign_in_needed`) | "The proxy needs a sign-in." | — |
+   | `file_exists`, `detail: conflict_skip` | "A file in the folder already has this name, so the download was skipped. Move that file or rename this download with Edit…, then retry." | **Retry** (checks the name again) |
+   | `file_exists`, `detail: conflict_fail` or none | "A file in the folder already has this name, so the download stopped. Move that file or rename this download with Edit…, then retry." | **Retry** |
+   | `file_exists`, `detail: folder_in_the_way` | "A folder in the download's folder has this name, and a download never replaces a folder. Move the folder or rename this download with Edit…, then retry." | **Retry** |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
+
+   A finished download whose file another download replaced (`fileReplaced`)
+   shows a warning above the progress: "Another download replaced this file.
+   Open and Reveal are off for this one, and removing it with its file leaves
+   the new file alone." Its row has no **Reveal** button, and **Open** and
+   **Reveal** are left out of its menu; **Enter** goes to the details.
 
    **Sign-in sheet** (from **Sign in…**, which opens a sheet and so ends in an
    ellipsis, where the add dialog's row says "Sign-in required" and its **Sign
@@ -2758,7 +2767,11 @@ clearing the field brings the button back.
 
 **Name clashes** with an existing file in the target folder follow
 `storage.conflict` (default `rename`: `name (1).ext`); overwriting is
-opt-in per row.
+opt-in per row. **Overwrite** is a checkbox under the Name field, in the
+one-URL layout and in the row's detail panel alike. It is disabled until a
+name is typed, because it replaces the file of that name and a server's
+suggestion could change it; clearing the name unchecks it. A checked row is
+sent with its own `conflict: overwrite` and its `name`.
 
 **Remembered across opens:** last queue and the Advanced disclosure state.
 Opened from **Add download** in an empty queue view, the dialog starts on
@@ -2789,6 +2802,10 @@ by the name `/Volumes` lists.
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
 | Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
 | Duplicate of an existing job (links are compared without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
+| Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
+| Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists, it goes to the Trash when the download is complete." | — | — |
+| Rows left out by the Skip policy (`notAdded`, `reason: file_exists`) | Toast | Bottom-center of the main window | "Skipped {names}: a file has this name." (two names, then "and {n} more"; the options notice follows it in the same text) | — | Dialog closes; in a hidden window it is the notification's text |
+| The engine refuses Overwrite (`data.field: conflict`) | Inline alert, error | Top of the dialog | "Overwrite needs the name of the file to replace. Type it in the row's Name field, or turn Overwrite off." | **Retry** | Dialog stays open; input kept |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder" | — | — |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |
