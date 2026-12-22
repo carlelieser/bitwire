@@ -8,8 +8,8 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::checksums;
 use crate::codec::{
-    corrupt, decode_conflict, decode_directory, decode_state, encode_locator, encode_options, encode_state,
-    from_sql_int, parsed, to_sql_int,
+    corrupt, decode_conflict, decode_directory, decode_max_connections, decode_state, encode_locator,
+    encode_options, encode_state, from_sql_int, parsed, to_sql_int,
 };
 
 const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision)
@@ -40,7 +40,7 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
             to_sql_int(job.completed_bytes),
             job.created_at.0,
             job.completed_at.map(|at| at.0),
-            encode_options(job.directory.as_deref(), job.conflict),
+            encode_options(job),
             job.position,
             job.error_message,
             job.mime,
@@ -84,6 +84,7 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         position: row.get(10)?,
         checksums: Vec::new(),
         mismatch_restarts: row.get(19)?,
+        max_connections: parsed(row, 9, "job options", decode_max_connections)?,
         ignores_content_digest: row.get(20)?,
         has_seen_content_digest: row.get(21)?,
         conflict: parsed(row, 9, "job options", decode_conflict)?,

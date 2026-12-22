@@ -46,7 +46,12 @@ certificate that is not trusted, `unsupported` is refused when added, and `keych
 does, with the same codes, data, and wording: renaming a download to another's
 name, moving one to a folder with `read-only` in its path or renaming
 `paused-all.bin`, which sits in such a folder, and setting the download folder
-to a path with `missing` or `read-only` in it.
+to a path with `missing` or `read-only` in it. Request options given to `job.add`, `job.probe`, and
+`job.update` (shared, or an entry's own) are checked by the engine's rules
+and refused with its words, `data.field`, and `data.path`; shared cookies,
+headers, or referrer that links of two sites would take are refused; the
+fake keeps only what `job.get` with `include: ["request"]` shows (names,
+counts, and the referrer's origin), never a value.
 
 Scenarios (`src/preview/scenario.ts`):
 

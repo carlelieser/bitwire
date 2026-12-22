@@ -1930,6 +1930,16 @@ even when another row is selected.
 list), username and password (stored via `CredentialPort`), user agent,
 referrer, and a **Private download** toggle (F-7.3).
 
+All checked rows go in one `job.add`, each row's Advanced values as its
+entry's own options (ARCHITECTURE §9.2), so the rows are added together or
+not at all. A value a row sets replaces the shared one for that row alone,
+field by field; a value left unset keeps the shared one. Cookies and
+headers apply only to the site (scheme, host, and port) of the row that
+carries them: shared ones are refused when rows of more than one site
+would take them. A refusal names the row and field (`data.path`, such as
+`inputs[1].options.headers[0].value`), and the dialog shows it under that
+row's field.
+
 **Plugin fields** (v0.2): when the URL matches a resolver plugin that
 declares `addDialog` fields, they appear below the Checksum field under the
 plugin's name, rendered like plugin settings; values are passed to the

@@ -98,14 +98,20 @@ pub struct Engine {
     pub(crate) default_queue: QueueId,
 }
 
+/// Refuses built-in settings no engine can start with.
+fn check_defaults(settings: &Settings) -> Result<(), AppError> {
+    absolute(&settings.default_dir)?;
+    match settings.tuning.invalid() {
+        Some(problem) => Err(AppError::InvalidInput(problem)),
+        None => Ok(()),
+    }
+}
+
 impl Engine {
     /// Recovers jobs a previous run left mid-transfer and starts scheduling.
     /// `settings` are the built-in defaults, under `layers`.
     pub async fn start(ports: Ports, settings: Settings, layers: Layers) -> Result<Self, AppError> {
-        absolute(&settings.default_dir)?;
-        if let Some(problem) = settings.tuning.invalid() {
-            return Err(AppError::InvalidInput(problem));
-        }
+        check_defaults(&settings)?;
         let jobs = Arc::new(Jobs::new(ports.state, ports.events, ports.clock));
         let settings = LiveSettings::load(&jobs, settings, layers).await?;
         let default_queue = default_queue(&jobs).await?;

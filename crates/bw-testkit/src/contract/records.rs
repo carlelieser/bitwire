@@ -111,6 +111,7 @@ async fn detail_fields_read_back(state: &dyn StatePort) {
     failed.started_at = Some(Timestamp(1_700_000_500));
     failed.elapsed_seconds = 75;
     failed.mismatch_restarts = 1;
+    failed.max_connections = Some(32);
     failed.context_revision = 3;
     failed.ignores_content_digest = true;
     failed.has_seen_content_digest = true;

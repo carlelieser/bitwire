@@ -164,8 +164,7 @@ changed ciphertext. Version 1 named no key and was never released; a row
 in it is unreadable, and no migration reads it. The job keeps its
 context's revision in the `jobs.context_revision` column, and a row opens
 only when its header's revision matches it, so a stale row put back over a
-newer one fails. A call that changes a stored context will seal the next
-revision and store it on the job in the same commit. A version above
+newer one fails. A version above
 the engine's is reported as written by a newer Bitwire; every field of the
 JSON is optional, so a field added later leaves older rows readable. A job
 whose context is empty has no row. The 256-bit key is held in the OS keychain
@@ -205,7 +204,14 @@ and **Retry** runs it once the keychain is available; if the key is lost or
 the row does not open, it fails the same way with
 `credentials_unreadable` ([§9.3](#93-errors)). A `job.add` whose context
 the keychain cannot seal adds nothing and fails with `storage` and the same
-`data.error.detail`.
+`data.error.detail`. `job.update` opens the job's row under the revision
+stored with the job, applies its change, and seals the result under the
+next revision and a fresh nonce, storing that revision with the job in the
+same transaction, so a row from before the change no longer opens. A
+change that leaves nothing deletes the row, which empties the WAL as a
+removal does, and still advances the revision. `job.update` finds or makes
+its key as `job.add` does, and fails like `job.add` when the keychain
+cannot open or seal; it then changes nothing.
 
 ### 5.1 Job state machine
 
@@ -551,7 +557,8 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    browser's default policy, `strict-origin-when-cross-origin`, sends it:
    whole to its own origin, only its origin (`https://example.com/`) to
    any other, and nothing from an `https` referrer to an `http` URL.
-2. **Initial plan**: `n = min(connections.per_job, host_budget, ceil(size / min_segment))`
+2. **Initial plan**: `n = min(per_job, host_budget, ceil(size / min_segment))`,
+   where `per_job` is the job's own `maxConnections`, else `connections.per_job`
    equal segments. If ranges are unsupported, the size is unknown, or the
    server applies a content coding anyway, the job uses a single stream.
    After an interruption it restarts from zero, unless the source serves
@@ -1144,9 +1151,9 @@ Conventions:
   `queue.changed`.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
-  `{ input, name?, checksum?, conflict? }` for the options only its own
-  job takes; `conflict` (`rename`, `overwrite`, `skip`, `fail`) is used
-  instead of `storage.conflict` ([§7.5](#75-disk-io)). A
+  `{ input, name?, checksum?, conflict?, options? }` for the options only
+  its own job takes; `conflict` (`rename`, `overwrite`, `skip`, `fail`) is
+  used instead of `storage.conflict` ([§7.5](#75-disk-io)). A
   checksum is `algorithm:hex`, or bare hex named by its length (32 digits
   MD5, 40 SHA-1, 64 SHA-256, 128 SHA-512); anything else is `invalid_input`
   and adds no jobs. `job.update` takes the same `checksum`, or `null` to
@@ -1174,20 +1181,53 @@ Conventions:
   8 KiB, all of them with the header names at most 64 KiB, and at most 64
   headers are given, so a sealed row and every request stay small.
   Call-level secret options (`cookies`, `headers`) are allowed only when
-  every entry they would apply to shares one origin (scheme, host, and
-  port; an input that is not a URL is an origin of its own), so no site
-  gets another's sign-in; `userAgent` and `referrer` are not secrets and
-  apply to any inputs. Mixed origins are `invalid_input` with
-  `data.field` `cookies`, else `headers`.
+  every input that takes them, each whose entry does not replace that
+  option with its own, shares one origin (scheme, host, and port; an
+  input that is not a URL is an origin of its own), so no site gets
+  another's sign-in; an entry's own secrets go only to its own input's
+  origin. `userAgent` and `referrer` are not secrets and apply to any
+  inputs. Mixed origins are `invalid_input` with `data.field` `cookies`,
+  else `headers`.
   Anything else is `invalid_input` with `data.field` and adds no jobs; the
   message never quotes a value, and names a header by its place in
   `headers` (`headers[1]`), never by its name. So does the failure of a
   download whose request cannot carry a header. The options are stored sealed
-  ([§5](#5-domain-model)), and no result or event reports them. An input
+  ([§5](#5-domain-model)), and no result or event reports a value of them
+  (`job.get` names them, below). An input
   that `onDuplicate: "skip"` leaves out, or that repeats one of the same
-  call, takes no options: the existing job keeps its own, the result says
-  `requestOptionsNotApplied: true`, and nothing is sealed for it, so an add
-  that adds nothing makes no key.
+  call, takes no options: the existing job keeps its own, the result lists
+  the input in `requestOptionsNotApplied`, and nothing is sealed for it, so an add
+  that adds nothing makes no key. `maxConnections` (1 to 32, the range of
+  `connections.per_job`) replaces `connections.per_job` for the job; the
+  per-host and total caps still bound it ([§7.2](#72-segmentation)).
+- An entry's `options` take `headers`, `cookies`, `userAgent`, `referrer`,
+  and `maxConnections`. Each one given replaces the shared option of the
+  same name for that entry's job alone, field by field: `headers` replaces
+  the whole list and `[]` sends none; `null` for any other leaves the job
+  none of it (`connections.per_job` for `maxConnections`); a field left out
+  keeps the shared one. The result is checked by the same rules and limits
+  as the shared options, and the whole call stays atomic: one refused entry
+  adds nothing, seals nothing, and makes no key. Shared cookies and
+  headers reach one origin only, as above. `requestOptionsNotApplied`
+  lists, by index in `inputs`, the inputs left out as duplicates whose
+  options, shared or their own, no job took.
+- `job.probe` takes the same request options under `options`, checked and
+  sent as `job.add` sends them, bound to the probed input's origin, and
+  never stored.
+- A refused request option or connection limit is `invalid_input` with
+  `data.field` and `data.path`, where the refused value is in the params:
+  `options.headers[1].value` for `job.add` and `job.probe`,
+  `inputs[2].options.cookies` for an entry, `headers[0].name` for
+  `job.update`. A header's `name` or `value` is named by the header's index.
+- `job.update` takes `headers` (replaces the list; `[]` removes them),
+  `cookies`, `userAgent`, and `referrer` (each replaced, or removed with
+  `null`), and `maxConnections` (`null` returns to `connections.per_job`),
+  checked as in `job.add` before anything changes. The secrets stay bound
+  to the job's own input's origin. The changed context is sealed under its
+  next revision ([§5](#5-domain-model)), or the row is deleted when nothing
+  is left. Like settings, these apply from the job's next attempt: a
+  running attempt keeps the options and connection limit it started with
+  and is not restarted; pausing and resuming starts a new one.
 - `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
   back with their ids, places, and files from the Trash (FEATURES §5.1
   "Confirmation dialogs"). The engine holds removed jobs in
@@ -1197,7 +1237,15 @@ Conventions:
   removed job can come back.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query`.
-- `job.get` takes `include` (`segments`, `connections`, `log`). `log` adds
+- `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
+  `request` adds `request { userAgent?, referrerOrigin?, headerNames,
+  cookies? { count, names } }`: the stored options with no header or
+  cookie value, and of the referrer only its origin, which every other
+  site is sent anyway; its path and query stay sealed. It is built from a
+  type that has no field for a value, so redaction is by type
+  ([§12.2](#122-observability)). Opening the context needs the key, so a
+  lost key or locked keychain fails the call with `storage` and
+  `data.error.detail`, as an attempt would fail. `log` adds
   `log { entries, hasEarlier }`, oldest first, each entry `seq`, `at`,
   `level`, `kind`, and the kind's fields ([§8.1](#81-engine-state-sqlite));
   with `logAfter`, a `seq`, only newer entries, so a client following the
@@ -1238,7 +1286,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`); a refused speed limit (`data.field`: `download`, `downloadLimit`, `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`; `data.path`, where it is in the params); a refused speed limit (`data.field`: `download`, `downloadLimit`, `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |

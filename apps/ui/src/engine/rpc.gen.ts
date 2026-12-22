@@ -24,6 +24,11 @@ export interface AddEntry {
    */
   name?: string;
   /**
+   * Request options and connection limit for this job alone, each in
+   * place of the shared one of the same name.
+   */
+  options?: OptionsChange;
+  /**
    * A checksum `job.probe` found published next to the URL, written as
    * `checksum` is; kept with the sidecar file as its origin.
    */
@@ -32,13 +37,14 @@ export interface AddEntry {
 
 /**
  * One input of `job.add`: the input alone, or with options of its own.
+ * An entry is read field by field, so a refusal names the path inside it.
  */
 export type AddInput = string | AddEntry;
 
 /**
  * Options shared by every input of one `job.add`. The request options are
- * stored encrypted and never reported back; cookies and headers go only to
- * each input's own origin (scheme, host, and port).
+ * stored encrypted; no result reports a header or cookie value. Cookies
+ * and headers go only to each input's own origin (scheme, host, and port).
  */
 export interface AddOptions {
   /**
@@ -53,6 +59,11 @@ export interface AddOptions {
    * Extra request headers, in order; a name may repeat.
    */
   headers?: RequestHeader[];
+  /**
+   * Concurrent range requests for each job, 1 to 32, in place of
+   * `connections.per_job`; the per-host and total caps still apply.
+   */
+  maxConnections?: number;
   /**
    * Queue id; defaults to the default queue.
    */
@@ -74,10 +85,11 @@ export interface AddOptions {
 export interface AddResult {
   jobs: JobView[];
   /**
-   * An input left out as a duplicate carried request options, which no
-   * job took: the existing job keeps its own. Absent when false.
+   * The indices in `inputs` of the inputs left out as duplicates that
+   * carried request options, shared or their own, which no job took:
+   * the existing job keeps its own. Absent when none.
    */
-  requestOptionsNotApplied?: boolean;
+  requestOptionsNotApplied?: number[];
   /**
    * The existing jobs `onDuplicate: "skip"` left in place.
    */
@@ -159,6 +171,20 @@ export interface ConnectionView {
    */
   retries: number;
   status: ConnectionStatus;
+}
+
+/**
+ * The job's cookies, without their values.
+ */
+export interface CookiesView {
+  /**
+   * How many `name=value` pairs the `Cookie` value holds.
+   */
+  count: number;
+  /**
+   * The pairs' names, in order; a pair without a name is counted only.
+   */
+  names: string[];
 }
 
 /**
@@ -249,6 +275,12 @@ export interface ErrorData {
    */
   kind: ErrorKind;
   /**
+   * `invalid_input` with a request option's `field`: where in the params
+   * the refused value is, such as `inputs[1].options.headers[0].value`;
+   * never the value.
+   */
+  path?: string;
+  /**
    * `invalid_input`: the rule the refused speed limit broke.
    */
   rule?: LimitRule;
@@ -267,7 +299,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -289,7 +321,7 @@ export interface FreeSpaceResult {
   volume: string;
 }
 
-export type Include = "segments" | "connections" | "log";
+export type Include = "segments" | "connections" | "request" | "log";
 
 /**
  * Stable kinds a failed job reports in `error.kind` (ARCHITECTURE §9.3).
@@ -441,6 +473,10 @@ export interface JobView {
    */
   log?: JobLogView;
   /**
+   * The job's own connection limit; absent when it uses `connections.per_job`.
+   */
+  maxConnections?: number;
+  /**
    * The media type the source reported.
    */
   mime?: string;
@@ -454,6 +490,10 @@ export interface JobView {
    */
   position?: number;
   queue: string;
+  /**
+   * Only from `job.get` with `include: ["request"]`.
+   */
+  request?: RequestView;
   /**
    * Unix seconds the next attempt starts; set only when `state` is `waiting`.
    * A time already past means the attempt is about to start.
@@ -597,6 +637,36 @@ export type LogLevel = "info" | "warning" | "error";
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
 
 /**
+ * Request options and connection limit, each given one in place of the
+ * one of the same name: in a `job.add` entry, the shared one for that job
+ * alone. `null`, and for `headers` an empty list, leaves the job none of
+ * it; a field left out keeps the shared one. Cookies, headers, and the
+ * referrer go only to the entry's own origin.
+ */
+export interface OptionsChange {
+  /**
+   * Replaces the shared `Cookie` value, or `null` to send none.
+   */
+  cookies?: Secret | null;
+  /**
+   * Replaces the shared headers; an empty list sends none.
+   */
+  headers?: RequestHeader[];
+  /**
+   * 1 to 32 concurrent range requests, or `null` for `connections.per_job`.
+   */
+  maxConnections?: number | null;
+  /**
+   * Replaces the shared referrer, or `null` to send none.
+   */
+  referrer?: Secret | null;
+  /**
+   * Replaces the shared user agent, or `null` for Bitwire's own.
+   */
+  userAgent?: string | null;
+}
+
+/**
  * Why a job is paused. Resume scopes match on it, so `engine.resumeAll`
  * never resumes a job the user paused individually.
  */
@@ -720,6 +790,57 @@ export interface RequestHeader {
    * Printable ASCII.
    */
   value: Secret;
+}
+
+/**
+ * Cookies, headers, user agent, and referrer for a request. They are
+ * stored encrypted; cookies and headers go only to the input's own origin
+ * (scheme, host, and port).
+ */
+export interface RequestParams {
+  /**
+   * The `Cookie` header's value, such as `session=abc; theme=dark`.
+   */
+  cookies?: Secret;
+  /**
+   * Extra request headers, in order; a name may repeat.
+   */
+  headers?: RequestHeader[];
+  /**
+   * An `http` or `https` URL sent as `Referer`, without its fragment.
+   * It can name a private page, so it is a secret like the cookies.
+   */
+  referrer?: Secret;
+  /**
+   * Replaces Bitwire's own `User-Agent`.
+   */
+  userAgent?: string;
+}
+
+/**
+ * What a job's requests carry, as `job.get` with `include: ["request"]`
+ * shows it. It has no field for a header or cookie value, so no secret
+ * can reach it (ARCHITECTURE §12.2).
+ */
+export interface RequestView {
+  /**
+   * Absent when the job sends no cookies.
+   */
+  cookies?: CookiesView;
+  /**
+   * The extra headers' names, in order; a repeated name repeats.
+   */
+  headerNames?: string[];
+  /**
+   * The referrer's origin alone, such as `https://example.com`: its path
+   * and query can name a private page, so they stay sealed like the
+   * cookies. The origin is what every other site is sent anyway.
+   */
+  referrerOrigin?: string;
+  /**
+   * Absent when Bitwire sends its own.
+   */
+  userAgent?: string;
 }
 
 export interface RestoreResult {
@@ -934,6 +1055,10 @@ export interface JobListParams {
  */
 export interface JobProbeParams {
   input: string;
+  /**
+   * What the probe sends, checked and sent as `job.add` would; never stored.
+   */
+  options?: RequestParams;
 }
 
 /**
@@ -1020,10 +1145,22 @@ export interface JobUpdateParams {
    */
   checksum?: string | null;
   /**
+   * Replaces the `Cookie` value, or `null` to remove it.
+   */
+  cookies?: Secret | null;
+  /**
    * Absolute folder; the partial file moves there.
    */
   directory?: string;
+  /**
+   * Replaces the job's extra headers; an empty list removes them.
+   */
+  headers?: RequestHeader[];
   id: string;
+  /**
+   * 1 to 32 concurrent range requests, or `null` for `connections.per_job`.
+   */
+  maxConnections?: number | null;
   /**
    * The file's name in its folder.
    */
@@ -1032,6 +1169,14 @@ export interface JobUpdateParams {
    * Queue id.
    */
   queue?: string;
+  /**
+   * Replaces the referrer, or `null` to send none.
+   */
+  referrer?: Secret | null;
+  /**
+   * Replaces the user agent, or `null` for Bitwire's own.
+   */
+  userAgent?: string | null;
 }
 
 /**
