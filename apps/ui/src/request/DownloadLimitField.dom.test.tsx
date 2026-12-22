@@ -66,3 +66,30 @@ describe("a job's speed limit field", () => {
     expect(screen.getByText("No limit of its own")).toBeTruthy();
   });
 });
+
+describe("what the field says is read from the switch and as it changes", () => {
+  it("gives the group the message's id, whether it is the hint or the problem", async () => {
+    const { user } = open({ downloadLimit: { isOn: true, amount: "1", unit: "MB" } });
+    const group = screen.getByRole("group", { name: "Speed limit" });
+    const hint = screen.getByText("The tightest of this, its queue's, and the engine's limit applies.");
+    expect(group.getAttribute("aria-describedby")).toBe(hint.id);
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await user.clear(amount());
+    await user.type(amount(), "x");
+
+    const problem = screen.getByRole("alert");
+    expect(group.getAttribute("aria-describedby")).toBe(problem.id);
+    expect(amount().getAttribute("aria-describedby")).toBe(problem.id);
+  });
+
+  it("keeps one alert through the keystrokes that leave the problem the same", async () => {
+    const { user } = open({ downloadLimit: { isOn: true, amount: "x", unit: "MB" } });
+    const alert = screen.getByRole("alert");
+
+    await user.type(amount(), "yz");
+
+    expect(screen.getByRole("alert")).toBe(alert);
+    expect(alert.textContent).toBe("Enter a speed such as 5 or 500k.");
+  });
+});

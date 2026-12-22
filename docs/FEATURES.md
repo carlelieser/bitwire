@@ -933,7 +933,7 @@ position, text, and action for each message.
 
 | Component | Placement | Lifetime | Accessibility | Use for |
 | --- | --- | --- | --- | --- |
-| Field message | Directly under one input, 12 pt, severity color | While the condition holds | `aria-describedby` on the field; errors set `aria-invalid` | One field's value |
+| Field message | Directly under one input, 12 pt, severity color | While the condition holds | `aria-describedby` on the field; errors set `aria-invalid` and are `role="alert"` | One field's value |
 | Row status | Status column of a list row and a second line under the row's name | While the condition holds | Part of the row's accessible name | One item in a list |
 | Inline alert | Full-width box inside the surface it concerns: icon, text, at most one action; never overlays content | While the condition holds; not dismissible | `role="alert"` for errors, `role="status"` for warnings and info | The whole dialog or view |
 | Toast | Bottom-center of the main window; at most 3 stacked | 5 s, paused while hovered or focused; at most one action | `role="status"` | Confirming an action whose result is not on screen |

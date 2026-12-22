@@ -13,6 +13,7 @@ export interface RateFieldProps {
   draft: RateDraft;
   disabled?: boolean;
   isInvalid: boolean;
+  /** The message under the field: the group carries it too, so it is read from the switch. */
   describedBy?: string;
   /** The text under the field changed, but the person may still be typing. */
   onEdit: (draft: RateDraft) => void;
@@ -23,7 +24,7 @@ export interface RateFieldProps {
 export function RateField(props: RateFieldProps) {
   const isDisabled = () => props.disabled === true;
   return (
-    <div class="rate-field" role="group" aria-label={props.label}>
+    <div class="rate-field" role="group" aria-label={props.label} aria-describedby={props.describedBy}>
       <Switch label={props.label} isOn={props.draft.isOn} disabled={isDisabled()} onChange={(isOn) => props.onCommit(withSwitch(props.draft, isOn))} />
       <input
         id={props.id}
