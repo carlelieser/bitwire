@@ -5,6 +5,7 @@
 
 mod categories;
 mod conflicts;
+mod entries;
 mod keys;
 mod layers;
 mod parse;
