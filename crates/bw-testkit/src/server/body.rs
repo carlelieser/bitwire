@@ -22,6 +22,8 @@ const FRAME_LEN: usize = 1024;
 pub(super) struct Sending {
     pub fault: Option<Fault>,
     pub rate: Option<u64>,
+    /// The response's content digests are of other bytes.
+    pub is_digest_wrong: bool,
 }
 
 type Sender = mpsc::Sender<Result<Frame<Bytes>, io::Error>>;
@@ -130,6 +132,7 @@ pub(super) fn empty(status: StatusCode) -> Response<Body> {
         Sending {
             fault: None,
             rate: None,
+            is_digest_wrong: false,
         },
     ));
     *response.status_mut() = status;

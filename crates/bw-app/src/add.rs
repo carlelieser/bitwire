@@ -34,8 +34,9 @@ pub struct NewJob {
     pub job: AddJob,
     /// The file's name, which no server suggestion replaces.
     pub name: Option<String>,
-    /// What the user says the file's digest is.
-    pub checksum: Option<Checksum>,
+    /// What the user says the file's digest is, and one published next to
+    /// it, each with its origin.
+    pub checksums: Vec<Checksum>,
     /// What its requests carry; stored sealed, and only when not empty.
     pub context: RequestContext,
 }
@@ -45,7 +46,7 @@ impl From<AddJob> for NewJob {
         Self {
             job,
             name: None,
-            checksum: None,
+            checksums: Vec::new(),
             context: RequestContext::default(),
         }
     }
@@ -139,15 +140,18 @@ impl Engine {
     /// The job `add` asks for, without its position, and its id when the
     /// name was chosen.
     async fn record(&self, new: NewJob) -> Result<(JobRecord, Option<JobId>), AppError> {
-        let (add, name, checksum) = (new.job, new.name, new.checksum);
+        let NewJob {
+            job: add,
+            name,
+            checksums,
+            ..
+        } = new;
         let name = name.as_deref().map(valid_name).transpose()?;
         self.check(&add)?;
         let shared = &self.core.shared;
         let queue = self.queue(add.queue.unwrap_or(self.default_queue)).await?;
-        let directory = add
-            .directory
-            .or(queue.directory)
-            .unwrap_or_else(|| shared.settings.get().default_dir.clone());
+        let directory = add.directory.or(queue.directory);
+        let directory = directory.unwrap_or_else(|| shared.settings.get().default_dir.clone());
         let id = fresh::id(&*shared.jobs.clock, JobId::from_parts);
         let record = JobRecord {
             id,
@@ -170,8 +174,10 @@ impl Engine {
             retry_at: None,
             elapsed_seconds: 0,
             position: 0,
-            checksums: checksum.into_iter().collect(),
+            checksums,
             mismatch_restarts: 0,
+            ignores_content_digest: false,
+            has_seen_content_digest: false,
         };
         Ok((record, name.map(|_| id)))
     }

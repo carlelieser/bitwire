@@ -13,12 +13,12 @@ use bw_core::log::LogEvent;
 use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, Preallocate, StatePort, StoragePort};
 use bw_testkit::fakes::{FNV1A_64, MemoryState};
-use support::served::{Counting, Fixture, MIB, Served, Setup, body, checksum, fnv, storage};
+use support::served::{Counting, Fixture, Served, Setup, UNIT, body, checksum, fnv, storage};
 use support::{idle, within};
 
 #[tokio::test(start_paused = true)]
 async fn a_segmented_download_matching_its_digest_is_placed_and_marked_verified() {
-    let body = body(4 * MIB);
+    let body = body(4 * UNIT);
     let expected = fnv(&body).await;
     let protocol = Arc::new(Served::new(
         body.clone(),
@@ -44,7 +44,7 @@ async fn a_segmented_download_matching_its_digest_is_placed_and_marked_verified(
 
 #[tokio::test(start_paused = true)]
 async fn verifying_reports_the_bytes_hashed_up_to_the_whole_file() {
-    let body = body(MIB);
+    let body = body(UNIT);
     let protocol = Arc::new(Served::new(
         body.clone(),
         vec![checksum(FNV1A_64.clone(), fnv(&body).await)],
@@ -59,7 +59,7 @@ async fn verifying_reports_the_bytes_hashed_up_to_the_whole_file() {
         DomainEvent::JobProgress { verified_bytes, .. } => *verified_bytes,
         _ => None,
     });
-    assert_eq!(verified.next_back(), Some(MIB));
+    assert_eq!(verified.next_back(), Some(UNIT));
 }
 
 /// The first mismatch logged as a restart, the second as the failure.
@@ -79,7 +79,7 @@ async fn assert_logs_one_restart_then_the_failure(fixture: &Fixture, id: JobId, 
 
 #[tokio::test(start_paused = true)]
 async fn a_wrong_digest_downloads_again_once_then_fails_and_keeps_the_part() {
-    let body = body(MIB);
+    let body = body(UNIT);
     let wrong = Digest::from_bytes(vec![0; 8]);
     // A second restart would probe again and find the link expired.
     let protocol = Arc::new(Served {
@@ -115,13 +115,13 @@ async fn a_wrong_digest_downloads_again_once_then_fails_and_keeps_the_part() {
         .prepare(&target, None, Preallocate::None)
         .await
         .expect("part");
-    let kept = fixture.storage.read_at(&part, 0..MIB).await.expect("part bytes");
+    let kept = fixture.storage.read_at(&part, 0..UNIT).await.expect("part bytes");
     assert_eq!(kept, body, "the part was not kept");
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_corrupted_download_is_replaced_by_the_automatic_restart() {
-    let body = body(MIB);
+    let body = body(UNIT);
     let protocol = Arc::new(Served {
         corrupt_downloads: 1,
         ..Served::new(body.clone(), vec![checksum(FNV1A_64.clone(), fnv(&body).await)])
@@ -138,7 +138,7 @@ async fn a_corrupted_download_is_replaced_by_the_automatic_restart() {
 
 #[tokio::test(start_paused = true)]
 async fn a_checksum_no_verifier_computes_is_not_enforced() {
-    let body = body(MIB);
+    let body = body(UNIT);
     let unknown = checksum(Algorithm::from_name("xxh3"), Digest::from_bytes(vec![1; 8]));
     let protocol = Arc::new(Served::new(body.clone(), vec![unknown]));
     let fixture = Fixture::start(Setup::new(protocol)).await;
@@ -153,11 +153,11 @@ async fn a_checksum_no_verifier_computes_is_not_enforced() {
 
 #[tokio::test(start_paused = true)]
 async fn a_download_resumed_by_a_new_engine_is_verified_from_its_first_byte() {
-    let body = body(2 * MIB);
+    let body = body(2 * UNIT);
     let digests = vec![checksum(FNV1A_64.clone(), fnv(&body).await)];
     let (state, storage) = (Arc::new(MemoryState::default()), storage());
     let held = Arc::new(Served {
-        gate_at: MIB,
+        gate_at: UNIT,
         ..Served::new(body.clone(), digests.clone())
     });
     let first = Fixture::start(Setup {
@@ -171,7 +171,7 @@ async fn a_download_resumed_by_a_new_engine_is_verified_from_its_first_byte() {
     reached.wait_for(|is_held| *is_held).await.expect("served");
     first.engine.stop().await;
     let stopped = state.job(id).await.expect("stored").expect("kept");
-    assert_eq!(stopped.completed_bytes, MIB, "the stop kept its progress");
+    assert_eq!(stopped.completed_bytes, UNIT, "the stop kept its progress");
 
     let open = Arc::new(Served::new(body.clone(), digests));
     let second = Fixture::start(Setup {
@@ -189,10 +189,10 @@ async fn a_download_resumed_by_a_new_engine_is_verified_from_its_first_byte() {
 
 #[tokio::test(start_paused = true)]
 async fn bytes_written_in_order_are_hashed_before_the_download_ends() {
-    let body = body(8 * MIB);
-    // Held past the first 4 MiB the verifier reads at a time.
+    let body = body(8 * UNIT);
+    // Held past the first chunk the verifier reads at a time.
     let protocol = Arc::new(Served {
-        gate_at: 6 * MIB,
+        gate_at: 6 * UNIT,
         ..Served::new(body.clone(), vec![checksum(FNV1A_64.clone(), fnv(&body).await)])
     });
     let verifier = Arc::new(Counting::default());
@@ -211,20 +211,20 @@ async fn bytes_written_in_order_are_hashed_before_the_download_ends() {
 
     assert_eq!(
         before_the_end,
-        4 * MIB,
+        4 * UNIT,
         "the whole chunk written before the gate was not hashed during the download"
     );
     assert_eq!(done.state, State::Complete);
     assert_eq!(
         *verifier.hashed.borrow(),
-        8 * MIB,
+        8 * UNIT,
         "a byte was hashed twice or not at all"
     );
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_re_download_forgets_what_verifying_found_and_may_restart_again() {
-    let body = body(MIB);
+    let body = body(UNIT);
     let wrong = Digest::from_bytes(vec![0; 8]);
     let protocol = Arc::new(Served {
         expires_after: 4,
@@ -248,7 +248,7 @@ async fn a_re_download_forgets_what_verifying_found_and_may_restart_again() {
 
 #[tokio::test(start_paused = true)]
 async fn a_verifier_that_makes_no_hasher_fails_the_job_instead_of_skipping_the_check() {
-    let body = body(MIB);
+    let body = body(UNIT);
     let protocol = Arc::new(Served::new(
         body.clone(),
         vec![checksum(FNV1A_64.clone(), fnv(&body).await)],
@@ -278,7 +278,7 @@ async fn a_verifier_that_makes_no_hasher_fails_the_job_instead_of_skipping_the_c
 
 #[tokio::test(start_paused = true)]
 async fn checkpoints_during_a_download_leave_its_checksums_alone() {
-    let body = body(4 * MIB);
+    let body = body(4 * UNIT);
     let protocol = Arc::new(Served::new(body.clone(), Vec::new()));
     let state = Arc::new(MemoryState::default());
     let fixture = Fixture::start(Setup {

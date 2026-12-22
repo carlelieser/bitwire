@@ -146,8 +146,8 @@ Job *───1 Profile
 | `Job`         | `id: JobId (ULID)`, `gid: u64` (random; aria2 shim handle), `queue_id`, `input: Locator`, `options`, `state`, `priority`, `is_private`, `tags`, `meta` (namespaced key/value set by adapters), `created_at`, `error` |
 | `Resource`    | `id`, `job_id`, `name`, `relative_path`, `size: Option<u64>`, `mime`, `validator`, `state`, `is_selected` |
 | `Source`      | `id`, `resource_id`, `locator`, `protocol` (adapter id), `health` (EWMA speed, error count), `request_context` ref |
-| `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges               |
-| `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `resource` (none for the job's only resource; jobs with several, such as torrents in v0.3, name theirs), `origin` (user, header, metalink, sidecar, plugin), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists |
+| `SegmentMap`  | Per-resource bitmap of completed blocks (block = 64 KiB) plus in-flight ranges, and a bitmap of blocks whose bytes failed a per-chunk checksum and are not written again yet (never complete) |
+| `Checksum`    | `algorithm`, `expected`, `actual` (the digest last computed), `scope` (whole file or piece range), `resource` (none for the job's only resource; jobs with several, such as torrents in v0.3, name theirs), `origin` (user, header, body, metalink, sidecar, plugin; `job.get` shows body as header), `verified_at`. Held by the job: the user's checksum arrives with `job.add`, before any resource exists |
 | `Profile`     | Defaults: directory, name template, limits, headers, proxy, post-processing steps. v0.1 has one implicit default profile; rules select profiles from v0.2 |
 | `HostProfile` | Per `scheme://host:port`: highest connection count that still raised throughput, range support, EWMA per-connection speed, last 429/503. Expires after 30 days unused; never written by private jobs |
 
@@ -250,7 +250,9 @@ the keychain cannot seal adds nothing and fails with `storage` and the same
 | (row deleted)                 | `job.restore` within the undo window               | Its state before; a state that holds a slot becomes `Queued` |
 
 - Per-connection retries happen inside `Active`; `Waiting` means the whole
-  job is idle on a timer.
+  job is idle on a timer. A connection's failure ends the attempt only
+  when no other connection runs and no range a connection gave back to
+  wait out a quiet period ([§7.6](#76-verification)) is still in line.
 - `Paused` carries one reason: `user` (`job.pause`), `all`
   (`engine.pauseAll`), `queue` (`queue.pause`), `disk_full`,
   `adapter_disabled`, or `input_required` (a plugin returned `needs-input`;
@@ -344,13 +346,19 @@ pub struct Probe {
     pub validator: Option<Validator>,
     pub suggested_name: Option<String>,
     pub mime: Option<Mime>,
-    pub digests: Vec<Checksum>,                  // Repr-Digest, Content-MD5, ...
+    pub digests: Vec<Checksum>,                  // whole file: Repr-Digest, else Digest
     pub max_connections_hint: Option<u16>,
 }
 
 #[async_trait]
 pub trait ByteStream: Send {
     async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError>;
+    /// This response's own digests and the bytes of the resource they
+    /// cover: Content-Digest, else Content-MD5.
+    fn content_digests(&self) -> Option<&ContentDigests> { None }
+    /// The URL that answered, after redirects; `None` when the adapter
+    /// cannot tell. A sidecar file is labelled with it.
+    fn answered_by(&self) -> Option<&Url> { None }
 }
 ```
 
@@ -451,6 +459,7 @@ pub trait VerifyPort: Send + Sync {
     fn algorithms(&self) -> &[String];
     fn signature_schemes(&self) -> &[String];
     async fn hasher(&self, algorithm: &str) -> Result<Box<dyn Hasher>, VerifyError>;
+    async fn hash(&self, hasher: Box<dyn Hasher>, chunks: Vec<Bytes>) -> Box<dyn Hasher>;
     async fn verify_signature(&self, check: SignatureCheck) -> Result<Signer, VerifyError>;
 }
 ```
@@ -466,7 +475,10 @@ scopes in [§5.3](PLUGINS.md#53-post-processing-scopes).
 
 The built-in `http` adapter consults `RequestSignerPort` adapters for
 matching sources before each range request and on 401, 403, or 410. The
-verifier (§7.6) uses `VerifyPort` for every algorithm and signature scheme.
+verifier (§7.6) uses `VerifyPort` for every algorithm and signature scheme,
+and feeds each hasher through `hash` on the adapter that made it, so the
+adapter decides where the CPU work runs: the built-in `digest` adapter runs
+it on the blocking pool.
 
 **Streams.** The `hls` and `dash` resolvers turn a manifest into one resource
 per media segment of the chosen variant. Each is an ordinary HTTP resource,
@@ -541,12 +553,17 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    any other, and nothing from an `https` referrer to an `http` URL.
 2. **Initial plan**: `n = min(connections.per_job, host_budget, ceil(size / min_segment))`
    equal segments. If ranges are unsupported, the size is unknown, or the
-   server applies a content coding anyway, the job uses a single stream that
-   restarts from zero after an interruption.
+   server applies a content coding anyway, the job uses a single stream.
+   After an interruption it restarts from zero, unless the source serves
+   ranges and the stored validator still matches: then it resumes from
+   the last byte written ([§7.3](#73-resume-and-validation)).
 3. **Work stealing**: when a connection finishes, it takes the second half of
    the largest unfinished segment (largest *remaining time* when per-segment
-   speed is known). The donor stops at the split point: an HTTP/2 or HTTP/3
-   stream is reset there; an HTTP/1.1 connection is closed there.
+   speed is known), both measured past the pieces its connections' requests
+   may hold under a content check ([§7.6](#76-verification)), so a segment
+   held whole leaves the next largest to split. The donor stops at the split point: an
+   HTTP/2 or HTTP/3 stream is reset there; an HTTP/1.1 connection is
+   closed there.
 4. **Slow-connection replacement**: a connection below 25% of the job median
    speed for 10 s is closed and its range is re-split.
 5. **Silent connections**: a connection that has received nothing for
@@ -706,13 +723,186 @@ a download resumed after the engine restarts is still verified whole. While
 hashing, the job is `verifying` and `job.progress` reports `verifiedBytes`. BLAKE3 uses its SIMD path; SHA-2 uses platform-accelerated
 implementations where available.
 
-- `Repr-Digest` covers the whole file; `Content-Digest` covers one response
-  and so verifies a single segment on a `206`. Probes send
-  `Want-Repr-Digest: sha-256=10, sha-512=5`. Each member's parameters are
-  ignored, and its byte sequence is read with or without `=` padding, as
-  RFC 8941 §4.2.7 asks.
-- A mismatch with per-chunk hashes (Metalink pieces, torrent pieces,
-  `Content-Digest`) re-fetches only the bad chunk and demotes its source.
+- Digest fields, one parser for all:
+  - `Repr-Digest` (RFC 9530) and the obsolete `Digest` (RFC 3230, an
+    instance digest) describe the whole file and join the probe's
+    checksums. `Content-Digest` (RFC 9530) and the obsolete `Content-MD5`
+    (RFC 1864) describe the content of one response, so on a `206` they
+    cover only its `Content-Range`, and on a `200` its whole body, to the
+    end of the stream when it gives no `Content-Length` (checked when the
+    stream ends). They cover the content as sent, any `Content-Encoding`
+    included; the adapter asks for `identity` and decodes nothing, so
+    that is what is written and checked.
+  - An obsolete field is read only when its replacement is absent:
+    `Digest` without `Repr-Digest`, `Content-MD5` without
+    `Content-Digest`.
+  - Several field lines are joined with `,` (RFC 9110 §5.3). `Repr-Digest`
+    and `Content-Digest` are parsed as RFC 8941 dictionaries: one that
+    does not parse (an upper-case key, a stray character, a trailing
+    comma) is ignored whole; of duplicate keys the last counts; members
+    that are not byte sequences, and every parameter, are skipped. Byte
+    sequences are read with or without `=` padding, as RFC 8941 §4.2.7
+    asks. `Digest` is read only
+    for `md5`, `sha`, `sha-256`, `sha-512`, and their `id-` forms, whose
+    values are digests too; `sha` is SHA-1.
+  - Probes send `Want-Repr-Digest` and ranges send `Want-Content-Digest`,
+    both `sha-256=10, sha-512=5`.
+- A response with a content digest is hashed as it is read, every byte,
+  on the verifier's hashers in batches of up to 1 MiB, each fed through
+  the verifier's `hash` (on the blocking pool, for the built-in one), and
+  checked when its last covered byte is read. Its bytes are written as
+  they arrive, but none of them counts as complete, in memory or in any
+  checkpoint, until the check passes. A response that ends sooner, for
+  any reason (pause, stop, crash, a failed connection, a racer that took
+  its segment's last bytes, a slow connection replaced, another range
+  failing the job while its check still hashes), leaves its bytes
+  to be fetched again: within the attempt they go back in line, once any
+  write to them has landed; a later attempt finds them missing. Each
+  connection counts only the bytes it wrote itself, after its own
+  response passed, so what is on disk is what was hashed. A stream that
+  ends before the last byte its digests cover, unless they cover a body
+  to its end, was cut short rather than failed: it is retried as a
+  dropped connection and uses none of the check's budget.
+- So that a held response is never large, checked ranges are asked for in
+  pieces. Pieces lie on a grid of `Tuning::checked_piece` bytes from the
+  file's start (a tuning value like the other §7.2 tunables, not a
+  setting; a whole, non-zero number of segment-map blocks, or the engine
+  refuses to start, so every piece ends on a block boundary; 16 MiB, 256
+  segment-map blocks: a drop costs at most 16 MiB,
+  and at the 12 MB/s one of eight connections gets on a 100 MB/s link a
+  piece lasts over a second, so its one extra request costs a few
+  percent). Once any response of the attempt gives a content digest worth
+  checking, each request of a source that serves ranges asks for the rest
+  of the piece it starts in. A job that already holds a checksum its
+  server sent (a piece, or a whole-file digest from its headers) and
+  still checks content digests asks so from its first request, since its
+  server is expected to send them again. A response that still covers more than a
+  piece, such as the first of a segment, is closed once its headers
+  arrive, before any body byte is read, and asked for again a piece at a
+  time. Each piece that passes counts at once, so it is progress: it
+  resets the connection's retries as any written byte does, a pause
+  keeps it, and the segment map and `job.progress` move a piece at a
+  time. Each piece is a new request: a connection that would send the
+  next one, or its first, or ask again after a response closed at its
+  headers, while
+  the job or its host is quiet after a `Retry-After` (F-2.3) ends
+  instead, and the rest of its range waits in line, holding no
+  connection permit, until the period is over. A `Retry-After` in reply
+  to a piece request quiets the job and its host the moment it arrives,
+  so no other connection's next piece goes out; one in reply to a whole
+  segment does so when the coordinator handles the failed connection,
+  as before content checks, so a connection that finished just before
+  still takes half of the refused range. Once requests go by piece, a connection keeps the piece it asks
+  for from a split from the moment the request goes out until its
+  headers show no content check, and for the whole of a checked
+  response; an idle connection splits only what lies past it. Before
+  that, and always for a server that sends no digest, a request is
+  split like any other (§7.2), headers or not, so such a download makes
+  the requests it made before content checks; a checked response whose
+  segment a split shortened before its headers came is read only to
+  where the segment now ends, and its bytes are fetched again. Racing and slow-connection
+  replacement follow §7.2 alike for checked and unchecked connections;
+  either costs a checked connection at most the piece under way. A
+  racer claims only bytes no connection has claimed, and each byte is
+  judged by the response that delivered it: a racer whose response gives
+  no digest, as a node of a CDN that mixes them may send, counts its
+  bytes as any unchecked response does, even inside a piece another
+  connection holds under check, while that connection's own claims
+  still wait for its check. Keeping a racer out of a held piece would
+  leave the stalled piece the race exists for unraced.
+- A source that cannot be asked for pieces (no ranges, or no known size)
+  sends one body per attempt, on one connection. A body from byte 0
+  covers the whole file, so its content digest is kept as a whole-file
+  checksum (origin `body`), stored on the job before any byte of the
+  body counts; the bytes count as they arrive, as without the header,
+  and the file is checked when it verifies, with the restart rule below.
+  A body resumed from a later byte, which only a source that serves
+  ranges of unknown size sends, covers the rest of the file alone: its
+  digest is neither kept nor checked, and its bytes count as they arrive.
+  Each attempt's probe replaces the header checksums of the attempt
+  before, except after a whole-file mismatch restart (below). The first
+  body's digest stays while an attempt resumes the file, since a resume
+  needs the validator to still match, so the resumed file is checked
+  against it as well as against the checksums the job holds besides,
+  such as the user's, a sidecar's, or the probe's; an attempt that
+  starts again from byte 0 drops it for the new body's. A job paused while it
+  verifies keeps the first body's digest, since it resumes without a
+  probe. On a source that serves ranges of a known size the whole-file
+  response is checked as one piece when it is no larger than one, and
+  closed at its headers otherwise: a whole-file checksum there would have
+  to outlive later probes that do not report it, while the resumed bytes
+  it covers stay on disk. By source and attempt:
+
+  | Source | First attempt | Resume (pause, stop, drop, crash) | Restart after a mismatch | Re-download |
+  | --- | --- | --- | --- | --- |
+  | Size known, ranges | pieces, each checked | the missing pieces, each checked | from byte 0, in checked pieces | from byte 0, in checked pieces |
+  | Size known, no ranges | one body from byte 0, its digest kept as the file's | from byte 0 again, its digest kept as the file's | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
+  | Size unknown, ranges | one body from byte 0, its digest kept as the file's | from the last byte written, its digest neither kept nor checked; the file checked against the first body's | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
+  | Size unknown, no ranges | one body from byte 0, its digest kept as the file's | from byte 0 again, its digest kept as the file's | from byte 0, its digest added to those the first file failed | from byte 0, its digest kept as the file's |
+
+- A response
+  whose digests cover bytes outside the range asked for (a `200` to a
+  closed range, a larger `206`) cannot be checked from what is read; it
+  is closed at its headers, nothing of it counts, and the same request is
+  sent again at once, using no retry. A second such reply to a request
+  from the same byte shows the server answers so: as for a digest found
+  wrong, the job stops checking `Content-Digest` and `Content-MD5`
+  (`ignores_content_digest`), stored with the digest, scoped to the bytes
+  it covers and with no computed digest, before any byte counts, and
+  reads its responses unchecked, as it would without them, with or
+  without a whole-file checksum, which still applies. Requests stop
+  going by piece once the job ignores content digests.
+- When the check fails, only the bytes the failing connection claimed
+  from that response are queued again, to the byte, at once; the blocks
+  they touch that are not complete are marked failed in the segment map.
+  A complete block holds bytes that passed their own check and is never
+  dropped, so a refetch never reaches into a neighbouring range another
+  connection holds. The refetch asks for those bytes in one request, and
+  no connection takes part of them first, so its check covers the bytes
+  of the one that failed. A content check has its own budget, apart from the
+  retry policy and the attempt's, kept on bytes, not on the ranges digests
+  cover: bytes that fail a digest are fetched again once within an
+  attempt. A failure of any response that covers some of them again is
+  their second, however a split, racer or handover has cut the range
+  since, and decides, on any number of connections:
+  - anything but the same range, digest algorithm and hash as before
+    (another range over them, or the same range hashing otherwise): the
+    server is sending bad bytes; the job fails with
+    `checksum_mismatch` (fatal), without the job-level retry loop;
+  - the same range hashing as before in the same algorithm, so the same
+    bytes served again, on a job with a whole-file
+    checksum a verifier computes: the digest is taken to be what is
+    wrong. The job stops checking `Content-Digest` and `Content-MD5`
+    (`ignores_content_digest`), and that flag and the failed piece are
+    stored on the job before those bytes, or any byte after them, count;
+    the whole-file checksum still applies, so a wrong file still fails
+    verification;
+  - the same range hashing as before, on a job without one: a cache or
+    proxy serving one bad copy twice looks the same, and nothing would
+    catch it later, so the job fails with `checksum_mismatch` (fatal).
+  Either way the job keeps the failed digest as a `Range`-scoped
+  checksum with what the bytes hashed to, for the Integrity tab; a
+  verdict on the whole file looks only at whole-file checksums. On part
+  of the file, a content digest equal to a whole-file checksum of the
+  same algorithm is a mislabeled `Repr-Digest` and is not checked.
+  Re-download, and the restart after a whole-file mismatch, check
+  content digests again and drop the piece checksums: the file failed,
+  so a digest the job ignored may have been right. A plain retry drops the pieces that failed, since their
+  bytes are fetched and checked again, and keeps an ignored digest and
+  its pieces. The file never takes its final
+  name with failed blocks: they are missing, so the transfer is not
+  complete. Failed blocks are cleared as they are written again, and by
+  Re-download, which starts from an empty map. Hashing during the
+  transfer reads only bytes that count as complete, so it never hashes
+  bytes a check rejects.
+- Sidecar discovery (F-4.1) answers within the `job.probe` reply rather
+  than in a later notification: the reply already carries the probe, and
+  the add dialog fills its field from it. So the lookup has an overall
+  deadline of 2 seconds on the injected clock, and `job.probe` waits for
+  it no longer. Its requests take connection permits and honor the
+  host's quiet period as a job's requests do.
+- Metalink and torrent piece hashes, and demoting the source of a failed
+  chunk among several sources, come with multi-source jobs (F-2.2).
 - A whole-file mismatch restarts the resource once. A second mismatch fails
   the job with `checksum_mismatch`; the part file is kept for inspection and
   never renamed to the final path. The computed digest is stored as
@@ -761,17 +951,19 @@ implementations where available.
   engine that finds a matching backup offers to restore it
   (`bitwired --restore-backup`); part files then resume from the older map.
 - Segment maps are stored as Roaring bitmaps of block indices in a `BLOB`
-  column, updated by the Checkpointer.
+  column, updated by the Checkpointer: the completed blocks and, only when
+  there are any, the failed blocks after them, so a map without failures is
+  stored as before.
 
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, and whether the job ignores `Content-Digest` (§7.6) |
 | `jobs_fts`      | FTS5 index over name, URL, host (history search)      |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
-| `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one); written only when they change, never by a checkpoint |
+| `checksums`     | Expected and computed digests, per job and in order, with the resource each covers (`NULL`: the job's only one) and its scope (the whole file, or the byte range of a failed content digest); written only when they change, never by a checkpoint |
 | `request_ctx`   | Encrypted request contexts                            |
 | `host_profiles` | Learned per-host connection/speed data                |
 | `plugins`       | Installed plugins, granted capabilities, settings     |
@@ -1272,7 +1464,7 @@ is the empty list.
 | `storage.conflict`             | `"rename"`    | `rename`, `overwrite`, `skip`, `fail`                |
 | `storage.default_dir`          | OS Downloads folder | Download folder when no queue or category folder applies |
 | `storage.sort_by_category`     | `false`       | Use category folders (F-3.3)                         |
-| `checksum.sidecar_discovery`   | `false`       | Probe for `.sha256` / `SHA256SUMS` next to the URL   |
+| `checksum.sidecar_discovery`   | `false`       | `job.probe` looks for `{url}.sha256`, then `SHA256SUMS` in the URL's folder (FEATURES F-4.1) |
 | `history.retention`            | `"forever"`   | `forever`, `"<N>d"`, `"<N> items"`                   |
 | `capture.min_size`             | `"1MiB"`      | Browser downloads below this stay in the browser     |
 | `capture.site_rules`           | `[]`          | Per-site `always` or `never` capture                 |

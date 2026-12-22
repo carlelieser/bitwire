@@ -1,6 +1,7 @@
 //! Commands on failed and finished jobs (F-3.2, F-7.3): retry, retry from
 //! scratch, a new link for an expired one, and forgetting a job.
 
+use bw_core::checksum::ChecksumScope;
 use bw_core::ids::JobId;
 use bw_core::job::Event;
 use bw_core::locator::Locator;
@@ -13,7 +14,8 @@ use crate::{AppError, Data, Engine};
 impl Engine {
     /// Queues a failed job again. With `is_restart`, its progress is
     /// dropped and every byte is fetched again (Re-download), so what an
-    /// earlier verification found no longer counts.
+    /// earlier verification found no longer counts, and the server's
+    /// `Content-Digest` is checked again.
     pub async fn retry(&self, id: JobId, is_restart: bool) -> Result<JobRecord, AppError> {
         let extra = if is_restart {
             self.empty_maps(id).await?
@@ -23,17 +25,7 @@ impl Engine {
         let change = Change {
             event: Event::Retry,
             command: "job.retry",
-            edit: |job: &mut JobRecord| {
-                if is_restart {
-                    job.completed_bytes = 0;
-                    job.elapsed_seconds = 0;
-                    job.mismatch_restarts = 0;
-                    for checksum in &mut job.checksums {
-                        checksum.actual = None;
-                        checksum.verified_at = None;
-                    }
-                }
-            },
+            edit: |job: &mut JobRecord| retried(job, is_restart),
             extra,
             notes: Vec::new(),
         };
@@ -84,5 +76,25 @@ impl Engine {
             });
         }
         Ok(writes)
+    }
+}
+
+/// `job` as a retry leaves it. A piece checksum that failed goes, since its
+/// bytes are fetched and checked again; one the job ignores stays, to say
+/// why, until Re-download checks the server's digests again.
+fn retried(job: &mut JobRecord, is_restart: bool) {
+    if is_restart {
+        job.completed_bytes = 0;
+        job.elapsed_seconds = 0;
+        job.mismatch_restarts = 0;
+        job.ignores_content_digest = false;
+        for checksum in &mut job.checksums {
+            checksum.actual = None;
+            checksum.verified_at = None;
+        }
+    }
+    if !job.ignores_content_digest {
+        job.checksums
+            .retain(|checksum| checksum.scope == ChecksumScope::WholeFile);
     }
 }

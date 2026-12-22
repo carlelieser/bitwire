@@ -1,0 +1,46 @@
+/* The job list's title bar and its empty state (DESIGN §4.2). */
+
+.job-list-title {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.job-list-title h1 {
+  margin: 0;
+  font: var(--type-heading-weight) var(--type-heading-size) / var(--type-heading-line) var(--type-heading-family);
+}
+
+.job-list-title .count {
+  color: var(--ink-muted);
+}
+
+.empty-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+}
+
+.job-list-title .bw-button {
+  margin-left: auto;
+}
+
+.empty-state .bw-button {
+  margin-top: var(--space-2);
+}
+
+.empty-hint {
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+}
+
+.empty-key {
+  margin-left: var(--space-1);
+  font-family: inherit;
+  opacity: 0.7;
+}

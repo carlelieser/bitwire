@@ -76,8 +76,8 @@ describe("queue controls", () => {
 
   it("creates a new queue and updates an existing one", async () => {
     const { calls, queue } = controls(() => Promise.resolve(nightly));
-    await queue.save(undefined, { name: "Nightly", concurrency: "2", folder: "" });
-    await queue.save(nightly, { name: "Night", concurrency: "2", folder: "" });
+    await queue.save(undefined, { name: "Nightly", concurrency: "2", folder: "", limit: { isOn: false, amount: "", unit: "MB" } });
+    await queue.save(nightly, { name: "Night", concurrency: "2", folder: "", limit: { isOn: false, amount: "", unit: "MB" } });
 
     expect(calls).toEqual([
       ["queue.create", { name: "Nightly", maxActive: 2 }],
@@ -85,9 +85,21 @@ describe("queue controls", () => {
     ]);
   });
 
+  it("sends the speed limit in bytes per second, and null to remove it", async () => {
+    const { calls, queue } = controls(() => Promise.resolve(nightly));
+    const draft = { name: "Nightly", concurrency: "2", folder: "", limit: { isOn: true, amount: "5", unit: "MB" as const } };
+    await queue.save(undefined, draft);
+    await queue.save({ ...nightly, downloadLimit: 5_000_000 }, { ...draft, limit: { ...draft.limit, isOn: false } });
+
+    expect(calls).toEqual([
+      ["queue.create", { name: "Nightly", maxActive: 2, downloadLimit: 5_000_000 }],
+      ["queue.update", { id: "q1", downloadLimit: null }],
+    ]);
+  });
+
   it("sends nothing when the sheet is saved unchanged", async () => {
     const { calls, queue } = controls(() => Promise.resolve(nightly));
-    expect(await queue.save(nightly, { name: "Nightly", concurrency: "2", folder: "" })).toEqual(nightly);
+    expect(await queue.save(nightly, { name: "Nightly", concurrency: "2", folder: "", limit: { isOn: false, amount: "", unit: "MB" } })).toEqual(nightly);
     expect(calls).toEqual([]);
   });
 });

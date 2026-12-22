@@ -1,5 +1,6 @@
 use bw_core::api::commands::{ConnectionStatus, ConnectionView};
 use bw_core::api::job::{JobState, JobView, ListParams};
+use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State};
 use bw_core::locator::Locator;
@@ -36,6 +37,8 @@ fn record(state: State) -> JobRecord {
         position: 0,
         checksums: Vec::new(),
         mismatch_restarts: 0,
+        ignores_content_digest: false,
+        has_seen_content_digest: false,
     }
 }
 
@@ -282,4 +285,38 @@ fn a_states_name_is_its_wire_name() {
     for state in states {
         assert_eq!(serde_json::to_value(state).expect("JSON"), state.name());
     }
+}
+
+fn piece(expected: &str, actual: &str) -> Checksum {
+    Checksum {
+        scope: ChecksumScope::Range(0..4),
+        actual: Some(Digest::from_hex(actual).expect("hex")),
+        ..Checksum::whole_file(Algorithm::Md5, expected, ChecksumOrigin::Header).expect("checksum")
+    }
+}
+
+#[test]
+fn a_failed_content_digest_shows_as_a_mismatch_of_its_byte_range() {
+    let mut job = record(State::Queued);
+    job.checksums = vec![piece(&"0".repeat(32), &"1".repeat(32))];
+
+    let wire = serde_json::to_value(view(&job)).expect("serializes");
+
+    assert_eq!(wire["checksums"][0]["status"], "mismatch");
+    assert_eq!(wire["checksums"][0]["range"], json!([0, 4]));
+}
+
+#[test]
+fn a_job_that_ignores_content_digests_shows_its_pieces_as_ignored_and_the_file_as_it_is() {
+    let mut job = record(State::Queued);
+    let whole =
+        Checksum::whole_file(Algorithm::Md5, &"2".repeat(32), ChecksumOrigin::User).expect("checksum");
+    job.checksums = vec![whole, piece(&"0".repeat(32), &"1".repeat(32))];
+    job.ignores_content_digest = true;
+
+    let wire = serde_json::to_value(view(&job)).expect("serializes");
+
+    assert_eq!(wire["checksums"][0]["status"], "unverified");
+    assert!(wire["checksums"][0].get("range").is_none(), "{wire}");
+    assert_eq!(wire["checksums"][1]["status"], "ignored");
 }

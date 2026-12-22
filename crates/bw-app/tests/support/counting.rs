@@ -9,6 +9,7 @@ use bw_core::ids::AdapterId;
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, Hasher, Retry, SignatureCheck, Signer, VerifyError, VerifyPort};
 use bw_testkit::fakes::FnvVerifier;
+use bytes::Bytes;
 use tokio::sync::watch;
 
 /// FNV-1a, counting the bytes it was given.
@@ -61,6 +62,10 @@ impl VerifyPort for Counting {
             inner,
             hashed: Arc::clone(&self.hashed),
         }))
+    }
+
+    async fn hash(&self, hasher: Box<dyn Hasher>, chunks: Vec<Bytes>) -> Box<dyn Hasher> {
+        self.inner.hash(hasher, chunks).await
     }
 
     async fn verify_signature(&self, check: SignatureCheck) -> Result<Signer, VerifyError> {

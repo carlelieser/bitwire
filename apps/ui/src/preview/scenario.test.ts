@@ -70,8 +70,9 @@ describe("the integrity scenario", () => {
   const jobs = SCENARIOS.integrity.jobs(NOW);
   const checksums = jobs.jobs.flatMap((entry) => entry.checksums ?? []);
 
-  it("has a checksum in every status, a weak one, an unsupported one, and a job without any", () => {
-    expect(new Set(checksums.map((entry) => entry.status))).toEqual(new Set(["unverified", "verified", "mismatch", "unsupported"]));
+  it("has a checksum in every status, a weak one, an unsupported one, a piece, and a job without any", () => {
+    expect(new Set(checksums.map((entry) => entry.status))).toEqual(new Set(["unverified", "verified", "mismatch", "unsupported", "ignored"]));
+    expect(checksums.some((entry) => entry.range !== undefined && entry.status === "mismatch")).toBe(true);
     expect(checksums.some((entry) => entry.isWeak)).toBe(true);
     expect(checksums.some((entry) => entry.status === "unsupported")).toBe(true);
     expect(jobs.jobs.some((entry) => entry.checksums === undefined)).toBe(true);

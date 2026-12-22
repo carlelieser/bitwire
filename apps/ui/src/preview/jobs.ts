@@ -164,10 +164,27 @@ const CONNECTION_SAMPLES: Record<ConnectionStatus, Omit<ConnectionView, "remaini
   retrying: { bytesPerSecond: 0, host: "cdn4.example.com", isRacer: true, retries: 2, status: "retrying" },
 };
 
-/** What `job.get` adds with `include`: the segments written and the connections open. */
+/** The bytes written from the start, around the blocks that failed verification, which count as not written. */
+function written(completedBytes: number, failed: readonly number[][]): number[][] {
+  const complete: number[][] = [];
+  let start = 0;
+  let left = completedBytes;
+  for (const [from = 0, to = 0] of failed) {
+    const length = Math.min(left, from - start);
+    if (length > 0) {
+      complete.push([start, start + length]);
+    }
+    left -= length;
+    start = to;
+  }
+  return left > 0 ? [...complete, [start, start + left]] : complete;
+}
+
+/** What `job.get` adds with `include`: the segments written and the connections open. A seed's failed blocks stay until the job completes or downloads again. */
 export function detailOf(entry: JobView): Pick<JobView, "connections" | "segments"> {
   const size = entry.totalBytes;
-  const segments = size === undefined ? undefined : { size, complete: [[0, entry.completedBytes]] };
+  const failed = entry.state === "complete" ? [] : (entry.segments?.failed ?? []);
+  const segments = size === undefined ? undefined : { size, complete: written(entry.completedBytes, failed), ...(failed.length === 0 ? {} : { failed }) };
   if (entry.state !== "active" || size === undefined) {
     return { segments };
   }

@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use bw_app::{AddJob, AppError, Data, Engine, NewJob};
 use bw_core::api::add::{AddInput, AddOptions, AddParams, AddResult};
 use bw_core::api::engine::EngineStatus;
-use bw_core::api::job::{DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult};
+use bw_core::api::job::{
+    DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE, ProbeParams, ProbeResult, PublishedChecksum,
+};
 use bw_core::api::remove::{RemoveParams, RemoveResult, RestoreParams, RestoreResult};
 use bw_core::api::{ErrorCause, ErrorData, ErrorKind, RpcError};
 use bw_core::checksum::{Checksum, ChecksumOrigin};
@@ -75,10 +77,16 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
     })
 }
 
+/// Probes the input and, while discovery is on, looks for a published
+/// checksum at the same time.
 pub async fn probe(engine: &Engine, params: Value) -> Outcome {
     let params: ProbeParams = parse(params)?;
-    let probe = engine.probe(locator(&params.input)?).await.map_err(app_error)?;
-    reply(&ProbeResult::from(&probe))
+    let input = locator(&params.input)?;
+    let (probe, published) = tokio::join!(engine.probe(input.clone()), engine.published_checksum(&input));
+    reply(&ProbeResult {
+        published_checksum: published.as_ref().map(PublishedChecksum::from),
+        ..ProbeResult::from(&probe.map_err(app_error)?)
+    })
 }
 
 /// Checks every input before adding any, so one bad input adds nothing.
@@ -187,20 +195,26 @@ pub fn job_view(engine: &Engine, job: &JobRecord) -> JobView {
     JobView::new(job, |algorithm| engine.supports(algorithm))
 }
 
-/// `job`, with the name and checksum `input` gives it and the shared context.
+/// `job`, with the name and checksums `input` gives it and the shared context.
 fn new_job(job: AddJob, input: &AddInput, context: &RequestContext) -> Result<NewJob, RpcError> {
-    let (name, checksum) = match input {
-        AddInput::Input(_) => (None, None),
-        AddInput::Entry(entry) => (
-            entry.name.clone(),
-            entry.checksum.as_deref().map(user_checksum).transpose()?,
-        ),
+    let context = context.clone();
+    let AddInput::Entry(entry) = input else {
+        return Ok(NewJob {
+            context,
+            ..job.into()
+        });
     };
+    let user = entry.checksum.as_deref().map(user_checksum).transpose()?;
+    let published = entry
+        .published_checksum
+        .as_deref()
+        .map(published_checksum)
+        .transpose()?;
     Ok(NewJob {
         job,
-        name,
-        checksum,
-        context: context.clone(),
+        name: entry.name.clone(),
+        checksums: user.into_iter().chain(published).collect(),
+        context,
     })
 }
 
@@ -234,6 +248,15 @@ pub fn user_checksum(text: &str) -> Result<Checksum, RpcError> {
         RpcError::new(
             ErrorKind::InvalidInput,
             format!("{text:?} is not a recognized checksum"),
+        )
+    })
+}
+
+fn published_checksum(text: &str) -> Result<Checksum, RpcError> {
+    Checksum::from_text(text, ChecksumOrigin::Sidecar).map_err(|_| {
+        RpcError::new(
+            ErrorKind::InvalidInput,
+            format!("{text:?} is not a recognized published checksum"),
         )
     })
 }

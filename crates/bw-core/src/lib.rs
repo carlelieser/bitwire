@@ -18,6 +18,7 @@ pub mod request;
 pub mod request_rules;
 pub mod scheduler;
 pub mod segment;
+pub mod sidecar;
 pub mod time;
 pub mod units;
 pub mod validator;

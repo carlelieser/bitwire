@@ -127,16 +127,21 @@ pub enum ChecksumScope {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChecksumOrigin {
     User,
+    /// A probe's header, such as `Repr-Digest`.
     Header,
+    /// The `Content-Digest` of a body from byte 0 that covers the whole
+    /// file; later probes do not replace it.
+    Body,
     Metalink,
     Sidecar,
     Plugin,
 }
 
 impl ChecksumOrigin {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::User,
         Self::Header,
+        Self::Body,
         Self::Metalink,
         Self::Sidecar,
         Self::Plugin,
@@ -146,6 +151,7 @@ impl ChecksumOrigin {
         match self {
             Self::User => "user",
             Self::Header => "header",
+            Self::Body => "body",
             Self::Metalink => "metalink",
             Self::Sidecar => "sidecar",
             Self::Plugin => "plugin",
@@ -272,12 +278,13 @@ fn is_same(old: &Checksum, new: &Checksum) -> bool {
     (&old.algorithm, &old.expected) == (&new.algorithm, &new.expected) && covered(old) == covered(new)
 }
 
-/// `existing` with the checksums of `origin` replaced by those just
-/// `found` there. One found again unchanged keeps what verifying it found.
+/// `existing` with the whole-file checksums of `origin` replaced by those
+/// just `found` there. One found again unchanged keeps what verifying it
+/// found; piece checksums, which no probe finds, stay.
 pub fn with_found(existing: &[Checksum], found: &[Checksum], origin: ChecksumOrigin) -> Vec<Checksum> {
     let kept = existing
         .iter()
-        .filter(|checksum| checksum.origin != origin)
+        .filter(|checksum| checksum.origin != origin || checksum.scope != ChecksumScope::WholeFile)
         .cloned();
     let fresh = found.iter().map(|new| {
         let earlier = existing

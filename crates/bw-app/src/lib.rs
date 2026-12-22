@@ -28,6 +28,7 @@ mod log;
 mod name;
 mod plan;
 mod progress;
+mod published;
 mod queue_order;
 mod queues;
 mod quiet;
@@ -41,6 +42,7 @@ mod startup;
 mod transfer;
 mod undo;
 mod verify;
+mod written;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -60,6 +62,7 @@ pub use engine::Engine;
 pub use error::AppError;
 pub use jobs::Placement;
 pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
+pub use published::SIDECAR_DEADLINE;
 pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};
 pub use remove::Data;
@@ -123,6 +126,9 @@ pub struct Settings {
     pub on_remote_change: RemoteChange,
     /// `storage.preallocate`.
     pub preallocate: Preallocate,
+    /// `checksum.sidecar_discovery`: whether `job.probe` looks for a
+    /// checksum file published next to the URL.
+    pub sidecar_discovery: bool,
     /// `clipboard.enabled` and `clipboard.extensions`: kept here for the
     /// desktop app, which watches the clipboard.
     pub clipboard_enabled: bool,
@@ -156,6 +162,12 @@ pub struct Tuning {
     pub gain_percent: u64,
     /// The share of the file left, in permille, when the slowest range is raced.
     pub endgame_permille: u64,
+    /// How much of the part verification reads and hashes at a time.
+    pub hash_chunk: u64,
+    /// The most a request asks for once the job's responses give content
+    /// digests (ARCHITECTURE §7.6): a whole number of segment-map blocks,
+    /// all lost when its response drops before its check.
+    pub checked_piece: u64,
 }
 
 impl Default for Tuning {
@@ -166,7 +178,23 @@ impl Default for Tuning {
             slow_for: Duration::from_secs(10),
             gain_percent: 5,
             endgame_permille: 20,
+            hash_chunk: 4 * 1024 * 1024,
+            checked_piece: 256 * bw_core::segment::BLOCK_SIZE,
         }
+    }
+}
+
+impl Tuning {
+    /// Why these values cannot run a transfer, if they cannot: a checked
+    /// piece is a whole, non-zero number of segment-map blocks.
+    pub(crate) fn invalid(&self) -> Option<String> {
+        let block = bw_core::segment::BLOCK_SIZE;
+        let is_whole_blocks = self.checked_piece > 0 && self.checked_piece.is_multiple_of(block);
+        let problem = format!(
+            "tuning checked_piece {} is not a whole number of {block}-byte blocks",
+            self.checked_piece
+        );
+        (!is_whole_blocks).then_some(problem)
     }
 }
 
@@ -188,6 +216,7 @@ impl Settings {
             stall_after: Duration::from_secs(10),
             on_remote_change: RemoteChange::Restart,
             preallocate: Preallocate::Auto,
+            sidecar_discovery: false,
             clipboard_enabled: false,
             clipboard_extensions: DEFAULT_CLIPBOARD_EXTENSIONS.map(str::to_owned).to_vec(),
             update_check: true,
