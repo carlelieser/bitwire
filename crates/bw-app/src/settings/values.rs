@@ -13,7 +13,7 @@ use serde_json::Value;
 use super::parse::{choice, count, duration, extensions, folder, hosts, size};
 use crate::{AppError, Settings};
 
-const PER_JOB: RangeInclusive<u16> = 1..=32;
+pub(crate) const PER_JOB: RangeInclusive<u16> = 1..=32;
 const PER_HOST: RangeInclusive<u16> = 1..=64;
 const GLOBAL: RangeInclusive<u16> = 1..=256;
 const MIN_SEGMENT: RangeInclusive<u64> = 256 * 1024..=16 * 1024 * 1024;

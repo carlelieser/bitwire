@@ -23,6 +23,9 @@ const KEY: &str = "request-context-key";
 pub(crate) struct Contexts {
     credentials: Arc<dyn CredentialPort>,
     cipher: OnceCell<XChaCha20Poly1305>,
+    /// Held from opening a stored context to storing its change, so two
+    /// `job.update`s never both start from the same one.
+    pub editing: tokio::sync::Mutex<()>,
 }
 
 /// A context as it is encrypted.
@@ -42,6 +45,7 @@ impl Contexts {
         Self {
             credentials,
             cipher: OnceCell::new(),
+            editing: tokio::sync::Mutex::default(),
         }
     }
 

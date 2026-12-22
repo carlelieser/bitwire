@@ -95,15 +95,28 @@ pub fn decode_validator(text: &str) -> Option<Validator> {
     }
 }
 
-/// `{"directory": "..."}`, or `{}` without a directory. Directories arrive
-/// as JSON strings over RPC, so they are UTF-8.
-pub fn encode_options(directory: Option<&Path>) -> String {
+/// `{"directory": "...", "maxConnections": 4}`, each key only when set.
+/// Directories arrive as JSON strings over RPC, so they are UTF-8.
+pub fn encode_options(directory: Option<&Path>, max_connections: Option<u16>) -> String {
     let mut options = serde_json::Map::new();
     if let Some(directory) = directory {
         let text = directory.to_string_lossy().into_owned();
         options.insert("directory".to_owned(), serde_json::Value::String(text));
     }
+    if let Some(count) = max_connections {
+        options.insert("maxConnections".to_owned(), serde_json::Value::from(count));
+    }
     serde_json::Value::Object(options).to_string()
+}
+
+/// The job's own connection limit from stored options; `None` when the
+/// JSON is damaged.
+pub fn decode_max_connections(text: &str) -> Option<Option<u16>> {
+    let options: serde_json::Value = serde_json::from_str(text).ok()?;
+    match options.get("maxConnections") {
+        None => Some(None),
+        Some(count) => Some(Some(u16::try_from(count.as_u64()?).ok()?)),
+    }
 }
 
 /// The directory from stored options; `None` when the JSON is damaged.

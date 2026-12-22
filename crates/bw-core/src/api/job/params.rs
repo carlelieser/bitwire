@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::JobView;
 use crate::api::commands::Edge;
+use crate::api::request::RequestParams;
 use crate::api::select::Selection;
 use crate::ports::Probe;
 
@@ -64,6 +65,9 @@ pub struct ListResult {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ProbeParams {
     pub input: String,
+    /// What the probe sends, checked and sent as `job.add` would; never stored.
+    #[serde(default)]
+    pub options: RequestParams,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

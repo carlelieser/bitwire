@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use bw_core::ids::JobId;
 use bw_core::ports::{Preallocate, ResourceRecord};
-use bw_core::request::{RangeRequest, SourceRef};
+use bw_core::request::RangeRequest;
 use bw_core::segment::initial;
 use tokio::sync::watch;
 
@@ -105,7 +105,7 @@ impl Attempt<'_> {
     /// releases the part.
     async fn transfer(&mut self, remote: Remote, prepared: &Prepared) -> Result<(), Halt> {
         let host = hosts::key(&remote.source.locator).filter(|_| prepared.can_split);
-        let limits = self.limits(prepared, &remote.source).await;
+        let limits = self.limits(prepared, &remote).await;
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
         let missing = prepared.progress.coverage().missing(open_end);
         let fetch = Fetch {
@@ -133,14 +133,15 @@ impl Attempt<'_> {
     }
 
     /// One connection unless the source serves ranges of a known size;
-    /// otherwise start from what was learned about the host. Either way the
-    /// connections count against the host's caps.
-    async fn limits(&self, prepared: &Prepared, source: &SourceRef) -> Limits {
-        let server = hosts::key(&source.locator);
+    /// otherwise start from what was learned about the host, up to the
+    /// job's own limit or `connections.per_job`. Either way the connections
+    /// count against the host's caps.
+    async fn limits(&self, prepared: &Prepared, remote: &Remote) -> Limits {
+        let server = hosts::key(&remote.source.locator);
         let host = server.as_deref().filter(|_| prepared.can_split);
         let settings = self.shared.settings.get();
         let max = if prepared.can_split {
-            settings.connections_per_job
+            remote.max_connections.unwrap_or(settings.connections_per_job)
         } else {
             1
         };

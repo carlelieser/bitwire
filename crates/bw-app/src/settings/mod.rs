@@ -18,6 +18,7 @@ use crate::jobs::Jobs;
 use crate::{AppError, Settings};
 use layers::Resolved;
 pub use layers::{ConfigFile, Layers};
+pub(crate) use values::PER_JOB;
 use values::{KEYS, invalid, key, usable_folder, view};
 
 /// The settings in effect and where each value comes from.

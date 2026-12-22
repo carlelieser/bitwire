@@ -60,6 +60,9 @@ impl Data {
                 self.require_job(job)?;
                 self.contexts.insert(job, sealed);
             }
+            StateWrite::DeleteRequestContext(job) => {
+                self.contexts.remove(&job);
+            }
             StateWrite::DeleteJob(id) => self.delete_job(id),
             StateWrite::PutResource(resource) => {
                 self.require_job(resource.job)?;

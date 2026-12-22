@@ -1,8 +1,9 @@
-//! A job's request options from the wire: what `job.add` sends with its
-//! requests.
+//! A job's request options from the wire: what `job.add` and `job.probe`
+//! send with their requests, and what `job.update` changes of them.
 
-use bw_app::AppError;
+use bw_app::{AppError, RequestChange};
 use bw_core::api::RpcError;
+use bw_core::api::commands::UpdateParams;
 use bw_core::api::request::{RequestHeader, RequestParams};
 use bw_core::request::{RequestContext, Secret};
 use bw_core::request_rules::{self, RequestRefusal};
@@ -18,6 +19,20 @@ pub fn request_context(params: &RequestParams) -> Result<RequestContext, RpcErro
         referrer: referrer.transpose().map_err(refused)?,
         user_agent: params.user_agent.clone(),
         ..RequestContext::default()
+    })
+}
+
+/// What `job.update` changes of the job's request options.
+pub fn request_change(params: &UpdateParams) -> Result<RequestChange, RpcError> {
+    let referrer = params.referrer.as_ref().map(|referrer| {
+        let parsed = referrer.as_deref().map(request_rules::referrer);
+        parsed.transpose().map_err(refused)
+    });
+    Ok(RequestChange {
+        headers: params.headers.as_deref().map(header_pairs),
+        cookies: params.cookies.clone(),
+        user_agent: params.user_agent.clone(),
+        referrer: referrer.transpose()?,
     })
 }
 

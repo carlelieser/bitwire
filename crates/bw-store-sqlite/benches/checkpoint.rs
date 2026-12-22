@@ -36,6 +36,7 @@ fn job(completed_bytes: u64) -> JobRecord {
         position: 0,
         checksums: Vec::new(),
         mismatch_restarts: 0,
+        max_connections: None,
     }
 }
 

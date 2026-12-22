@@ -1,5 +1,5 @@
 //! What an attempt fetches from: the adapter, the source, and the job's
-//! request context, opened once per attempt.
+//! request context and connection limit, read once per attempt.
 
 use std::sync::Arc;
 
@@ -14,6 +14,8 @@ pub(super) struct Remote {
     pub protocol: Arc<dyn ProtocolPort>,
     pub source: SourceRef,
     pub context: RequestContext,
+    /// The job's own connection limit, if it has one.
+    pub max_connections: Option<usize>,
 }
 
 impl Attempt<'_> {
@@ -29,6 +31,7 @@ impl Attempt<'_> {
             protocol,
             source,
             context,
+            max_connections: job.max_connections.map(usize::from),
         })
     }
 }

@@ -77,7 +77,11 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
 
 pub async fn probe(engine: &Engine, params: Value) -> Outcome {
     let params: ProbeParams = parse(params)?;
-    let probe = engine.probe(locator(&params.input)?).await.map_err(app_error)?;
+    let context = request_context(&params.options)?;
+    let probe = engine
+        .probe(locator(&params.input)?, context)
+        .await
+        .map_err(app_error)?;
     reply(&ProbeResult::from(&probe))
 }
 
@@ -87,7 +91,10 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     if params.inputs.is_empty() {
         return Err(invalid_params("inputs must not be empty"));
     }
-    let context = request_context(&params.options.request)?;
+    let shared = Shared {
+        context: request_context(&params.options.request)?,
+        max_connections: params.options.max_connections,
+    };
     let directory = params.options.directory.map(PathBuf::from);
     if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
         return Err(RpcError::new(
@@ -105,7 +112,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
                 directory: directory.clone(),
                 queue,
             };
-            new_job(job, input, &context)
+            new_job(job, input, &shared)
         })
         .collect::<Result<Vec<_>, _>>()?;
     let added = engine
@@ -178,8 +185,14 @@ pub fn job_view(engine: &Engine, job: &JobRecord) -> JobView {
     JobView::new(job, |algorithm| engine.supports(algorithm))
 }
 
-/// `job`, with the name and checksum `input` gives it and the shared context.
-fn new_job(job: AddJob, input: &AddInput, context: &RequestContext) -> Result<NewJob, RpcError> {
+/// What every job of one `job.add` takes from its shared options.
+struct Shared {
+    context: RequestContext,
+    max_connections: Option<u16>,
+}
+
+/// `job`, with the name and checksum `input` gives it and the shared options.
+fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, RpcError> {
     let (name, checksum) = match input {
         AddInput::Input(_) => (None, None),
         AddInput::Entry(entry) => (
@@ -191,7 +204,8 @@ fn new_job(job: AddJob, input: &AddInput, context: &RequestContext) -> Result<Ne
         job,
         name,
         checksum,
-        context: context.clone(),
+        context: shared.context.clone(),
+        max_connections: shared.max_connections,
     })
 }
 
@@ -234,7 +248,7 @@ pub fn app_error(error: AppError) -> RpcError {
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
         AppError::Storage(_) => ErrorKind::Storage,
-        AppError::State(_) | AppError::Credentials(_) => ErrorKind::Internal,
+        AppError::State(_) | AppError::Credentials(_) | AppError::Unreadable(_) => ErrorKind::Internal,
     };
     let mut data = ErrorData::of(kind);
     match &error {

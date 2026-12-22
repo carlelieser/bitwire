@@ -1,5 +1,6 @@
-//! `job.update` (FEATURES, Job editor): renaming a job and moving it to
-//! another folder or queue. An active job is paused while its partial file
+//! `job.update` (FEATURES, Job editor): renaming a job, moving it to
+//! another folder or queue, and changing its checksum, request options,
+//! and connection limit. An active job is paused while its partial file
 //! moves, then resumed.
 
 use std::path::{Path, PathBuf};
@@ -15,6 +16,7 @@ use bw_core::scheduler::holds_slot;
 use crate::actor::Stop;
 use crate::engine::absolute;
 use crate::jobs::Placement;
+use crate::request::{self, RequestChange, check_connections};
 use crate::{AppError, Engine, claims, fresh};
 
 const COMMAND: &str = "job.update";
@@ -29,6 +31,10 @@ pub struct JobChange {
     pub queue: Option<QueueId>,
     /// The user's checksum; `Some(None)` removes it.
     pub checksum: Option<Option<Checksum>>,
+    /// Headers, cookies, user agent, and referrer.
+    pub request: RequestChange,
+    /// The job's own connection limit; `Some(None)` uses `connections.per_job`.
+    pub max_connections: Option<Option<u16>>,
 }
 
 /// Where the job's file is now and where it goes.
@@ -61,6 +67,10 @@ impl Engine {
             }
         }
         let name = change.name.as_deref().map(valid_name).transpose()?;
+        request::check(&change.request)?;
+        check_connections(change.max_connections.flatten())?;
+        self.set_options(id, change.request, change.max_connections)
+            .await?;
         if name.is_some() || change.directory.is_some() {
             self.relocate(&job, name, change.directory).await?;
         }
@@ -71,6 +81,33 @@ impl Engine {
             self.set_checksum(id, checksum).await?;
         }
         self.job(id).await
+    }
+
+    /// Stores changed request options and connection limit together. A
+    /// running attempt keeps what it started with; the next one uses them.
+    async fn set_options(
+        &self,
+        id: JobId,
+        request: RequestChange,
+        max_connections: Option<Option<u16>>,
+    ) -> Result<(), AppError> {
+        if request.is_empty() && max_connections.is_none() {
+            return Ok(());
+        }
+        let _editing = self.core.shared.contexts.editing.lock().await;
+        let mut writes = Vec::new();
+        if !request.is_empty() {
+            writes.push(self.changed_context(id, request).await?);
+        }
+        let jobs = &self.core.shared.jobs;
+        let limit = |job: &mut JobRecord| {
+            if let Some(count) = max_connections {
+                job.max_connections = count;
+            }
+        };
+        jobs.update(id, limit, writes).await?;
+        jobs.events.publish(DomainEvent::JobUpdated { job: id });
+        Ok(())
     }
 
     /// Replaces the user's checksum. A verifying job is judged against the

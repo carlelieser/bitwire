@@ -11,11 +11,13 @@ use bw_core::api::commands::{
 };
 use bw_core::api::job::JobsResult;
 use bw_core::api::remove::RemoveResult;
+use bw_core::api::request::RequestView;
 use bw_core::ports::JobRecord;
 use serde_json::Value;
 
 use crate::jobs::{app_error, job_id, job_view, locator, user_checksum};
 use crate::queues::queue_id;
+use crate::request::request_change;
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
 
@@ -48,11 +50,16 @@ pub async fn get(engine: &Engine, params: Value) -> Outcome {
         view.target_connections = open.target.map(wire_count);
         view.host_connection_limit = open.host_limit.map(wire_count);
     }
+    if params.include.contains(&Include::Request) {
+        let context = engine.request_context(id).await.map_err(app_error)?;
+        view.request = Some(RequestView::from(&context));
+    }
     reply(&view)
 }
 
 pub async fn update(engine: &Engine, params: Value) -> Outcome {
     let params: UpdateParams = parse(params)?;
+    let request = request_change(&params)?;
     let change = JobChange {
         name: params.name,
         directory: params.directory.map(PathBuf::from),
@@ -61,6 +68,8 @@ pub async fn update(engine: &Engine, params: Value) -> Outcome {
             .checksum
             .map(|checksum| checksum.as_deref().map(user_checksum).transpose())
             .transpose()?,
+        request,
+        max_connections: params.max_connections,
     };
     let job = engine
         .update_job(job_id(&params.id)?, change)

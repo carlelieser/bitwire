@@ -81,7 +81,7 @@ pub struct AddResult {
 }
 
 /// Options shared by every input of one `job.add`. The request options are
-/// stored encrypted and never reported back.
+/// stored encrypted; no result reports a header or cookie value.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddOptions {
@@ -91,6 +91,10 @@ pub struct AddOptions {
     /// Queue id; defaults to the default queue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<String>,
+    /// Concurrent range requests for each job, 1 to 32, in place of
+    /// `connections.per_job`; the per-host and total caps still apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_connections: Option<u16>,
     #[serde(flatten)]
     pub request: RequestParams,
 }

@@ -8,8 +8,8 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::checksums;
 use crate::codec::{
-    decode_directory, decode_state, encode_locator, encode_options, encode_state, from_sql_int, parsed,
-    to_sql_int,
+    decode_directory, decode_max_connections, decode_state, encode_locator, encode_options, encode_state,
+    from_sql_int, parsed, to_sql_int,
 };
 
 pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
@@ -35,7 +35,7 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
             to_sql_int(job.completed_bytes),
             job.created_at.0,
             job.completed_at.map(|at| at.0),
-            encode_options(job.directory.as_deref()),
+            encode_options(job.directory.as_deref(), job.max_connections),
             job.position,
             job.error_message,
             job.mime,
@@ -77,6 +77,7 @@ fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         position: row.get(10)?,
         checksums: Vec::new(),
         mismatch_restarts: row.get(19)?,
+        max_connections: parsed(row, 9, "job options", decode_max_connections)?,
     })
 }
 

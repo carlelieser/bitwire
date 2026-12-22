@@ -29,6 +29,7 @@ mod queue_order;
 mod queues;
 mod quiet;
 mod remove;
+mod request;
 mod retry;
 mod schedule;
 mod segmented;
@@ -60,6 +61,7 @@ pub use live::{ConnectionInfo, ConnectionStatus, OpenConnections, Segments};
 pub use queue_order::QueuePlacement;
 pub use queues::{NewQueue, QueueChange};
 pub use remove::Data;
+pub use request::RequestChange;
 pub use settings::{ConfigFile, Layers};
 pub use undo::{Removed, Restored};
 

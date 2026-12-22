@@ -38,6 +38,7 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
             checksums::put(transaction, job, &checksums).map(|()| checksums.len())
         }
         StateWrite::PutRequestContext { job, sealed } => put_request_context(transaction, job, &sealed),
+        StateWrite::DeleteRequestContext(job) => delete_request_context(transaction, job),
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
         StateWrite::PutResource(resource) => put_resource(transaction, &resource),
         StateWrite::PutSegmentMap { resource, map } => transaction.execute(
@@ -69,6 +70,10 @@ fn put_request_context(
          ON CONFLICT (job_id) DO UPDATE SET nonce = excluded.nonce, ciphertext = excluded.ciphertext",
         params![job.to_string(), sealed.nonce, sealed.ciphertext],
     )
+}
+
+fn delete_request_context(transaction: &Transaction<'_>, job: JobId) -> rusqlite::Result<usize> {
+    transaction.execute("DELETE FROM request_ctx WHERE job_id = ?1", [job.to_string()])
 }
 
 fn put_resource(transaction: &Transaction<'_>, resource: &ResourceRecord) -> rusqlite::Result<usize> {

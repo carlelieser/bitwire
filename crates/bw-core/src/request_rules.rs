@@ -11,7 +11,7 @@ use url::Url;
 
 use crate::request::RequestContext;
 
-/// The request option a refusal is about.
+/// The per-job option a refusal is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum RequestField {
@@ -19,6 +19,7 @@ pub enum RequestField {
     Cookies,
     UserAgent,
     Referrer,
+    MaxConnections,
 }
 
 /// Why a request option was refused.

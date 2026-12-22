@@ -14,6 +14,7 @@ use bw_core::request_rules;
 
 use crate::edit::valid_name;
 use crate::engine::absolute;
+use crate::request::check_connections;
 use crate::{AppError, Data, Engine, fresh, history, jobs, name};
 
 /// A new download.
@@ -36,6 +37,8 @@ pub struct NewJob {
     pub checksum: Option<Checksum>,
     /// What its requests carry; stored sealed, and only when not empty.
     pub context: RequestContext,
+    /// Its own connection limit; `None` uses `connections.per_job`.
+    pub max_connections: Option<u16>,
 }
 
 impl From<AddJob> for NewJob {
@@ -45,6 +48,7 @@ impl From<AddJob> for NewJob {
             name: None,
             checksum: None,
             context: RequestContext::default(),
+            max_connections: None,
         }
     }
 }
@@ -86,6 +90,7 @@ impl Engine {
         for add in adds {
             let new: NewJob = add.into();
             request_rules::check(&new.context).map_err(AppError::RequestOption)?;
+            check_connections(new.max_connections)?;
             let context = new.context.clone();
             let (record, chosen_name) = self.record(new).await?;
             extras.named.extend(chosen_name);
@@ -116,16 +121,14 @@ impl Engine {
             job: add,
             name,
             checksum,
+            max_connections,
             ..
         } = new;
         let name = name.as_deref().map(valid_name).transpose()?;
         self.check(&add)?;
         let shared = &self.core.shared;
         let queue = self.queue(add.queue.unwrap_or(self.default_queue)).await?;
-        let directory = add
-            .directory
-            .or(queue.directory)
-            .unwrap_or_else(|| shared.settings.get().default_dir.clone());
+        let directory = self.folder(add.directory, queue.directory);
         let id = fresh::id(&*shared.jobs.clock, JobId::from_parts);
         let record = JobRecord {
             id,
@@ -148,8 +151,15 @@ impl Engine {
             position: 0,
             checksums: checksum.into_iter().collect(),
             mismatch_restarts: 0,
+            max_connections,
         };
         Ok((record, name.map(|_| id)))
+    }
+
+    /// The folder chosen for the job, else its queue's, else `storage.default_dir`.
+    fn folder(&self, chosen: Option<PathBuf>, queue: Option<PathBuf>) -> PathBuf {
+        let default = || self.core.shared.settings.get().default_dir.clone();
+        chosen.or(queue).unwrap_or_else(default)
     }
 
     /// Refuses a relative folder and an input no protocol takes.

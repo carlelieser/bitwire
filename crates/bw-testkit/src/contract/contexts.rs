@@ -1,5 +1,6 @@
 //! `StatePort` request contexts: a sealed context reads back exactly, needs
-//! its job, outlives a rewrite of the job, and leaves with it.
+//! its job, outlives a rewrite of the job, can be deleted alone, and
+//! leaves with its job.
 
 use bw_core::ids::JobId;
 use bw_core::ports::{SealedContext, StateErrorKind, StatePort, StateWrite};
@@ -35,7 +36,15 @@ pub async fn run(state: &dyn StatePort) {
         "a job write leaves the context alone"
     );
 
-    commit(state, vec![StateWrite::DeleteJob(owner.id)]).await;
+    commit(state, vec![StateWrite::DeleteRequestContext(owner.id)]).await;
+    assert_eq!(read(state, owner.id).await, None, "a context is deleted alone");
+    assert!(
+        state.job(owner.id).await.expect("read").is_some(),
+        "its job stays"
+    );
+    commit(state, vec![StateWrite::DeleteRequestContext(owner.id)]).await;
+
+    commit(state, vec![put(owner.id, 3), StateWrite::DeleteJob(owner.id)]).await;
     assert_eq!(read(state, owner.id).await, None, "the context left with its job");
 }
 

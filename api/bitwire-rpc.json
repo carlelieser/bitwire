@@ -40,7 +40,7 @@
         "description": "One input of `job.add`: the input alone, or with options of its own."
       },
       "AddOptions": {
-        "description": "Options shared by every input of one `job.add`. The request options are\nstored encrypted and never reported back; cookies and headers go only to\neach input's own origin (scheme, host, and port).",
+        "description": "Options shared by every input of one `job.add`. The request options are\nstored encrypted; no result reports a header or cookie value.",
         "properties": {
           "cookies": {
             "anyOf": [
@@ -66,6 +66,16 @@
               "$ref": "#/components/schemas/RequestHeader"
             },
             "type": "array"
+          },
+          "maxConnections": {
+            "description": "Concurrent range requests for each job, 1 to 32, in place of\n`connections.per_job`; the per-host and total caps still apply.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "queue": {
             "description": "Queue id; defaults to the default queue.",
@@ -283,6 +293,29 @@
           "bytesPerSecond",
           "isRacer",
           "retries"
+        ],
+        "type": "object"
+      },
+      "CookiesView": {
+        "description": "The job's cookies, without their values.",
+        "properties": {
+          "count": {
+            "description": "How many `name=value` pairs the `Cookie` value holds.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "names": {
+            "description": "The pairs' names, in order; a pair without a name is counted only.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "names"
         ],
         "type": "object"
       },
@@ -512,6 +545,11 @@
           {
             "const": "connections",
             "description": "The running connections.",
+            "type": "string"
+          },
+          {
+            "const": "request",
+            "description": "What the job's requests carry, without a secret value.",
             "type": "string"
           }
         ]
@@ -804,6 +842,16 @@
             "description": "The URL, magnet link, or file the job was added with.",
             "type": "string"
           },
+          "maxConnections": {
+            "description": "The job's own connection limit; absent when it uses `connections.per_job`.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "mime": {
             "description": "The media type the source reported.",
             "type": [
@@ -833,6 +881,17 @@
           },
           "queue": {
             "type": "string"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RequestView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only from `job.get` with `include: [\"request\"]`."
           },
           "retryAt": {
             "description": "Unix seconds the next attempt starts; set only when `state` is `waiting`.\nA time already past means the attempt is about to start.",
@@ -1185,12 +1244,13 @@
         "type": "object"
       },
       "RequestField": {
-        "description": "The request option a refusal is about.",
+        "description": "The per-job option a refusal is about.",
         "enum": [
           "headers",
           "cookies",
           "userAgent",
-          "referrer"
+          "referrer",
+          "maxConnections"
         ],
         "type": "string"
       },
@@ -1211,6 +1271,82 @@
           "name",
           "value"
         ],
+        "type": "object"
+      },
+      "RequestParams": {
+        "description": "Cookies, headers, user agent, and referrer for a request. They are\nstored encrypted; cookies and headers go only to the input's own origin\n(scheme, host, and port).",
+        "properties": {
+          "cookies": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `Cookie` header's value, such as `session=abc; theme=dark`."
+          },
+          "headers": {
+            "description": "Extra request headers, in order; a name may repeat.",
+            "items": {
+              "$ref": "#/components/schemas/RequestHeader"
+            },
+            "type": "array"
+          },
+          "referrer": {
+            "description": "An `http` or `https` URL sent as `Referer`, without its fragment.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userAgent": {
+            "description": "Replaces Bitwire's own `User-Agent`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "RequestView": {
+        "description": "What a job's requests carry, as `job.get` with `include: [\"request\"]`\nshows it. It has no field for a header or cookie value, so no secret\ncan reach it (ARCHITECTURE §12.2).",
+        "properties": {
+          "cookies": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CookiesView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Absent when the job sends no cookies."
+          },
+          "headerNames": {
+            "description": "The extra headers' names, in order; a repeated name repeats.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "referrer": {
+            "description": "Without its query, where tokens and signatures travel.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userAgent": {
+            "description": "Absent when Bitwire sends its own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "RestoreResult": {
@@ -1689,6 +1825,15 @@
           "schema": {
             "type": "string"
           }
+        },
+        {
+          "name": "options",
+          "required": false,
+          "schema": {
+            "$ref": "#/components/schemas/RequestParams",
+            "default": {},
+            "description": "What the probe sends, checked and sent as `job.add` would; never stored."
+          }
         }
       ],
       "result": {
@@ -1920,6 +2065,22 @@
           }
         },
         {
+          "name": "cookies",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replaces the `Cookie` value, or `null` to remove it.",
+            "x-clearable": true
+          }
+        },
+        {
           "name": "directory",
           "required": false,
           "schema": {
@@ -1931,10 +2092,39 @@
           }
         },
         {
+          "name": "headers",
+          "required": false,
+          "schema": {
+            "description": "Replaces the job's extra headers; an empty list removes them.",
+            "items": {
+              "$ref": "#/components/schemas/RequestHeader"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "id",
           "required": true,
           "schema": {
             "type": "string"
+          }
+        },
+        {
+          "name": "maxConnections",
+          "required": false,
+          "schema": {
+            "description": "1 to 32 concurrent range requests, or `null` for `connections.per_job`.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-clearable": true
           }
         },
         {
@@ -1957,6 +2147,30 @@
               "string",
               "null"
             ]
+          }
+        },
+        {
+          "name": "referrer",
+          "required": false,
+          "schema": {
+            "description": "Replaces the referrer, or `null` to send none.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
+          }
+        },
+        {
+          "name": "userAgent",
+          "required": false,
+          "schema": {
+            "description": "Replaces the user agent, or `null` for Bitwire's own.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-clearable": true
           }
         }
       ],

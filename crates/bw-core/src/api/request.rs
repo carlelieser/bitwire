@@ -1,10 +1,11 @@
 //! Wire types of a job's request options (F-2.6), as `job.add` and
-//! later methods take them.
+//! `job.probe` take them and `job.get` shows them.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use url::Url;
 
-use crate::request::Secret;
+use crate::request::{RequestContext, Secret};
 
 /// Cookies, headers, user agent, and referrer for a request. They are
 /// stored encrypted; cookies and headers go only to the input's own origin
@@ -35,4 +36,73 @@ pub struct RequestHeader {
     pub name: String,
     /// Printable ASCII.
     pub value: Secret,
+}
+
+/// What a job's requests carry, as `job.get` with `include: ["request"]`
+/// shows it. It has no field for a header or cookie value, so no secret
+/// can reach it (ARCHITECTURE §12.2).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestView {
+    /// Absent when Bitwire sends its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_agent: Option<String>,
+    /// Without its query, where tokens and signatures travel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub referrer: Option<String>,
+    /// The extra headers' names, in order; a repeated name repeats.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub header_names: Vec<String>,
+    /// Absent when the job sends no cookies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cookies: Option<CookiesView>,
+}
+
+/// The job's cookies, without their values.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CookiesView {
+    /// How many `name=value` pairs the `Cookie` value holds.
+    pub count: u32,
+    /// The pairs' names, in order; a pair without a name is counted only.
+    pub names: Vec<String>,
+}
+
+impl From<&RequestContext> for RequestView {
+    fn from(context: &RequestContext) -> Self {
+        Self {
+            user_agent: context.user_agent.clone(),
+            referrer: context.referrer.as_ref().map(without_query),
+            header_names: context.headers.iter().map(|(name, _)| name.clone()).collect(),
+            cookies: context
+                .cookies
+                .as_ref()
+                .map(|cookies| cookie_names(cookies.expose())),
+        }
+    }
+}
+
+fn without_query(url: &Url) -> String {
+    let mut shown = url.clone();
+    shown.set_query(None);
+    shown.to_string()
+}
+
+/// The pairs of a `Cookie` value; a pair's name is what comes before `=`.
+fn cookie_names(cookies: &str) -> CookiesView {
+    let pairs: Vec<&str> = cookies
+        .split(';')
+        .map(str::trim)
+        .filter(|pair| !pair.is_empty())
+        .collect();
+    let names = pairs
+        .iter()
+        .filter_map(|pair| pair.split_once('='))
+        .map(|(name, _)| name.trim())
+        .filter(|name| !name.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+    CookiesView {
+        count: u32::try_from(pairs.len()).unwrap_or(u32::MAX),
+        names,
+    }
 }

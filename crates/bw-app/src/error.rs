@@ -37,6 +37,8 @@ pub enum AppError {
     State(StateError),
     /// The credential store holding the request-context key failed.
     Credentials(CredentialError),
+    /// The job's stored request options cannot be opened, with the reason.
+    Unreadable(String),
 }
 
 impl From<StateError> for AppError {
@@ -67,6 +69,7 @@ impl fmt::Display for AppError {
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
             Self::Credentials(error) => write!(formatter, "{error}"),
+            Self::Unreadable(reason) => formatter.write_str(reason),
         }
     }
 }
