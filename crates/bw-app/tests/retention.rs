@@ -305,7 +305,10 @@ async fn a_removed_job_is_announced_and_leaves_no_context_or_search_words() {
 
     let found = history.fixture.state.find_jobs(&query).await.expect("find");
     assert_eq!(found.iter().map(|job| job.id).collect::<Vec<_>>(), vec![kept]);
-    assert_eq!(history.fixture.state.request_context(old).await.expect("read"), None);
+    assert_eq!(
+        history.fixture.state.request_context(old).await.expect("read"),
+        None
+    );
     let events = history.fixture.events.events();
     assert!(events.contains(&DomainEvent::JobRemoved { job: old }));
     assert!(!events.contains(&DomainEvent::JobRemoved { job: kept }));
@@ -366,6 +369,9 @@ async fn the_file_of_a_removed_job_stays_on_disk() {
 
     assert!(!history.is_listed(id).await);
     let file = support::folder().join("file.bin");
-    assert_eq!(history.fixture.storage.file(&file).as_deref(), Some(&support::body()[..]));
+    assert_eq!(
+        history.fixture.storage.file(&file).as_deref(),
+        Some(&support::body()[..])
+    );
     assert_eq!(history.fixture.storage.trashed(&file), None);
 }

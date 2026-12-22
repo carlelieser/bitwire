@@ -2811,6 +2811,10 @@
           "connections.stall_after": {
             "type": "string"
           },
+          "history.retention": {
+            "description": "How long finished downloads stay in the history: `\"forever\"`,\n`\"30d\"`, or `\"500 items\"`.",
+            "type": "string"
+          },
           "limits.download": {
             "description": "The engine's download limit per second, such as `\"5MB\"`; absent is\nunlimited.",
             "type": [
@@ -2904,6 +2908,7 @@
           "categories.builtin",
           "categories.user",
           "checksum.sidecar_discovery",
+          "history.retention",
           "clipboard.enabled",
           "clipboard.extensions",
           "update.check",
@@ -4291,6 +4296,17 @@
           "name": "connections.stall_after",
           "required": false,
           "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "history.retention",
+          "required": false,
+          "schema": {
+            "description": "`\"forever\"`, `\"<N>d\"` for 1 to 36500 days, or `\"<N> items\"` for 1 to\n1000000 of the newest finished downloads.",
             "type": [
               "string",
               "null"

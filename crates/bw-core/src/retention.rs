@@ -52,7 +52,11 @@ impl Retention {
             Self::Days(days) => {
                 let span = i64::from(days) * SECONDS_PER_DAY;
                 let is_old = |entry: &&Finished| now.0.saturating_sub(entry.at.0) > span;
-                oldest_first.iter().filter(is_old).map(|entry| entry.job).collect()
+                oldest_first
+                    .iter()
+                    .filter(is_old)
+                    .map(|entry| entry.job)
+                    .collect()
             }
             Self::Items(items) => {
                 let excess = oldest_first.len().saturating_sub(items as usize);
@@ -103,7 +107,9 @@ impl FromStr for Retention {
 }
 
 fn count(digits: &str, most: u32) -> Result<u32, String> {
-    let number = digits.parse::<u32>().map_err(|_| "has a count that is not a whole number")?;
+    let number = digits
+        .parse::<u32>()
+        .map_err(|_| "has a count that is not a whole number")?;
     if (1..=most).contains(&number) {
         return Ok(number);
     }
@@ -136,7 +142,18 @@ mod tests {
 
     #[test]
     fn text_outside_the_forms_or_range_is_refused() {
-        for text in ["", "0d", "36501d", "0 items", "1000001 items", "d", "5", "5 item", "-3d", "5days"] {
+        for text in [
+            "",
+            "0d",
+            "36501d",
+            "0 items",
+            "1000001 items",
+            "d",
+            "5",
+            "5 item",
+            "-3d",
+            "5days",
+        ] {
             assert!(text.parse::<Retention>().is_err(), "{text:?}");
         }
     }

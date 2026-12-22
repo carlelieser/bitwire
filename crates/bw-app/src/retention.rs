@@ -90,7 +90,10 @@ pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
     let Some(strong) = core.upgrade() else {
         return;
     };
-    let (clock, wake) = (Arc::clone(&strong.shared.jobs.clock), Arc::clone(&strong.retention));
+    let (clock, wake) = (
+        Arc::clone(&strong.shared.jobs.clock),
+        Arc::clone(&strong.retention),
+    );
     drop(strong);
     let mut trust = None;
     loop {

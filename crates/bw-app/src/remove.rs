@@ -57,7 +57,11 @@ impl Engine {
     pub(crate) async fn expire(&self, id: JobId) -> Result<(), AppError> {
         let jobs = &self.core.shared.jobs;
         let held = jobs.hold().await;
-        let is_finished = jobs.state.job(id).await?.is_some_and(|job| job.state == State::Complete);
+        let is_finished = jobs
+            .state
+            .job(id)
+            .await?
+            .is_some_and(|job| job.state == State::Complete);
         if !is_finished {
             return Ok(());
         }
@@ -68,7 +72,11 @@ impl Engine {
     }
 
     fn announce_removal(&self, id: JobId) {
-        self.core.shared.jobs.events.publish(DomainEvent::JobRemoved { job: id });
+        self.core
+            .shared
+            .jobs
+            .events
+            .publish(DomainEvent::JobRemoved { job: id });
         self.core.kick();
     }
 

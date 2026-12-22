@@ -1164,6 +1164,11 @@ export interface SettingsView {
   "connections.read_timeout": string;
   "connections.stall_after": string;
   /**
+   * How long finished downloads stay in the history: `"forever"`,
+   * `"30d"`, or `"500 items"`.
+   */
+  "history.retention": string;
+  /**
    * The engine's download limit per second, such as `"5MB"`; absent is
    * unlimited.
    */
@@ -1628,6 +1633,11 @@ export interface SettingsPatchParams {
   "connections.per_job"?: number;
   "connections.read_timeout"?: string;
   "connections.stall_after"?: string;
+  /**
+   * `"forever"`, `"<N>d"` for 1 to 36500 days, or `"<N> items"` for 1 to
+   * 1000000 of the newest finished downloads.
+   */
+  "history.retention"?: string;
   /**
    * 1KB to 100GB per second, or `null` for unlimited.
    */
