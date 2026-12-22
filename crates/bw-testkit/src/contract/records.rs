@@ -155,7 +155,12 @@ async fn a_retry_time_reads_back(state: &dyn StatePort) {
 }
 
 async fn a_conflict_policy_reads_back(state: &dyn StatePort) {
-    let policies = [ConflictPolicy::Rename, ConflictPolicy::Overwrite, ConflictPolicy::Skip, ConflictPolicy::Fail];
+    let policies = [
+        ConflictPolicy::Rename,
+        ConflictPolicy::Overwrite,
+        ConflictPolicy::Skip,
+        ConflictPolicy::Fail,
+    ];
     for conflict in policies.map(Some).into_iter().chain([None]) {
         let mut record = job(36, MAIN, "chosen.iso", "https://example.com/chosen.iso");
         record.directory = Some(std::env::temp_dir().join("chosen"));
@@ -164,7 +169,11 @@ async fn a_conflict_policy_reads_back(state: &dyn StatePort) {
 
         let stored = state.job(record.id).await.expect("job");
 
-        assert_eq!(stored, Some(record.clone()), "conflict {conflict:?} did not read back");
+        assert_eq!(
+            stored,
+            Some(record.clone()),
+            "conflict {conflict:?} did not read back"
+        );
         commit(state, vec![StateWrite::DeleteJob(record.id)]).await;
     }
 }

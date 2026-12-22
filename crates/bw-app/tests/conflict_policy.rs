@@ -24,7 +24,10 @@ fn download() -> AddJob {
 
 async fn under(conflict: ConflictPolicy, protocol: GatedProtocol) -> Fixture {
     let setup = Setup {
-        settings: Settings { conflict, ..settings() },
+        settings: Settings {
+            conflict,
+            ..settings()
+        },
         ..Setup::default()
     };
     Fixture::start_with(setup, protocol).await
@@ -81,7 +84,11 @@ async fn skip_fails_before_fetching_and_leaves_the_file() {
     let done = settled(&fixture, &job).await;
 
     assert_eq!((job.name.as_str(), done.state), ("file.bin", file_exists()));
-    assert!(fixture.protocol.opens().is_empty(), "{:?}", fixture.protocol.opens());
+    assert!(
+        fixture.protocol.opens().is_empty(),
+        "{:?}",
+        fixture.protocol.opens()
+    );
     assert_eq!(file(&fixture, "file.bin").as_deref(), Some(THEIRS));
 }
 
@@ -95,7 +102,9 @@ async fn fail_keeps_the_download_and_a_retry_places_it_once_the_name_is_free() {
     assert_eq!(file(&fixture, "file.bin").as_deref(), Some(THEIRS));
     let fetched = fixture.protocol.opens();
     let theirs = TargetPath::new(folder().join("file.bin")).expect("absolute");
-    StoragePort::trash(&*fixture.storage, &theirs).await.expect("trash");
+    StoragePort::trash(&*fixture.storage, &theirs)
+        .await
+        .expect("trash");
 
     fixture.engine.retry(job.id, false).await.expect("retry");
 
@@ -117,7 +126,11 @@ async fn a_file_that_takes_the_name_during_the_download_is_kept_under_skip_and_f
 
         let done = settled(&fixture, &job).await;
         assert_eq!(done.state, file_exists(), "under {policy:?}");
-        assert_eq!(file(&fixture, "file.bin").as_deref(), Some(THEIRS), "under {policy:?}");
+        assert_eq!(
+            file(&fixture, "file.bin").as_deref(),
+            Some(THEIRS),
+            "under {policy:?}"
+        );
     }
 }
 

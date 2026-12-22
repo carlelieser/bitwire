@@ -32,7 +32,9 @@ impl Engine {
         let mut claimed = shared.claimed_targets(None).await?;
         for record in records {
             let wanted = shared.target(record, &record.name)?;
-            let free = shared.first_free(wanted, &claimed, shared.conflict(record)).await?;
+            let free = shared
+                .first_free(wanted, &claimed, shared.conflict(record))
+                .await?;
             if let Some(name) = free.as_path().file_name() {
                 record.name = name.to_string_lossy().into_owned();
             }
@@ -53,7 +55,8 @@ impl Shared {
     /// `job` holds in `job`'s folder, nor a file under `Rename`.
     pub(crate) async fn free_target(&self, job: &JobRecord, name: &str) -> Result<TargetPath, AppError> {
         let claimed = self.claimed_targets(Some(job.id)).await?;
-        self.first_free(self.target(job, name)?, &claimed, self.conflict(job)).await
+        self.first_free(self.target(job, name)?, &claimed, self.conflict(job))
+            .await
     }
 
     async fn first_free(

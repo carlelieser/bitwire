@@ -77,7 +77,11 @@ async fn finalize_follows_the_conflict_policy(storage: &dyn StoragePort, root: &
     );
 }
 
-async fn a_refused_part_reopens_with_its_bytes(storage: &dyn StoragePort, target: &TargetPath, policy: ConflictPolicy) {
+async fn a_refused_part_reopens_with_its_bytes(
+    storage: &dyn StoragePort,
+    target: &TargetPath,
+    policy: ConflictPolicy,
+) {
     let reopened = storage
         .prepare(target, None, Preallocate::None)
         .await

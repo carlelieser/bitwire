@@ -62,7 +62,11 @@ async fn skip_leaves_the_file_and_fetches_nothing() {
 
     assert_eq!(settled(&download, id).await, file_exists());
     assert_eq!(read(&download, "data.bin"), THEIRS);
-    assert_eq!(download.ranges_asked(), [Some("bytes=0-0".to_owned())], "only the probe");
+    assert_eq!(
+        download.ranges_asked(),
+        [Some("bytes=0-0".to_owned())],
+        "only the probe"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
