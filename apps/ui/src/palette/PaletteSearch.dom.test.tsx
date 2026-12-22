@@ -1,0 +1,84 @@
+import { fireEvent, screen } from "@solidjs/testing-library";
+import { describe, expect, it, vi } from "vitest";
+
+import { SEARCH_DEBOUNCE_MS } from "../jobs/search";
+import { mountMainWindow } from "../testing/mainWindow";
+import { person, settle, settleReads } from "../testing/user";
+
+const field = () => screen.getByRole("searchbox", { name: "Search downloads" }) as HTMLInputElement;
+const palette = () => screen.getByRole("combobox", { name: "Command palette" }) as HTMLInputElement;
+const row = (label: string) => screen.queryByRole("option", { name: label });
+
+async function openPaletteAndType(text: string) {
+  const user = person();
+  await user.keyboard("{Control>}k{/Control}");
+  settle();
+  await user.keyboard(text);
+  return user;
+}
+
+describe("the palette's search row", () => {
+  it("is the only row for text that finds nothing else, and a row for a command hides it", async () => {
+    await mountMainWindow();
+    await openPaletteAndType("zzqq");
+
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Search downloads for 'zzqq'"]);
+    fireEvent.input(palette(), { target: { value: "pause" } });
+    expect(row("Search downloads for 'pause'")).toBeNull();
+  });
+
+  it("fills the search field, focuses it, and reads the search, when Enter chooses it", async () => {
+    await mountMainWindow();
+    const user = await openPaletteAndType("  zzqq ");
+
+    await user.keyboard("{Enter}");
+    settle();
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+    await settleReads();
+
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(field().value).toBe("zzqq");
+    expect(document.activeElement).toBe(field());
+    expect(screen.getByText('No results for "zzqq"')).toBeTruthy();
+  });
+
+  it("fills the field when clicked, replacing what it held", async () => {
+    await mountMainWindow();
+    const user = person();
+    await user.type(field(), "old");
+    await user.keyboard("{Control>}k{/Control}");
+    settle();
+    await user.keyboard("zzqq");
+
+    await user.click(screen.getByRole("option", { name: "Search downloads for 'zzqq'" }));
+    settle();
+
+    expect(field().value).toBe("zzqq");
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("leaves the field alone, and gives focus back, when Esc closes the palette", async () => {
+    await mountMainWindow();
+    const user = person();
+    const opener = screen.getByRole("button", { name: "Add" });
+    opener.focus();
+    await user.keyboard("{Control>}k{/Control}");
+    settle();
+    await user.keyboard("zzqq{Escape}");
+    settle();
+
+    expect(field().value).toBe("");
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("does not run while an input method composes: Enter is its own", async () => {
+    await mountMainWindow();
+    await openPaletteAndType("zzqq");
+
+    fireEvent.keyDown(palette(), { key: "Enter", isComposing: true });
+    settle();
+
+    expect(palette()).toBeTruthy();
+    expect(field().value).toBe("");
+  });
+});

@@ -30,6 +30,8 @@ export interface Sources {
   addLink: (url: string) => Item;
   /** The item that sets the limit the person typed, `null` for none; absent while the engine can't be asked. */
   speedLimit: (bytesPerSecond: number | null) => Item | undefined;
+  /** The one item a query that matches nothing else offers: it fills the job list's search field. */
+  searchDownloads: (query: string) => Item;
 }
 
 const URL_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/\S+$/i;
@@ -52,7 +54,7 @@ export function whenEmpty(sources: Sources, recent: readonly string[]): Item[] {
   return [...recents.map((item): Item => ({ ...item, group: "Recent" })), ...sources.commands.filter((item) => !listed.has(item.id))];
 }
 
-/** A link first, then each group's matches in the spec's order. */
+/** A link first, then each group's matches in the spec's order; when nothing matches, the search fallback. */
 export function results(query: string, sources: Sources, recent: readonly string[]): Item[] {
   const text = query.trim();
   if (text === "") {
@@ -61,5 +63,6 @@ export function results(query: string, sources: Sources, recent: readonly string
   const top = [...(URL_PATTERN.test(text) ? [sources.addLink(text)] : []), ...typedLimit(text, sources)];
   const listed = new Set(top.map((item) => item.id));
   const rest = [...rank(sources.selection, text, texts), ...sources.downloads(text), ...rank(sources.goTo, text, texts), ...rank(sources.commands, text, texts)];
-  return [...top, ...rest.filter((item) => !listed.has(item.id))];
+  const listing = [...top, ...rest.filter((item) => !listed.has(item.id))];
+  return listing.length === 0 ? [sources.searchDownloads(text)] : listing;
 }

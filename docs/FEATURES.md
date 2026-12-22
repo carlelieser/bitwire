@@ -2046,6 +2046,14 @@ An empty query lists the 5 most recent commands, then **Commands**. No
 match shows one row, "Search downloads for '{query}'", which closes the
 palette and fills the job list's search field.
 
+The row's text is the trimmed query. Choosing it, by `Enter` or a click,
+closes the palette, gives focus back as for any item, then replaces whatever
+the field held with that text and puts the focus in the field, so the next
+key edits the search. It keeps the sidebar view and the filters as they are,
+and while the engine is away it fills the field all the same: the search is
+read when the engine returns. The row is never offered beside another match,
+and `Enter` while an input method composes is the method's own.
+
 Details the table leaves open. Rows are titled **Recent** for the recent
 commands, and the typed link's row sits first without a heading. A **Go to**
 row reads "Go to {view}", and "Go to Settings: {section}" opens the settings
@@ -2054,7 +2062,7 @@ waiting, **Resume all** while any is paused, and neither while the engine is
 away. The current theme and density are not offered again. `⌘/Ctrl+K` while the
 palette is open closes it, and while a sheet or dialog is open it does nothing.
 Choosing a row closes the palette, then runs it. A failed command shows a
-toast. While the search fallback is unbuilt, no match shows "No matches".
+toast.
 
 #### Add dialog
 
