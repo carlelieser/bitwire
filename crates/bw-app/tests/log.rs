@@ -17,6 +17,7 @@ use bw_core::log::{LogEvent, LogLevel};
 use bw_core::ports::{AdapterFailure, ClockPort, Retry, StatePort};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
+use support::failing_log::FailingLog;
 use support::{BLOCK, Break, Fixture, GatedProtocol, PausedClock, Setup, URL, settings};
 
 const NOW: i64 = 5_000;
@@ -128,6 +129,33 @@ async fn a_connection_failure_is_stored_with_the_checkpoint_and_kept_across_a_re
     let logged = events(&restarted, id).await;
     assert!(logged.iter().any(is_failed), "{logged:?}");
     assert_eq!(logged.last(), Some(&LogEvent::Completed));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connection_failure_outlives_a_checkpoint_that_failed_to_store_it() {
+    let memory = Arc::new(MemoryState::default());
+    let failing = Arc::new(FailingLog::new(memory.clone()));
+    let setup = Setup {
+        settings: Settings {
+            checkpoint_interval: Duration::from_secs(1),
+            ..splitting_setup(memory.clone()).settings
+        },
+        ..splitting_setup(memory)
+    };
+    let held = GatedProtocol::gated_at(4 * BLOCK - CHUNK);
+    let (fixture, _) = Fixture::start_breaking_on(setup, held, reset(), failing.clone()).await;
+    let id = fixture.engine.add(add()).await.expect("add").id;
+    fixture
+        .until("a checkpoint failed", || failing.has_failed())
+        .await;
+    fixture.protocol.release();
+    fixture
+        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .await;
+
+    let logged = events(&fixture, id).await;
+    let is_failed = |event: &LogEvent| matches!(event, LogEvent::ConnectionFailed { .. });
+    assert!(logged.iter().any(is_failed), "{logged:?}");
 }
 
 #[tokio::test(start_paused = true)]

@@ -7,6 +7,7 @@
 
 mod breaking;
 mod counting;
+pub mod failing_log;
 mod gated;
 pub mod held;
 pub mod held_reads;
@@ -23,7 +24,7 @@ use std::time::Duration;
 use bw_app::{AppError, Engine, Layers, Ports, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::State;
-use bw_core::ports::{ClockPort, JobRecord};
+use bw_core::ports::{ClockPort, JobRecord, StatePort};
 use bw_testkit::fakes::{FakeNetEnv, FnvVerifier, MemoryState, MemoryStorage, RecordingSink};
 use bytes::Bytes;
 use tokio::sync::watch;
@@ -167,11 +168,23 @@ impl Fixture {
 
     /// An engine whose streams fail at `rule`'s break, over `protocol`.
     pub async fn start_breaking(setup: Setup, protocol: GatedProtocol, rule: Break) -> (Self, Arc<Breaking>) {
+        let state = setup.state.clone();
+        Self::start_breaking_on(setup, protocol, rule, state).await
+    }
+
+    /// Like [`Fixture::start_breaking`], storing through `state`, which
+    /// should keep its records in the setup's.
+    pub async fn start_breaking_on(
+        setup: Setup,
+        protocol: GatedProtocol,
+        rule: Break,
+        state: Arc<dyn StatePort>,
+    ) -> (Self, Arc<Breaking>) {
         let protocol = Arc::new(protocol);
         let breaking = Arc::new(Breaking::new(Arc::clone(&protocol), rule));
         let events = Arc::new(RecordingSink::default());
         let ports = Ports {
-            state: setup.state.clone(),
+            state,
             storage: setup.storage.clone(),
             protocols: vec![breaking.clone()],
             clock: setup.clock,

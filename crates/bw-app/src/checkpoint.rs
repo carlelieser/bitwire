@@ -75,15 +75,15 @@ async fn checkpoint(shared: &Shared, tracked: Vec<Arc<Progress>>, is_forced: boo
         };
         match shared.storage.flush(&progress.part).await {
             Ok(()) => synced.push(Synced { progress, snapshot }),
-            Err(error) => progress.fail(error),
+            Err(error) => progress.fail(error, snapshot.notes),
         }
     }
     if synced.is_empty() {
         return;
     }
     if let Err(error) = store(shared, &synced).await {
-        for entry in &synced {
-            entry.progress.fail(error.clone());
+        for entry in synced {
+            entry.progress.fail(error.clone(), entry.snapshot.notes);
         }
         return;
     }
