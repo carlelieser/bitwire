@@ -9,6 +9,7 @@ mod notices;
 mod token;
 mod wiring;
 
+use std::ffi::OsString;
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -34,6 +35,9 @@ pub struct EngineConfig {
     pub config_dir: PathBuf,
     /// `--set <key>=<value>`, the settings layer under the managed policy.
     pub settings_flags: Vec<(String, String)>,
+    /// The variables the `BITWIRE_*` settings layer reads: the process's own
+    /// unless replaced.
+    pub environment: Vec<(String, OsString)>,
     /// Where the managed policy is read from (ARCHITECTURE §12.4): the
     /// machine's own unless replaced.
     pub policy: Arc<dyn PolicyPort>,
@@ -52,6 +56,7 @@ impl EngineConfig {
             endpoint,
             download_dir,
             settings_flags: Vec::new(),
+            environment: process_environment(),
             policy: Arc::new(OsPolicy::system()),
         }
     }
@@ -203,6 +208,12 @@ impl Engine {
         let _ = self.server.await;
         self.app.stop().await;
     }
+}
+
+fn process_environment() -> Vec<(String, OsString)> {
+    std::env::vars_os()
+        .filter_map(|(name, value)| Some((name.into_string().ok()?, value)))
+        .collect()
 }
 
 fn endpoint_path(endpoint: &Endpoint) -> PathBuf {
