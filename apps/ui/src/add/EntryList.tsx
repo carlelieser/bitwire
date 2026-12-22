@@ -6,6 +6,7 @@ import { formatSize, type SizeBase, VIEW_LABELS, viewState } from "../jobs/forma
 import { FileIcon } from "../jobs/icons";
 import type { AddForm } from "./form";
 import { entryOptions } from "../request/model";
+import { linkWithoutLogin } from "../request/signIn";
 import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
@@ -31,14 +32,14 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
     <div class="add-entry" role="listitem" aria-current={props.form.entries().length > 1 && props.form.selected()?.input === props.entry.input} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
       <input type="checkbox" checked={props.entry.isChecked} aria-label={`Add ${name()}`} onChange={() => props.form.toggle(props.entry.input)} />
       <FileIcon extension={extension()} />
-      <span class="add-entry-name" title={props.entry.input}>
+      <span class="add-entry-name" title={linkWithoutLogin(props.entry.input)}>
         {name()}
       </span>
       <Show when={props.entry.status.kind !== "failed"}>
         <span class="add-entry-size numeric">{probe()?.size === undefined ? "" : formatSize(probe()?.size, props.sizeBase)}</span>
         <span class="add-entry-type">{probe() === undefined ? "" : typeLabel(probe()?.mime)}</span>
       </Show>
-      <EntryStatus entry={props.entry} onRetry={() => props.form.probe(props.entry.input)} />
+      <EntryStatus entry={props.entry} onRetry={() => props.form.retry(props.entry.input)} />
       <Show when={props.form.entries().length > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
       </Show>
@@ -90,12 +91,21 @@ function EntryStatus(props: { entry: Entry; onRetry: () => void }) {
           {(failed) => (
             <>
               <span class="failed">
-                Failed
+                {failed().needsSignIn === true ? "Sign-in required" : "Failed"}
                 <span class="failed-reason">{failed().reason}</span>
               </span>
-              <button type="button" class="bw-icon-button" aria-label="Retry" onClick={() => props.onRetry()}>
-                <RotateCw size={14} stroke-width={1.75} aria-hidden={true} />
-              </button>
+              <Show
+                when={failed().needsSignIn === true}
+                fallback={
+                  <button type="button" class="bw-icon-button" aria-label="Retry" onClick={() => props.onRetry()}>
+                    <RotateCw size={14} stroke-width={1.75} aria-hidden={true} />
+                  </button>
+                }
+              >
+                <button type="button" class="bw-button" onClick={() => props.onRetry()}>
+                  Sign in
+                </button>
+              </Show>
             </>
           )}
         </Match>

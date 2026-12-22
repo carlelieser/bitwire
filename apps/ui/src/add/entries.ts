@@ -4,9 +4,9 @@ import { createSignal, onCleanup } from "solid-js";
 
 import { AUTOMATIC } from "../category/match";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
-import { blankDraft, type RequestDraft } from "../request/model";
+import { blankDraft, hasWholeSignIn, type RequestDraft } from "../request/model";
 import { type OptionField, type RequestRefusals, withoutRefusal } from "../request/refusal";
-import { checking, type DuplicateChoice, type Entry, parseInputs, probed, publishedChecksum, refusedStatus, type Status } from "./model";
+import { checking, type DuplicateChoice, type Entry, isAwaitingSignIn, parseInputs, probed, publishedChecksum, refusedStatus, type Status } from "./model";
 import { createProber, PROBE_DELAY_MS, type Update } from "./prober";
 
 /** The job that already has an input, if any. */
@@ -33,7 +33,8 @@ function entryEdits(update: Update) {
       const published = publishedChecksum(entry)?.checksum;
       return published === undefined ? entry : { ...entry, checksum: published, usedPublished: published };
     });
-  const setRequest = (input: string, change: Partial<RequestDraft>) => update(input, (entry) => ({ ...entry, request: { ...entry.request, ...change } }));
+  const setRequest = (input: string, change: Partial<RequestDraft>) =>
+    update(input, (entry) => ({ ...entry, request: { ...entry.request, ...change }, ...("signIn" in change ? { isSignInProbed: false } : {}) }));
   /** An edited option's old refusal no longer stands. */
   const edited = (input: string, field: OptionField) => update(input, (entry) => ({ ...entry, refusals: withoutRefusal(entry.refusals, field) }));
   return { toggle, choose, setName, setCategory, refuseCategory, setChecksum, usePublished, setRequest, edited };
@@ -75,7 +76,7 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
     [...known.keys()].filter((input) => !parsed.inputs.includes(input)).forEach(cancel);
     setEntries(parsed.inputs.map((input) => known.get(input) ?? checking(input, findJob(input))));
     setRejected(parsed.rejected);
-    parsed.inputs.filter((input) => !known.has(input)).forEach(probe);
+    parsed.inputs.filter((input) => !known.has(input)).forEach((input) => probe(input));
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const edit = (next: string) => {
@@ -113,5 +114,14 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
       reprobe(input);
     }
   };
-  return { text, edit, append, entries, rejected, probe, ...rowActions(setEntries, cancel), ...edits, edited, changeRequest };
+  /** Focus left a row's sign-in fields: a row waiting for a sign-in that is now whole probes with it. */
+  const signInDone = (input: string) => {
+    const entry = entries().find((row) => row.input === input);
+    if (entry !== undefined && isAwaitingSignIn(entry) && hasWholeSignIn(entry.request)) {
+      probe(input, true);
+    }
+  };
+  /** The row's **Retry** or **Sign in**: probes again, with its sign-in when one is typed. */
+  const retry = (input: string) => probe(input, true);
+  return { text, edit, append, entries, rejected, probe, retry, signInDone, ...rowActions(setEntries, cancel), ...edits, edited, changeRequest };
 }

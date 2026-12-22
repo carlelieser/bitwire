@@ -1,6 +1,6 @@
 // The Overview tab: what's wrong, how far it is, and where it goes.
 
-import { createSignal, type JSX, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, type JSX, onCleanup, Show } from "solid-js";
 
 import { InlineAlert, ProgressBar } from "../components";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
@@ -9,8 +9,9 @@ import { formatAbsolute, formatEta, formatSize, formatSpeed, percent, secondsLef
 import { shownProgress } from "../jobs/progress";
 import type { Row } from "../jobs/table";
 import { copier } from "./copy";
-import { averageSpeed, problem, resumable, runSeconds } from "./model";
+import { averageSpeed, problem, resumable, runSeconds, SIGN_IN_SAVED } from "./model";
 import { SegmentMap } from "./SegmentMap";
+import { SignIn } from "../signin/SignIn";
 import { UpdateLink } from "./UpdateLink";
 
 const CLOCK_MS = 1000;
@@ -51,17 +52,27 @@ interface ProblemAlertProps {
 
 function ProblemAlert(props: ProblemAlertProps) {
   const [isUpdating, setUpdating] = createSignal(false);
+  const [isSigningIn, setSigningIn] = createSignal(false);
+  // The job whose sign-in the sheet saved without restarting it, until it fails no more.
+  const [savedFor, setSavedFor] = createSignal<string>();
+  createEffect(() => props.job.state !== "failed" && setSavedFor(undefined));
+  const shown = () => (savedFor() === props.job.id ? SIGN_IN_SAVED : problem(props.job, props.sizeBase));
+  const closeSignIn = (isSaved: boolean) => {
+    setSigningIn(false);
+    setSavedFor(isSaved ? props.job.id : undefined);
+  };
+  const open = (does: "updateLink" | "signIn") => (does === "updateLink" ? setUpdating(true) : setSigningIn(true));
   const action = () => {
-    const fix = problem(props.job, props.sizeBase)?.action;
+    const fix = shown()?.action;
     if (fix === undefined) {
       return undefined;
     }
     const { label, does } = fix;
-    return { label, isDisabled: props.isDisabled, onClick: () => (does === "updateLink" ? setUpdating(true) : props.onCommand(does)) };
+    return { label, isDisabled: props.isDisabled, onClick: () => (does === "updateLink" || does === "signIn" ? open(does) : props.onCommand(does)) };
   };
   return (
     <>
-      <Show when={problem(props.job, props.sizeBase)}>
+      <Show when={shown()}>
         {(found) => (
           <InlineAlert severity="danger" action={action()}>
             {found().text}
@@ -70,6 +81,9 @@ function ProblemAlert(props: ProblemAlertProps) {
       </Show>
       <Show when={isUpdating()}>
         <UpdateLink api={props.api} jobId={props.job.id} onClose={() => setUpdating(false)} />
+      </Show>
+      <Show when={isSigningIn()}>
+        <SignIn api={props.api} job={props.job} onClose={closeSignIn} />
       </Show>
     </>
   );

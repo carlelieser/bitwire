@@ -45,6 +45,7 @@ const FAILURES: readonly (readonly [string, ErrorCause, (host: string) => string
     (host) => `request to ${host} failed: client error (Connect): dns error: failed to lookup address information: nodename nor servname provided, or not known`,
   ],
   ["needs-cookie", { kind: "no_source", status: 403 }, (host) => `${host} answered 403 Forbidden`],
+  ["needs-sign-in", { kind: "auth_required", status: 401 }, (host) => `${host} answered 401 Unauthorized`],
   [
     "untrusted",
     { kind: "tls", detail: "untrusted_certificate" },
@@ -52,12 +53,15 @@ const FAILURES: readonly (readonly [string, ErrorCause, (host: string) => string
   ],
 ];
 
-/** The word of a link the server answers 403 to until the probe sends a cookie. */
-const COOKIE_WALL = "needs-cookie";
+/** The words of the links a probe gets past: the 403 with a cookie, the 401 with a sign-in. */
+const OPENED_BY: readonly (readonly [string, (options: RequestParams | undefined) => boolean])[] = [
+  ["needs-cookie", (options) => (options?.cookies ?? "") !== ""],
+  ["needs-sign-in", (options) => options?.credentials !== undefined],
+];
 
 export function probeOf(input: string, isDiscovering = false, options?: RequestParams): ProbeResult {
-  const hasCookie = (options?.cookies ?? "") !== "";
-  const failure = FAILURES.find(([word]) => input.includes(word) && !(word === COOKIE_WALL && hasCookie));
+  const isOpened = (word: string) => OPENED_BY.some(([opened, opens]) => opened === word && opens(options));
+  const failure = FAILURES.find(([word]) => input.includes(word) && !isOpened(word));
   if (failure !== undefined) {
     const [, cause, message] = failure;
     throw refused({ kind: "invalid_input", error: cause }, message(URL.parse(input)?.host ?? input));
