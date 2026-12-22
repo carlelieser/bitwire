@@ -77,3 +77,7 @@
 .request-signin .bw-field {
   margin: 0;
 }
+
+.request-signin .bw-segmented {
+  align-self: flex-start;
+}

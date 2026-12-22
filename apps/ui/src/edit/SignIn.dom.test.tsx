@@ -175,7 +175,7 @@ describe("a refused sign-in", () => {
 
     await user.click(save());
     await settleReads();
-    expect(screen.getByText("This sign-in can't go to an http link unless you allow it. Allow it below, or use an https link.")).toBeTruthy();
+    expect(screen.getByText("This sign-in can't go to an http link unless you allow it. Allow it with the box above, or use an https link.")).toBeTruthy();
     expect(save().disabled).toBe(true);
 
     await user.click(screen.getByRole("checkbox", { name: "Allow sending it unencrypted" }));
