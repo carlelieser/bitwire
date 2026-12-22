@@ -31,3 +31,12 @@ export function Sheet(props: SheetProps) {
     </Dialog>
   );
 }
+
+/** What a screen reader reads with the sheet's title when it opens; inside a sheet's content only. */
+export function SheetDescription(props: { children: JSX.Element }) {
+  return (
+    <Dialog.Description as="div" class="bw-sheet-description">
+      {props.children}
+    </Dialog.Description>
+  );
+}

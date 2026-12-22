@@ -4,6 +4,7 @@
 import type { JobView, RequestView } from "../engine/rpc.gen";
 import { formatRate } from "../limits/rate";
 import { savedOf, savedSummary } from "../request/model";
+import { linkWithoutLogin } from "../request/signIn";
 
 export interface RequestRow {
   label: string;
@@ -24,17 +25,6 @@ function machine(label: string, text: string, note?: string): RequestRow {
   return { label, text, isMonospace: true, ...(note === undefined ? {} : { note }) };
 }
 
-/** The link without a user name or password, which the engine reports as the person typed the link. */
-export function withoutUserinfo(link: string): string {
-  const url = URL.parse(link);
-  if (url === null || (url.username === "" && url.password === "")) {
-    return link;
-  }
-  url.username = "";
-  url.password = "";
-  return url.href;
-}
-
 /** The job's own limit as the app writes a speed it only shows: "5 MB/s", "100 GB/s", or "None" when it has none. */
 function limitText(bytesPerSecond: number | undefined): string {
   return bytesPerSecond === undefined ? "None" : formatRate(bytesPerSecond);
@@ -44,7 +34,7 @@ function limitText(bytesPerSecond: number | undefined): string {
 export function requestRows(job: Pick<JobView, "input" | "maxConnections" | "downloadLimit">, view: RequestView): RequestRow[] {
   const saved = savedOf(job, view);
   return [
-    machine("Link", withoutUserinfo(job.input)),
+    machine("Link", linkWithoutLogin(job.input)),
     saved.userAgent === "" ? plain("User agent", "Bitwire's own") : machine("User agent", saved.userAgent),
     saved.referrer === "" ? plain("Referrer", "None") : machine("Referrer", saved.referrer, REFERRER_NOTE),
     plain("Headers", savedSummary("header", saved.headerNames, saved.headerNames.length) ?? "None"),

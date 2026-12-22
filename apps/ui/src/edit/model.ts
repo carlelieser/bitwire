@@ -9,7 +9,7 @@ import type { EngineApi, JobUpdateParams, JobView } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "../jobs/format";
 import { failureWords } from "../request/credentials";
 import type { HeaderRow } from "../request/model";
-import { type FieldRefusal, type OptionField, placeOf, refusalAt } from "../request/refusal";
+import { type FieldRefusal, type OptionField, placeOf, refusalAt, type SignInPart } from "../request/refusal";
 
 export type Field = "name" | "folder" | "queue" | "category" | "checksum";
 
@@ -138,7 +138,7 @@ function fileFields(draft: Draft): Field[] {
 }
 
 /** A refused check shows under the field it concerns when that is the one field that changed; anything else at the top of the sheet. */
-export type Refusal = { field: Field | OptionField | "sheet"; text: string; header?: FieldRefusal["header"] };
+export type Refusal = { field: Field | OptionField | "sheet"; text: string; header?: FieldRefusal["header"]; signIn?: SignInPart };
 
 /** A refused check in the sheet's words: `clause` is how the alert's "{reason}" says it, and `field` the field it concerns when the data says which. */
 type Check = { field?: Field; clause: string };

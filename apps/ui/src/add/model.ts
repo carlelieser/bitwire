@@ -6,6 +6,7 @@ import { readChecksum, trimEdge } from "../checksum/text";
 import type { AddEntry, AddInput, AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
 import { blankDraft, draftProblem, entryOptions, type RequestDraft } from "../request/model";
 import type { RequestRefusals } from "../request/refusal";
+import { linkWithoutLogin } from "../request/signIn";
 
 /** What the input box held: entries to probe, and lines that aren't inputs. */
 export interface Parsed {
@@ -31,7 +32,7 @@ export type Status =
   | { kind: "ready"; probe: ProbeResult }
   /** The engine refused an Advanced option; the refusal is on the entry, under its field. */
   | { kind: "refused"; /** What the probe found before the refusal, kept so clearing it needs no new probe. */ probe?: ProbeResult }
-  | { kind: "failed"; reason: string };
+  | { kind: "failed"; reason: string; /** The server asked for a sign-in. */ needsSignIn?: boolean };
 
 /** What to do with an input that is already a job. */
 export type DuplicateChoice = Exclude<OnDuplicate, "error">;
@@ -48,6 +49,8 @@ export interface Entry {
   category?: string;
   /** Set when the engine refused the row's category, which holds until the category is chosen again. */
   categoryRefusal?: string;
+  /** Set when the last probe that answered was sent with the row's sign-in, which stays in later probes until it is edited. */
+  isSignInProbed?: boolean;
   /** Set when a failed probe unchecked the row, so a probe that then succeeds checks it again. */
   isHeldBack?: boolean;
   /** What **Use published checksum** put in the Checksum field; once edited, the field is the person's own. */
@@ -67,6 +70,11 @@ export function checking(input: string, existing?: JobView): Entry {
 /** The checked rows that add something; a skipped duplicate adds nothing. */
 export function toAdd(entries: readonly Entry[]): Entry[] {
   return entries.filter((entry) => entry.isChecked && entry.duplicate?.choice !== "skip");
+}
+
+/** Whether the row's last probe was told to sign in. */
+export function isAwaitingSignIn(entry: Entry): boolean {
+  return entry.status.kind === "failed" && entry.status.needsSignIn === true;
 }
 
 /** Whether the row carries a checksum the engine refuses. */
@@ -152,7 +160,7 @@ export function suggestedName(entry: Entry): string {
   }
   const url = URL.parse(entry.input);
   const segment = url?.pathname.split("/").filter((part) => part.length > 0).pop();
-  return segment === undefined ? entry.input : decodeURIComponent(segment);
+  return segment === undefined ? linkWithoutLogin(entry.input) : decodeURIComponent(segment);
 }
 
 /** The name typed for the row, else the suggested one. */
@@ -172,7 +180,7 @@ function nameForRules(entry: Entry): string {
     return found;
   }
   const url = URL.parse(entry.input);
-  return url === null ? entry.input : decodeURIComponent(url.pathname.split("/").pop() ?? "");
+  return url === null ? linkWithoutLogin(entry.input) : decodeURIComponent(url.pathname.split("/").pop() ?? "");
 }
 
 /** The category the rules give the row now: the name the engine will save it under, and the media type its probe reported; none while the probe that names the row is still running. */
