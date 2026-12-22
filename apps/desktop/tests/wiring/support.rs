@@ -8,6 +8,7 @@ use bitwire_desktop::link::Folders;
 use bitwire_desktop::notify::Alerts;
 use bitwire_desktop::notify::content::{Effect, Notification};
 use bitwire_desktop::notify::desk::Desk;
+use bitwire_desktop::notify::refused;
 use bitwire_desktop::session::{self, Connection};
 use bitwire_desktop::{clipboard, tray::Tray, update::Updates};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
@@ -27,17 +28,29 @@ pub struct Told {
 }
 
 #[derive(Default)]
-pub struct FakeDesk(Mutex<Told>);
+pub struct FakeDesk {
+    told: Mutex<Told>,
+    refusal: Mutex<Option<String>>,
+}
 
 impl FakeDesk {
     pub fn told(&self) -> std::sync::MutexGuard<'_, Told> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.told.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// From now on the system refuses every notification, with `cause`.
+    pub fn refuse_with(&self, cause: &str) {
+        *self.refusal.lock().unwrap_or_else(PoisonError::into_inner) = Some(cause.to_owned());
     }
 }
 
 impl Desk<MockRuntime> for FakeDesk {
-    fn show(&self, _app: &AppHandle<MockRuntime>, notification: Notification) {
-        self.told().shown.push(notification);
+    fn show(&self, app: &AppHandle<MockRuntime>, notification: Notification) {
+        let refusal = self.refusal.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        match refusal {
+            Some(cause) => refused(app, Some(&notification.id), &cause),
+            None => self.told().shown.push(notification),
+        }
     }
 
     fn stop(&self, _app: &AppHandle<MockRuntime>) {

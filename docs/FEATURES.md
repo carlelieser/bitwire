@@ -1852,6 +1852,15 @@ window comes forward:
 | Answered only on the screen (Windows, run as administrator) | Info | "Bitwire is running as administrator, so a notification can be answered only while it is on the screen, not from the Action Center." |
 | Can't be asked | Warning | "Bitwire can't tell whether it may show notifications: {reason}" |
 
+**What was not added** is no "Added" notification and has no switch. When an
+add from the add window's own window leaves rows out (Skip's names, or the
+options a skipped duplicate did not take), the shell posts that sentence as
+a notification of its own, apart from "Added {name}", whatever the Download
+added switch says; it has no button. When the system will not show it (it
+is off for Bitwire, or refuses it), the sentence waits in the shell and the
+main window shows it as a toast the next time it is shown, as it takes the
+jobs a notification asked it to show.
+
 Linux has no way to tell, so nothing shows there. Activating a
 notification itself shows the jobs it names. The first notification asks
 for permission on macOS, which needs the packaged app. A notification the
@@ -1871,7 +1880,7 @@ the Action Center or Notification Center after Bitwire quit, through the
 run the system starts for them, once it is connected to the engine; for
 a job removed since, the window opens and nothing more. Every other
 notification belongs to the run that showed it: on Windows and macOS a
-clipboard offer, which holds the copied links, and "Added"; on Linux
+clipboard offer, which holds the copied links, "Added", and what was not added; on Linux
 every notification, since the notification server cannot start Bitwire.
 Bitwire removes those when it quits, and, on Windows and macOS, what an
 earlier run left of them at the next start. Dismissing a notification
@@ -2814,7 +2823,7 @@ by the name `/Volumes` lists.
 | Duplicate of an existing job (links are compared without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
 | Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists in {folder}, it goes to the Trash when the download is complete." ({folder} is the folder the row will be saved to, resolved as in "Folder resolution"; "the folder it is saved to" while that cannot be known) | — | — |
-| Rows left out by the Skip policy (`notAdded`, `reason: file_exists`) | Toast | Bottom-center of the main window | "Skipped {names}: a file has this name." (two names, then "and {n} more"; the options notice follows it in the same text) | — | Dialog closes; in a hidden window it is the notification's text |
+| Rows left out by the Skip policy (`notAdded`, `reason: file_exists`) | Toast | Bottom-center of the main window | "Skipped {names}: a file has this name." (two names, then "and {n} more"; the options notice follows it in the same text) | — | Dialog closes; in a hidden window it is a notification of its own (Notifications), whatever the switches say |
 | The engine refuses Overwrite (`data.field: conflict`) | Inline alert, error | Top of the dialog | "Overwrite needs the name of the file to replace. Type it in the row's Name field, or turn Overwrite off." | **Retry** | Dialog stays open; input kept |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder" | — | — |

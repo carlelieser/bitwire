@@ -76,6 +76,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         notify::notification_permission,
         notify::notify_added,
         notify::take_shown_jobs,
+        notify::take_unshown_notices,
         notify::open_notification_settings,
         window::apply_shell_settings,
         window::has_tray,
