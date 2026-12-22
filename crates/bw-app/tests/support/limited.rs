@@ -16,6 +16,7 @@ use bw_testkit::fakes::{
 use tokio::time::Instant;
 
 use super::flowing::Flowing;
+use super::gated_state::GatedState;
 use super::verifying::{Events, storage};
 use super::{folder, within};
 
@@ -24,7 +25,7 @@ pub struct Limited {
     pub protocol: Arc<Flowing>,
     pub storage: Arc<MemoryStorage>,
     pub state: Arc<MemoryState>,
-    events: Arc<Events>,
+    pub events: Arc<Events>,
 }
 
 /// `connections` per job, ranges split down to one 64 KiB block, no racing.
@@ -43,11 +44,17 @@ pub fn settings(connections: usize) -> Settings {
 
 impl Limited {
     pub async fn start(protocol: Flowing, settings: Settings) -> Self {
+        let state = Arc::new(GatedState::new(Arc::new(MemoryState::default())));
+        Self::start_over(protocol, settings, state).await
+    }
+
+    /// Like [`Limited::start`], storing through `port`.
+    pub async fn start_over(protocol: Flowing, settings: Settings, port: Arc<GatedState>) -> Self {
         let protocol = Arc::new(protocol);
         let (events, storage) = (Arc::new(Events::default()), storage());
-        let state = Arc::new(MemoryState::default());
+        let state = Arc::clone(&port.inner);
         let ports = Ports {
-            state: state.clone(),
+            state: port,
             storage: storage.clone(),
             protocols: vec![protocol.clone()],
             clock: Arc::new(PausedClock::default()),

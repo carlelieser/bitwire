@@ -68,27 +68,19 @@ impl Bandwidth {
         self.change(|tree, _| tree.queues.remove(&queue).is_some());
     }
 
-    /// `job`'s own limit, in bytes per second; `None` is unlimited. Only a
-    /// running job has a bucket: one that starts later takes its limit
-    /// from its record.
-    pub fn set_job(&self, job: JobId, rate: Option<u64>) {
+    /// Pieces of `job`'s running transfer from now on, the one waiting
+    /// too, pass under the queue and the own limit its record has. Called
+    /// under the lock its commit took, so the limiter never holds an older
+    /// record than the store.
+    pub fn follow(&self, job: &JobRecord) {
         self.change(|tree, now| {
-            let Some(member) = tree.jobs.get_mut(&job) else {
+            let Some(member) = tree.jobs.get_mut(&job.id) else {
                 return false;
             };
-            set(&mut member.bucket, rate, now)
-        });
-    }
-
-    /// Pieces of `job` from now on pass under `queue`'s bucket, the one
-    /// waiting too.
-    pub fn moved(&self, job: JobId, queue: QueueId) {
-        self.change(|tree, _| {
-            let Some(member) = tree.jobs.get_mut(&job).filter(|member| member.queue != queue) else {
-                return false;
-            };
-            member.queue = queue;
-            true
+            let is_moved = member.queue != job.queue;
+            member.queue = job.queue;
+            let is_reset = set(&mut member.bucket, job.download_limit, now);
+            is_moved || is_reset
         });
     }
 
@@ -116,7 +108,7 @@ impl Bandwidth {
     }
 
     /// Starts a transfer of `job` under its queue and its own limit; a
-    /// transfer still ending keeps the bucket it had.
+    /// transfer still ending keeps the bucket it had, at `job`'s rate.
     fn join(&self, job: &JobRecord) {
         let now = self.clock.now();
         let mut tree = self.lock();
@@ -128,6 +120,8 @@ impl Bandwidth {
         });
         member.transfers += 1;
         self.is_limited.store(tree.has_rate(), Ordering::Release);
+        drop(tree);
+        self.follow(job);
     }
 
     /// Ends one transfer of `job`, giving back what it held, `spare` too

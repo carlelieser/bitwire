@@ -11,7 +11,7 @@ mod remote;
 use std::sync::Arc;
 
 use bw_core::ids::JobId;
-use bw_core::ports::{JobRecord, Preallocate, ProtocolPort, ResourceRecord};
+use bw_core::ports::{Preallocate, ProtocolPort, ResourceRecord};
 use bw_core::request::RangeRequest;
 use bw_core::segment::initial;
 use tokio::sync::watch;
@@ -55,7 +55,7 @@ impl Attempt<'_> {
         let remote = self.remote(&job, source).await?;
         let probe = self.probe(&remote).await?;
         // Held past the transfer, which asks the limiter whether it waited.
-        let paced = self.paced(&job, Arc::clone(&remote.protocol)).await?;
+        let paced = self.paced(Arc::clone(&remote.protocol)).await?;
         let plan = {
             let _naming = self.shared.naming.lock().await;
             let plan = self.plan(&job, previous, &probe).await?;
@@ -77,14 +77,10 @@ impl Attempt<'_> {
 
     /// The job's protocol with its streams paced under the queue the job
     /// is in now and its own limit now: either may have changed while it
-    /// probed. Joined first, so a change after the look is applied by the
-    /// change itself.
-    async fn paced(&self, job: &JobRecord, protocol: Arc<dyn ProtocolPort>) -> Result<Arc<Paced>, Halt> {
-        let paced = Paced::new(&self.shared.jobs.bandwidth, job, protocol);
-        let now = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
-        self.shared.jobs.bandwidth.moved(self.id, now.queue);
-        self.shared.jobs.bandwidth.set_job(self.id, now.download_limit);
-        Ok(Arc::new(paced))
+    /// probed.
+    async fn paced(&self, protocol: Arc<dyn ProtocolPort>) -> Result<Arc<Paced>, Halt> {
+        let paced = self.shared.jobs.paced(self.id, protocol).await;
+        Ok(Arc::new(paced.map_err(|_| Halt::Gone)?))
     }
 
     /// Opens the part file and tracks it; a fresh start first drops stale bytes.

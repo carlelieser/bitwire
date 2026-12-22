@@ -8,12 +8,12 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::JobId;
 use bw_core::job::{Event, State, transition};
 use bw_core::log::{JobLog, LogEvent};
-use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, StatePort, StateWrite};
+use bw_core::ports::{ClockPort, DomainEvent, EventSink, JobRecord, ProtocolPort, StatePort, StateWrite};
 use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
 use tokio::sync::Mutex;
 
-use crate::bandwidth::Bandwidth;
+use crate::bandwidth::{Bandwidth, Paced};
 use crate::progress::Progress;
 use crate::{AppError, log};
 
@@ -117,6 +117,7 @@ impl Jobs {
             waiting.restore();
             return Err(error.into());
         }
+        self.bandwidth.follow(&job);
         if previous != current {
             self.events.publish(DomainEvent::JobState {
                 job: id,
@@ -142,6 +143,7 @@ impl Jobs {
         let mut writes = extra;
         writes.extend(stored(&job, &before));
         self.state.commit(writes).await?;
+        self.bandwidth.follow(&job);
         Ok(job)
     }
 
@@ -165,7 +167,17 @@ impl Jobs {
         }
         writes.extend(extra);
         self.state.commit(writes).await?;
+        changed.iter().for_each(|job| self.bandwidth.follow(job));
         Ok(changed)
+    }
+
+    /// `id`'s protocol paced under the queue and the own limit its record
+    /// has, read under the lock every change takes, so none lands between
+    /// the read and the join.
+    pub async fn paced(&self, id: JobId, protocol: Arc<dyn ProtocolPort>) -> Result<Paced, AppError> {
+        let _guard = self.lock.lock().await;
+        let job = self.get(id).await?;
+        Ok(Paced::new(&self.bandwidth, &job, protocol))
     }
 
     /// Stores each job's completed bytes, with its segment map when it has

@@ -655,7 +655,10 @@ when it moves to another queue.
   buckets stays), every waiting piece looks again, and a piece is sized at
   the rate in effect after each wait. A
   job moved to another queue waits on that queue's bucket from its next
-  piece. What a job paid or reserved and will not pass goes back to the
+  piece. A job's queue and own limit reach the limiter under the lock its
+  record's commit takes, and a transfer joins the limiter from the record
+  read under that lock, so no change lands between and the limiter never
+  holds an older value than the store. What a job paid or reserved and will not pass goes back to the
   bucket when its attempt ends, a read waiting for it is dropped with it,
   or the job leaves the bucket's queue, so the next reservation gets it.
 - **Connections.** Under a limit a job runs no more connections than its

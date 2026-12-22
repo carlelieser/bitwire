@@ -123,9 +123,6 @@ impl Engine {
             }
         };
         jobs.update(id, change, writes).await?;
-        if let Some(limit) = download_limit {
-            self.core.shared.jobs.bandwidth.set_job(id, limit);
-        }
         jobs.events.publish(DomainEvent::JobUpdated { job: id });
         Ok(())
     }

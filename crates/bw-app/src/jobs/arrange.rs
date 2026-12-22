@@ -48,6 +48,7 @@ impl Jobs {
         self.state
             .commit(changed.iter().cloned().map(StateWrite::put_job).collect())
             .await?;
+        changed.iter().for_each(|job| self.bandwidth.follow(job));
         Ok(changed)
     }
 }

@@ -100,12 +100,10 @@ impl Engine {
         let to = self.default_queue;
         jobs.update_many(&ids, |job| job.queue = to, vec![StateWrite::DeleteQueue(id)])
             .await?;
-        let bandwidth = &self.core.shared.jobs.bandwidth;
         for job in ids {
-            bandwidth.moved(job, to);
             jobs.events.publish(DomainEvent::JobUpdated { job });
         }
-        bandwidth.forget_queue(id);
+        jobs.bandwidth.forget_queue(id);
         jobs.events.publish(DomainEvent::QueueRemoved { queue: id });
         self.core.kick();
         Ok(())
@@ -176,7 +174,6 @@ impl Engine {
         let jobs = &self.core.shared.jobs;
         let changed = jobs.arrange(ids, placement, queue).await?;
         for job in &changed {
-            self.core.shared.jobs.bandwidth.moved(job.id, job.queue);
             jobs.events.publish(DomainEvent::JobUpdated { job: job.id });
         }
         self.core.kick();
