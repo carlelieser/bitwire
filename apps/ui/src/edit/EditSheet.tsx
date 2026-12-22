@@ -31,7 +31,7 @@ export interface EditSheetProps {
 }
 
 export function EditSheet(props: EditSheetProps) {
-  const form = createEditForm(props.api, props.jobs, () => props.onClose());
+  const form = createEditForm(props.api, () => props.jobs, () => props.onClose());
   const fields = fieldsFor(props.jobs.length);
   const isChecksumFocused = props.focus === "checksum" && fields.includes("checksum");
   const fallback = createDefaultConnections(props.api);

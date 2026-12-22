@@ -1,6 +1,6 @@
 // The job view's timers and window-wide input.
 
-import { createSignal, onCleanup } from "solid-js";
+import { type Accessor, createMemo, createSignal, onCleanup } from "solid-js";
 
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { copier } from "../detail/copy";
@@ -98,10 +98,10 @@ export function createRemoval(api: EngineApi, table: JobTable) {
 }
 
 /** The questions and the clipboard copy the actions lead to, and what hands each its jobs. */
-export function createDialogs(api: EngineApi, table: JobTable) {
+export function createDialogs(api: EngineApi, table: JobTable, revision: Accessor<number>) {
   const removal = createRemoval(api, table);
   const redownload = createRedownload(api, table);
-  const edit = createEdit(table);
+  const edit = createEdit(table, revision);
   const copy = copier();
   const copyUrls = (ids: string[]) => {
     const { text, what } = urlCopy(ids.flatMap((id) => table.row(id) ?? []));
@@ -114,21 +114,45 @@ export function createDialogs(api: EngineApi, table: JobTable) {
 /** The field the edit sheet opens on. */
 export type EditFocus = "name" | "checksum";
 
-/** The edit sheet: the unfinished jobs it is about while it is open, and the field it opens on. */
-export function createEdit(table: JobTable) {
-  const [jobs, setJobs] = createSignal<readonly JobView[] | null>(null);
+/** The edit sheet: the unfinished jobs it is about while it is open, as the table has them now, and the field it opens on. A job the table lost stays as it was last seen. */
+export function createEdit(table: JobTable, revision: Accessor<number>) {
+  const [ids, setIds] = createSignal<readonly string[] | null>(null);
   const [focus, setFocus] = createSignal<EditFocus>("name");
-  const open = (ids: string[], field: EditFocus) => {
+  const seen = new Map<string, JobView>();
+  const jobs = createMemo(
+    () => {
+      const asked = ids();
+      revision();
+      return asked === null ? null : asked.flatMap((id) => seenJob(table, seen, id));
+    },
+    null,
+    { equals: sameJobs },
+  );
+  const open = (opened: string[], field: EditFocus) => {
     setFocus(field);
-    setJobs(ids.flatMap((id) => table.row(id)?.job ?? []));
+    seen.clear();
+    setIds(opened);
   };
   return {
     jobs,
     focus,
-    ask: (ids: string[]) => open(ids, "name"),
-    askChecksum: (ids: string[]) => open(ids, "checksum"),
-    close: () => setJobs(null),
+    ask: (opened: string[]) => open(opened, "name"),
+    askChecksum: (opened: string[]) => open(opened, "checksum"),
+    close: () => setIds(null),
   };
+}
+
+function seenJob(table: JobTable, seen: Map<string, JobView>, id: string): JobView[] {
+  const job = table.row(id)?.job ?? seen.get(id);
+  if (job === undefined) {
+    return [];
+  }
+  seen.set(id, job);
+  return [job];
+}
+
+function sameJobs(before: readonly JobView[] | null, after: readonly JobView[] | null): boolean {
+  return before === after || (before !== null && after !== null && before.length === after.length && before.every((job, index) => job === after[index]));
 }
 
 /** The re-download question: the jobs it is about while it is open, and what confirming does. */

@@ -1967,6 +1967,15 @@ not editable. With several jobs selected only Folder and Queue appear; a field
 whose values differ shows "Mixed" as placeholder; fields left untouched are
 not applied.
 
+While the sheet is open, a change to the job elsewhere (`job.updated`) is
+followed. A field the person has not touched, or has typed back to what the
+job had, shows the job's new value; a field they changed keeps their text.
+**Save** compares each field with the job as it is now, so a value the job has
+since come to have is not sent again and one that still differs is. This holds
+for Name, Folder, Queue, Checksum, Speed limit, and Connections. User agent,
+referrer, headers, and cookies are not in the job's events: they are what the
+sheet read when it opened, and **Save** compares with those.
+
 **Request options.** The engine never reports a header or cookie value, so the
 sheet cannot show one. It reads the job's saved options when it opens
 (`job.get` with `include: ["request"]`) and Advanced shows them as follows:

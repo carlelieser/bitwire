@@ -1,22 +1,22 @@
 // The edit sheet's live state: what was typed, whether a save is running,
 // and what the engine refused.
 
-import { createMemo, createSignal } from "solid-js";
+import { type Accessor, createMemo, createSignal } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
-import type { EngineApi, JobView } from "../engine/rpc.gen";
+import type { EngineApi, JobView, RequestView } from "../engine/rpc.gen";
 import { failureReason } from "../request/credentials";
-import { blankDraft, draftOf, draftProblem, type RequestDraft, requestUpdate, type SavedRequest, savedOf, typedHeaders } from "../request/model";
+import { draftOf, draftProblem, type RequestDraft, requestUpdate, savedOf, typedHeaders } from "../request/model";
 import { type Draft, type Field, isMixed, problems, type Refusal, save, saveRefusal, startValue, updates } from "./model";
 
-/** What was typed per field; a value equal to the start is no change. */
-function createDraft(jobs: readonly JobView[], onEdit: () => void) {
+/** What was typed per field; a field left untouched shows the job's value as it is now, and a value equal to it is no change. */
+function createDraft(jobs: Accessor<readonly JobView[]>, onEdit: () => void) {
   const [draft, setDraft] = createSignal<Draft>({});
-  const value = (field: Field) => draft()[field] ?? startValue(jobs, field);
-  const placeholder = (field: Field) => (draft()[field] === undefined && isMixed(jobs, field) ? "Mixed" : "");
+  const value = (field: Field) => draft()[field] ?? startValue(jobs(), field);
+  const placeholder = (field: Field) => (draft()[field] === undefined && isMixed(jobs(), field) ? "Mixed" : "");
   const set = (field: Field, next: string) => {
     const { [field]: _dropped, ...rest } = draft();
-    setDraft(next === startValue(jobs, field) ? rest : { ...rest, [field]: next });
+    setDraft(next === startValue(jobs(), field) ? rest : { ...rest, [field]: next });
     onEdit();
   };
   return { draft, value, placeholder, set };
@@ -38,33 +38,47 @@ function createFolderPicker(value: () => string, set: (folder: string) => void) 
   return { failure, clear: () => setFailure(undefined), choose };
 }
 
-/** The saved request options of a one-job edit, read when it opens, and what is typed over them. */
-function createRequestState(api: EngineApi, jobs: readonly JobView[], onEdit: () => void) {
-  const job = jobs.length === 1 ? jobs[0] : undefined;
-  const [saved, setSaved] = createSignal<SavedRequest>(savedOf(job, undefined));
-  const [draft, setDraft] = createSignal<RequestDraft>(draftOf(saved()));
+/** Whether two drafts of one option are the same text or choice. */
+function isSameOption(first: unknown, second: unknown): boolean {
+  return JSON.stringify(first) === JSON.stringify(second);
+}
+
+/** The saved request options of a one-job edit, and what is typed over them. The limit and the connections follow the job as it is now; the rest were read when the sheet opened. */
+function createRequestState(api: EngineApi, jobs: Accessor<readonly JobView[]>, onEdit: () => void) {
+  const job = () => (jobs().length === 1 ? jobs()[0] : undefined);
+  const [view, setView] = createSignal<RequestView>();
+  const [typed, setTyped] = createSignal<Partial<RequestDraft>>({});
   const [isLoaded, setLoaded] = createSignal(false);
   const [failure, setFailure] = createSignal<string | undefined>(undefined);
-  if (job !== undefined) {
-    api.jobGet({ id: job.id, include: ["request"] }).then(
-      (view) => {
-        const read = savedOf(job, view.request);
-        setSaved(read);
-        setDraft((typed) => ({ ...draftOf(read), connections: typed.connections, downloadLimit: typed.downloadLimit }));
+  const saved = createMemo(() => savedOf(job(), view()), undefined, { equals: isSameOption });
+  const draft = createMemo(() => ({ ...draftOf(saved()), ...typed() }), undefined, { equals: isSameOption });
+  const first = job();
+  if (first !== undefined) {
+    api.jobGet({ id: first.id, include: ["request"] }).then(
+      (reply) => {
+        setView(reply.request ?? {});
         setLoaded(true);
       },
       (error: unknown) => setFailure(failureReason(error)),
     );
   }
+  /** An option typed back to what is saved is untouched again, so it follows the job. */
   const change = (next: Partial<RequestDraft>) => {
-    setDraft({ ...draft(), ...next });
+    const start: Record<string, unknown> = { ...draftOf(saved()) };
+    const kept: Record<string, unknown> = { ...typed(), ...next };
+    for (const key of Object.keys(next)) {
+      if (isSameOption(kept[key], start[key])) {
+        delete kept[key];
+      }
+    }
+    setTyped(kept as Partial<RequestDraft>);
     onEdit();
   };
-  const scrub = () => setDraft(blankDraft());
+  const scrub = () => setTyped({});
   return { saved, draft, isLoaded, failure, change, scrub, update: () => requestUpdate(draft(), saved()), problem: () => draftProblem(draft()) };
 }
 
-export function createEditForm(api: EngineApi, jobs: readonly JobView[], onSaved: () => void) {
+export function createEditForm(api: EngineApi, jobs: Accessor<readonly JobView[]>, onSaved: () => void) {
   const [isSaving, setSaving] = createSignal(false);
   const [refused, setRefused] = createSignal<Refusal | undefined>(undefined);
   const picker = createFolderPicker(() => fields.value("folder"), (folder) => fields.set("folder", folder));
@@ -74,7 +88,7 @@ export function createEditForm(api: EngineApi, jobs: readonly JobView[], onSaved
   };
   const fields = createDraft(jobs, clearRefusal);
   const request = createRequestState(api, jobs, clearRefusal);
-  const calls = createMemo(() => updates(jobs, fields.draft(), request.update()));
+  const calls = createMemo(() => updates(jobs(), fields.draft(), request.update()));
   const found = createMemo(() => problems(fields.draft()));
   const isBlocked = () => refused() !== undefined && refused()?.field !== "sheet";
   const isValid = () => Object.keys(found()).length === 0 && request.problem() === undefined;

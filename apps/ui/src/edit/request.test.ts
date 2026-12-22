@@ -12,7 +12,7 @@ async function open(name: string, intercept?: Intercept) {
   const { api, calls } = await fakeApi("request-options", intercept);
   const job = (await api.jobList()).jobs.find((entry) => entry.name === name) as JobView;
   const saved: unknown[] = [];
-  const form = createRoot(() => createEditForm(api, [job], () => saved.push(true)));
+  const form = createRoot(() => createEditForm(api, () => [job], () => saved.push(true)));
   await Promise.resolve();
   await Promise.resolve();
   return { form, calls, api, job, saved };
