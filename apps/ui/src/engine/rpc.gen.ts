@@ -206,9 +206,9 @@ export interface ErrorData {
    */
   error?: ErrorCause;
   /**
-   * `invalid_input`: the request option that was refused.
+   * `invalid_input`: the parameter that was refused.
    */
-  field?: RequestField;
+  field?: ErrorField;
   /**
    * `duplicate`: the job that already has the input.
    */
@@ -226,6 +226,13 @@ export interface ErrorData {
    */
   takenName?: string;
 }
+
+/**
+ * The parameter a refusal is about (`data.field`), by the name the caller
+ * gave it. Each value is named on its own, so fields of other methods and
+ * settings join the list as they are, whatever their spelling.
+ */
+export type ErrorField = "headers" | "cookies" | "userAgent" | "referrer";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -526,11 +533,6 @@ export interface RemoveResult {
    */
   undo?: string;
 }
-
-/**
- * The request option a refusal is about.
- */
-export type RequestField = "headers" | "cookies" | "userAgent" | "referrer";
 
 /**
  * One extra request header.

@@ -104,9 +104,39 @@ pub struct ErrorData {
     /// `storage`: what went wrong on disk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<StorageErrorKind>,
-    /// `invalid_input`: the request option that was refused.
+    /// `invalid_input`: the parameter that was refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub field: Option<RequestField>,
+    pub field: Option<ErrorField>,
+}
+
+/// The parameter a refusal is about (`data.field`), by the name the caller
+/// gave it. Each value is named on its own, so fields of other methods and
+/// settings join the list as they are, whatever their spelling.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum ErrorField {
+    /// `job.add`'s `options.headers`.
+    #[serde(rename = "headers")]
+    Headers,
+    /// `job.add`'s `options.cookies`.
+    #[serde(rename = "cookies")]
+    Cookies,
+    /// `job.add`'s `options.userAgent`.
+    #[serde(rename = "userAgent")]
+    UserAgent,
+    /// `job.add`'s `options.referrer`.
+    #[serde(rename = "referrer")]
+    Referrer,
+}
+
+impl From<RequestField> for ErrorField {
+    fn from(field: RequestField) -> Self {
+        match field {
+            RequestField::Headers => Self::Headers,
+            RequestField::Cookies => Self::Cookies,
+            RequestField::UserAgent => Self::UserAgent,
+            RequestField::Referrer => Self::Referrer,
+        }
+    }
 }
 
 impl ErrorData {

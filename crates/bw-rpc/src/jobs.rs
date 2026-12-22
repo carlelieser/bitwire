@@ -273,7 +273,7 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
-        AppError::RequestOption(refusal) => data.field = Some(refusal.field),
+        AppError::RequestOption(refusal) => data.field = Some(refusal.field.into()),
         _ => {}
     }
     RpcError::with_data(data, error.to_string())

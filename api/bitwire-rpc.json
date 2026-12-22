@@ -411,13 +411,13 @@
           "field": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RequestField"
+                "$ref": "#/components/schemas/ErrorField"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "`invalid_input`: the request option that was refused."
+            "description": "`invalid_input`: the parameter that was refused."
           },
           "jobId": {
             "description": "`duplicate`: the job that already has the input.",
@@ -453,6 +453,31 @@
           "kind"
         ],
         "type": "object"
+      },
+      "ErrorField": {
+        "description": "The parameter a refusal is about (`data.field`), by the name the caller\ngave it. Each value is named on its own, so fields of other methods and\nsettings join the list as they are, whatever their spelling.",
+        "oneOf": [
+          {
+            "const": "headers",
+            "description": "`job.add`'s `options.headers`.",
+            "type": "string"
+          },
+          {
+            "const": "cookies",
+            "description": "`job.add`'s `options.cookies`.",
+            "type": "string"
+          },
+          {
+            "const": "userAgent",
+            "description": "`job.add`'s `options.userAgent`.",
+            "type": "string"
+          },
+          {
+            "const": "referrer",
+            "description": "`job.add`'s `options.referrer`.",
+            "type": "string"
+          }
+        ]
       },
       "ErrorKind": {
         "description": "Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus\nBitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].",
@@ -1212,16 +1237,6 @@
           "removed"
         ],
         "type": "object"
-      },
-      "RequestField": {
-        "description": "The request option a refusal is about.",
-        "enum": [
-          "headers",
-          "cookies",
-          "userAgent",
-          "referrer"
-        ],
-        "type": "string"
       },
       "RequestHeader": {
         "additionalProperties": false,
