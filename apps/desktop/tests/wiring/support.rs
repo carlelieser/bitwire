@@ -46,7 +46,11 @@ impl FakeDesk {
 
 impl Desk<MockRuntime> for FakeDesk {
     fn show(&self, app: &AppHandle<MockRuntime>, notification: Notification) {
-        let refusal = self.refusal.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let refusal = self
+            .refusal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         match refusal {
             Some(cause) => refused(app, Some(&notification.id), &cause),
             None => self.told().shown.push(notification),

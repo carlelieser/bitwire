@@ -121,7 +121,11 @@ fn a_notice_of_what_was_not_added_is_the_title_and_has_no_button() {
     let content = not_added(notice);
 
     assert_eq!(
-        (content.title.as_str(), content.body.as_str(), content.actions.len()),
+        (
+            content.title.as_str(),
+            content.body.as_str(),
+            content.actions.len()
+        ),
         (notice, "", 0)
     );
 }

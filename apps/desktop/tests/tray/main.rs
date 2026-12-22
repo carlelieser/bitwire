@@ -145,7 +145,11 @@ fn lists_the_latest_finished_downloads() {
 fn disables_open_and_reveal_for_a_download_whose_file_another_one_replaced() {
     let done = [
         job("own", "complete", json!({ "completedAt": NOW - 60 })),
-        job("replaced", "complete", json!({ "completedAt": NOW - 30, "fileReplaced": true })),
+        job(
+            "replaced",
+            "complete",
+            json!({ "completedAt": NOW - 30, "fileReplaced": true }),
+        ),
     ];
     let face = shown(&jobs(&done));
 
@@ -163,7 +167,10 @@ fn disables_open_and_reveal_for_a_download_whose_file_another_one_replaced() {
         })
     };
 
-    let item = |text: &str, action: Option<Action>| Entry::Item { text: text.into(), action };
+    let item = |text: &str, action: Option<Action>| Entry::Item {
+        text: text.into(),
+        action,
+    };
     assert_eq!(
         choices("replaced.zip"),
         Some(vec![item("Open", None), item("Reveal", None)])

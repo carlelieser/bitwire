@@ -43,8 +43,8 @@ impl Desk<Wry> for System {
 /// Shows it. One the person must hear of is refused when the system says
 /// notifications are off, since some systems accept a toast and drop it.
 async fn show_or_refuse(app: &AppHandle, notification: &Notification) -> Result<(), String> {
-    let is_off = notification.kind.must_reach()
-        && matches!(platform::permission(app).await, Ok(Permission::Denied));
+    let is_off =
+        notification.kind.must_reach() && matches!(platform::permission(app).await, Ok(Permission::Denied));
     if is_off {
         return Err(OFF.to_owned());
     }
