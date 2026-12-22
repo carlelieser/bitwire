@@ -29,7 +29,7 @@ pub struct AddParams {
 #[serde(untagged)]
 pub enum AddInput {
     Input(String),
-    Entry(AddEntry),
+    Entry(Box<AddEntry>),
 }
 
 impl<'de> Deserialize<'de> for AddInput {
@@ -52,14 +52,15 @@ impl<'de> Visitor<'de> for InputVisitor {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<AddInput, A::Error> {
-        AddEntry::deserialize(de::value::MapAccessDeserializer::new(map)).map(AddInput::Entry)
+        AddEntry::deserialize(de::value::MapAccessDeserializer::new(map)).map(|entry| AddInput::Entry(Box::new(entry)))
     }
 }
 
 impl AddInput {
     pub fn input(&self) -> &str {
         match self {
-            Self::Input(input) | Self::Entry(AddEntry { input, .. }) => input,
+            Self::Input(input) => input,
+            Self::Entry(entry) => &entry.input,
         }
     }
 
