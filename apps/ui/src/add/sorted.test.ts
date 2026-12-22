@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import builtinTable from "../../../../api/builtin-categories.json";
 import { type LiveCategories, itemsOf } from "../categories/list";
-import { checking } from "./model";
+import { checking, type Entry } from "./model";
 import { sortedFolders } from "./sorted";
 
 const settings = (isSorting: boolean): LiveCategories => ({
@@ -12,7 +12,7 @@ const settings = (isSorting: boolean): LiveCategories => ({
   downloadFolder: "/Users/me/Downloads",
 });
 
-const row = (name: string) => checking(`https://a.example/${name}`);
+const row = (name: string): Entry => ({ ...checking(`https://a.example/${name}`), status: { kind: "ready", probe: { hasRanges: true } } });
 
 describe("sortedFolders", () => {
   it("is none while sorting is off or the settings are not read", () => {
@@ -33,6 +33,13 @@ describe("sortedFolders", () => {
     expect(sortedFolders([{ ...row("a.pdf"), name: "a.pdf " }], settings(true))?.names).toEqual(["Documents"]);
     expect(sortedFolders([row("a.mkv.")], settings(true))?.names).toEqual(["Anime"]);
     expect(sortedFolders([row("a.zip/")], settings(true))).toEqual({ folders: ["/Users/me/Downloads/Other"], names: ["Other"] });
+  });
+
+  it("says nothing while the probe of a row to be added is still naming it", () => {
+    const naming = checking("https://a.example/a.pdf");
+
+    expect(sortedFolders([row("b.pdf"), naming], settings(true))).toBeUndefined();
+    expect(sortedFolders([row("b.pdf"), { ...naming, isChecked: false }], settings(true))?.names).toEqual(["Documents"]);
   });
 
   it("lists each folder and name once, for the rows to be added only", () => {

@@ -214,6 +214,11 @@ describe("a row's category", () => {
     expect(automaticCategory(ready(row("files.zip/"), { mime: "application/pdf" }), lists)).toBe("documents");
   });
 
+  it("is not known while the probe that names the row is running, unless a name was typed", () => {
+    expect(automaticCategory(row("film.mkv"), lists)).toBeUndefined();
+    expect(automaticCategory({ ...row("film.mkv"), name: "film.pdf" }, lists)).toBe("documents");
+  });
+
   it("keeps the name and type of the last probe that answered when an option is refused", () => {
     const answered = ready(row("download"), { suggestedName: "report.pdf", mime: "application/pdf" });
 

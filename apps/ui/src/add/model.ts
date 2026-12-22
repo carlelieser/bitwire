@@ -175,8 +175,12 @@ function nameForRules(entry: Entry): string {
   return url === null ? entry.input : decodeURIComponent(url.pathname.split("/").pop() ?? "");
 }
 
-/** The category the rules give the row now: the name the engine will save it under, and the media type its probe reported. */
-export function automaticCategory(entry: Entry, items: readonly CategoryItem[]): string {
+/** The category the rules give the row now: the name the engine will save it under, and the media type its probe reported; none while the probe that names the row is still running. */
+export function automaticCategory(entry: Entry, items: readonly CategoryItem[]): string | undefined {
+  const isNameKnown = (entry.name ?? "").trim() !== "" || entry.status.kind !== "checking";
+  if (!isNameKnown) {
+    return undefined;
+  }
   return assignCategory(nameForRules(entry), probeOf(entry)?.mime, items);
 }
 
