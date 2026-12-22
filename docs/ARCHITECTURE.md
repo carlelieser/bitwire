@@ -978,7 +978,7 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, and whether the job ignores `Content-Digest` (§7.6) |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, and whether the job ignores `Content-Digest` (§7.6); `state_name` (the state without its details) and `size_key` (the total size, -1 when unknown) are generated columns, and `name_key` is the name as it sorts, written with the row through the SQL function `bw_sort_name`. Each filter and sort of the job list has an index ending in `id` (state, state then time added, queue, time added, size, name), so a page is read from its cursor on |
 | `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |

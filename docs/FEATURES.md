@@ -535,6 +535,14 @@ User-editable.
   of unknown size is outside any size bound. Category filters come with
   categories (F-3.3).
 - Retention: keep forever / N days / N items; "clear completed" action.
+- The 100 ms bound holds up to 100,000 jobs, the history size search
+  supports. A page in any order, alone or with one state or a queue, reads
+  about a page (under 1 ms over 1M jobs). A search reads every match from
+  the index, so a page of a word nearly every job has costs about 13 ms
+  over 100k jobs and 140 ms over 1M, and its total about 4 ms and 40 ms.
+  A date or size bound beside a state, and a total with any filter, read
+  every job the state or index range holds: 6 to 13 ms over 100k, 70 to
+  130 ms over 1M (store benchmark, release build, macOS).
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
@@ -1104,6 +1112,13 @@ the code and data.
   {the download | n downloads}: {reason}".
 - Sorting by Speed, ETA, or Progress orders rows once, when the header is
   clicked; live values do not move rows. Clicking the header again re-sorts.
+- The engine sorts by Added, Name, Size, and State; the window orders
+  Progress, Speed, ETA, Connections, and Checksum itself, as only it holds
+  their live values. Name ignores case and accents, folded as search words
+  are (F-3.4), then compares by code point; State compares the state's name
+  (`active` first). An unknown size comes before every known one. Rows that
+  tie go by id, and descending is the exact reverse of ascending, ties
+  included.
 - A row whose job leaves the current view (finishes while viewing
   Downloading) is removed, unless selected; a selected row stays, dimmed,
   until deselected.
