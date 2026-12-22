@@ -1467,8 +1467,8 @@
             },
             "type": "array"
           },
-          "referrer": {
-            "description": "Without its query, where tokens and signatures travel.",
+          "referrerOrigin": {
+            "description": "The referrer's origin alone, such as `https://example.com`: its path\nand query can name a private page, so they stay sealed like the\ncookies. The origin is what every other site is sent anyway.",
             "type": [
               "string",
               "null"

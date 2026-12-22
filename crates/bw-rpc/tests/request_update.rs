@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use support::{Peer, URL};
 
 const BODY: &[u8] = b"twelve bytes";
-const SECRETS: [&str; 3] = ["c00k1e-s3cret", "t0ken-s3cret", "n3w-s3cret"];
+const SECRETS: [&str; 4] = ["c00k1e-s3cret", "t0ken-s3cret", "n3w-s3cret", "pr1vate-page"];
 
 fn assert_hidden(what: &str, value: &Value) {
     let text = value.to_string();
@@ -26,7 +26,7 @@ async fn with_job() -> (Peer, Value) {
         "cookies": "session=c00k1e-s3cret; theme=dark",
         "headers": [{ "name": "Authorization", "value": "Bearer t0ken-s3cret" }],
         "userAgent": "Agent/1",
-        "referrer": "https://example.com/page?sig=abc#top",
+        "referrer": "https://example.com/pr1vate-page?sig=abc#top",
         "maxConnections": 3,
     });
     let queue = peer.ok("queue.list", json!({})).await["queues"][0]["id"].clone();
@@ -58,7 +58,7 @@ async fn the_request_view_names_options_without_their_values() {
         view,
         json!({
             "userAgent": "Agent/1",
-            "referrer": "https://example.com/page",
+            "referrerOrigin": "https://example.com",
             "headerNames": ["Authorization"],
             "cookies": { "count": 2, "names": ["session", "theme"] },
         })

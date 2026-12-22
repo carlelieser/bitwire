@@ -658,9 +658,11 @@ export interface RequestView {
    */
   headerNames?: string[];
   /**
-   * Without its query, where tokens and signatures travel.
+   * The referrer's origin alone, such as `https://example.com`: its path
+   * and query can name a private page, so they stay sealed like the
+   * cookies. The origin is what every other site is sent anyway.
    */
-  referrer?: string;
+  referrerOrigin?: string;
   /**
    * Absent when Bitwire sends its own.
    */

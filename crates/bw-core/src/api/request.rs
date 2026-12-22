@@ -3,7 +3,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use url::Url;
 
 use crate::request::{RequestContext, Secret};
 
@@ -93,9 +92,11 @@ pub struct RequestView {
     /// Absent when Bitwire sends its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_agent: Option<String>,
-    /// Without its query, where tokens and signatures travel.
+    /// The referrer's origin alone, such as `https://example.com`: its path
+    /// and query can name a private page, so they stay sealed like the
+    /// cookies. The origin is what every other site is sent anyway.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub referrer: Option<String>,
+    pub referrer_origin: Option<String>,
     /// The extra headers' names, in order; a repeated name repeats.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub header_names: Vec<String>,
@@ -117,7 +118,10 @@ impl From<&RequestContext> for RequestView {
     fn from(context: &RequestContext) -> Self {
         Self {
             user_agent: context.user_agent.clone(),
-            referrer: context.referrer.as_deref().map(without_query),
+            referrer_origin: context
+                .referrer
+                .as_deref()
+                .map(|referrer| referrer.origin().ascii_serialization()),
             header_names: context.headers.iter().map(|(name, _)| name.clone()).collect(),
             cookies: context
                 .cookies
@@ -125,12 +129,6 @@ impl From<&RequestContext> for RequestView {
                 .map(|cookies| cookie_names(cookies.expose())),
         }
     }
-}
-
-fn without_query(url: &Url) -> String {
-    let mut shown = url.clone();
-    shown.set_query(None);
-    shown.to_string()
 }
 
 /// The pairs of a `Cookie` value; a pair's name is what comes before `=`.
