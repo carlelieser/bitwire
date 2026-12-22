@@ -42,10 +42,11 @@ impl Pace {
 }
 
 impl Paced {
-    /// Paces `job`'s transfer over `inner` under its queue's bucket, until
-    /// the job moves; ends once this and every stream it opened drop.
+    /// Paces `job`'s transfer over `inner` under its own limit and its
+    /// queue's bucket, until the job moves; ends once this and every
+    /// stream it opened drop.
     pub fn new(bandwidth: &Arc<Bandwidth>, job: &JobRecord, inner: Arc<dyn ProtocolPort>) -> Self {
-        bandwidth.join(job.id, job.queue);
+        bandwidth.join(job);
         let pace = Pace {
             bandwidth: Arc::clone(bandwidth),
             job: job.id,

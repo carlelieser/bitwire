@@ -76,12 +76,14 @@ impl Attempt<'_> {
     }
 
     /// The job's protocol with its streams paced under the queue the job
-    /// is in now: it may have moved while it probed. Joined first, so a
-    /// move after the look is applied by the move itself.
+    /// is in now and its own limit now: either may have changed while it
+    /// probed. Joined first, so a change after the look is applied by the
+    /// change itself.
     async fn paced(&self, job: &JobRecord, protocol: Arc<dyn ProtocolPort>) -> Result<Arc<Paced>, Halt> {
         let paced = Paced::new(&self.shared.bandwidth, job, protocol);
         let now = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         self.shared.bandwidth.moved(self.id, now.queue);
+        self.shared.bandwidth.set_job(self.id, now.download_limit);
         Ok(Arc::new(paced))
     }
 

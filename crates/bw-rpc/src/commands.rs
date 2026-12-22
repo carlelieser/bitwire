@@ -19,7 +19,7 @@ use serde_json::Value;
 
 use crate::jobs::{app_error, invalid_params, job_id, job_view, locator, user_checksum};
 use crate::queues::queue_id;
-use crate::request::{refused, request_change};
+use crate::request::{app_error_within, refused, request_change};
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
 
@@ -95,11 +95,12 @@ pub async fn update(engine: &Engine, params: Value) -> Outcome {
             .transpose()?,
         request,
         max_connections: params.max_connections,
+        download_limit: params.download_limit,
     };
     let job = engine
         .update_job(job_id(&params.id)?, change)
         .await
-        .map_err(app_error)?;
+        .map_err(|error| app_error_within("", error))?;
     reply(&job_view(engine, &job))
 }
 

@@ -1,7 +1,7 @@
-//! The download limiter (ARCHITECTURE §7.4): a bucket for the engine and
-//! one for each queue. Each chunk a job's connections read passes on a
-//! piece at a time, once every bucket above the job has earned it, so the
-//! tightest one decides. A job's connections take turns, so jobs share a
+//! The download limiter (ARCHITECTURE §7.4): a bucket for the engine, one
+//! for each queue, and one for each running job. Each chunk a job's
+//! connections read passes on a piece at a time, once every bucket above
+//! them has earned it, so the tightest one decides. A job's connections take turns, so jobs share a
 //! bucket evenly however many connections each runs. Rates change at once,
 //! for pieces already waiting too.
 
@@ -11,13 +11,14 @@ mod tree;
 mod turns;
 
 use std::collections::HashMap;
+use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use bw_core::bandwidth::Bucket;
 use bw_core::ids::{JobId, QueueId};
-use bw_core::ports::ClockPort;
+use bw_core::ports::{ClockPort, JobRecord};
 use tokio::sync::watch;
 
 use self::credit::Credit;
@@ -67,6 +68,18 @@ impl Bandwidth {
         self.change(|tree, _| tree.queues.remove(&queue).is_some());
     }
 
+    /// `job`'s own limit, in bytes per second; `None` is unlimited. Only a
+    /// running job has a bucket: one that starts later takes its limit
+    /// from its record.
+    pub fn set_job(&self, job: JobId, rate: Option<u64>) {
+        self.change(|tree, now| {
+            let Some(member) = tree.jobs.get_mut(&job) else {
+                return false;
+            };
+            set(&mut member.bucket, rate, now)
+        });
+    }
+
     /// Pieces of `job` from now on pass under `queue`'s bucket, the one
     /// waiting too.
     pub fn moved(&self, job: JobId, queue: QueueId) {
@@ -102,14 +115,19 @@ impl Bandwidth {
         *self.changed.borrow()
     }
 
-    fn join(&self, job: JobId, queue: QueueId) {
+    /// Starts a transfer of `job` under its queue and its own limit; a
+    /// transfer still ending keeps the bucket it had.
+    fn join(&self, job: &JobRecord) {
+        let now = self.clock.now();
         let mut tree = self.lock();
-        let member = tree.jobs.entry(job).or_insert(Member {
-            queue,
+        let member = tree.jobs.entry(job.id).or_insert_with(|| Member {
+            queue: job.queue,
+            bucket: Bucket::new(job.download_limit.and_then(NonZeroU64::new), now),
             transfers: 0,
             waits: 0,
         });
         member.transfers += 1;
+        self.is_limited.store(tree.has_rate(), Ordering::Release);
     }
 
     /// Ends one transfer of `job`, giving back what it held, `spare` too
@@ -126,6 +144,7 @@ impl Bandwidth {
         member.transfers -= 1;
         if member.transfers == 0 {
             tree.jobs.remove(&job);
+            self.is_limited.store(tree.has_rate(), Ordering::Release);
         }
     }
 
@@ -191,9 +210,7 @@ impl Bandwidth {
         if !edit(&mut tree, now) {
             return;
         }
-        let is_limited =
-            tree.global.rate().is_some() || tree.queues.values().any(|queue| queue.rate().is_some());
-        self.is_limited.store(is_limited, Ordering::Release);
+        self.is_limited.store(tree.has_rate(), Ordering::Release);
         self.changed.send_modify(|version| *version += 1);
         drop(tree);
     }

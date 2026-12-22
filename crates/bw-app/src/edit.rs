@@ -1,7 +1,7 @@
 //! `job.update` (FEATURES, Job editor): renaming a job, moving it to
 //! another folder or queue, and changing its checksum, request options,
-//! and connection limit. An active job is paused while its partial file
-//! moves, then resumed.
+//! connection limit, and download limit. An active job is paused while its
+//! partial file moves, then resumed.
 
 use std::path::{Path, PathBuf};
 
@@ -9,6 +9,7 @@ use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::filename::sanitize;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Event, PauseReason, ResumeScope, State};
+use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::path::TargetPath;
 use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, StateWrite, StorageErrorKind, StoragePort};
 use bw_core::scheduler::holds_slot;
@@ -35,6 +36,9 @@ pub struct JobChange {
     pub request: RequestChange,
     /// The job's own connection limit; `Some(None)` uses `connections.per_job`.
     pub max_connections: Option<Option<u16>>,
+    /// The job's own download limit in bytes per second; `Some(None)`
+    /// removes it.
+    pub download_limit: Option<Option<u64>>,
 }
 
 /// Where the job's file is now and where it goes.
@@ -69,8 +73,8 @@ impl Engine {
         let name = change.name.as_deref().map(valid_name).transpose()?;
         change.request.check().map_err(AppError::RequestOption)?;
         check_connections(change.max_connections.flatten()).map_err(AppError::RequestOption)?;
-        self.set_options(id, change.request, change.max_connections)
-            .await?;
+        check_limit(change.download_limit.flatten(), LimitField::DownloadLimit)?;
+        self.set_options(id, &change).await?;
         if name.is_some() || change.directory.is_some() {
             self.relocate(&job, name, change.directory).await?;
         }
@@ -83,16 +87,19 @@ impl Engine {
         self.job(id).await
     }
 
-    /// Stores changed request options and connection limit together, with
-    /// the context's next revision. A running attempt keeps what it started
-    /// with; the next one uses them.
-    async fn set_options(
-        &self,
-        id: JobId,
-        request: RequestChange,
-        max_connections: Option<Option<u16>>,
-    ) -> Result<(), AppError> {
-        if request.is_empty() && max_connections.is_none() {
+    /// Stores changed request options, connection limit, and download
+    /// limit together, with the context's next revision. A running attempt
+    /// keeps the options and connection limit it started with, and the next
+    /// one uses them; the download limit applies to it at once.
+    async fn set_options(&self, id: JobId, change: &JobChange) -> Result<(), AppError> {
+        let JobChange {
+            request,
+            max_connections,
+            download_limit,
+            ..
+        } = change.clone();
+        let is_limits_kept = max_connections.is_none() && download_limit.is_none();
+        if request.is_empty() && is_limits_kept {
             return Ok(());
         }
         let _editing = self.core.shared.contexts.editing.lock().await;
@@ -108,11 +115,17 @@ impl Engine {
             if let Some(count) = max_connections {
                 job.max_connections = count;
             }
+            if let Some(limit) = download_limit {
+                job.download_limit = limit;
+            }
             if let Some(next) = revision {
                 job.context_revision = next;
             }
         };
         jobs.update(id, change, writes).await?;
+        if let Some(limit) = download_limit {
+            self.core.shared.bandwidth.set_job(id, limit);
+        }
         jobs.events.publish(DomainEvent::JobUpdated { job: id });
         Ok(())
     }

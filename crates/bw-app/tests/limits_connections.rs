@@ -1,11 +1,13 @@
 //! ARCHITECTURE §7.4: under a limit a job runs no more connections than
-//! its share keeps receiving, and gets its count back once the limit ends.
+//! its share keeps receiving, its own limit included, and gets its count
+//! back once the limit ends.
 
 mod support;
 
 use std::time::Duration;
 
-use bw_app::{ConnectionStatus, NewQueue, Settings};
+use bw_app::{AddJob, ConnectionStatus, JobChange, NewJob, NewQueue, Settings};
+use bw_core::locator::Locator;
 use support::flowing::Flowing;
 use support::limited::{Limited, settings};
 
@@ -74,6 +76,42 @@ async fn a_job_gets_its_connections_back_once_the_limit_is_lifted() {
         .protocol
         .hold_after(*fixture.protocol.delivered().borrow());
     fixture.engine.set_download_limit(None).await.expect("lift");
+    fixture.protocol.opened(4).await;
+    fixture.protocol.release();
+
+    fixture.completed(id, A).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_runs_the_connections_its_own_limit_keeps_receiving() {
+    const A: &str = "https://example.com/a.bin";
+    let quick_to_stall = Settings {
+        stall_after: Duration::from_secs(1),
+        ..settings(4)
+    };
+    let fixture = Limited::start(Flowing::default().serving(A, 16 * BLOCK), quick_to_stall).await;
+    let job = AddJob {
+        input: Locator::parse(A).expect("fixture URL"),
+        directory: None,
+        queue: None,
+    };
+    let own = NewJob {
+        download_limit: Some(1_000),
+        ..NewJob::from(job)
+    };
+    let id = fixture.engine.add(own).await.expect("add").id;
+
+    // As under the engine's limit above: two connections at 1 KB/s.
+    fixture.delivered(3 * CHUNK).await;
+    assert_eq!(fixture.protocol.opens(A).len(), 2);
+    fixture
+        .protocol
+        .hold_after(*fixture.protocol.delivered().borrow());
+    let cleared = JobChange {
+        download_limit: Some(None),
+        ..JobChange::default()
+    };
+    fixture.engine.update_job(id, cleared).await.expect("clear");
     fixture.protocol.opened(4).await;
     fixture.protocol.release();
 

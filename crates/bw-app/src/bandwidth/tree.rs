@@ -20,6 +20,9 @@ pub(super) struct Tree {
 /// A job whose transfer runs.
 pub(super) struct Member {
     pub queue: QueueId,
+    /// The job's own limit, the level under its queue's; it moves with
+    /// the job.
+    pub bucket: Bucket,
     /// Transfers of the job not yet dropped; an ending one may outlive
     /// the start of the next.
     pub transfers: usize,
@@ -31,13 +34,24 @@ pub(super) struct Member {
 pub(super) enum Level {
     Global,
     Queue(QueueId),
+    Job(JobId),
 }
 
 impl Tree {
-    /// The buckets above `job`: the engine's, then its queue's.
+    /// The buckets above `job`'s connections: the engine's, its queue's,
+    /// then its own.
     pub fn levels(&self, job: JobId) -> impl Iterator<Item = Level> {
-        let queue = self.jobs.get(&job).map(|member| Level::Queue(member.queue));
-        std::iter::once(Level::Global).chain(queue)
+        let member = self.jobs.get(&job);
+        let queue = member.map(|member| Level::Queue(member.queue));
+        let own = member.map(|_| Level::Job(job));
+        std::iter::once(Level::Global).chain(queue).chain(own)
+    }
+
+    /// Whether any bucket has a rate.
+    pub fn has_rate(&self) -> bool {
+        let is_queue_limited = self.queues.values().any(|queue| queue.rate().is_some());
+        let is_job_limited = self.jobs.values().any(|member| member.bucket.rate().is_some());
+        self.global.rate().is_some() || is_queue_limited || is_job_limited
     }
 
     /// The most of a chunk of `job` that may pass at once: a piece of the
@@ -48,13 +62,15 @@ impl Tree {
     }
 
     /// What `job` gets when every job under each limited bucket above it
-    /// takes an even share, in bytes per second; `None` without a limit.
+    /// takes an even share, its own bucket being its alone, in bytes per
+    /// second; `None` without a limit.
     pub fn share(&self, job: JobId) -> Option<u64> {
         let shares = self.levels(job).filter_map(|level| {
             let rate = self.bucket(level)?.rate()?.get();
-            let under = self.jobs.values().filter(|member| match level {
+            let under = self.jobs.iter().filter(|(id, member)| match level {
                 Level::Global => true,
                 Level::Queue(queue) => member.queue == queue,
+                Level::Job(own) => **id == own,
             });
             Some(rate / (under.count() as u64).max(1))
         });
@@ -65,6 +81,15 @@ impl Tree {
         match level {
             Level::Global => Some(&self.global),
             Level::Queue(queue) => self.queues.get(&queue),
+            Level::Job(job) => self.jobs.get(&job).map(|member| &member.bucket),
+        }
+    }
+
+    fn bucket_mut(&mut self, level: Level) -> Option<&mut Bucket> {
+        match level {
+            Level::Global => Some(&mut self.global),
+            Level::Queue(queue) => self.queues.get_mut(&queue),
+            Level::Job(job) => self.jobs.get_mut(&job).map(|member| &mut member.bucket),
         }
     }
 
@@ -76,22 +101,21 @@ impl Tree {
             bytes,
         } in unused
         {
-            let bucket = match level {
-                Level::Global => Some(&mut self.global),
-                Level::Queue(queue) => self.queues.get_mut(&queue),
-            };
+            let bucket = self.bucket_mut(level);
             if let Some(bucket) = bucket.filter(|bucket| bucket.version() == version) {
                 bucket.give_back(bytes);
             }
         }
     }
 
-    /// The buckets above `job` that have a rate.
+    /// The buckets above `job`'s connections that have a rate.
     pub fn limited(&mut self, job: JobId) -> Vec<(Level, &mut Bucket)> {
-        let queue = self.jobs.get(&job).map(|member| member.queue);
+        let member = self.jobs.get_mut(&job);
+        let queue = member.as_ref().map(|member| member.queue);
         let global = std::iter::once((Level::Global, &mut self.global));
         let queue = queue.and_then(|queue| Some((Level::Queue(queue), self.queues.get_mut(&queue)?)));
-        let buckets = global.chain(queue);
+        let own = member.map(|member| (Level::Job(job), &mut member.bucket));
+        let buckets = global.chain(queue).chain(own);
         buckets.filter(|(_, bucket)| bucket.rate().is_some()).collect()
     }
 }

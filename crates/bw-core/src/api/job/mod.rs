@@ -79,6 +79,10 @@ pub struct JobView {
     /// The job's own connection limit; absent when it uses `connections.per_job`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_connections: Option<u16>,
+    /// The job's own download limit in bytes per second; absent when it
+    /// has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_limit: Option<u64>,
     /// Only from `job.get` with `include: ["segments"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<SegmentsView>,
@@ -183,6 +187,7 @@ impl JobView {
             position: job.position,
             checksums: checksum_views(job, is_supported),
             max_connections: job.max_connections,
+            download_limit: job.download_limit,
             segments: None,
             connections: None,
             request: None,

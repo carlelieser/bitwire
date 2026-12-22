@@ -150,6 +150,10 @@ pub struct AddOptions {
     /// `connections.per_job`; the per-host and total caps still apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_connections: Option<u16>,
+    /// Bytes per second each job downloads at most, 1,000 to
+    /// 100,000,000,000, under its queue's and the engine's limits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_limit: Option<u64>,
     /// Extra request headers, in order; a name may repeat.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headers: Vec<RequestHeader>,

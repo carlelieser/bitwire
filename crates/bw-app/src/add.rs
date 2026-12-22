@@ -7,6 +7,7 @@ use bw_core::api::add::OnDuplicate;
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
+use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
 use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
@@ -42,6 +43,8 @@ pub struct NewJob {
     pub context: RequestContext,
     /// Its own connection limit; `None` uses `connections.per_job`.
     pub max_connections: Option<u16>,
+    /// Its own download limit in bytes per second; `None` has none.
+    pub download_limit: Option<u64>,
 }
 
 impl From<AddJob> for NewJob {
@@ -52,6 +55,7 @@ impl From<AddJob> for NewJob {
             checksums: Vec::new(),
             context: RequestContext::default(),
             max_connections: None,
+            download_limit: None,
         }
     }
 }
@@ -110,6 +114,7 @@ impl Engine {
             let new: NewJob = add.into();
             request_rules::check(&new.context).map_err(AppError::RequestOption)?;
             check_connections(new.max_connections).map_err(AppError::RequestOption)?;
+            check_limit(new.download_limit, LimitField::DownloadLimit)?;
             let context = new.context.clone();
             let (record, chosen_name) = self.record(new).await?;
             extras.named.extend(chosen_name);
@@ -187,7 +192,7 @@ impl Engine {
             checksums: new.checksums,
             mismatch_restarts: 0,
             max_connections: new.max_connections,
-            download_limit: None,
+            download_limit: new.download_limit,
             ignores_content_digest: false,
             has_seen_content_digest: false,
         };

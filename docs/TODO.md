@@ -41,8 +41,8 @@ has decided yet.
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | `job.get` `include`: under `request` the probe's last response (status and headers) | Stored response headers | Unscheduled |
-| `job.add` per-job speed limit and sign-in | Per-job request options | Phase 3 |
-| Edit per-job speed limit and sign-in with `job.update`, and their fields in the Advanced section of the add dialog and the editor | Per-job request options | Phase 3 |
+| `job.add` per-job sign-in | Per-job request options | Phase 3 |
+| Edit per-job sign-in with `job.update`, and the speed limit and sign-in fields in the Advanced section of the add dialog and the editor | Per-job request options | Phase 3 |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
 
