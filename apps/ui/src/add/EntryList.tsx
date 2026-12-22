@@ -61,6 +61,12 @@ function EntryStatus(props: { entry: Entry; onRetry: () => void }) {
   return (
     <span class="add-entry-status" classList={{ "is-failed": props.entry.status.kind === "failed" }} role="status">
       <Switch>
+        <Match when={props.entry.categoryRefusal !== undefined}>
+          <span class="failed">
+            Category refused
+            <span class="failed-reason">See Category</span>
+          </span>
+        </Match>
         <Match when={props.entry.status.kind === "checking"}>
           <span class="add-spinner" aria-hidden={true} />
           Checking…

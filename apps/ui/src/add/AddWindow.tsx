@@ -12,6 +12,8 @@ import { JobSync } from "../jobs/sync";
 import { JobTable } from "../jobs/table";
 import type { Shell } from "../shell";
 import { ToastHost, toasts } from "../components";
+import { CategoriesProvider } from "../categories/context";
+import { createLiveCategories } from "../categories/live";
 import { AddDialog } from "./AddDialog";
 import { createDropTarget } from "./drop";
 import { DropHint } from "./DropHint";
@@ -44,6 +46,7 @@ export function AddWindow(props: AddWindowProps) {
 
 function StandaloneDialog(props: AddWindowProps) {
   const api = new EngineApi(props.transport);
+  const categories = createLiveCategories(api, props.transport);
   const table = new JobTable();
   const sync = new JobSync(api, table, () => undefined);
   onCleanup(() => sync.stop());
@@ -55,6 +58,7 @@ function StandaloneDialog(props: AddWindowProps) {
   return (
     <Show when={added.isOpen()}>
       <DropHint isOver={isDropOver} />
+      <CategoriesProvider value={categories}>
       <AddDialog
           api={api}
           isStandalone
@@ -67,6 +71,7 @@ function StandaloneDialog(props: AddWindowProps) {
           onAdded={(jobs, notApplied) => reportAdded(props.shell, jobs, notApplied)}
           chooseFolder={props.shell.chooseFolder}
         />
+      </CategoriesProvider>
     </Show>
   );
 }

@@ -2,15 +2,18 @@
 // With one row they sit apart, Name above Folder and Checksum below Queue
 // ("Layout, one URL"); with several, together in the row's detail panel.
 
-import { Show } from "solid-js";
+import { type Accessor, Show } from "solid-js";
 
+import type { LiveCategories } from "../categories/list";
+import { AUTOMATIC } from "../category/match";
+import { CategoryField } from "../category/CategoryField";
 import { ChecksumField } from "../checksum/ChecksumField";
 import { publishedLabel } from "../checksum/published";
 import { Button } from "../components";
 import type { AdvancedState } from "./advanced";
 import { AdvancedSection } from "./AdvancedSection";
 import type { AddForm } from "./form";
-import { canUsePublished, type Entry, isPublishedInUse, publishedChecksum, suggestedName } from "./model";
+import { automaticCategory, canUsePublished, type Entry, isPublishedInUse, publishedChecksum, suggestedName } from "./model";
 
 interface EntryFieldProps {
   form: AddForm;
@@ -30,6 +33,25 @@ export function EntryName(props: EntryFieldProps) {
         onInput={(event) => props.form.setName(props.entry.input, event.currentTarget.value)}
       />
     </div>
+  );
+}
+
+/** The row's category: Automatic, which says what the rules pick for its name and type now, or one chosen by hand. */
+export function EntryCategory(props: EntryFieldProps & { categories: Accessor<LiveCategories> }) {
+  const items = () => (props.categories().isLoaded ? props.categories().items : undefined);
+  const automatic = () => {
+    const found = items();
+    return found === undefined ? undefined : automaticCategory(props.entry, found);
+  };
+  return (
+    <CategoryField
+      items={items()}
+      failure={props.categories().failure}
+      value={props.entry.category ?? AUTOMATIC}
+      automatic={automatic()}
+      refusal={props.entry.categoryRefusal}
+      onChange={(category) => props.form.setCategory(props.entry.input, category)}
+    />
   );
 }
 
@@ -70,10 +92,11 @@ export function EntryAdvanced(props: EntryFieldProps & { state: AdvancedState; f
   return <AdvancedSection form={props.form} entry={props.entry} state={props.state} fallback={props.fallback} />;
 }
 
-export function EntryDetail(props: EntryFieldProps & { state: AdvancedState; fallback: number | undefined }) {
+export function EntryDetail(props: EntryFieldProps & { categories: Accessor<LiveCategories>; state: AdvancedState; fallback: number | undefined }) {
   return (
-    <div class="add-detail" role="group" aria-label={`Name and checksum of ${suggestedName(props.entry)}`}>
+    <div class="add-detail" role="group" aria-label={`Name, category, and checksum of ${suggestedName(props.entry)}`}>
       <EntryName form={props.form} entry={props.entry} />
+      <EntryCategory form={props.form} entry={props.entry} categories={props.categories} />
       <EntryChecksum form={props.form} entry={props.entry} />
       <EntryAdvanced {...props} />
     </div>

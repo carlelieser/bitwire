@@ -16,6 +16,14 @@ describe("counts", () => {
     expect(counts.queues.get("q2")).toBe(6);
   });
 
+  it("counts each job in its own category, and a category without jobs as nothing", () => {
+    const counts = countJobs([job("j1", { category: "audio" }), job("j2", { category: "audio" }), job("j3", { category: "isos" })]);
+
+    expect(countOf(counts, { kind: "category", id: "audio" })).toBe(2);
+    expect(countOf(counts, { kind: "category", id: "isos" })).toBe(1);
+    expect(countOf(counts, { kind: "category", id: "video" })).toBe(0);
+  });
+
   it("makes the state counts add up to All", () => {
     const counts = countJobs(ALL_JOB_STATES.map((state, index) => job(`j${index}`, { state })));
 
@@ -42,5 +50,9 @@ describe("counts", () => {
 
   it("tells a queue's count change from none", () => {
     expect(sameCounts(countJobs([job("j1", { queue: "a" })]), countJobs([job("j1", { queue: "b" })]))).toBe(false);
+  });
+
+  it("tells a category's count change from none", () => {
+    expect(sameCounts(countJobs([job("j1", { category: "audio" })]), countJobs([job("j1", { category: "video" })]))).toBe(false);
   });
 });

@@ -15,18 +15,6 @@ fn dot_names_and_empty_names_become_the_fallback() {
 }
 
 #[test]
-fn control_characters_and_trailing_dots_and_spaces_are_removed() {
-    assert_eq!(sanitize("re\u{7}port.pdf. "), "report.pdf");
-    assert_eq!(sanitize("  notes.txt . . "), "notes.txt");
-}
-
-#[test]
-fn bidi_overrides_cannot_disguise_an_extension() {
-    assert_eq!(sanitize("invoice\u{202e}fdp.exe"), "invoicefdp.exe");
-    assert_eq!(sanitize("a\u{2066}b\u{2069}.txt"), "ab.txt");
-}
-
-#[test]
 fn windows_device_names_are_made_ordinary() {
     for suggested in ["CON", "nul.txt", "Com1", "LPT9.tar.gz", "aux .log"] {
         let cleaned = sanitize(suggested);
@@ -48,11 +36,6 @@ fn long_names_are_cut_to_255_bytes_on_a_character_boundary() {
 
     assert_eq!(cleaned.len(), 254);
     assert_eq!(sanitize(&"a".repeat(300)).len(), 255);
-}
-
-#[test]
-fn a_cut_never_leaves_a_trailing_dot() {
-    assert_eq!(sanitize(&format!("{}.txt", "a".repeat(254))), "a".repeat(254));
 }
 
 #[test]

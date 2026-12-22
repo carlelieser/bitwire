@@ -2,10 +2,11 @@
 // popover holds, as typed, and the `job.list` params it stands for.
 
 import type { JobListParams, JobState, JobView } from "../engine/rpc.gen";
+import type { View } from "../sidebar/views";
 import { type SizeBase, type ViewState, viewState } from "./format";
 
 /** The params a filter narrows `job.list` by; a key is present only when its filter is on. */
-export type FilterParams = Pick<JobListParams, "states" | "queue" | "addedSince" | "addedBefore" | "minSize" | "maxSize">;
+export type FilterParams = Pick<JobListParams, "states" | "queue" | "category" | "addedSince" | "addedBefore" | "minSize" | "maxSize">;
 
 export type SizeUnit = "KB" | "MB" | "GB";
 
@@ -16,6 +17,7 @@ export const SIZE_UNITS: Readonly<Record<SizeUnit, number>> = { KB: 1, MB: 2, GB
 export interface JobFilters {
   states: readonly ViewState[];
   queue: string;
+  category: string;
   addedFrom: string;
   addedTo: string;
   minSize: string;
@@ -23,7 +25,7 @@ export interface JobFilters {
   unit: SizeUnit;
 }
 
-export const NO_FILTERS: JobFilters = { states: [], queue: "", addedFrom: "", addedTo: "", minSize: "", maxSize: "", unit: "MB" };
+export const NO_FILTERS: JobFilters = { states: [], queue: "", category: "", addedFrom: "", addedTo: "", minSize: "", maxSize: "", unit: "MB" };
 
 /** The two inputs of a range. */
 export type RangeEnd = "first" | "last";
@@ -49,7 +51,7 @@ function badEnds(first: number | undefined, last: number | undefined): RangeEnd[
 
 export interface ResolvedFilters {
   params: FilterParams;
-  /** The filters in force: state, queue, date added, and size count one each. */
+  /** The filters in force: state, queue, category, date added, and size count one each. */
   count: number;
   problems: FilterProblems;
 }
@@ -139,8 +141,8 @@ function statesParams(states: readonly ViewState[]): FilterParams {
 export function resolveFilters(filters: JobFilters, base: SizeBase): ResolvedFilters {
   const date = dateParams(filters);
   const size = sizeParams(filters, base);
-  const params: FilterParams = { ...statesParams(filters.states), ...(filters.queue === "" ? {} : { queue: filters.queue }), ...date.params, ...size.params };
-  const groups = [params.states, params.queue, params.addedSince ?? params.addedBefore, params.minSize ?? params.maxSize];
+  const params: FilterParams = { ...statesParams(filters.states), ...(filters.queue === "" ? {} : { queue: filters.queue }), ...(filters.category === "" ? {} : { category: filters.category }), ...date.params, ...size.params };
+  const groups = [params.states, params.queue, params.category, params.addedSince ?? params.addedBefore, params.minSize ?? params.maxSize];
   return {
     params,
     count: groups.filter((group) => group !== undefined).length,
@@ -148,9 +150,24 @@ export function resolveFilters(filters: JobFilters, base: SizeBase): ResolvedFil
   };
 }
 
+/**
+ * The filters once `view` is chosen. A state view is one state and a category
+ * view one category, so the popover has no control for that filter; the one set
+ * before would apply unseen, and goes. Anything else is kept as it is.
+ */
+export function filtersForView(filters: JobFilters, view: View): JobFilters {
+  if (view.kind === "state" && filters.states.length > 0) {
+    return { ...filters, states: [] };
+  }
+  if (view.kind === "category" && filters.category !== "") {
+    return { ...filters, category: "" };
+  }
+  return filters;
+}
+
 /** Whether the popover holds nothing: no filter, and no text left in a field. */
 export function isUnfiltered(filters: JobFilters): boolean {
-  const texts = [filters.queue, filters.addedFrom, filters.addedTo, filters.minSize, filters.maxSize];
+  const texts = [filters.queue, filters.category, filters.addedFrom, filters.addedTo, filters.minSize, filters.maxSize];
   return filters.states.length === 0 && texts.every((text) => text === "");
 }
 
@@ -172,7 +189,8 @@ export function jobPredicate(params: FilterParams): (job: JobView) => boolean {
   return (job) => {
     const isInState = params.states === undefined || params.states.includes(job.state);
     const isInQueue = params.queue === undefined || params.queue === job.queue;
-    return isInState && isInQueue && isAddedAllowed(job.createdAt, params) && isSizeAllowed(job.totalBytes, params);
+    const isInCategory = params.category === undefined || params.category === job.category;
+    return isInState && isInQueue && isInCategory && isAddedAllowed(job.createdAt, params) && isSizeAllowed(job.totalBytes, params);
   };
 }
 

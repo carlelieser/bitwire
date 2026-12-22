@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
-import { DATE_ORDER_PROBLEM, DATE_PROBLEM, DATE_YEAR_PROBLEM, filterSource, isUnfiltered, NO_FILTERS, NOT_A_SIZE, resolveFilters, SIZE_ORDER_PROBLEM } from "./filters";
+import { ALL } from "../sidebar/views";
+import { DATE_ORDER_PROBLEM, DATE_PROBLEM, DATE_YEAR_PROBLEM, filterSource, filtersForView, isUnfiltered, NO_FILTERS, NOT_A_SIZE, resolveFilters, SIZE_ORDER_PROBLEM } from "./filters";
 
 const resolve = (changes: Partial<typeof NO_FILTERS>, base: 1000 | 1024 = 1000) => resolveFilters({ ...NO_FILTERS, ...changes }, base);
 
@@ -18,11 +19,13 @@ describe("resolveFilters", () => {
     expect(resolve({ states: ["completed", "paused", "queued", "waiting"] }).params.states).toEqual(["queued", "waiting", "complete", "paused"]);
   });
 
-  it("takes the queue, and counts state, queue, date, and size once each", () => {
-    const filters = resolve({ states: ["failed", "paused"], queue: "q1", addedFrom: "2026-03-01", addedTo: "2026-03-02", minSize: "1", maxSize: "2" });
+  it("takes the queue and the category, and counts state, queue, category, date, and size once each", () => {
+    const filters = resolve({ states: ["failed", "paused"], queue: "q1", category: "audio", addedFrom: "2026-03-01", addedTo: "2026-03-02", minSize: "1", maxSize: "2" });
 
     expect(filters.params.queue).toBe("q1");
-    expect(filters.count).toBe(4);
+    expect(filters.params.category).toBe("audio");
+    expect(filters.count).toBe(5);
+    expect(resolve({ category: "audio" }).count).toBe(1);
     expect(resolve({ addedTo: "2026-03-02" }).count).toBe(1);
   });
 
@@ -96,7 +99,7 @@ describe("isUnfiltered", () => {
     expect(isUnfiltered(NO_FILTERS)).toBe(true);
     expect(isUnfiltered({ ...NO_FILTERS, unit: "GB" })).toBe(true);
     expect(isUnfiltered({ ...NO_FILTERS, minSize: "x" })).toBe(false);
-    const touched: Partial<typeof NO_FILTERS>[] = [{ states: ["failed"] }, { queue: "q1" }, { addedFrom: "2026-03-01" }, { addedTo: "2026-03-01" }, { maxSize: "1" }];
+    const touched: Partial<typeof NO_FILTERS>[] = [{ states: ["failed"] }, { queue: "q1" }, { category: "audio" }, { addedFrom: "2026-03-01" }, { addedTo: "2026-03-01" }, { maxSize: "1" }];
     for (const change of touched) {
       expect(isUnfiltered({ ...NO_FILTERS, ...change })).toBe(false);
     }
@@ -123,5 +126,19 @@ describe("filterSource", () => {
 
   it("is no filter while the fields hold none", () => {
     expect(filterSource(() => NO_FILTERS, 1000)()).toBeNull();
+  });
+});
+
+describe("filtersForView", () => {
+  const set = { ...NO_FILTERS, states: ["failed" as const], category: "audio", queue: "q1", minSize: "5" };
+
+  it("drops the state filter in a state view and the category filter in a category view, and nothing else", () => {
+    expect(filtersForView(set, { kind: "state", state: "paused" })).toEqual({ ...set, states: [] });
+    expect(filtersForView(set, { kind: "category", id: "video" })).toEqual({ ...set, category: "" });
+  });
+
+  it("keeps every filter in All and in a queue view, as the same object", () => {
+    expect(filtersForView(set, ALL)).toBe(set);
+    expect(filtersForView(set, { kind: "queue", id: "q1" })).toBe(set);
   });
 });

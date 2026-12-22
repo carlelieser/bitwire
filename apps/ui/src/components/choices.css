@@ -39,11 +39,28 @@
 .bw-select {
   justify-content: space-between;
   min-width: 120px;
+  max-width: 100%;
 }
 
+/* A long choice is cut short with an ellipsis instead of wrapping the trigger. */
+.bw-select > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bw-select > svg {
+  flex: none;
+}
+
+/* Bounded by the room the popper leaves, so a long list scrolls instead of leaving the window. */
 .bw-select-list {
+  max-width: 24rem;
+  max-height: min(20rem, var(--kb-popper-content-available-height, 20rem));
   margin: 0;
   padding: 0;
+  overflow-y: auto;
   list-style: none;
   outline: none;
 }
@@ -53,6 +70,13 @@
   gap: var(--space-3);
   align-items: center;
   justify-content: space-between;
+}
+
+.bw-select-item > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bw-select-check {
