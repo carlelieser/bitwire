@@ -32,7 +32,7 @@ function engine(views: Record<string, RequestView>) {
   return { api, reads, keychain };
 }
 
-const rowOf = (data: JobView): Row => ({ job: data, speed: 0, connections: 0 });
+const rowOf = (data: JobView): Row => ({ job: data, speed: 0, connections: 0, revision: 0 });
 const paused = (id = "j1") => job(id, { state: "paused" });
 
 interface Hosted {

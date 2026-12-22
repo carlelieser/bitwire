@@ -43,6 +43,33 @@ describe("JobTable", () => {
     expect(table.row("j1")?.speed).toBe(0);
   });
 
+  it("counts a job's added, updated, and state events in its revision, and not its progress", () => {
+    const table = new JobTable();
+    const running = job("j1", { state: "active" });
+    table.apply({ method: "job.added", params: { seq: 1, job: running } });
+    const added = table.row("j1")?.revision;
+
+    table.apply(progress("j1", 40, 1000));
+    table.apply(progress("j1", 50, 1000));
+    expect(table.row("j1")?.revision).toBe(added);
+
+    table.apply({ method: "job.updated", params: { seq: 2, job: running } });
+    expect(table.row("j1")?.revision).toBe((added ?? 0) + 1);
+
+    table.apply({ method: "job.state", params: { seq: 3, id: "j1", previous: "active", job: job("j1", { state: "paused" }) } });
+    expect(table.row("j1")?.revision).toBe((added ?? 0) + 2);
+  });
+
+  it("counts on across a reload, so a job read before it is read again", () => {
+    const table = new JobTable();
+    table.load([job("j1")]);
+    const before = table.row("j1")?.revision ?? 0;
+
+    table.load([job("j1")]);
+
+    expect(table.row("j1")?.revision).toBe(before + 1);
+  });
+
   it("keeps the bytes hashed while a job verifies and drops them when it leaves that state", () => {
     const table = new JobTable();
     table.load([job("j1", { state: "verifying", completedBytes: 100 })]);
@@ -140,7 +167,7 @@ describe("list commands", () => {
   });
 
   it("pauses with Space when anything can pause, and resumes or retries otherwise", () => {
-    const row = (id: string, state: JobView["state"]) => ({ job: job(id, { state }), speed: 0, connections: 0 });
+    const row = (id: string, state: JobView["state"]) => ({ job: job(id, { state }), speed: 0, connections: 0, revision: 0 });
 
     expect(spaceActions([row("j1", "active"), row("j2", "paused"), row("j3", "complete")])).toEqual([{ command: "pause", ids: ["j1"] }]);
     expect(spaceActions([row("j2", "paused"), row("j4", "failed")])).toEqual([
