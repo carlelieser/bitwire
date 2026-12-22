@@ -97,6 +97,7 @@ pub async fn update(engine: &Engine, params: Value) -> Outcome {
         request,
         max_connections: params.max_connections,
         download_limit: params.download_limit,
+        category: params.category,
     };
     let job = engine
         .update_job(job_id(&params.id)?, change)

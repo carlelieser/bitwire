@@ -21,6 +21,8 @@ const STATES: [State; 4] = [State::Complete, State::Complete, State::Complete, S
 /// The newest jobs, the only ones paused.
 const PAUSED_AT_END: u64 = 50;
 const BATCH: u64 = 1_000;
+/// The category of one job in a thousand; the rest are `other`.
+pub const RARE_CATEGORY: &str = "rare";
 pub const FIRST_ADDED: i64 = 1_700_000_000;
 
 fn state(n: u64, jobs: u64) -> State {
@@ -64,6 +66,9 @@ pub fn job(n: u64, jobs: u64) -> JobRecord {
         download_limit: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
+        category: if n.is_multiple_of(1_000) { RARE_CATEGORY } else { bw_core::category::OTHER }.to_owned(),
+        is_category_chosen: false,
+        is_folder_by_category: false,
     }
 }
 

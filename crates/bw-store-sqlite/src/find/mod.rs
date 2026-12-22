@@ -148,11 +148,12 @@ fn is_order_walked(connection: &Connection, filter: &JobMatch, order: JobOrder) 
 }
 
 /// Whether an index of the filters reads their jobs in `order`: one state
-/// by id or time added, or a queue by id.
+/// by id or time added, or a queue or a category by id.
 fn is_held_in_order(filter: &JobMatch, order: JobOrder) -> bool {
     let is_one_state = filter.states.len() == 1 && matches!(order.by, SortBy::Id | SortBy::Added);
-    let is_one_queue = filter.queue.is_some() && order.by == SortBy::Id;
-    is_one_state || is_one_queue
+    let is_by_id = order.by == SortBy::Id;
+    let is_one_group = filter.queue.is_some() || filter.category.is_some();
+    is_one_state || (is_by_id && is_one_group)
 }
 
 /// The filters other than the text. With `walked`, the column a walked
@@ -176,6 +177,8 @@ fn conditions(filter: &JobMatch, walked: Option<&str>) -> Conditions {
     conditions.add_optional(&format!("{size} >= ?"), filter.size.min.map(to_sql_int));
     let max = filter.size.max.map(to_sql_int);
     conditions.add_optional(&format!("{size} BETWEEN 0 AND ?"), max);
+    let category = filter.category.clone();
+    conditions.add_optional(&format!("{} = ?", column("category")), category);
     conditions
 }
 

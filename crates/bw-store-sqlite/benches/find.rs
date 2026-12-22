@@ -143,7 +143,8 @@ fn sorted_lookups(jobs: u64) -> Vec<(String, JobQuery)> {
 }
 
 /// Filters that keep most jobs, in each sort: complete (three in four),
-/// the main queue (all but one in a thousand), and two states.
+/// the main queue and the `other` category (all but one in a thousand),
+/// and two states.
 fn common_filter_lookups() -> Vec<(String, JobQuery)> {
     let complete = JobMatch {
         states: vec![JobState::Complete],
@@ -151,6 +152,10 @@ fn common_filter_lookups() -> Vec<(String, JobQuery)> {
     };
     let main = JobMatch {
         queue: Some(MAIN),
+        ..JobMatch::default()
+    };
+    let other = JobMatch {
+        category: Some(bw_core::category::OTHER.to_owned()),
         ..JobMatch::default()
     };
     let two_states = JobMatch {
@@ -164,6 +169,7 @@ fn common_filter_lookups() -> Vec<(String, JobQuery)> {
     for (name, by, direction) in sorts() {
         lookups.push((format!("complete_sort_{name}"), sorted(complete.clone(), by, direction)));
         lookups.push((format!("main_queue_sort_{name}"), sorted(main.clone(), by, direction)));
+        lookups.push((format!("other_category_sort_{name}"), sorted(other.clone(), by, direction)));
     }
     lookups
 }

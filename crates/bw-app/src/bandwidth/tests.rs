@@ -128,6 +128,9 @@ fn record(n: u64, queue: QueueId, download_limit: Option<u64>) -> JobRecord {
         download_limit,
         ignores_content_digest: false,
         has_seen_content_digest: false,
+        category: "other".to_owned(),
+        is_category_chosen: false,
+        is_folder_by_category: false,
     }
 }
 

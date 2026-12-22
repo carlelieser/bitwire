@@ -1,4 +1,4 @@
--- Schema v15: indexes for the job list's filters and sorts (FEATURES §5
+-- Schema v16: indexes for the job list's filters and sorts (FEATURES §5
 -- "Sorting and order", F-3.4), each ending in id, so a page is read from
 -- its cursor on. The state without its details, its rank in a job's life
 -- (JobState::rank), and the size with unknown below every known one are
@@ -80,6 +80,8 @@ CREATE INDEX jobs_by_state ON jobs (state_name, id);
 CREATE INDEX jobs_by_state_added ON jobs (state_name, created_at, id);
 CREATE INDEX jobs_by_state_rank ON jobs (state_rank, id);
 CREATE INDEX jobs_by_queue ON jobs (queue_id, id);
+DROP INDEX jobs_category;
+CREATE INDEX jobs_by_category ON jobs (category, id);
 CREATE INDEX jobs_by_added ON jobs (created_at, id);
 CREATE INDEX jobs_by_size ON jobs (size_key, id);
 CREATE INDEX jobs_by_name ON jobs (name_key, id);

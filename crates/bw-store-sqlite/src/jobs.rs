@@ -1,5 +1,6 @@
 //! Job rows: writing one, and reading jobs back with their checksums.
 
+use bw_core::category::Categories;
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
 use bw_core::ports::{DiskFull, FailureDetail, JobRecord};
@@ -12,8 +13,8 @@ use crate::codec::{
     encode_options, encode_state, from_sql_int, parsed, to_sql_int,
 };
 
-const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)
+const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)
      ON CONFLICT (id) DO UPDATE SET
          queue_id = excluded.queue_id, name = excluded.name, input = excluded.input,
          state = excluded.state, total_bytes = excluded.total_bytes,
@@ -25,7 +26,9 @@ const PUT_JOB: &str = "INSERT INTO jobs (id, queue_id, name, input, state, total
          retry_at = excluded.retry_at, mismatch_restarts = excluded.mismatch_restarts,
          ignores_content_digest = excluded.ignores_content_digest,
          has_seen_content_digest = excluded.has_seen_content_digest,
-         error_detail = excluded.error_detail, context_revision = excluded.context_revision";
+         error_detail = excluded.error_detail, context_revision = excluded.context_revision,
+         category = excluded.category, is_category_chosen = excluded.is_category_chosen,
+         is_folder_by_category = excluded.is_folder_by_category";
 
 pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<usize> {
     transaction.execute(
@@ -55,11 +58,14 @@ pub fn put(transaction: &Transaction<'_>, job: &JobRecord) -> rusqlite::Result<u
             job.has_seen_content_digest,
             job.error_detail.map(FailureDetail::name),
             job.context_revision,
+            job.category,
+            job.is_category_chosen,
+            job.is_folder_by_category,
         ],
     )
 }
 
-pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision";
+pub const JOB_COLUMNS: &str = "id, queue_id, name, input, state, total_bytes, completed_bytes, created_at, completed_at, options, position, error_message, mime, has_ranges, started_at, elapsed_seconds, disk_full_volume, disk_full_needed, retry_at, mismatch_restarts, ignores_content_digest, has_seen_content_digest, error_detail, context_revision, category, is_category_chosen, is_folder_by_category";
 
 pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
     Ok(JobRecord {
@@ -89,7 +95,20 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         ignores_content_digest: row.get(20)?,
         has_seen_content_digest: row.get(21)?,
         context_revision: row.get(23)?,
+        category: category(row)?,
+        is_category_chosen: row.get(25)?,
+        is_folder_by_category: row.get(26)?,
     })
+}
+
+/// The stored category; a row a migration left without one reads as the
+/// built-in rules sort it, as the fill at open would.
+fn category(row: &Row<'_>) -> rusqlite::Result<String> {
+    if let Some(category) = row.get(24)? {
+        return Ok(category);
+    }
+    let (name, mime): (String, Option<String>) = (row.get(2)?, row.get(12)?);
+    Ok(Categories::default().assign(&name, mime.as_deref()).to_owned())
 }
 
 fn error_detail(row: &Row<'_>) -> rusqlite::Result<Option<FailureDetail>> {
@@ -137,4 +156,24 @@ pub fn jobs(connection: &mut Connection, queue: Option<QueueId>) -> rusqlite::Re
         Ok(JobRecord { checksums, ..job })
     })
     .collect()
+}
+
+/// Gives each job stored before categories its category by the built-in
+/// rules, which were the only ones then.
+pub fn categorize_unsorted(connection: &mut Connection) -> rusqlite::Result<()> {
+    let transaction = connection.transaction()?;
+    let unsorted: Vec<(String, String, Option<String>)> = {
+        let mut statement =
+            transaction.prepare_cached("SELECT id, name, mime FROM jobs WHERE category IS NULL")?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    let categories = Categories::default();
+    {
+        let mut update = transaction.prepare_cached("UPDATE jobs SET category = ?1 WHERE id = ?2")?;
+        for (id, name, mime) in unsorted {
+            update.execute(params![categories.assign(&name, mime.as_deref()), id])?;
+        }
+    }
+    transaction.commit()
 }

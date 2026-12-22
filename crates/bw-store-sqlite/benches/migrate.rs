@@ -1,6 +1,6 @@
-//! What schema v15 (the job list's sort columns and indexes) costs a
+//! What schema v16 (the job list's sort columns and indexes) costs a
 //! database of 100,000 and 1,000,000 jobs: the time to migrate one at
-//! schema 14 as the engine does at startup, its backup copy included, and
+//! schema 15 as the engine does at startup, its backup copy included, and
 //! the bytes it adds.
 
 use std::path::Path;
@@ -13,18 +13,19 @@ use tokio::runtime::Runtime;
 
 mod support;
 
-/// Takes a database back to schema 14, as one written before v15.
-const TO_SCHEMA_14: &str = "
+/// Takes a database back to schema 15, as one written before v16.
+const TO_SCHEMA_15: &str = "
     DROP TRIGGER jobs_name_key_insert; DROP TRIGGER jobs_name_key_update;
     DROP TRIGGER checksums_key_insert; DROP TRIGGER checksums_key_update;
     DROP TRIGGER checksums_key_delete; DROP TRIGGER jobs_checksum_key_update;
     DROP INDEX jobs_by_state; DROP INDEX jobs_by_state_added; DROP INDEX jobs_by_state_rank;
     DROP INDEX jobs_by_queue; DROP INDEX jobs_by_added; DROP INDEX jobs_by_size;
-    DROP INDEX jobs_by_name; DROP INDEX jobs_by_checksum;
+    DROP INDEX jobs_by_name; DROP INDEX jobs_by_checksum; DROP INDEX jobs_by_category;
+    CREATE INDEX jobs_category ON jobs (category);
     ALTER TABLE jobs DROP COLUMN state_rank; ALTER TABLE jobs DROP COLUMN state_name;
     ALTER TABLE jobs DROP COLUMN size_key; ALTER TABLE jobs DROP COLUMN name_key;
     ALTER TABLE jobs DROP COLUMN checksum_key;
-    DELETE FROM refinery_schema_history WHERE version = 15;";
+    DELETE FROM refinery_schema_history WHERE version = 16;";
 
 /// The database's size once compacted, in bytes.
 fn compacted_size(path: &Path) -> u64 {
@@ -41,7 +42,7 @@ fn measure(runtime: &Runtime, jobs: u64) {
     support::fill(&store, runtime, jobs);
     drop(store);
     let connection = Connection::open(&path).expect("raw open");
-    connection.execute_batch(TO_SCHEMA_14).expect("to schema 14");
+    connection.execute_batch(TO_SCHEMA_15).expect("to schema 15");
     drop(connection);
     let before = compacted_size(&path);
 
@@ -52,11 +53,11 @@ fn measure(runtime: &Runtime, jobs: u64) {
 
     let size = jobs / 1_000;
     let added = compacted_size(&path).saturating_sub(before);
-    bench::report(&format!("store/migrate_v15_{size}k"), took.as_secs_f64() * 1_000.0, "ms");
+    bench::report(&format!("store/migrate_v16_{size}k"), took.as_secs_f64() * 1_000.0, "ms");
     let bytes = |count: u64| f64::from(u32::try_from(count).expect("under 4 GB"));
     let per_100k = bytes(added * 100_000 / jobs);
-    bench::report(&format!("store/v15_bytes_per_100k_jobs_{size}k"), per_100k, "bytes");
-    bench::report(&format!("store/v14_bytes_{size}k"), bytes(before), "bytes");
+    bench::report(&format!("store/v16_bytes_per_100k_jobs_{size}k"), per_100k, "bytes");
+    bench::report(&format!("store/v15_bytes_{size}k"), bytes(before), "bytes");
 }
 
 fn main() {

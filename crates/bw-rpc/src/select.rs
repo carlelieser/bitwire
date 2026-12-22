@@ -10,6 +10,7 @@ use bw_core::ports::JobRecord;
 use crate::errors::{app_error, invalid_params};
 use crate::jobs::job_id;
 use crate::queues::queue_id;
+use crate::request::app_error_within;
 
 pub struct Selected {
     pub ids: Vec<JobId>,
@@ -55,15 +56,26 @@ async fn matching(engine: &Engine, filter: &JobFilter) -> Result<Vec<JobId>, Rpc
     if let Some(queue) = queue {
         engine.queue(queue).await.map_err(app_error)?;
     }
-    if queue.is_none() && filter.state.is_none() {
-        return Err(invalid_params("filter needs a state or a queue"));
+    if let Some(category) = &filter.category {
+        engine
+            .check_category(category)
+            .map_err(|error| app_error_within("filter", error))?;
+    }
+    if *filter == JobFilter::default() {
+        return Err(invalid_params("filter needs a state, a queue, or a category"));
     }
     let jobs = engine.jobs().await.map_err(app_error)?;
-    let picked = jobs.iter().filter(|job| matches(job, queue, filter.state));
+    let picked = jobs.iter().filter(|job| matches(job, queue, filter));
     Ok(picked.map(|job| job.id).collect())
 }
 
-fn matches(job: &JobRecord, queue: Option<QueueId>, state: Option<JobState>) -> bool {
-    queue.is_none_or(|queue| job.queue == queue)
-        && state.is_none_or(|state| JobState::from(job.state) == state)
+fn matches(job: &JobRecord, queue: Option<QueueId>, filter: &JobFilter) -> bool {
+    let is_in_category = filter
+        .category
+        .as_ref()
+        .is_none_or(|category| job.category == *category);
+    let is_in_state = filter
+        .state
+        .is_none_or(|state| JobState::from(job.state) == state);
+    queue.is_none_or(|queue| job.queue == queue) && is_in_state && is_in_category
 }

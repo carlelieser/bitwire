@@ -48,7 +48,8 @@ fn page_limit(limit: Option<u32>) -> Result<usize, RpcError> {
     Ok(limit as usize)
 }
 
-/// The filters of `params`; a queue must exist, as in a command's filter.
+/// The filters of `params`; a queue and a category must exist, as in a
+/// command's filter.
 async fn job_match(engine: &Engine, params: ListParams) -> Result<JobMatch, RpcError> {
     if params.states.as_ref().is_some_and(Vec::is_empty) {
         return Err(invalid_params("states must name at least one state"));
@@ -58,6 +59,9 @@ async fn job_match(engine: &Engine, params: ListParams) -> Result<JobMatch, RpcE
     let queue = params.queue.as_deref().map(queue_id).transpose()?;
     if let Some(queue) = queue {
         engine.queue(queue).await.map_err(app_error)?;
+    }
+    if let Some(category) = &params.category {
+        engine.check_category(category).map_err(app_error)?;
     }
     Ok(JobMatch {
         text,
@@ -71,6 +75,7 @@ async fn job_match(engine: &Engine, params: ListParams) -> Result<JobMatch, RpcE
             min: params.min_size,
             max: params.max_size,
         },
+        category: params.category,
     })
 }
 

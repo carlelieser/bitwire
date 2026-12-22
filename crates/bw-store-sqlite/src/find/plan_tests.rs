@@ -18,17 +18,18 @@ const COMMON_QUEUE: QueueId = QueueId::from_parts(1, 1);
 const RARE_QUEUE: QueueId = QueueId::from_parts(1, 2);
 
 /// Twice `FEW_MATCHES` jobs and one more: all `complete` in the common
-/// queue and named `common`, but for ten `paused` and ten `failed` ones,
-/// ten in the rare queue, and one named `rare`.
+/// queue and category and named `common`, but for ten `paused` and ten
+/// `failed` ones, ten in the rare queue and category, and one named `rare`.
 fn filled(connection: &Connection) {
     connection
         .execute_batch(&format!(
             "INSERT INTO queues (id, name, max_active) VALUES ('{COMMON_QUEUE}', 'Common', 3), ('{RARE_QUEUE}', 'Rare', 3);
              WITH RECURSIVE n(x) AS (SELECT 0 UNION ALL SELECT x + 1 FROM n WHERE x < 2 * {FEW_MATCHES})
-             INSERT INTO jobs (id, queue_id, name, input, state, created_at, total_bytes)
+             INSERT INTO jobs (id, queue_id, name, input, state, created_at, total_bytes, category)
              SELECT printf('%026d', x), iif(x < 10, '{RARE_QUEUE}', '{COMMON_QUEUE}'),
                  iif(x = 0, 'rare', 'common'), 'https://example.com/',
-                 CASE WHEN x < 10 THEN 'paused:user' WHEN x < 20 THEN 'failed:network' ELSE 'complete' END, x, x
+                 CASE WHEN x < 10 THEN 'paused:user' WHEN x < 20 THEN 'failed:network' ELSE 'complete' END, x, x,
+                 iif(x < 10, 'rare', 'other')
              FROM n;"
         ))
         .expect("fill");
@@ -95,6 +96,13 @@ fn states(states: &[JobState]) -> JobMatch {
     }
 }
 
+fn category(category: &str) -> JobMatch {
+    JobMatch {
+        category: Some(category.to_owned()),
+        ..JobMatch::default()
+    }
+}
+
 fn queue(queue: QueueId) -> JobMatch {
     JobMatch {
         queue: Some(queue),
@@ -153,12 +161,14 @@ fn rare_filter_cases() -> Vec<Case> {
         (two_states.clone(), id, "jobs_by_state", false),
         (two_states, by_name, "jobs_by_state", false),
         (queue(RARE_QUEUE), by_name, "jobs_by_queue", false),
+        (category("rare"), by_name, "jobs_by_category", false),
+        (category("rare"), id, "jobs_by_category", true),
         (added, newest, "jobs_by_added", true),
         (sized, id, "jobs_by_size", false),
     ]
 }
 
-/// A common state, a common queue, and many states, in each order: each
+/// A common state, queue, and category, and many states, in each order: each
 /// walks the order's index, or one of theirs that holds the order.
 fn common_filter_cases() -> Vec<Case> {
     let complete = states(&[JobState::Complete]);
@@ -168,6 +178,7 @@ fn common_filter_cases() -> Vec<Case> {
         (complete.clone(), JobOrder::default(), "jobs_by_state", true),
         (complete.clone(), newest, "jobs_by_state_added", true),
         (queue(COMMON_QUEUE), JobOrder::default(), "jobs_by_queue", true),
+        (category("other"), JobOrder::default(), "jobs_by_category", true),
         (many_states.clone(), newest, "jobs_by_added", true),
         (many_states, JobOrder::default(), "sqlite_autoindex_jobs_1", true),
     ];
@@ -178,6 +189,7 @@ fn common_filter_cases() -> Vec<Case> {
                 cases.push((complete.clone(), order, index, true));
             }
             cases.push((queue(COMMON_QUEUE), order, index, true));
+            cases.push((category("other"), order, index, true));
         }
     }
     cases

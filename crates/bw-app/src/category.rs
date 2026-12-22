@@ -1,0 +1,126 @@
+//! A job's category (FEATURES F-3.3): from its name's extension, else its
+//! media type, until the person sets one; and, while category sorting
+//! placed it, its folder, which follows the category until the file is
+//! first named.
+
+use bw_core::category::{Categories, Category, CategoryRefusal};
+use bw_core::ids::JobId;
+use bw_core::ports::{DomainEvent, JobMatch, JobQuery, JobRecord, StatePort};
+
+use crate::{AppError, Engine, Settings};
+
+/// Refuses an id that names no category.
+pub(crate) fn check(categories: &Categories, id: &str) -> Result<(), AppError> {
+    match categories.get(id) {
+        Some(_) => Ok(()),
+        None => Err(AppError::Category(CategoryRefusal::unknown())),
+    }
+}
+
+/// Gives a job whose category the person did not set the one its name and
+/// `media_type` belong to.
+pub(crate) fn assign(job: &mut JobRecord, categories: &Categories, media_type: Option<&str>) {
+    if !job.is_category_chosen {
+        job.category = categories.assign(&job.name, media_type).to_owned();
+    }
+}
+
+/// Puts a job that category sorting placed in its category's folder.
+pub(crate) fn place(job: &mut JobRecord, settings: &Settings) {
+    if !job.is_folder_by_category {
+        return;
+    }
+    let folder = settings.categories.folder(&job.category, &settings.default_dir);
+    job.directory = folder.or_else(|| job.directory.take());
+}
+
+impl Engine {
+    /// Refuses an id that names no category in effect.
+    pub fn check_category(&self, id: &str) -> Result<(), AppError> {
+        check(&self.core.shared.settings.get().categories, id)
+    }
+
+    /// Sets the job's category by hand, or with `None` hands it back to
+    /// its name and media type. A folder sorting chose follows it.
+    pub(crate) async fn set_category(&self, id: JobId, chosen: Option<String>) -> Result<(), AppError> {
+        let live = &self.core.shared.settings;
+        if let Some(category) = &chosen {
+            check(&live.get().categories, category)?;
+        }
+        // Read again under the jobs lock: the category may be gone by now.
+        let change = |job: &mut JobRecord| {
+            let settings = live.get();
+            job.is_category_chosen = chosen.is_some();
+            if let Some(category) = &chosen {
+                job.category.clone_from(category);
+            }
+            let media_type = job.mime.clone();
+            assign(job, &settings.categories, media_type.as_deref());
+            keep_known(job, &settings);
+            place(job, &settings);
+        };
+        let jobs = &self.core.shared.jobs;
+        jobs.update(id, change, Vec::new()).await?;
+        jobs.events.publish(DomainEvent::JobUpdated { job: id });
+        Ok(())
+    }
+}
+
+/// Hands a job whose category is not one of `settings`' back to the
+/// rules; returns whether it did.
+pub(crate) fn keep_known(job: &mut JobRecord, settings: &Settings) -> bool {
+    if settings.categories.get(&job.category).is_some() {
+        return false;
+    }
+    job.is_category_chosen = false;
+    let media_type = job.mime.clone();
+    assign(job, &settings.categories, media_type.as_deref());
+    place(job, settings);
+    true
+}
+
+/// The ids of the categories `current` has and `next` does not.
+pub(crate) fn removed(current: &Categories, next: &Categories) -> Vec<String> {
+    let is_gone = |category: &&Category| next.get(&category.id).is_none();
+    current
+        .all()
+        .filter(is_gone)
+        .map(|category| category.id.clone())
+        .collect()
+}
+
+/// The jobs in the categories `removed`, found through the store's
+/// category match, each handed back to the rules of `next`.
+pub(crate) async fn regained(
+    state: &dyn StatePort,
+    removed: &[String],
+    next: &Settings,
+) -> Result<Vec<JobRecord>, AppError> {
+    let mut regained = Vec::new();
+    for id in removed {
+        let mut query = JobQuery {
+            filter: JobMatch {
+                category: Some(id.clone()),
+                ..JobMatch::default()
+            },
+            after: None,
+            limit: PAGE,
+        };
+        loop {
+            let page = state.find_jobs(&query).await?;
+            query.after = page.last().map(|job| job.id);
+            let is_last = page.len() < PAGE;
+            for mut job in page {
+                keep_known(&mut job, next);
+                regained.push(job);
+            }
+            if is_last {
+                break;
+            }
+        }
+    }
+    Ok(regained)
+}
+
+/// Jobs read at once while handing a removed category's jobs back.
+const PAGE: usize = 512;

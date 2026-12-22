@@ -204,6 +204,8 @@ pub struct JobMatch {
     pub added: TimeRange,
     /// Bounds on the total size; a job of unknown size is outside any bound.
     pub size: SizeRange,
+    /// Jobs in this category, by id (FEATURES F-3.3).
+    pub category: Option<String>,
 }
 
 /// Added at or after `since`, and before `before`.

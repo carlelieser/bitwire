@@ -26,6 +26,7 @@ const JOBS: u64 = 300;
 const QUERIES: usize = 200;
 const NAMES: [&str; 6] = ["Alpha", "alpha", "ÀLPHA", "beta", "Zeta", "été"];
 const SIZES: [Option<u64>; 5] = [None, Some(0), Some(10), Some(10), Some(1 << 40)];
+const CATEGORIES: [&str; 3] = ["other", "video", "music"];
 const WORDS: [&str; 4] = ["alpha", "be", "example", "zzz"];
 const JOB_STATES: [JobState; 10] = [
     JobState::Queued,
@@ -123,6 +124,7 @@ fn generated(n: u64, draw: &mut Draw) -> JobRecord {
     job.total_bytes = *draw.pick(&SIZES);
     job.created_at = Timestamp(i64::try_from(draw.below(20)).expect("small"));
     job.ignores_content_digest = draw.below(2) == 0;
+    job.category = (*draw.pick(&CATEGORIES)).to_owned();
     job
 }
 
@@ -149,6 +151,7 @@ fn filter(draw: &mut Draw) -> JobMatch {
             min: bound(draw, &[0, 10, 11]),
             max: bound(draw, &[0, 10, 1 << 40]),
         },
+        category: bound(draw, &["other", "video", "zzz"]).map(str::to_owned),
     }
 }
 

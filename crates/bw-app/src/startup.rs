@@ -1,5 +1,6 @@
 //! What the engine does once as it starts: find or create the default queue,
-//! and queue again the jobs a previous run left mid-transfer.
+//! queue again the jobs a previous run left mid-transfer, and hand back to
+//! the rules the jobs whose category is gone.
 
 use bw_core::ids::QueueId;
 use bw_core::job::State;
@@ -8,7 +9,7 @@ use bw_core::ports::{JobRecord, QueueRecord, StateWrite};
 use bw_core::scheduler::holds_slot;
 
 use crate::jobs::Jobs;
-use crate::{AppError, fresh, log};
+use crate::{AppError, Settings, category, fresh, log};
 
 const DEFAULT_QUEUE_SETTING: &str = "queues.default";
 const DEFAULT_QUEUE_SLOTS: u16 = 3;
@@ -68,4 +69,21 @@ async fn was_stopped(jobs: &Jobs, job: &JobRecord) -> Result<bool, AppError> {
     let log = jobs.state.job_log(job.id, None).await?;
     let newest = log.entries.last().map(|logged| &logged.entry.event);
     Ok(newest == Some(&LogEvent::Stopped))
+}
+
+/// Hands back to the rules each job whose category `settings` no longer
+/// has: one a layer or the policy dropped, or a stored list left out as
+/// it loaded.
+pub(crate) async fn regain_unknown(jobs: &Jobs, settings: &Settings) -> Result<(), AppError> {
+    let held = jobs.hold().await;
+    let mut writes = Vec::new();
+    for mut job in jobs.state.jobs(None).await? {
+        if category::keep_known(&mut job, settings) {
+            writes.push(StateWrite::put_job(job));
+        }
+    }
+    if writes.is_empty() {
+        return Ok(());
+    }
+    held.commit(writes).await
 }
