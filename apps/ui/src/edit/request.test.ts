@@ -26,7 +26,7 @@ describe("what the editor reads", () => {
 
     expect(calls.find(([method]) => method === "job.get")?.[1]).toEqual({ id: job.id, include: ["request"] });
     expect(form.request.isLoaded()).toBe(true);
-    expect(form.request.saved()).toEqual({ headerNames: ["Authorization", "X-Api-Key"], cookieNames: ["session", "theme"], cookieCount: 2, userAgent: "Mozilla/5.0 (preview)", referrer: "https://example.com", maxConnections: 6 });
+    expect(form.request.saved()).toEqual({ headerNames: ["Authorization", "X-Api-Key"], cookieNames: ["session", "theme"], cookieCount: 2, userAgent: "Mozilla/5.0 (preview)", referrer: "https://example.com", maxConnections: 6, downloadLimit: 2_500_000 });
     expect(form.request.draft().headers).toEqual({ kind: "keep" });
     expect(form.canSave()).toBe(false);
   });

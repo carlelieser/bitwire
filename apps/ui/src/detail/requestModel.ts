@@ -35,8 +35,8 @@ export function withoutUserinfo(link: string): string {
 }
 
 /** The tab's rows for a job and what `job.get` reported of its options. */
-export function requestRows(job: Pick<JobView, "input" | "maxConnections">, view: RequestView): RequestRow[] {
-  const saved = savedOf(job.maxConnections, view);
+export function requestRows(job: Pick<JobView, "input" | "maxConnections" | "downloadLimit">, view: RequestView): RequestRow[] {
+  const saved = savedOf(job, view);
   return [
     machine("Link", withoutUserinfo(job.input)),
     saved.userAgent === "" ? plain("User agent", "Bitwire's own") : machine("User agent", saved.userAgent),

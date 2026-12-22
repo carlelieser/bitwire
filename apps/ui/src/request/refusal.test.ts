@@ -19,7 +19,20 @@ describe("placeOf", () => {
     expect(placeOf(refused({ field: "userAgent", path: "something.else" }))).toEqual({ field: "userAgent", scope: "own" });
   });
 
-  it("is nothing for a refusal that names no option, or a speed limit", () => {
+  it("reads a job's speed limit from each of the three paths, worded from its rule", () => {
+    const rule = { name: "outOfRange", min: 1_000, max: 100_000_000_000 };
+    const text = "Enter a speed from 1 KB/s to 100 GB/s.";
+
+    expect(placeOf(refused({ field: "downloadLimit", rule, path: "inputs[2].options.downloadLimit" }))).toEqual({ field: "downloadLimit", scope: "entry", entry: 2, limitText: text });
+    expect(placeOf(refused({ field: "downloadLimit", rule, path: "options.downloadLimit" }))).toMatchObject({ scope: "shared", limitText: text });
+    expect(placeOf(refused({ field: "downloadLimit", rule, path: "downloadLimit" }))).toEqual({ field: "downloadLimit", scope: "own", limitText: text });
+  });
+
+  it("words a speed limit's rule it does not know as the engine's message", () => {
+    expect(placeOf(refused({ field: "downloadLimit", rule: { name: "other" }, path: "downloadLimit" }))?.limitText).toBe("the engine's own words.");
+  });
+
+  it("is nothing for a refusal that names no option, or an engine-wide speed limit", () => {
     expect(placeOf(refused({}))).toBeUndefined();
     expect(placeOf(refused({ field: "limits.download" }))).toBeUndefined();
     expect(placeOf(new Error("boom"))).toBeUndefined();
@@ -48,6 +61,12 @@ describe("refusalAt", () => {
   it("words an option as a whole when no header is named, and shared ones as reaching several sites", () => {
     expect(refusalAt({ field: "maxConnections", scope: "own" }).maxConnections?.text).toBe("Enter a whole number from 1 to 32.");
     expect(refusalAt({ field: "cookies", scope: "shared" }).cookies?.text).toContain("would reach more than one site");
+  });
+
+  it("shows a refused speed limit in the wording of the queue's, with the bounds as rates", () => {
+    const place = placeOf(refused({ field: "downloadLimit", rule: { name: "notARate" }, path: "downloadLimit" }));
+
+    expect(refusalAt(place as never).downloadLimit?.text).toBe("Enter a speed such as 5 or 500k.");
   });
 
   it("drops a refusal once its field is edited and keeps the others", () => {

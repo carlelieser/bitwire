@@ -6,7 +6,7 @@ import { createMemo, createSignal } from "solid-js";
 import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { failureReason } from "../request/credentials";
-import { blankDraft, connectionsProblem, draftOf, type RequestDraft, requestUpdate, type SavedRequest, savedOf, typedHeaders } from "../request/model";
+import { blankDraft, draftOf, draftProblem, type RequestDraft, requestUpdate, type SavedRequest, savedOf, typedHeaders } from "../request/model";
 import { type Draft, type Field, isMixed, problems, type Refusal, save, saveRefusal, startValue, updates } from "./model";
 
 /** What was typed per field; a value equal to the start is no change. */
@@ -41,16 +41,16 @@ function createFolderPicker(value: () => string, set: (folder: string) => void) 
 /** The saved request options of a one-job edit, read when it opens, and what is typed over them. */
 function createRequestState(api: EngineApi, jobs: readonly JobView[], onEdit: () => void) {
   const job = jobs.length === 1 ? jobs[0] : undefined;
-  const [saved, setSaved] = createSignal<SavedRequest>(savedOf(job?.maxConnections, undefined));
+  const [saved, setSaved] = createSignal<SavedRequest>(savedOf(job, undefined));
   const [draft, setDraft] = createSignal<RequestDraft>(draftOf(saved()));
   const [isLoaded, setLoaded] = createSignal(false);
   const [failure, setFailure] = createSignal<string | undefined>(undefined);
   if (job !== undefined) {
     api.jobGet({ id: job.id, include: ["request"] }).then(
       (view) => {
-        const read = savedOf(job.maxConnections, view.request);
+        const read = savedOf(job, view.request);
         setSaved(read);
-        setDraft((typed) => ({ ...draftOf(read), connections: typed.connections }));
+        setDraft((typed) => ({ ...draftOf(read), connections: typed.connections, downloadLimit: typed.downloadLimit }));
         setLoaded(true);
       },
       (error: unknown) => setFailure(failureReason(error)),
@@ -61,7 +61,7 @@ function createRequestState(api: EngineApi, jobs: readonly JobView[], onEdit: ()
     onEdit();
   };
   const scrub = () => setDraft(blankDraft());
-  return { saved, draft, isLoaded, failure, change, scrub, update: () => requestUpdate(draft(), saved()), problem: () => connectionsProblem(draft()) };
+  return { saved, draft, isLoaded, failure, change, scrub, update: () => requestUpdate(draft(), saved()), problem: () => draftProblem(draft()) };
 }
 
 export function createEditForm(api: EngineApi, jobs: readonly JobView[], onSaved: () => void) {

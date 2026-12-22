@@ -152,6 +152,16 @@ export function check(values: Values): void {
   }
 }
 
+/** What a link with `limit-capped` in it takes as its own limit: the preview's stand-in for an engine that refuses a limit the window sent. */
+const CAPPED = { min: RATES.min, max: 2_000_000 };
+
+/** Refuses a limit above what `CAPPED` allows for such a link, with the bounds as the engine sends them. */
+export function checkCappedLimit(input: string, limit: number | null | undefined): void {
+  if (input.includes("limit-capped") && typeof limit === "number" && limit > CAPPED.max) {
+    throw new Refusal("downloadLimit", "downloadLimit", `a speed limit for this input must be from 1KB to 2MB per second`, { name: "outOfRange", ...CAPPED });
+  }
+}
+
 /** Refuses a job's own download limit outside 1 KB/s to 100 GB/s, as a queue's is refused. */
 export function checkDownloadLimit(limit: number | null | undefined): void {
   if (typeof limit === "number" && (limit < RATES.min || limit > RATES.max)) {

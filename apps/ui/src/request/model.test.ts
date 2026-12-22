@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { blankDraft, connectionsProblem, draftOf, entryOptions, type RequestDraft, requestParams, requestUpdate, type SavedRequest, savedOf } from "./model";
+import { rateDraftOf } from "../limits/rateDraft";
+import { blankDraft, connectionsProblem, downloadLimitProblem, draftOf, draftProblem, entryOptions, type RequestDraft, requestParams, requestUpdate, type SavedRequest, savedOf } from "./model";
 
 const typed = (more: Partial<RequestDraft>): RequestDraft => ({ ...blankDraft(), ...more });
 
-const saved = (more: Partial<SavedRequest> = {}): SavedRequest => ({ headerNames: [], cookieNames: [], cookieCount: 0, userAgent: "", referrer: "", maxConnections: undefined, ...more });
+const saved = (more: Partial<SavedRequest> = {}): SavedRequest => ({ headerNames: [], cookieNames: [], cookieCount: 0, userAgent: "", referrer: "", maxConnections: undefined, downloadLimit: undefined, ...more });
 
 describe("requestParams", () => {
   it("sends nothing for an untouched draft", () => {
@@ -42,14 +43,43 @@ describe("what a saved job shows", () => {
   const view = { headerNames: ["Authorization"], cookies: { count: 2, names: ["session"] }, userAgent: "Agent/1", referrerOrigin: "https://a.example" };
 
   it("holds names and counts only, and keeps what is saved until it is replaced or removed", () => {
-    const read = savedOf(6, view);
+    const read = savedOf({ maxConnections: 6 }, view);
 
-    expect(read).toEqual({ headerNames: ["Authorization"], cookieNames: ["session"], cookieCount: 2, userAgent: "Agent/1", referrer: "https://a.example", maxConnections: 6 });
-    expect(draftOf(read)).toEqual({ headers: { kind: "keep" }, cookies: { kind: "keep" }, userAgent: "Agent/1", referrer: "https://a.example", connections: "6" });
+    expect(read).toEqual({ headerNames: ["Authorization"], cookieNames: ["session"], cookieCount: 2, userAgent: "Agent/1", referrer: "https://a.example", maxConnections: 6, downloadLimit: undefined });
+    expect(draftOf(read)).toEqual({ headers: { kind: "keep" }, cookies: { kind: "keep" }, userAgent: "Agent/1", referrer: "https://a.example", connections: "6", downloadLimit: rateDraftOf(null) });
   });
 
   it("starts empty fields for what the job does not have", () => {
     expect(draftOf(savedOf(undefined, {}))).toEqual(blankDraft());
+  });
+});
+
+describe("the job's own speed limit", () => {
+  const MEGABYTES = { isOn: true, amount: "2.5", unit: "MB" as const };
+
+  it("is sent with a row in bytes per second, and not at all while off", () => {
+    expect(entryOptions(typed({ downloadLimit: MEGABYTES }))).toEqual({ downloadLimit: 2_500_000 });
+    expect(entryOptions(typed({ downloadLimit: { ...MEGABYTES, isOn: false } }))).toBeUndefined();
+  });
+
+  it("is not sent while the number is not a speed, and says why", () => {
+    const draft = typed({ downloadLimit: { ...MEGABYTES, amount: "200000" } });
+
+    expect(entryOptions(draft)).toBeUndefined();
+    expect(downloadLimitProblem(draft)).toBe("Enter a speed from 1 KB/s to 100 GB/s.");
+    expect(draftProblem(typed({ downloadLimit: { ...MEGABYTES, amount: "fast" } }))).toBe("Enter a speed such as 5 or 500k.");
+  });
+
+  it("shows a saved limit as it is read, and sends only a change: a new one, or null once switched off", () => {
+    const own = saved({ downloadLimit: 1_500_000 });
+    const start = draftOf(own);
+
+    expect(start.downloadLimit).toEqual({ isOn: true, amount: "1.5", unit: "MB" });
+    expect(requestUpdate(start, own)).toEqual({});
+    expect(requestUpdate({ ...start, downloadLimit: MEGABYTES }, own)).toEqual({ downloadLimit: 2_500_000 });
+    expect(requestUpdate({ ...start, downloadLimit: { ...start.downloadLimit, isOn: false } }, own)).toEqual({ downloadLimit: null });
+    expect(requestUpdate(typed({ downloadLimit: MEGABYTES }), saved())).toEqual({ downloadLimit: 2_500_000 });
+    expect(requestUpdate(blankDraft(), saved())).toEqual({});
   });
 });
 
