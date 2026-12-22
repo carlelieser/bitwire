@@ -172,7 +172,7 @@ export const SCENARIOS = {
   },
   "file-conflicts": {
     ...EVERYTHING,
-    description: "Jobs a name clash stopped, one for each way: `report.pdf` (skipped), `budget.xlsx` (stopped by Fail), `appeared-while-fetching.zip` (a file that has gone since, so Retry runs it), and `folder-in-the-way.zip` (a folder, which Retry cannot free); the finished `report.pdf` and `budget.xlsx` still hold their names, so Retry fails them again until one is renamed; and `photo.png`, whose file another download replaced. The setting is Skip, so an add dialog row named `report.pdf` is left out and Overwrite replaces it",
+    description: "Jobs a name clash stopped, one for each way: `report.pdf` (skipped), `budget.xlsx` (stopped by Fail), `appeared-while-fetching.zip` (a file that has gone since, so Retry runs it), and `folder-in-the-way.zip` (a folder, which Retry cannot free); the finished `report.pdf` and `budget.xlsx` still hold their names, so Retry fails them again until one is renamed; `photo.png`, whose file another download replaced; and `annual-report.pdf`, running with Overwrite, whose Detail pane says it replaces a file. The setting is Skip, so an add dialog row named `report.pdf` is left out and Overwrite replaces it",
     jobs: conflictJobs,
     settings: withConflict("skip", { layer: "stored" }),
   },

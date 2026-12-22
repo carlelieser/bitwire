@@ -1452,6 +1452,10 @@ are not updated until scrolled into view.
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
 
+   A download added with Overwrite (`conflict: overwrite` in `job.get`'s view,
+   as in the list's) that has not finished says, as an info alert above the
+   progress: "Replaces an existing file with the same name."
+
    A finished download whose file another download replaced (`fileReplaced`)
    shows a warning above the progress: "Another download replaced this file.
    Open and Reveal are off for this one, and removing it with its file leaves
@@ -2833,6 +2837,7 @@ by the name `/Volumes` lists.
 | Duplicate of an existing job (links are compared without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
 | Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists in {folder}, it goes to the Trash when the download is complete." ({folder} is the folder the row will be saved to, resolved as in "Folder resolution"; "the folder it is saved to" while that cannot be known) | — | — |
+| Overwrite checked, among several rows | Row note | Under the row in the list, selected or not | "Overwrite is on: an existing {name} is replaced." | — | — |
 | Rows left out by the Skip policy (`notAdded`, `reason: file_exists`) | Toast | Bottom-center of the main window | "Skipped {names}: a file has this name." (two names, then "and {n} more"; the options notice follows it in the same text) | — | Dialog closes; in a hidden window it is a notification of its own (Notifications), whatever the switches say |
 | The engine refuses Overwrite (`data.field: conflict`) | Inline alert, error | Top of the dialog | "Overwrite needs the name of the file to replace. Type it in the row's Name field, or turn Overwrite off." | **Retry** | Dialog stays open; input kept |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |

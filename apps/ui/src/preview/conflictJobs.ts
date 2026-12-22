@@ -9,6 +9,7 @@ const MB = 1_000_000;
 export const CONFLICT_NAMES = {
   held: "report.pdf",
   replaced: "photo.png",
+  replacing: "annual-report.pdf",
   stopped: "budget.xlsx",
   freed: "appeared-while-fetching.zip",
   folder: "folder-in-the-way.zip",
@@ -27,6 +28,7 @@ function seeds(now: number): Seed[] {
     failed(CONFLICT_NAMES.folder, { kind: "file_exists", message: "a folder has this name", detail: "folder_in_the_way" }, "fail"),
     { ...done, name: CONFLICT_NAMES.held, mime: "application/pdf" },
     { ...done, name: CONFLICT_NAMES.stopped, mime: "application/vnd.ms-excel" },
+    { name: CONFLICT_NAMES.replacing, input: "https://downloads.example.com/again/annual-report.pdf", state: "active", totalBytes: 40 * MB, completedBytes: 12 * MB, conflict: "overwrite" },
     { ...done, name: CONFLICT_NAMES.replaced, mime: "image/png", fileReplaced: true },
   ];
 }

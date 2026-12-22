@@ -76,6 +76,14 @@ const UNEXPLAINED: Partial<Record<string, string>> = {
 /** What a finished download says when another download replaced its file: the file is no longer its own. */
 export const FILE_REPLACED = "Another download replaced this file. Open and Reveal are off for this one, and removing it with its file leaves the new file alone.";
 
+/** What a download not yet finished says when it replaces a file of its name. */
+export const REPLACES = "Replaces an existing file with the same name.";
+
+/** Whether the job, still to finish, was added with Overwrite. */
+export function isReplacing(job: Pick<JobView, "conflict" | "state">): boolean {
+  return job.conflict === "overwrite" && job.state !== "complete" && job.state !== "failed";
+}
+
 /** The volume, and the room it lacks, when the engine knew them (FEATURES §5 "Overview"). */
 function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {
   const action = { label: "Resume", does: "resume" } as const;

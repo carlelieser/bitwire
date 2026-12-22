@@ -8,11 +8,11 @@ import { AddDialog } from "./AddDialog";
 
 const LINK = "https://files.example/quarterly";
 
-async function open() {
+async function open(initial = LINK) {
   const { api, calls } = await fakeApi("file-conflicts");
   const added: { jobs: JobView[]; notice: string | undefined }[] = [];
   render(() => (
-    <AddDialog api={api} isStandalone={false} initial={LINK} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={(jobs, notice) => added.push({ jobs, notice })} chooseFolder={async () => null} />
+    <AddDialog api={api} isStandalone={false} initial={initial} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={(jobs, notice) => added.push({ jobs, notice })} chooseFolder={async () => null} />
   ));
   await settleReads();
   return { user: person(), calls, added };
@@ -88,5 +88,28 @@ describe("a name a file has, under the Skip policy", () => {
     await settleReads();
 
     expect(added).toEqual([{ jobs: [], notice: "Skipped report.pdf: a file has this name." }]);
+  });
+});
+
+describe("Overwrite among several rows", () => {
+  it("marks the row on the list, selected or not", async () => {
+    const { user } = await open(`${LINK}\n${LINK}-two`);
+    await user.click(screen.getByText("quarterly"));
+    await user.type(name(), "report.pdf");
+    await user.click(overwrite());
+    expect(screen.getByText("Overwrite is on: an existing report.pdf is replaced.")).toBeTruthy();
+
+    await user.click(screen.getByText("quarterly-two"));
+
+    expect(screen.getByText("Overwrite is on: an existing report.pdf is replaced.")).toBeTruthy();
+    expect(screen.getAllByText(/Overwrite is on/)).toHaveLength(1);
+  });
+
+  it("marks nothing for a single row, where the checkbox shows", async () => {
+    const { user } = await open();
+    await user.type(name(), "report.pdf");
+    await user.click(overwrite());
+
+    expect(screen.queryByText(/Overwrite is on/)).toBeNull();
   });
 });
