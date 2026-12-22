@@ -75,7 +75,11 @@ async fn a_crash_loses_at_most_the_minute_since_the_last_mark() {
         .restart_after_crash(Duration::from_secs(DAY as u64), 0)
         .await;
 
-    assert!(watched(&history).await >= 13 * 60, "{}", watched(&history).await);
+    assert_eq!(
+        watched(&history).await,
+        14 * 60,
+        "to the last mark, the half minute after it lost"
+    );
 }
 
 /// 20 minutes a day, with passes at start and 15 minutes in: each stop
