@@ -152,3 +152,28 @@ async fn a_job_that_cannot_be_removed_is_reported_skipped_and_tried_again() {
 
     assert!(!history.is_listed(stuck).await, "the next pass took it");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_job_that_keeps_failing_is_reported_once_until_it_is_removed() {
+    let (history, gated) = History::gated(Retention::Forever).await;
+    let stuck = history.complete(40).await;
+    gated.refuse_batches_with(move |write| matches!(write, StateWrite::DeleteJob(id) if *id == stuck));
+    history.clock.advance(PAUSE);
+    let at = history.clock.elapsed();
+    history.patch("30d").await;
+    history.finished_pass(at).await;
+
+    history.pass_after(EVERY).await;
+    history.pass_after(EVERY).await;
+
+    let about_it = |warnings: Vec<String>| {
+        let about = warnings
+            .iter()
+            .filter(|warning| warning.contains(&stuck.to_string()));
+        about.count()
+    };
+    assert_eq!(about_it(history.warnings()), 1, "three passes, one report");
+    gated.refuse_batches_with(|_| false);
+    history.pass_after(EVERY).await;
+    assert!(!history.is_listed(stuck).await);
+}

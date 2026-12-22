@@ -700,8 +700,10 @@ User-editable.
   change of the setting ends the pass under way before its next job and
   starts another. Jobs go in the order they started to age, and one that
   is gone by the time the pass reaches it is skipped. A job the store
-  fails to remove is skipped too, reported in the engine's log with its
-  id, and tried again at the next pass, so it never holds back the rest.
+  fails to remove is skipped too and tried again at each pass, so it never
+  holds back the rest; the engine's log reports it with its id once as it
+  starts failing, and again only after it was removed or left the jobs
+  past the policy in between.
   The pass is not work for idle exit (ARCHITECTURE §2): it never keeps the
   engine running, and a stop, idle exit's included, waits for the job it
   is removing and ends the pass there; the jobs left go at the next

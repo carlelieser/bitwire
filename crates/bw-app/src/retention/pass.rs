@@ -1,9 +1,11 @@
 //! One retention pass: ages the history by the trusted time and removes
 //! the jobs the policy has run out for, a batch at a time.
 
+use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use bw_core::ids::JobId;
 use bw_core::job::State;
 use bw_core::ports::{HistoryCut, HistoryEntry, JobRecord};
 use bw_core::retention::Retention;
@@ -14,11 +16,22 @@ use super::{policy_in_effect, trust};
 use crate::jobs::Jobs;
 use crate::{AppError, Engine};
 
+/// The jobs the pass could not remove at their last try, so a job that
+/// keeps failing is reported once for as long as it does.
+#[derive(Debug, Default)]
+pub(super) struct Failing(HashSet<JobId>);
+
+/// The jobs past a policy, as one pass listed them.
+struct Listing {
+    policy: Retention,
+    expired: Vec<HistoryEntry>,
+}
+
 /// Runs one pass, and says how long until the next.
-pub(super) async fn sweep(engine: &Engine) -> Duration {
+pub(super) async fn sweep(engine: &Engine, failing: &mut Failing) -> Duration {
     let every = engine.core.shared.settings.get().retention_pace.every;
     // A failed pass is tried again at the next one.
-    match pass(engine).await {
+    match pass(engine, failing).await {
         Ok(Some(watched)) => every.min(watched),
         Ok(None) | Err(_) => every,
     }
@@ -28,7 +41,7 @@ pub(super) async fn sweep(engine: &Engine) -> Duration {
 /// once one is, then removes those the policy has run out for; says how
 /// long a reading ahead is still watched. The store hands over only the
 /// jobs past the policy, and only their id, order, and age.
-async fn pass(engine: &Engine) -> Result<Option<Duration>, AppError> {
+async fn pass(engine: &Engine, failing: &mut Failing) -> Result<Option<Duration>, AppError> {
     let jobs = &engine.core.shared.jobs;
     let now = jobs.reading();
     let (verdict, trust) = trust::observe(engine, now).await?;
@@ -38,7 +51,7 @@ async fn pass(engine: &Engine) -> Result<Option<Duration>, AppError> {
     let policy = policy_in_effect(engine);
     if let Some(cut) = policy.select(verdict).now {
         let expired = jobs.state.history(cut).await?;
-        remove_in_batches(engine, policy, &expired).await?;
+        remove_in_batches(engine, &Listing { policy, expired }, failing).await;
     }
     Ok(match verdict {
         Verdict::Trusted(_) => None,
@@ -63,32 +76,34 @@ async fn start_ageing(jobs: &Jobs, at: Timestamp) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Removes `expired` a batch at a time, ending before the next job once
-/// the policy changes or the engine stops: the pass the change wakes starts
-/// over, and the next start's pass takes the rest. A job that cannot be
-/// removed is reported and stays listed, so the next pass tries it again.
-async fn remove_in_batches(
-    engine: &Engine,
-    policy: Retention,
-    expired: &[HistoryEntry],
-) -> Result<(), AppError> {
+/// Removes the listed jobs a batch at a time, ending before the next job
+/// once the policy changes or the engine stops: the pass the change wakes
+/// starts over, and the next start's pass takes the rest. A job that cannot
+/// be removed stays listed, so the next pass tries it again; it is reported
+/// as it starts failing, and again only once it was removed or left the
+/// listing in between.
+async fn remove_in_batches(engine: &Engine, listing: &Listing, failing: &mut Failing) {
     let pace = engine.core.shared.settings.get().retention_pace;
-    for (index, listed) in expired.iter().enumerate() {
+    let listed: HashSet<JobId> = listing.expired.iter().map(|entry| entry.job).collect();
+    failing.0.retain(|id| listed.contains(id));
+    for (index, entry) in listing.expired.iter().enumerate() {
         if index > 0 && index % pace.batch.max(1) == 0 {
             pause(engine, pace.pause).await;
         }
         let is_stopping = engine.core.is_stopping.load(Ordering::SeqCst);
-        if is_stopping || policy_in_effect(engine) != policy {
-            return Ok(());
+        if is_stopping || policy_in_effect(engine) != listing.policy {
+            return;
         }
-        if let Err(error) = engine.expire(*listed).await {
-            let id = listed.job;
-            engine.warn(format!(
-                "history could not remove job {id}: {error}; the next pass tries again"
-            ));
+        let id = entry.job;
+        match engine.expire(*entry).await {
+            Ok(()) => drop(failing.0.remove(&id)),
+            Err(error) if failing.0.insert(id) => engine.warn(format!(
+                "history could not remove job {id}: {error}; each pass tries again"
+            )),
+            // Reported as its failures began; the job stays listed.
+            Err(_) => {}
         }
     }
-    Ok(())
 }
 
 /// Waits `length` between batches, or less once the pass is woken, by a

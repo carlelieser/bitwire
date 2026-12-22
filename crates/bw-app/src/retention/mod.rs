@@ -88,6 +88,7 @@ pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
         Arc::clone(&strong.retention),
     );
     drop(strong);
+    let mut failing = pass::Failing::default();
     loop {
         let Some(core) = core.upgrade() else {
             return;
@@ -97,7 +98,7 @@ pub(crate) async fn run(core: Weak<Core>, default_queue: QueueId) {
         if engine.core.is_stopping.load(Ordering::SeqCst) {
             return;
         }
-        let next = pass::sweep(&engine).await;
+        let next = pass::sweep(&engine, &mut failing).await;
         drop(pass);
         drop(engine);
         tokio::select! {
