@@ -2,7 +2,8 @@
 // `EngineMethods` is the generated client's own shape, so a method or a
 // parameter the schema adds or changes fails the type check here.
 
-import type { EngineApi, EngineStatus, FreeSpaceResult, JobListParams, JobsResult, QueueView, SettingsView } from "../engine/rpc.gen";
+import type { EngineApi, EngineStatus, FreeSpaceResult, JobListParams, JobsResult, JobView, QueueView, SettingsView } from "../engine/rpc.gen";
+import { categoryFields } from "./categories";
 import { EventBus } from "./events";
 import { FakeJobs } from "./fakeJobs";
 import { checkedRate, parsedRate, rateText } from "./fakeLimits";
@@ -45,6 +46,10 @@ export class FakeEngine implements EngineMethods {
     this.logs = new FakeLogs(sample, (id) => this.jobs.all().find((entry) => entry.id === id));
     this.queues = new FakeQueues(queueList, this.bus, this.jobs);
     this.settings = new FakeSettings(scenario.settings(), this.bus);
+    this.jobs.categories = () => {
+      const view = this.settings.get();
+      return [...view["categories.user"], ...view["categories.builtin"]];
+    };
     this.simulation = new Simulation(this.jobs, this.bus, sample);
     this.undo = new FakeUndo(this.jobs, scenario.undo);
     this.space = scenario.space;
@@ -124,11 +129,21 @@ export class FakeEngine implements EngineMethods {
   queueMove: EngineApi["queueMove"] = async (params) => ({ queues: this.queues.move(params) });
 
   settingsGet = async (): Promise<SettingsView> => this.settings.get();
-  settingsPatch: EngineApi["settingsPatch"] = async (params = {}) => this.settings.patch(params);
-  settingsReset: EngineApi["settingsReset"] = async (params = {}) => this.settings.reset(params.keys);
+  settingsPatch: EngineApi["settingsPatch"] = async (params = {}) => this.regainCategories(this.settings.patch(params));
+  settingsReset: EngineApi["settingsReset"] = async (params = {}) => this.regainCategories(this.settings.reset(params.keys));
 
   eventsSubscribe: EngineApi["eventsSubscribe"] = async () => ({ subscription: 1 });
   eventsUnsubscribe: EngineApi["eventsUnsubscribe"] = async () => null;
+
+  /** Hands each job whose category is gone back to the rules, as the engine does when a category is removed; answers `view`. */
+  private regainCategories(view: SettingsView): SettingsView {
+    const categories = this.jobs.categories();
+    const isGone = (entry: JobView) => !categories.some((category) => category.id === entry.category);
+    for (const entry of this.jobs.all().filter(isGone)) {
+      this.jobs.change(entry.id, categoryFields(undefined, entry.name, categories));
+    }
+    return view;
+  }
 
   private freeSpace(): FreeSpaceResult {
     if (this.space.kind === "unreadable") {

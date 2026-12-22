@@ -46,10 +46,10 @@ export function isListed(entry: JobView, params: JobListParams, wanted: string[]
   const isInCategory = params.category === undefined || params.category === entry.category;
   const isAdded = isInRange(entry.createdAt, params.addedSince, params.addedBefore === undefined ? undefined : params.addedBefore - 1);
   const isSized = isInRange(entry.totalBytes, params.minSize, params.maxSize);
-  const isFound = (wanted === undefined || hasWords(entry, wanted)) && isInCategory;
-  const isFiltered = isInState && isInQueue;
+  const hasEveryWord = wanted === undefined || hasWords(entry, wanted);
+  const isFiltered = isInState && isInQueue && isInCategory;
   const isInRanges = isAdded && isSized;
-  return isFiltered && isInRanges && isFound;
+  return isFiltered && isInRanges && hasEveryWord;
 }
 
 /** Queries that take a while to answer, as a long history does: one word makes the whole read slow, another makes each page slow. */

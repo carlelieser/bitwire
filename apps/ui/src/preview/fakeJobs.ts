@@ -10,7 +10,7 @@ import { placed } from "./order";
 import { probeOf } from "./probes";
 import { type Planned, checkProbe, checkUpdate, planAdd, updatedView } from "./fakeRequest";
 import type { JobChanges, Selection, Taken } from "./fakeJobTypes";
-import { categoryChange, categoryFields, withCategory } from "./categories";
+import { BUILTIN_CATEGORIES, type CategoryList, categoryChange, categoryFields, checkAddCategories, checkCategory, withCategory } from "./categories";
 import { refused } from "./refusals";
 
 const PAUSABLE: ReadonlySet<string> = new Set(["queued", "waiting", "starting", "resolving", "active", "verifying", "post_processing"]);
@@ -27,6 +27,8 @@ export class FakeJobs {
   private readonly firstNewId: number;
   /** Jobs that start downloading on the next tick. */
   readonly starting = new Set<string>();
+  /** The categories in effect; the engine points this at its settings. */
+  categories: CategoryList = () => BUILTIN_CATEGORIES;
 
   constructor(jobs: readonly JobView[], bus: EventBus, defaultQueue: string) {
     this.bus = bus;
@@ -55,6 +57,7 @@ export class FakeJobs {
   }
 
   list(params: JobListParams): ListResult {
+    checkCategory(params.category, this.categories(), "category");
     const wanted = queryWords(params);
     const matching = this.all().filter((entry) => isListed(entry, params, wanted));
     const from = params.cursor === undefined ? 0 : matching.findIndex((entry) => entry.id === params.cursor) + 1;
@@ -101,10 +104,14 @@ export class FakeJobs {
     const isChosen = (entry: JobView) => ids === undefined || ids.includes(entry.id);
     const isInQueue = (entry: JobView) => filter?.queue === undefined || entry.queue === filter.queue;
     const isInState = (entry: JobView) => filter?.state === undefined || entry.state === filter.state;
-    return this.all().filter((entry) => isChosen(entry) && isInQueue(entry) && isInState(entry));
+    const isInCategory = (entry: JobView) => filter?.category === undefined || entry.category === filter.category;
+    const isInFilter = (entry: JobView) => isInQueue(entry) && isInState(entry) && isInCategory(entry);
+    checkCategory(filter?.category, this.categories(), "filter.category");
+    return this.all().filter((entry) => isChosen(entry) && isInFilter(entry));
   }
 
   add(params: JobAddParams): AddResult {
+    checkAddCategories(params.inputs, params.options?.category, this.categories());
     const entries = params.inputs.map((given): AddEntry => withCategory(typeof given === "string" ? { input: given } : given, params.options?.category));
     const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
     const added: JobView[] = [];
@@ -196,7 +203,8 @@ export class FakeJobs {
     this.keepRequest(id, request);
     const limit = maxConnections === undefined ? {} : { maxConnections: maxConnections ?? undefined };
     const checksums = checksum === undefined ? {} : { checksums: withUser(this.require(id).checksums, checksum) };
-    const sorted = categoryChange(category, fields.name ?? this.require(id).name);
+    checkCategory(category, this.categories(), "category");
+    const sorted = categoryChange(category, fields.name ?? this.require(id).name, this.categories());
     return this.change(id, { ...fields, ...checksums, ...limit, ...sorted });
   }
 
@@ -272,7 +280,7 @@ export class FakeJobs {
     const name = given.name ?? probe.suggestedName ?? input;
     const known = { ...(probe.size === undefined ? {} : { totalBytes: probe.size }), ...(checksums.length === 0 ? {} : { checksums }) };
     const limit = plan.maxConnections === undefined ? {} : { maxConnections: plan.maxConnections };
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known, ...limit, ...categoryFields(given.category, name) };
+    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known, ...limit, ...categoryFields(given.category, name, this.categories()) };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
     this.starting.add(id);

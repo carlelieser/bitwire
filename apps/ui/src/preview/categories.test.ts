@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import builtinTable from "../../../../api/builtin-categories.json";
+import { categoryOf } from "./categories";
 import { FakeEngine } from "./engine";
 import { SCENARIOS } from "./scenario";
 
@@ -32,5 +34,49 @@ describe("categories in the fake engine", () => {
     expect([chosen.category, chosen.isCategoryChosen]).toEqual(["documents", true]);
     expect(listed.jobs.map((entry) => entry.id)).toEqual([id]);
     expect([handedBack.category, handedBack.isCategoryChosen]).toEqual(["video", false]);
+  });
+});
+
+describe("the fake engine's categories", () => {
+  it("has the engine's built-in table, and sorts each listed extension into its category", async () => {
+    const engine = new FakeEngine(SCENARIOS.empty, NOW);
+
+    const builtin = (await engine.settingsGet())["categories.builtin"];
+
+    expect(builtin).toEqual(builtinTable.map(({ id, name, extensions }) => ({ id, name, extensions })));
+    for (const { id, extensions } of builtinTable) {
+      for (const extension of extensions) {
+        expect(categoryOf(`file.${extension.toUpperCase()}`, builtin), extension).toBe(id);
+      }
+    }
+  });
+
+  it("sorts by the person's categories first and hands a removed one's jobs back", async () => {
+    const engine = new FakeEngine(SCENARIOS.empty, NOW);
+    await engine.settingsPatch({ "categories.user": [{ id: "isos", name: "ISOs", extensions: ["iso"] }] });
+
+    const [job] = (await engine.jobAdd({ inputs: ["https://example.com/ubuntu.iso"] })).jobs;
+    await engine.settingsPatch({ "categories.user": [] });
+    const after = await engine.jobGet({ id: job?.id ?? "" });
+
+    expect(job?.category).toBe("isos");
+    expect(after.category).toBe("disk_images");
+  });
+
+  it("refuses an id that names no category where it was given", async () => {
+    const engine = new FakeEngine(SCENARIOS.empty, NOW);
+    const [job] = (await engine.jobAdd({ inputs: ["https://example.com/film.mkv"] })).jobs;
+    const calls: [Promise<unknown>, string][] = [
+      [engine.jobAdd({ inputs: ["https://example.com/a.zip"], options: { category: "films" } }), "options.category"],
+      [engine.jobAdd({ inputs: ["https://example.com/a.zip", { input: "https://example.com/b.zip", category: "films" }] }), "inputs[1].category"],
+      [engine.jobUpdate({ id: job?.id ?? "", category: "films" }), "category"],
+      [engine.jobList({ category: "films" }), "category"],
+      [engine.jobRemove({ filter: { category: "" } }), "filter.category"],
+    ];
+
+    for (const [call, path] of calls) {
+      await expect(call).rejects.toMatchObject({ data: { kind: "invalid_input", field: "category", path } });
+    }
+    expect((await engine.jobList({})).jobs).toHaveLength(1);
   });
 });
