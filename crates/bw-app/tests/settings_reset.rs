@@ -121,6 +121,12 @@ async fn a_reset_without_keys_puts_every_setting_but_the_categories_back() {
         expected.sources.insert(key.to_owned(), stored);
     }
     assert_eq!(view, expected);
+    let catalogue = serde_json::to_value(&view).expect("view serializes");
+    for key in catalogue.as_object().expect("an object").keys() {
+        let kept = state.setting(key).await.expect("read").is_some();
+        let named = ["categories.builtin", "categories.user"].contains(&key.as_str());
+        assert_eq!(kept, named, "{key}");
+    }
     drop(fixture);
     let setup = Setup {
         state,
