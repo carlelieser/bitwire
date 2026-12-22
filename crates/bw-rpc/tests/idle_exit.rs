@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use bw_rpc::{Accept, Connection, serve};
 use support::server;
-use tokio::io::DuplexStream;
-use tokio::sync::mpsc;
+use tokio::io::{AsyncReadExt, DuplexStream};
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
 
@@ -92,4 +92,63 @@ async fn a_connection_holds_serving_and_its_closing_starts_the_grace() {
     drop(client);
 
     assert_eq!(serving.stops_at().await - start, GRACE * 4);
+}
+
+/// A listener that hands no connection over: one the test connects waits
+/// in its backlog, connected as far as its client can tell, until the
+/// listener closes. Records whether the stop was asked when it closed.
+struct Backlog {
+    _waiting: mpsc::Receiver<DuplexStream>,
+    stopped: watch::Receiver<bool>,
+    was_stopped_when_closed: watch::Sender<Option<bool>>,
+}
+
+impl Accept for Backlog {
+    async fn accept(&mut self) -> io::Result<Box<dyn Connection>> {
+        std::future::pending().await
+    }
+}
+
+impl Drop for Backlog {
+    fn drop(&mut self) {
+        let was_stopped = *self.stopped.borrow();
+        self.was_stopped_when_closed.send_replace(Some(was_stopped));
+    }
+}
+
+/// The connection is never accepted, so never counted: the engine decides
+/// it is idle with it waiting, as with one that arrives after the final
+/// count.
+#[tokio::test(start_paused = true)]
+async fn a_connection_never_accepted_is_closed_and_the_listener_goes_before_the_stop() {
+    let config = server(Arc::default(), Arc::default()).await;
+    let mut stopped = config.shutdown.subscribe();
+    let (connect, waiting) = mpsc::channel(1);
+    let closed = watch::Sender::new(None);
+    let backlog = Backlog {
+        _waiting: waiting,
+        stopped: config.shutdown.subscribe(),
+        was_stopped_when_closed: closed.clone(),
+    };
+    let task = tokio::spawn(serve(backlog, config));
+    sleep(GRACE / 2).await;
+    let (mut client, engine_end) = tokio::io::duplex(1024);
+    connect.send(engine_end).await.expect("in the backlog");
+
+    let asked = timeout(PATIENCE, stopped.wait_for(|is_set| *is_set)).await;
+    asked
+        .expect("the idle engine asked to stop")
+        .expect("the flag outlives the wait");
+
+    assert_eq!(
+        *closed.borrow(),
+        Some(false),
+        "the stop was asked before the listener closed"
+    );
+    let read = client.read(&mut [0; 1]).await.expect("read");
+    assert_eq!(read, 0, "the waiting connection was left open");
+    timeout(PATIENCE, task)
+        .await
+        .expect("serving stops")
+        .expect("serving does not panic");
 }

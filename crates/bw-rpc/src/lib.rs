@@ -156,7 +156,8 @@ fn reply(result: &impl Serialize) -> Outcome {
 /// `engine.idle_exit`. Each connection counts as a client from the moment
 /// it is accepted until its task ends, and the idle wait is polled only
 /// here, between accepts, so no connection is accepted once it is decided;
-/// a client still connecting then is refused as the listener closes.
+/// the listener is dropped before the stop is asked, so a client still
+/// connecting then is refused, and whoever sees the stop finds no endpoint.
 /// Returns once the connections have sent what they owe, so the client that
 /// asked for the stop hears back before the process ends.
 pub async fn serve(mut listener: impl Accept, config: Arc<ServerConfig>) {
@@ -165,7 +166,8 @@ pub async fn serve(mut listener: impl Accept, config: Arc<ServerConfig>) {
     let clients = watch::Sender::new(0);
     let idle = config.engine.until_idle(clients.subscribe());
     tokio::pin!(idle);
-    while !*shutdown.borrow_and_update() {
+    let mut is_idle = false;
+    while !is_idle && !*shutdown.borrow_and_update() {
         tokio::select! {
             biased;
             accepted = listener.accept() => {
@@ -178,13 +180,12 @@ pub async fn serve(mut listener: impl Accept, config: Arc<ServerConfig>) {
             }
             Some(_) = connections.join_next() => {}
             _ = shutdown.changed() => {}
-            () = &mut idle => {
-                config.shutdown.send_replace(true);
-            }
+            () = &mut idle => is_idle = true,
         }
         clients.send_replace(connections.len());
     }
     drop(listener);
+    config.shutdown.send_replace(true);
     let drained = async { while connections.join_next().await.is_some() {} };
     // A client that never reads its answer must not keep the engine running.
     let _ = tokio::time::timeout(DRAIN_TIMEOUT, drained).await;
