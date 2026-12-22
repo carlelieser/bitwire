@@ -2082,6 +2082,10 @@ its category can change." and the Category field alone, and what was typed into
 the fields it no longer shows is neither checked nor sent. **Save** works for
 the category.
 
+The Category select is a button that `Enter` opens, and the sheet of a finished
+job has no other field to press `Enter` in. There, `Enter` on the select opens
+its list until a category has been chosen, and saves it from then on.
+
 When **Save** would overwrite a value that changed elsewhere after the person
 typed (a field they changed whose job value is now neither what it had when
 they started nor what they typed), the field shows the hint "Changed elsewhere

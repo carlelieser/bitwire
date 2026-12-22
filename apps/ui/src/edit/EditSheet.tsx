@@ -52,9 +52,18 @@ export function EditSheet(props: EditSheetProps) {
       }
     }
   };
+  /** A finished job's only field is a button that Enter opens; once there is a change to save, Enter saves instead. */
+  const onlyFieldKeyDown = (event: KeyboardEvent) => {
+    const isOnlyField = fields().length === 1 && event.target instanceof HTMLButtonElement && event.target.classList.contains("bw-select");
+    if (event.key === "Enter" && !isComposingKey(event) && isOnlyField && canSave()) {
+      event.preventDefault();
+      event.stopPropagation();
+      void form.submit();
+    }
+  };
   return (
     <Sheet title={title} width={520} isOpen={true} onClose={() => props.onClose()} footer={<Footer form={form} canSave={canSave()} onCancel={() => props.onClose()} />}>
-      <div class="edit-form" onKeyDown={onKeyDown}>
+      <div class="edit-form" onKeyDown={onKeyDown} on:keydown={{ handleEvent: onlyFieldKeyDown, capture: true }}>
         <Show when={isFinishedWhileOpen()}>
           <InlineAlert severity="info">{FINISHED_TEXT}</InlineAlert>
         </Show>

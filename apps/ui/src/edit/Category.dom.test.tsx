@@ -122,6 +122,20 @@ describe("the editor's Category field", () => {
 });
 
 describe("the editor of a finished job", () => {
+  it("saves on Enter once a category is chosen, though the field is the only control and a button", async () => {
+    const { calls, job, user } = await open(FINISHED);
+
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("listbox")).not.toBeNull();
+    await user.keyboard("{Escape}");
+    await choose(user, "Archives");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    await user.keyboard("{Enter}");
+    await settleReads();
+
+    expect(updates(calls)).toEqual([{ id: job.id, category: "archives" }]);
+  });
+
   it("offers its category alone, with no file fields or Advanced, and sends only the category", async () => {
     const { calls, job, user } = await open(FINISHED);
 
