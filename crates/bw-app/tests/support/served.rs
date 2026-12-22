@@ -106,6 +106,9 @@ pub struct Served {
     /// Streams starting at one of these offsets send a bad first byte,
     /// once per entry, and another each time, under a right digest.
     pub bad_bytes_at: Mutex<Vec<u64>>,
+    /// Streams whose range holds one of these offsets send a bad byte
+    /// there, once per entry, and another each time, under a right digest.
+    pub bad_byte_at: Mutex<Vec<u64>>,
     /// Where each stream started, in order.
     pub opened_at: Mutex<Vec<u64>>,
     /// Drops the stream every so many bytes served.
@@ -113,6 +116,8 @@ pub struct Served {
     /// A request for a range starting here gets no response until the
     /// gate opens.
     pub held_open_at: u64,
+    /// Holds that request until this opens instead of the gate.
+    pub open_gate: Option<watch::Sender<bool>>,
     /// The next stream across one of these offsets ends there, once per
     /// entry, under the digest of its whole range.
     pub truncated_at: Mutex<Vec<u64>>,
@@ -150,9 +155,11 @@ impl Served {
             content_digest: None,
             wrong_content_at: Mutex::new(Vec::new()),
             bad_bytes_at: Mutex::new(Vec::new()),
+            bad_byte_at: Mutex::new(Vec::new()),
             opened_at: Mutex::new(Vec::new()),
             dropping: Arc::new(Dropping::new(u64::MAX)),
             held_open_at: u64::MAX,
+            open_gate: None,
             truncated_at: Mutex::new(Vec::new()),
             busy_at: Mutex::new(Vec::new()),
             busy_for: BUSY_FOR,
@@ -234,6 +241,7 @@ impl ProtocolPort for Served {
             *first = FLIPPED - download as u8;
         }
         self.spoil(range.start, &mut bytes);
+        self.spoil_within(&range, &mut bytes);
         self.truncate(&range, &mut bytes);
         let is_gated = download >= self.gate_downloads_from;
         let is_later_start = self.is_gating_earlier_starts && range.start >= self.gate_at;

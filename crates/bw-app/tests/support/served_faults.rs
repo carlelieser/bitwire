@@ -74,11 +74,12 @@ impl Served {
         })
     }
 
-    /// Waits for the gate before answering a request from `held_open_at`.
+    /// Waits for the gate, or the open gate if there is one, before
+    /// answering a request from `held_open_at`.
     pub(super) async fn hold_open(&self, start: u64) {
         if start == self.held_open_at {
             self.reached.send_replace(true);
-            let mut gate = self.gate.subscribe();
+            let mut gate = self.open_gate.as_ref().unwrap_or(&self.gate).subscribe();
             drop(gate.wait_for(|is_open| *is_open).await);
         }
     }
@@ -94,6 +95,18 @@ impl Served {
         if let Some(first) = bytes.first_mut() {
             *first = FLIPPED - left as u8;
         }
+    }
+
+    /// Spoils the byte of `bytes`, a stream of `range`, at the first
+    /// offset due inside it.
+    pub(super) fn spoil_within(&self, range: &Range<u64>, bytes: &mut [u8]) {
+        let mut bad = self.bad_byte_at.lock().expect("bad byte");
+        let Some(index) = bad.iter().position(|at| range.contains(at)) else {
+            return;
+        };
+        let at = bad.remove(index);
+        let left = bad.iter().filter(|other| **other == at).count();
+        bytes[(at - range.start) as usize] = FLIPPED - left as u8;
     }
 
     /// Cuts `bytes`, a stream of `range`, at the first offset due inside it.

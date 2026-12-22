@@ -757,20 +757,24 @@ implementations where available.
   connection holds. The refetch asks for those bytes in one request, and
   no connection takes part of them first, so its check covers the bytes
   of the one that failed. A content check has its own budget, apart from the
-  retry policy and the attempt's: each covered range (the same bytes and
-  algorithm) is fetched again once within an attempt. Its second failure
-  decides, on any number of connections:
-  - other bytes than the first time: the server is sending bad bytes; the
-    job fails with `checksum_mismatch` (fatal), without the job-level
-    retry loop;
-  - the same bytes, hashing as before, on a job with a whole-file
+  retry policy and the attempt's, kept on bytes, not on the ranges digests
+  cover: bytes that fail a digest are fetched again once within an
+  attempt. A failure of any response that covers some of them again is
+  their second, however a split, racer or handover has cut the range
+  since, and decides, on any number of connections:
+  - anything but the same range, digest algorithm and hash as before
+    (another range over them, or the same range hashing otherwise): the
+    server is sending bad bytes; the job fails with
+    `checksum_mismatch` (fatal), without the job-level retry loop;
+  - the same range hashing as before in the same algorithm, so the same
+    bytes served again, on a job with a whole-file
     checksum a verifier computes: the digest is taken to be what is
     wrong. The job stops checking `Content-Digest` and `Content-MD5`
     (`ignores_content_digest`), and that flag and the failed piece are
     stored on the job before those bytes, or any byte after them, count;
     the whole-file checksum still applies, so a wrong file still fails
     verification;
-  - the same bytes, hashing as before, on a job without one: a cache or
+  - the same range hashing as before, on a job without one: a cache or
     proxy serving one bad copy twice looks the same, and nothing would
     catch it later, so the job fails with `checksum_mismatch` (fatal).
   Either way the job keeps the failed digest as a `Range`-scoped

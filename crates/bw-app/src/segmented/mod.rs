@@ -7,6 +7,7 @@
 
 mod adapt;
 mod content_check;
+mod failed_bytes;
 mod link;
 mod measure;
 mod open;
