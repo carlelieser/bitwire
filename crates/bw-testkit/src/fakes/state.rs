@@ -63,9 +63,7 @@ impl Data {
                 self.has_job(job)?;
                 self.contexts.insert(job, sealed);
             }
-            StateWrite::DeleteRequestContext(job) => {
-                self.contexts.remove(&job);
-            }
+            StateWrite::DeleteRequestContext(job) => drop(self.contexts.remove(&job)),
             StateWrite::DeleteJob(id) => self.delete_job(id),
             StateWrite::AppendLog { job, entry } => {
                 self.has_job(job).map(|()| self.log.append(job, entry))?
