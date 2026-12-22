@@ -30,35 +30,50 @@ const queryFor = (sort: Sort | null) => listQuery(null, { view: ALL, filters: {}
 function scaled() {
   const list = new GatedList(many());
   const scheduler = new ManualScheduler();
-  const window = new ListWindow({ api: list.api, scheduler, onChange: () => undefined, onAnchor: () => undefined });
+  const work = { steps: 0 };
+  const window = new ListWindow({ api: list.api, scheduler, onChange: () => undefined, onAnchor: () => undefined, meter: { count: (steps) => (work.steps += steps) } });
   const events = new ListEvents({ api: list.api, scheduler, window, onRows: () => undefined, onAnchor: () => undefined });
   list.engine.bus.listen((notification) => events.receive(notification));
   /** Calls made by `step`. */
   const cost = async (step: () => void | Promise<void>) => {
     const before = list.calls.length;
     await step();
-    await drained();
+    await drained(list, scheduler);
     return list.calls.length - before;
   };
-  return { list, window, scheduler, cost };
+  /** Work `step` did on the order, in ids visited. */
+  const steps = async (step: () => void | Promise<void>) => {
+    const before = work.steps;
+    await cost(step);
+    return work.steps - before;
+  };
+  return { list, window, scheduler, cost, steps };
 }
 
-describe("the job list over 100,000 jobs", () => {
-  it("opens, scrolls to the end, sorts, selects all, and takes one job's event in bounded reads, holding bounded rows", async () => {
-    const { list, window, scheduler, cost } = scaled();
+/** The tests assert counts of work, not time; building and reading 100,000 jobs takes some seconds of it on a loaded machine. */
+const SLOW = { timeout: 60_000 };
+
+describe("the job list over 100,000 jobs", SLOW, () => {
+  it("opens, scrolls to the end, sorts, selects all and scrolls, and takes one job's event in bounded reads, holding bounded rows", async () => {
+    const { list, window, scheduler, cost, steps } = scaled();
 
     const open = await cost(() => (window.setQuery(queryFor(null)), window.show(0, SCREEN)));
     expect(open).toBeLessThanOrEqual(2);
     expect(window.total).toBe(JOBS);
 
-    const toEnd = await cost(async () => {
-      for (let top = 0; top <= JOBS - SCREEN; top += PAGE / 2) {
-        window.show(top, top + SCREEN);
-        await drained();
-      }
-      window.show(JOBS - SCREEN, JOBS - 1);
+    let toEnd = 0;
+    const toEndWork = await steps(async () => {
+      toEnd = await cost(async () => {
+        for (let top = 0; top <= JOBS - SCREEN; top += PAGE / 2) {
+          window.show(top, top + SCREEN);
+          await drained(list, scheduler);
+        }
+        window.show(JOBS - SCREEN, JOBS - 1);
+      });
     });
     expect(toEnd).toBeLessThanOrEqual(ID_PAGES + (2 * JOBS) / PAGE + 2);
+    /** Each id pushed once, and each step of the scroll looks over the rows held and those it keeps. */
+    expect(toEndWork).toBeLessThanOrEqual(JOBS + ((2 * JOBS) / PAGE) * 2 * MAX_ROWS);
     expect(window.row(window.ids()[JOBS - 1] ?? "")?.job.id).toBe("j1");
     expect(window.rows.size).toBeLessThanOrEqual(MAX_ROWS);
 
@@ -68,17 +83,48 @@ describe("the job list over 100,000 jobs", () => {
     const selectAll = await cost(async () => {
       for (let pages = 0; pages <= ID_PAGES && !window.isComplete; pages += 1) {
         window.reach(JOBS - 1);
-        await drained();
+        await drained(list, scheduler);
       }
     });
     expect(selectAll).toBeLessThanOrEqual(ID_PAGES);
     expect(window.ids()).toHaveLength(JOBS);
     expect(window.rows.size).toBeLessThanOrEqual(MAX_ROWS);
 
+    /** Every job selected: the selection holds ids, and scrolling through them still lets rows go far from view. */
+    window.pin(new Set(window.ids()));
+    const scrollSelected = await cost(async () => {
+      for (let top = 0; top <= JOBS - SCREEN; top += PAGE) {
+        window.show(top, top + SCREEN);
+        await drained(list, scheduler);
+      }
+    });
+    expect(scrollSelected).toBeLessThanOrEqual(2 * (JOBS / PAGE) + 2);
+    expect(window.rows.size).toBeLessThanOrEqual(MAX_ROWS);
+    window.pin(new Set());
+
     const event = await cost(async () => {
       await list.engine.jobUpdate({ id: "j50000", name: "renamed.iso" });
       scheduler.advance(EVENT_PAUSE_MS);
     });
     expect(event).toBeLessThanOrEqual(4);
+  });
+
+  it("takes 10,000 removals in work in step with the list, not with the list for each removal", async () => {
+    const { list, window, scheduler, steps } = scaled();
+    window.setQuery(queryFor(null));
+    window.reach(JOBS - 1);
+    await drained(list, scheduler);
+    const gone = window.ids().slice(0, 10_000);
+
+    const work = await steps(async () => {
+      for (let start = 0; start < gone.length; start += PAGE) {
+        await list.engine.jobRemove({ ids: gone.slice(start, start + PAGE) });
+      }
+      scheduler.advance(EVENT_PAUSE_MS);
+    });
+
+    expect(window.ids()).toHaveLength(JOBS - gone.length);
+    expect(window.total).toBe(JOBS - gone.length);
+    expect(work).toBeLessThanOrEqual(gone.length + 3 * JOBS);
   });
 });

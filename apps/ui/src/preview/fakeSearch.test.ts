@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ListSort } from "../engine/rpc.gen";
 import { FakeEngine } from "./engine";
 import { SCENARIOS } from "./scenario";
 import type { EngineNotification } from "../engine/transport";
@@ -62,10 +63,12 @@ describe("job.list refusals in the fake engine", () => {
     await expect(engine.jobList({ query: "a".repeat(1_025) })).rejects.toMatchObject({ data: { queryLimit: { name: "tooLong", maxBytes: 1_024 } } });
   });
 
-  it("refuses states that name none, as the engine does", async () => {
+  it("refuses states that name none, and a sort it does not know, naming the field, as the engine does", async () => {
     const engine = new FakeEngine(SCENARIOS.all, NOW);
+    const sort = { by: "speed", direction: "ascending" } as unknown as ListSort;
 
-    await expect(engine.jobList({ states: [] })).rejects.toMatchObject({ data: { kind: "invalid_params" } });
+    await expect(engine.jobList({ states: [] })).rejects.toMatchObject({ data: { kind: "invalid_params", field: "states" } });
+    await expect(engine.jobList({ sort })).rejects.toMatchObject({ data: { kind: "invalid_params", field: "sort" } });
   });
 });
 

@@ -128,22 +128,25 @@ async fn filters_keep_the_jobs_that_match_every_one_given() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn malformed_filters_are_refused() {
+async fn malformed_filters_and_sorts_are_refused_naming_the_field() {
     let mut peer = Peer::ready().await;
     let unknown_queue = "01HF8Q2K0000000000000000QQ";
 
     let cases = [
-        (json!({ "states": [] }), ErrorKind::InvalidParams),
-        (json!({ "states": ["downloading"] }), ErrorKind::InvalidParams),
-        (json!({ "queue": "not a queue" }), ErrorKind::InvalidParams),
-        (json!({ "queue": unknown_queue }), ErrorKind::NotFound),
-        (json!({ "minSize": -1 }), ErrorKind::InvalidParams),
-        (json!({ "state": "failed" }), ErrorKind::InvalidParams),
+        (json!({ "states": [] }), ErrorKind::InvalidParams, json!("states")),
+        (json!({ "states": ["downloading"] }), ErrorKind::InvalidParams, json!("states")),
+        (json!({ "queue": "not a queue" }), ErrorKind::InvalidParams, json!("queue")),
+        (json!({ "queue": unknown_queue }), ErrorKind::NotFound, json!("queue")),
+        (json!({ "category": "nothing" }), ErrorKind::InvalidInput, json!("category")),
+        (json!({ "sort": { "by": "speed", "direction": "ascending" } }), ErrorKind::InvalidParams, json!("sort")),
+        (json!({ "minSize": -1 }), ErrorKind::InvalidParams, Value::Null),
+        (json!({ "state": "failed" }), ErrorKind::InvalidParams, Value::Null),
     ];
-    for (params, kind) in cases {
+    for (params, kind, field) in cases {
         let response = peer.call("job.list", params.clone()).await;
-        let error = response.error.as_ref().and_then(|error| error.kind());
-        assert_eq!(error, Some(kind), "params {params}");
+        let error = response.error.expect("a refusal");
+        assert_eq!(error.kind(), Some(kind), "params {params}");
+        assert_eq!(error.data["field"], field, "params {params}");
     }
 }
 

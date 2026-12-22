@@ -106,15 +106,17 @@ describe("searching while jobs change", () => {
     expect(title()).toMatch(/1,204 of/);
   });
 
-  it("leaves a selected job that stopped matching out of the count, and lists it while selected", async () => {
+  it("leaves a selected job that stopped matching out of the count, and lists it while selected, announcing the count only when the answer was read", async () => {
     const { engine, list } = await recordedSearch();
     await person().type(field(), "report-holiday");
     await answered();
+    const heard = announcement();
     const { jobs } = await list({ query: "holiday" });
     const id = jobs[0]?.id ?? "";
     await engine.jobUpdate({ id, name: "report-holiday.zip" });
     await answered();
     expect(rowNames()).toEqual(["report-holiday.zip"]);
+    expect(announcement()).toBe(heard);
     fireEvent.mouseDown(within(grid() as HTMLElement).getAllByRole("row")[1] as HTMLElement);
 
     await engine.jobUpdate({ id, name: "photos.zip" });
@@ -122,6 +124,9 @@ describe("searching while jobs change", () => {
 
     expect(rowNames()).toEqual(["photos.zip"]);
     expect(title()).toMatch(/0 of/);
+    /** The count changed twice since the answer was read; it was announced once, then. */
+    expect(announcement()).toBe(heard);
+    expect(heard).toBe("No results");
   });
 
   it("announces how many were found, and that none were", async () => {

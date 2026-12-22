@@ -8,7 +8,7 @@ import { EngineApi } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { categoryNames } from "../categories/list";
 import { createLiveCategories } from "../categories/live";
-import { countJobs, countOf, sameCounts } from "../sidebar/counts";
+import { countJobs, sameCounts } from "../sidebar/counts";
 import type { SidebarState } from "../sidebar/state";
 import { reasonOf } from "../engine/errors";
 import { createRefresh } from "./hooks";
@@ -45,10 +45,6 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
   const counts = createMemo(() => (isLoaded() ? (refresh.revision(), countJobs(table.jobs())) : null), null, {
     equals: (left, right) => left === right || (left !== null && right !== null && sameCounts(left, right)),
   });
-  const viewCount = () => {
-    const current = counts();
-    return current === null ? undefined : countOf(current, sidebar.view());
-  };
   const hasHadJobs = createHistory(api, () => (counts()?.all ?? 0) > 0, (error) => setFailure(`Bitwire couldn't load your download history: ${reasonOf(error)}`));
   const pausedIds = () => [...table.jobs()].filter((job) => job.state === "paused").map((job) => job.id);
   createEffect(() => sidebar.setQueues(queues()));
@@ -61,7 +57,7 @@ export function createJobsData(transport: EngineTransport, sidebar: SidebarState
   createEffect(() => sidebar.setCounts(counts()));
   /** Every event as it comes, before the table is loaded too: the list reads its own window. */
   const listen = (listener: (notification: EngineNotification) => void) => transport.listen(listener);
-  return { api, table, refresh, onApplied, listen, failure, queueNames, liveCategories, categories: () => liveCategories().items, categoryLabels, isCategoriesLoaded: () => liveCategories().isLoaded, counts, viewCount, pausedIds, hasHadJobs };
+  return { api, table, refresh, onApplied, listen, failure, queueNames, liveCategories, categories: () => liveCategories().items, categoryLabels, isCategoriesLoaded: () => liveCategories().isLoaded, counts, pausedIds, hasHadJobs };
 }
 
 export type JobsData = ReturnType<typeof createJobsData>;

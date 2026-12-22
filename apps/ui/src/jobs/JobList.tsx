@@ -1,7 +1,7 @@
 // The virtualized job list (FEATURES §5 "Job list", DESIGN §4.2): only rows
 // in view exist in the DOM, so 10,000 jobs scroll like 10.
 
-import { type Accessor, createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
@@ -29,6 +29,8 @@ export interface ListRows extends RowSource {
   show: (first: number, last: number) => void;
   /** Reads the order through this index. */
   reach: (index: number) => void;
+  /** Whether the window read the job into the list or holds its row, so it can be selected. */
+  knows: (id: string) => boolean;
   /** Where the list wants the view's top row to be, after rows above it came or went or the list was read again. */
   anchorIndex: Accessor<number | null>;
   clearAnchor: () => void;
@@ -51,6 +53,8 @@ export interface JobListProps {
   isDimmed: () => boolean;
   /** A search is still reading, so the rows may not be all of its answer. */
   isBusy: () => boolean;
+  /** A key waits for ids not read yet, as select-all or End may. */
+  onWaiting: (isWaiting: boolean) => void;
   onAction: (action: JobAction, ids: string[], queue?: string) => void;
   onSort: (sort: Sort | null) => void;
   /** Jobs to select and scroll to once they are all in the table. */
@@ -69,12 +73,10 @@ export interface JobListProps {
   reorder: RowMoves;
 }
 
-/** Scroll position, viewport height, and the rows they put in view: every index up to the list's extent, with the id read for it if any. */
-function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (width: number) => void) {
-  const [scrollTop, setScrollTop] = createSignal(0);
-  const [height, setHeight] = createSignal(0);
-  let viewport: HTMLDivElement | undefined;
+/** The viewport's height and width, as it is resized. */
+function observeSize(element: () => HTMLDivElement | undefined, setHeight: (height: number) => void, onWidth: (width: number) => void) {
   onMount(() => {
+    const viewport = element();
     const observer = new ResizeObserver(() => {
       setHeight(viewport?.clientHeight ?? 0);
       onWidth(viewport?.clientWidth ?? 0);
@@ -84,18 +86,30 @@ function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (w
     }
     onCleanup(() => observer.disconnect());
   });
-  const extent = () => Math.max(list.total() ?? 0, list.ids().length);
+}
+
+/** The rows in view, told to the list as they change, and those drawn: the ids read from `first` on. */
+function createRowsInView(list: ListRows, place: { scrollTop: Accessor<number>; height: Accessor<number>; rowHeight: Accessor<number> }) {
   const inView = createMemo(() => {
-    const first = Math.floor(scrollTop() / rowHeight());
-    return { first, last: Math.max(first, Math.ceil((scrollTop() + height()) / rowHeight()) - 1) };
+    const first = Math.floor(place.scrollTop() / place.rowHeight());
+    return { first, last: Math.max(first, Math.ceil((place.scrollTop() + place.height()) / place.rowHeight()) - 1) };
   }, undefined, { equals: (left, right) => left.first === right.first && left.last === right.last });
   createEffect(() => list.show(inView().first, inView().last));
-  const visible = createMemo(() => {
+  return createMemo(() => {
     const ids = list.ids();
     const first = Math.max(0, inView().first - OVERSCAN);
     const last = Math.min(ids.length, inView().last + 1 + OVERSCAN);
-    return ids.slice(first, last).map((id, offset) => ({ id, index: first + offset }));
+    return { first, ids: ids.slice(first, last) };
   });
+}
+
+/** Scroll position, viewport height, and the rows they put in view. */
+function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (width: number) => void) {
+  const [scrollTop, setScrollTop] = createSignal(0);
+  const [height, setHeight] = createSignal(0);
+  let viewport: HTMLDivElement | undefined;
+  observeSize(() => viewport, setHeight, onWidth);
+  const visible = createRowsInView(list, { scrollTop, height, rowHeight });
   const scrollTo = (top: number) => {
     if (viewport !== undefined) {
       viewport.scrollTop = top;
@@ -104,12 +118,10 @@ function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (w
   };
   /** Scrolls the least distance that brings row `index` into view. */
   const reveal = (index: number) => {
-    if (viewport === undefined || index < 0) {
-      return;
+    if (viewport !== undefined && index >= 0) {
+      const top = index * rowHeight();
+      scrollTo(Math.min(Math.max(viewport.scrollTop, top + rowHeight() - viewport.clientHeight), top));
     }
-    const top = index * rowHeight();
-    const bottom = top + rowHeight() - viewport.clientHeight;
-    scrollTo(Math.min(Math.max(viewport.scrollTop, bottom), top));
   };
   createEffect(() => {
     const anchor = list.anchorIndex();
@@ -118,10 +130,9 @@ function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (w
       list.clearAnchor();
     }
   });
-  const attach = (element: HTMLDivElement) => (viewport = element);
-  const onScroll = () => setScrollTop(viewport?.scrollTop ?? 0);
+  const extent = () => Math.max(list.total() ?? 0, list.ids().length);
   const pageRows = () => Math.max(1, Math.floor(height() / rowHeight()) - 1);
-  return { visible, extent, reveal, toTop: () => scrollTo(0), attach, onScroll, pageRows };
+  return { visible, extent, reveal, toTop: () => scrollTo(0), attach: (element: HTMLDivElement) => (viewport = element), onScroll: () => setScrollTop(viewport?.scrollTop ?? 0), pageRows };
 }
 
 interface Pointer {
@@ -172,28 +183,27 @@ export function JobList(props: JobListProps) {
   const view = createViewport(props.list, () => props.rowHeight, props.columns.setAvailable);
   createEffect(on(props.viewKey, view.toTop, { defer: true }));
   const select = (next: Selection) => {
-    props.onSelect(prune(next, (id) => props.rowOf(id) !== undefined));
+    props.onSelect(prune(next, (id) => props.list.knows(id)));
     view.reveal(next.focus === null ? -1 : ids().indexOf(next.focus));
   };
   selectRevealed(props.reveal, ids, select);
-  const onKeyDown = createKeyHandler({ ...props, selection, select, ids, extent: view.extent, pageRows: view.pageRows, reach: props.list.reach, rowOf: props.rowOf });
+  const keys = createKeyHandler({ ...props, selection, select, ids, extent: view.extent, pageRows: view.pageRows, reach: props.list.reach, rowOf: props.rowOf });
+  createEffect(() => props.onWaiting(keys.isWaiting()));
   let rows: HTMLDivElement | undefined;
   const drag = createRowDrag({ ids, selected: () => selection().selected, rowHeight: () => props.rowHeight, onMove: props.reorder.move });
   const pointer = pointerHandlers(props, ids, { drag, rows: () => rows });
   const focus = () => selection().focus;
   return (
-    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={view.extent() + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-busy={props.isBusy()} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} aria-keyshortcuts={props.reorder.isAllowed() ? "Alt+ArrowUp Alt+ArrowDown" : undefined} tabIndex={0} onKeyDown={onKeyDown}>
+    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={view.extent() + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-busy={props.isBusy() || keys.isWaiting()} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} aria-keyshortcuts={props.reorder.isAllowed() ? "Alt+ArrowUp Alt+ArrowDown" : undefined} tabIndex={0} onKeyDown={keys.onKeyDown} onPointerDown={keys.cancel}>
       <JobHeader sort={props.list.sort} columns={props.columns} onSort={props.onSort} />
       <div class="job-viewport" ref={view.attach} onScroll={view.onScroll}>
         <div ref={rows} class="job-rows" style={{ height: `${view.extent() * props.rowHeight}px` }}>
           <Show when={drag.line() !== null}>
             <div class="row-drop-line" style={{ transform: `translateY(${(drag.line() ?? 0) * props.rowHeight - 1}px)` }} />
           </Show>
-          <Index each={view.visible()}>
-            {(item) => (
-              <Slot list={props} pointer={pointer} id={item().id} index={item().index} isSelected={selection().selected.has(item().id)} />
-            )}
-          </Index>
+          <For each={view.visible().ids}>
+            {(id, at) => <Slot list={props} pointer={pointer} id={id} index={view.visible().first + at()} isSelected={selection().selected.has(id)} />}
+          </For>
         </div>
       </div>
     </div>
@@ -207,9 +217,13 @@ function startDrag(pointer: Pointer, id: string, event: PointerEvent) {
   }
 }
 
-/** One visible position; shows whichever job scrolled into it. */
+/**
+ * One job's row, drawn at its index: keyed by the job, not the position, so
+ * what a press began on stays that job's though checks move rows meanwhile.
+ */
 function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: number; isSelected: boolean }) {
-  const { row, isOutside } = createRowSignals(props.list.list, props.list.revision, () => props.id);
+  const id = props.id;
+  const { row, isOutside } = createRowSignals(props.list.list, props.list.revision, () => id);
   return (
     <>
       {row() === undefined ? null : (
@@ -223,11 +237,11 @@ function Slot(props: { list: JobListProps; pointer: Pointer; id: string; index: 
           isDimmed={props.list.isDimmed()}
           now={props.list.now()}
           sizeBase={props.list.sizeBase}
-          onPointer={(event) => props.pointer.select(props.id, event)}
-          onDragStart={props.list.reorder.isAllowed() ? (event) => startDrag(props.pointer, props.id, event) : undefined}
-          isDragged={props.pointer.drag.moving().includes(props.id)}
-          onContextMenu={(event) => props.pointer.openMenu(props.id, event)}
-          onAction={(action) => props.list.onAction(action, [props.id])}
+          onPointer={(event) => props.pointer.select(id, event)}
+          onDragStart={props.list.reorder.isAllowed() ? (event) => startDrag(props.pointer, id, event) : undefined}
+          isDragged={props.pointer.drag.moving().includes(id)}
+          onContextMenu={(event) => props.pointer.openMenu(id, event)}
+          onAction={(action) => props.list.onAction(action, [id])}
           onActivate={props.list.onEnter}
         />
       )}
