@@ -63,7 +63,7 @@ fn listed() -> Listed {
     let job = shown('a', Kind::Finished, finished(&engine_job("a.iso", "complete")));
     let old_job = shown('b', Kind::Failed, failed(&engine_job("b.iso", "failed")));
     let offer = shown('c', Kind::Clipboard, copied_links(&[link()]));
-    let added = shown('d', Kind::Added, added(&[], None));
+    let added = shown('d', Kind::Added, added(&[]));
     Listed {
         job: delivered(&job, Duration::ZERO),
         old_job: delivered(&old_job, ANSWERABLE),

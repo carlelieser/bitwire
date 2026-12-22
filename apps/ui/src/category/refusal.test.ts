@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { addRefusal } from "../add/addRefusal";
-import { AddFailure, checking } from "../add/model";
+import { checking } from "../add/model";
+import { AddFailure } from "../add/submit";
 import { EngineError } from "../engine/errors";
 import { categoryPlace, CATEGORY_REFUSED } from "./refusal";
 

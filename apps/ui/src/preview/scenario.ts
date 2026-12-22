@@ -3,6 +3,7 @@
 import type { FailureReason } from "../engine/transport";
 import type { LeftOver } from "../settings/leftOver";
 import { categoryJobs, withFonts } from "./categoryJobs";
+import { conflictJobs } from "./conflictJobs";
 import { categoryFieldJobs, RETIRED } from "./categoryFieldJobs";
 import { withCategorySettings, withLockedCategories, withLockedUserCategories, withUnmountedFolder } from "./categorySettings";
 import { integrityJobs } from "./integrityJobs";
@@ -19,6 +20,7 @@ import {
   sampleSettings,
   withDownloadLimit,
   withCategoryFolders,
+  withConflict,
   withInsecureHosts,
   withIdleExit,
   withLimits,
@@ -166,8 +168,29 @@ export const SCENARIOS = {
   },
   "policy-locked": {
     ...EVERYTHING,
-    description: "The managed policy locks the connections per download, update checks, the update channel, the download folder, the insecure hosts, the speed limits, and stopping the engine when idle (Never); the window cannot change them.",
+    description: "The managed policy locks the connections per download, the file-conflict policy (Fail), update checks, the update channel, the download folder, the insecure hosts, the speed limits, and stopping the engine when idle (Never); the window cannot change them.",
     settings: withPolicy,
+  },
+  "file-conflicts": {
+    ...EVERYTHING,
+    description: "Jobs a name clash stopped, one for each way: `report.pdf` (skipped), `budget.xlsx` (stopped by Fail), `appeared-while-fetching.zip` (a file that has gone since, so Retry runs it), and `folder-in-the-way.zip` (a folder, which Retry cannot free); the finished `report.pdf` and `budget.xlsx` still hold their names, so Retry fails them again until one is renamed; `photo.png`, whose file another download replaced; and `annual-report.pdf`, running with Overwrite, whose Detail pane says it replaces a file. The setting is Skip, so an add dialog row named `report.pdf` is left out and Overwrite replaces it",
+    jobs: conflictJobs,
+    settings: withConflict("skip", { layer: "stored" }),
+  },
+  "conflict-setting-stored": {
+    ...EVERYTHING,
+    description: "Settings → Downloads: **When a file already exists** is Overwrite, set in the window.",
+    settings: withConflict("overwrite", { layer: "stored" }),
+  },
+  "conflict-setting-variable": {
+    ...EVERYTHING,
+    description: "Settings → Downloads: **When a file already exists** is Skip, set by a variable, so the window cannot change it.",
+    settings: withConflict("skip", { layer: "environment", origin: "BITWIRE_STORAGE_CONFLICT" }),
+  },
+  "conflict-setting-overwrite-variable": {
+    ...EVERYTHING,
+    description: "Settings → Downloads: **When a file already exists** is Overwrite, set by a variable, so the window cannot change it and shows the note without asking.",
+    settings: withConflict("overwrite", { layer: "environment", origin: "BITWIRE_STORAGE_CONFLICT" }),
   },
   "idle-exit-file": {
     ...EVERYTHING,

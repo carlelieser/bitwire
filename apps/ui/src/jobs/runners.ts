@@ -5,7 +5,7 @@ import { toasts, type ToastQueue } from "../components/toasts";
 import type { EngineApi, JobMoveParams } from "../engine/rpc.gen";
 import type { Shell } from "../shell";
 import { reasonOf } from "../engine/errors";
-import { type RemovalPlan, removalRequests, removalToast } from "./removal";
+import { isTrashable, type RemovalPlan, removalRequests, removalToast } from "./removal";
 import { removedToast } from "./undo";
 
 export type FileAction = "open" | "reveal";
@@ -25,13 +25,19 @@ export function fileRunner(shell: Shell, queue: ToastQueue = toasts) {
   };
 }
 
+/** How many of the removed jobs had a file that went to the Trash. */
+function trashedCount(plan: RemovalPlan, removed: readonly string[], isTrashing: boolean): number {
+  const replaced = new Set(plan.finished.filter((row) => !isTrashable(row)).map((row) => row.job.id));
+  return isTrashing ? removed.filter((id) => !replaced.has(id)).length : 0;
+}
+
 /** Cancels the unfinished jobs and removes the finished ones as the person chose. */
 export function removalRunner(api: EngineApi, queue: ToastQueue = toasts) {
   return async (plan: RemovalPlan, checked: ReadonlySet<string>) => {
     for (const { isFinished, params } of removalRequests(plan, checked)) {
       try {
         const { removed, undo } = await api.jobRemove(params);
-        const message = isFinished ? removalToast(removed.length, params.deleteData === true) : undefined;
+        const message = isFinished ? removalToast(removed.length, trashedCount(plan, removed, params.deleteData === true)) : undefined;
         if (message !== undefined) {
           queue.show(removedToast(api, message, undo, queue));
         }
