@@ -523,11 +523,23 @@ User-editable.
   extension (any case; `.tar.gz` is `gz`), the person's categories before
   the built-in ones, each list in its order. A name without such an
   extension goes by the media type its source reports, without parameters
-  and in any case: built-in categories match fixed types (`application/pdf`
-  and office formats for Documents, archive types for Archives, `audio/*`,
-  `video/*`, `image/*`, installer types for Programs, ISO and DMG types for
-  Disk images); a person's categories match extensions only. Anything else
-  is Other.
+  and in any case: built-in categories match the fixed types below, where
+  `*` stands for any rest; a person's categories match extensions only.
+  Anything else is Other. `text/plain` and `application/octet-stream`
+  sort nothing, as servers send them for files of every kind.
+
+  | Id | Name | Extensions | Media types |
+  | --- | --- | --- | --- |
+  | `documents` | Documents | pdf, doc, docx, docm, odt, rtf, txt, md, xls, xlsx, xlsm, ods, csv, ppt, pptx, pptm, odp, epub, mobi, pages, numbers | `application/pdf`, `application/msword`, `application/vnd.ms-word.document.macroenabled.12`, `application/rtf`, `application/epub+zip`, `application/vnd.ms-excel`, `application/vnd.ms-excel.sheet.macroenabled.12`, `application/vnd.ms-powerpoint`, `application/vnd.ms-powerpoint.presentation.macroenabled.12`, `application/vnd.openxmlformats-officedocument.*`, `application/vnd.oasis.opendocument.*`, `text/csv`, `text/markdown` |
+  | `archives` | Archives | zip, rar, 7z, tar, gz, tgz, bz2, tbz2, xz, txz, zst, lz, lzma, cab | `application/zip`, `application/x-zip-compressed`, `application/vnd.rar`, `application/x-rar-compressed`, `application/x-7z-compressed`, `application/x-tar`, `application/gzip`, `application/x-gzip`, `application/x-bzip2`, `application/x-xz`, `application/zstd`, `application/x-lzip`, `application/vnd.ms-cab-compressed` |
+  | `audio` | Audio | mp3, m4a, aac, flac, wav, ogg, oga, opus, wma, aiff, aif, mid, midi | `audio/*`, `application/ogg` |
+  | `video` | Video | mp4, m4v, mkv, webm, avi, mov, wmv, flv, mpg, mpeg, m2ts, 3gp, ogv | `video/*` |
+  | `images` | Images | jpg, jpeg, png, gif, webp, bmp, tif, tiff, svg, heic, heif, avif, ico, psd | `image/*` |
+  | `programs` | Programs | exe, msi, msix, appx, apk, deb, rpm, pkg, appimage, flatpak, snap, jar | `application/x-msdownload`, `application/x-msi`, `application/vnd.microsoft.portable-executable`, `application/vnd.android.package-archive`, `application/vnd.debian.binary-package`, `application/x-debian-package`, `application/x-rpm`, `application/x-redhat-package-manager`, `application/vnd.apple.installer+xml` |
+  | `disk_images` | Disk images | iso, img, dmg, vhd, vhdx, vmdk, qcow2 | `application/x-iso9660-image`, `application/x-apple-diskimage` |
+  | `other` | Other | — | — |
+
+  `api/builtin-categories.json` holds the same table for clients.
 - **When.** The category is assigned at `job.add` from the name the job
   then has, again when the probe names the file and reports its media
   type, and again on a rename. A change to the categories leaves jobs in

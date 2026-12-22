@@ -112,6 +112,15 @@ pub fn builtin_ids() -> impl Iterator<Item = &'static str> {
     BUILTINS.iter().map(|builtin| builtin.id)
 }
 
+/// The media types built-in category `id` matches; none for an id that
+/// is not one.
+pub fn builtin_media_types(id: &str) -> &'static [&'static str] {
+    BUILTINS
+        .iter()
+        .find(|builtin| builtin.id == id)
+        .map_or(&[], |builtin| builtin.media_types)
+}
+
 /// The extension of a file name, lowercase; `None` without one, as for
 /// `README` or `.profile`.
 fn extension_of(name: &str) -> Option<String> {

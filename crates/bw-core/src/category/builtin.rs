@@ -1,12 +1,14 @@
 //! The built-in categories (FEATURES F-3.3) as they start: the extensions
 //! a person can change, and the media types, which are fixed.
+//! `api/builtin-categories.json` lists the same table for clients.
 
 /// One built-in category as it ships.
 pub(super) struct Builtin {
     pub id: &'static str,
     pub name: &'static str,
     pub extensions: &'static [&'static str],
-    /// Media types, exact or a prefix ending in `*`, such as `video/*`.
+    /// Media types, lowercase, exact or a prefix ending in `*`, such as
+    /// `video/*`.
     pub media_types: &'static [&'static str],
 }
 
@@ -15,19 +17,21 @@ pub(super) const BUILTINS: &[Builtin] = &[
         id: "documents",
         name: "Documents",
         extensions: &[
-            "pdf", "doc", "docx", "odt", "rtf", "txt", "md", "xls", "xlsx", "ods", "csv", "ppt", "pptx",
-            "odp", "epub", "mobi", "pages", "numbers", "key",
+            "pdf", "doc", "docx", "docm", "odt", "rtf", "txt", "md", "xls", "xlsx", "xlsm", "ods", "csv",
+            "ppt", "pptx", "pptm", "odp", "epub", "mobi", "pages", "numbers",
         ],
         media_types: &[
             "application/pdf",
             "application/msword",
+            "application/vnd.ms-word.document.macroenabled.12",
             "application/rtf",
             "application/epub+zip",
             "application/vnd.ms-excel",
+            "application/vnd.ms-excel.sheet.macroenabled.12",
             "application/vnd.ms-powerpoint",
+            "application/vnd.ms-powerpoint.presentation.macroenabled.12",
             "application/vnd.openxmlformats-officedocument.*",
             "application/vnd.oasis.opendocument.*",
-            "text/plain",
             "text/csv",
             "text/markdown",
         ],
@@ -40,6 +44,7 @@ pub(super) const BUILTINS: &[Builtin] = &[
         ],
         media_types: &[
             "application/zip",
+            "application/x-zip-compressed",
             "application/vnd.rar",
             "application/x-rar-compressed",
             "application/x-7z-compressed",
@@ -49,6 +54,8 @@ pub(super) const BUILTINS: &[Builtin] = &[
             "application/x-bzip2",
             "application/x-xz",
             "application/zstd",
+            "application/x-lzip",
+            "application/vnd.ms-cab-compressed",
         ],
     },
     Builtin {
@@ -57,7 +64,7 @@ pub(super) const BUILTINS: &[Builtin] = &[
         extensions: &[
             "mp3", "m4a", "aac", "flac", "wav", "ogg", "oga", "opus", "wma", "aiff", "aif", "mid", "midi",
         ],
-        media_types: &["audio/*"],
+        media_types: &["audio/*", "application/ogg"],
     },
     Builtin {
         id: "video",
@@ -88,8 +95,10 @@ pub(super) const BUILTINS: &[Builtin] = &[
             "application/vnd.microsoft.portable-executable",
             "application/vnd.android.package-archive",
             "application/vnd.debian.binary-package",
+            "application/x-debian-package",
             "application/x-rpm",
-            "application/java-archive",
+            "application/x-redhat-package-manager",
+            "application/vnd.apple.installer+xml",
         ],
     },
     Builtin {
