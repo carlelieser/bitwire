@@ -41,7 +41,7 @@ pub struct JobsResult {
 /// `job.list`: jobs oldest first, a page at a time; with filters, only
 /// the jobs that match every one given (FEATURES F-3.4).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListParams {
     /// 1 to 1,000; defaults to 100.
     #[serde(default, skip_serializing_if = "Option::is_none")]

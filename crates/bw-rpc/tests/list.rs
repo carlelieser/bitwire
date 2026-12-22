@@ -137,6 +137,7 @@ async fn malformed_filters_are_refused() {
         (json!({ "queue": "not a queue" }), ErrorKind::InvalidParams),
         (json!({ "queue": unknown_queue }), ErrorKind::NotFound),
         (json!({ "minSize": -1 }), ErrorKind::InvalidParams),
+        (json!({ "state": "failed" }), ErrorKind::InvalidParams),
     ];
     for (params, kind) in cases {
         let response = peer.call("job.list", params.clone()).await;
