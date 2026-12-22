@@ -163,7 +163,10 @@ a removed job back, the engine holds its sealed row in memory with it. If
 the key is lost, or the keychain cannot be read when an attempt starts,
 contexts are unreadable and affected jobs fail with `auth_required` before
 any request is sent. A `job.add` whose context the keychain cannot seal adds
-nothing and fails with `internal`.
+nothing and fails with `internal`. `job.update` opens the row, applies its
+change, and seals the result again under a fresh nonce in place of the old
+row, or deletes the row when nothing is left; the job's associated data
+does not change, so a row copied to another job still fails to open.
 
 ### 5.1 Job state machine
 
@@ -494,7 +497,8 @@ idle conn D arrives → split the largest remaining range at its midpoint,
    way. Cookies and extra headers go only to the origin they were captured
    for ([§12.3](#123-security)); the user agent and referrer go to every
    hop, as a browser sends them.
-2. **Initial plan**: `n = min(connections.per_job, host_budget, ceil(size / min_segment))`
+2. **Initial plan**: `n = min(per_job, host_budget, ceil(size / min_segment))`,
+   where `per_job` is the job's own `maxConnections`, else `connections.per_job`
    equal segments. If ranges are unsupported, the size is unknown, or the
    server applies a content coding anyway, the job uses a single stream that
    restarts from zero after an interruption.
@@ -787,7 +791,23 @@ Conventions:
   `https` URL without a user name or password; its fragment is dropped.
   Anything else is `invalid_input` with `data.field` and adds no jobs; the
   message never quotes a value. The options are stored sealed
-  ([§5](#5-domain-model)), and no result or event reports them.
+  ([§5](#5-domain-model)), and no result or event reports a header or
+  cookie value. `maxConnections` (1 to 32, the range of
+  `connections.per_job`) replaces `connections.per_job` for the job; the
+  per-host and total caps still bound it ([§7.2](#72-segmentation)).
+  `job.probe` takes the same request options under `options`, checked and
+  sent as `job.add` sends them (cookies and headers to the input's origin
+  only) and never stored.
+- `job.update` takes `headers` (replaces the list; `[]` removes them),
+  `cookies`, `userAgent`, and `referrer` (each replaced, or removed with
+  `null`), and `maxConnections` (`null` returns to `connections.per_job`),
+  checked as in `job.add` before anything changes. The changed context is
+  sealed again under a fresh nonce, replacing the row, or the row is
+  deleted when nothing is left. Like settings, these apply from the job's
+  next attempt: a running attempt keeps the options and connection limit
+  it started with and is not restarted; pausing and resuming starts a new
+  one. A change to a job whose stored context cannot be opened fails with
+  `internal` and changes nothing.
 - `job.remove` returns `undo`, which `job.restore` takes to bring the jobs
   back with their ids, places, and files from the Trash (FEATURES §5.1
   "Confirmation dialogs"). The engine holds removed jobs in
@@ -797,7 +817,13 @@ Conventions:
   removed job can come back.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
   `query`.
-- `job.get` takes `include` (`segments`, `connections`). `connections` also
+- `job.get` takes `include` (`segments`, `connections`, `request`).
+  `request` adds `request { userAgent?, referrer?, headerNames, cookies?
+  { count, names } }`: the stored options with no header or cookie value,
+  and the referrer without its query. It is built from a type that has no
+  field for a value, so redaction is by type ([§12.2](#122-observability)).
+  Opening the context needs the key, so a lost key or locked keychain
+  fails the call with `internal`. `connections` also
   adds `targetConnections`, the count the job aims for now, and
   `hostConnectionLimit`, the `HostProfile` count for its host; each is
   absent when unknown.
@@ -825,7 +851,7 @@ refusals apart by `code` and `data`, never by the message;
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`) |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
