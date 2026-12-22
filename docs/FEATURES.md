@@ -887,6 +887,18 @@ count, speed limit control, engine status. Clicking the speed limit control
 opens a popover with **Unlimited**, the presets from Settings → Limits, and a
 custom value; the change applies within 1 s (F-2.4).
 
+Details the paragraph leaves open. The control reads "Speed limit: 5 MB/s" or
+"Speed limit: Unlimited" and is disabled while the engine is away. The popover
+lists **Unlimited** and the presets as one choice among several, the one in
+effect checked, with the arrow keys moving between them; below them a
+**Custom** field takes a number and KB/s or MB/s, as the tray's **Custom…**
+window does, and **Set limit** (or Enter) applies it. A choice closes the
+popover. When the engine refuses a preset, a toast says why; when it refuses
+the custom value, the popover stays open and the reason shows under the field,
+or as a message when the refusal is not about the value; a refusal is worded as
+under "Refused speed limits". The control follows `engine.limits`.
+Of the status bar's other parts only the speed limit control is built yet.
+
 #### Feedback components
 
 Every message in the app uses one of these. Screens name the component,
@@ -1302,6 +1314,23 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
 6. **Speed limit ▸**: **Unlimited**, the presets from Settings → Limits,
    **Custom…** (small window with a number field and KB/s or MB/s);
    the active choice is checked.
+   A preset reads as a rate, "5 MB/s": decimal units, the largest that holds it,
+   one decimal ("1.1 MB/s"). **Custom…** is the one checked while the
+   limit in effect is none of the presets. The menu follows `engine.limits`,
+   which the engine sends on every change of its limit, for the limit in
+   effect, and `settings.changed` for the presets, both read with
+   `settings.get` before the first event, so a limit set elsewhere shows at
+   once, and its items
+   cannot be chosen while the engine is away. A choice calls `engine.setLimits`;
+   a refusal shows as the shell's other failures do, over the main window.
+   **Custom…** opens a window of its own, 360 pt wide and 230 pt high, in front,
+   one at a time. It holds a number field, taking decimals, and a KB/s or MB/s
+   choice, starting from the limit in effect; **Set limit** or Enter applies it
+   and closes the window, **Cancel** or Esc closes it. What is not a number is
+   refused under the field before anything is sent, and a value the engine
+   refuses is worded as under "Refused speed limits" below, from the
+   refusal's field and rule; a refusal that names no rule, such as a limit a
+   variable fixes, shows the engine's message there, as sent.
 7. **Recent downloads ▸**: the last 5 completed jobs as "{name} · 12 min
    ago", each with a submenu **Open**, **Reveal**; then **Show all**
    (Completed view).
@@ -1819,6 +1848,16 @@ of the tray menu.
 | A URL | "Add {url}" (add dialog, prefilled) |
 | `limit 5`, `limit 500k` | "Set speed limit to 5 MB/s" |
 | `limit off` | "Remove speed limit" |
+
+A rate after `limit` is a number with an optional unit and an optional `/s`:
+a bare number is MB/s, `k` or `KB` is KB/s, `m` or `MB` MB/s, `g` or `GB`
+GB/s, and the `KiB`, `MiB`, `GiB` forms are binary, in any case; `off`,
+`unlimited`, and `none` remove the limit. The row is listed first, without a
+heading, and a command for the same limit is not listed again. The speed limit
+commands are labelled "Set speed limit to Unlimited" and "Set speed limit to
+5 MB/s", leave out the limit already in effect, and are not offered while the
+engine is away or its settings are unknown. The engine's refusal of a value
+shows as a toast, "Bitwire couldn't set the speed limit: {reason}".
 
 An empty query lists the 5 most recent commands, then **Commands**. No
 match shows one row, "Search downloads for '{query}'", which closes the

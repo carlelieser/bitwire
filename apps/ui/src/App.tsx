@@ -8,6 +8,8 @@ import { EngineApi } from "./engine/rpc.gen";
 import { createConnection, type EngineConnection } from "./engine/session";
 import type { EngineInfo, EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
+import { StatusLimit } from "./limits/StatusLimit";
+import { createSpeedLimit } from "./limits/speedLimit";
 import { createQueueControls } from "./sidebar/queueControls";
 import { Sidebar } from "./sidebar/Sidebar";
 import { reportShownView } from "./sidebar/shownView";
@@ -54,7 +56,9 @@ function Window(props: AppProps & { engine: EngineConnection }) {
   reportShownView(sidebar.view, props.shell.viewShown);
   const connection = () => props.engine.connection();
   const isDimmed = () => isListDimmed(connection());
-  const queueControls = createQueueControls(new EngineApi(props.transport), sidebar);
+  const api = new EngineApi(props.transport);
+  const queueControls = createQueueControls(api, sidebar);
+  const limit = createSpeedLimit(api, props.transport, () => connection().kind === "connected");
   /** The last session, so the list keeps its data while the engine is away and loads again after. */
   const session = createMemo<EngineInfo | undefined>((previous) => {
     const current = connection();
@@ -67,10 +71,11 @@ function Window(props: AppProps & { engine: EngineConnection }) {
       <main class="content">
         <ConnectionBanner connection={connection()} onRestart={props.engine.restart} />
         <Show when={session()} keyed fallback={<div class="job-list" aria-busy={true} />}>
-          <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} onRestartEngine={props.engine.restart} />
+          <JobsView transport={props.transport} shell={props.shell} sidebar={sidebar} isDimmed={isDimmed} rowHeight={ROW_HEIGHTS[props.client.settings().density]} skipAddDialog={() => props.client.settings().skipAddDialog} client={props.client} limit={limit} onRestartEngine={props.engine.restart} />
         </Show>
       </main>
       <footer class="status-bar">
+        <StatusLimit limit={limit} isDimmed={isDimmed()} />
         <StatusText connection={connection()} />
         <UpdateNotice shell={props.shell} />
       </footer>

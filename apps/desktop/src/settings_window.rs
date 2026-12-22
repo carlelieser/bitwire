@@ -1,6 +1,6 @@
 //! The settings window: one at a time, opened by a command or the app menu.
 
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 
 /// The front end shows the settings in the window with this label.
 pub const LABEL: &str = "settings";
@@ -22,12 +22,12 @@ pub fn page(name: Option<&str>) -> String {
 }
 
 /// Opens the settings window, or brings the open one forward.
-pub fn open(app: &AppHandle) -> tauri::Result<()> {
+pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     open_at(app, None)
 }
 
 /// Opens the settings window on a section; an open one is told to show it.
-pub fn open_at(app: &AppHandle, name: Option<&str>) -> tauri::Result<()> {
+pub fn open_at<R: Runtime>(app: &AppHandle<R>, name: Option<&str>) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(LABEL) {
         window.unminimize()?;
         if let Some(section) = section(name) {

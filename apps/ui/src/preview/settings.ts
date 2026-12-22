@@ -70,6 +70,14 @@ export function withInsecureHosts(hosts: string[], source: SettingSource): () =>
   };
 }
 
+/** The sample settings with the engine's download limit `text`, set by `source`. */
+export function withDownloadLimit(text: string, source: SettingSource): () => SettingsView {
+  return () => {
+    const settings = sampleSettings();
+    return { ...settings, "limits.download": text, sources: { ...settings.sources, "limits.download": source } };
+  };
+}
+
 /** The sample settings with a download limit and presets, both set by `source`. */
 export function withLimits(download: string | undefined, presets: string[], source: SettingSource): () => SettingsView {
   return () => {

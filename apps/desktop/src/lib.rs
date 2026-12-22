@@ -9,6 +9,7 @@ mod complaint;
 mod data_folder;
 pub mod job_file;
 pub mod left_over;
+pub mod limit_window;
 pub mod link;
 pub mod notify;
 pub mod opened;
@@ -65,6 +66,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         left_over::left_over_settings,
         session::engine_call,
         settings_window::open_settings,
+        limit_window::close_limit,
         add::window::take_add_text,
         add::window::close_add,
         choose_folder,

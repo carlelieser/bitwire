@@ -9,7 +9,14 @@ import { manyJobs } from "./manyJobs";
 import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
 import type { UndoPlan } from "./fakeUndo";
-import { sampleSettings, withInsecureHosts, withLimits, withPolicy, withSidecarDiscovery } from "./settings";
+import {
+  sampleSettings,
+  withDownloadLimit,
+  withInsecureHosts,
+  withLimits,
+  withPolicy,
+  withSidecarDiscovery,
+} from "./settings";
 import type { DesktopPlan } from "./fakeDesktop";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
@@ -138,6 +145,12 @@ export const SCENARIOS = {
     ...EVERYTHING,
     description: "The engine refuses an invalid config.toml.",
     connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" },
+  },
+  "limit-custom": { ...EVERYTHING, description: "The engine's download limit is 3 MB/s, which is no preset: the status bar says so, and the custom value starts from it.", settings: withDownloadLimit("3MB", { layer: "stored" }) },
+  "limit-fixed": {
+    ...EVERYTHING,
+    description: "A variable fixes the download limit at 2 MB/s, so the engine refuses every change.",
+    settings: withDownloadLimit("2MB", { layer: "environment", origin: "BITWIRE_LIMITS_DOWNLOAD" }),
   },
   "clipboard-on": { ...EVERYTHING, description: "The clipboard monitor is on; copy with bitwirePreview.desktop.copy(text), leave the window with setAttended(false), see bitwirePreview.desktop.shown.", settings: watching },
   "clipboard-unreadable": { ...EVERYTHING, description: "The monitor is on and the shell can't ask the system about the clipboard.", settings: watching, desktop: { clipboardAccess: "unreadable", permission: "granted" } },
