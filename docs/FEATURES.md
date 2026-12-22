@@ -2948,14 +2948,15 @@ bitwire config set connections.per_job 12
 
 | Topic | Rule |
 | --- | --- |
-| Streams | Results to stdout; errors, warnings, and progress to stderr |
+| Streams | Results to stdout; errors, warnings, and progress to stderr. A result stdout does not take, as a closed pipe: `error: Bitwire can't write its output: {reason}`, exit `1` |
 | `--json` | One JSON document per command; streaming commands (`watch --json`, `get --json`) emit NDJSON |
 | Color and progress | Only when the stream is a TTY; honors `NO_COLOR`; `--color auto\|always\|never` |
 | Verbosity | `-q` prints errors only; `-v` adds request detail and timings |
 | Units | Output uses IEC units (`4.4 GiB`, `24.3 MiB/s`) so scripts read exact values. Input: `K`, `M`, `G` decimal; `Ki`, `Mi`, `Gi` binary; rates per second |
 | Job references | Full ULID or a unique prefix of at least 4 characters; an ambiguous prefix exits `2` listing the candidates |
 | Errors | `error: {message}`, optionally followed by `hint: {fix}` |
-| Engine unavailable | The CLI starts the engine unless `--no-spawn`; failing that: `error: Bitwire engine isn't running.` / `hint: run 'bitwire engine start'.`, exit `3` |
+| Engine unavailable | The CLI starts the engine unless `--no-spawn`. With `--no-spawn` and no engine: `error: Bitwire engine isn't running.` / `hint: run the command without --no-spawn to start it.`, exit `3`. An engine the CLI started that ends before it listens ends the wait at once: `error: the engine didn't start: {the reason it gave on stderr}`, or its exit status's meaning (ARCHITECTURE §12.4, F-5.1 *Engine connection*) when it gave none, with a hint by that status (invalid settings: correct the setting it names; managed policy: ask the administrator; newer data: update Bitwire), exit `3`. One that ends because another engine holds the data folder is no failure: the CLI keeps trying that one, and if it never listens says `error: an engine holds {data folder} but does not listen at {endpoint}`, exit `3` |
+| Waiting for the engine | An engine the CLI started is tried every 100 ms for up to 30 s. A connection and its hello may take 5 s, and each call 30 s; past either the command ends with `error: {what} got no answer within {n} s`, exit `3`. An engine that refuses the token the CLI read is tried again, as it may have just rotated it; a token the CLI may not read is `error: Bitwire can't read the engine's access token {path}: {reason}`, exit `3`, never "isn't running" |
 | Confirmations | On a TTY: `{question} [y/N]`, default No. Off a TTY without `--yes`: `error: refusing to {action} without --yes`, exit `2` |
 | Partial failure | One `error:` line per failed job, then `{Verb} {k} of {n}.`, exit `1` |
 
@@ -2971,17 +2972,73 @@ bitwire config set connections.per_job 12
 | `get <url>` | TTY: one line redrawn in place, `big.iso  42% ██████▌░░░░░░  1.9/4.4 GiB  24.3 MiB/s  ETA 2m`; off a TTY, a plain line every 5 s. Done: `Saved ./big.iso (4.4 GiB in 3m 12s, sha256 verified)`. `Ctrl-C` cancels, deletes the partial file unless `--keep-partial`, prints `Cancelled.`, exits `130` |
 | `watch` | Full-screen TUI: header with total speeds, active count, limit; the `ls` table; footer with key hints. Keys: `↑↓`/`jk` select, `p` pause or resume, `r` retry, `d` remove (inline confirm), `/` filter, `s` cycle sort, `?` help, `q` quit. Refreshes at 4 Hz; on disconnect the header reads `Engine disconnected, reconnecting…`. Off a TTY: exit `2`, `hint: use 'bitwire watch --json' to stream progress` |
 | `limit [rate\|off]` | No argument prints global and per-queue limits; `limit 5M` sets 5 MB/s; `off` clears; `--queue <name>` targets a queue |
-| `config get\|set\|show [--effective]` | Invalid value: `error: invalid value 'x' for storage.conflict` / `hint: expected one of rename, overwrite, skip, fail`, exit `2` |
+| `config show\|get\|set\|reset` | See *`bitwire config`* below. Invalid value: `error: invalid value 'x' for resume.on_remote_change` / `hint: expected one of restart, fail, trust`, exit `2` |
 | `engine status\|start\|stop\|restart\|logs\|diagnostics` | `status` prints version, uptime, data folder, connected clients; `restart` per F-5.1 *Engine connection* |
 | `integrate browser` | One line per detected browser: `✓ Chrome  connected`, `✗ Firefox  native host missing, repaired` |
 | `completions <shell>` | Prints the script for bash, zsh, fish, or PowerShell |
+
+**`bitwire config`** reads and changes the settings of ARCHITECTURE §12.4 by
+their dotted keys. Every value is checked by the engine's own rules, so the
+CLI never has a list of limits of its own.
+
+| Command | Behavior |
+| --- | --- |
+| `config show [--effective]` | One `key = value` line per setting. A list is comma-separated, a list of categories is JSON, and no speed limit reads `unlimited`. `--effective` ends each line with where the value comes from, `(default)`, `(file: {path})`, `(stored)`, `(environment: {variable})`, `(flag: --set)`, or `(policy: {origin})`, then names the managed policy and the keys it names that this version leaves out |
+| `config get <key>` | The value alone, written as `show` writes it |
+| `config set <key> <value>` | Keeps the value, as the settings window does, and prints it. Text, numbers, and `true` or `false` are written as they are; a list is comma-separated (`a.example, b.example`) and empty text is the empty list, with no escape for a comma as no list setting can hold one (host names, file extensions, and speeds have none); `categories.builtin` and `categories.user` are JSON; `limits.download` is a speed such as `5MB`, or `unlimited` |
+| `config reset [<key>…]` | Forgets what was kept for the keys, so the file's value or the default applies, and prints what is in effect. With no key it resets every setting **except the two category lists**, which are the person's own and are reset only when named; the help says so. It prints `Reset every setting except the category lists.`, or, when a variable, an engine `--set` flag, or the managed policy fixes some keys, `Reset every setting except the category lists and these, which another layer fixes:` and a `show --effective` line for each. It asks no confirmation (*Confirmations* is for commands that lose downloads or files): it forgets only kept preferences, which `config set` puts back |
+
+- A value that is not of its setting's kind (`many` for a number, `yes` for
+  `true` or `false`, text that is not JSON) is refused before the engine
+  sees it, with the reason as the hint. A value the engine refuses is worded
+  from the refusal's typed data: a speed limit by `data.rule` (the range,
+  the most presets, a size per second); a choice, number, size, or duration
+  by `data.allowed` (`expected one of …`, `expected a whole number from 1
+  to 32`, `expected a size from 256KiB to 16MiB`, `expected a duration from
+  100ms to 1h`), with sizes, speeds, and durations in units, never bytes;
+  a category by `data.path`; only `storage.default_dir`,
+  `tls.insecure_hosts`, `clipboard.extensions`, and `engine.idle_exit`
+  (`never` or a duration, which no `data.allowed` form holds), which carry
+  no typed data, by the engine's reason. Both exit `2`.
+- A key that another layer fixes is refused with exit `1`, naming who fixed
+  it, from `data.locked` and the layer's origin: `error: connections.per_job
+  is fixed by the managed policy /etc/bitwire/policy.toml` / `hint: ask your
+  administrator to change the policy.`; for a variable or an engine `--set`
+  flag, `hint: start the engine without it to change this setting.`
+- An unknown key exits `2` with `hint: run 'bitwire config show' to list the
+  settings.`, before the engine is asked.
+- `--json`: `show`, with or without `--effective`, prints the
+  `SettingsView` exactly as `settings.get` returns it (its dotted keys,
+  `"sources"`, and `"policy"` when the machine has one; no `limits.download`
+  when there is no speed limit), and `reset` the `SettingsView` that
+  `settings.reset` returns; both validate against those methods' result
+  schemas in `api/bitwire-rpc.json`. No RPC result holds one setting, so
+  `get` and `set` print the CLI's own document, `{"key", "value",
+  "source"}`: `value` as the key's value in `SettingsView`, `null` for no
+  speed limit, and `source` a `SettingSource`.
+- No setting holds a secret (credentials live in the system keychain), so
+  nothing is redacted; a setting that held one must be masked here before
+  it is built.
+- Global options: `--json`, `--no-spawn`, `-q`, `-v`, `--color`, and
+  `--data-dir <path>`. `-q` prints errors only: a command that succeeds
+  prints nothing, its `--json` document included. `-v` writes, on stderr
+  before the result, `bitwire: connected to {endpoint}` and one
+  `bitwire: {method} answered in {n} ms` (or `failed in`) per request; `-q`
+  with `-v` is a usage error. `--color auto|always|never` and `NO_COLOR`
+  are read by every command, but `config` prints no color, so they change
+  its output in nothing; the commands that color (`ls`, `get`, `watch`)
+  follow them. Without
+  `--data-dir` the CLI finds the engine where `bitwired` and the desktop
+  app do (ARCHITECTURE §8.2: portable mode, then `BITWIRE_DATA_DIR`, then
+  the per-user folders); `--data-dir` is an explicit override of all three
+  that picks the engine of that data folder.
 
 `--help` groups commands as Downloads (`add`, `get`, `ls`, `show`),
 Control (`pause`, `resume`, `retry`, `rm`, `mv`, `limit`), Organize
 (`queue`, `rule`), and System (`config`, `engine`, `integrate`, `plugin`,
 `completions`). Each command's help ends with two examples.
 
-- **Accept:** CI proves every RPC method has a subcommand; `--json` output validates against the OpenRPC result schemas; each exit code is produced by its scenario.
+- **Accept:** CI proves every RPC method has a subcommand; `--json` output validates against the OpenRPC result schemas, except the documents this section defines as the CLI's own (`config get` and `config set`); each exit code is produced by its scenario.
 
 ### F-5.3 RPC API — `MVP` · FR-U3
 

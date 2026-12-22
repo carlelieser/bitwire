@@ -2,7 +2,7 @@ import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import { EngineError } from "../engine/errors";
-import { EngineApi } from "../engine/rpc.gen";
+import { type AllowedValues, EngineApi } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { createEngineSettings } from "./engine";
 
@@ -45,6 +45,18 @@ describe("engine settings", () => {
     const { settings } = subject(() => Promise.reject(new EngineError({ code: 1104, message: "the engine's own words", data })));
 
     expect(await settings.patch({ "limits.download": "101GB" })).toBe("Enter a speed from 1 KB/s to 100 GB/s.");
+  });
+
+  it("words a refused value from what the setting allows, not from the engine's message", async () => {
+    const refusal = (allowed: AllowedValues) => {
+      const data = { kind: "invalid_input", path: "key", allowed } as const;
+      return subject(() => Promise.reject(new EngineError({ code: 1104, message: "the engine's own words", data }))).settings;
+    };
+
+    expect(await refusal({ name: "wholeNumber", min: 1, max: 32 }).patch({ "connections.per_job": 99 })).toBe("Enter a whole number from 1 to 32.");
+    expect(await refusal({ name: "oneOf", values: ["restart", "fail", "trust"] }).patch({})).toBe("Choose one of restart, fail, trust.");
+    expect(await refusal({ name: "size", min: 262_144, max: 16_777_216 }).patch({})).toBe("Enter a size from 256 KiB to 16 MiB.");
+    expect(await refusal({ name: "duration", min: 100, max: 3_600_000 }).patch({})).toBe("Enter a time from 100 milliseconds to 1 hour.");
   });
 
   it("reads everything again after missed events", async () => {

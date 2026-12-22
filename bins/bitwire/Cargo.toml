@@ -8,9 +8,29 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[lib]
+name = "bitwire"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bitwire"
+path = "src/main.rs"
+
 [dependencies]
+bw-core.workspace = true
 bw-rpc-client.workspace = true
+clap = { version = "4", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+
+[dev-dependencies]
 bw-engine.workspace = true
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+# Which process group the started engine is in.
+rustix = { version = "1", features = ["process"] }
 
 [lints]
 workspace = true

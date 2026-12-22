@@ -1,6 +1,7 @@
 // The fake engine's settings: patches and resets that respect the layers.
 
 import type { SettingSource, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
+import { refuseIfNotAllowed } from "./fakeAllowed";
 import { checkDistinctNames, patchedCategories } from "./fakeCategories";
 import type { EventBus } from "./events";
 import { checkedPresets, parsedRate, rateText } from "./fakeLimits";
@@ -80,6 +81,7 @@ export class FakeSettings {
   patch(params: SettingsPatchParams): SettingsView {
     const keys = Object.keys(params) as SettingsKey[];
     keys.forEach((key) => this.refuseIfFixed(key));
+    Object.entries(params).forEach(([key, value]) => refuseIfNotAllowed(key, value));
     refuseFolder(params["storage.default_dir"]);
     const sources = { ...this.view.sources };
     for (const key of keys) {

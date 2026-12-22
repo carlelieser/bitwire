@@ -12,6 +12,7 @@ use bw_core::paths::{self, Endpoint};
 
 mod events;
 mod inbox;
+pub mod location;
 mod methods;
 
 pub use events::Event;
