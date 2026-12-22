@@ -179,10 +179,10 @@ export class FakeJobs {
 
   /** Takes the jobs off the list, each with the place it had, for `putBack`. */
   take(ids: readonly string[]): Taken[] {
-    const order = [...this.jobs.keys()];
+    const places = new Map([...this.jobs.keys()].map((id, place) => [id, place]));
     const taken = ids.flatMap((id) => {
       const entry = this.jobs.get(id);
-      return entry === undefined ? [] : [{ entry, place: order.indexOf(id) }];
+      return entry === undefined ? [] : [{ entry, place: places.get(id) as number }];
     });
     for (const { entry } of taken) {
       this.jobs.delete(entry.id);
