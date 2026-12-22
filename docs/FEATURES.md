@@ -2166,12 +2166,23 @@ Fields, top to bottom: Name; Folder (path, **Choose…**); Queue (select);
 Category (select, below); Speed limit (switch, number, unit); Connections (stepper 1–32, empty means
 "Use default ({n})", where {n} is `connections.per_job`); Checksum (as in the
 add dialog); **Advanced**, collapsed: headers (key/value list), cookies,
-username and password (when stored, both read "Saved" and neither is
-prefilled: the engine reports only that credentials are stored, and their
-scheme), user agent, referrer.
+sign-in (below), user agent, referrer.
 
-Until sign-in is built (see [TODO](TODO.md)), Advanced has no username or
-password. Checksum
+**Sign-in** in the editor: when the job has one, the engine reports only its
+kind and whether `http` is allowed (`job.get` `request.credentials`), so the
+fields read "Saved" and cannot be typed in (User name and Password, or Token),
+with **Replace…** and **Remove**, as headers and cookies have them. **Replace…**
+starts empty fields of the same kind, with the same say on `http`, and focus
+in the first. Nothing typed over a saved sign-in sends nothing; **Remove**
+sends `credentials: null` on **Save**. As with the other saved secrets, it is
+read when the sheet opens: no event reports a change of a job's request
+options. A sign-in is typed for one site: when the job's link moves to
+another site while the sheet is open (the link updated elsewhere), a sign-in
+typed before is not sent, the field says "The link changed to {origin}. Type
+the sign-in again to send it there." and **Save** does not offer it until the
+person types it again. Everything else is as in the add dialog's **Sign-in**.
+
+The Checksum field
 holds the one the user gave, written `algorithm:hex`, and **Save** replaces it;
 clearing the field removes it. Checksums from the server or a sidecar file are
 not editable. With several jobs selected only Folder and Queue appear; a field
@@ -2518,8 +2529,8 @@ when the dialog opens and kept current from `settings.changed` and
 **Advanced** (per job), in this order: connections, speed limit, custom
 headers (key/value list), cookies, username and password (stored via
 `CredentialPort`), user agent, referrer, and a **Private download** toggle
-(F-7.3). Until sign-in and Private download are built (see [TODO](TODO.md)),
-the section holds connections, speed limit, headers, cookies, user agent, and
+(F-7.3). Until Private download is built (see [TODO](TODO.md)), the section
+holds connections, speed limit, headers, cookies, sign-in, user agent, and
 referrer.
 
 - **Connections:** a stepper, 1–32; empty reads "Use default ({n})" with {n}
@@ -2553,11 +2564,46 @@ referrer.
   masked, with a show/hide button on each.
 - **Cookies:** one masked field, a `Cookie` value such as `name=value;
   name=value`, with the same show/hide button.
+- **Sign-in:** a segmented choice, **User name and password** or **Bearer
+  token**, then User name and Password (masked, with the show/hide button) or
+  Token (masked likewise). Both kinds keep what was typed while the choice
+  moves, and only the chosen kind is sent. Nothing typed sends nothing; a
+  user name and password are sent as typed, untrimmed, and the engine's rules
+  (F-2.6, ARCHITECTURE §9.2) decide what it accepts. The password and token
+  carry `autocomplete="new-password"` and the user name `off`, so the web view
+  does not offer to save them. The sign-in goes with a row's `job.add` entry
+  and not with the probe that follows a pause in typing, which would try
+  half-typed passwords on the server. It goes with `job.probe` only on the
+  person's own action: the row's **Sign in** (**Retry** on a failure that is
+  not a sign-in) and focus leaving the sign-in fields of a row whose probe
+  failed with `auth_required`, once a user name and password, or a token, are
+  typed. Later probes of that row (a header edited) carry it too until it is
+  edited. For an `http` link the field warns
+  "This link uses http, so anyone on the network could read the sign-in. It is
+  sent only if you choose Allow sending it unencrypted." and offers **Allow sending it unencrypted**
+  (`allowUnencrypted`), off by default; without it the engine refuses the
+  sign-in and the row says so. A link that holds its own user name and
+  password (`https://user:pass@host/`) shows "This link holds a user name and
+  password. Bitwire signs in with them unless you type a sign-in here, and
+  keeps them out of the link it saves." under the field; the dialog shows such
+  a link without the login (row name, tooltip, and labels), and the engine
+  moves the login into the job's sealed sign-in. When that link is `http` and
+  no sign-in is typed, the engine sends its login unencrypted whatever the box
+  says, so the field says so in a warning instead: "This link holds a user name
+  and password and uses http, so Bitwire will send them unencrypted, and anyone
+  on the network could read them. Use an https link, or type a sign-in here,
+  and the Allow sending it unencrypted box then decides."; the warning above
+  and the box show once a sign-in is typed. The add dialog's sign-in is a group named "Sign-in"; the
+  http warning and the note about a link's login are the description of its
+  fields, and the warning of the box too. In the editor a saved
+  sign-in reads as described under "Job editor".
 - **User agent** and **Referrer:** plain fields; empty sends Bitwire's own
   user agent and no referrer.
-- Header and cookie values are secrets: they are masked, never filled in by
-  the browser, never written to local storage, and cleared when the dialog
-  closes or the jobs are added.
+- Header, cookie, and sign-in values are secrets: they are masked, never
+  filled in by the browser, never written to local storage, never put in a
+  link, a title, or an accessible name, and cleared when the dialog closes or
+  the jobs are added. A value shown with its show/hide button is masked again
+  in the next row.
 - Each row has its own Advanced section (with several URLs, in the selected
   row's detail panel). A refusal of one of the row's options opens the
   disclosure when it arrives, and so does going to a row that holds one; it
@@ -2579,7 +2625,15 @@ referrer.
   (`data.field`) and, for `job.add`, the row and header (`data.path`, whose
   header index counts the headers sent, so rows left empty do not shift it).
   The message, in the window's words, shows under that field of that row (for
-  a header, under its row); the row reads "Options refused" with "See
+  a header, under its row; for a sign-in, under its user name, password, or
+  token when `data.path` names one (`credentials.userName`, `.password`,
+  `.token`), else under the sign-in as a whole: an `http` link not allowed
+  (the path ends at `credentials`: "This sign-in can't go to an http link
+  unless you choose Allow sending it unencrypted. Choose it, or use an https link."),
+  and a login the link holds that the engine cannot send (`inputs[N]`,
+  `inputs[N].input`, or `input`, worded "The user name or password in this
+  link can't be used. Take them out of the link and type them under
+  Sign-in."); the row reads "Options refused" with "See
   Advanced" below, stays checked, and its **Download** is disabled until the
   field is edited. A refusal of options shared by the whole call (the dialog
   sends none: each row carries its own) shows in the alert at the top.
@@ -2656,8 +2710,8 @@ by the name `/Volumes` lists.
 | Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
-| Sign-in required | Row status | Status column; username and password fields expand under the row | "Sign-in required" | **Sign in** (probes again with the credentials) | Row unchecked until signed in |
-| Duplicate of an existing job | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
+| Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
+| Duplicate of an existing job (links are compared without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder" | — | — |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |

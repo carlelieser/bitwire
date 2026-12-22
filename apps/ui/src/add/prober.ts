@@ -6,10 +6,10 @@
 import { onCleanup } from "solid-js";
 
 import type { EngineApi } from "../engine/rpc.gen";
-import { blankDraft, requestParams, typedHeaders } from "../request/model";
+import { blankDraft, hasWholeSignIn, probeParams, typedHeaders, typedSignIn } from "../request/model";
 import { placeOf, refusalAt } from "../request/refusal";
 import { type Entry, probed, refusedStatus } from "./model";
-import { probeFailure } from "./probeFailure";
+import { isSignInNeeded, probeFailure } from "./probeFailure";
 
 /** Typing settles this long before the dialog probes what changed. */
 export const PROBE_DELAY_MS = 300;
@@ -19,7 +19,8 @@ export type Update = (input: string, change: (entry: Entry) => Entry) => void;
 /** A failed probe: the refusal of an option stays on the row, whose own the probe's `options` are; any other failure fails it. */
 function failedProbe(entry: Entry, error: unknown): Entry {
   const place = placeOf(error);
-  return place === undefined ? probed(entry, { kind: "failed", reason: probeFailure(error) }) : { ...probed(entry, refusedStatus(entry)), refusals: refusalAt({ ...place, scope: "own" }, typedHeaders(entry.request)) };
+  const failed = { kind: "failed", reason: probeFailure(error), ...(isSignInNeeded(error) ? { needsSignIn: true } : {}) } as const;
+  return place === undefined ? probed(entry, failed) : { ...probed(entry, refusedStatus(entry)), refusals: refusalAt({ ...place, scope: "own" }, typedHeaders(entry.request)) };
 }
 
 export function createProber(api: EngineApi, entries: () => readonly Entry[], update: Update) {
@@ -34,14 +35,23 @@ export function createProber(api: EngineApi, entries: () => readonly Entry[], up
     latest.set(input, (latest.get(input) ?? 0) + 1);
     return isWaiting;
   };
-  const probe = (input: string) => {
+  /** The sign-in a probe carries: the typed one when the person asked and it is whole, or when an earlier probe sent it and it has not been edited since. */
+  const signInFor = (entry: Entry | undefined, isAsked: boolean) => {
+    const draft = entry?.request ?? blankDraft();
+    const isSent = (isAsked && hasWholeSignIn(draft)) || entry?.isSignInProbed === true;
+    return isSent ? typedSignIn(draft) : undefined;
+  };
+  /** Probes a row; its sign-in goes only when `isAsked`, an action of the person's, never for a pause in typing. */
+  const probe = (input: string, isAsked = false) => {
     const run = (latest.get(input) ?? 0) + 1;
     latest.set(input, run);
-    const options = requestParams(entries().find((entry) => entry.input === input)?.request ?? blankDraft());
+    const entry = entries().find((row) => row.input === input);
+    const credentials = signInFor(entry, isAsked);
+    const options = probeParams(entry?.request ?? blankDraft(), credentials);
     const isLatest = () => latest.get(input) === run;
-    update(input, (entry) => probed(entry, { kind: "checking" }));
+    update(input, (row) => probed(row, { kind: "checking" }));
     api.jobProbe({ input, ...(options === undefined ? {} : { options }) }).then(
-      (result) => isLatest() && update(input, (entry) => ({ ...probed(entry, { kind: "ready", probe: result }), refusals: {} })),
+      (result) => isLatest() && update(input, (row) => ({ ...probed(row, { kind: "ready", probe: result }), refusals: {}, isSignInProbed: credentials !== undefined })),
       (error: unknown) => isLatest() && update(input, (entry) => failedProbe(entry, error)),
     );
   };

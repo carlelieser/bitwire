@@ -3,6 +3,7 @@
 
 import type { JobProgress, JobStateEvent, JobView } from "../engine/rpc.gen";
 import type { EngineNotification } from "../engine/transport";
+import { linkWithoutLogin } from "../request/signIn";
 import { ALL, isInView, type View } from "../sidebar/views";
 import { viewState } from "./format";
 import { byAdded, byPosition, comparer, LIVE_KEYS, type Row, type Sort } from "./tableOrder";
@@ -119,9 +120,10 @@ export class JobTable {
     return this.rows.get(id);
   }
 
-  /** The job added with `input`, compared as the engine writes URLs. */
+  /** The job added with `input`, compared as the engine writes URLs: without the login a link holds, which the job keeps apart. */
   withInput(input: string): Row | undefined {
-    const written = URL.parse(input)?.href ?? input;
+    const link = linkWithoutLogin(input);
+    const written = URL.parse(link)?.href ?? link;
     return [...this.rows.values()].find((row) => row.job.input === written);
   }
 

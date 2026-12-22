@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { rateDraftOf } from "../limits/rateDraft";
+import { blankSignIn } from "./signIn";
 import { blankDraft, connectionsProblem, downloadLimitProblem, draftOf, draftProblem, entryOptions, type RequestDraft, requestParams, requestUpdate, type SavedRequest, savedOf } from "./model";
 
 const typed = (more: Partial<RequestDraft>): RequestDraft => ({ ...blankDraft(), ...more });
@@ -46,7 +47,7 @@ describe("what a saved job shows", () => {
     const read = savedOf({ maxConnections: 6 }, view);
 
     expect(read).toEqual({ headerNames: ["Authorization"], cookieNames: ["session"], cookieCount: 2, userAgent: "Agent/1", referrer: "https://a.example", maxConnections: 6, downloadLimit: undefined });
-    expect(draftOf(read)).toEqual({ headers: { kind: "keep" }, cookies: { kind: "keep" }, userAgent: "Agent/1", referrer: "https://a.example", connections: "6", downloadLimit: rateDraftOf(null) });
+    expect(draftOf(read)).toEqual({ headers: { kind: "keep" }, cookies: { kind: "keep" }, signIn: { kind: "set", value: blankSignIn() }, userAgent: "Agent/1", referrer: "https://a.example", connections: "6", downloadLimit: rateDraftOf(null) });
   });
 
   it("starts empty fields for what the job does not have", () => {

@@ -8,6 +8,8 @@ export interface SecretInputProps {
   isInvalid: boolean;
   describedBy?: string | undefined;
   placeholder?: string;
+  /** What the browser may fill in: nothing, or `new-password` so a password is not offered for saving. */
+  autocomplete?: "off" | "new-password";
   onInput: (text: string) => void;
 }
 
@@ -20,7 +22,7 @@ export function SecretInput(props: SecretInputProps) {
         id={props.id}
         class="bw-input request-mono"
         type={isShown() ? "text" : "password"}
-        autocomplete="off"
+        autocomplete={props.autocomplete ?? "off"}
         spellcheck={false}
         aria-label={props.id === undefined ? props.label : undefined}
         aria-invalid={props.isInvalid}

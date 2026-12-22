@@ -42,16 +42,18 @@ Every load starts from empty browser storage, so an address always shows the sam
 thing. The add dialog is probed with fake links: a link containing `big` is
 4.7 GB, `huge` 40 GB, `small` 3 MB, `unknown-size` has no size; `broken`
 answers 404, `unresolvable` has a host that does not resolve, `untrusted` has a
-certificate that is not trusted, `needs-cookie` answers 403 until the probe sends a cookie, `unsupported` is refused when added, `keychain-locked` is refused as an engine whose keychain is locked refuses an add with cookies, and `keychain-unreadable` as one whose keychain holds the key in a form it can't read; a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
+certificate that is not trusted, `needs-cookie` answers 403 until the probe sends a cookie, `needs-sign-in` answers 401 until it sends a sign-in, `unsupported` is refused when added, `keychain-locked` is refused as an engine whose keychain is locked refuses an add with cookies, and `keychain-unreadable` as one whose keychain holds the key in a form it can't read; a checksum no algorithm recognizes is refused as `invalid_input`. The fake engine refuses as the real one
 does, with the same codes, data, and wording: renaming a download to another's
 name, moving one to a folder with `read-only` in its path or renaming
 `paused-all.bin`, which sits in such a folder, and setting the download folder
 to a path with `missing` or `read-only` in it. Request options given to `job.add`, `job.probe`, and
 `job.update` (shared, or an entry's own) are checked by the engine's rules
 and refused with its words, `data.field`, and `data.path`; shared cookies,
-headers, or referrer that links of two sites would take are refused; the
-fake keeps only what `job.get` with `include: ["request"]` shows (names,
-counts, and the referrer's origin), never a value.
+headers, referrer, or sign-in that links of two sites would take are refused,
+as are a sign-in for an `http` link not allowed over it and a login in a link
+that has a colon in its user name; the fake keeps only what `job.get` with
+`include: ["request"]` shows (names, counts, the referrer's origin, and a
+sign-in's kind and whether `http` is allowed), never a value.
 
 Scenarios (`src/preview/scenario.ts`):
 
@@ -75,8 +77,8 @@ Scenarios (`src/preview/scenario.ts`):
 | `empty` | First run: no downloads, none ever added |
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
-| `request-options` | Downloads with saved headers and cookies, a user agent, a referrer, a connection limit, and a speed limit, for the editor: one with all of them (its speed limit 2.5 MB/s), headers only, a cookie only, none, one downloading (its speed limit 750 KB/s, which a save changes at once),  and four whose keychain fails reading (`keychain-read-locked`, `keychain-read-lost`) or saving (`keychain-save-locked`, `keychain-save-lost`) the options, as the word in the name says; in the add dialog a link with `limit-capped` in it refuses an own speed limit above 2 MB/s, as an engine with a lower cap would |
-| `request` | The Request tab, with these downloads: `options-all-saved` (every option saved), `options-headers-only`, `options-cookie-only`, `options-none`, `options-while-downloading`, `options-finished` (a referrer, no **Edit…**), `options-slow-read` (every read takes 4 s: the loading line), `options-keychain-read-locked` and `options-keychain-read-lost` (reading the options fails and stays failed), `options-keychain-read-recovers` (a locked keychain: four reads fail, the fifth, **Retry** after the automatic ones, answers), and `options-keychain-save-locked` and `options-keychain-save-lost` (their reads answer; saving in the editor fails). |
+| `request-options` | Downloads with saved headers and cookies, a user agent, a referrer, a connection limit, and a speed limit, for the editor: one with all of them (its speed limit 2.5 MB/s), headers only, a cookie only, none, one downloading (its speed limit 750 KB/s, which a save changes at once), four with a sign-in (`options-signed-in`, `options-token-saved`, and two on an `http` link: `options-signed-in-http` with the sign-in allowed over it and `options-http` with none),  and four whose keychain fails reading (`keychain-read-locked`, `keychain-read-lost`) or saving (`keychain-save-locked`, `keychain-save-lost`) the options, as the word in the name says; in the add dialog a link with `limit-capped` in it refuses an own speed limit above 2 MB/s, as an engine with a lower cap would |
+| `request` | The Request tab, with these downloads: `options-all-saved` (every option saved), `options-headers-only`, `options-cookie-only`, `options-none`, `options-while-downloading`, `options-signed-in` and `options-token-saved` (a saved sign-in of each kind), `options-signed-in-http` and `options-http` (an `http` link, with a sign-in allowed over it or none), `options-finished` (a referrer, no **Edit…**), `options-slow-read` (every read takes 4 s: the loading line), `options-keychain-read-locked` and `options-keychain-read-lost` (reading the options fails and stays failed), `options-keychain-read-recovers` (a locked keychain: four reads fail, the fifth, **Retry** after the automatic ones, answers), and `options-keychain-save-locked` and `options-keychain-save-lost` (their reads answer; saving in the editor fails). |
 | `low-space` | 2 GB free, for the add dialog's warning |
 | `space-unreadable` | The engine cannot read the free space |
 | `undo-files-gone` | **Undo** brings rows back, but the Trash was emptied of their files |
