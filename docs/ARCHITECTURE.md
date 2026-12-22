@@ -1076,7 +1076,7 @@ is the empty list.
 | `connections.min_segment`      | `"1MiB"`      | Smallest range worth a connection                    |
 | `connections.read_timeout`     | `"30s"`       | Silence, 5 s to 10 min, after which a request fails and is retried ([§7.2](#72-segmentation)) |
 | `connections.stall_after`      | `"10s"`       | Silence, 1 s to 10 min and shorter than the read timeout, after which a connection shows as stalled |
-| `limits.download`              | unlimited     | Global download cap per second, 1KB to 100GB, such as `"5MB"`; `null` or `"unlimited"` is none |
+| `limits.download`              | unlimited     | Global download cap per second, 1KB to 100GB, such as `"5MB"`; `null` or `"unlimited"` is none. Running downloads take a change at once ([§7.4](#74-bandwidth-control)) |
 | `limits.upload`                | unlimited     | Global upload cap, the same way; with torrents       |
 | `limits.presets`               | `["1MB", "5MB", "10MB"]` | Speed limit presets for tray and status bar (per second): at most 8, each 1KB to 100GB, kept slowest first and each once |
 | `limits.auto`                  | `false`       | Delay-based yield ([§7.4](#74-bandwidth-control))    |
