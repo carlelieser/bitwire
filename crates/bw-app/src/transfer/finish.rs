@@ -24,8 +24,9 @@ const COMMAND: &str = "verify";
 
 impl Attempt<'_> {
     /// Stores the size of a file the server gave none for, once every byte
-    /// is on disk, with a complete map: a part a refused finalize keeps is
-    /// then placed by the next attempt without fetching it again.
+    /// is on disk and matched, with a complete map: a part a refused
+    /// finalize keeps is then placed by the next attempt without fetching
+    /// it again.
     async fn settle_size(&self, prepared: &Prepared) -> Result<(), Halt> {
         let Coverage::Prefix(size) = prepared.progress.coverage() else {
             return Ok(());
@@ -75,7 +76,6 @@ impl Attempt<'_> {
         jobs.apply(self.id, Event::BytesComplete, "transfer")
             .await
             .map_err(|_| Halt::Gone)?;
-        self.settle_size(prepared).await?;
         let (verdict, _placing) = match self.verify(progress, prefix).await {
             Ok(judged) => judged,
             Err(halt) => return Err(self.release(prepared, halt).await),
@@ -85,7 +85,10 @@ impl Attempt<'_> {
                 is_mismatch: false,
                 checksums,
                 ..
-            } => self.place(prepared, checksums).await,
+            } => {
+                self.settle_size(prepared).await?;
+                self.place(prepared, checksums).await
+            }
             Verdict {
                 has_restarted: false,
                 checksums,
