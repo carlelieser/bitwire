@@ -1858,7 +1858,7 @@ are matched in the order they were added. **Restore defaults** resets both
 lists.
 
 **Edit…** and **Add category…** open one sheet, 480 pt wide: **Name**,
-**Extensions** (a tag list: Enter or a comma adds what was typed; a leading dot
+**Extensions** (a tag list: Enter or a comma adds what was typed, and Enter in the empty field saves the sheet like Enter in the other fields; a leading dot
 and capitals are dropped and a repeat kept once; a word that is not letters and
 digits, up to 16, is left out and named under the field), and **Folder** (blank,
 or a full path, with **Choose…**). **Save** (**Add** for a new category) is off

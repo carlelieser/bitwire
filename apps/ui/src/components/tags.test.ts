@@ -13,6 +13,12 @@ describe("tag list typing", () => {
     expect(tagKeyAction(",", "iso", 2)).toBe("add");
   });
 
+  it("leaves Enter in an empty field to what holds the field, and a comma there is still taken", () => {
+    expect(tagKeyAction("Enter", "", 2)).toBe("none");
+    expect(tagKeyAction("Enter", "  ", 2)).toBe("none");
+    expect(tagKeyAction(",", "", 2)).toBe("add");
+  });
+
   it("takes the last tag back on Backspace only in an empty field with tags", () => {
     expect(tagKeyAction("Backspace", "", 2)).toBe("removeLast");
     expect(tagKeyAction("Backspace", "i", 2)).toBe("none");
