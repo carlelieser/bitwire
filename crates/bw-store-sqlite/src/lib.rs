@@ -9,6 +9,7 @@ mod jobs;
 mod log;
 mod migrate;
 mod queries;
+mod search_index;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -53,6 +54,7 @@ impl SqliteStore {
                  PRAGMA secure_delete = ON;",
             )
             .map_err(codec::state_error)?;
+        search_index::register(&connection).map_err(codec::state_error)?;
         migrate::migrate(&mut connection, path)?;
         log::recount(&mut connection).map_err(codec::state_error)?;
         queries::truncate_wal(&connection).map_err(codec::state_error)?;

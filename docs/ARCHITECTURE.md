@@ -965,7 +965,7 @@ implementations where available.
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
 | `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, and whether the job ignores `Content-Digest` (§7.6) |
-| `jobs_fts`      | FTS5 index over name and URL, whose words hold the host (history search); `unicode61` tokenizer with `remove_diacritics 2` |
+| `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |

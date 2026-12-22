@@ -18,9 +18,9 @@ pub struct JobQuery {
 /// Jobs that match every field given; the default matches every job.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JobMatch {
-    /// Each of its [`search_words`] starts a word of the job's name or
-    /// URL, the host's words included, ignoring case and the accents of
-    /// Latin letters. Text without words matches no job.
+    /// Each of its [`search_words`](crate::search::search_words) starts
+    /// one of the job's [`job_words`](crate::search::job_words). Text
+    /// without words matches no job.
     pub text: Option<String>,
     /// Jobs in any of these states; empty for any state.
     pub states: Vec<JobState>,
@@ -62,10 +62,4 @@ impl TimeRange {
     pub fn contains(self, at: Timestamp) -> bool {
         self.since.is_none_or(|since| at >= since) && self.before.is_none_or(|before| at < before)
     }
-}
-
-/// The words of search text: its runs of letters and digits.
-pub fn search_words(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|character: char| !character.is_alphanumeric())
-        .filter(|word| !word.is_empty())
 }

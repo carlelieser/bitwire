@@ -508,11 +508,25 @@ User-editable.
 ### F-3.4 History and search — `MVP` · FR-O6
 
 - Full-text search over name, URL, host; filters by state, queue, category, date, size.
-- A word is a run of letters and digits; anything else separates words and
-  has no other meaning, so search has no operators. Every word of the query
-  must start a word of the job's name or URL (the host's words are the URL's),
-  ignoring case and the accents of Latin letters; a query without words
-  matches nothing. Filters combine with the query and with each other: state
+- Search reads a job's name and its input as a person reads it: a URL with
+  its path and query decoded and its host in Unicode (`xn--bcher-kva.example`
+  is `bücher.example`), a magnet link decoded, a local file's path.
+- The job's text and the query become search words by one rule.
+  Compatibility forms are their plain letters (`ﬁ` is `fi`, `Ⓐ` is `a`,
+  full-width letters are ASCII). Case is ignored: dotted and dotless `i` are
+  `i`, final sigma is sigma, and `ß` is `ss`. Accents are ignored: the
+  combining diacritics shared by every script, the optional vowel marks of
+  Hebrew and Arabic, and the strokes of `ł ø đ ħ ŧ`; the marks a script
+  spells with, such as Devanagari vowel signs, Thai tone marks, and Japanese
+  voicing marks, stay with their letter. A word is a run of letters, digits,
+  and marks; anything else separates words and has no other meaning, so
+  search has no operators.
+- Scripts written without spaces (Chinese, Japanese, Thai, Lao, Khmer,
+  Myanmar) have no words to start, so each run of them is cut into
+  overlapping two-letter grams and its last letter: `動画` finds
+  `東京タワー動画`, and `東京動画` does not.
+- Every word of the query must start a word of the job; a query without
+  words matches nothing. Filters combine with the query and with each other: state
   is any of the states given, date is the time added, size is the total size,
   and a job of unknown size is outside any size bound. Results keep the job
   list's order, oldest first. Category filters come with categories (F-3.3).

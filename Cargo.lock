@@ -643,6 +643,7 @@ dependencies = [
  "async-trait",
  "bw-testkit",
  "bytes",
+ "idna",
  "mime",
  "percent-encoding",
  "pollster",
@@ -730,6 +731,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "unicode-normalization",
  "url",
 ]
 
@@ -755,7 +757,6 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-stream",
- "unicode-normalization",
  "url",
 ]
 

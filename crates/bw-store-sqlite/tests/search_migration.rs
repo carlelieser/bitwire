@@ -28,15 +28,22 @@ fn schema_one_with_job(path: &std::path::Path, job: JobId, name: &str) {
 }
 
 #[tokio::test]
-async fn jobs_added_before_the_search_index_was_rebuilt_ignore_every_accent() {
+async fn jobs_added_before_the_search_index_was_rebuilt_are_found_by_search_words() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bitwire.db");
     let job = JobId::from_parts(1, 1);
-    schema_one_with_job(&path, job, "Tiếng Việt.txt");
+    schema_one_with_job(&path, job, "Tiếng Việt 東京タワー動画.txt");
 
     let store = SqliteStore::open(&path).expect("migrate");
+
+    for text in ["tieng VIET", "動画"] {
+        assert_eq!(found(&store, text).await, [job], "text {text:?}");
+    }
+}
+
+async fn found(store: &SqliteStore, text: &str) -> Vec<JobId> {
     let filter = JobMatch {
-        text: Some("tieng VIET".to_owned()),
+        text: Some(text.to_owned()),
         ..JobMatch::default()
     };
     let query = JobQuery {
@@ -44,8 +51,6 @@ async fn jobs_added_before_the_search_index_was_rebuilt_ignore_every_accent() {
         after: None,
         limit: 10,
     };
-    let found = store.find_jobs(&query).await.expect("find jobs");
-
-    let ids: Vec<JobId> = found.iter().map(|record| record.id).collect();
-    assert_eq!(ids, [job]);
+    let jobs = store.find_jobs(&query).await.expect("find jobs");
+    jobs.iter().map(|record| record.id).collect()
 }

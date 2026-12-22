@@ -49,11 +49,13 @@ pub struct ListParams {
     /// `nextCursor` from the previous page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
-    /// Only jobs whose name or URL, its host included, has a word starting
-    /// with every word of this, ignoring case and the accents of Latin
-    /// letters. A word is a run of letters and digits; everything else
-    /// separates words and means nothing more, so a query without words
-    /// lists no jobs.
+    /// Only jobs with a word starting with every word of this, ignoring
+    /// case and accents (FEATURES F-3.4): words of the name, of the URL
+    /// decoded with its host in Unicode, or of the file's path. A word is
+    /// a run of letters, digits, and marks, and a run of a script written
+    /// without spaces matches any stretch of it; everything else separates
+    /// words and means nothing more, so a query without words lists no
+    /// jobs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
     /// Only jobs in one of these states; at least one.
