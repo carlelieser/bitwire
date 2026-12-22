@@ -12,6 +12,7 @@ use bw_core::ids::AdapterId;
 use bw_core::job::State;
 use bw_core::ports::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64, FnvVerifier};
+use bytes::Bytes;
 use support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv};
 use support::{idle, within};
 use tokio::sync::watch;
@@ -72,6 +73,10 @@ impl VerifyPort for Reporting {
             inner: self.inner.hasher(algorithm).await?,
             reported: is_whole_file.then(|| Arc::clone(&self.whole_file)),
         }))
+    }
+
+    async fn hash(&self, hasher: Box<dyn Hasher>, chunks: Vec<Bytes>) -> Box<dyn Hasher> {
+        self.inner.hash(hasher, chunks).await
     }
 
     async fn verify_signature(&self, check: SignatureCheck) -> Result<Signer, VerifyError> {

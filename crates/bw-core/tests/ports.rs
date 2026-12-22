@@ -121,6 +121,13 @@ impl VerifyPort for SumVerifier {
         Err(VerifyError::UnsupportedAlgorithm(algorithm.clone()))
     }
 
+    async fn hash(&self, mut hasher: Box<dyn Hasher>, chunks: Vec<bytes::Bytes>) -> Box<dyn Hasher> {
+        for chunk in &chunks {
+            hasher.update(chunk);
+        }
+        hasher
+    }
+
     async fn verify_signature(&self, check: SignatureCheck) -> Result<Signer, VerifyError> {
         Err(VerifyError::UnsupportedScheme(check.scheme))
     }

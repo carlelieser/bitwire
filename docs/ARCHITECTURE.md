@@ -410,6 +410,7 @@ pub trait VerifyPort: Send + Sync {
     fn algorithms(&self) -> &[String];
     fn signature_schemes(&self) -> &[String];
     async fn hasher(&self, algorithm: &str) -> Result<Box<dyn Hasher>, VerifyError>;
+    async fn hash(&self, hasher: Box<dyn Hasher>, chunks: Vec<Bytes>) -> Box<dyn Hasher>;
     async fn verify_signature(&self, check: SignatureCheck) -> Result<Signer, VerifyError>;
 }
 ```
@@ -425,7 +426,10 @@ scopes in [§5.3](PLUGINS.md#53-post-processing-scopes).
 
 The built-in `http` adapter consults `RequestSignerPort` adapters for
 matching sources before each range request and on 401, 403, or 410. The
-verifier (§7.6) uses `VerifyPort` for every algorithm and signature scheme.
+verifier (§7.6) uses `VerifyPort` for every algorithm and signature scheme,
+and feeds each hasher through `hash` on the adapter that made it, so the
+adapter decides where the CPU work runs: the built-in `digest` adapter runs
+it on the blocking pool.
 
 **Streams.** The `hls` and `dash` resolvers turn a manifest into one resource
 per media segment of the chosen variant. Each is an ordinary HTTP resource,
@@ -648,7 +652,8 @@ implementations where available.
   - Probes send `Want-Repr-Digest` and ranges send `Want-Content-Digest`,
     both `sha-256=10, sha-512=5`.
 - A response with a content digest is hashed as it is read, every byte,
-  on the verifier's hashers in `spawn_blocking` batches of up to 1 MiB, and
+  on the verifier's hashers in batches of up to 1 MiB, each fed through
+  the verifier's `hash` (on the blocking pool, for the built-in one), and
   checked when its last covered byte is read. Its bytes are written as
   they arrive, but none of them counts as complete, in memory or in any
   checkpoint, until the check passes. A response that ends sooner, for
