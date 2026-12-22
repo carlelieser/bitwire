@@ -62,6 +62,11 @@ describe("a link with a user name and password", () => {
     expect(rows[0]?.text).toBe("https://example.com/a.iso?x=1");
   });
 
+  it("is shown without either alone", () => {
+    expect(requestRows({ input: "https://alice@example.com/a.iso" }, {})[0]?.text).toBe("https://example.com/a.iso");
+    expect(requestRows({ input: "https://:s3cret@example.com/a.iso" }, {})[0]?.text).toBe("https://example.com/a.iso");
+  });
+
   it("is copied without them", () => {
     expect(requestText(rows)).not.toMatch(/alice|s3cret/);
     expect(requestText(rows)).toContain("Link: https://example.com/a.iso?x=1");
