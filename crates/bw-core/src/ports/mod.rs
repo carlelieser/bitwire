@@ -27,5 +27,7 @@ pub use state::{
     DiskFull, HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
     StatePort, StateWrite,
 };
-pub use storage::{FreeSpace, Preallocate, StorageError, StorageErrorKind, StoragePort, Trashed};
+pub use storage::{
+    FreeSpace, Preallocate, StorageError, StorageErrorKind, StorageFault, StoragePort, Trashed,
+};
 pub use verify::{Hasher, SignatureCheck, Signer, VerifyError, VerifyPort};

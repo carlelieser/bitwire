@@ -41,7 +41,7 @@ has decided yet.
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| `job.get` `include`: `log`, and under `request` the probe's last response (status and headers) | Stored job events; stored response headers | Unscheduled |
+| `job.get` `include`: under `request` the probe's last response (status and headers) | Stored response headers | Unscheduled |
 | `job.add` per-job speed limit and sign-in | Per-job request options | Phase 3 |
 | Edit per-job speed limit and sign-in with `job.update`, and the Advanced section of the add dialog and the editor | Per-job request options | Phase 3 |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
@@ -113,7 +113,7 @@ Running downloads keep the settings they started with. This is by design for now
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Log and Request tabs | `include`: `log`, `request` | Unscheduled |
+| Request tab | `include`: `request` | Unscheduled |
 | Sources tab | Source data in the API | Unscheduled |
 | Failed blocks in the segment map | Per-chunk checksums (`Content-Digest` on each `206`, F-4.1) | Phase 4 |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |

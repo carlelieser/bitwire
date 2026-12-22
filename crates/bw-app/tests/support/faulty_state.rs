@@ -1,0 +1,140 @@
+//! A state store over [`MemoryState`] that refuses the first batch
+//! storing a connection's failure, as a checkpoint whose commit fails
+//! once, or holds log reads until the test lets them through.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use async_trait::async_trait;
+use bw_core::ids::{JobId, QueueId, ResourceId};
+use bw_core::log::{JobLog, LogEvent};
+use bw_core::ports::{
+    HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort,
+    StateWrite,
+};
+use bw_testkit::fakes::MemoryState;
+use tokio::sync::Semaphore;
+
+/// As many log reads as any test makes.
+const OPEN: usize = 1 << 20;
+
+pub struct FaultyState {
+    inner: Arc<MemoryState>,
+    is_refusing: AtomicBool,
+    has_refused: AtomicBool,
+    log_reads: Semaphore,
+}
+
+impl FaultyState {
+    /// Refuses the first batch that logs a connection's failure.
+    pub fn refusing_a_failure_log(inner: Arc<MemoryState>) -> Self {
+        Self {
+            inner,
+            is_refusing: AtomicBool::new(true),
+            has_refused: AtomicBool::new(false),
+            log_reads: Semaphore::new(OPEN),
+        }
+    }
+
+    /// Holds every log read until [`FaultyState::open_log_reads`].
+    pub fn holding_log_reads(inner: Arc<MemoryState>) -> Self {
+        Self {
+            inner,
+            is_refusing: AtomicBool::new(false),
+            has_refused: AtomicBool::new(false),
+            log_reads: Semaphore::new(0),
+        }
+    }
+
+    pub fn has_refused(&self) -> bool {
+        self.has_refused.load(Ordering::SeqCst)
+    }
+
+    pub fn open_log_reads(&self) {
+        self.log_reads.add_permits(OPEN);
+    }
+
+    async fn log_read(&self) {
+        let permit = self.log_reads.acquire().await.expect("never closed");
+        drop(permit);
+    }
+}
+
+fn logs_a_connection_failure(write: &StateWrite) -> bool {
+    matches!(
+        write,
+        StateWrite::AppendLog { entry, .. } if matches!(entry.event, LogEvent::ConnectionFailed { .. })
+    )
+}
+
+#[async_trait]
+impl StatePort for FaultyState {
+    async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), StateError> {
+        let is_refused =
+            writes.iter().any(logs_a_connection_failure) && self.is_refusing.load(Ordering::SeqCst);
+        if is_refused {
+            self.is_refusing.store(false, Ordering::SeqCst);
+            self.has_refused.store(true, Ordering::SeqCst);
+            return Err(StateError::new(StateErrorKind::Io, "disk I/O error"));
+        }
+        self.inner.commit(writes).await
+    }
+
+    async fn queues(&self) -> Result<Vec<QueueRecord>, StateError> {
+        self.inner.queues().await
+    }
+
+    async fn job(&self, id: JobId) -> Result<Option<JobRecord>, StateError> {
+        self.inner.job(id).await
+    }
+
+    async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError> {
+        self.inner.jobs(queue).await
+    }
+
+    async fn resources(&self, job: JobId) -> Result<Vec<ResourceRecord>, StateError> {
+        self.inner.resources(job).await
+    }
+
+    async fn segment_map(&self, resource: ResourceId) -> Result<Option<Vec<u8>>, StateError> {
+        self.inner.segment_map(resource).await
+    }
+
+    async fn setting(&self, key: &str) -> Result<Option<String>, StateError> {
+        self.inner.setting(key).await
+    }
+
+    async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
+        self.inner.host_profile(host).await
+    }
+
+    async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError> {
+        self.inner.search(query).await
+    }
+
+    async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {
+        self.log_read().await;
+        self.inner.job_log(job, after).await
+    }
+
+    async fn job_with_log(
+        &self,
+        job: JobId,
+        after: Option<u64>,
+    ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
+        self.log_read().await;
+        self.inner.job_with_log(job, after).await
+    }
+
+    async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
+        self.inner.request_context(job).await
+    }
+
+    async fn has_request_contexts(&self) -> Result<bool, StateError> {
+        self.inner.has_request_contexts().await
+    }
+
+    async fn purge(&self) -> Result<(), StateError> {
+        self.inner.purge().await
+    }
+}

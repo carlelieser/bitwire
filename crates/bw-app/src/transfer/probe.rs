@@ -11,12 +11,14 @@ use crate::actor::Halt;
 use crate::halt::protocol_failure;
 use crate::hosts;
 use crate::jobs::Change;
+use crate::log;
 use crate::retry::Backoff;
 
 impl Attempt<'_> {
     /// Stores what the probe found and moves the job to `Active`. After a
     /// mismatch restart, the checksums the file failed stay.
     pub(super) async fn store_probe(&self, probe: &Probe) -> Result<JobRecord, Halt> {
+        let redirected = probe.redirected_to.as_ref().and_then(log::redirected);
         let change = Change {
             event: Event::ProbeSucceeded,
             command: "probe",
@@ -30,6 +32,7 @@ impl Attempt<'_> {
                 };
             },
             extra: Vec::new(),
+            notes: redirected.into_iter().collect(),
         };
         let jobs = &self.shared.jobs;
         jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)

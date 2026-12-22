@@ -92,7 +92,7 @@ impl Attempt<'_> {
             .map_err(storage_halt)?;
         let now = self.shared.jobs.clock.now();
         let progress = Arc::new(Progress::new(self.id, plan.resource.id, part, plan.coverage, now));
-        self.shared.checkpointer.track(Arc::clone(&progress));
+        self.shared.jobs.track(Arc::clone(&progress));
         Ok(Prepared {
             resource: plan.resource,
             progress,
@@ -205,7 +205,7 @@ impl Attempt<'_> {
     async fn release(&self, prepared: &Prepared, halt: Halt) -> Halt {
         let progress = &prepared.progress;
         let (storage, checkpointer) = (&self.shared.storage, &self.shared.checkpointer);
-        checkpointer.untrack(self.id).await;
+        checkpointer.untrack(&self.shared.jobs, self.id).await;
         if matches!(halt, Halt::Stopped(Stop::Remove)) {
             return storage
                 .discard(progress.part)

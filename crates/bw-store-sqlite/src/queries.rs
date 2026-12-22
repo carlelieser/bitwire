@@ -8,7 +8,7 @@ use crate::codec::{
     corrupt, decode_profile, decode_queue_policy, decode_validator, encode_profile, encode_queue_policy,
     encode_validator, from_sql_int, parsed, to_sql_int,
 };
-use crate::{checksums, jobs};
+use crate::{checksums, jobs, log};
 
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
@@ -40,6 +40,8 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::PutRequestContext { job, sealed } => put_request_context(transaction, job, &sealed),
         StateWrite::DeleteRequestContext(job) => delete_request_context(transaction, job),
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
+        StateWrite::AppendLog { job, entry } => log::append(transaction, job, &entry).map(|()| 1),
+        StateWrite::PutLog { job, entries } => log::put(transaction, job, &entries).map(|()| entries.len()),
         StateWrite::PutResource(resource) => put_resource(transaction, &resource),
         StateWrite::PutSegmentMap { resource, map } => transaction.execute(
             "INSERT INTO segment_maps (resource_id, map) VALUES (?1, ?2)

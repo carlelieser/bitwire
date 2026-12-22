@@ -285,7 +285,7 @@ export interface FreeSpaceResult {
   volume: string;
 }
 
-export type Include = "segments" | "connections" | "request";
+export type Include = "segments" | "connections" | "request" | "log";
 
 /**
  * Stable kinds a failed job reports in `error.kind` (ARCHITECTURE §9.3).
@@ -324,6 +324,17 @@ export interface JobFilter {
    */
   queue?: string;
   state?: JobState;
+}
+
+export interface JobLogView {
+  /**
+   * Oldest first.
+   */
+  entries: LogEntryView[];
+  /**
+   * Older entries were dropped to keep the log within its bounds.
+   */
+  hasEarlier: boolean;
 }
 
 export interface JobProgress {
@@ -422,6 +433,10 @@ export interface JobView {
    */
   input: string;
   /**
+   * Only from `job.get` with `include: ["log"]`.
+   */
+  log?: JobLogView;
+  /**
    * The job's own connection limit; absent when it uses `connections.per_job`.
    */
   maxConnections?: number;
@@ -482,6 +497,78 @@ export interface ListResult {
 }
 
 /**
+ * One thing that happened to a job.
+ */
+export type LogEntryView = {
+  /**
+   * Unix seconds.
+   */
+  at: number;
+  level: LogLevel;
+  /**
+   * Grows with every entry; `logAfter` takes it to fetch only newer ones.
+   */
+  seq: number;
+} & ({
+  kind: "added";
+} | {
+  kind: "started";
+} | {
+  kind: "redirected";
+  to: string;
+} | {
+  hasRanges: boolean;
+  kind: "downloading";
+  totalBytes?: number;
+} | {
+  count: number;
+  error: JobErrorKind;
+  firstAt: number;
+  kind: "connection_failed";
+  message: string;
+} | {
+  error: JobErrorKind;
+  kind: "retrying";
+  message: string;
+  retryAt: number;
+} | {
+  kind: "offline";
+} | {
+  kind: "host_busy";
+  retryAt: number;
+} | {
+  kind: "paused";
+  reason: PausedReason;
+} | {
+  kind: "resumed";
+} | {
+  kind: "verifying";
+} | {
+  algorithms: string[];
+  kind: "verified";
+} | {
+  algorithm: string;
+  kind: "checksum_mismatch";
+} | {
+  kind: "completed";
+} | {
+  error: JobErrorKind;
+  kind: "failed";
+  message?: string;
+  storage?: StorageFault;
+} | {
+  kind: "stopped";
+} | {
+  kind: "interrupted";
+} | {
+  kind: "retried";
+} | {
+  kind: "link_updated";
+});
+
+export type LogLevel = "info" | "warning" | "error";
+
+/**
  * What `job.add` does with an input an existing job already has. An input
  * given twice in one call counts once, except with `add`.
  */
@@ -518,7 +605,8 @@ export interface OptionsChange {
 }
 
 /**
- * Why a job is paused.
+ * Why a job is paused. Resume scopes match on it, so `engine.resumeAll`
+ * never resumes a job the user paused individually.
  */
 export type PausedReason = "disk_full" | "adapter_disabled" | "user" | "all" | "queue" | "input_required";
 
@@ -793,6 +881,15 @@ export interface SettingsView {
  */
 export type StorageErrorKind = "no_space" | "permission_denied" | "not_found" | "unknown_part" | "other" | "already_exists";
 
+/**
+ * A failure on disk as a client is told it: what went wrong, and the
+ * name of the file without its folder.
+ */
+export interface StorageFault {
+  file?: string;
+  kind: StorageErrorKind;
+}
+
 export interface SubscribeResult {
   subscription: number;
 }
@@ -811,6 +908,10 @@ export interface JobGetParams {
    * Extra parts of the job to return.
    */
   include?: Include[];
+  /**
+   * With `include: ["log"]`: only entries whose `seq` is greater.
+   */
+  logAfter?: number;
 }
 
 /**

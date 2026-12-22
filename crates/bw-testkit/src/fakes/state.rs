@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use async_trait::async_trait;
 use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
+use bw_core::log::JobLog;
 use bw_core::ports::{
     HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
     StatePort, StateWrite,
@@ -12,6 +13,7 @@ use bw_core::ports::{
 use tokio::sync::watch;
 
 use super::Changes;
+use super::log::MemoryLog;
 
 /// Engine state in memory. A commit applies to a copy and swaps it in, so
 /// a failed batch changes nothing.
@@ -31,6 +33,7 @@ struct Data {
     settings: HashMap<String, String>,
     hosts: HashMap<String, HostProfile>,
     contexts: HashMap<JobId, SealedContext>,
+    log: MemoryLog,
 }
 
 fn missing(what: &str) -> StateError {
@@ -64,6 +67,10 @@ impl Data {
                 self.contexts.remove(&job);
             }
             StateWrite::DeleteJob(id) => self.delete_job(id),
+            StateWrite::AppendLog { job, entry } => {
+                self.has_job(job).map(|()| self.log.append(job, entry))?
+            }
+            StateWrite::PutLog { job, entries } => self.has_job(job).map(|()| self.log.put(job, entries))?,
             StateWrite::PutResource(resource) => {
                 self.require_job(resource.job)?;
                 put(&mut self.resources, resource.clone(), |r| r.id == resource.id);
@@ -117,9 +124,15 @@ impl Data {
         Ok(())
     }
 
+    fn has_job(&self, id: JobId) -> Result<(), StateError> {
+        let job = self.jobs.iter().find(|j| j.id == id);
+        job.map(|_| ()).ok_or_else(|| missing("job"))
+    }
+
     fn delete_job(&mut self, id: JobId) {
         self.jobs.retain(|job| job.id != id);
         self.contexts.remove(&id);
+        self.log.remove(id);
         let (gone, kept) = std::mem::take(&mut self.resources)
             .into_iter()
             .partition(|r| r.job == id);
@@ -232,6 +245,21 @@ impl StatePort for MemoryState {
 
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError> {
         self.read(|data| data.hosts.get(host).copied())
+    }
+
+    async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError> {
+        self.read(|data| data.log.of_job(job, after))
+    }
+
+    async fn job_with_log(
+        &self,
+        job: JobId,
+        after: Option<u64>,
+    ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
+        self.read(|data| {
+            let record = data.jobs.iter().find(|record| record.id == job).cloned();
+            record.map(|record| (record, data.log.of_job(job, after)))
+        })
     }
 
     async fn purge(&self) -> Result<(), StateError> {

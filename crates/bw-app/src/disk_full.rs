@@ -16,6 +16,7 @@ pub(crate) async fn pause(shared: &Shared, id: JobId) {
         command: "job actor",
         edit: move |job: &mut JobRecord| job.disk_full = shortfall,
         extra: Vec::new(),
+        notes: Vec::new(),
     };
     drop(shared.jobs.apply_change(id, change).await);
 }
