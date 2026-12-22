@@ -1,5 +1,7 @@
 // The downloads of the categories scenario: every built-in category has some,
-// and so has one of the person's (Fonts), each in a state of its own.
+// and so have two of the person's (Fonts, and Audio, which takes the name the
+// built-in Audio category had before it was renamed Sounds), each in a state of
+// its own.
 
 import type { CategorySetting, SettingsView } from "../engine/rpc.gen";
 import { build, type SampleJobs, type Seed } from "./jobs";
@@ -11,6 +13,9 @@ const GB = 1_000 * MB;
 
 /** The person's own category the scenario holds, matched before the built-in ones. */
 export const FONTS: CategorySetting = { id: "fonts", name: "Fonts", extensions: ["ttf", "otf", "woff2"] };
+
+/** The person's category that takes the name the built-in Audio category had. */
+export const AUDIOBOOKS: CategorySetting = { id: "audiobooks", name: "Audio", extensions: ["m4b"] };
 
 const running = { totalBytes: GB, completedBytes: 300 * MB, startedAt: 1 };
 
@@ -31,6 +36,7 @@ function seeds(): Seed[] {
     { name: "ubuntu-26.04.iso", state: "active", ...running },
     { name: "README", state: "queued" },
     { name: "Inter.ttf", category: FONTS.id, state: "complete", totalBytes: 2 * MB, completedBytes: 2 * MB },
+    { name: "novel.m4b", category: AUDIOBOOKS.id, state: "queued", totalBytes: 200 * MB },
     { name: "Mono.otf", category: FONTS.id, state: "paused", pausedReason: "user", totalBytes: 2 * MB, completedBytes: MB },
   ];
 }
@@ -39,8 +45,13 @@ export function categoryJobs(now: number): SampleJobs {
   return { jobs: build(seeds(), now), retrying: [], held: [] };
 }
 
-/** The sample settings with the person's Fonts category. */
+/** The built-in Audio category, renamed. */
+export const SOUNDS = "Sounds";
+
+/** The sample settings with the built-in Audio category renamed, and the person's Fonts and Audio categories. */
 export function withFonts(): SettingsView {
   const settings = sampleSettings();
-  return { ...settings, "categories.user": [FONTS], sources: { ...settings.sources, "categories.user": { layer: "stored" } } };
+  const builtin = settings["categories.builtin"].map((category) => (category.id === "audio" ? { ...category, name: SOUNDS } : category));
+  const sources = { ...settings.sources, "categories.builtin": { layer: "stored" as const }, "categories.user": { layer: "stored" as const } };
+  return { ...settings, "categories.builtin": builtin, "categories.user": [FONTS, AUDIOBOOKS], sources };
 }

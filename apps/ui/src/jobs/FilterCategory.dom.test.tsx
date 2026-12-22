@@ -26,7 +26,7 @@ describe("the Filter popover's category control", () => {
 
     await user.click(control());
 
-    expect(options()).toEqual(["Any category", "Documents", "Archives", "Audio", "Video", "Images", "Programs", "Disk images", "Other", "Fonts"]);
+    expect(options()).toEqual(["Any category", "Documents", "Archives", "Sounds", "Video", "Images", "Programs", "Disk images", "Other", "Fonts", "Audio"]);
   });
 
   it("lists only the category's jobs at once from the keyboard, reading nothing, counts it on the button, and clears it", async () => {
@@ -38,14 +38,14 @@ describe("the Filter popover's category control", () => {
     await settleReads();
 
     expect(button().textContent).toBe("Filter · 1");
-    expect(control().textContent).toContain("Audio");
+    expect(control().textContent).toContain("Sounds");
     expect(rowNames().sort()).toEqual(["album.flac", "podcast-episode-12.mp3"]);
     expect(engine.queryReads).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "Clear" }));
     await settleReads();
 
     expect(button().textContent).toBe("Filter");
-    expect(title()).toBe("· 16");
+    expect(title()).toBe("· 17");
   });
 
   it("counts once with the state filter, and narrows to the jobs that match both", async () => {
@@ -79,7 +79,7 @@ describe("the Filter popover's category control", () => {
   it("drops a category set before a category view is chosen, as the view is the category, and the view lists all its jobs", async () => {
     const { user } = await open();
     await user.click(control());
-    await user.click(screen.getByRole("option", { name: "Audio" }));
+    await user.click(screen.getByRole("option", { name: "Sounds" }));
     await user.keyboard("{Escape}");
 
     await user.click(sidebarItem("Video"));
@@ -104,6 +104,6 @@ describe("the Filter popover's category control", () => {
     await settleReads();
 
     expect(button().textContent).toBe("Filter");
-    expect(title()).toBe("· 16");
+    expect(title()).toBe("· 17");
   });
 });

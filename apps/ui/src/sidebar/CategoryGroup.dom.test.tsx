@@ -27,19 +27,19 @@ describe("the Categories group", () => {
 
     const groups = within(screen.getByRole("navigation", { name: "Views" })).getAllByRole("group").map((element) => element.getAttribute("aria-labelledby"));
     expect(groups).toEqual(["sidebar-states", "sidebar-queues", "sidebar-categories"]);
-    expect(entries().map((button) => button.textContent)).toEqual(["Documents2", "Archives2", "Audio2", "Video2", "Images2", "Programs2", "Disk images1", "Other1", "Fonts2"]);
+    expect(entries().map((button) => button.textContent)).toEqual(["Documents2", "Archives2", "Sounds2", "Video2", "Images2", "Programs2", "Disk images1", "Other1", "Fonts2", "Audio1"]);
   });
 
   it("shows only the category's jobs when it is chosen, marks it as the current view, and titles the list with it", async () => {
     await mount();
     const user = person();
 
-    await user.click(entry("Audio"));
+    await user.click(entry("Sounds"));
     await redrawn();
 
     expect(rowNames().sort()).toEqual(["album.flac", "podcast-episode-12.mp3"]);
-    expect(entry("Audio").getAttribute("aria-current")).toBe("page");
-    expect(title()).toContain("Audio");
+    expect(entry("Sounds").getAttribute("aria-current")).toBe("page");
+    expect(title()).toContain("Sounds");
     expect(title()).toContain("· 2");
   });
 
@@ -76,10 +76,10 @@ describe("the Categories group", () => {
     await user.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(entry("Archives"));
     await user.keyboard("{End}");
-    expect(document.activeElement).toBe(entry("Fonts"));
+    expect(document.activeElement).toBe(entry("Audio"));
     await user.keyboard("{ArrowDown}");
-    expect(document.activeElement).toBe(entry("Fonts"));
-    await user.keyboard("{ArrowUp}{Enter}");
+    expect(document.activeElement).toBe(entry("Audio"));
+    await user.keyboard("{ArrowUp}{ArrowUp}{Enter}");
     await redrawn();
 
     expect(entry("Other").getAttribute("aria-current")).toBe("page");
@@ -136,11 +136,11 @@ describe("the Categories group", () => {
 
   it("keeps a built-in category's view whatever the person's categories are", async () => {
     const { engine } = await mount();
-    await person().click(entry("Audio"));
+    await person().click(entry("Sounds"));
 
     await engine.settingsPatch({ "categories.user": [] });
     await settleReads();
 
-    expect(entry("Audio").getAttribute("aria-current")).toBe("page");
+    expect(entry("Sounds").getAttribute("aria-current")).toBe("page");
   });
 });
