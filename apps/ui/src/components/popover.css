@@ -1,0 +1,35 @@
+.bw-popover-trigger {
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+
+.bw-popover-trigger:hover:not(:disabled),
+.bw-popover-trigger[data-expanded] {
+  background: var(--surface-2);
+}
+
+.bw-popover-trigger:disabled {
+  color: var(--ink-disabled);
+}
+
+.bw-popover-trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.bw-popover {
+  min-width: 240px;
+  outline: none;
+  animation: bw-menu-in var(--motion-popover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-popover {
+    animation: none;
+  }
+}

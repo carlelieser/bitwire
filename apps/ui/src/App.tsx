@@ -8,6 +8,7 @@ import { EngineApi } from "./engine/rpc.gen";
 import { createConnection, type EngineConnection } from "./engine/session";
 import type { EngineInfo, EngineTransport } from "./engine/transport";
 import { JobsView } from "./jobs/JobsView";
+import { StatusLimit } from "./limits/StatusLimit";
 import { createSpeedLimit } from "./limits/speedLimit";
 import { createQueueControls } from "./sidebar/queueControls";
 import { Sidebar } from "./sidebar/Sidebar";
@@ -74,6 +75,7 @@ function Window(props: AppProps & { engine: EngineConnection }) {
         </Show>
       </main>
       <footer class="status-bar">
+        <StatusLimit limit={limit} isDimmed={isDimmed()} />
         <StatusText connection={connection()} />
         <UpdateNotice shell={props.shell} />
       </footer>

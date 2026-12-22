@@ -804,6 +804,17 @@ count, speed limit control, engine status. Clicking the speed limit control
 opens a popover with **Unlimited**, the presets from Settings → Limits, and a
 custom value; the change applies within 1 s (F-2.4).
 
+Details the paragraph leaves open. The control reads "Speed limit: 5 MB/s" or
+"Speed limit: Unlimited" and is disabled while the engine is away. The popover
+lists **Unlimited** and the presets as one choice among several, the one in
+effect checked, with the arrow keys moving between them; below them a
+**Custom** field takes a number and KB/s or MB/s, as the tray's **Custom…**
+window does, and **Set limit** (or Enter) applies it. A choice closes the
+popover. When the engine refuses a preset, a toast says why; when it refuses
+the custom value, the popover stays open and the reason shows under the field,
+or as a message when the refusal is not about the value, in the engine's words.
+Of the status bar's other parts only the speed limit control is built yet.
+
 #### Feedback components
 
 Every message in the app uses one of these. Screens name the component,
