@@ -15,6 +15,10 @@ export interface SelectProps<Value extends string> {
   value: Value;
   options: SelectOption<Value>[];
   disabled?: boolean;
+  /** The id of the message that describes the select, a hint or a refusal. */
+  describedBy?: string;
+  /** The value is refused. */
+  invalid?: boolean;
   onChange: (value: Value) => void;
 }
 
@@ -46,7 +50,7 @@ export function Select<Value extends string>(props: SelectProps<Value>) {
         </Primitive.Item>
       )}
     >
-      <Primitive.Trigger id={props.id} class="bw-button bw-select" aria-label={props.label} on:keydown={ignoreComposing}>
+      <Primitive.Trigger id={props.id} class="bw-button bw-select" aria-label={props.label} aria-describedby={props.describedBy} aria-invalid={props.invalid} on:keydown={ignoreComposing}>
         <Primitive.Value<SelectOption<Value>>>{(state) => state.selectedOption()?.label ?? selected().label}</Primitive.Value>
         <ChevronDown size={14} stroke-width={1.75} aria-hidden={true} />
       </Primitive.Trigger>

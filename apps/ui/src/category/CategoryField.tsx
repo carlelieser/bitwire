@@ -41,7 +41,7 @@ export function CategoryField(props: CategoryFieldProps) {
   return (
     <div class="bw-field">
       <label for={id}>Category</label>
-      <Select id={id} label="Category" value={props.value} options={options(props)} disabled={props.items === undefined} onChange={props.onChange} />
+      <Select id={id} label="Category" value={props.value} options={options(props)} disabled={props.items === undefined} describedBy={`${id}-message`} invalid={message() !== undefined} onChange={props.onChange} />
       <Show when={message()} fallback={<FieldMessage id={`${id}-message`} severity="info" text={props.value === AUTOMATIC ? HINT_AUTOMATIC : HINT_CHOSEN} />}>
         {(text) => <FieldMessage id={`${id}-message`} severity="danger" text={text()} />}
       </Show>
