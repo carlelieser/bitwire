@@ -3,6 +3,7 @@
 
 import type { JobListParams, JobView } from "../engine/rpc.gen";
 import { refused } from "./refusals";
+import { PAGE_READ_MS, SLOW_SEARCH_MS } from "./searchJobs";
 import { jobWords, MAX_QUERY_BYTES, MAX_QUERY_WORDS, searchWords } from "./searchWords";
 
 function hasWords(entry: JobView, wanted: string[]): boolean {
@@ -49,3 +50,27 @@ export function isListed(entry: JobView, params: JobListParams, wanted: string[]
   const isInRanges = isAdded && isSized;
   return isFiltered && isInRanges && isFound;
 }
+
+/** Queries that take a while to answer, as a long history does: one word makes the whole read slow, another makes each page slow. */
+export class SlowSearch {
+  private readonly slowWord: string | undefined;
+  private readonly pagedWord: string | undefined;
+
+  constructor(slowWord?: string, pagedWord?: string) {
+    this.slowWord = slowWord;
+    this.pagedWord = pagedWord;
+  }
+
+  /** Answers when the query can be: `SLOW_SEARCH_MS` for one with the slow word, `PAGE_READ_MS` for one with the paged word, on each read. */
+  async ready(query: string | undefined): Promise<void> {
+    const words = query === undefined ? [] : searchWords(query);
+    if (this.slowWord !== undefined && words.includes(this.slowWord)) {
+      await wait(SLOW_SEARCH_MS);
+    }
+    if (this.pagedWord !== undefined && words.includes(this.pagedWord)) {
+      await wait(PAGE_READ_MS);
+    }
+  }
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
