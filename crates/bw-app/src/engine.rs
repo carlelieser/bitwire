@@ -143,10 +143,7 @@ impl Engine {
             adding: tokio::sync::Mutex::default(),
             activity: watch::Sender::new(()),
         });
-        tokio::spawn(link_logins::on_open(Arc::downgrade(&core)));
-        tokio::spawn(schedule::on_kick(Arc::downgrade(&core), kicks));
-        let interval = core.shared.settings.get().checkpoint_interval;
-        tokio::spawn(checkpoint::run(Arc::downgrade(&core), interval));
+        run_beside(&core, kicks);
         core.kick();
         Ok(Self { core, default_queue })
     }
@@ -249,4 +246,13 @@ pub(crate) fn absolute(folder: &std::path::Path) -> Result<(), AppError> {
         "folder {} is not absolute",
         folder.display()
     )))
+}
+
+/// Starts the tasks that run beside the engine's calls: linking logins,
+/// scheduling on each kick, and checkpointing.
+fn run_beside(core: &Arc<Core>, kicks: mpsc::UnboundedReceiver<()>) {
+    tokio::spawn(link_logins::on_open(Arc::downgrade(core)));
+    tokio::spawn(schedule::on_kick(Arc::downgrade(core), kicks));
+    let interval = core.shared.settings.get().checkpoint_interval;
+    tokio::spawn(checkpoint::run(Arc::downgrade(core), interval));
 }
