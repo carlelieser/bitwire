@@ -19,6 +19,7 @@ use super::request::RequestView;
 use crate::checksum::Algorithm;
 use crate::job::{Failure, State};
 pub use crate::job::{JobState, PauseReason as PausedReason};
+use crate::path::ConflictPolicy;
 use crate::ports::{AuthChallenge, DiskFull, FailureDetail, JobRecord};
 
 /// A job as clients see it.
@@ -88,6 +89,14 @@ pub struct JobView {
     /// has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_limit: Option<u64>,
+    /// What the job does when a file already has its name, fixed when it
+    /// was added unless `job.update` changed it.
+    pub conflict: ConflictPolicy,
+    /// Another job's download replaced this finished job's file: the job no
+    /// longer owns the name, so Open, Reveal, and removing it with its data
+    /// leave the file alone. Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub file_replaced: bool,
     /// Only from `job.get` with `include: ["segments"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<SegmentsView>,
@@ -205,6 +214,8 @@ impl JobView {
             checksums: checksum_views(job, is_supported),
             max_connections: job.max_connections,
             download_limit: job.download_limit,
+            conflict: job.conflict.policy,
+            file_replaced: job.is_file_replaced,
             segments: None,
             connections: None,
             request: None,

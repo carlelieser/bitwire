@@ -41,6 +41,8 @@ pub fn active_job(queue: QueueId) -> JobRecord {
         download_limit: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
+        is_file_replaced: false,
+        conflict: Default::default(),
         category: bw_core::category::OTHER.to_owned(),
         is_category_chosen: false,
         is_folder_by_category: false,

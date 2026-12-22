@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::StorageFault;
 use crate::job::JobErrorKind;
+use crate::response::ProbeResponse;
 
 /// How the core retries after an adapter error. Retry policy lives in the
 /// core, so adapters only classify (ARCHITECTURE §6.2).
@@ -37,6 +38,12 @@ pub enum FailureDetail {
     /// store holds it in a form it cannot hand back, or the job's saved
     /// context does not open with it.
     CredentialsUnreadable,
+    /// A file has the job's name, and the job's `skip` policy keeps it.
+    ConflictSkip,
+    /// A file has the job's name, and the job's `fail` policy keeps it.
+    ConflictFail,
+    /// A folder has the job's name, which no policy replaces.
+    FolderInTheWay,
     /// The server asked for a sign-in the job has no credentials for, or
     /// none of a kind it offered.
     SignInNeeded,
@@ -52,11 +59,14 @@ pub enum FailureDetail {
 }
 
 impl FailureDetail {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 11] = [
         Self::UnresolvedHost,
         Self::UntrustedCertificate,
         Self::CredentialsUnavailable,
         Self::CredentialsUnreadable,
+        Self::ConflictSkip,
+        Self::ConflictFail,
+        Self::FolderInTheWay,
         Self::SignInNeeded,
         Self::SignInNotSent,
         Self::SignInRejected,
@@ -70,6 +80,9 @@ impl FailureDetail {
             Self::UntrustedCertificate => "untrusted_certificate",
             Self::CredentialsUnavailable => "credentials_unavailable",
             Self::CredentialsUnreadable => "credentials_unreadable",
+            Self::ConflictSkip => "conflict_skip",
+            Self::ConflictFail => "conflict_fail",
+            Self::FolderInTheWay => "folder_in_the_way",
             Self::SignInNeeded => "sign_in_needed",
             Self::SignInNotSent => "sign_in_not_sent",
             Self::SignInRejected => "sign_in_rejected",
@@ -129,6 +142,9 @@ pub struct AdapterFailure {
     /// How the server asked for a sign-in, for a failure of kind
     /// `auth_required`; boxed, as few failures have one.
     pub challenge: Option<Box<AuthChallenge>>,
+    /// What the server answered, redacted, for a failure that has an answer
+    /// to show; boxed, as most failures have none.
+    pub response: Option<Box<ProbeResponse>>,
 }
 
 impl AdapterFailure {
@@ -141,6 +157,7 @@ impl AdapterFailure {
             detail: None,
             storage: None,
             challenge: None,
+            response: None,
         }
     }
 
@@ -164,6 +181,14 @@ impl AdapterFailure {
     pub fn with_challenge(self, challenge: AuthChallenge) -> Self {
         Self {
             challenge: Some(Box::new(challenge)),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_response(self, response: ProbeResponse) -> Self {
+        Self {
+            response: Some(Box::new(response)),
             ..self
         }
     }

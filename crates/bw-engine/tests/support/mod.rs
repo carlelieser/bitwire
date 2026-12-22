@@ -32,6 +32,8 @@ pub struct Download {
     pub engine: Engine,
     pub body: Vec<u8>,
     pub folder: tempfile::TempDir,
+    /// Where trashed files go, so no test reaches the user's Trash.
+    pub trash: tempfile::TempDir,
 }
 
 impl Download {
@@ -55,9 +57,10 @@ impl Download {
         server.serve(PATH, resource);
         let clock = Arc::new(ManualClock::new(Timestamp(1_700_000_000)));
         let folder = tempfile::tempdir().expect("temp dir");
+        let trash = tempfile::tempdir().expect("temp dir");
         let ports = Ports {
             state: Arc::new(MemoryState::default()),
-            storage: Arc::new(FsStorage::new()),
+            storage: Arc::new(FsStorage::new().with_trash_folder(trash.path().to_owned())),
             protocols: vec![Arc::new(HttpProtocol::new(clock.clone()).expect("client builds"))],
             clock: clock.clone(),
             events: Arc::new(RecordingSink::default()),
@@ -78,6 +81,7 @@ impl Download {
             engine,
             body,
             folder,
+            trash,
         }
     }
 
@@ -108,11 +112,21 @@ impl Download {
     }
 }
 
-/// Lets the engine and the server run until `condition` holds. Nothing
-/// here moves the clock, so how long this takes changes no outcome.
+/// How long [`until`] lets a condition take before the test fails: a bound
+/// that stops broken code, far past what any outcome here needs.
+const UNTIL_BOUND: Duration = Duration::from_secs(60);
+
+/// Lets the engine and the server run until `condition` holds, failing the
+/// test past [`UNTIL_BOUND`]. Nothing here moves the clock, so how long
+/// this takes changes no outcome.
 pub async fn until<F: Future<Output = bool>>(condition: impl Fn() -> F) {
-    while !condition().await {
-        tokio::task::yield_now().await;
+    let wait = async {
+        while !condition().await {
+            tokio::task::yield_now().await;
+        }
+    };
+    if tokio::time::timeout(UNTIL_BOUND, wait).await.is_err() {
+        panic!("the condition did not hold within {UNTIL_BOUND:?}");
     }
 }
 

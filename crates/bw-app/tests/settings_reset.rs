@@ -8,6 +8,7 @@ use bw_core::api::settings::{
 };
 use bw_core::category::builtin_defaults;
 use bw_core::locator::Locator;
+use bw_core::path::ConflictPolicy;
 use bw_core::ports::{Preallocate, StatePort};
 use bw_testkit::fakes::MemoryState;
 use support::{Fixture, GatedProtocol, Setup, folder};
@@ -55,6 +56,7 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         retry_max_after: Some("2h".to_owned()),
         on_remote_change: Some(RemoteChange::Fail),
         preallocate: Some(Preallocate::Full),
+        conflict: Some(ConflictPolicy::Overwrite),
         default_dir: Some(folder().join("elsewhere").display().to_string()),
         sidecar_discovery: Some(true),
         history_retention: Some("30d".to_owned()),
@@ -65,6 +67,7 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         insecure_hosts: Some(vec!["nas.local".to_owned()]),
         download_limit: Some(Some("5MB".to_owned())),
         limit_presets: Some(vec!["2MB".to_owned()]),
+        idle_exit: Some("never".to_owned()),
         sort_by_category: Some(true),
         categories_builtin: Some(reversed_builtins()),
         categories_user: Some(vec![isos()]),

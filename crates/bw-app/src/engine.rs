@@ -12,7 +12,7 @@ use bw_core::job::{Event, PauseReason, ResumeScope};
 use bw_core::locator::{Handles, Locator};
 use bw_core::path::TargetPath;
 use bw_core::ports::{JobRecord, NetEnvPort, ProtocolPort, StoragePort, VerifyPort};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::actor::Stop;
@@ -89,7 +89,14 @@ pub(crate) struct Core {
     pub(crate) adding: tokio::sync::Mutex<()>,
     /// Wakes the retention pass when `history.retention` is set.
     pub(crate) retention: Arc<tokio::sync::Notify>,
+    /// Sent as each job's run starts and once it has ended.
+    pub(crate) activity: watch::Sender<()>,
+    /// Lines for the engine's log, sent as they happen.
+    pub(crate) warnings: broadcast::Sender<String>,
 }
+
+/// Warnings kept for a log writer that falls behind.
+const WARNINGS_KEPT: usize = 16;
 
 /// The running engine. Cloning shares it.
 #[derive(Clone)]
@@ -142,12 +149,18 @@ impl Engine {
             is_stopping: AtomicBool::new(false),
             adding: tokio::sync::Mutex::default(),
             retention: Arc::default(),
+            activity: watch::Sender::new(()),
+            warnings: broadcast::Sender::new(WARNINGS_KEPT),
         });
-        tokio::spawn(link_logins::on_open(Arc::downgrade(&core)));
-        tokio::spawn(schedule::on_kick(Arc::downgrade(&core), kicks));
-        spawn_timed(&core, default_queue);
+        run_beside(&core, kicks, default_queue);
         core.kick();
         Ok(Self { core, default_queue })
+    }
+
+    /// The warnings the engine has from now on, one line each, for the
+    /// process that runs it to write to its log.
+    pub fn warnings(&self) -> broadcast::Receiver<String> {
+        self.core.warnings.subscribe()
     }
 
     /// Whether a verifier computes `algorithm`, so checksums in it are enforced.
@@ -244,13 +257,6 @@ impl Core {
     }
 }
 
-/// Starts the tasks that run on the engine's clock.
-fn spawn_timed(core: &Arc<Core>, default_queue: QueueId) {
-    tokio::spawn(retention::run(Arc::downgrade(core), default_queue));
-    let interval = core.shared.settings.get().checkpoint_interval;
-    tokio::spawn(checkpoint::run(Arc::downgrade(core), interval));
-}
-
 pub(crate) fn absolute(folder: &std::path::Path) -> Result<(), AppError> {
     if folder.is_absolute() {
         return Ok(());
@@ -259,4 +265,14 @@ pub(crate) fn absolute(folder: &std::path::Path) -> Result<(), AppError> {
         "folder {} is not absolute",
         folder.display()
     )))
+}
+
+/// Starts the tasks that run beside the engine's calls: linking logins,
+/// scheduling on each kick, checkpointing, and the retention pass.
+fn run_beside(core: &Arc<Core>, kicks: mpsc::UnboundedReceiver<()>, default_queue: QueueId) {
+    tokio::spawn(link_logins::on_open(Arc::downgrade(core)));
+    tokio::spawn(schedule::on_kick(Arc::downgrade(core), kicks));
+    tokio::spawn(retention::run(Arc::downgrade(core), default_queue));
+    let interval = core.shared.settings.get().checkpoint_interval;
+    tokio::spawn(checkpoint::run(Arc::downgrade(core), interval));
 }

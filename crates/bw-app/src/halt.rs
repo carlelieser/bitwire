@@ -1,7 +1,10 @@
 //! Turning port errors into the reasons an attempt halts.
 
 use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, ProtocolError, Retry, StorageError, StorageErrorKind, StorageFault};
+use bw_core::path::ConflictPolicy;
+use bw_core::ports::{
+    AdapterFailure, FailureDetail, ProtocolError, Retry, StorageError, StorageErrorKind, StorageFault,
+};
 
 use crate::AppError;
 use crate::actor::Halt;
@@ -12,6 +15,27 @@ pub(crate) fn no_adapter() -> Halt {
         Retry::Fatal,
         "no protocol adapter handles this input",
     ))
+}
+
+/// A file has the job's name, and the job's `policy` keeps that file.
+pub(crate) fn file_exists(policy: ConflictPolicy) -> Halt {
+    let failure = AdapterFailure::new(
+        JobErrorKind::FileExists,
+        Retry::Fatal,
+        "a file already has this name",
+    );
+    let detail = match policy {
+        ConflictPolicy::Skip => Some(FailureDetail::ConflictSkip),
+        ConflictPolicy::Fail => Some(FailureDetail::ConflictFail),
+        ConflictPolicy::Rename | ConflictPolicy::Overwrite => None,
+    };
+    Halt::from(AdapterFailure { detail, ..failure })
+}
+
+/// A folder has the job's name; no policy replaces a folder.
+pub(crate) fn folder_in_the_way() -> Halt {
+    let failure = AdapterFailure::new(JobErrorKind::FileExists, Retry::Fatal, "a folder has this name");
+    Halt::from(failure.with_detail(FailureDetail::FolderInTheWay))
 }
 
 pub(crate) fn protocol_failure(error: ProtocolError) -> Halt {

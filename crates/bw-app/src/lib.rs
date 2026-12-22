@@ -21,6 +21,7 @@ mod fresh;
 mod halt;
 mod history;
 mod hosts;
+mod idle;
 mod inspect;
 mod jobs;
 mod lifecycle;
@@ -58,6 +59,7 @@ use std::time::Duration;
 use bw_core::api::settings::{RemoteChange, UpdateChannel};
 use bw_core::category::Categories;
 use bw_core::insecure_hosts::InsecureHosts;
+use bw_core::path::ConflictPolicy;
 use bw_core::ports::{
     ClockPort, CredentialPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort,
     VerifyPort,
@@ -142,6 +144,8 @@ pub struct Settings {
     pub on_remote_change: RemoteChange,
     /// `storage.preallocate`.
     pub preallocate: Preallocate,
+    /// `storage.conflict`: what a job does when a file already has its name.
+    pub conflict: ConflictPolicy,
     /// `checksum.sidecar_discovery`: whether `job.probe` looks for a
     /// checksum file published next to the URL.
     pub sidecar_discovery: bool,
@@ -165,6 +169,9 @@ pub struct Settings {
     /// `limits.presets`: the limits the tray and status bar offer, in bytes
     /// per second, slowest first.
     pub limit_presets: Vec<u64>,
+    /// `engine.idle_exit`: how long the engine runs with no client and no
+    /// work before it exits; `None` is never.
+    pub idle_exit: Option<Duration>,
     pub tuning: Tuning,
 }
 
@@ -238,6 +245,7 @@ impl Settings {
             stall_after: Duration::from_secs(10),
             on_remote_change: RemoteChange::Restart,
             preallocate: Preallocate::Auto,
+            conflict: ConflictPolicy::Rename,
             sidecar_discovery: false,
             history_retention: Retention::Forever,
             retention_pace: Pace::default(),
@@ -248,6 +256,7 @@ impl Settings {
             insecure_hosts: InsecureHosts::default(),
             download_limit: None,
             limit_presets: DEFAULT_LIMIT_PRESETS.to_vec(),
+            idle_exit: Some(Duration::from_secs(600)),
             tuning: Tuning::default(),
         }
     }

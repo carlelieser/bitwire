@@ -11,6 +11,7 @@ use crate::checksum::{Algorithm, Checksum, Digest};
 use crate::ids::{AdapterId, SourceId};
 use crate::locator::{Handles, Locator};
 use crate::request::{RangeRequest, RequestContext, RequestOptions, SourceRef, SourceState};
+use crate::response::ProbeResponse;
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -55,6 +56,8 @@ pub struct Probe {
     pub state: Option<SourceState>,
     /// Where the source's redirects ended, when it redirected.
     pub redirected_to: Option<Locator>,
+    /// The response's status and headers, with what may be secret withheld.
+    pub response: Option<ProbeResponse>,
 }
 
 /// The bytes of one opened range, pulled chunk by chunk.

@@ -1,5 +1,7 @@
 //! `job.add`: new downloads, and what happens to inputs that already have a job.
 
+mod existing;
+
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -9,6 +11,7 @@ use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::limit_rules::{LimitField, check_limit};
 use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
+use bw_core::path::ConflictPolicy;
 use bw_core::ports::{ClockPort, DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::request::RequestContext;
 use bw_core::request_rules::{self, RequestRefusal};
@@ -38,6 +41,9 @@ pub struct NewJob {
     /// What the user says the file's digest is, and one published next to
     /// it, each with its origin.
     pub checksums: Vec<Checksum>,
+    /// What the job does when a file has its name; `None` takes
+    /// `storage.conflict` as it is now, and the job keeps it.
+    pub conflict: Option<ConflictPolicy>,
     /// What its requests carry; stored sealed, and only when not empty.
     pub context: RequestContext,
     /// Its own connection limit; `None` uses `connections.per_job`.
@@ -54,6 +60,7 @@ impl From<AddJob> for NewJob {
             job,
             name: None,
             checksums: Vec::new(),
+            conflict: None,
             context: RequestContext::default(),
             max_connections: None,
             category: None,
@@ -68,13 +75,17 @@ struct Extras {
     /// Jobs whose name was chosen.
     named: HashSet<JobId>,
     sealed: HashMap<JobId, SealedContext>,
+    /// Each job's position in the adds.
+    positions: HashMap<JobId, usize>,
+    /// Jobs `ConflictPolicy::Skip` left out for a file with their name.
+    left_out: HashSet<JobId>,
 }
 
 /// The positions of the adds whose context no job took, in order.
 fn unsealed(contexts: &HashMap<JobId, (usize, RequestContext)>, extras: &Extras) -> Vec<usize> {
     let mut positions: Vec<usize> = contexts
         .iter()
-        .filter(|(id, _)| !extras.sealed.contains_key(id))
+        .filter(|(id, _)| !extras.sealed.contains_key(id) && !extras.left_out.contains(id))
         .map(|(_, (position, _))| *position)
         .collect();
     positions.sort_unstable();
@@ -101,20 +112,27 @@ pub struct Added {
     /// carried request options, which no job took: the existing job keeps
     /// its own. In order.
     pub unapplied_contexts: Vec<usize>,
+    /// The positions of those `ConflictPolicy::Skip` left out: each chose
+    /// a name a file already has. In order.
+    pub not_added: Vec<usize>,
 }
 
 impl Engine {
-    /// Adds a job, whether or not another has the same input.
+    /// Adds a job, whether or not another has the same input. A job that
+    /// skips a file with the name it chose is refused.
     pub async fn add(&self, add: impl Into<NewJob>) -> Result<JobRecord, AppError> {
-        let mut added = self.add_all(vec![add.into()], OnDuplicate::Add).await?;
-        Ok(added.jobs.remove(0))
+        let new: NewJob = add.into();
+        let name = new.name.clone().unwrap_or_default();
+        let added = self.add_all(vec![new], OnDuplicate::Add).await?;
+        added.jobs.into_iter().next().ok_or(AppError::NameTaken(name))
     }
 
-    /// Adds every job or, when one is refused, none. A job whose name is
-    /// taken in its folder is numbered. A job's folder is fixed now, so a
-    /// later change to `storage.default_dir` leaves its part file where it
-    /// is, unless category sorting chose it: then it follows the category
-    /// until the file is first named.
+    /// Adds every job or, when one is refused, none. A job whose name
+    /// another job holds in its folder is numbered, and so is one whose name
+    /// a file has under `ConflictPolicy::Rename`. A job's folder is fixed
+    /// now, so a later change to `storage.default_dir` leaves its part file
+    /// where it is, unless category sorting chose it: then it follows the
+    /// category until the file is first named.
     pub async fn add_all(
         &self,
         adds: Vec<impl Into<NewJob>>,
@@ -133,6 +151,7 @@ impl Engine {
             let context = new.context.clone();
             let (record, chosen_name) = self.record(new).await?;
             extras.named.extend(chosen_name);
+            extras.positions.insert(record.id, index);
             if !context.is_empty() {
                 contexts.insert(record.id, (index, context));
             }
@@ -143,6 +162,7 @@ impl Engine {
         } else {
             self.settle_duplicates(&mut records, on_duplicate).await?
         };
+        let not_added = self.leave_out_existing(&mut records, &mut extras).await?;
         self.seal_kept(&records, &contexts, &mut extras).await?;
         let unapplied_contexts = unsealed(&contexts, &extras);
         let _naming = self.core.shared.naming.lock().await;
@@ -152,6 +172,7 @@ impl Engine {
             jobs: records,
             skipped,
             unapplied_contexts,
+            not_added,
         })
     }
 
@@ -194,6 +215,7 @@ impl Engine {
             checksums: new.checksums,
             max_connections: new.max_connections,
             download_limit: new.download_limit,
+            conflict: new.conflict.unwrap_or(settings.conflict).into(),
             is_category_chosen: new.category.is_some(),
             category: new.category.unwrap_or_default(),
             is_folder_by_category: is_placed && settings.sort_by_category,

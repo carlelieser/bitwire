@@ -10,7 +10,7 @@ use rusqlite::params;
 
 mod support;
 
-/// Ids, states, and completion times as schema 16 stored them.
+/// Ids, states, and completion times as schema 17 stored them.
 const STORED: [(u64, &str, Option<i64>); 5] = [
     (1, "complete", Some(300)),
     (2, "complete", Some(100)),
@@ -24,7 +24,7 @@ fn id(n: u64) -> JobId {
 }
 
 fn before_completion_order(path: &std::path::Path) {
-    let connection = support::at_schema(path, 16);
+    let connection = support::at_schema(path, 17);
     let queue = QueueId::from_parts(1, 1).to_string();
     connection
         .execute(

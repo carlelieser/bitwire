@@ -7,7 +7,7 @@ use rusqlite::Connection;
 use rusqlite::functions::FunctionFlags;
 
 /// Every migration up to the newest one a test starts before.
-const MIGRATIONS: [(&str, &str); 16] = [
+const MIGRATIONS: [(&str, &str); 17] = [
     ("V1__initial", include_str!("../../migrations/V1__initial.sql")),
     (
         "V2__job_position",
@@ -65,6 +65,10 @@ const MIGRATIONS: [(&str, &str); 16] = [
     (
         "V16__job_error_challenge",
         include_str!("../../migrations/V16__job_error_challenge.sql"),
+    ),
+    (
+        "V17__job_last_response",
+        include_str!("../../migrations/V17__job_last_response.sql"),
     ),
 ];
 

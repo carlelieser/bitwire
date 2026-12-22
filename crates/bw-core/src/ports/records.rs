@@ -7,7 +7,7 @@ use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
-use crate::ports::{AuthChallenge, FailureDetail};
+use crate::ports::{AuthChallenge, FailureDetail, JobConflict};
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -133,6 +133,11 @@ pub struct JobRecord {
     /// The folder is its category's and follows the category until the
     /// file is first named.
     pub is_folder_by_category: bool,
+    /// Another job's download replaced this finished job's file: removing
+    /// it with its data, Open, and Reveal leave the file alone.
+    pub is_file_replaced: bool,
+    /// What the job does when a file has its name, fixed when it was added.
+    pub conflict: JobConflict,
 }
 
 /// Which `Complete` jobs with a place in the completion order the

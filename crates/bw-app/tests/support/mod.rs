@@ -14,6 +14,7 @@ pub mod gated_state;
 pub mod held;
 pub mod held_reads;
 pub mod history;
+pub mod idle;
 pub mod limited;
 pub mod quiet_host;
 mod records;

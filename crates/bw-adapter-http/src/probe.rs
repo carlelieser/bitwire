@@ -4,6 +4,7 @@ use http::{HeaderMap, StatusCode, header};
 use url::Url;
 
 use bw_core::ports::Probe;
+use bw_core::response::ProbeResponse;
 use bw_core::validator::Validator;
 
 use crate::digest_headers;
@@ -32,6 +33,14 @@ pub(crate) fn read(url: &Url, status: StatusCode, headers: &HeaderMap) -> Probe 
         modified,
         ..Probe::default()
     }
+}
+
+/// The response's status and headers as a job keeps them.
+pub(crate) fn response(status: StatusCode, headers: &HeaderMap) -> ProbeResponse {
+    let pairs = headers
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_bytes()));
+    ProbeResponse::capture(status.as_u16(), pairs)
 }
 
 /// The probe of an empty resource: `416` with `Content-Range: bytes */0`.

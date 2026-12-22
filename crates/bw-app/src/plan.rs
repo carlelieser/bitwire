@@ -7,13 +7,13 @@ use bw_core::api::settings::RemoteChange;
 use bw_core::filename::sanitize;
 use bw_core::ids::{ResourceId, SourceId};
 use bw_core::job::JobErrorKind;
-use bw_core::path::TargetPath;
+use bw_core::path::{ConflictPolicy, TargetPath};
 use bw_core::ports::{AdapterFailure, JobRecord, Probe, ResourceRecord, Retry, StateWrite};
 use bw_core::request::SourceRef;
 use bw_core::segment::SegmentMap;
 
 use crate::actor::Halt;
-use crate::halt::{app_failure, invalid_target, state_failure};
+use crate::halt::{app_failure, file_exists, invalid_target, state_failure, storage_halt};
 use crate::progress::Coverage;
 use crate::transfer::Attempt;
 use crate::{category, fresh};
@@ -25,6 +25,9 @@ pub(crate) struct Plan {
     /// The bytes already on disk.
     pub coverage: Coverage,
     pub can_split: bool,
+    /// The name a job under `Skip` checks while it fetches, to stop once a
+    /// file takes it.
+    pub watched: Option<TargetPath>,
 }
 
 /// What a previous attempt left: the resource as stored, and its id.
@@ -78,6 +81,7 @@ impl Attempt<'_> {
                 self.free_name(job, &wanted, probe).await?
             }
         };
+        self.refuse_known_clash(job, &target).await?;
         let resource = ResourceRecord {
             id,
             job: self.id,
@@ -85,8 +89,10 @@ impl Attempt<'_> {
             size: probe.size,
             validator: probe.validator.clone(),
         };
+        let is_skip = job.conflict.policy == ConflictPolicy::Skip;
         Ok(Plan {
             resource,
+            watched: is_skip.then(|| target.clone()),
             target,
             coverage,
             can_split: probe.has_ranges && probe.size.is_some(),
@@ -119,6 +125,7 @@ impl Attempt<'_> {
             target,
             coverage: Coverage::Blocks(map),
             can_split: false,
+            watched: None,
         }))
     }
 
@@ -137,6 +144,21 @@ impl Attempt<'_> {
             .map_err(invalid_target)?;
         let name = target.as_path().file_name().unwrap_or_default();
         Ok((name.to_string_lossy().into_owned(), target))
+    }
+
+    /// Fails a job under `Skip` or `Fail` whose name a file has, before it
+    /// fetches; a part it kept stays for a retry once the name is free.
+    async fn refuse_known_clash(&self, job: &JobRecord, target: &TargetPath) -> Result<(), Halt> {
+        let policy = job.conflict.policy;
+        if !matches!(policy, ConflictPolicy::Skip | ConflictPolicy::Fail) {
+            return Ok(());
+        }
+        let is_taken = self.shared.storage.exists(target).await.map_err(storage_halt)?;
+        if is_taken {
+            Err(file_exists(policy))
+        } else {
+            Ok(())
+        }
     }
 
     /// The job as category sorting places a file named `name` of the

@@ -6,6 +6,7 @@
 //! their first adapters.
 
 mod clock;
+mod conflict;
 mod credentials;
 mod events;
 mod failure;
@@ -20,6 +21,7 @@ mod storage;
 mod verify;
 
 pub use clock::ClockPort;
+pub use conflict::JobConflict;
 pub use credentials::{CredentialError, CredentialErrorKind, CredentialPort};
 pub use events::{DomainEvent, EngineNotice, EventSink};
 pub use failure::{AdapterFailure, AuthChallenge, AuthScheme, FailureDetail, InputForm, Retry};

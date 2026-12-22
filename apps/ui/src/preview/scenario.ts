@@ -20,6 +20,7 @@ import {
   withDownloadLimit,
   withCategoryFolders,
   withInsecureHosts,
+  withIdleExit,
   withLimits,
   withPolicy,
   withSidecarDiscovery,
@@ -165,8 +166,13 @@ export const SCENARIOS = {
   },
   "policy-locked": {
     ...EVERYTHING,
-    description: "The managed policy locks the connections per download, update checks, the update channel, the download folder, the insecure hosts, and the speed limits; the window cannot change them.",
+    description: "The managed policy locks the connections per download, update checks, the update channel, the download folder, the insecure hosts, the speed limits, and stopping the engine when idle (Never); the window cannot change them.",
     settings: withPolicy,
+  },
+  "idle-exit-file": {
+    ...EVERYTHING,
+    description: "config.toml stops the engine after 2 hours idle, a time Settings → Advanced does not offer, so it shows first in the list.",
+    settings: withIdleExit("2h", { layer: "file", origin: "/Users/preview/.config/bitwire/config.toml" }),
   },
   "limits-stored": {
     ...EVERYTHING,

@@ -69,6 +69,7 @@ export const SECTIONS: readonly Section[] = [
       preallocate: "Reserve disk space up front",
       onRemoteChange: "If the server's file changes",
       insecureHosts: "Skip certificate checks for",
+      idleExit: "Stop engine when idle",
       restart: "Restart engine",
       dataFolder: "Data folder",
       resetAll: "Reset all settings",
