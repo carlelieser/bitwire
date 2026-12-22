@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ToastQueue } from "../components/toasts";
+import { EngineError } from "../engine/errors";
 import type { EngineApi } from "../engine/rpc.gen";
 import { paletteActions } from "./actions";
 
@@ -58,5 +59,33 @@ describe("paletteActions", () => {
 
     expect(opened).toEqual(["appearance", undefined]);
     expect(patches).toEqual([{ theme: "dark" }]);
+  });
+
+  it("asks the engine for a speed limit, or for none", async () => {
+    const sent: unknown[] = [];
+    const { actions, queue } = setup({ engineSetLimits: (params: unknown) => (sent.push(params), Promise.resolve({})) } as unknown as Partial<EngineApi>);
+
+    await actions.setSpeedLimit(5_000_000);
+    await actions.setSpeedLimit(null);
+
+    expect(sent).toEqual([{ download: 5_000_000 }, { download: null }]);
+    expect(queue.items).toHaveLength(0);
+  });
+
+  it("says why the engine refused a speed limit it gave no rule for, in its words", async () => {
+    const { actions, queue } = setup({ engineSetLimits: () => Promise.reject(new Error("limits.download is set by BITWIRE_LIMITS_DOWNLOAD.")) } as unknown as Partial<EngineApi>);
+
+    await actions.setSpeedLimit(5_000_000);
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't set the speed limit: limits.download is set by BITWIRE_LIMITS_DOWNLOAD."]);
+  });
+
+  it("words a refused speed limit from the rule it broke", async () => {
+    const refusal = new EngineError({ code: 1104, message: "engine text", data: { kind: "invalid_input", field: "download", rule: { name: "notARate" } } });
+    const { actions, queue } = setup({ engineSetLimits: () => Promise.reject(refusal) } as unknown as Partial<EngineApi>);
+
+    await actions.setSpeedLimit(5_000_000);
+
+    expect(queue.items.map((toast) => toast.message)).toEqual(["Bitwire couldn't set the speed limit: Enter a speed such as 5 or 500k."]);
   });
 });

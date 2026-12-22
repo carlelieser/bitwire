@@ -1,119 +1,29 @@
 //! The shell's own run-event handler and engine connection, on Tauri's mock
 //! runtime against a real engine in a temporary folder, call what the
 //! notifications and the clipboard monitor need of them (ARCHITECTURE §13).
+//!
+//! A wait is for an event the engine sends whatever the code under test does,
+//! and the assertion follows it, so a handler that does nothing fails the
+//! assertion instead of leaving the test waiting.
 
-#[path = "stop/clock.rs"]
+#[path = "../stop/clock.rs"]
 #[allow(dead_code, reason = "only the clock itself is needed here")]
 mod clock;
+mod limits;
+mod support;
 
-use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
-use bitwire_desktop::link::Folders;
-use bitwire_desktop::notify::content::{Answer, Effect, Kind, Notification, Response, Switches};
-use bitwire_desktop::notify::desk::Desk;
-use bitwire_desktop::notify::{self, Alerts};
-use bitwire_desktop::session::{self, Connection};
-use bitwire_desktop::{clipboard, on_run_event, tray::Tray, update::Updates};
-use bw_engine::{Engine, EngineConfig};
-use clock::ManualClock;
-use serde_json::{Value, json};
-use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
-use tauri::{App, AppHandle, Listener, Manager, RunEvent};
+use bitwire_desktop::notify::content::{Answer, Effect, Kind, Response, Switches};
+use bitwire_desktop::session;
+use bitwire_desktop::{clipboard, notify, on_run_event};
+use serde_json::json;
+use support::{FakeDesk, app, connect, engine, engine_events, told_of};
+use tauri::{Manager, RunEvent};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use tokio::sync::mpsc;
 
 const EARLIER_RUN: &str = "bitwire-0123456789abcdef0123456789abcdef";
-
-/// What the shell asked of the system.
-#[derive(Default)]
-struct Told {
-    shown: Vec<Notification>,
-    stops: usize,
-    ran: Vec<Effect>,
-}
-
-#[derive(Default)]
-struct FakeDesk(Mutex<Told>);
-
-impl FakeDesk {
-    fn told(&self) -> std::sync::MutexGuard<'_, Told> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-impl Desk<MockRuntime> for FakeDesk {
-    fn show(&self, _app: &AppHandle<MockRuntime>, notification: Notification) {
-        self.told().shown.push(notification);
-    }
-
-    fn stop(&self, _app: &AppHandle<MockRuntime>) {
-        self.told().stops += 1;
-    }
-
-    fn run(&self, _app: &AppHandle<MockRuntime>, effect: Effect) {
-        self.told().ran.push(effect);
-    }
-}
-
-/// The app's state as `run` manages it, over `desk`, for the engine in `data_dir`.
-fn app(desk: &Arc<FakeDesk>, data_dir: &Path) -> App<MockRuntime> {
-    let app = mock_builder().build(mock_context(noop_assets())).expect("app");
-    app.manage(Connection::new(Some(Folders::in_data(data_dir.to_owned()))));
-    app.manage(Tray::default());
-    app.manage(Updates::default());
-    app.manage(clipboard::Watching::default());
-    let desk: Arc<dyn Desk<MockRuntime>> = Arc::clone(desk) as _;
-    app.manage(Alerts::new(Arc::new(ManualClock::new()), desk));
-    app
-}
-
-struct Running {
-    engine: Engine,
-    data_dir: std::path::PathBuf,
-    _dir: tempfile::TempDir,
-}
-
-async fn engine() -> Running {
-    let dir = tempfile::tempdir().expect("temp dir");
-    let data_dir = dir.path().join("data");
-    let mut config = EngineConfig::for_data_dir(data_dir.clone());
-    config.download_dir = dir.path().join("downloads");
-    let engine = Engine::start(config).await.expect("engine");
-    Running {
-        engine,
-        data_dir,
-        _dir: dir,
-    }
-}
-
-async fn connect(app: &App<MockRuntime>) {
-    let handle = app.handle().clone();
-    session::engine_connect(handle, app.state::<Connection>())
-        .await
-        .expect("connected");
-}
-
-/// Each `engine-event` the windows are told, as `{ method, params }`.
-fn engine_events(app: &App<MockRuntime>) -> mpsc::UnboundedReceiver<Value> {
-    let (sender, events) = mpsc::unbounded_channel();
-    app.listen_any("engine-event", move |event| {
-        let told: Value = serde_json::from_str(event.payload()).expect("an engine event");
-        drop(sender.send(told));
-    });
-    events
-}
-
-/// Waits for the windows to be told an engine event that `matches`.
-async fn told_of(events: &mut mpsc::UnboundedReceiver<Value>, matches: impl Fn(&Value) -> bool) {
-    while let Some(event) = events.recv().await {
-        if matches(&event) {
-            return;
-        }
-    }
-    panic!("the engine events ended");
-}
 
 /// Answers every request with 404, which fails a download for good.
 async fn missing_file_server() -> String {
