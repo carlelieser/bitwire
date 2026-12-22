@@ -661,9 +661,10 @@ export interface JobUpdatedEvent {
   /**
    * The change put the job in another queue or category, so the
    * sidebar's counts changed (`job.counts`). A change of anything else,
-   * a reorder or a new name among them, leaves them as they were.
+   * a reorder or a new name among them, leaves them as they were. Absent
+   * from an engine that predates it, which reads as false.
    */
-  hasMoved: boolean;
+  hasMoved?: boolean;
   /**
    * The job after the change.
    */

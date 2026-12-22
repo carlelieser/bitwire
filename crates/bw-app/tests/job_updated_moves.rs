@@ -4,9 +4,10 @@
 
 mod support;
 
-use bw_app::{AddJob, JobChange, NewQueue, Placement};
+use bw_app::{AddJob, Data, JobChange, NewQueue, Placement};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::ids::{JobId, QueueId};
+use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::DomainEvent;
 use support::{BLOCK, Fixture, GatedProtocol, URL, idle};
@@ -140,7 +141,9 @@ async fn a_category_taken_away_says_its_jobs_moved() {
         .patch_settings(&patch(vec![isos]))
         .await
         .expect("patch");
-    let id = add(&fixture, UBUNTU, None).await;
+    let held = queue(&fixture).await;
+    fixture.engine.pause_queue(held).await.expect("pause");
+    let id = add(&fixture, UBUNTU, Some(held)).await;
 
     fixture
         .engine
@@ -150,4 +153,81 @@ async fn a_category_taken_away_says_its_jobs_moved() {
     idle().await;
 
     assert_eq!(moves(&fixture, id), [true]);
+}
+
+const OCTETS: &str = "application/octet-stream";
+
+async fn probed(name: &str, media_type: &str) -> (Fixture, JobId) {
+    let fixture = start().await;
+    let link = "https://example.com/get?id=5";
+    fixture.protocol.suggest_typed(link, name, media_type);
+    let id = add(&fixture, link, None).await;
+    let job = fixture.wait_for(id, |job| job.completed_bytes == BLOCK).await;
+    assert_eq!(job.state, State::Active);
+    (fixture, id)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_category_the_probes_media_type_picks_says_moved() {
+    let (fixture, id) = probed("get", "video/mp4").await;
+
+    let job = fixture.engine.job(id).await.expect("job");
+    assert_eq!(job.category, "video");
+    assert_eq!(moves(&fixture, id), [true]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_name_the_probe_suggests_says_moved_when_it_sorts_elsewhere() {
+    let (fixture, id) = probed("film.mp4", OCTETS).await;
+
+    assert_eq!(moves(&fixture, id), [true]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_probe_that_leaves_the_category_says_nothing() {
+    let (fixture, id) = probed("get", OCTETS).await;
+
+    let job = fixture.engine.job(id).await.expect("job");
+    assert_eq!(job.category, "other");
+    assert_eq!(moves(&fixture, id), Vec::<bool>::new());
+}
+
+fn added(fixture: &Fixture, id: JobId) -> usize {
+    let events = fixture.events.events();
+    let is_added = |event: &&DomainEvent| matches!(event, DomainEvent::JobAdded { job, .. } if *job == id);
+    events.iter().filter(is_added).count()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_queue_set_by_an_edit_says_moved() {
+    let fixture = start().await;
+    let other = queue(&fixture).await;
+    let id = add(&fixture, UBUNTU, None).await;
+    let change = JobChange {
+        queue: Some(other),
+        ..JobChange::default()
+    };
+
+    fixture.engine.update_job(id, change).await.expect("update");
+
+    assert_eq!(moves(&fixture, id), [true]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_undo_brings_back_is_announced_as_added() {
+    let fixture = start().await;
+    let held = queue(&fixture).await;
+    fixture.engine.pause_queue(held).await.expect("pause");
+    let id = add(&fixture, UBUNTU, Some(held)).await;
+    let removed = fixture.engine.remove(id, Data::Keep).await.expect("remove");
+    let removal = fixture
+        .engine
+        .keep_for_undo(vec![removed.expect("undoable")])
+        .expect("kept");
+    assert_eq!(added(&fixture, id), 1);
+
+    fixture.engine.restore(removal).await.expect("restore");
+
+    assert_eq!(added(&fixture, id), 2);
+    assert_eq!(moves(&fixture, id), Vec::<bool>::new());
 }

@@ -1742,12 +1742,15 @@ Conventions:
   each is `SCAN jobs USING COVERING INDEX` that index), so no job row is
   read, and the numbers agree; the state's rows are the stored state with
   its details, which the store joins by state. A read costs time in
-  proportion to all the jobs, about 13 ms over 100,000 and 159 ms over
-  1,000,000, and holds the store's connection meanwhile as a list page
-  does (store benchmark, release build, macOS, one run on 2026-12-22 on 10
-  cores shared with other builds, at a load average of 8.2 when it began
-  and 19.7 when it ended); counters kept by triggers would make it constant,
-  and wait for a measurement that needs them. The sidebar reads again only
+  proportion to all the jobs, as each count is a full scan of its index
+  (three million entries per read over 1,000,000 jobs, as `jobs_by_queue`
+  and `jobs_by_category` carry the 26-character id): about 13 ms over
+  100,000 and 137 ms over 1,000,000, and it holds the store's connection
+  meanwhile as a list page does (store benchmark, release build, macOS, one
+  run on 2026-12-22 on 10 cores shared with other builds, at a one-minute
+  load average of 8.0 when it began and 2.7 when it ended; the figures are
+  not a floor, and an idle machine may read lower); counters kept by
+  triggers would make it constant, and wait for a measurement that needs them. The sidebar reads again only
   as §9.4 says.
 - `job.checkDuplicates` takes `inputs[]` (1 to 500, as `job.previewNames`;
   more is `invalid_params` with `data.maxRows` `500`) and answers
@@ -1892,7 +1895,9 @@ deltas rather than full snapshots:
   whether the change put it in another queue or category (`job.move` to
   another queue, a removed queue's jobs going to the default queue, a
   category set by hand, a new name that the rules sort into another
-  category, a removed category's jobs sorted again). A reorder, a new name
+  category, a category the first probe's media type or suggested name
+  sorts the job into, a removed category's jobs sorted again; a job that
+  Undo brings back is `job.added`). A reorder, a new name
   that keeps the category, a link's login moved to the job's request
   context, and a file marked replaced leave it false. The event carries
   the job as it is and not where it was, so `hasMoved` is what tells a
