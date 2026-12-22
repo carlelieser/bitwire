@@ -7,7 +7,7 @@ use bw_core::path::ConflictPolicy;
 use bw_core::request_rules::{RequestField, RequestRefusal};
 use serde_json::Value;
 
-use crate::add::{OVERWRITE_NEEDS_NAME, directory};
+use crate::add::{OVERWRITE_NEEDS_NAME, check_categories, directory, supported};
 use crate::errors::{app_error, invalid_params};
 use crate::jobs::{OPTIONS, locator};
 use crate::queues::queue_id;
@@ -19,19 +19,23 @@ pub async fn preview(engine: &Engine, params: Value) -> Outcome {
     if params.inputs.is_empty() {
         return Err(invalid_params("inputs must not be empty"));
     }
+    let own = params.inputs.iter().map(|input| input.category.as_ref());
+    check_categories(engine, params.options.category.as_ref(), own)?;
     let directory = directory(params.options.directory.as_deref())?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
     let mut rows = Vec::with_capacity(params.inputs.len());
     for (index, input) in params.inputs.iter().enumerate() {
         let conflict = input.conflict.or(params.options.conflict);
         check_overwrite(input, conflict, index)?;
+        let link = locator(&input.input)?;
+        supported(engine, &link, &format!("inputs[{index}].input"))?;
         rows.push(PreviewRow {
             job: NewJob {
                 name: input.name.clone(),
                 conflict,
                 category: input.category.clone().or_else(|| params.options.category.clone()),
                 ..NewJob::from(AddJob {
-                    input: locator(&input.input)?,
+                    input: link,
                     directory: directory.clone(),
                     queue,
                 })

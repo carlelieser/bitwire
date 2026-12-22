@@ -67,6 +67,16 @@ async fn an_unknown_category_is_refused_where_it_was_given() {
             json!({ "inputs": [URL, { "input": BOOK, "category": "films" }] }),
             "inputs[1].category",
         ),
+        (
+            "job.previewNames",
+            json!({ "inputs": [{ "input": URL }], "options": { "category": "films" } }),
+            "options.category",
+        ),
+        (
+            "job.previewNames",
+            json!({ "inputs": [{ "input": URL }, { "input": BOOK, "category": "films" }] }),
+            "inputs[1].category",
+        ),
         ("job.update", json!({ "id": id, "category": "films" }), "category"),
         ("job.list", json!({ "category": "films" }), "category"),
         (

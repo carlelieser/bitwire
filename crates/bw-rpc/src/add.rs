@@ -20,8 +20,8 @@ use crate::{Outcome, parse, reply};
 
 mod rows;
 
-pub(crate) use rows::directory;
-use rows::{check_categories, links};
+pub(crate) use rows::{check_categories, directory, supported};
+use rows::{input_path, links};
 
 /// Why `overwrite` was refused, without the input.
 pub(crate) const OVERWRITE_NEEDS_NAME: &str =
@@ -33,11 +33,18 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     if params.inputs.is_empty() {
         return Err(invalid_params("inputs must not be empty"));
     }
-    check_categories(engine, &params)?;
+    let own = params.inputs.iter().map(|input| match input {
+        AddInput::Entry(entry) => entry.category.as_ref(),
+        AddInput::Input(_) => None,
+    });
+    check_categories(engine, params.options.category.as_ref(), own)?;
     let shared = Shared::new(&params.options).map_err(|error| error.within(OPTIONS))?;
     let directory = directory(params.options.directory.as_deref())?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
     let inputs = links(&params.inputs)?;
+    for (index, (input, link)) in params.inputs.iter().zip(&inputs).enumerate() {
+        supported(engine, link, &input_path(index, input))?;
+    }
     let takes = |index: usize, field| takes_shared(&params.inputs[index], field);
     request_rules::check_one_origin(&shared.context, &inputs, takes)
         .map_err(|refusal| refused(refusal.within(OPTIONS)))?;

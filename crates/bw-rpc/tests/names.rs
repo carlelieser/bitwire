@@ -7,6 +7,8 @@ use bw_testkit::fakes::MemoryStorage;
 use serde_json::json;
 use support::{Peer, URL, folder};
 
+const MAGNET: &str = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567";
+
 #[tokio::test(start_paused = true)]
 async fn each_row_is_answered_with_typed_data_and_nothing_is_added() {
     let storage = MemoryStorage::default();
@@ -73,4 +75,38 @@ async fn rows_are_required() {
         .expect("refused");
 
     assert_eq!(error.code, -32602);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_input_no_protocol_takes_or_a_gone_queue_is_refused_as_job_add_refuses_it() {
+    let mut peer = Peer::ready().await;
+    let gone = "01HF8Q2K0000000000000000QQ";
+    let unsupported = json!([{ "input": URL }, { "input": MAGNET }]);
+    let cases = [
+        (
+            json!({ "inputs": [URL, MAGNET] }),
+            json!({ "inputs": unsupported }),
+            json!({ "kind": "unsupported_locator", "path": "inputs[1]" }),
+            json!({ "kind": "unsupported_locator", "path": "inputs[1].input" }),
+        ),
+        (
+            json!({ "inputs": [URL], "options": { "queue": gone } }),
+            json!({ "inputs": [{ "input": URL }], "options": { "queue": gone } }),
+            json!({ "kind": "not_found" }),
+            json!({ "kind": "not_found" }),
+        ),
+    ];
+
+    for (add, preview, added, previewed) in cases {
+        let add = peer.call("job.add", add).await.error.expect("refused");
+        let preview = peer
+            .call("job.previewNames", preview)
+            .await
+            .error
+            .expect("refused");
+
+        assert_eq!((add.code, add.data), (preview.code, added));
+        assert_eq!(preview.data, previewed);
+    }
+    assert_eq!(peer.ok("job.list", json!({})).await["jobs"], json!([]));
 }

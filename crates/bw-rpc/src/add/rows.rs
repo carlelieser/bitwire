@@ -1,12 +1,12 @@
 //! What `job.add` and `job.previewNames` refuse of their rows before
-//! anything else: links, the folder, and categories, each at its place in
-//! the params.
+//! anything else: links, the folder, categories, and inputs no protocol
+//! takes, each at its place in the params.
 
 use std::path::PathBuf;
 
 use bw_app::Engine;
-use bw_core::api::add::{AddInput, AddParams};
-use bw_core::api::{ErrorKind, RpcError};
+use bw_core::api::add::AddInput;
+use bw_core::api::{ErrorData, ErrorKind, RpcError};
 use bw_core::locator::Locator;
 use bw_core::request_rules;
 
@@ -24,13 +24,27 @@ pub(super) fn links(inputs: &[AddInput]) -> Result<Vec<Locator>, RpcError> {
 fn link(index: usize, input: &AddInput) -> Result<Locator, RpcError> {
     let link = locator(input.input())?;
     if let Err(refusal) = request_rules::take_login(link.clone()) {
-        let path = match input {
-            AddInput::Input(_) => format!("inputs[{index}]"),
-            AddInput::Entry(_) => format!("inputs[{index}].input"),
-        };
-        return Err(refused(refusal.at(&path)));
+        return Err(refused(refusal.at(&input_path(index, input))));
     }
     Ok(link)
+}
+
+/// Where the entry's input is in the params.
+pub(super) fn input_path(index: usize, input: &AddInput) -> String {
+    match input {
+        AddInput::Input(_) => format!("inputs[{index}]"),
+        AddInput::Entry(_) => format!("inputs[{index}].input"),
+    }
+}
+
+/// Refuses an input no protocol takes at `path`, where it is in the params,
+/// so the add dialog knows the row.
+pub(crate) fn supported(engine: &Engine, input: &Locator, path: &str) -> Result<(), RpcError> {
+    engine.check_input(input).map_err(|error| {
+        let mut data = ErrorData::of(ErrorKind::UnsupportedLocator);
+        data.path = Some(path.to_owned());
+        RpcError::with_data(data, error.to_string())
+    })
 }
 
 /// The call's folder, which must be absolute.
@@ -45,18 +59,18 @@ pub(crate) fn directory(folder: Option<&str>) -> Result<Option<PathBuf>, RpcErro
     Ok(directory)
 }
 
-/// Refuses a category that is not one, naming where it was given.
-pub(super) fn check_categories(engine: &Engine, params: &AddParams) -> Result<(), RpcError> {
-    let shared = params.options.category.iter().map(|id| (OPTIONS.to_owned(), id));
-    let own = params
-        .inputs
-        .iter()
+/// Refuses a category that is not one, naming where it was given: the
+/// shared one under the options, each input's own under its entry.
+pub(crate) fn check_categories<'a>(
+    engine: &Engine,
+    shared: Option<&'a String>,
+    own: impl Iterator<Item = Option<&'a String>>,
+) -> Result<(), RpcError> {
+    let shared = shared.map(|id| (OPTIONS.to_owned(), id));
+    let own = own
         .enumerate()
-        .filter_map(|(index, input)| match input {
-            AddInput::Entry(entry) => entry.category.as_ref().map(|id| (format!("inputs[{index}]"), id)),
-            AddInput::Input(_) => None,
-        });
-    for (prefix, id) in shared.chain(own) {
+        .filter_map(|(index, id)| id.map(|id| (format!("inputs[{index}]"), id)));
+    for (prefix, id) in shared.into_iter().chain(own) {
         engine
             .check_category(id)
             .map_err(|error| app_error_within(&prefix, error))?;

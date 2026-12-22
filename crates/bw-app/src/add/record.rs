@@ -1,6 +1,7 @@
 //! The job record an add makes of one input, before its name is settled.
 
 use bw_core::ids::JobId;
+use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
 
 use super::{AddJob, NewJob};
@@ -47,8 +48,13 @@ impl Engine {
         if let Some(directory) = &add.directory {
             absolute(directory)?;
         }
-        if self.core.shared.protocol_for_input(&add.input).is_none() {
-            return Err(AppError::Unsupported(add.input.to_string()));
+        self.check_input(&add.input)
+    }
+
+    /// Refuses an input no protocol takes, as an add does.
+    pub fn check_input(&self, input: &Locator) -> Result<(), AppError> {
+        if self.core.shared.protocol_for_input(input).is_none() {
+            return Err(AppError::Unsupported(input.to_string()));
         }
         Ok(())
     }

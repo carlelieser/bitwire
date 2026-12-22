@@ -1482,7 +1482,13 @@ Conventions:
   category sorting on, a job's plan places its file by it once the name has
   no extension a category knows, and the preview places the row so.
   `conflict: "overwrite"` is refused for a row without
-  `name` exactly where and as `job.add` refuses it. The result is `names[]`,
+  `name` exactly where and as `job.add` refuses it. A row's other problems
+  are refused as `job.add` refuses them, with the whole call: an unknown
+  category is `invalid_input` with `data.path` `inputs[N].category` or
+  `options.category`, an input no protocol takes is `unsupported_locator`
+  with `data.path` `inputs[N].input` (`job.add` gives the same path, or
+  `inputs[N]` for a plain string), and a queue that is gone is
+  `not_found`. The result is `names[]`,
   one for each input, in order, each tagged by `kind` and with no sentence in
   it: `save_as { name, numbered }` (`numbered` when a file, another job, or an
   earlier row has the name asked for), `replace { name }` (policy `overwrite`
