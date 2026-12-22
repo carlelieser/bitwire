@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FakeEngine } from "./engine";
 import { SCENARIOS } from "./scenario";
+import { REPORTS, SLOW_SEARCH_MS } from "./searchJobs";
 import { jobWords, searchWords } from "./searchWords";
 
 const NOW = 1_800_000_000;
@@ -64,5 +65,47 @@ describe("job.list refusals in the fake engine", () => {
     const engine = new FakeEngine(SCENARIOS.all, NOW);
 
     await expect(engine.jobList({ states: [] })).rejects.toMatchObject({ data: { kind: "invalid_params" } });
+  });
+});
+
+describe("the search scenario", () => {
+  const engine = () => new FakeEngine(SCENARIOS.search, NOW);
+  const namesOf = async (query: string) => (await engine().jobList({ query, limit: 1_000 })).jobs.map((entry) => entry.name);
+
+  it("has more reports than a page holds, so a search reads two pages", async () => {
+    const first = await engine().jobList({ query: "report", limit: 1_000 });
+
+    expect(REPORTS).toBeGreaterThan(1_000);
+    expect(first.jobs).toHaveLength(1_000);
+    expect(first.nextCursor).toBeDefined();
+  });
+
+  it("finds names by their folded words, a host in Unicode, and runs of text without spaces", async () => {
+    expect(await namesOf("cafe menu")).toEqual(["Café Menü Résumé.pdf"]);
+    expect(await namesOf("STRASSE")).toEqual(["Straße Übersicht.pdf"]);
+    expect(await namesOf("lodz")).toEqual(["Łódź photos 2026.zip"]);
+    expect(await namesOf("bücher")).toEqual(["katalog.pdf"]);
+    expect(await namesOf("動画")).toEqual(["東京タワー動画.mp4", "東京動画.mp4"]);
+    expect(await namesOf("東京動画")).toEqual(["東京動画.mp4"]);
+  });
+});
+
+describe("a slow search in the fake engine", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("answers a query with the slow word late, and others at once", async () => {
+    const engine = new FakeEngine(SCENARIOS.search, NOW);
+    let isAnswered = false;
+    void engine.jobList({ query: "slow notes" }).then(() => (isAnswered = true));
+    await vi.advanceTimersByTimeAsync(SLOW_SEARCH_MS - 1);
+    expect(isAnswered).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(isAnswered).toBe(true);
+
+    let isQuick = false;
+    void engine.jobList({ query: "report" }).then(() => (isQuick = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(isQuick).toBe(true);
   });
 });

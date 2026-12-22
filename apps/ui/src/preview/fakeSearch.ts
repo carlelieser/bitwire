@@ -3,6 +3,7 @@
 
 import type { JobListParams, JobView } from "../engine/rpc.gen";
 import { refused } from "./refusals";
+import { SLOW_SEARCH_MS } from "./searchJobs";
 import { jobWords, MAX_QUERY_BYTES, MAX_QUERY_WORDS, searchWords } from "./searchWords";
 
 function hasWords(entry: JobView, wanted: string[]): boolean {
@@ -48,4 +49,20 @@ export function isListed(entry: JobView, params: JobListParams, wanted: string[]
   const isFiltered = isInState && isInQueue;
   const isInRanges = isAdded && isSized;
   return isFiltered && isInRanges && isFound;
+}
+
+/** A search for one word that takes a while to answer, as a long history does. */
+export class SlowSearch {
+  private readonly word: string | undefined;
+
+  constructor(word?: string) {
+    this.word = word;
+  }
+
+  /** Answers when the query can be: `SLOW_SEARCH_MS` for one with the slow word, on each read. */
+  async ready(query: string | undefined): Promise<void> {
+    if (this.word !== undefined && query !== undefined && searchWords(query).includes(this.word)) {
+      await new Promise((resolve) => setTimeout(resolve, SLOW_SEARCH_MS));
+    }
+  }
 }

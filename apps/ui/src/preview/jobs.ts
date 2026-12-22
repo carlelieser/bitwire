@@ -29,6 +29,8 @@ export interface SampleJobs {
   requests?: ReadonlyMap<string, RequestView>;
   /** Jobs whose reads of request options answer after `SLOW_REQUEST_MS`. */
   slowRequests?: string[];
+  /** A word that makes a `job.list` query answer after `SLOW_SEARCH_MS`. */
+  slowSearch?: string;
 }
 
 /** How long a slow log takes to answer its first read. */
