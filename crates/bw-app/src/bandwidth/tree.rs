@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use bw_core::bandwidth::{Bucket, piece};
 use bw_core::ids::{JobId, QueueId};
+use tokio::sync::watch;
 
 use super::credit::Unused;
 
@@ -28,6 +29,9 @@ pub(super) struct Member {
     pub transfers: usize,
     /// How many times a piece of it waited for a bucket.
     pub waits: u64,
+    /// Counts the changes to the levels above the job: what it paid under
+    /// another count is void, and its waiting pieces look again on each.
+    pub version: watch::Sender<u64>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -67,14 +71,23 @@ impl Tree {
     pub fn share(&self, job: JobId) -> Option<u64> {
         let shares = self.levels(job).filter_map(|level| {
             let rate = self.bucket(level)?.rate()?.get();
-            let under = self.jobs.iter().filter(|(id, member)| match level {
-                Level::Global => true,
-                Level::Queue(queue) => member.queue == queue,
-                Level::Job(own) => **id == own,
-            });
-            Some(rate / (under.count() as u64).max(1))
+            Some(rate / (self.under(level).count() as u64).max(1))
         });
         shares.min()
+    }
+
+    /// The jobs whose transfers pass under `level`'s bucket.
+    pub fn under(&self, level: Level) -> impl Iterator<Item = (&JobId, &Member)> {
+        self.jobs.iter().filter(move |(id, member)| match level {
+            Level::Global => true,
+            Level::Queue(queue) => member.queue == queue,
+            Level::Job(own) => **id == own,
+        })
+    }
+
+    /// The count of changes to the levels above `job`, while it runs.
+    pub fn version(&self, job: JobId) -> Option<u64> {
+        self.jobs.get(&job).map(|member| *member.version.borrow())
     }
 
     pub fn bucket(&self, level: Level) -> Option<&Bucket> {

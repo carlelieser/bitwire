@@ -652,8 +652,10 @@ when it moves to another queue.
 - **Changes.** A rate change applies at once: the bucket keeps what it
   earned and drops every reservation beyond that, the jobs under it forfeit
   what they paid and reserved in it at the old rate (credit in other
-  buckets stays), every waiting piece looks again, and a piece is sized at
-  the rate in effect after each wait. A
+  buckets stays) and what their connections paid and have not passed,
+  their waiting pieces look again, and a piece is sized at the rate in
+  effect after each wait. Jobs under other buckets keep their credit and
+  are not woken. A
   job moved to another queue waits on that queue's bucket from its next
   piece. A job's queue and own limit reach the limiter under the lock its
   record's commit takes, and a transfer joins the limiter from the record

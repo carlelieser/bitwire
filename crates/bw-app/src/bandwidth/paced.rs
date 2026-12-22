@@ -46,14 +46,14 @@ impl Paced {
     /// queue's bucket, until the job moves; ends once this and every
     /// stream it opened drop.
     pub fn new(bandwidth: &Arc<Bandwidth>, job: &JobRecord, inner: Arc<dyn ProtocolPort>) -> Self {
-        bandwidth.join(job);
+        let changes = bandwidth.join(job);
         let pace = Pace {
             bandwidth: Arc::clone(bandwidth),
             job: job.id,
         };
         Self {
             inner,
-            turns: Arc::new(Turns::new(bandwidth, job.id)),
+            turns: Arc::new(Turns::new(bandwidth, job.id, changes)),
             pace,
         }
     }
