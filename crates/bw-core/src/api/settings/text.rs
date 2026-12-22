@@ -51,22 +51,30 @@ pub fn kind_of(key: &str) -> Option<SettingKind> {
         .find_map(|(name, kind)| (*name == key).then_some(*kind))
 }
 
+/// Why text is not a value of its setting's kind; each client words it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KindRefusal {
+    NotAWholeNumber,
+    NotASwitch,
+    NotJson,
+}
+
 impl SettingKind {
     /// The value `text` writes, or why it is not of this kind. The engine
     /// still checks the value against the setting's own rules.
-    pub fn value_of(self, text: &str) -> Result<Value, String> {
+    pub fn value_of(self, text: &str) -> Result<Value, KindRefusal> {
         match self {
             Self::Number => text
                 .parse::<u64>()
                 .map(Value::from)
-                .map_err(|_| "must be a whole number".to_owned()),
+                .map_err(|_| KindRefusal::NotAWholeNumber),
             Self::Switch => text
                 .parse::<bool>()
                 .map(Value::Bool)
-                .map_err(|_| "must be true or false".to_owned()),
+                .map_err(|_| KindRefusal::NotASwitch),
             Self::Text => Ok(Value::String(text.to_owned())),
             Self::List => Ok(list(text)),
-            Self::Json => serde_json::from_str(text).map_err(|_| "must be JSON".to_owned()),
+            Self::Json => serde_json::from_str(text).map_err(|_| KindRefusal::NotJson),
         }
     }
 }
@@ -86,19 +94,16 @@ mod tests {
     #[test]
     fn each_kind_reads_its_text() {
         assert_eq!(SettingKind::Number.value_of("12"), Ok(Value::from(12)));
-        assert!(SettingKind::Number.value_of("-1").is_err());
+        assert_eq!(SettingKind::Number.value_of("-1"), Err(KindRefusal::NotAWholeNumber));
         assert_eq!(SettingKind::Switch.value_of("true"), Ok(Value::Bool(true)));
-        assert_eq!(
-            SettingKind::Switch.value_of("yes").unwrap_err(),
-            "must be true or false"
-        );
+        assert_eq!(SettingKind::Switch.value_of("yes"), Err(KindRefusal::NotASwitch));
         assert_eq!(
             SettingKind::List.value_of("a, b"),
             Ok(serde_json::json!(["a", "b"]))
         );
         assert_eq!(SettingKind::List.value_of(" "), Ok(serde_json::json!([])));
         assert_eq!(SettingKind::Json.value_of("[1]"), Ok(serde_json::json!([1])));
-        assert_eq!(SettingKind::Json.value_of("[").unwrap_err(), "must be JSON");
+        assert_eq!(SettingKind::Json.value_of("["), Err(KindRefusal::NotJson));
     }
 
     #[test]

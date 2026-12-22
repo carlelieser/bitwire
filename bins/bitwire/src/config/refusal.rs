@@ -2,7 +2,7 @@
 //! the kind, `data.field`, `data.path`, `data.rule`, and `data.locked`.
 //! The engine's message is the reason only.
 
-use bw_core::api::settings::{SettingLayer, SettingLocked};
+use bw_core::api::settings::{KindRefusal, SettingLayer, SettingLocked};
 use bw_core::api::{ErrorData, ErrorKind, RpcError};
 use bw_core::limit_rules::LimitRule;
 use bw_rpc_client::ClientError;
@@ -23,6 +23,15 @@ pub fn invalid(key: &str, text: &str, reason: &str) -> Failure {
         format!("invalid value for {key}")
     };
     Failure::new(exit::USAGE, message).hint(reason)
+}
+
+/// What text of the wrong kind should be.
+pub fn of_kind(refusal: KindRefusal) -> &'static str {
+    match refusal {
+        KindRefusal::NotAWholeNumber => "expected a whole number",
+        KindRefusal::NotASwitch => "expected true or false",
+        KindRefusal::NotJson => "expected JSON",
+    }
 }
 
 pub async fn of_change(error: ClientError, (key, text): (&str, &str), client: &mut Session) -> Failure {

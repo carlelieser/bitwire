@@ -82,7 +82,7 @@ async fn set(client: &mut Session, (key, text): (&str, &str)) -> Result<Reply, F
     let kind = kind_of(key).expect("the key was checked");
     let value = kind
         .value_of(text)
-        .map_err(|reason| refusal::invalid(key, text, &reason))?;
+        .map_err(|refused| refusal::invalid(key, text, refusal::of_kind(refused)))?;
     let view = match client.call("settings.patch", json!({ key: value })).await {
         Ok(result) => serde_json::from_value::<SettingsView>(result)
             .map_err(|error| Failure::new(exit::FAILURE, error.to_string()))?,

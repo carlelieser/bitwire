@@ -15,7 +15,7 @@ mod text;
 
 pub use categories::CategorySetting;
 pub use patch::SettingsPatch;
-pub use text::{SETTING_KINDS, SettingKind, kind_of};
+pub use text::{KindRefusal, SETTING_KINDS, SettingKind, kind_of};
 
 /// Which releases the desktop app offers (`update.channel`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

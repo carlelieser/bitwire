@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 
-use bw_core::api::settings::variable_of;
+use bw_core::api::settings::{KindRefusal, variable_of};
 
 use super::keys::{KEYS, Key, key};
 use super::layers::{ConfigFile, Entry, Origin};
@@ -78,6 +78,14 @@ pub(super) fn from_text(key: &'static Key, text: &str, origin: Origin) -> Result
     let value = key
         .kind
         .value_of(text)
-        .map_err(|reason| refused(&origin, key.name, &reason))?;
+        .map_err(|refusal| refused(&origin, key.name, kind_reason(refusal)))?;
     Ok(Entry { key, value, origin })
+}
+
+fn kind_reason(refusal: KindRefusal) -> &'static str {
+    match refusal {
+        KindRefusal::NotAWholeNumber => "must be a whole number",
+        KindRefusal::NotASwitch => "must be true or false",
+        KindRefusal::NotJson => "must be JSON",
+    }
 }

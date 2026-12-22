@@ -57,16 +57,16 @@ async fn a_value_that_is_not_of_the_kind_is_refused_before_the_engine_sees_it() 
 
     assert_eq!(
         refusal(("connections.per_job", "many"), &number),
-        "must be a whole number"
+        "expected a whole number"
     );
     assert_eq!(
         refusal(("clipboard.enabled", "yes"), &switch),
-        "must be true or false"
+        "expected true or false"
     );
     assert!(
         tables
             .err
-            .starts_with("error: invalid value for categories.user\nhint: must be JSON\n")
+            .starts_with("error: invalid value for categories.user\nhint: expected JSON\n")
     );
     assert_eq!(tables.code, 2);
 }
