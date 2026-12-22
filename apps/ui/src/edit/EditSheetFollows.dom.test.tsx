@@ -1,9 +1,9 @@
-import { render, screen } from "@solidjs/testing-library";
+import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
-import { EVERYTHING_SAVED } from "../preview/requestJobs";
+import { EVERYTHING_SAVED, NO_OPTIONS } from "../preview/requestJobs";
 import { fakeApi } from "../request/fakeApi";
 import { person, settleReads } from "../testing/user";
 import { EditSheet } from "./EditSheet";
@@ -97,5 +97,52 @@ describe("the editor when a field the person changed moves elsewhere", () => {
     await user.type(screen.getByLabelText("Speed limit, amount"), "9");
 
     expect(screen.queryByText("Changed elsewhere to 9 MB/s")).toBeNull();
+  });
+});
+
+describe("the editor when the job's link moves to another site after a sign-in was typed", () => {
+  const SECRET = "pa55-s3cret-w0rd";
+
+  async function open() {
+    const user = person();
+    const { api, calls } = await fakeApi("request-options");
+    const job = (await api.jobList()).jobs.find((entry) => entry.name === NO_OPTIONS) as JobView;
+    const [jobs, setJobs] = createSignal<readonly JobView[]>([job]);
+    render(() => <EditSheet api={api} jobs={jobs()} queues={new Map()} sizeBase={1000} chooseFolder={() => Promise.resolve(null)} onClose={() => undefined} />);
+    await settleReads();
+    await user.click(screen.getByRole("button", { name: /Advanced/ }));
+    await user.type(screen.getByLabelText("User name"), "ann");
+    fireEvent.input(screen.getByLabelText("Password"), { target: { value: SECRET } });
+    return { user, calls, job, setJobs };
+  }
+
+  const updates = (calls: [string, unknown][]) => calls.filter(([method]) => method === "job.update");
+  const save = () => screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+
+  it("says so, does not send the sign-in to the new site, and sends it once typed again", async () => {
+    const { user, calls, job, setJobs } = await open();
+    expect(save().disabled).toBe(false);
+
+    setJobs([{ ...job, input: "https://mirror.example/other.iso" }]);
+
+    expect(screen.getByText("The link changed to https://mirror.example. Type the sign-in again to send it there.")).toBeTruthy();
+    expect(save().disabled).toBe(true);
+    await user.keyboard("{Enter}");
+    expect(updates(calls)).toEqual([]);
+
+    fireEvent.input(screen.getByLabelText("Password"), { target: { value: `${SECRET}!` } });
+    expect(screen.queryByText(/The link changed to/)).toBeNull();
+    await user.click(save());
+    await settleReads();
+    expect(updates(calls)).toEqual([["job.update", { id: job.id, credentials: { scheme: "password", userName: "ann", password: `${SECRET}!` } }]]);
+  });
+
+  it("says nothing while the link keeps its site, whatever else of it changed", async () => {
+    const { job, setJobs } = await open();
+
+    setJobs([{ ...job, input: `${new URL(job.input).origin}/renamed.iso` }]);
+
+    expect(screen.queryByText(/The link changed to/)).toBeNull();
+    expect(save().disabled).toBe(false);
   });
 });

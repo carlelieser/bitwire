@@ -8,7 +8,8 @@ import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView, RequestView } from "../engine/rpc.gen";
 import { failureReason } from "../request/credentials";
 import { formatRate } from "../limits/rate";
-import { draftOf, draftProblem, type RequestDraft, requestUpdate, type SavedRequest, savedOf, typedHeaders } from "../request/model";
+import { draftOf, draftProblem, type RequestDraft, requestUpdate, type SavedRequest, savedOf, typedHeaders, typedSignIn } from "../request/model";
+import { originOf } from "../request/signIn";
 import { createBaselines } from "./moved";
 import { type Draft, type Field, fieldsFor, isMixed, offered, problems, type Refusal, save, saveRefusal, startValue, updates } from "./model";
 
@@ -74,6 +75,9 @@ function createRequestState(api: EngineApi, jobs: Accessor<readonly JobView[]>, 
   const [isLoaded, setLoaded] = createSignal(false);
   const [failure, setFailure] = createSignal<string | undefined>(undefined);
   const baselines = createBaselines();
+  /** The site the job's link went to when the sign-in was last typed: a sign-in is for one site. */
+  const [signInOrigin, setSignInOrigin] = createSignal<string>();
+  const origin = () => originOf(job()?.input ?? "");
   const saved = createMemo(() => savedOf(job(), view()), undefined, { equals: isSameOption });
   const draft = createMemo(() => ({ ...draftOf(saved()), ...typed() }), undefined, { equals: isSameOption });
   const first = job();
@@ -99,10 +103,23 @@ function createRequestState(api: EngineApi, jobs: Accessor<readonly JobView[]>, 
       }
     }
     setTyped(kept as Partial<RequestDraft>);
+    if ("signIn" in next) {
+      setSignInOrigin(origin());
+    }
     onEdit();
   };
   const scrub = () => setTyped({});
-  return { saved, draft, isLoaded, failure, change, scrub, moved: movedOption(saved, typed, baselines), update: () => requestUpdate(draft(), saved()), problem: () => draftProblem(draft()) };
+  /** The site the job's link moved to since a sign-in was typed, which that sign-in is not sent to. */
+  const linkMovedTo = () => (typedSignIn(draft()) !== undefined && signInOrigin() !== origin() ? origin() : undefined);
+  const update = () => {
+    const change = requestUpdate(draft(), saved());
+    if (linkMovedTo() === undefined) {
+      return change;
+    }
+    const { credentials: _unsent, ...rest } = change;
+    return rest;
+  };
+  return { saved, draft, isLoaded, failure, change, scrub, linkMovedTo, moved: movedOption(saved, typed, baselines), update, problem: () => draftProblem(draft()) };
 }
 
 export function createEditForm(api: EngineApi, jobs: Accessor<readonly JobView[]>, onSaved: () => void) {
