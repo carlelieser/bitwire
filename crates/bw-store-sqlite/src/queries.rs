@@ -204,26 +204,6 @@ pub fn host_profile(connection: &mut Connection, host: &str) -> rusqlite::Result
         .optional()
 }
 
-/// Every word of `query` must prefix a word of the job's name or URL.
-pub fn search(connection: &mut Connection, query: &str) -> rusqlite::Result<Vec<JobId>> {
-    let terms: Vec<String> = query
-        .split(|character: char| !character.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(|word| format!("\"{}\"*", word.to_lowercase()))
-        .collect();
-    if terms.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut statement = connection.prepare(
-        "SELECT jobs.id FROM jobs_fts JOIN jobs ON jobs.rowid = jobs_fts.rowid
-         WHERE jobs_fts MATCH ?1 ORDER BY jobs.created_at DESC, jobs.id DESC",
-    )?;
-    let rows = statement.query_map([terms.join(" ")], |row| {
-        parsed(row, 0, "job id", |text| text.parse().ok())
-    })?;
-    rows.collect()
-}
-
 /// Merges the search index so deleted words leave it, rebuilds the file
 /// without free pages, and empties the write-ahead log.
 pub fn purge(connection: &mut Connection) -> rusqlite::Result<()> {

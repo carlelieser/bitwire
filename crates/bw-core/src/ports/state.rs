@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 
+use super::JobQuery;
 use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
@@ -40,8 +41,8 @@ pub trait StatePort: Send + Sync {
     /// What was learned about `host` (`scheme://host:port`), however old.
     async fn host_profile(&self, host: &str) -> Result<Option<HostProfile>, StateError>;
 
-    /// Jobs whose name or URL matches every word of `query`, newest first.
-    async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError>;
+    /// A page of the jobs `query` matches, with their checksums, by id.
+    async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError>;
 
     /// The log of a job that exists, oldest first; with `after`, only
     /// entries after that `seq`.
@@ -245,6 +246,9 @@ pub enum StateErrorKind {
     MissingParent,
     /// The database was written by a newer engine.
     NewerSchema,
+    /// The database's applied migrations, or this engine's, skip a
+    /// version, so migrating would leave a change out without saying so.
+    SchemaGap,
     /// A stored value no longer decodes; the store is damaged.
     Corrupt,
     Io,

@@ -4,6 +4,7 @@ mod changes;
 mod clock;
 mod credentials;
 mod events;
+mod job_match;
 mod log;
 mod manual_clock;
 mod net_env;
