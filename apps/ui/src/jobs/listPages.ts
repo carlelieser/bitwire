@@ -8,9 +8,13 @@ import { type IdsPage, readFirst, readIds } from "./listRead";
 
 export type Page = IdsPage & { jobs?: JobView[] };
 
-/** Where a page of ids began: its index in the order and the cursor it was read from. */
+/**
+ * Where a page of ids began: after the id that ended the page before it,
+ * read from the cursor that page gave. An id, not an index, as rows placed
+ * or kept above the page since move every index below them.
+ */
 export interface Checkpoint {
-  index: number;
+  after: string;
   cursor: string;
 }
 
@@ -21,6 +25,8 @@ export class IdPages {
   private isReading = false;
   /** One for each page of ids after the first, in the order they were read. */
   private checkpoints: Checkpoint[] = [];
+  /** The last id of the latest page read, where the next page begins. */
+  private lastId: string | undefined = undefined;
 
   constructor(api: EngineApi) {
     this.api = api;
@@ -46,11 +52,20 @@ export class IdPages {
     this.cursor = undefined;
     this.isReading = false;
     this.checkpoints = [];
+    this.lastId = undefined;
   }
 
-  /** The last page of ids that began at or before `index`. */
-  checkpointAt(index: number): Checkpoint | undefined {
-    const before = this.checkpoints.filter((checkpoint) => checkpoint.index <= index);
+  /**
+   * The last page of ids that began at or before `index`, `indexOf` finding
+   * where each began in the order now (-1 for nowhere); a page whose id
+   * before it has left the order, or been moved, gives way to the one
+   * before it.
+   */
+  checkpointAt(index: number, indexOf: (id: string) => number): Checkpoint | undefined {
+    const before = this.checkpoints.filter((checkpoint) => {
+      const at = indexOf(checkpoint.after);
+      return at >= 0 && at < index;
+    });
     return before[before.length - 1];
   }
 
@@ -58,7 +73,8 @@ export class IdPages {
   resume(checkpoint: Checkpoint): void {
     this.cursor = checkpoint.cursor;
     this.isReading = false;
-    this.checkpoints = this.checkpoints.filter((each) => each.index < checkpoint.index);
+    this.lastId = checkpoint.after;
+    this.checkpoints = this.checkpoints.slice(0, Math.max(0, this.checkpoints.indexOf(checkpoint)));
   }
 
   /** Reads the next page; the first brings its rows and the count. */
@@ -68,15 +84,16 @@ export class IdPages {
     return cursor === undefined ? await readFirst(this.api, params) : await readIds(this.api, params, cursor ?? undefined);
   }
 
-  /** The page read answered, or failed: the next read starts after it, or where it did. `index` is where the page began in the order. */
-  done(page: Page | null, index = 0): void {
+  /** The page read answered, or failed: the next read starts after it, or where it did. */
+  done(page: Page | null): void {
     this.isReading = false;
     if (page === null) {
       return;
     }
-    if (typeof this.cursor === "string") {
-      this.checkpoints.push({ index, cursor: this.cursor });
+    if (typeof this.cursor === "string" && this.lastId !== undefined) {
+      this.checkpoints.push({ after: this.lastId, cursor: this.cursor });
     }
+    this.lastId = page.ids[page.ids.length - 1] ?? this.lastId;
     this.cursor = page.next ?? null;
   }
 }

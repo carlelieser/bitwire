@@ -1221,7 +1221,10 @@ the code and data.
 - The count beside the view's name reads "12 of 1,284": the matches in the
   view against all of its jobs, both counted by the engine: the view's own
   count is read (`job.list` with the view alone, one row) each time the
-  matches change, so the two numbers come from one source. A selected job
+  matches' count is, with the first page and with each check of what events
+  touched (**Reading the list**), so the two numbers come from one source
+  and a job added to or removed from the view outside the matches counts at
+  the same pause; progress reads neither. A selected job
   kept on screen after it stopped matching is not counted. While the answer
   is not in, the count is the matches alone; without a search or filters it
   is the list's own count.
@@ -1433,10 +1436,16 @@ the code and data.
   chosen: the engine pages only by cursor, so ids let go could not be read
   again by place.
 - Some parts still read every job, through the table the window keeps of
-  them all: the sidebar's counts, the details of a selected job whose row
-  the list let go, Add's duplicate check, the rows of the removal question,
-  and **Resume all**. Engine reads that replace them (counts, duplicates,
-  totals of a selection) are being built separately.
+  them all, loaded a page at a time when the window opens: the sidebar's
+  counts, the rows of selected jobs the list let go that the details and
+  their totals show, Add's duplicate check, **Resume all**, the jobs
+  **Edit…** opens on, the command palette's matching downloads, and showing
+  a job the shell names (a notification's or the tray's). The bulk actions
+  do not: they read the selected rows the list lacks by id (**Selection
+  and keyboard**). The table, and with it the time and memory of loading
+  every job, stays until the engine reads that replace it (counts,
+  duplicates, totals of a selection), in open pull requests #136 and #137,
+  are taken up.
 - A change of view, filter, or sort reads the list again from the top; the
   rows shown stay until the first page of the new read comes, except for a
   new search text (**Search**).
@@ -1456,11 +1465,15 @@ the code and data.
   it is when the answer comes, so a page of ids, another check, or a removal
   meanwhile is kept, and a job whose neighbour went, or that a page come
   meanwhile may hold, is checked again. More than 500 jobs touched at once
-  read the list again from the top, through the row in view. Lost events
+  read the list again from the top, through the view and the 200 rows past
+  it, looking there for the row the view was on; however much of the order
+  was read before, no more is read now. Lost events
   (`events.resync`) read it again around the view: from the page of ids the
   view is in, then the first page, which brings the count; the ids between
-  stay as read, and the rows in and near view are read again. The engine's
-  return builds the list again (below).
+  stay as read, and the rows in and near view are read again. Jobs touched
+  before lost events, and those of a check they cut short, stay touched and
+  are checked once that read is in. The engine's return builds the list
+  again (below).
 - Rows moving while the person looks: the first row in view that no event
   touched stays at its place on screen, so rows coming or going above it do
   not move what is being read. Under a sort by a live value no row moves:
@@ -1469,8 +1482,8 @@ the code and data.
   their page brings them.
 - A check that fails keeps the rows shown, says so in the banner (as
   **Search** words it), and checks the same jobs again after 1 s, then 2 s,
-  doubling up to 30 s; events during that wait join the check and do not
-  shorten it. A new read of the list, for a change of view, filters,
+  doubling up to 30 s; events during that wait, or while the failing check
+  ran, join the check and do not shorten it. A new read of the list, for a change of view, filters,
   search, or sort, ends the wait: events after it are checked at the pause.
 - A read the engine refuses for what it asks (`invalid_params`,
   `invalid_input`, or `not_found`) is not tried again until the view,
@@ -1485,7 +1498,9 @@ the code and data.
   your downloads: {reason}" and is tried again after 1 s, then 2 s, doubling
   up to 30 s.
 - While the engine is away nothing is read, not for a scroll, an event, or a
-  retry falling due, and the list keeps its rows, dimmed. When it returns
+  retry falling due, and the list keeps its rows, dimmed; a check of what
+  events touched that was under way asks nothing more, and its jobs wait
+  with the others. When it returns
   the list is built again: it reads from the top and
   opens at the job that was at the top of the view, looking for it in the
   first 5,000 rows, and keeps the search, filters, sort, and selection.
@@ -1505,16 +1520,36 @@ the code and data.
 | `⌘/Ctrl+C` | Copy URL(s) |
 | `⌘/Ctrl+E` | Edit |
 
-The selection is a set of job ids, whether their rows are read or not.
+The selection is a set of job ids, whether their rows are read or not,
+kept apart from the list's order and rows: select-all puts in it every id
+the list has read, and reading the list again leaves it as it is.
 `Home`, `End`, the page keys, and `⌘/Ctrl+A` go to rows the list may not have
 read: the list reads its order through them first, a page of ids at a time
 (100 reads for 100,000 jobs), then selects. While it waits the grid is busy
 (`aria-busy`) and the search field's icon pulses; a click in the grid, any
 key but a modifier (`Esc` among them), or a new read from the top meanwhile
-ends the wait, and that key does nothing else, so no key acts on the
-selection from before the wait. A bulk action acts on the jobs selected when
+ends the wait, and that key does nothing else, not even the window's own
+shortcuts (`⌘/Ctrl+F`, `⌘/Ctrl+K`, `⌘/Ctrl+,`, a toast's `⌘/Ctrl+Z`), so no
+key acts on the selection from before the wait; `Tab` ends it too and still
+moves the focus, so the grid never keeps it. A bulk action acts on the jobs selected when
 it is given: a job added since is not among them, and a selected job that
-has since left the list is, shown dimmed (**Sorting and order**).
+has since left the list is, shown dimmed (**Sorting and order**). It acts
+on every one of them, though the list holds the rows of only some: before
+it runs, the rows the list lacks are read from the engine by id, 1,000 a
+read (100 reads for 100,000 jobs), and a read that fails refuses the whole
+action with the toast "Bitwire couldn't read the selected downloads:
+{reason}", so none acts on part of the selection. So do `Space`, `Delete`,
+`⌘/Ctrl+C`, Reveal, the details' buttons, the context menu, and the command
+palette's Selection items, and the questions they lead to count every job
+they name. With several selected, the details read "{n} selected" for all
+of them; their combined size, progress, and states, the buttons shown, and
+the items the menu and palette list come from the rows the list holds.
+
+The list's rows are the jobs it matches and the dimmed rows of selected jobs
+it no longer matches, at the top: the grid's row count, the scrollbar,
+`End`, and `⌘/Ctrl+A` all count both, and a key that goes to the end waits
+until the order is read that far, or to its end. `⌘/Ctrl+A` selects every
+job the list matches, and the dimmed rows keep their selection.
 
 With two or more rows selected, the detail pane shows "{n} selected",
 combined size and progress, and buttons for every applicable action.

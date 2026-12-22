@@ -7,58 +7,15 @@ import { describe, expect, it } from "vitest";
 import type { JobView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
 import { ALL } from "../sidebar/views";
-import { drained, GatedList } from "../testing/gatedList";
-import { ManualScheduler } from "../testing/manualScheduler";
-import { EVENT_PAUSE_MS, ListEvents } from "./listEvents";
+import { BY_NAME, expectEngineOrder, watched } from "../testing/watchedList";
+import { GatedList } from "../testing/gatedList";
+import { EVENT_PAUSE_MS } from "./listEvents";
 import { listQuery } from "./listQuery";
-import { PAGE } from "./listRead";
-import { ListWindow } from "./listWindow";
 
 const name = (index: number) => `n${String(index).padStart(5, "0")}.iso`;
 
 function jobs(count: number): JobView[] {
   return Array.from({ length: count }, (_, index) => job(`j${index + 1}`, { name: name(index + 1), createdAt: index + 1 }));
-}
-
-const QUERY = listQuery(null, { view: ALL, filters: {}, query: "", sort: { key: "name", direction: "ascending" } });
-
-async function watched(list: GatedList) {
-  const scheduler = new ManualScheduler();
-  const window = new ListWindow({ api: list.api, scheduler, onChange: () => undefined, onAnchor: () => undefined });
-  const events = new ListEvents({ api: list.api, scheduler, window, onRows: () => undefined, onAnchor: () => undefined });
-  list.engine.bus.listen((notification) => events.receive(notification));
-  const drain = () => drained(list, scheduler);
-  window.setQuery(QUERY);
-  window.show(0, 20);
-  await drain();
-  return { window, scheduler, drain };
-}
-
-/** The engine's own order of the list, every page of it. */
-async function engineOrder(list: GatedList): Promise<{ ids: string[]; total: number }> {
-  const ids: string[] = [];
-  let cursor: string | undefined;
-  let total = 0;
-  do {
-    const page = await list.engine.jobList({ ...QUERY.params, fields: "ids", limit: PAGE, ...(cursor === undefined ? {} : { cursor }) });
-    ids.push(...(page.ids ?? []));
-    total = page.total ?? total;
-    cursor = page.nextCursor;
-  } while (cursor !== undefined);
-  return { ids, total };
-}
-
-/** Reads the rest of the order and checks it is the engine's: every job once, none missing, as many as the count. */
-async function expectEngineOrder(list: GatedList, window: ListWindow, drain: () => Promise<void>) {
-  list.isShut = false;
-  list.answer();
-  window.reach(1_000_000);
-  await drain();
-  const expected = await engineOrder(list);
-  expect(window.ids()).toEqual(expected.ids);
-  expect(new Set(window.ids()).size).toBe(window.ids().length);
-  expect(window.total).toBe(expected.total);
-  expect(window.isComplete).toBe(true);
 }
 
 describe("the list window's checks against what lands meanwhile", () => {
@@ -117,6 +74,91 @@ describe("the list window's checks against what lands meanwhile", () => {
     await drain();
 
     expect(window.ids()).not.toContain("j10");
+    await expectEngineOrder(list, window, drain);
+  });
+
+  it("checks nothing while a new read keeps the rows from before, and checks what events touched against its first page", async () => {
+    const list = new GatedList(jobs(10).map((each, at) => (at % 3 === 1 ? { ...each, state: "paused" } : each)));
+    const { window, scheduler, drain } = await watched(list, { filters: { states: ["paused"] } });
+    expect(window.ids()).toEqual(["j2", "j5", "j8"]);
+    list.isShut = true;
+    window.setQuery(listQuery(null, { view: ALL, filters: {}, query: "", sort: BY_NAME }));
+    await drain();
+
+    await list.engine.jobUpdate({ id: "j8", name: "n00003x.iso" });
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+    list.answerLast();
+    await drain();
+    list.isShut = false;
+    list.answer();
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+
+    expect(window.ids()).toEqual(["j1", "j2", "j3", "j8", "j4", "j5", "j6", "j7", "j9", "j10"]);
+    await expectEngineOrder(list, window, drain);
+  });
+
+  it("drops a check's places when a live sort orders the rows while it waits", async () => {
+    const list = new GatedList(jobs(30).map((each, at) => ({ ...each, totalBytes: 100, completedBytes: at })));
+    const { window, scheduler, drain } = await watched(list);
+    list.isShut = true;
+    await list.engine.jobUpdate({ id: "j2", name: "n00010x.iso" });
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+
+    const byName = [...window.ids()];
+    const stored = listQuery(null, { view: ALL, filters: {}, query: "", sort: BY_NAME });
+    window.setQuery(listQuery(stored, { view: ALL, filters: {}, query: "", sort: { key: "progress", direction: "descending" } }));
+    const shown = [...window.ids()];
+    list.isShut = false;
+    list.answer();
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+
+    expect(shown).not.toEqual(byName);
+    expect(window.ids()).toEqual(shown);
+  });
+
+  it("does not put back a touched job removed after its check found its place", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, scheduler, drain } = await watched(list, { first: 2_400, last: 2_420 });
+    list.isShut = true;
+    await list.engine.jobUpdate({ id: "j2000", name: "n02500x.iso" });
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+    while (list.calls.at(-1)?.ids !== undefined) {
+      list.answer(1);
+      await drain();
+    }
+
+    await list.engine.jobRemove({ ids: ["j2000"] });
+    list.isShut = false;
+    list.answer();
+    await drain();
+
+    expect(window.ids()).not.toContain("j2000");
+    expect(window.total).toBe(2_999);
+    await expectEngineOrder(list, window, drain);
+  });
+
+  it("places a touched job again when the job it was to follow is removed after its check found the place", async () => {
+    const list = new GatedList(jobs(30));
+    const { window, scheduler, drain } = await watched(list);
+    list.isShut = true;
+    await list.engine.jobUpdate({ id: "j5", name: "n00009x.iso" });
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+    list.answer(1);
+    await drain();
+
+    await list.engine.jobRemove({ ids: ["j9"] });
+    list.isShut = false;
+    list.answer();
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+
+    expect(window.ids().slice(0, 9)).toEqual(["j1", "j2", "j3", "j4", "j6", "j7", "j8", "j5", "j10"]);
     await expectEngineOrder(list, window, drain);
   });
 });

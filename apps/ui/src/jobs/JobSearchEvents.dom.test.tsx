@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { JobListParams } from "../engine/rpc.gen";
 import { SCENARIOS } from "../preview/scenario";
+import { job } from "../sidebar/fixtures";
 import { mountMainWindow } from "../testing/mainWindow";
 import { person, settleReads } from "../testing/user";
+import { EVENT_PAUSE_MS } from "./listEvents";
 import { SEARCH_DEBOUNCE_MS } from "./searchQuery";
 
 const field = () => screen.getByRole("searchbox", { name: "Search downloads" }) as HTMLInputElement;
@@ -140,5 +142,40 @@ describe("searching while jobs change", () => {
     await answered();
 
     expect(announcement()).toBe("No results");
+  });
+
+  it("counts a job added to the view beside the matches of a search it does not match", async () => {
+    const jobs = Array.from({ length: 100 }, (_, at) => job(`j${at + 1}`, { createdAt: at + 1, name: at < 3 ? `ubuntu-${at}.iso` : `other-${at}.iso` }));
+    const { engine } = await mountMainWindow({ ...SCENARIOS.empty, jobs: () => ({ jobs, retrying: [], held: [] }) });
+    await person().type(field(), "ubuntu");
+    await answered();
+    expect(title()).toMatch(/· 3 of 100Filter/);
+
+    await engine.jobAdd({ inputs: [{ input: "https://example.com/debian.iso" }] });
+    await vi.advanceTimersByTimeAsync(EVENT_PAUSE_MS);
+    await answered();
+
+    expect(title()).toMatch(/· 3 of 101Filter/);
+  });
+
+  it("reads the view's count again for a check of what events touched, not for progress", async () => {
+    const jobs = Array.from({ length: 100 }, (_, at) => job(`j${at + 1}`, { createdAt: at + 1, name: at < 3 ? `ubuntu-${at}.iso` : `other-${at}.iso`, state: "active" }));
+    const { engine } = await mountMainWindow({ ...SCENARIOS.empty, jobs: () => ({ jobs, retrying: [], held: [] }) });
+    await person().type(field(), "ubuntu");
+    await answered();
+    const counts: JobListParams[] = [];
+    const real = engine.jobList;
+    engine.jobList = async (params) => (params?.limit === 1 && params.query === undefined ? counts.push({ ...params }) : 0, real(params));
+
+    for (let beat = 1; beat <= 8; beat += 1) {
+      engine.bus.emit("job.progress", { jobs: [{ id: "j50", completedBytes: beat, totalBytes: 100, bytesPerSecond: 1, connections: 1 }] });
+      await answered();
+    }
+    expect(counts).toEqual([]);
+    await engine.jobAdd({ inputs: [{ input: "https://example.com/debian.iso" }] });
+    await vi.advanceTimersByTimeAsync(EVENT_PAUSE_MS);
+    await answered();
+
+    expect(counts).toHaveLength(1);
   });
 });

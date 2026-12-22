@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobState, JobView } from "../engine/rpc.gen";
-import { finishedIds, isAvailable, menuGroups, openableIds, openOnEnter, type QueueChoice, queueTargets } from "./actions";
+import { entryIds, finishedIds, isAvailable, menuGroups, openableIds, openOnEnter, type QueueChoice, queueTargets } from "./actions";
 import type { Row } from "./table";
 
 function row(id: string, state: JobState, queue = "q1"): Row {
@@ -73,6 +73,28 @@ describe("menuGroups", () => {
 
   it("lists nothing for no jobs", () => {
     expect(menuGroups([])).toEqual([]);
+  });
+});
+
+describe("entryIds", () => {
+  const queues: QueueChoice[] = [
+    { id: "q1", name: "Main" },
+    { id: "q2", name: "Night" },
+  ];
+  const groups = menuGroups([row("a", "active", "q1"), row("b", "paused", "q2"), row("c", "complete")], false, queues);
+
+  it("gives the jobs an item acts on, among the rows given", () => {
+    expect(entryIds(groups, { action: "pause" })).toEqual(["a"]);
+    expect(entryIds(groups, { action: "copy" })).toEqual(["a", "b", "c"]);
+  });
+
+  it("gives Move to queue the jobs not in the queue chosen, and nothing for a queue none can move to", () => {
+    expect(entryIds(groups, { action: "moveToQueue", queue: "q2" })).toEqual(["a"]);
+    expect(entryIds(groups, { action: "moveToQueue", queue: "gone" })).toEqual([]);
+  });
+
+  it("gives nothing for an item the rows given do not list", () => {
+    expect(entryIds(groups, { action: "retry" })).toEqual([]);
   });
 });
 

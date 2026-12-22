@@ -29,10 +29,14 @@ export class WindowRows {
   private readonly awaiting = new Set<string>();
   /** Jobs the engine said are gone since the selection last let go of them. */
   private readonly gone = new Set<string>();
+  /** Jobs a check moved since their page was read, so they no longer stand where that page put them. */
+  private readonly moved = new Set<string>();
   private pages = 0;
   private lastPage: readonly string[] = [];
   /** How many jobs the list holds in all, from the engine. */
   count: number | undefined;
+  /** How many times the engine has given the count. */
+  private reads = 0;
   private readonly meter: Meter;
 
   constructor(meter: Meter) {
@@ -47,6 +51,11 @@ export class WindowRows {
   /** The job's index in the order read; -1 when it is not in it. */
   indexOf(id: string): number {
     return this.order.indexOf(id);
+  }
+
+  /** The job's index in the order read while it stands where its page put it; -1 once a check moved it, or when it is not in the order. */
+  readPlace(id: string): number {
+    return this.moved.has(id) ? -1 : this.order.indexOf(id);
   }
 
   /** How many ids are read. */
@@ -76,6 +85,11 @@ export class WindowRows {
     return this.outside.has(id);
   }
 
+  /** How many rows are marked as no longer matching: in the order, but not in the count. */
+  get outsideCount(): number {
+    return this.outside.size;
+  }
+
   isPinned(id: string): boolean {
     return this.pinned.has(id);
   }
@@ -96,6 +110,7 @@ export class WindowRows {
     this.order.clear();
     this.outside.clear();
     this.awaiting.clear();
+    this.moved.clear();
     this.lastPage = [];
     [...this.rows.keys()].filter((id) => !this.pinned.has(id)).forEach((id) => this.rows.delete(id));
     this.count = count;
@@ -128,9 +143,21 @@ export class WindowRows {
   /** The first page read again: its ids lead the order, the rest keep theirs, and its count is the list's. */
   lead(ids: readonly string[], jobs: readonly JobView[], count: number | undefined): void {
     const first = new Set(ids);
+    ids.forEach((id) => this.moved.delete(id));
     this.order.replace([...ids, ...this.order.ids().filter((id) => !first.has(id))]);
     this.take(jobs);
+    this.counted(count);
+  }
+
+  /** The engine gave the list's count. */
+  counted(count: number | undefined): void {
     this.count = count;
+    this.reads += 1;
+  }
+
+  /** Bumps each time the engine gives the list's count: its first page, and each check of what events touched. */
+  get countReads(): number {
+    return this.reads;
   }
 
   take(jobs: readonly JobView[]): void {
@@ -205,10 +232,11 @@ export class WindowRows {
       }
     }
     this.order.replace(order);
+    moves.after.forEach((_, id) => this.moved.add(id));
     moves.kept.forEach((id) => this.outside.add(id));
     moves.matched.forEach((id) => this.outside.delete(id));
     [...moves.out].filter((id) => !this.order.has(id)).forEach((id) => (this.outside.delete(id), this.pinned.has(id) ? undefined : this.rows.delete(id)));
-    this.count = count;
+    this.counted(count);
   }
 
   reorder(order: readonly string[]): void {

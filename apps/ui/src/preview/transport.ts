@@ -51,7 +51,8 @@ export class FakeTransport implements EngineTransport {
     if (this.plan.kind === "drops" && this.attempts === 1) {
       this.timers.after(() => this.drop(), this.plan.afterMs);
     }
-    return ENGINE_INFO;
+    // A new description at each connect, as the desktop shell's: the window builds the job list again on it.
+    return { ...ENGINE_INFO };
   }
 
   async restart(): Promise<EngineInfo> {

@@ -128,3 +128,10 @@ export function menuGroups(rows: readonly Row[], isDimmed = false, queues: reado
   const isListed = (entry: MenuEntry) => entry.ids.length > 0 && isAvailable(entry.action, isDimmed);
   return groups.map((group) => group.filter(isListed)).filter((group) => group.length > 0);
 }
+
+/** The jobs an item of `groups` acts on: its own, or for Move to queue those not in the queue chosen. */
+export function entryIds(groups: readonly MenuEntry[][], chosen: { action: JobAction; queue?: string }): string[] {
+  const entry = groups.flat().find((each) => each.action === chosen.action);
+  const target = chosen.queue === undefined ? undefined : entry?.targets?.find((each) => each.id === chosen.queue);
+  return target?.ids ?? (chosen.queue === undefined ? (entry?.ids ?? []) : []);
+}

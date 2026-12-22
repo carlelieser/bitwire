@@ -5,7 +5,8 @@ import type { EngineTransport } from "../engine/transport";
 import { actionRunner, createRedownload } from "./hooks";
 import { redownloadDialog } from "./redownload";
 import type { Shell } from "../shell";
-import { JobTable, type Row } from "./table";
+import type { WithRows } from "./selectedRows";
+import type { Row } from "./table";
 
 function row(id: string, completedBytes: number): Row {
   return { job: { id, name: `${id}.zip`, state: "failed" as JobState, completedBytes } as JobView, speed: 0, connections: 0, revision: 0 };
@@ -33,16 +34,15 @@ function setup() {
   const calls: { method: string; params: unknown }[] = [];
   const transport = { call: (method: string, params: unknown) => (calls.push({ method, params }), Promise.resolve({ jobs: [] })) } as unknown as EngineTransport;
   const api = new EngineApi(transport);
-  const table = new JobTable();
-  const jobs = [row("a", 5).job, row("b", 7).job];
-  table.load(jobs);
-  return { api, table, calls };
+  const held = new Map([row("a", 5), row("b", 7)].map((one) => [one.job.id, one]));
+  const withRows: WithRows = (ids, run) => run(ids.flatMap((id) => held.get(id) ?? []));
+  return { api, withRows, calls };
 }
 
 describe("the re-download question", () => {
   it("sends nothing until it is confirmed", () => {
-    const { api, table, calls } = setup();
-    const redownload = createRedownload(api, table);
+    const { api, withRows, calls } = setup();
+    const redownload = createRedownload(api, withRows);
     redownload.ask(["a", "b"]);
 
     expect(redownload.rows()?.map((one) => one.job.id)).toEqual(["a", "b"]);
@@ -53,8 +53,8 @@ describe("the re-download question", () => {
   });
 
   it("sends nothing when it is dismissed", () => {
-    const { api, table, calls } = setup();
-    const redownload = createRedownload(api, table);
+    const { api, withRows, calls } = setup();
+    const redownload = createRedownload(api, withRows);
     redownload.ask(["a"]);
     redownload.close();
 

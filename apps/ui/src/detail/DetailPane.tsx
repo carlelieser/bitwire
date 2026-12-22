@@ -31,8 +31,12 @@ const KEY_STEP = 16;
 
 export interface DetailPaneProps {
   api: EngineApi;
-  /** The selected jobs; at least one. */
+  /** The rows the list holds of the selected jobs; at least one. */
   rows: readonly Row[];
+  /** How many jobs are selected, rows held or not. */
+  count: number;
+  /** Runs an action on every selected job's row, read from the engine where the list holds none. */
+  withSelected: (run: (rows: readonly Row[]) => void) => void;
   queueNames: Accessor<ReadonlyMap<string, string>>;
   layout: Layout;
   sizeBase: SizeBase;
@@ -61,8 +65,8 @@ export function DetailPane(props: DetailPaneProps) {
       <Divider layout={props.layout} />
       <aside ref={props.attach} class="detail-pane" style={{ width: `${props.layout.width()}px` }} aria-label="Details" tabIndex={-1} onKeyDown={onKeyDown}>
         <Switch>
-          <Match when={props.rows.length > 1}>
-            <ManyJobs rows={props.rows} sizeBase={props.sizeBase} isDisabled={props.isDimmed} onCommand={props.onAction} />
+          <Match when={props.count > 1}>
+            <ManyJobs rows={props.rows} count={props.count} withSelected={props.withSelected} sizeBase={props.sizeBase} isDisabled={props.isDimmed} onCommand={props.onAction} />
           </Match>
           <Match when={props.rows[0]}>{(row) => <OneJob pane={props} row={row()} />}</Match>
         </Switch>
