@@ -8,6 +8,7 @@ use bw_core::locator::Locator;
 use bw_core::ports::{
     JobMatch, JobQuery, JobRecord, QueueRecord, SizeRange, StatePort, StateWrite, TimeRange,
 };
+use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use bw_testkit::bench;
@@ -85,7 +86,7 @@ fn fill(store: &SqliteStore, runtime: &Runtime, jobs: u64) {
 
 fn text(text: &str) -> JobMatch {
     JobMatch {
-        text: Some(text.to_owned()),
+        text: Some(SearchText::parse(text).expect("query within limits")),
         ..JobMatch::default()
     }
 }

@@ -6,6 +6,7 @@
 use bw_core::ids::QueueId;
 use bw_core::locator::Locator;
 use bw_core::ports::{JobMatch, JobQuery, JobRecord, StatePort, StateWrite};
+use bw_core::search::SearchText;
 
 use super::state::{commit, job, queue};
 
@@ -107,7 +108,7 @@ async fn seed(state: &dyn StatePort) -> Vec<JobRecord> {
 
 async fn found(state: &dyn StatePort, text: &str) -> Vec<bw_core::ids::JobId> {
     let filter = JobMatch {
-        text: Some(text.to_owned()),
+        text: Some(SearchText::parse(text).expect("query within limits")),
         queue: Some(SEARCHED),
         ..JobMatch::default()
     };

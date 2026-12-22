@@ -1,5 +1,6 @@
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::{JobMatch, JobQuery, StatePort};
+use bw_core::search::SearchText;
 use bw_store_sqlite::SqliteStore;
 use rusqlite::{Connection, params};
 
@@ -43,7 +44,7 @@ async fn jobs_added_before_the_search_index_was_rebuilt_are_found_by_search_word
 
 async fn found(store: &SqliteStore, text: &str) -> Vec<JobId> {
     let filter = JobMatch {
-        text: Some(text.to_owned()),
+        text: Some(SearchText::parse(text).expect("query within limits")),
         ..JobMatch::default()
     };
     let query = JobQuery {

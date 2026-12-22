@@ -4,7 +4,7 @@
 //! FTS5 strings, so none of them is read as query syntax.
 
 use bw_core::ports::{JobMatch, JobQuery, JobRecord};
-use bw_core::search::search_words;
+use bw_core::search::SearchText;
 use rusqlite::types::Value;
 use rusqlite::{Connection, params_from_iter};
 
@@ -85,7 +85,7 @@ fn conditions(filter: &JobMatch) -> Option<Conditions> {
 
 /// Each word as a quoted prefix term; FTS5 ANDs them. A search word
 /// holds no quote, so none ends its string early.
-fn fts_terms(text: &str) -> Option<String> {
-    let terms: Vec<String> = search_words(text).iter().map(|word| format!("\"{word}\"*")).collect();
+fn fts_terms(text: &SearchText) -> Option<String> {
+    let terms: Vec<String> = text.words().iter().map(|word| format!("\"{word}\"*")).collect();
     (!terms.is_empty()).then(|| terms.join(" "))
 }

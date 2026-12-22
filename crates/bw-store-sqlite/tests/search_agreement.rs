@@ -6,6 +6,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::{JobMatch, JobQuery, JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 use bw_testkit::fakes::MemoryState;
@@ -105,7 +106,7 @@ fn query(draw: &mut Draw) -> String {
 
 async fn ids(state: &dyn StatePort, text: &str) -> Vec<JobId> {
     let filter = JobMatch {
-        text: Some(text.to_owned()),
+        text: Some(SearchText::parse(text).expect("query within limits")),
         ..JobMatch::default()
     };
     let query = JobQuery {

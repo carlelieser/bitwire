@@ -1192,7 +1192,10 @@ Conventions:
   (any of them, at least one), `queue` (an unknown queue is `not_found`, as
   in a command's `filter`), `addedSince` and `addedBefore` (Unix seconds, the
   first included), and `minSize` and `maxSize` (bytes of the total size, both
-  included). The store answers the page itself, from `jobs_fts` and the job
+  included). A `query` past 1,024 bytes or 16 search words is
+  `invalid_params` with `data.field` `query` and `data.queryLimit`
+  `{ name: "tooLong", maxBytes }` or `{ name: "tooManyWords", max }`. The
+  store answers the page itself, from `jobs_fts` and the job
   rows, so a search reads one page however long the history is. The cursor
   stays the last job's id: a job whose state changes between pages may move
   into or out of a filtered view, and a client that shows one applies the

@@ -3,6 +3,7 @@
 
 use crate::ids::{JobId, QueueId};
 use crate::job::JobState;
+use crate::search::SearchText;
 use crate::time::Timestamp;
 
 /// A page of the jobs that match `filter`, by id, so oldest first.
@@ -18,10 +19,10 @@ pub struct JobQuery {
 /// Jobs that match every field given; the default matches every job.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JobMatch {
-    /// Each of its [`search_words`](crate::search::search_words) starts
-    /// one of the job's [`job_words`](crate::search::job_words). Text
-    /// without words matches no job.
-    pub text: Option<String>,
+    /// Each of its words starts one of the job's
+    /// [`job_words`](crate::search::job_words). Text without words matches
+    /// no job.
+    pub text: Option<SearchText>,
     /// Jobs in any of these states; empty for any state.
     pub states: Vec<JobState>,
     pub queue: Option<QueueId>,

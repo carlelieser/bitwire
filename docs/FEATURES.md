@@ -526,7 +526,10 @@ User-editable.
   overlapping two-letter grams and its last letter: `動画` finds
   `東京タワー動画`, and `東京動画` does not.
 - Every word of the query must start a word of the job; a query without
-  words matches nothing. Filters combine with the query and with each other: state
+  words matches nothing. A query holds at most 1 KiB of text and 16 search
+  words, a gram counting as one, once repeated words and words that start
+  another of its words are dropped; a longer one is refused, so one search
+  cannot hold the store for long. Filters combine with the query and with each other: state
   is any of the states given, date is the time added, size is the total size,
   and a job of unknown size is outside any size bound. Results keep the job
   list's order, oldest first. Category filters come with categories (F-3.3).

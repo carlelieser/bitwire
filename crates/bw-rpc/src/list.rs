@@ -2,9 +2,10 @@
 //! search and filters match (FEATURES F-3.4).
 
 use bw_app::Engine;
-use bw_core::api::RpcError;
+use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
 use bw_core::api::job::{DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE};
 use bw_core::ports::{JobMatch, JobQuery, SizeRange, TimeRange};
+use bw_core::search::{QueryLimit, SearchText};
 use bw_core::time::Timestamp;
 use serde_json::Value;
 
@@ -43,13 +44,14 @@ async fn job_match(engine: &Engine, params: ListParams) -> Result<JobMatch, RpcE
     if params.states.as_ref().is_some_and(Vec::is_empty) {
         return Err(invalid_params("states must name at least one state"));
     }
+    let text = params.query.as_deref().map(search_text).transpose()?;
     let states = params.states.unwrap_or_default();
     let queue = params.queue.as_deref().map(queue_id).transpose()?;
     if let Some(queue) = queue {
         engine.queue(queue).await.map_err(app_error)?;
     }
     Ok(JobMatch {
-        text: params.query,
+        text,
         states,
         queue,
         added: TimeRange {
@@ -60,5 +62,20 @@ async fn job_match(engine: &Engine, params: ListParams) -> Result<JobMatch, RpcE
             min: params.min_size,
             max: params.max_size,
         },
+    })
+}
+
+/// The query's words; a query past a limit is refused with the limit, so
+/// one search cannot hold the store for long.
+fn search_text(query: &str) -> Result<SearchText, RpcError> {
+    SearchText::parse(query).map_err(|limit| {
+        let message = match limit {
+            QueryLimit::TooLong { max_bytes } => format!("query is longer than {max_bytes} bytes"),
+            QueryLimit::TooManyWords { max } => format!("query has more than {max} words"),
+        };
+        let mut data = ErrorData::of(ErrorKind::InvalidParams);
+        data.field = Some(ErrorField::Query);
+        data.query_limit = Some(limit);
+        RpcError::with_data(data, message)
     })
 }

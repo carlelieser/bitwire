@@ -2,6 +2,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::{JobMatch, JobQuery, JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
 
@@ -91,7 +92,7 @@ async fn a_purged_job_leaves_nothing_in_the_files() {
 
 fn searched(text: &str) -> JobQuery {
     let filter = JobMatch {
-        text: Some(text.to_owned()),
+        text: Some(SearchText::parse(text).expect("query within limits")),
         ..JobMatch::default()
     };
     JobQuery {

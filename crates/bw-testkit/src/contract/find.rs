@@ -6,6 +6,7 @@ use bw_core::checksum::{Checksum, ChecksumOrigin};
 use bw_core::ids::QueueId;
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State};
 use bw_core::ports::{JobMatch, JobQuery, JobRecord, SizeRange, StatePort, StateWrite, TimeRange};
+use bw_core::search::SearchText;
 
 use super::state::{commit, job, queue};
 
@@ -86,7 +87,7 @@ async fn found(state: &dyn StatePort, filter: JobMatch) -> Vec<JobRecord> {
 
 fn searched(text: &str) -> JobMatch {
     JobMatch {
-        text: Some(text.to_owned()),
+        text: Some(SearchText::parse(text).expect("query within limits")),
         queue: Some(SEARCHED),
         ..JobMatch::default()
     }
@@ -223,7 +224,7 @@ fn sized(size: SizeRange) -> JobMatch {
 
 fn aside(text: Option<&str>, states: &[JobState]) -> JobMatch {
     JobMatch {
-        text: text.map(str::to_owned),
+        text: text.map(|text| SearchText::parse(text).expect("query within limits")),
         states: states.to_vec(),
         queue: Some(ASIDE),
         ..JobMatch::default()

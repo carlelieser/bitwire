@@ -145,3 +145,30 @@ async fn malformed_filters_are_refused() {
         assert_eq!(error, Some(kind), "params {params}");
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_query_past_a_limit_is_refused_with_the_limit() {
+    let mut peer = Peer::ready().await;
+    let words: Vec<String> = (0..17).map(|n| format!("w{n}x")).collect();
+    let cases = [
+        (words.join(" "), json!({ "name": "tooManyWords", "max": 16 })),
+        ("a".repeat(1_025), json!({ "name": "tooLong", "maxBytes": 1_024 })),
+    ];
+    for (query, limit) in cases {
+        let response = peer.call("job.list", json!({ "query": query })).await;
+        let error = response.error.expect("a refusal");
+
+        assert_eq!(error.kind(), Some(ErrorKind::InvalidParams));
+        assert_eq!(error.data["field"], "query");
+        assert_eq!(error.data["queryLimit"], limit);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn repeated_words_count_once() {
+    let mut peer = Peer::ready().await;
+    let added = add(&mut peer, &[ALPHA]).await;
+    let query = ["alpha", "ALPHA", "alp", "a"].repeat(20).join(" ");
+
+    assert_eq!(listed(&mut peer, json!({ "query": query })).await, added);
+}
