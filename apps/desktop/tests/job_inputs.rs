@@ -10,7 +10,7 @@ const LINK: &str = "https://example.com/disk.iso";
 fn job(id: &str, input: &str, state: &str) -> Value {
     json!({
         "id": id, "queue": "main", "name": "disk.iso", "input": input,
-        "state": state, "completedBytes": 0, "createdAt": 1,
+        "state": state, "completedBytes": 0, "createdAt": 1, "conflict": "rename",
         "category": "other", "isCategoryChosen": false,
     })
 }

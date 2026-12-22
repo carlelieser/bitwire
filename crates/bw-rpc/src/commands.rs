@@ -97,6 +97,7 @@ pub async fn update(engine: &Engine, params: Value) -> Outcome {
             .transpose()?,
         request,
         max_connections: params.max_connections,
+        conflict: params.conflict,
         download_limit: params.download_limit,
         category: params.category,
     };

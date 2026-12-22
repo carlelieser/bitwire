@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+
+import { FakeEngine } from "./engine";
+import { SCENARIOS } from "./scenario";
+
+const NOW = 1_800_000_000;
+const FINISHED = "complete-second-example.zip";
+const LINK = "https://files.example.org/a.zip";
+
+describe("file name clashes in the fake engine", () => {
+  it("fixes each job's policy when it is added, from its own options, the shared ones, or the setting", async () => {
+    const fake = new FakeEngine(SCENARIOS.empty, NOW);
+    await fake.settingsPatch({ "storage.conflict": "fail" });
+    const inputs = [LINK, { input: `${LINK}?2`, options: { conflict: "rename" as const } }];
+
+    const shared = await fake.jobAdd({ inputs, options: { conflict: "skip" } });
+    const setting = await fake.jobAdd({ inputs: [`${LINK}?3`] });
+
+    expect([...shared.jobs, ...setting.jobs].map((job) => job.conflict)).toEqual(["skip", "rename", "fail"]);
+  });
+
+  it("leaves out a skip input whose own name a finished download has, and adds the rest", async () => {
+    const fake = new FakeEngine(SCENARIOS.all, NOW);
+    const inputs = [{ input: LINK, name: FINISHED }, { input: `${LINK}?2`, name: "fresh.zip" }];
+
+    const result = await fake.jobAdd({ inputs, options: { conflict: "skip" } });
+
+    expect(result.notAdded).toEqual([{ index: 0, reason: "file_exists" }]);
+    expect(result.jobs.map((job) => job.name)).toEqual(["fresh.zip"]);
+  });
+
+  it("refuses overwrite for an input without its own name, where the overwrite was given", async () => {
+    const fake = new FakeEngine(SCENARIOS.empty, NOW);
+    const own = { input: LINK, options: { conflict: "overwrite" as const } };
+
+    await expect(fake.jobAdd({ inputs: [LINK], options: { conflict: "overwrite" } })).rejects.toMatchObject({
+      data: { kind: "invalid_input", field: "conflict", path: "options.conflict" },
+    });
+    await expect(fake.jobAdd({ inputs: [{ input: LINK, name: "a.zip" }, own] })).rejects.toMatchObject({
+      data: { kind: "invalid_input", field: "conflict", path: "inputs[1].options.conflict" },
+    });
+    expect((await fake.jobList({})).jobs).toEqual([]);
+  });
+});

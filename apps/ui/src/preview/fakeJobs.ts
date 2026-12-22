@@ -1,9 +1,10 @@
 // The fake engine's downloads: what each job method does to them.
 
-import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, ProbeResult, RequestView } from "../engine/rpc.gen";
+import type { AddEntry, AddResult, ChecksumView, ConflictPolicy, JobAddParams, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, NotAdded, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
 import { checkKeychain, checkKeychainAdd, RecoveringKeychain } from "./fakeKeychain";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
+import { hasFile } from "./fakeConflicts";
 import { isListed, queryWords } from "./fakeSearch";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
@@ -119,7 +120,8 @@ export class FakeJobs {
     return this.all().filter((entry) => isChosen(entry) && isInFilter(entry));
   }
 
-  add(params: JobAddParams): AddResult {
+  /** `job.add`; a job without its own policy takes `conflict`, the setting as it is now, and `skip` leaves out a file's name. */
+  add(params: JobAddParams, conflict: ConflictPolicy = "rename"): AddResult {
     checkAddCategories(params.inputs, params.options?.category, this.categories());
     const entries = params.inputs.map((given): AddEntry => withCategory(withoutLogin(typeof given === "string" ? { input: given } : given), params.options?.category));
     const checksums = new Map(entries.map((entry) => [entry.input, givenChecksums(entry)] as const));
@@ -133,11 +135,14 @@ export class FakeJobs {
     }
     const plans = planAdd(params.inputs, params.options);
     const notApplied: number[] = [];
+    const notAdded: NotAdded[] = [];
     checkKeychainAdd(entries.map((entry) => entry.input));
     for (const [index, entry] of entries.entries()) {
       const existing = this.all().find((job) => job.input === entry.input);
-      const plan = plans[index] ?? {};
-      if (existing === undefined || policy === "add") {
+      const plan = { conflict, ...plans[index] };
+      if (plan.conflict === "skip" && hasFile(this.all(), entry.name, params.options?.directory)) {
+        notAdded.push({ index, reason: "file_exists" });
+      } else if (existing === undefined || policy === "add") {
         added.push(this.create(entry, { queue, checksums: checksums.get(entry.input) ?? [], directory: params.options?.directory }, plan));
       } else if (policy === "skip") {
         skipped.push(existing);
@@ -149,7 +154,7 @@ export class FakeJobs {
         throw refused({ kind: "duplicate", jobId: existing.id }, `job ${existing.id} already downloads this`);
       }
     }
-    return { jobs: added, ...(skipped.length === 0 ? {} : { skipped }), ...(notApplied.length === 0 ? {} : { requestOptionsNotApplied: notApplied }) };
+    return { jobs: added, ...(skipped.length === 0 ? {} : { skipped }), ...(notApplied.length === 0 ? {} : { requestOptionsNotApplied: notApplied }), ...(notAdded.length === 0 ? {} : { notAdded }) };
   }
 
   pause(selection: Selection): JobView[] {
@@ -298,7 +303,8 @@ export class FakeJobs {
     };
     const sorted = categoryFields(given.category, { name, mime: probe.mime }, this.categories());
     const directory = placement.directory ?? this.folderFor(queue, sorted.category);
-    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, ...known, ...limits, ...sorted, ...(directory === undefined ? {} : { directory }) };
+    const conflict = plan.conflict ?? "rename";
+    const entry: JobView = { id, queue, name, input, state: "queued", completedBytes: 0, createdAt: Math.floor(Date.now() / 1000), position: this.orderOf(queue).length, conflict, ...known, ...limits, ...sorted, ...(directory === undefined ? {} : { directory }) };
     this.jobs.set(id, entry);
     this.keepRequest(id, plan.request);
     this.starting.add(id);

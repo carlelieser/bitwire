@@ -67,7 +67,7 @@ impl Engine {
         } else {
             shared.claimed_target(&job).await?
         };
-        let trashed = if is_complete && data == Data::Delete {
+        let trashed = if is_complete && data == Data::Delete && !job.is_file_replaced {
             self.trash_file(&target).await?
         } else {
             None

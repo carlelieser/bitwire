@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use bw_core::path::{ConflictPolicy, FinalPath, PartHandle, TargetPath};
+use bw_core::path::{ConflictPolicy, FinalPath, NameFolding, PartHandle, TargetPath};
 use bw_core::ports::{ClockPort, FreeSpace, Preallocate, StorageError, StoragePort, Trashed};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::{Changes, MemoryStorage, PausedClock};
@@ -107,6 +107,10 @@ impl StoragePort for HeldStorage {
 
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError> {
         self.inner.exists(file).await
+    }
+
+    async fn name_folding(&self, folder: &Path) -> Result<NameFolding, StorageError> {
+        self.inner.name_folding(folder).await
     }
 
     async fn check_folder(&self, folder: &Path) -> Result<(), StorageError> {
