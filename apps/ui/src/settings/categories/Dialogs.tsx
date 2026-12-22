@@ -9,13 +9,17 @@ import type { CategoryEditor } from "./editor";
 import { restoreBlock } from "./restore";
 import type { Removing } from "./sectionState";
 
+/** What happens to the downloads of a removed category, as the engine does it: each takes the category the rules give it, the category chosen by hand is forgotten, and a download that sorting put in the category's folder is put in its new category's folder. */
+const FORGOTTEN_MANY = "A category you chose by hand for them is forgotten, and those that sorting put in its folder move to the folder of the category they get.";
+const FORGOTTEN_ONE = "A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets.";
+
 export function removalBody(target: Removing): string {
   if (target.count === 0) {
     return "No downloads are in it.";
   }
-  const rule = target.count === 1 ? "its name gives it" : "their names give them";
+  const isOne = target.count === 1;
   const many = target.isMore ? `More than ${downloads(target.count)}` : downloads(target.count);
-  return `${many} in it will go to the category ${rule}.`;
+  return `${many} in it will go to the category ${isOne ? "its name gives it" : "their names give them"}. ${isOne ? FORGOTTEN_ONE : FORGOTTEN_MANY}`;
 }
 
 export function RemoveDialog(props: { target: Removing; editor: CategoryEditor; onClose: () => void }) {

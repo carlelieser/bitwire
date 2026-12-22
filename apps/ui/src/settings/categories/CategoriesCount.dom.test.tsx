@@ -67,7 +67,7 @@ describe("Settings Categories: counting the downloads before a removal", () => {
     await flush();
 
     expect(held.calls).toEqual([{ category: "fonts", limit: 1000 }]);
-    expect(within(screen.getByRole("alertdialog")).getByText("More than 1,000 downloads in it will go to the category their names give them.")).toBeTruthy();
+    expect(within(screen.getByRole("alertdialog")).getByText(/^More than 1,000 downloads in it will go to the category their names give them\. /)).toBeTruthy();
   });
 
   it("gives an exact count when the first page is all there is", async () => {
@@ -79,6 +79,6 @@ describe("Settings Categories: counting the downloads before a removal", () => {
     held.answer({ jobs: Array.from({ length: 1000 }, () => job as NonNullable<typeof job>) });
     await flush();
 
-    expect(within(screen.getByRole("alertdialog")).getByText("1,000 downloads in it will go to the category their names give them.")).toBeTruthy();
+    expect(within(screen.getByRole("alertdialog")).getByText(/^1,000 downloads in it will go to the category their names give them\. /)).toBeTruthy();
   });
 });

@@ -15,7 +15,7 @@ describe("Settings Categories: remove", () => {
     await flush();
 
     expect(screen.getByText("Remove Fonts?")).toBeTruthy();
-    expect(screen.getByText("2 downloads in it will go to the category their names give them.")).toBeTruthy();
+    expect(screen.getByText("2 downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten, and those that sorting put in its folder move to the folder of the category they get.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Remove" }));
     await flush();
 
@@ -24,6 +24,14 @@ describe("Settings Categories: remove", () => {
     const jobs = (await engine.jobList({})).jobs;
     expect(jobs.filter((job) => job.category === "fonts")).toEqual([]);
     expect(jobs.filter((job) => ["Inter.ttf", "Mono.otf"].includes(job.name)).map((job) => job.category)).toEqual(["other", "other"]);
+  });
+
+  it("says in the singular what goes back to the rules when only one download is in the category", async () => {
+    const { user } = await openCategories();
+    await user.click(screen.getByRole("button", { name: "Remove Audio" }));
+    await flush();
+
+    expect(screen.getByText("1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets.")).toBeTruthy();
   });
 
   it("keeps the category when the person keeps it", async () => {
