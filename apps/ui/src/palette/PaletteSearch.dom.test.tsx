@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@solidjs/testing-library";
+import { fireEvent, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
 import { SEARCH_DEBOUNCE_MS } from "../jobs/search";
@@ -25,6 +25,16 @@ describe("the palette's search row", () => {
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Search downloads for 'zzqq'"]);
     fireEvent.input(palette(), { target: { value: "pause" } });
     expect(row("Search downloads for 'pause'")).toBeNull();
+  });
+
+  it("announces no matches while the search row is all that is offered, and counts the results otherwise", async () => {
+    await mountMainWindow();
+    await openPaletteAndType("zzqq");
+    const status = () => within(palette().parentElement as HTMLElement).getByRole("status").textContent;
+
+    expect(status()).toBe("No matches");
+    fireEvent.input(palette(), { target: { value: "pause" } });
+    expect(status()).toMatch(/^\d+ results?$/);
   });
 
   it("fills the search field, focuses it, and reads the search, when Enter chooses it", async () => {

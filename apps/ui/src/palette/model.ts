@@ -15,6 +15,8 @@ export interface Item {
   hint?: string;
   /** The group whose icon the row shows, when not its own: a typed command is `Top` but still a command. */
   iconOf?: GroupName;
+  /** The row offered when nothing matches: it is an action, not a match. */
+  isFallback?: boolean;
   /** Other words that find the item. */
   aliases?: readonly string[];
   run: () => void;
