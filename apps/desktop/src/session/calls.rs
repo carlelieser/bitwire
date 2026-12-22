@@ -1,7 +1,9 @@
 //! The calls every window and the shell itself make on the shared session.
 
+use std::sync::Arc;
+
 use bw_core::api::settings::SettingsView;
-use bw_rpc_client::ClientError;
+use bw_rpc_client::{Client, ClientError};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -24,11 +26,28 @@ pub async fn request<R: Runtime>(
     params: Value,
 ) -> Result<Value, CallFailure> {
     let connection = app.state::<Connection>();
-    let mut session = connection.session.lock().await;
-    let open = session.as_mut().ok_or(CallFailure::NotConnected)?;
-    let called = open.client.call(method, params).await;
+    let client = {
+        let session = connection.session.lock().await;
+        let open = session.as_ref().ok_or(CallFailure::NotConnected)?;
+        Arc::clone(&open.client)
+    };
+    // Waits without the session, so a slow call holds up no other window's.
+    let called = client.call(method, params).await;
     if let Err(ClientError::Io(_)) = &called {
-        close(app, &mut session);
+        close_broken(app, &client).await;
     }
     Ok(called?)
+}
+
+/// Ends the session whose connection broke, unless another has replaced it
+/// while the call waited.
+async fn close_broken<R: Runtime>(app: &AppHandle<R>, broken: &Arc<Client>) {
+    let connection = app.state::<Connection>();
+    let mut session = connection.session.lock().await;
+    let is_same = session
+        .as_ref()
+        .is_some_and(|open| Arc::ptr_eq(&open.client, broken));
+    if is_same {
+        close(app, &mut session);
+    }
 }

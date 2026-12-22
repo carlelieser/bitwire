@@ -1,6 +1,7 @@
 //! The one engine session every window shares, and the commands that use it.
 
 use std::process::Child;
+use std::sync::Arc;
 
 use bw_rpc_client::Client;
 use serde::Serialize;
@@ -50,7 +51,9 @@ impl Connection {
 }
 
 struct Session {
-    client: Client,
+    /// Shared with the calls in flight, which do not hold the session while
+    /// they wait for their replies.
+    client: Arc<Client>,
     info: EngineInfo,
     /// Forwards engine notifications to the windows as `engine-event`.
     events: JoinHandle<()>,
@@ -235,7 +238,7 @@ async fn open<R: Runtime>(
     let events = link::open_events(&data_dir).await?;
     *app.state::<Connection>().engine.lock().await = engine;
     **session = Some(Session {
-        client,
+        client: Arc::new(client),
         info: info.clone(),
         events: tauri::async_runtime::spawn(forward(app.clone(), events)),
         tray: tauri::async_runtime::spawn(tray::follow(app.clone(), data_dir)),
