@@ -666,21 +666,21 @@ User-editable.
   8,000, and twice its matches; each further round adds three times its
   length and one (ARCHITECTURE §8.1). Where the filters' jobs come often
   along the order, as for a common state, queue, or category in each
-  order, or two states newest first, a page costs under 2.5 ms over 1M
+  order, or two states newest first, a page costs under 2 ms over 1M
   jobs; the newest 2,500 jobs by id cost about 1 ms. A search reads
   every match from the index and sorts them after one round, so a page
   of a word nearly every job has costs about 13 ms over 100k jobs and
-  155 ms over 1M, and its total about 5 ms and 40 ms. A date and size
+  138 ms over 1M, and its total about 4 ms and 39 ms. A date and size
   bound beside a state whose jobs start half way along the order cost
-  about 25 ms over 100k and 210 ms over 1M; a total with any filter
-  reads every job the filter keeps: 6 to 15 ms over 100k, 70 to 140 ms
+  about 23 ms over 100k and 185 ms over 1M; a total with any filter
+  reads every job the filter keeps: 6 to 11 ms over 100k, 65 to 123 ms
   over 1M. A first page of ids alone (`fields: "ids"`) with its total,
-  by id, name, or state, costs 1.5 to 2.6 ms over 100k jobs and 10 to
-  11 ms over 1M, and a later page under 0.15 ms; with a word nearly every
-  job has, 22 to 25 ms and 184 ms. An `ids` filter of 101 jobs beside
+  by id, name, or state, costs 0.6 to 0.7 ms over 100k jobs and 8.5 to
+  8.9 ms over 1M, and a later page under 0.05 ms; with a word nearly every
+  job has, 16 ms and 177 ms. An `ids` filter of 101 jobs beside
   that word reads only those jobs and tests the word on each, about
   0.6 ms over 100k jobs and over 1M, and a list of ids carries no total
-  (store benchmark, release build, macOS).
+  (store benchmark, release build, macOS, one run on 2026-12-22).
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 
 ### F-3.5 Scheduler — `v0.2` · FR-O4
