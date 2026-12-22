@@ -38,28 +38,24 @@ impl Engine {
     /// The count is the last thing it reads before it completes, so a
     /// caller that counts each client before it next polls this never sees
     /// it complete with a client counted.
-    pub async fn until_idle(&self, mut clients: watch::Receiver<usize>) {
-        let mut activity = self.core.activity.subscribe();
+    pub async fn until_idle(&self, clients: watch::Receiver<usize>) {
+        let mut changes = Changes {
+            clients,
+            activity: self.core.activity.subscribe(),
+        };
         loop {
-            if clients.wait_for(|count| *count == 0).await.is_err() {
-                // Nothing counts clients any more, so none can be told apart.
-                return std::future::pending().await;
-            }
-            activity.mark_unchanged();
+            changes.until_no_client().await;
             let grace = match self.look().await {
                 Look::Idle(grace) => grace,
                 Look::Busy | Look::Never => {
-                    next_change(&mut clients, &mut activity).await;
+                    changes.next().await;
                     continue;
                 }
             };
-            tokio::select! {
-                biased;
-                _ = clients.changed() => continue,
-                _ = activity.changed() => continue,
-                () = self.core.shared.jobs.clock.sleep(grace) => {}
+            if self.until_changed_within(grace, &mut changes).await {
+                continue;
             }
-            if self.is_still_idle(&clients, &activity).await {
+            if self.is_still_idle(&changes).await {
                 return;
             }
         }
@@ -75,20 +71,47 @@ impl Engine {
         }
     }
 
+    /// Waits `delay` on the engine's clock; whether a client came or went,
+    /// or a job's run started or ended, first.
+    async fn until_changed_within(&self, delay: Duration, changes: &mut Changes) -> bool {
+        tokio::select! {
+            biased;
+            () = changes.next() => true,
+            () = self.core.shared.jobs.clock.sleep(delay) => false,
+        }
+    }
+
     /// Whether the grace ended with no work, no client, and no run started
     /// or ended since it began; the client count is read last.
-    async fn is_still_idle(&self, clients: &watch::Receiver<usize>, activity: &watch::Receiver<()>) -> bool {
+    async fn is_still_idle(&self, changes: &Changes) -> bool {
         let has_work = !matches!(self.has_work().await, Ok(false));
-        let has_run = activity.has_changed().unwrap_or(true);
+        let has_run = changes.activity.has_changed().unwrap_or(true);
         let is_quiet = !has_work && !has_run;
-        is_quiet && *clients.borrow() == 0
+        is_quiet && *changes.clients.borrow() == 0
     }
 }
 
-/// Waits until a client comes or goes, or a job's run starts or ends.
-async fn next_change(clients: &mut watch::Receiver<usize>, activity: &mut watch::Receiver<()>) {
-    tokio::select! {
-        _ = clients.changed() => {}
-        _ = activity.changed() => {}
+/// What starts the idle wait over: the client count, and job runs.
+struct Changes {
+    clients: watch::Receiver<usize>,
+    activity: watch::Receiver<()>,
+}
+
+impl Changes {
+    /// Once no client is counted, with the runs seen so far marked seen.
+    async fn until_no_client(&mut self) {
+        if self.clients.wait_for(|count| *count == 0).await.is_err() {
+            // Nothing counts clients any more, so none can be told apart.
+            return std::future::pending().await;
+        }
+        self.activity.mark_unchanged();
+    }
+
+    /// Once a client comes or goes, or a job's run starts or ends.
+    async fn next(&mut self) {
+        tokio::select! {
+            _ = self.clients.changed() => {}
+            _ = self.activity.changed() => {}
+        }
     }
 }
