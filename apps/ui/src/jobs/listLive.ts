@@ -106,6 +106,8 @@ export function createJobList(data: JobsData, environment: ListEnvironment) {
     /** Nothing while the field's text is not yet the query read: the rows shown would not be its answer. */
     ids: createMemo(() => (revision(), queryOf(input.text()) === query() ? window.ids() : []), undefined, { equals: false }) as Accessor<readonly string[]>,
     total,
+    /** The query whose answer is read, its first page in; `null` while one is read. */
+    answered: () => (revision(), window.phase === "ready" && window.total !== undefined ? JSON.stringify(window.params) : null),
     /** How many jobs the view holds while a search or filters narrow it, from the engine as the matches are. */
     viewTotal,
     text: input.text,

@@ -1,7 +1,7 @@
 // What sits above the job list: the title with its search field, the banners,
 // and what an empty list says.
 
-import { Show } from "solid-js";
+import { type Accessor, createEffect, createSignal, Show, untrack } from "solid-js";
 
 import { Banner } from "../components";
 import { type View, viewName } from "../sidebar/views";
@@ -28,6 +28,28 @@ export interface ListTopProps {
   onResumeAll: () => void;
 }
 
+/**
+ * What a screen reader hears of a search or filter: the count, once, when
+ * its answer is read; events that change the count later say nothing, as
+ * the title shows it.
+ */
+function createAnnouncement(search: JobListView): Accessor<string> {
+  const [text, setText] = createSignal("");
+  let announced: string | null = null;
+  createEffect(() => {
+    if (search.phase() !== "results") {
+      announced = null;
+      return setText("");
+    }
+    const answer = search.answered();
+    if (answer !== null && answer !== announced) {
+      announced = answer;
+      setText(resultsAnnouncement(untrack(() => search.total() ?? 0)));
+    }
+  });
+  return text;
+}
+
 export function ListTop(props: ListTopProps) {
   const { data, search } = props;
   const rows = () => search.ids().length;
@@ -39,7 +61,7 @@ export function ListTop(props: ListTopProps) {
     return !search.isActive() && isKnown && search.total() === 0;
   };
   const matches = () => search.total() ?? 0;
-  const announcement = () => (search.phase() === "results" ? resultsAnnouncement(matches()) : "");
+  const announcement = createAnnouncement(search);
   const count = () => titleCount(isShowingResults() ? matches() : undefined, search.isActive() ? search.viewTotal() : search.total());
   return (
     <>
