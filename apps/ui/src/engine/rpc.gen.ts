@@ -413,7 +413,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "credentials" | "query" | "category" | "categories.builtin" | "categories.user";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -1808,7 +1808,7 @@ export class EngineApi {
   }
 
   /**
-   * Gives a failed job a new link and queues it again.
+   * Gives a failed job a new link and queues it again. A link on another origin is refused while the job holds saved secrets, which go only to their own.
    */
   jobRefreshSource(params: JobRefreshSourceParams): Promise<JobView> {
     return this.caller.call("job.refreshSource", params) as Promise<JobView>;

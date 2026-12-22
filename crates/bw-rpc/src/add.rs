@@ -247,7 +247,8 @@ fn own_options(options: &OptionsChange, shared: &Shared) -> Result<Own, EntryErr
     })
 }
 
-/// Whether `input` takes the shared `field` rather than its own.
+/// Whether `input` takes the shared `field` rather than its own. An input
+/// has no answers of its own.
 fn takes_shared(input: &AddInput, field: RequestField) -> bool {
     let Some(own) = input.own_options() else {
         return true;
@@ -259,5 +260,6 @@ fn takes_shared(input: &AddInput, field: RequestField) -> bool {
         RequestField::Referrer => own.referrer.is_none(),
         RequestField::MaxConnections => own.max_connections.is_none(),
         RequestField::Credentials => own.credentials.is_none(),
+        RequestField::Answers => true,
     }
 }

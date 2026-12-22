@@ -73,10 +73,10 @@ pub(crate) async fn move_one(shared: &Shared, id: JobId) -> Result<JobRecord, Ap
         .context_revision
         .checked_add(1)
         .ok_or_else(|| AppError::InvalidInput("the job's request options cannot change again".to_owned()))?;
-    let write = if context == RequestContext::default() {
+    let write = if context.is_empty() {
         StateWrite::DeleteRequestContext(id)
     } else {
-        let sealed = shared.contexts.seal(id, revision, &context).await?;
+        let sealed = shared.contexts.seal(&job, revision, &context).await?;
         StateWrite::PutRequestContext { job: id, sealed }
     };
     let bare = job.input.without_login();
@@ -92,21 +92,13 @@ pub(crate) async fn move_one(shared: &Shared, id: JobId) -> Result<JobRecord, Ap
     shared.jobs.get(id).await
 }
 
-/// Whether the job has credentials: its own, sealed, or a login its
-/// stored link still holds.
-pub(crate) async fn holds_credentials(shared: &Shared, job: &JobRecord) -> Result<bool, AppError> {
-    if job.input.has_login() {
-        return Ok(true);
-    }
-    Ok(stored_context(shared, job).await?.credentials.is_some())
-}
-
 async fn stored_context(shared: &Shared, job: &JobRecord) -> Result<RequestContext, AppError> {
     match shared.jobs.state.request_context(job.id).await? {
         Some(sealed) => shared
             .contexts
-            .open(job.id, job.context_revision, &sealed)
+            .open(job, &sealed)
             .await
+            .map(|opened| opened.context)
             .map_err(AppError::Credentials),
         None => Ok(RequestContext::default()),
     }

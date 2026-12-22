@@ -92,6 +92,16 @@ pub enum Login {
     Bearer(Secret),
 }
 
+/// A kind of secret a [`RequestContext`] holds: one that reaches only the
+/// origin it is bound to. Listed in the order a refusal names them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecretKind {
+    Cookies,
+    Headers,
+    Credentials,
+    Answers,
+}
+
 /// Cookies, headers, referrer, user agent, credentials, and plugin answers
 /// attached to a job. Stored encrypted at rest (ARCHITECTURE §5).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -105,6 +115,83 @@ pub struct RequestContext {
     pub credentials: Option<Credentials>,
     /// Answers to a plugin's `needs-input` form, by field id.
     pub answers: Vec<(String, Secret)>,
+    /// The origin its secrets were given for, the only one they reach;
+    /// with none they reach no site.
+    pub origin: Option<url::Origin>,
+}
+
+impl RequestContext {
+    /// The context with its secrets bound to `input`'s origin.
+    #[must_use]
+    pub fn bound_to(self, input: &Locator) -> Self {
+        Self {
+            origin: Some(input.origin()),
+            ..self
+        }
+    }
+
+    /// Whether its cookies, headers, and every other secret may go to
+    /// `url`: only when it is on the origin they are bound to.
+    pub fn is_bound_to(&self, url: &Url) -> bool {
+        self.origin.as_ref() == Some(&url.origin())
+    }
+
+    /// The context split into what may reach any site, the user agent and
+    /// the referrer (which a request to another origin cuts to its
+    /// origin), and the kinds of secret it holds, in [`SecretKind`]'s
+    /// order. Every field is named, so one added to the context is sorted
+    /// into secret or not before it builds.
+    fn split(&self) -> (Self, Vec<SecretKind>) {
+        let Self {
+            cookies,
+            headers,
+            referrer,
+            user_agent,
+            credentials,
+            answers,
+            origin,
+        } = self;
+        let public = Self {
+            cookies: None,
+            headers: Vec::new(),
+            referrer: referrer.clone(),
+            user_agent: user_agent.clone(),
+            credentials: None,
+            answers: Vec::new(),
+            origin: origin.clone(),
+        };
+        let kinds = [
+            (SecretKind::Cookies, cookies.is_some()),
+            (SecretKind::Headers, !headers.is_empty()),
+            (SecretKind::Credentials, credentials.is_some()),
+            (SecretKind::Answers, !answers.is_empty()),
+        ];
+        let held = kinds
+            .into_iter()
+            .filter_map(|(kind, is_held)| is_held.then_some(kind))
+            .collect();
+        (public, held)
+    }
+
+    /// The context with what may reach any site alone.
+    #[must_use]
+    pub fn without_secrets(&self) -> Self {
+        self.split().0
+    }
+
+    /// The kinds of secret it holds, in [`SecretKind`]'s order.
+    pub fn held_secrets(&self) -> Vec<SecretKind> {
+        self.split().1
+    }
+
+    pub fn holds_secrets(&self) -> bool {
+        !self.held_secrets().is_empty()
+    }
+
+    /// Whether it holds nothing to send, wherever it is bound.
+    pub fn is_empty(&self) -> bool {
+        self.referrer.is_none() && self.user_agent.is_none() && !self.holds_secrets()
+    }
 }
 
 /// One way to fetch a resource.
