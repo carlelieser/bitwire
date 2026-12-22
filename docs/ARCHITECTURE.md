@@ -972,7 +972,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
-| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the key is missing or malformed) |
+| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
@@ -987,7 +987,8 @@ tell: `unresolved_host`, `untrusted_certificate`, and for `storage`,
 `credentials_unavailable` (the credential store was locked, refused, or
 missing; **Retry** runs the job once it is available) or
 `credentials_unreadable` (the request-context key is missing or malformed,
-or the job's saved context does not open with it). Neither is
+the store holds it in a form it cannot hand back, which unlocking does not
+change, or the job's saved context does not open with it). Neither is
 `auth_required`, which means the server asked for a sign-in.
 
 ### 9.4 Events

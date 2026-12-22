@@ -14,7 +14,7 @@ describe("addFailure", () => {
       "Bitwire couldn't reach the system keychain to keep the cookies and headers. Unlock it, then try again.",
     );
     expect(addFailure(refused("credentials_unreadable"))).toBe(
-      "Bitwire can't keep new cookies and headers: the key for the saved ones is missing from the system keychain.",
+      "Bitwire can't keep new cookies and headers: the system keychain holds their key in a form it can't read.",
     );
   });
 

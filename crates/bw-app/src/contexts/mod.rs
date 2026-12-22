@@ -53,11 +53,7 @@ impl Contexts {
         revision: u32,
         context: &RequestContext,
     ) -> Result<SealedContext, AppError> {
-        let (key, cipher) = self
-            .sealing
-            .get_or_try_init(|| self.keys.for_sealing())
-            .await
-            .map_err(AppError::Credentials)?;
+        let (key, cipher) = self.sealing.get_or_try_init(|| self.keys.for_sealing()).await?;
         let plain = plain::to_json(context);
         let nonce = XNonce::generate();
         let header = Header::current(*key, revision);

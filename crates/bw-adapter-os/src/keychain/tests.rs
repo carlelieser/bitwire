@@ -6,12 +6,12 @@
 
 use std::sync::Arc;
 
-use bw_core::ports::CredentialPort;
+use bw_core::ports::{CredentialErrorKind, CredentialPort};
 use bw_core::request::{CredentialRef, Secret};
 use bw_testkit::contract;
 use keyring_core::{CredentialStore, Error, mock};
 
-use super::{Keychain, gated};
+use super::{Keychain, failing, gated};
 
 fn memory_store() -> keyring_core::Result<Arc<CredentialStore>> {
     Ok(mock::Store::new()?)
@@ -39,6 +39,23 @@ async fn a_keychain_that_cannot_open_fails_each_call() {
     assert!(error.message.contains("no keychain on this host"), "{error}");
     assert!(!error.to_string().contains("hunter2"), "{error}");
     assert_eq!(fetched.map_err(|error| error.reference), Err(reference));
+}
+
+#[tokio::test]
+async fn what_unlocking_would_not_fix_is_unreadable_and_the_rest_unavailable() {
+    let keychain = Keychain::on("bitwire-test", failing::open);
+    for (name, unlocking_fixes) in failing::NAMES {
+        let reference = CredentialRef(name.to_owned());
+        let expected = if unlocking_fixes {
+            CredentialErrorKind::Unavailable
+        } else {
+            CredentialErrorKind::Unreadable
+        };
+
+        let fetched = keychain.fetch(&reference).await.map_err(|error| error.kind);
+
+        assert_eq!(fetched, Err(expected), "{name}");
+    }
 }
 
 #[test]

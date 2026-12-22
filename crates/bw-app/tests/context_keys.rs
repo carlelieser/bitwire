@@ -1,19 +1,22 @@
 //! The keys request contexts are sealed under (ARCHITECTURE §5): a key the
 //! keychain does not return is replaced by a new one under a fresh id,
 //! never by one under the old name, so every row keeps opening with the key
-//! it names, and a row whose key is gone fails alone.
+//! it names, and a row whose key is gone fails alone. A key the keychain
+//! holds but cannot hand back is unreadable, and a database that fails
+//! while the key is looked up is the engine's failure, not the keychain's.
 
 mod support;
 
 use std::sync::Arc;
 
-use bw_app::{AddJob, Data, NewJob, Removed};
+use bw_app::{AddJob, AppError, Data, NewJob, Removed};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{FailureDetail, JobRecord, StatePort, StateWrite};
 use bw_core::request::{RequestContext, Secret};
 use bw_testkit::fakes::{MemoryCredentials, MemoryState};
+use support::faulty_state::FaultyState;
 use support::{Fixture, GatedProtocol, Setup, URL};
 
 fn with_cookies() -> NewJob {
@@ -156,4 +159,40 @@ async fn a_lost_key_fails_only_the_rows_it_sealed() {
     assert_eq!(failed.error_detail, Some(FailureDetail::CredentialsUnreadable));
     fixture.wait_for_state(added, State::Active).await;
     assert_eq!(fixture.credentials.names().len(), 1, "opening made no key");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_key_the_keychain_cannot_hand_back_fails_the_job_as_unreadable() {
+    let fixture = paused_on(Arc::default(), Arc::default()).await;
+    let id = add(&fixture).await;
+    let fixture = restarted(fixture).await;
+    fixture.credentials.set_unreadable(true);
+
+    let queue = fixture.engine.default_queue();
+    fixture.engine.resume_queue(queue).await.expect("resume");
+
+    let failed = fixture
+        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .await;
+    assert_eq!(failed.error_detail, Some(FailureDetail::CredentialsUnreadable));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_database_that_fails_while_finding_the_key_is_the_engines_own_failure() {
+    let state = Arc::new(MemoryState::default());
+    let port = Arc::new(FaultyState::refusing_setting(state.clone(), "contexts.key_id"));
+    let setup = Setup {
+        state,
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_over(setup, GatedProtocol::held(), port).await;
+
+    let refused = fixture.engine.add(with_cookies()).await;
+
+    assert!(matches!(refused, Err(AppError::State(_))), "{refused:?}");
+    assert_eq!(
+        fixture.credentials.names(),
+        Vec::<String>::new(),
+        "no key was made"
+    );
 }

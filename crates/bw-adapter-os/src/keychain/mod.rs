@@ -20,6 +20,8 @@ use tokio::sync::oneshot;
 use self::worker::Worker;
 
 #[cfg(test)]
+mod failing;
+#[cfg(test)]
 mod gated;
 #[cfg(test)]
 mod tests;
@@ -81,7 +83,7 @@ impl Keychain {
             let fetched = match fetch() {
                 Ok(password) => Ok(Some(Secret::new(password))),
                 Err(Error::NoEntry) => Ok(None),
-                Err(error) => Err(CredentialError::new(&name, error.to_string())),
+                Err(error) => Err(failure(&name, &error)),
             };
             hand_out(&fetching, &name, &fetched);
         };
@@ -149,8 +151,23 @@ impl CredentialPort for Keychain {
         match created.await.map_err(|_| gone(reference))? {
             Ok(true) => Ok(()),
             Ok(false) => Err(CredentialError::exists(reference)),
-            Err(error) => Err(CredentialError::new(reference, error.to_string())),
+            Err(error) => Err(failure(reference, &error)),
         }
+    }
+}
+
+/// `error` as the port reports it: what unlocking the store would not fix
+/// is unreadable, the rest unavailable.
+fn failure(reference: &CredentialRef, error: &Error) -> CredentialError {
+    let message = error.to_string();
+    match error {
+        Error::Ambiguous(_)
+        | Error::BadEncoding(_)
+        | Error::BadDataFormat(..)
+        | Error::BadStoreFormat(_)
+        | Error::Invalid(..)
+        | Error::TooLong(..) => CredentialError::unreadable(reference, message),
+        _ => CredentialError::new(reference, message),
     }
 }
 

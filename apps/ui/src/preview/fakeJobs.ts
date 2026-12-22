@@ -110,6 +110,10 @@ export class FakeJobs {
       const error = { kind: "storage", detail: "credentials_unavailable" } as const;
       throw refused({ kind: "storage", error }, "the credential store could not be reached: User interaction is not allowed.");
     }
+    if (entries.some((entry) => entry.input.includes("keychain-unreadable"))) {
+      const error = { kind: "storage", detail: "credentials_unreadable" } as const;
+      throw refused({ kind: "storage", error }, "the saved request context cannot be read: the credential store cannot hand back the key");
+    }
     for (const entry of entries) {
       const existing = this.all().find((job) => job.input === entry.input);
       if (existing === undefined || policy === "add") {

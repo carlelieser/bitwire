@@ -22,6 +22,10 @@ pub enum CredentialErrorKind {
     Unavailable,
     /// `create` found an entry under the reference.
     Exists,
+    /// The store holds something under the reference it cannot hand back
+    /// as a secret: more than one entry, or one that is not text. Unlocking
+    /// the store does not change it.
+    Unreadable,
 }
 
 /// The credential store could not be reached or refused the call. It never
@@ -39,6 +43,13 @@ impl CredentialError {
             reference: reference.clone(),
             kind: CredentialErrorKind::Unavailable,
             message: message.into(),
+        }
+    }
+
+    pub fn unreadable(reference: &CredentialRef, message: impl Into<String>) -> Self {
+        Self {
+            kind: CredentialErrorKind::Unreadable,
+            ..Self::new(reference, message)
         }
     }
 

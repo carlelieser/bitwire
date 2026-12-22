@@ -9,12 +9,14 @@ use bw_core::request::{CredentialRef, Secret};
 use tokio::sync::watch;
 
 /// A keychain in memory. It can be made unavailable, as a locked or
-/// missing keychain is, emptied, as a reset one is, and held, as one
-/// waiting on a system prompt is.
+/// missing keychain is, unreadable, as one holding a damaged entry is,
+/// emptied, as a reset one is, and held, as one waiting on a system prompt
+/// is.
 #[derive(Debug, Default)]
 pub struct MemoryCredentials {
     secrets: Mutex<HashMap<String, Secret>>,
     is_unavailable: AtomicBool,
+    is_unreadable: AtomicBool,
     is_held: watch::Sender<bool>,
 }
 
@@ -27,6 +29,12 @@ impl MemoryCredentials {
     /// Makes every later call fail, or work again.
     pub fn set_unavailable(&self, is_unavailable: bool) {
         self.is_unavailable.store(is_unavailable, Ordering::SeqCst);
+    }
+
+    /// Makes every later fetch fail as an entry the keychain cannot hand
+    /// back does, or work again.
+    pub fn set_unreadable(&self, is_unreadable: bool) {
+        self.is_unreadable.store(is_unreadable, Ordering::SeqCst);
     }
 
     /// Drops every stored secret.
@@ -69,6 +77,9 @@ impl CredentialPort for MemoryCredentials {
         let mut is_held = self.is_held.subscribe();
         let _ = is_held.wait_for(|is_held| !is_held).await;
         self.check(reference)?;
+        if self.is_unreadable.load(Ordering::SeqCst) {
+            return Err(CredentialError::unreadable(reference, "two entries match"));
+        }
         Ok(self.lock().get(&reference.0).cloned())
     }
 

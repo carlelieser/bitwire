@@ -522,7 +522,7 @@
           },
           {
             "const": "credentials_unreadable",
-            "description": "The key that seals request contexts is missing or malformed, or the\njob's saved context does not open with it.",
+            "description": "The key that seals request contexts is missing or malformed, the\nstore holds it in a form it cannot hand back, or the job's saved\ncontext does not open with it.",
             "type": "string"
           }
         ]
