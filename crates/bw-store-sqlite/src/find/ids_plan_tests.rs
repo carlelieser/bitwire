@@ -59,23 +59,9 @@ fn a_list_of_ids_searches_the_primary_key() {
     assert_reads(&plan, "INDEX sqlite_autoindex_jobs_1 (id=?)", true);
 }
 
-/// Whether `plan` reads the search's index only by rowid, one job's row
-/// at a time: FTS5 names a rowid equality `=` and a match `M` in its index
-/// string, and a list of every match would show as a subquery.
-fn reads_matches_by_row(plan: &[(String, bool)]) -> bool {
-    let searches: Vec<&str> = plan
-        .iter()
-        .map(|line| line.0.as_str())
-        .filter(|line| line.contains("jobs_fts"))
-        .collect();
-    let is_listed = plan.iter().any(|line| line.0.starts_with("LIST SUBQUERY"));
-    let is_by_row = searches.iter().all(|line| line.ends_with(":=M1"));
-    !searches.is_empty() && is_by_row && !is_listed
-}
-
 /// A list of ids beside a word every job has reads the named jobs by
 /// their primary key and tests the word on each, for the page, its ids,
-/// and its count, so it never reads the word's other matches.
+/// and its count, so it never reads the search index at all.
 #[test]
 fn a_list_of_ids_beside_a_search_tests_the_search_on_each_job() {
     let store = SqliteStore::in_memory().expect("open");
@@ -109,6 +95,6 @@ fn a_list_of_ids_beside_a_search_tests_the_search_on_each_job() {
                 .any(|line| line.0.contains("sqlite_autoindex_jobs_1 (id=?)")),
             "{plan:?}"
         );
-        assert!(reads_matches_by_row(&plan), "{plan:?}");
+        assert!(plan.iter().all(|line| !line.0.contains("jobs_fts")), "{plan:?}");
     }
 }
