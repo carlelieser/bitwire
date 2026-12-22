@@ -1,7 +1,10 @@
 mod support;
 
+use bw_app::Layers;
 use bw_core::api::ErrorKind;
-use serde_json::json;
+use bw_core::ports::ManagedPolicy;
+use bw_testkit::fakes::MemoryStorage;
+use serde_json::{Value, json};
 use support::Peer;
 
 fn error_kind(response: &bw_core::api::Response) -> Option<ErrorKind> {
@@ -141,4 +144,58 @@ async fn the_insecure_hosts_are_reported_patched_whole_and_checked() {
     );
     assert_eq!(error_kind(&not_a_list), Some(ErrorKind::InvalidParams));
     assert_eq!(peer.ok("settings.get", json!(null)).await, patched);
+}
+
+/// A policy that sets `connections.per_job` and names a key the engine lacks.
+async fn peer_under_policy() -> Peer {
+    let Value::Object(values) = json!({ "connections.per_job": 6, "remote.enabled": false }) else {
+        unreachable!("an object");
+    };
+    let policy = ManagedPolicy {
+        origin: "/etc/bitwire/policy.toml".to_owned(),
+        values,
+        ..ManagedPolicy::default()
+    };
+    let layers = Layers {
+        policy: Some(policy),
+        ..Layers::default()
+    };
+    Peer::ready_with(MemoryStorage::default(), layers).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_patch_and_a_reset_of_a_policy_key_name_the_key_and_the_layer() {
+    let mut peer = peer_under_policy().await;
+    let before = peer.ok("settings.get", json!(null)).await;
+
+    let patched = peer
+        .call("settings.patch", json!({ "connections.per_job": 2 }))
+        .await;
+    let reset = peer
+        .call("settings.reset", json!({ "keys": ["connections.per_job"] }))
+        .await;
+
+    for refused in [patched, reset] {
+        assert_eq!(error_kind(&refused), Some(ErrorKind::InvalidInput));
+        let error = refused.error.as_ref().expect("an error");
+        assert_eq!(
+            error.message,
+            "connections.per_job is set by /etc/bitwire/policy.toml, which takes precedence"
+        );
+        assert_eq!(
+            error.data["locked"],
+            json!({ "key": "connections.per_job", "layer": "policy" })
+        );
+    }
+    assert_eq!(peer.ok("settings.get", json!(null)).await, before);
+    assert_eq!(before["sources"]["connections.per_job"]["layer"], "policy");
+    assert_eq!(
+        before["policy"],
+        json!({
+            "origin": "/etc/bitwire/policy.toml",
+            "ignoredKeys": [
+                { "key": "remote.enabled", "layer": "policy", "reason": "no_such_setting" }
+            ],
+        })
+    );
 }

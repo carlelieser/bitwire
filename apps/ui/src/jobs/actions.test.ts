@@ -5,7 +5,7 @@ import { finishedIds, isAvailable, menuGroups, openOnEnter, type QueueChoice, qu
 import type { Row } from "./table";
 
 function row(id: string, state: JobState, queue = "q1"): Row {
-  return { job: { id, state, queue } as JobView, speed: 0, connections: 0 };
+  return { job: { id, state, queue } as JobView, speed: 0, connections: 0, revision: 0 };
 }
 
 describe("finishedIds", () => {

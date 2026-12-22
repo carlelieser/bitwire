@@ -160,10 +160,10 @@ describe("draft", () => {
 });
 
 describe("actions", () => {
-  function stores(refusal?: string) {
+  function stores(refusal?: string, locked: (keyof SettingsView)[] = []) {
     const resets: unknown[] = [];
     const client = createClientSettings({ storage: memory('{"theme":"dark"}'), announce: () => undefined });
-    const engine = { reset: (keys?: (keyof SettingsView)[]) => (resets.push(keys), Promise.resolve(refusal)) };
+    const engine = { reset: (keys?: (keyof SettingsView)[]) => (resets.push(keys), Promise.resolve(refusal)), isPolicyLocked: (key: keyof SettingsView) => locked.includes(key) };
     return { resets, client, stores: { client, engine } as unknown as Stores };
   }
 
@@ -176,6 +176,14 @@ describe("actions", () => {
     await restore(subject.stores, "appearance");
     expect(subject.resets).toHaveLength(1);
     expect(subject.client.settings()).toEqual(DEFAULTS);
+  });
+
+  it("restores a section without the keys the managed policy locks, which the engine would refuse by name", async () => {
+    const subject = stores(undefined, ["update.check", "storage.default_dir"]);
+
+    await restore(subject.stores, "general");
+
+    expect(subject.resets).toEqual([["clipboard.enabled", "clipboard.extensions", "update.channel"]]);
   });
 
   it("restores the checksum discovery switch with the Downloads section", async () => {

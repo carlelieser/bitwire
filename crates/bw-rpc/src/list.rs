@@ -9,7 +9,8 @@ use bw_core::search::{QueryLimit, SearchText};
 use bw_core::time::Timestamp;
 use serde_json::Value;
 
-use crate::jobs::{app_error, invalid_params, job_id, job_view};
+use crate::errors::{app_error, invalid_params};
+use crate::jobs::{job_id, job_view};
 use crate::queues::queue_id;
 use crate::{Outcome, parse, reply};
 

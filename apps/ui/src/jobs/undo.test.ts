@@ -28,7 +28,7 @@ function engine(restore: (params: JobRestoreParams) => Promise<unknown>): { api:
   return { api: new EngineApi({ call } as unknown as EngineTransport), calls };
 }
 
-const finished: Row[] = [{ job: { id: "j0", state: "complete" } as JobView, speed: 0, connections: 0 }];
+const finished: Row[] = [{ job: { id: "j0", state: "complete" } as JobView, speed: 0, connections: 0, revision: 0 }];
 
 async function removedThenUndone(api: EngineApi, queue: ToastQueue): Promise<void> {
   await removalRunner(api, queue)(planRemoval(finished), new Set(["trash"]));

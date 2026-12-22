@@ -66,6 +66,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
 | `request-options` | Downloads with saved headers and cookies, a user agent, a referrer, and a connection limit, for the editor's Advanced section: one with all of them, headers only, a cookie only, none, one downloading, and four whose keychain fails reading (`keychain-read-locked`, `keychain-read-lost`) or saving (`keychain-save-locked`, `keychain-save-lost`) the options, as the word in the name says |
+| `request` | The Request tab, with these downloads: `options-all-saved` (every option saved), `options-headers-only`, `options-cookie-only`, `options-none`, `options-while-downloading`, `options-finished` (a referrer, no **Edit…**), `options-slow-read` (every read takes 4 s: the loading line), `options-keychain-read-locked` and `options-keychain-read-lost` (reading the options fails and stays failed), `options-keychain-read-recovers` (a locked keychain: four reads fail, the fifth, **Retry** after the automatic ones, answers), and `options-keychain-save-locked` and `options-keychain-save-lost` (their reads answer; saving in the editor fails). |
 | `low-space` | 2 GB free, for the add dialog's warning |
 | `space-unreadable` | The engine cannot read the free space |
 | `undo-files-gone` | **Undo** brings rows back, but the Trash was emptied of their files |
@@ -73,9 +74,10 @@ Scenarios (`src/preview/scenario.ts`):
 | `engine-stops` | The engine goes away after 3 s and stays away |
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
-| `start-failed`, `start-failed-config`, `start-failed-newer` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update |
+| `start-failed`, `start-failed-config`, `start-failed-newer`, `start-failed-policy` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update; the fourth says the organization's managed policy cannot be applied and to contact an administrator, with only **Restart engine** |
 | `limit-custom` | The engine's download limit is 3 MB/s, which is no preset: the status bar says so and the speed limit window starts from it |
-| `limit-fixed` | A variable fixes the download limit at 2 MB/s, so every change is refused: the speed limit window, the status bar popover, and the palette show the engine's message, as it names no rule |
+| `limit-fixed` | A variable fixes the download limit at 2 MB/s, so every change is refused: the speed limit window, the status bar popover, and the palette say the variable sets it |
+| `limit-policy` | The managed policy fixes the download limit at 2 MB/s, so every change is refused: the speed limit window, the status bar popover, and the palette say "Set by your organization's policy." |
 | `limits-stored`, `limits-file`, `limits-variable` | Settings > Limits with a stored limit and 8 presets (a ninth is refused), a limit and presets from `config.toml`, and ones a variable fixes; the queues Work and Overnight carry speed limits in every scenario |
 | `clipboard-on` | The clipboard monitor on, with its extension list |
 | `clipboard-blocked`, `clipboard-focused-only`, `clipboard-unreadable` | The monitor on where the system refuses every look, shows the clipboard to a focused window only, or can't be asked |

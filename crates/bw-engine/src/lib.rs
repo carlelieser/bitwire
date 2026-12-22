@@ -5,6 +5,7 @@
 //! opening the database.
 
 mod layers;
+mod notices;
 mod token;
 mod wiring;
 
@@ -13,16 +14,17 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+pub use bw_adapter_os::{NoPolicy, OsPolicy, TomlPolicy};
 use bw_core::exit;
 use bw_core::paths::{self, Endpoint};
-use bw_core::ports::{StateError, StateErrorKind};
+use bw_core::ports::{PolicyPort, StateError, StateErrorKind};
 use bw_rpc::{Listener, ServerConfig};
 use bw_store_sqlite::SqliteStore;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 /// Where an engine keeps its files and listens.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct EngineConfig {
     pub data_dir: PathBuf,
     pub endpoint: Endpoint,
@@ -30,13 +32,16 @@ pub struct EngineConfig {
     pub download_dir: PathBuf,
     /// Where `config.toml` is read from.
     pub config_dir: PathBuf,
-    /// `--set <key>=<value>`, the settings layer over every other.
+    /// `--set <key>=<value>`, the settings layer under the managed policy.
     pub settings_flags: Vec<(String, String)>,
+    /// Where the managed policy is read from (ARCHITECTURE §12.4): the
+    /// machine's own unless replaced.
+    pub policy: Arc<dyn PolicyPort>,
 }
 
 impl EngineConfig {
     /// An engine using `data_dir`, listening where clients look for it,
-    /// with its `config.toml` there too.
+    /// with its `config.toml` there too, under the machine's managed policy.
     pub fn for_data_dir(data_dir: PathBuf) -> Self {
         let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
         let endpoint = paths::endpoint(&data_dir, runtime_dir.as_deref());
@@ -47,7 +52,15 @@ impl EngineConfig {
             endpoint,
             download_dir,
             settings_flags: Vec::new(),
+            policy: Arc::new(OsPolicy::system()),
         }
+    }
+
+    /// The same engine reading its managed policy from `policy`.
+    #[must_use]
+    pub fn with_policy(mut self, policy: Arc<dyn PolicyPort>) -> Self {
+        self.policy = policy;
+        self
     }
 
     /// The platform's per-user locations (ARCHITECTURE §8.2).
@@ -68,9 +81,12 @@ pub enum StartError {
         source: io::Error,
     },
     State(StateError),
-    /// A settings layer holds a value this engine refuses, or `config.toml`
-    /// is not TOML; the reason names where.
+    /// A settings layer holds a value this engine refuses, `config.toml` is
+    /// not TOML, or the managed policy cannot be read; the reason names where.
     Settings(String),
+    /// The managed policy cannot be read or holds a value the engine
+    /// refuses; the reason names where.
+    Policy(String),
     /// An adapter or the application engine could not start.
     Setup(String),
 }
@@ -88,6 +104,7 @@ impl std::fmt::Display for StartError {
             }
             Self::State(error) => write!(formatter, "could not open engine state: {error}"),
             Self::Settings(reason) => write!(formatter, "invalid settings: {reason}"),
+            Self::Policy(reason) => write!(formatter, "managed policy: {reason}"),
             Self::Setup(reason) => write!(formatter, "could not start the engine: {reason}"),
         }
     }
@@ -99,6 +116,7 @@ impl StartError {
         match self {
             Self::AlreadyRunning(_) => exit::ALREADY_RUNNING,
             Self::Settings(_) => exit::INVALID_SETTINGS,
+            Self::Policy(_) => exit::INVALID_POLICY,
             Self::State(error) if error.kind == StateErrorKind::NewerSchema => exit::NEWER_DATABASE,
             _ => 1,
         }
@@ -157,6 +175,13 @@ impl Engine {
             server,
             _lock: lock,
         })
+    }
+
+    /// What the engine left out of the managed policy, one line each, for
+    /// the process that runs it to log.
+    pub fn policy_notices(&self) -> Vec<String> {
+        let policy = self.app.settings().policy;
+        policy.as_ref().map(notices::policy_notices).unwrap_or_default()
     }
 
     pub fn endpoint(&self) -> &Endpoint {

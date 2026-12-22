@@ -12,7 +12,7 @@ export interface EngineInfo {
 }
 
 /** What the shell found out about why the engine did not start. */
-export type FailureReason = "other" | "invalidConfiguration" | "invalidSettings" | "newerData";
+export type FailureReason = "other" | "invalidConfiguration" | "invalidSettings" | "invalidPolicy" | "newerData";
 
 /** What happened to the connection every window shares. */
 export type EngineChange =

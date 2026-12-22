@@ -3,6 +3,7 @@
 pub mod api;
 pub mod bandwidth;
 pub mod checksum;
+pub mod dotted;
 pub mod exit;
 pub mod filename;
 pub mod ids;
