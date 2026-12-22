@@ -1504,7 +1504,7 @@ read as the engine starts, whatever its data folder:
 | --------------- | ---------------------------------------------------------------------- | ----- |
 | Linux, FreeBSD  | `/etc/bitwire/policy.toml`                                             | TOML as in `config.toml`: tables or dotted keys |
 | macOS           | `/Library/Managed Preferences/io.github.carlelieser.bitwire.plist`, the file a configuration profile for the app's bundle identifier writes | A property list of dictionaries or dotted keys; strings, numbers, booleans, and arrays only |
-| Windows         | Values under `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`          | One value per key, named by the dotted key: `REG_DWORD` for a number, or 0 or 1 for a switch; `REG_SZ` for text; `REG_MULTI_SZ` for a list |
+| Windows         | Values under `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`          | One value per key, named by the dotted key: `REG_DWORD` for a number, or 0 or 1 for a switch; `REG_SZ` for text; `REG_MULTI_SZ` for a list. `REG_EXPAND_SZ` is refused: the engine expands no variables, so the value must be `REG_SZ`, and any other type is refused too |
 
 No file or key is no policy. A key the policy names is locked: its value
 is the policy's, `settings.get` reports its source as `policy` with the
