@@ -70,13 +70,7 @@ impl std::error::Error for LocatorError {}
 impl fmt::Display for Locator {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Url(url) if has_login(url) => {
-                let mut shown = url.clone();
-                // A URL that holds a user name has a host, so both succeed.
-                let _ = shown.set_username("");
-                let _ = shown.set_password(None);
-                formatter.write_str(shown.as_str())
-            }
+            Self::Url(url) if has_login(url) => formatter.write_str(without_url_login(url).as_str()),
             Self::Url(url) => formatter.write_str(url.as_str()),
             Self::Magnet(magnet) => formatter.write_str(magnet.as_str()),
             Self::File(path) => write!(formatter, "{}", path.display()),
@@ -87,6 +81,20 @@ impl fmt::Display for Locator {
 const INFO_HASH_PREFIXES: [&str; 2] = ["urn:btih:", "urn:btmh:"];
 
 impl Locator {
+    /// Whether the input is a URL holding a user name or password.
+    pub fn has_login(&self) -> bool {
+        matches!(self, Self::Url(url) if has_login(url))
+    }
+
+    /// The input without the user name and password its URL may hold.
+    #[must_use]
+    pub fn without_login(&self) -> Self {
+        match self {
+            Self::Url(url) => Self::Url(without_url_login(url)),
+            other => other.clone(),
+        }
+    }
+
     /// The origin (scheme, host, and port) the input's cookies and headers
     /// are bound to. A magnet link or file is an origin of its own, equal
     /// to no other.
@@ -134,6 +142,14 @@ impl Locator {
 
 fn has_login(url: &Url) -> bool {
     !url.username().is_empty() || url.password().is_some()
+}
+
+fn without_url_login(url: &Url) -> Url {
+    let mut bare = url.clone();
+    // Only a URL with a host can hold a login, and such a URL can drop it.
+    let _ = bare.set_username("");
+    let _ = bare.set_password(None);
+    bare
 }
 
 /// `text` without what comes before the last `@` of the authority that

@@ -74,17 +74,11 @@ fn is_upgrade(bound: &Url, hop: &Url) -> bool {
 /// `http`. A password without a user name is dropped with it. Credentials
 /// the job could not send are refused at `input`, the link that holds them.
 pub fn take_login(input: Locator) -> Result<(Locator, Option<Credentials>), RequestRefusal> {
-    let Locator::Url(mut url) = input else {
+    let Locator::Url(url) = &input else {
         return Ok((input, None));
     };
     let user_name = decoded(url.username());
     let password = decoded(url.password().unwrap_or(""));
-    let has_login = !url.username().is_empty() || url.password().is_some();
-    if has_login {
-        url.set_username("").expect("a URL with a user name can drop it");
-        url.set_password(None)
-            .expect("a URL with a user name can drop the password");
-    }
     let can_send_unencrypted = url.scheme() == "http";
     let credentials = (!user_name.expose().is_empty()).then(|| Credentials {
         login: Login::Password { user_name, password },
@@ -93,7 +87,7 @@ pub fn take_login(input: Locator) -> Result<(Locator, Option<Credentials>), Requ
     if let Some(given) = &credentials {
         check(given).map_err(|refusal| refusal.at("input"))?;
     }
-    Ok((Locator::Url(url), credentials))
+    Ok((input.without_login(), credentials))
 }
 
 fn decoded(text: &str) -> Secret {
