@@ -6,6 +6,8 @@
 //! when a test moves it; each server sees one job's requests one after
 //! another, as a single connection sends them.
 
+mod support;
+
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -88,18 +90,12 @@ impl Setup {
         self.engine.add(new).await.expect("add").id
     }
 
-    /// Waits for the job to reach a state `is_reached` takes, reading it
-    /// again after each event the engine publishes.
     async fn reaches(&self, id: JobId, is_reached: impl Fn(State) -> bool) -> State {
-        let mut published = self.events.published();
-        loop {
-            published.mark_unchanged();
-            let state = self.engine.job(id).await.expect("job").state;
-            if is_reached(state) {
-                return state;
-            }
-            published.changed().await.expect("the sink lives");
-        }
+        let watched = support::Watched {
+            engine: &self.engine,
+            events: &self.events,
+        };
+        watched.reaches(id, is_reached).await
     }
 
     async fn ended(&self, id: JobId) -> State {
