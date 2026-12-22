@@ -186,7 +186,11 @@ context never makes a key; a row whose key is missing fails alone.
 An engine that never stores a context never reaches the keychain.
 Keychain calls run one at a time on a thread of their own, and fetches of
 a key already being fetched share that call's result, so a keychain that
-hangs on a system prompt parks that one thread, never the runtime's. Deleting
+hangs on a system prompt parks that one thread, never the runtime's.
+The engine overwrites a context's secrets, its sealed JSON, and the key
+when it drops them, but not the copies others make: the HTTP client's
+request buffers, the keychain's, buffers the allocator moved or freed
+before the drop, swap, and core dumps. Deleting
 a data folder leaves its key in the keychain, unused: no other folder has
 its id, and Bitwire cannot tell the folder is gone, so removing the entry
 is left to the uninstaller or the user. A copied data folder shares its
