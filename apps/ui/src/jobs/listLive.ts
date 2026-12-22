@@ -77,6 +77,7 @@ export function createJobList(data: JobsData, environment: ListEnvironment) {
   const resolved = createMemo(() => (data.refresh.revision(), resolve(input.filters())));
   const query = createQueryText(input.text, scheduler);
   const [anchorIndex, setAnchorIndex] = createSignal<number | null>(null);
+  const [isWaiting, setWaiting] = createSignal(false);
   const window = createWindow(data, environment, setAnchorIndex);
   createComputed(on(environment.view, (view) => input.setFilters(filtersForView(input.filters(), view))));
   dropGone(data, input);
@@ -120,7 +121,9 @@ export function createJobList(data: JobsData, environment: ListEnvironment) {
     sort: input.sort,
     setSort: input.setSort,
     phase,
-    isReading: () => phase() === "pending",
+    /** A search's first page, or a key's ids, are still to come: the field's icon pulses and the grid is busy. */
+    isReading: () => phase() === "pending" || isWaiting(),
+    setWaiting,
     problem: () => (revision(), listProblem(window, input.sort())),
     anchorIndex,
     clearAnchor: () => setAnchorIndex(null),

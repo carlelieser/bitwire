@@ -132,6 +132,7 @@ function ListColumn(props: { list: ListAndDetailsProps; state: ListState; column
           isMac={list.isMac}
           isDimmed={list.isDimmed}
           isBusy={list.isBusy}
+          onWaiting={list.list.setWaiting}
           onAction={list.onAction}
           onSort={sort}
           viewKey={() => `${viewKey(list.view())}\n${list.searchKey()}`}
