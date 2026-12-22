@@ -2,9 +2,12 @@ mod support;
 
 use std::sync::Arc;
 
-use bw_app::{AppError, Settings};
-use bw_core::api::settings::{CategorySetting, RemoteChange, SettingsPatch, UpdateChannel};
+use bw_app::{AddJob, AppError, Settings};
+use bw_core::api::settings::{
+    CategorySetting, RemoteChange, SettingLayer, SettingSource, SettingsPatch, SettingsView, UpdateChannel,
+};
 use bw_core::category::builtin_defaults;
+use bw_core::locator::Locator;
 use bw_core::ports::{Preallocate, StatePort};
 use bw_testkit::fakes::MemoryState;
 use support::{Fixture, GatedProtocol, Setup, folder};
@@ -93,8 +96,10 @@ async fn a_reset_forgets_the_stored_values_of_its_keys() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_reset_without_keys_puts_every_setting_back() {
+async fn a_reset_without_keys_puts_every_setting_but_the_categories_back() {
     let (state, fixture) = changed().await;
+
+    let kept = fixture.engine.settings();
 
     let view = fixture.engine.reset_settings(None).await.expect("reset");
 
@@ -103,7 +108,25 @@ async fn a_reset_without_keys_puts_every_setting_back() {
         ..Setup::default()
     };
     let defaults = Fixture::start_with(fresh, GatedProtocol::open()).await;
-    assert_eq!(view, defaults.engine.settings());
+    let mut expected = SettingsView {
+        categories_builtin: kept.categories_builtin,
+        categories_user: kept.categories_user,
+        ..defaults.engine.settings()
+    };
+    for key in ["categories.builtin", "categories.user"] {
+        let stored = SettingSource {
+            layer: SettingLayer::Stored,
+            origin: None,
+        };
+        expected.sources.insert(key.to_owned(), stored);
+    }
+    assert_eq!(view, expected);
+    let catalogue = serde_json::to_value(&view).expect("view serializes");
+    for key in catalogue.as_object().expect("an object").keys() {
+        let kept = state.setting(key).await.expect("read").is_some();
+        let named = ["categories.builtin", "categories.user"].contains(&key.as_str());
+        assert_eq!(kept, named, "{key}");
+    }
     drop(fixture);
     let setup = Setup {
         state,
@@ -131,4 +154,41 @@ async fn a_refused_reset_changes_nothing() {
     }
 
     assert_eq!(fixture.engine.settings(), before);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reset_without_keys_leaves_the_stored_categories_and_their_jobs() {
+    let (state, fixture) = changed().await;
+    let job = fixture
+        .engine
+        .add(AddJob {
+            input: Locator::parse("https://example.com/ubuntu.iso").expect("URL"),
+            directory: None,
+            queue: None,
+        })
+        .await
+        .expect("add");
+    assert_eq!(job.category, "isos");
+
+    fixture.engine.reset_settings(None).await.expect("reset");
+
+    assert_eq!(fixture.engine.job(job.id).await.expect("job").category, "isos");
+    assert!(state.setting("categories.user").await.expect("read").is_some());
+    assert!(state.setting("categories.builtin").await.expect("read").is_some());
+    assert_eq!(state.setting("connections.per_job").await.expect("read"), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reset_naming_a_category_list_clears_it() {
+    let (_, fixture) = changed().await;
+    let user = vec!["categories.user".to_owned()];
+    let builtin = vec!["categories.builtin".to_owned()];
+
+    let view = fixture.engine.reset_settings(Some(user)).await.expect("reset");
+    assert_eq!(view.categories_user, Vec::new());
+    assert_eq!(view.categories_builtin, reversed_builtins());
+
+    let view = fixture.engine.reset_settings(Some(builtin)).await.expect("reset");
+    let defaults: Vec<CategorySetting> = builtin_defaults().iter().map(CategorySetting::from).collect();
+    assert_eq!(view.categories_builtin, defaults);
 }

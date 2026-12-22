@@ -64,6 +64,22 @@ describe("the fake engine's categories", () => {
     expect(after.category).toBe("disk_images");
   });
 
+  it("leaves the categories and their jobs alone when every setting is reset, and clears a list that is named", async () => {
+    const engine = new FakeEngine(SCENARIOS.empty, NOW);
+    const isos = { id: "isos", name: "ISOs", extensions: ["iso"] };
+    await engine.settingsPatch({ "categories.user": [isos], "connections.per_job": 3 });
+    const [job] = (await engine.jobAdd({ inputs: ["https://example.com/ubuntu.iso"] })).jobs;
+
+    const all = await engine.settingsReset({});
+    const kept = await engine.jobGet({ id: job?.id ?? "" });
+
+    expect(all["connections.per_job"]).not.toBe(3);
+    expect(all["categories.user"]).toEqual([isos]);
+    expect(kept.category).toBe("isos");
+    expect((await engine.settingsReset({ keys: ["categories.user"] }))["categories.user"]).toEqual([]);
+    expect((await engine.jobGet({ id: job?.id ?? "" })).category).toBe("disk_images");
+  });
+
   it("refuses an id that names no category where it was given", async () => {
     const engine = new FakeEngine(SCENARIOS.empty, NOW);
     const [job] = (await engine.jobAdd({ inputs: ["https://example.com/film.mkv"] })).jobs;

@@ -32,6 +32,7 @@ async fn an_invalid_header_is_named_by_its_place_alone() {
             headers: headers
                 .map(|(name, value)| (name.to_owned(), Secret::new(value)))
                 .into(),
+            origin: Some(server.url("/file").origin()),
             ..RequestContext::default()
         },
         options: RequestOptions::default(),

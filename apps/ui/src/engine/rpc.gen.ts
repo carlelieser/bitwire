@@ -413,7 +413,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "credentials" | "query" | "category" | "categories.builtin" | "categories.user" | "cursor" | "ids";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -703,37 +703,12 @@ export interface LimitsEvent {
   seq: number;
 }
 
-/**
- * What `job.list` answers with besides its cursor and total.
- */
-export type ListFields = "ids";
-
 export interface ListResult {
-  /**
-   * With `fields` `ids`, the page's job ids, in its order.
-   */
-  ids?: string[];
-  /**
-   * Empty when `fields` is `ids`.
-   */
   jobs: JobView[];
   /**
    * Absent on the last page.
    */
   nextCursor?: string;
-  /**
-   * How many jobs the query and filters match in all; on the first
-   * page only, the one asked for without a cursor.
-   */
-  total?: number;
-}
-
-/**
- * `job.list`'s order: by `by`, then by id, both in `direction`.
- */
-export interface ListSort {
-  by: SortField;
-  direction: SortDirection;
 }
 
 /**
@@ -1229,13 +1204,6 @@ export interface SettingsView {
   "update.check": boolean;
 }
 
-export type SortDirection = "ascending" | "descending";
-
-/**
- * What `job.list` sorts by (FEATURES §5 "Sorting and order").
- */
-export type SortField = "added" | "name" | "size" | "state" | "checksum";
-
 /**
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.
  */
@@ -1301,19 +1269,9 @@ export interface JobListParams {
    */
   category?: string;
   /**
-   * `nextCursor` from the previous page of the same order.
+   * `nextCursor` from the previous page.
    */
   cursor?: string;
-  /**
-   * `ids` to answer with the page's job ids instead of its jobs, paged
-   * by the same cursor.
-   */
-  fields?: ListFields;
-  /**
-   * Only these jobs, by id; 1 to 1,000 of them. An id of no job, as of
-   * one removed, matches none.
-   */
-  ids?: string[];
   /**
    * 1 to 1,000; defaults to 100.
    */
@@ -1342,10 +1300,6 @@ export interface JobListParams {
    * Only jobs in this queue, by id.
    */
   queue?: string;
-  /**
-   * The order; by id, so oldest first, when absent.
-   */
-  sort?: ListSort;
   /**
    * Only jobs in one of these states; at least one.
    */
@@ -1704,7 +1658,7 @@ export interface SettingsPatchParams {
  */
 export interface SettingsResetParams {
   /**
-   * The keys to reset, such as `connections.per_job`; every one when absent.
+   * The keys to reset, such as `connections.per_job`; every one but the categories when absent.
    */
   keys?: string[];
 }
@@ -1791,7 +1745,7 @@ export class EngineApi {
   }
 
   /**
-   * Jobs oldest first or in a sort, a page at a time.
+   * Jobs oldest first, a page at a time.
    */
   jobList(params: JobListParams = {}): Promise<ListResult> {
     return this.caller.call("job.list", params) as Promise<ListResult>;
@@ -1854,7 +1808,7 @@ export class EngineApi {
   }
 
   /**
-   * Gives a failed job a new link and queues it again.
+   * Gives a failed job a new link and queues it again. A link on another origin is refused while the job holds saved secrets, which go only to their own.
    */
   jobRefreshSource(params: JobRefreshSourceParams): Promise<JobView> {
     return this.caller.call("job.refreshSource", params) as Promise<JobView>;
@@ -1945,7 +1899,7 @@ export class EngineApi {
   }
 
   /**
-   * Puts the given settings, or every one, back to the defaults.
+   * Puts the given settings back to the defaults; with no keys, every setting but the categories.
    */
   settingsReset(params: SettingsResetParams = {}): Promise<SettingsView> {
     return this.caller.call("settings.reset", params) as Promise<SettingsView>;
