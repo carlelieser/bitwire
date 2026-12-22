@@ -2,7 +2,6 @@
 
 use std::io;
 use std::path::Path;
-use std::process::Child;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -61,7 +60,7 @@ async fn says_why_when_the_engine_cannot_be_started() {
     assert!(
         error
             .cause
-            .starts_with("Bitwire can't start the engine at no-such-engine"),
+            .starts_with("Bitwire can't start the engine: no-such-engine: "),
         "{error}"
     );
 }
@@ -135,7 +134,7 @@ impl Connect for Leaving {
 }
 
 impl Launch for Leaving {
-    async fn start(&self) -> Result<(Client, Option<Child>), Failure> {
+    async fn start(&self) -> Result<(Client, Option<link::Started>), Failure> {
         self.starts.fetch_add(1, Ordering::SeqCst);
         let client = Client::connect(&self.started).await;
         let client = client.map_err(|error| Failure::from(error.to_string()))?;
@@ -190,7 +189,7 @@ impl Connect for Listening<'_> {
 }
 
 impl Launch for Listening<'_> {
-    async fn start(&self) -> Result<(Client, Option<Child>), Failure> {
+    async fn start(&self) -> Result<(Client, Option<link::Started>), Failure> {
         self.0.start().await
     }
 }
@@ -232,37 +231,23 @@ async fn stop_returns_once_the_engine_no_longer_listens() {
     link::stop(&data_dir).await.expect("nothing left to stop");
 }
 
-/// Stands in for an engine that finds the data folder taken once.
-#[cfg(unix)]
-#[tokio::test]
-async fn an_engine_that_found_the_folder_taken_is_tried_again() {
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_asks_the_engine_where_it_listens_past_a_stale_record() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let script = dir.path().join("engine.sh");
-    let tried = dir.path().join("tried");
-    let text = format!(
-        "#!/bin/sh\nif [ -e '{0}' ]; then exit 7; fi\ntouch '{0}'\nexit 3\n",
-        tried.display()
-    );
-    write_executable(&script, &text);
-
-    let error = link::open(&Folders::in_data(dir.path().join("data")), &script)
+    let data_dir = dir.path().join("data");
+    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy)))
         .await
-        .map(|(_, info)| info)
-        .expect_err("the second try stops with another status");
+        .expect("engine");
+    let running = tokio::spawn(async move {
+        engine.stop_requested().await;
+        engine.shutdown().await;
+    });
+    let stale = Endpoint::Socket(data_dir.join("stale.sock"))
+        .record()
+        .expect("a record");
+    std::fs::write(paths::endpoint_record(&data_dir), stale).expect("write a stale record");
 
-    assert!(error.cause.contains("exit status: 7"), "{error}");
-}
+    link::stop(&data_dir).await.expect("stop");
 
-/// Writes an executable from a child process. A file this process writes
-/// can be held open for writing by a child another test forks at that
-/// moment, and running it then fails with ETXTBSY.
-#[cfg(unix)]
-fn write_executable(path: &Path, text: &str) {
-    let status = std::process::Command::new("sh")
-        .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
-        .arg(path)
-        .arg(text)
-        .status()
-        .expect("spawn sh");
-    assert!(status.success(), "writing {} failed: {status}", path.display());
+    running.await.expect("the engine was asked to stop");
 }

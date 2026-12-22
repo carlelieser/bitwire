@@ -101,6 +101,7 @@ windows-sys = { version = "0.61", features = [
 [dev-dependencies]
 base64 = "0.22"
 bw-engine.workspace = true
+bw-testkit.workspace = true
 minisign = "0.11"
 tauri = { version = "2.13", features = ["test"] }
 tempfile = "3"

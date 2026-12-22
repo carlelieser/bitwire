@@ -2,6 +2,9 @@
 //! reach the engine only through these commands, never the socket
 //! (ARCHITECTURE §10.1).
 
+// The app owns its process: what the window cannot show goes to its stderr.
+#![allow(clippy::print_stderr)]
+
 pub mod add;
 pub mod call_failure;
 pub mod clipboard;

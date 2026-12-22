@@ -2,17 +2,19 @@
 //! connection").
 
 use std::future::Future;
+use std::io;
 use std::path::Path;
 use std::process::Child;
 use std::time::{Duration, Instant};
 
-use bw_core::paths::{self, Endpoint};
+use bw_core::paths;
 use bw_core::ports::ClockPort;
-use bw_rpc_client::Client;
+use bw_rpc_client::location;
 
+use super::Started;
 use super::clock::TokioClock;
 use super::holder::{self, Signal};
-use super::{POLL, endpoint, engine_binary, hello};
+use super::{POLL, engine_binary, hello};
 
 /// From asking the engine to stop until SIGTERM to the process holding
 /// `engine.lock`.
@@ -43,13 +45,34 @@ const STEPS: [Step; 3] = [
     },
 ];
 
+/// A process this shell started, whose exit a stop collects.
+pub trait Owned: Send {
+    fn has_ended(&mut self) -> io::Result<bool>;
+}
+
+impl Owned for Started {
+    fn has_ended(&mut self) -> io::Result<bool> {
+        Ok(self.try_wait()?.is_some())
+    }
+}
+
+impl Owned for Child {
+    fn has_ended(&mut self) -> io::Result<bool> {
+        Ok(self.try_wait()?.is_some())
+    }
+}
+
 /// Stops the engine for `data_dir`, if one runs, and waits until it is gone.
 pub async fn stop(data_dir: &Path) -> Result<(), String> {
     stop_owned(data_dir, &engine_binary(), None).await
 }
 
 /// As [`stop`], and waits for `process` too when this shell started it.
-pub async fn stop_owned(data_dir: &Path, engine: &Path, process: Option<&mut Child>) -> Result<(), String> {
+pub async fn stop_owned(
+    data_dir: &Path,
+    engine: &Path,
+    process: Option<&mut dyn Owned>,
+) -> Result<(), String> {
     let stopper = Stopper {
         engine,
         clock: &TokioClock,
@@ -67,18 +90,14 @@ pub struct Stopper<'a> {
 
 impl Stopper<'_> {
     /// As [`stop_owned`].
-    pub async fn stop(&self, data_dir: &Path, process: Option<&mut Child>) -> Result<(), String> {
+    pub async fn stop(&self, data_dir: &Path, process: Option<&mut dyn Owned>) -> Result<(), String> {
         let lock = paths::lock(data_dir);
-        let endpoint = endpoint(data_dir);
         let asked = self.clock.now();
         // A refusal or silence is what a stuck engine does; the signals answer it.
-        drop(
-            self.within(TERMINATE_AFTER, ask_to_stop(data_dir, &endpoint))
-                .await,
-        );
+        drop(self.within(TERMINATE_AFTER, ask_to_stop(data_dir)).await);
         for step in &STEPS {
             if self.is_released(&lock, asked + step.until).await? {
-                self.wait_until_unreachable(&endpoint).await?;
+                self.wait_until_unreachable(data_dir).await?;
                 return self.reap(process).await;
             }
             if let Some(signal) = step.signal {
@@ -110,9 +129,11 @@ impl Stopper<'_> {
         }
     }
 
-    async fn wait_until_unreachable(&self, endpoint: &Endpoint) -> Result<(), String> {
+    /// Tries where the record says, then where it is computed, as the
+    /// engine is reached ([`location::connect`]).
+    async fn wait_until_unreachable(&self, data_dir: &Path) -> Result<(), String> {
         let deadline = self.clock.now() + EXIT_WITHIN;
-        while Client::connect(endpoint).await.is_ok() {
+        while location::connect(data_dir).await.is_ok() {
             if self.clock.now() > deadline {
                 return Err("The engine didn't stop in time.".into());
             }
@@ -123,14 +144,14 @@ impl Stopper<'_> {
 
     /// Collects the exit of an engine this shell started. One still running
     /// holds no lock, so it is not the engine of this folder and is left to end.
-    async fn reap(&self, process: Option<&mut Child>) -> Result<(), String> {
+    async fn reap(&self, process: Option<&mut dyn Owned>) -> Result<(), String> {
         let Some(process) = process else { return Ok(()) };
         let deadline = self.clock.now() + EXIT_WITHIN;
         while self.clock.now() < deadline {
-            let status = process
-                .try_wait()
+            let has_ended = process
+                .has_ended()
                 .map_err(|error| format!("Bitwire lost track of the engine: {error}."))?;
-            if status.is_some() {
+            if has_ended {
                 return Ok(());
             }
             self.clock.sleep(POLL).await;
@@ -139,8 +160,10 @@ impl Stopper<'_> {
     }
 }
 
-async fn ask_to_stop(data_dir: &Path, endpoint: &Endpoint) -> Result<(), String> {
-    let Ok(client) = Client::connect(endpoint).await else {
+/// Asks where the engine is reached: a stale record does not hide one that
+/// listens where it is computed.
+async fn ask_to_stop(data_dir: &Path) -> Result<(), String> {
+    let Ok(client) = location::connect(data_dir).await else {
         return Ok(());
     };
     let (mut client, _) = hello(data_dir, client).await?;

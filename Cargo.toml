@@ -30,3 +30,9 @@ unsafe_code = "deny"
 
 [workspace.lints.clippy]
 too_many_lines = "warn"
+# An engine's stderr may be a pipe nobody reads; library code says what it
+# must through the engine's warnings (ARCHITECTURE §12.2). Crates that own a
+# terminal allow these themselves.
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
