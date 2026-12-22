@@ -1927,6 +1927,16 @@ is the empty list.
 | `remote.enabled`, `remote.listen` | `false`, `"127.0.0.1:8617"` | Remote mode                         |
 | `experimental.<flag>`          | `false`       | Feature flags ([FEATURES §8](FEATURES.md#8-feature-flags)) |
 
+**A refused start.** `bitwired` that refuses to start ends with a
+`bw_core::exit` status and, after its own `bitwired: <reason>` line,
+writes one marked line on stderr, `bitwired: refused: {"kind": …,
+"reason": …}`: the kind (`already_running`, `newer_database`,
+`invalid_settings`, `invalid_policy`, or none) and the reason only, such
+as the file or variable and the rule it breaks. A client that started the
+engine reads the refusal from that line alone and words it itself; its
+notices and warnings, such as a `config.toml` it does not read, are never
+taken for the refusal (the CLI shows them with `-v`).
+
 #### Managed policy
 
 An administrator sets keys for the whole machine in one place per system,

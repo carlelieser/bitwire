@@ -8,6 +8,7 @@ use bw_rpc_client::{location, start};
 use tokio::time::Instant;
 
 use super::attempt::{Missed, attempt};
+use super::started::said_besides;
 use super::{Launch, Launched, LocalEngine, Session};
 use crate::failure::Failure;
 
@@ -65,15 +66,28 @@ impl<L: Launch> LocalEngine<L> {
     /// pause; any other end fails the wait.
     async fn follow(&self, at: &Location, started: Started) -> Result<Started, Failure> {
         match started {
-            Started::Running(mut engine) => match engine.exited().map_err(|error| Failure::lost(&error))? {
-                None => Ok(Started::Running(engine)),
-                Some(exited) if start::is_started_again(exited.code) => Ok(Started::Held {
+            Started::Running(mut engine) => {
+                let exited = engine.exited().map_err(|error| Failure::lost(&error))?;
+                let Some(exited) = exited else {
+                    return Ok(Started::Running(engine));
+                };
+                self.note(said_besides(&exited));
+                if !start::is_started_again(exited.code) {
+                    return Err(Failure::ended(&exited));
+                }
+                Ok(Started::Held {
                     again: Instant::now() + self.start.restart,
-                }),
-                Some(exited) => Err(Failure::ended(&exited)),
-            },
+                })
+            }
             Started::Held { again } if Instant::now() >= again => self.launch(at).await,
             other => Ok(other),
+        }
+    }
+
+    /// Keeps `lines` for `-v`.
+    fn note(&self, lines: impl Iterator<Item = String>) {
+        if let Some(log) = &self.log {
+            log.lock().expect("the log").extend(lines);
         }
     }
 

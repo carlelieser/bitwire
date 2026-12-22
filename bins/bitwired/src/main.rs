@@ -8,7 +8,8 @@
 //! both, else from the platform's config folder. Each `--set` sets one setting over `config.toml`, the
 //! stored settings, and `BITWIRE_*` variables. A refused start exits with
 //! `bw_core::exit` codes: 3 when another engine runs, 78 when a settings
-//! layer is invalid, 1 otherwise; 2 is a usage error.
+//! layer is invalid, 1 otherwise; 2 is a usage error. A refused start also
+//! writes `bw_core::exit::Refused`'s marked line, which clients read.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -106,6 +107,7 @@ async fn main() -> ExitCode {
         Ok(engine) => engine,
         Err(error) => {
             say(format_args!("{error}"));
+            write_line(format_args!("{}", error.refused().line()));
             return ExitCode::from(error.exit_code());
         }
     };
@@ -130,7 +132,11 @@ async fn main() -> ExitCode {
 /// `bitwire` that started this engine has ended, so a failed write is
 /// dropped instead of ending the engine.
 fn say(line: std::fmt::Arguments<'_>) {
-    let _ = writeln!(std::io::stderr().lock(), "bitwired: {line}");
+    write_line(format_args!("bitwired: {line}"));
+}
+
+fn write_line(line: std::fmt::Arguments<'_>) {
+    let _ = writeln!(std::io::stderr().lock(), "{line}");
 }
 
 async fn log_warnings(mut warnings: broadcast::Receiver<String>) {

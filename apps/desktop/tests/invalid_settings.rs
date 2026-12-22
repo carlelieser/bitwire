@@ -39,6 +39,7 @@ fn engine() {
             }
             Err(error) => {
                 eprintln!("bitwired: {error}");
+                eprintln!("{}", error.refused().line());
                 std::process::exit(i32::from(error.exit_code()));
             }
         }
@@ -90,6 +91,20 @@ async fn an_invalid_config_file_is_an_invalid_configuration_with_the_engines_mes
         failure.cause.contains("connections.per_jobs is not a setting"),
         "{failure}"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_notice_said_before_the_refusal_is_not_taken_for_it() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let path = write_config(&data_dir, BAD_FILE);
+    let notice = "echo 'bitwired: notice: /old/config.toml is not read; settings come from /new/config.toml' >&2";
+
+    let failure = refused(&Folders::in_data(data_dir), &launcher(dir.path(), notice)).await;
+
+    assert_eq!(failure.reason, Reason::InvalidConfiguration);
+    let cause = format!("Your settings are invalid: {}", path.display());
+    assert!(failure.cause.starts_with(&cause), "{failure}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

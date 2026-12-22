@@ -1,12 +1,12 @@
 //! What the CLI says when the engine it waits for does not answer: worded
 //! from the start's outcome, the engine's exit status by `bw_core::exit`,
-//! and the engine's own reason on stderr.
+//! and the refusal the engine marked on stderr.
 
 use std::io;
 use std::path::Path;
 use std::time::Duration;
 
-use bw_core::exit::Refusal;
+use bw_core::exit::{Refusal, Refused};
 use bw_core::paths::Endpoint;
 
 use super::attempt::shown;
@@ -51,12 +51,18 @@ impl Failure {
         Self::new(exit::ENGINE_UNAVAILABLE, message)
     }
 
-    /// The engine this run started ended before it listened.
+    /// The engine this run started ended before it listened: worded from
+    /// the refusal it marked, else from its exit status.
     pub(super) fn ended(exited: &Exited) -> Self {
-        let refusal = exited.code.and_then(Refusal::of_status);
-        let reason = reason_in(&exited.said)
-            .map(str::to_owned)
-            .unwrap_or_else(|| format!("{} ({})", meaning(refusal), status(exited.code)));
+        let marked = Refused::find(&exited.said);
+        let refusal = match &marked {
+            Some(refused) => refused.kind,
+            None => exited.code.and_then(Refusal::of_status),
+        };
+        let reason = match marked {
+            Some(refused) => format!("{}: {}", meaning(refusal), refused.reason),
+            None => format!("{} ({})", meaning(refusal), status(exited.code)),
+        };
         let failure = Self::new(
             exit::ENGINE_UNAVAILABLE,
             format!("the engine didn't start: {reason}"),
@@ -66,6 +72,17 @@ impl Failure {
             None => failure,
         }
     }
+}
+
+/// What else the engine said, each line as `-v` shows it: its notices
+/// and warnings, never the refusal.
+pub(super) fn said_besides(exited: &Exited) -> impl Iterator<Item = String> + '_ {
+    exited
+        .said
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.is_empty() && Refused::find(line).is_none())
+        .map(|line| format!("the engine said: {}", line.strip_prefix("bitwired: ").unwrap_or(line)))
 }
 
 fn meaning(refusal: Option<Refusal>) -> &'static str {
@@ -92,10 +109,4 @@ fn status(code: Option<i32>) -> String {
         Some(code) => format!("exit status {code}"),
         None => "ended by a signal".to_owned(),
     }
-}
-
-/// The first thing the engine said, without its `bitwired: ` prefix.
-fn reason_in(said: &str) -> Option<&str> {
-    let line = said.lines().map(str::trim).find(|line| !line.is_empty())?;
-    Some(line.strip_prefix("bitwired: ").unwrap_or(line))
 }

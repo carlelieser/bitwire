@@ -90,6 +90,13 @@ async fn a_config_file_that_is_not_toml_refuses_the_start_and_names_the_file() {
 
     assert!(stderr.contains("invalid settings"), "{stderr}");
     assert!(stderr.contains(&path.display().to_string()), "{stderr}");
+    let refused = bw_core::exit::Refused::find(&stderr).expect("a marked refusal");
+    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidSettings));
+    assert!(
+        refused.reason.starts_with(&path.display().to_string()),
+        "{}",
+        refused.reason
+    );
 }
 
 #[tokio::test]

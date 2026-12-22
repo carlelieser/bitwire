@@ -49,6 +49,13 @@ pub async fn get<L: Launch>(data_dir: &Path, start: Start<L>) -> Ran {
     run_with(&args, move |global| LocalEngine::starting_with(global, start)).await
 }
 
+/// As [`get`], with `-v`.
+pub async fn get_verbose<L: Launch>(data_dir: &Path, start: Start<L>) -> Ran {
+    let data = data_dir.to_str().expect("UTF-8");
+    let args = ["config", "get", "connections.per_job", "-v", "--data-dir", data];
+    run_with(&args, move |global| LocalEngine::starting_with(global, start)).await
+}
+
 /// An engine that runs until the launcher is dropped.
 struct Running;
 

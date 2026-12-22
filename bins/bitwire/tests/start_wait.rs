@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use support::Ran;
-use support::launcher::{DEADLINES, Scripted, get, start};
+use support::launcher::{DEADLINES, Scripted, get, get_verbose, start};
 use tokio::time::Instant;
 
 /// Far past every deadline and poll here, so a run that would wait for
@@ -119,21 +119,46 @@ fn shown(endpoint: bw_core::paths::Endpoint) -> String {
     }
 }
 
+/// What `bitwired` says when it refuses `connections.per_job` in
+/// `/x/config.toml`, after a notice about a file it does not read.
+fn refused_settings() -> String {
+    let refused = bw_core::exit::Refused {
+        kind: Some(bw_core::exit::Refusal::InvalidSettings),
+        reason: "/x/config.toml: connections.per_job must be from 1 to 32".into(),
+    };
+    format!(
+        "bitwired: notice: /d/config.toml is not read; settings come from /x/config.toml\n\
+         bitwired: invalid settings: /x/config.toml: connections.per_job must be from 1 to 32\n{}\n",
+        refused.line()
+    )
+}
+
+const REFUSED_SETTINGS: &str = "error: the engine didn't start: it refused its settings: \
+     /x/config.toml: connections.per_job must be from 1 to 32\n\
+     hint: correct the setting it names, then run the command again.\n";
+
 #[tokio::test(start_paused = true)]
-async fn an_engine_that_refuses_its_settings_ends_the_wait_with_its_reason() {
+async fn an_engine_that_refuses_its_settings_ends_the_wait_with_its_marked_reason() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let said = "bitwired: invalid settings: /x/config.toml: connections.per_job must be from 1 to 32\n";
     let began = Instant::now();
 
-    let ran = get_paused(&dir.path().join("data"), start(ended(78, said), 10)).await;
+    let ran = get_paused(&dir.path().join("data"), start(ended(78, &refused_settings()), 10)).await;
 
     assert_eq!(began.elapsed(), Duration::from_secs(1), "seen at the first poll");
-    assert_eq!(ran.code, 3);
-    assert_eq!(
-        ran.err,
-        "error: the engine didn't start: invalid settings: /x/config.toml: connections.per_job must be from 1 to 32\n\
-         hint: correct the setting it names, then run the command again.\n"
-    );
+    assert_eq!((ran.code, ran.err.as_str()), (3, REFUSED_SETTINGS));
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_else_the_engine_said_is_shown_with_verbose() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let refusing = start(ended(78, &refused_settings()), 10);
+
+    let ran = tokio::time::timeout(BOUND, get_verbose(&dir.path().join("data"), refusing)).await;
+
+    let ran = ran.expect("the run ends by its own deadlines");
+    let notes = "bitwire: the engine said: notice: /d/config.toml is not read; settings come from /x/config.toml\n\
+         bitwire: the engine said: invalid settings: /x/config.toml: connections.per_job must be from 1 to 32\n";
+    assert_eq!((ran.code, ran.err), (3, format!("{notes}{REFUSED_SETTINGS}")));
 }
 
 #[tokio::test(start_paused = true)]
@@ -212,22 +237,13 @@ mod a_real_process {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn what_the_engine_said_on_stderr_is_the_reason() {
+    async fn the_refusal_the_engine_marked_on_stderr_is_the_reason() {
         let dir = tempfile::tempdir().expect("temp dir");
-        let program = script(
-            dir.path(),
-            "echo 'bitwired: invalid settings: BITWIRE_RETRY_BASE is not a duration' >&2\nexit 78",
-        );
+        let said = refused_settings().replace('\'', "'\\''");
+        let program = script(dir.path(), &format!("printf '%s' '{said}' >&2\nexit 78"));
 
         let ran = get_paused(&dir.path().join("data"), start(Ended(Process::new(program)), 3)).await;
 
-        assert_eq!(ran.code, 3);
-        assert!(
-            ran.err.starts_with(
-                "error: the engine didn't start: invalid settings: BITWIRE_RETRY_BASE is not a duration\n"
-            ),
-            "{}",
-            ran.err
-        );
+        assert_eq!((ran.code, ran.err.as_str()), (3, REFUSED_SETTINGS));
     }
 }
