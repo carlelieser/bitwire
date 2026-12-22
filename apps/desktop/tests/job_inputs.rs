@@ -11,6 +11,7 @@ fn job(id: &str, input: &str, state: &str) -> Value {
     json!({
         "id": id, "queue": "main", "name": "disk.iso", "input": input,
         "state": state, "completedBytes": 0, "createdAt": 1,
+        "category": "other", "isCategoryChosen": false,
     })
 }
 

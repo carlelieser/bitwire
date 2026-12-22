@@ -22,6 +22,7 @@ pub struct MemoryState {
     data: Mutex<Data>,
     commits: Changes,
     checksum_writes: AtomicUsize,
+    job_list_reads: AtomicUsize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -147,6 +148,11 @@ impl MemoryState {
         self.checksum_writes.load(Ordering::SeqCst)
     }
 
+    /// How many reads of several jobs, `jobs` or `find_jobs`, were made.
+    pub fn job_list_reads(&self) -> usize {
+        self.job_list_reads.load(Ordering::SeqCst)
+    }
+
     fn read<T>(&self, read: impl FnOnce(&Data) -> T) -> Result<T, StateError> {
         Ok(read(&self.data.lock().expect("state lock")))
     }
@@ -180,6 +186,7 @@ impl StatePort for MemoryState {
     }
 
     async fn jobs(&self, queue: Option<QueueId>) -> Result<Vec<JobRecord>, StateError> {
+        self.job_list_reads.fetch_add(1, Ordering::SeqCst);
         self.read(|data| {
             let mut jobs: Vec<JobRecord> = data
                 .jobs
@@ -232,6 +239,7 @@ impl StatePort for MemoryState {
     }
 
     async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError> {
+        self.job_list_reads.fetch_add(1, Ordering::SeqCst);
         self.read(|data| {
             let mut found: Vec<&JobRecord> = data
                 .jobs

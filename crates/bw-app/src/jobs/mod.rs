@@ -18,6 +18,7 @@ use crate::progress::Progress;
 use crate::{AppError, log};
 
 mod arrange;
+mod held;
 mod running;
 
 pub(crate) use arrange::Edit;
@@ -211,8 +212,7 @@ impl Jobs {
 
     /// Stores a write that does not touch a job's row, such as `DeleteJob`.
     pub async fn commit(&self, writes: Vec<StateWrite>) -> Result<(), AppError> {
-        let _guard = self.lock.lock().await;
-        self.state.commit(writes).await.map_err(AppError::from)
+        self.hold().await.commit(writes).await
     }
 
     /// The position after every job's.

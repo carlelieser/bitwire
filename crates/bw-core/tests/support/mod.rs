@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod records;
+
 use bw_core::job::{Event, Failure, JobErrorKind, PauseReason, ResumeScope, State, StepIndex};
 
 pub const REASONS: [PauseReason; 6] = [
