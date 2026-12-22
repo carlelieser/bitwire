@@ -108,7 +108,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Sources tab | Source data in the API | Unscheduled |
 | Request method on the Request tab | A method field in `RequestView` | Unscheduled |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
-| **Sign in…** for `auth_required` (`sign_in_needed`, `sign_in_rejected`); it offers Retry today | Nothing in the engine: `job.update` takes `credentials`, and the failure carries the challenge | Phase 3 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |
 
 ## Not verified yet

@@ -1,0 +1,57 @@
+// What a retry comes to for a job that failed asking for a sign-in: the fake
+// holds a verdict on the credentials the job was given, never the credentials.
+// A password or token of `wrong` is refused by the server; any other is taken.
+
+import type { CredentialsParams, JobErrorView } from "../engine/rpc.gen";
+import { originOf } from "../signin/ask";
+
+/** The credentials the fake server refuses. */
+export const REFUSED_SECRET = "wrong";
+
+type Verdict = "accepted" | "refused";
+
+function verdictOf(credentials: CredentialsParams): Verdict {
+  const secret = credentials.scheme === "bearer" ? credentials.token : credentials.password;
+  return secret === REFUSED_SECRET ? "refused" : "accepted";
+}
+
+export class FakeSignIns {
+  private readonly verdicts = new Map<string, Verdict>();
+  /** What a started retry fails with, until its job runs. */
+  private readonly failures = new Map<string, JobErrorView>();
+
+  /** `job.update`'s credentials: kept as a verdict, or removed with `null`. */
+  keep(id: string, credentials: CredentialsParams | null | undefined): void {
+    if (credentials === null) {
+      this.verdicts.delete(id);
+    } else if (credentials !== undefined) {
+      this.verdicts.set(id, verdictOf(credentials));
+    }
+  }
+
+  /** A retry of a job that failed with `error`: how the server answers this time, or none when it lets the job run. */
+  attempt(id: string, error: JobErrorView, link: string): void {
+    const challenge = error.challenge;
+    const answered = (detail: "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected"): JobErrorView => ({
+      kind: "auth_required",
+      detail,
+      message: `${challenge?.origin ?? originOf(link) ?? "the server"} asked for a sign-in`,
+      ...(challenge === undefined ? {} : { challenge }),
+    });
+    const verdict = this.verdicts.get(id);
+    if (verdict === undefined) {
+      this.failures.set(id, answered("sign_in_needed"));
+    } else if (challenge !== undefined && challenge.origin !== originOf(link)) {
+      this.failures.set(id, answered("sign_in_not_sent"));
+    } else if (verdict === "refused") {
+      this.failures.set(id, answered("sign_in_rejected"));
+    }
+  }
+
+  /** The failures retries end in, once each: the jobs the server lets in have none. */
+  takeFailures(): [string, JobErrorView][] {
+    const taken = [...this.failures];
+    this.failures.clear();
+    return taken;
+  }
+}

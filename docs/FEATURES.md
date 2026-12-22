@@ -1392,7 +1392,8 @@ are not updated until scrolled into view.
 
    | Error | Text | Action |
    | --- | --- | --- |
-   | `auth_required` | "The server needs a sign-in." | **Sign in…** (sheet: username, password); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
+   | `auth_required`, `detail: sign_in_needed` or none | "The server needs a sign-in." | **Sign in…** (the sign-in sheet below); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
+   | `auth_required` with a challenge that offers no scheme Bitwire answers (`schemes` empty) | "The server asked for a sign-in that Bitwire can't answer." | — |
    | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
@@ -1402,10 +1403,33 @@ are not updated until scrolled into view.
    | Credential store unavailable (`detail: credentials_unavailable`) | "Bitwire couldn't reach the system keychain. Unlock it, then retry." | **Retry** |
    | Saved request context unreadable (`detail: credentials_unreadable`) | "This download's saved cookies and headers can't be read." | — |
    | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
-   | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Retry**; **Sign in…** once built |
+   | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Sign in…** |
    | Proxy sign-in (`detail: proxy_sign_in_needed`) | "The proxy needs a sign-in." | — |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
+
+   **Sign-in sheet** (from **Sign in…**; a modal sheet titled "Sign in", 480 pt
+   wide). It is offered for `sign_in_needed`, `sign_in_rejected`, and an
+   `auth_required` with no detail, never for `sign_in_not_sent` or
+   `proxy_sign_in_needed`: a proxy's sign-in is not a job's, and credentials
+   the job may not send to the site that asked cannot be fixed by typing them
+   again. It is in the alert of one selected job only, not in the row, the
+   context menu, the palette, or the many-jobs pane, even when several
+   selected jobs failed for the same site and realm; **Retry** stays on the
+   header's row button and in the menu, since an alert holds at most one
+   action.
+
+   | Part | Behavior |
+   | --- | --- |
+   | Who asks | "{origin} asks for a sign-in for “{realm}”.", the `challenge`'s origin and realm as text, never markup; bidirectional control characters are left out of the realm. Without a challenge: "This download asks for a sign-in." |
+   | Fields | By the schemes offered: **User name** and **Password** when `basic` or `digest` is offered (a password answers either, the strongest first); **Token** when `bearer` is all that is offered. When both kinds are offered the password is asked for. Both are masked, never revealed, and set so the webview does not offer to save them |
+   | Another site | A warning when the origin that asked is not the origin of the job's link: "This download comes from {link origin}, not {origin}. Bitwire sends a sign-in only to the download's own site, so {origin} won't receive it." The sheet can still be saved |
+   | `http` link | A warning, "This link isn't encrypted. Anyone on the network could read a sign-in sent to it.", and a checkbox **Send it without encryption** that must be on before **Sign in** is enabled; it sends `allowUnencrypted: true` |
+   | **Sign in** | Disabled until there is a user name (the password may be empty) or a token. It sends `job.update` with `credentials` and, once that is accepted, `job.retry`, as one action. A refused update retries nothing. The sheet closes when both are accepted; a failed retry keeps it open with "Bitwire saved the sign-in but couldn't retry the download. Use Retry to try again." and the engine's reason |
+   | Refusals | By `data.field: credentials` and `data.path`, under the field: `credentials.userName`, `credentials.password`, `credentials.token` (what the field may hold); `credentials` under the checkbox ("This link is not encrypted, so a sign-in can only be sent to it if you allow that."). A keychain failure (`data.error.detail`) reads "Bitwire couldn't reach the system keychain to keep the sign-in. Unlock it, then try again." or "Bitwire can't keep the sign-in: the system keychain holds its key in a form it can't read." Any other refusal shows the engine's reason in an alert at the top of the sheet. A field's refusal clears when the field changes |
+   | Refused again | The sheet closes once the update and the retry are accepted. If the server then refuses what was sent, the job fails with `sign_in_rejected` and the alert says "The server refused the sign-in." with **Sign in…** again. Nothing retries or asks again by itself |
+   | Keyboard | Opens on the first field; `Enter` in a field saves, except while an input method composes; `Esc` closes, giving the focus back to **Sign in…**. After a save, which removes the alert, the focus moves to the detail pane. A sheet whose job is no longer failing this way closes |
+   | Secrets | A password or token is never shown back, and appears in no URL, title, label, hint, log, or preview log; the sheet's state is dropped when it closes |
 
 2. **Progress**: 6 pt bar; "1.2 GB of 4.7 GB · 26%"; speed and ETA;
    elapsed time. Completed jobs show total time and average speed.
@@ -1599,7 +1623,7 @@ torrents).
 | Situation | Component | Text |
 | --- | --- | --- |
 | Copy (URL, checksum, log) | Toast | "Copied {what}" |
-| Update link or Sign in fails | Field message, error, under the sheet's field | The engine's reason |
+| Update link or Sign in fails | Field message, error, under the sheet's field | The engine's reason; for Sign in the window's words by `data.path` (the sign-in sheet) |
 | Problem alert's action succeeds | None | The alert clears and the state line updates |
 
 - **Accept:** a job failed with `auth_required` shows **Sign in…** and

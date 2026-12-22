@@ -2,7 +2,7 @@
 // `EngineMethods` is the generated client's own shape, so a method or a
 // parameter the schema adds or changes fails the type check here.
 
-import type { EngineApi, EngineStatus, FreeSpaceResult, JobListParams, JobsResult, JobView, QueueView, SettingsView } from "../engine/rpc.gen";
+import type { EngineApi, EngineStatus, FreeSpaceResult, JobErrorView, JobListParams, JobsResult, JobView, QueueView, SettingsView } from "../engine/rpc.gen";
 import { itemsOf } from "../categories/list";
 import { categoryFolder } from "../category/match";
 import { categoryFields } from "./categories";
@@ -14,6 +14,8 @@ import { SlowRequestReads } from "./fakeRequest";
 import { SlowSearch } from "./fakeSearch";
 import { FakeQueues } from "./fakeQueues";
 import { FakeSettings } from "./fakeSettings";
+import { FakeSignIns } from "./fakeSignIn";
+import { isSignInRequest } from "../signin/ask";
 import { FakeUndo } from "./fakeUndo";
 import { checkRefreshOrigin } from "./fakeRequest";
 import { refused } from "./refusals";
@@ -29,6 +31,7 @@ const VOLUME = "Macintosh HD";
 export class FakeEngine implements EngineMethods {
   readonly bus = new EventBus();
   private readonly jobs: FakeJobs;
+  private readonly signIns = new FakeSignIns();
   private readonly logs: FakeLogs;
   private readonly slowRequests: SlowRequestReads;
   private readonly slowSearch: SlowSearch;
@@ -62,8 +65,17 @@ export class FakeEngine implements EngineMethods {
     this.hadJobsAtStart = scenario.hasHadJobs;
   }
 
+  /** A retried job the server asks again for a sign-in fails before it runs. */
+  private answerSignIns(): void {
+    for (const [id, error] of this.signIns.takeFailures()) {
+      this.jobs.starting.delete(id);
+      this.jobs.change(id, { state: "failed", error, position: undefined });
+    }
+  }
+
   /** One second passes; `now` is Unix seconds. */
   tick(now: number): void {
+    this.answerSignIns();
     this.simulation.tick(now);
     this.logs.tick(now);
   }
@@ -118,8 +130,17 @@ export class FakeEngine implements EngineMethods {
   jobResume: EngineApi["jobResume"] = async (params = {}) => ({ jobs: this.jobs.resume(params, (queue) => this.queues.isPaused(queue)) });
   jobRemove: EngineApi["jobRemove"] = async (params = {}) => this.undo.remove(params);
   jobRestore: EngineApi["jobRestore"] = async (params) => this.undo.restore(params);
-  jobUpdate: EngineApi["jobUpdate"] = async ({ id, ...changes }) => this.jobs.edit(id, changes);
-  jobRetry: EngineApi["jobRetry"] = async (params = {}) => ({ jobs: this.jobs.retry(params, params.isRestart === true) });
+  jobUpdate: EngineApi["jobUpdate"] = async ({ id, ...changes }) => {
+    const updated = this.jobs.edit(id, changes);
+    this.signIns.keep(id, changes.credentials);
+    return updated;
+  };
+  jobRetry: EngineApi["jobRetry"] = async (params = {}) => {
+    for (const entry of this.jobs.select(params).filter((each) => each.state === "failed" && isSignInRequest(each.error))) {
+      this.signIns.attempt(entry.id, entry.error as JobErrorView, entry.input);
+    }
+    return { jobs: this.jobs.retry(params, params.isRestart === true) };
+  };
   /** A link on another origin is refused while the job has credentials, as the engine refuses it. */
   jobRefreshSource: EngineApi["jobRefreshSource"] = async ({ id, input }) => {
     const job = this.jobs.get({ id, include: ["request"] });

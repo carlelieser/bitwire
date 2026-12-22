@@ -1,18 +1,20 @@
 // What the detail pane says about the selected jobs (FEATURES §5 "Detail pane").
 
-import type { ConnectionView, FailureDetail, JobView } from "../engine/rpc.gen";
+import type { ConnectionView, FailureDetail, JobErrorView, JobView } from "../engine/rpc.gen";
 import type { Command } from "../jobs/commands";
 import { formatSize, type SizeBase, type ViewState, viewState } from "../jobs/format";
 import type { Row } from "../jobs/table";
+import { askedKind, isSignInRequest } from "../signin/ask";
 
 /** The alert at the top of Overview, and the one thing that may fix it. */
 export interface Problem {
   text: string;
-  action?: { label: string; does: Command | "updateLink" };
+  action?: { label: string; does: Command | "updateLink" | "signIn" };
 }
 
 const RETRY = { label: "Retry", does: "retry" } as const;
 const UPDATE_LINK = { label: "Update link…", does: "updateLink" } as const;
+const SIGN_IN = { label: "Sign in…", does: "signIn" } as const;
 
 const PAUSED: Partial<Record<string, Problem>> = {
   adapter_disabled: { text: "Paused because its downloader is turned off." },
@@ -21,7 +23,6 @@ const PAUSED: Partial<Record<string, Problem>> = {
 
 /** Failures with words and a fix of their own; any other shows the engine's message. */
 const FAILED: Partial<Record<string, Problem>> = {
-  auth_required: { text: "The server needs a sign-in.", action: RETRY },
   link_expired: { text: "The link no longer works.", action: UPDATE_LINK },
   no_source: { text: "The link no longer works.", action: UPDATE_LINK },
   checksum_mismatch: { text: "The file doesn't match its checksum.", action: { label: "Re-download", does: "restart" } },
@@ -33,9 +34,17 @@ const FAILED_DETAIL: Partial<Record<FailureDetail, Problem>> = {
   credentials_unavailable: { text: "Bitwire couldn't reach the system keychain. Unlock it, then retry.", action: RETRY },
   credentials_unreadable: { text: "This download's saved cookies and headers can't be read." },
   sign_in_not_sent: { text: "Another site asked for a sign-in. This download's credentials only go to its own site." },
-  sign_in_rejected: { text: "The server refused the sign-in.", action: RETRY },
   proxy_sign_in_needed: { text: "The proxy needs a sign-in." },
 };
+
+/** A server's request for a sign-in: **Sign in…** when it offers a scheme Bitwire answers, else only the words. */
+function signIn(error: JobErrorView): Problem {
+  const text = error.detail === "sign_in_rejected" ? "The server refused the sign-in." : "The server needs a sign-in.";
+  if (askedKind(error) !== undefined) {
+    return { text, action: SIGN_IN };
+  }
+  return { text: "The server asked for a sign-in that Bitwire can't answer." };
+}
 
 /** What to say about the other failures when the engine gave no message. */
 const UNEXPLAINED: Partial<Record<string, string>> = {
@@ -68,6 +77,9 @@ export function problem(job: Pick<JobView, "state" | "pausedReason" | "diskFull"
   }
   const kind = job.error?.kind ?? "";
   const detail = job.error?.detail;
+  if (job.error !== undefined && isSignInRequest(job.error)) {
+    return signIn(job.error);
+  }
   const worded = (detail === undefined ? undefined : FAILED_DETAIL[detail]) ?? FAILED[kind];
   return worded ?? { text: job.error?.message ?? UNEXPLAINED[kind] ?? "The download failed.", action: RETRY };
 }

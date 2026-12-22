@@ -11,6 +11,7 @@ import type { Row } from "../jobs/table";
 import { copier } from "./copy";
 import { averageSpeed, problem, resumable, runSeconds } from "./model";
 import { SegmentMap } from "./SegmentMap";
+import { SignIn } from "../signin/SignIn";
 import { UpdateLink } from "./UpdateLink";
 
 const CLOCK_MS = 1000;
@@ -51,13 +52,15 @@ interface ProblemAlertProps {
 
 function ProblemAlert(props: ProblemAlertProps) {
   const [isUpdating, setUpdating] = createSignal(false);
+  const [isSigningIn, setSigningIn] = createSignal(false);
+  const open = (does: "updateLink" | "signIn") => (does === "updateLink" ? setUpdating(true) : setSigningIn(true));
   const action = () => {
     const fix = problem(props.job, props.sizeBase)?.action;
     if (fix === undefined) {
       return undefined;
     }
     const { label, does } = fix;
-    return { label, isDisabled: props.isDisabled, onClick: () => (does === "updateLink" ? setUpdating(true) : props.onCommand(does)) };
+    return { label, isDisabled: props.isDisabled, onClick: () => (does === "updateLink" || does === "signIn" ? open(does) : props.onCommand(does)) };
   };
   return (
     <>
@@ -70,6 +73,9 @@ function ProblemAlert(props: ProblemAlertProps) {
       </Show>
       <Show when={isUpdating()}>
         <UpdateLink api={props.api} jobId={props.job.id} onClose={() => setUpdating(false)} />
+      </Show>
+      <Show when={isSigningIn()}>
+        <SignIn api={props.api} job={props.job} onClose={() => setSigningIn(false)} />
       </Show>
     </>
   );
