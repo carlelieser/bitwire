@@ -51,4 +51,29 @@ describe("a key that waits for ids", () => {
     await settleReads();
     expect(selected()).toEqual(["2"]);
   });
+
+  it("keeps the key that ends the wait from the window's shortcuts, but lets Tab move the focus", async () => {
+    await mountHeld();
+    const user = person();
+    const heard: string[] = [];
+    const listen = (event: KeyboardEvent) => void heard.push(event.key);
+    document.addEventListener("keydown", listen);
+    grid().focus();
+
+    for (const shortcut of ["f", "k", ",", "z"]) {
+      await user.keyboard("{Control>}a{/Control}");
+      expect(isBusy()).toBe(true);
+      await user.keyboard(`{Control>}${shortcut}{/Control}`);
+      expect(isBusy()).toBe(false);
+    }
+    expect(document.activeElement).toBe(grid());
+    expect(screen.queryByRole("combobox", { name: "Command palette" })).toBeNull();
+    await user.keyboard("{Control>}a{/Control}");
+    await user.tab();
+    document.removeEventListener("keydown", listen);
+
+    expect(isBusy()).toBe(false);
+    expect(document.activeElement).not.toBe(grid());
+    expect(heard.filter((key) => key !== "Control" && key !== "a")).toEqual(["Tab"]);
+  });
 });

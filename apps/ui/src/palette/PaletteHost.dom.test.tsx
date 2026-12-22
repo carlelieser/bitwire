@@ -11,7 +11,7 @@ import { PaletteHost } from "./PaletteHost";
 function Host() {
   const [isAdding, setAdding] = createSignal(false);
   const actions: Actions = {
-    jobAction: () => undefined,
+    selectionAction: () => undefined,
     setSpeedLimit: () => Promise.resolve(),
     showJob: () => undefined,
     showView: () => undefined,

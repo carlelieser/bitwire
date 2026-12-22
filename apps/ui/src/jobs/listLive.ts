@@ -64,8 +64,8 @@ function createWindow(data: JobsData, environment: ListEnvironment, onAnchor: (i
   const events = new ListEvents({ api: data.api, scheduler, window, onRows: data.refresh.markDirty, onAnchor });
   const stopListening = data.listen((notification) => events.receive(notification));
   onCleanup(() => (stopListening(), events.stop(), window.stop()));
-  /** Nothing is read while the engine is away; its return reads again around the view. */
-  createEffect(on(environment.isDimmed, (isDimmed) => (isDimmed ? (window.pause(), events.pause()) : (window.resume(), events.resume())), { defer: true }));
+  /** Nothing is read once the engine is away; its return gives a new session, and the window builds a new list on it. */
+  createEffect(on(environment.isDimmed, (isDimmed) => (isDimmed ? (window.pause(), events.pause()) : undefined), { defer: true }));
   return window;
 }
 
@@ -89,11 +89,16 @@ function createReadState(data: JobsData, window: ListWindow, read: { environment
   const isFiltered = createMemo(() => read.resolved().count > 0);
   const isActive = createMemo(() => query() !== "" || isFiltered());
   const total = () => (revision(), window.total);
-  const viewTotal = createViewTotal(data.api, { view: environment.view, isActive, matches: total, isDimmed: environment.isDimmed });
+  const reads = createMemo(() => (revision(), window.countReads));
+  const viewTotal = createViewTotal(data.api, { view: environment.view, isActive, matches: () => window.total, reads, isDimmed: environment.isDimmed });
   const isPending = () => queryOf(environment.input.text()) !== query() || (revision(), window.total === undefined);
   const phase = createMemo(() => (revision(), listPhase(window, { query: query(), isFiltered: isFiltered(), isPending: isPending() })));
   return {
     total,
+    /** How many rows the list has, read or not, marked ones included: what the grid sizes itself by and the keys go to the end of. */
+    extent: () => (revision(), window.extent),
+    /** Whether the whole order is read. */
+    isComplete: () => (revision(), window.isComplete),
     /** The query whose answer is read, its first page in; `null` while one is read. */
     answered: () => (revision(), window.phase === "ready" && window.total !== undefined ? JSON.stringify(window.params) : null),
     /** How many jobs the view holds while a search or filters narrow it, from the engine as the matches are. */

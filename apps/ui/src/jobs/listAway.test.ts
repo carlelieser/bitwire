@@ -1,5 +1,6 @@
 // While the engine is away the list reads nothing: no scroll, event, or
-// retry reaches it; on its return the list is read again around the view.
+// retry reaches it, and a check under way asks nothing more. Its return
+// builds a new list (JobListReturn.dom.test.tsx).
 
 import { describe, expect, it } from "vitest";
 
@@ -10,7 +11,7 @@ import { job } from "../sidebar/fixtures";
 import { ALL } from "../sidebar/views";
 import { drained, GatedList } from "../testing/gatedList";
 import { ManualScheduler } from "../testing/manualScheduler";
-import { EVENT_MAX_WAIT_MS, ListEvents } from "./listEvents";
+import { EVENT_MAX_WAIT_MS, EVENT_PAUSE_MS, ListEvents } from "./listEvents";
 import { listQuery } from "./listQuery";
 import { ListWindow } from "./listWindow";
 
@@ -29,14 +30,13 @@ async function watched(list: GatedList) {
   window.show(0, 20);
   await drained(list, scheduler);
   const away = () => (window.pause(), events.pause());
-  const back = () => (window.resume(), events.resume());
-  return { window, scheduler, away, back, drain: () => drained(list, scheduler) };
+  return { window, scheduler, away, drain: () => drained(list, scheduler) };
 }
 
 describe("the list while the engine is away", () => {
-  it("reads nothing for a scroll, an event, or a retry that falls due, and reads around the view on its return", async () => {
+  it("reads nothing for a scroll, an event, or a retry that falls due", async () => {
     const list = new GatedList(jobs(5_000));
-    const { window, scheduler, away, back, drain } = await watched(list);
+    const { window, scheduler, away, drain } = await watched(list);
     list.failures.push(busy());
     window.show(1_500, 1_520);
     await drain();
@@ -48,14 +48,27 @@ describe("the list while the engine is away", () => {
     scheduler.advance(RETRY_LAST_MS + EVENT_MAX_WAIT_MS);
     await drain();
     expect(list.calls.slice(before)).toEqual([]);
+    expect(window.row(window.ids()[0] ?? "")).toBeDefined();
+  });
 
-    back();
+  it("gives up a check under way when the engine goes away, reading nothing more for it", async () => {
+    const list = new GatedList(jobs(5_000));
+    const { window, scheduler, away, drain } = await watched(list);
+    list.isShut = true;
+    await list.engine.jobUpdate({ id: "j10", name: "renamed.iso" });
+    scheduler.advance(EVENT_PAUSE_MS);
     await drain();
-    scheduler.advance(EVENT_MAX_WAIT_MS);
+    expect(list.held).toBe(1);
+    const before = list.calls.length;
+
+    away();
+    list.isShut = false;
+    list.answer();
     await drain();
-    const after = list.calls.slice(before);
-    expect(after.some((call) => call.ids?.includes("j4990"))).toBe(true);
-    expect(window.row(window.ids()[3_000] ?? "")).toBeDefined();
-    expect(window.row("j4990")?.job.name).toBe("renamed.iso");
+    scheduler.advance(RETRY_LAST_MS);
+    await drain();
+
+    expect(list.calls.slice(before)).toEqual([]);
+    expect(window.lastFailure).toBeNull();
   });
 });

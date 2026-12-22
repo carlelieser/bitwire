@@ -14,13 +14,16 @@ import type { RowMoves } from "./rowDrag";
 import { type View, viewKey } from "../sidebar/views";
 import { EMPTY, prune } from "./selection";
 import type { SelectedJobs } from "./selected";
+import type { WithRows } from "./selectedRows";
 import type { JobListView } from "./listLive";
-import type { JobTable, Sort } from "./table";
+import type { JobTable, Row, Sort } from "./table";
 
 interface ListAndDetailsProps {
   api: EngineApi;
   /** Every job, for the details of a selected job whose row the list's window let go. */
   table: JobTable;
+  /** Runs an action on the rows of the jobs named, read from the engine where the list holds none. */
+  withRows: WithRows;
   list: JobListView;
   refresh: ReturnType<typeof createRefresh>;
   queueNames: Accessor<ReadonlyMap<string, string>>;
@@ -65,8 +68,10 @@ function createListState(props: ListAndDetailsProps) {
     return pruned.selected.size < selection().selected.size && setSelection(pruned);
   }));
   const hasMenu = () => menuGroups(selected(), props.isDimmed(), queueChoices(props.queueNames())).length > 0;
+  /** Every selected job's row, for an action on the selection, read from the engine where the list holds none. */
+  const withSelected = (run: (rows: readonly Row[]) => void) => props.withRows([...selection().selected], run);
   const openMenu = (anchor: MenuAnchor) => hasMenu() && setMenu(anchor);
-  return { selection, setSelection, menu, setMenu, openMenu, hasMenu, selected, elements, enter };
+  return { selection, setSelection, menu, setMenu, openMenu, hasMenu, selected, withSelected, elements, enter };
 }
 
 type ListState = ReturnType<typeof createListState>;
@@ -83,6 +88,8 @@ export function ListAndDetails(props: ListAndDetailsProps) {
         <DetailPane
           api={props.api}
           rows={state.selected()}
+          count={state.selection().selected.size}
+          withSelected={state.withSelected}
           queueNames={props.queueNames}
           layout={layout}
           sizeBase={props.sizeBase}
@@ -94,7 +101,7 @@ export function ListAndDetails(props: ListAndDetailsProps) {
           attach={(element) => (state.elements.pane = element)}
         />
       </Show>
-      <JobMenu rows={state.selected()} queues={queueChoices(props.queueNames())} isDimmed={props.isDimmed()} anchor={state.menu()} onAction={props.onAction} onClose={() => state.setMenu(null)} />
+      <JobMenu rows={state.selected()} withSelected={state.withSelected} queues={queueChoices(props.queueNames())} isDimmed={props.isDimmed()} anchor={state.menu()} onAction={props.onAction} onClose={() => state.setMenu(null)} />
     </div>
   );
 }
@@ -104,7 +111,8 @@ function windowRows(list: JobListView): ListRows {
   const window = list.window;
   return {
     ids: list.ids,
-    total: list.total,
+    extent: list.extent,
+    isComplete: list.isComplete,
     sort: list.sort,
     show: list.show,
     reach: (index) => window.reach(index),
@@ -120,7 +128,6 @@ function ListColumn(props: { list: ListAndDetailsProps; state: ListState; column
   const { list, state } = props;
   const now = createClock();
   const sort = (next: Sort | null) => list.list.setSort(next);
-  const window = list.list.window;
   const rows = windowRows(list.list);
   return (
     <div class="jobs-column">
@@ -128,7 +135,7 @@ function ListColumn(props: { list: ListAndDetailsProps; state: ListState; column
       <Show when={list.list.ids().length > 0}>
         <JobList
           list={rows}
-          rowOf={(id) => window.row(id) ?? list.table.row(id)}
+          withRows={list.withRows}
           rowHeight={list.rowHeight}
           revision={list.refresh.revision}
           now={now}

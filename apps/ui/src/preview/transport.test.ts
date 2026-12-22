@@ -76,6 +76,19 @@ describe("FakeTransport", () => {
     expect(info.apiVersion).toBe(1);
   });
 
+  it("describes the engine afresh at each connect, as the desktop shell does, so the window builds its job list again", async () => {
+    const { timers, fire } = manualTimers();
+    const transport = transportFor("engine-reconnects", timers);
+    const first = await transport.connect();
+    fire();
+    await expect(transport.connect()).rejects.toThrow("not running");
+
+    const again = await transport.connect();
+
+    expect(again).toEqual(first);
+    expect(again).not.toBe(first);
+  });
+
   it("never comes back when the plan has no recovery", async () => {
     const { timers, fire } = manualTimers();
     const transport = transportFor("engine-stops", timers);

@@ -50,12 +50,16 @@ export class ListWindow {
   private isAwayNow = false;
   /** The read from the top whose first page checks the selected jobs it does not have. */
   private pinCheck: number | null = null;
+  /** How many times a live sort ordered the rows held, which moves them as a read from the top does. */
+  private liveSorts = 0;
+  /** Runs once the read under way brings its first page. */
+  private onRead: (() => void) | null = null;
 
   constructor(deps: WindowDeps) {
     this.deps = deps;
     this.held = new WindowRows(deps.meter ?? NO_METER);
     const more = () => (deps.onChange(), this.pump());
-    const onPage = () => (this.findAnchor(), this.checkPinned(), more());
+    const onPage = () => (this.findAnchor(), this.checkPinned(), this.read(), more());
     this.reader = new ListReader({ api: deps.api, scheduler: deps.scheduler, held: this.held, onChange: deps.onChange, onPage, onMore: more, onCursorLost: () => this.rebuild() });
   }
 
@@ -71,6 +75,16 @@ export class ListWindow {
   /** How many jobs the list holds in all, from the engine; `undefined` until the first page. */
   get total(): number | undefined {
     return this.held.count;
+  }
+
+  /** Bumps each time the engine gives the list's count, so what follows it can read again. */
+  get countReads(): number {
+    return this.held.countReads;
+  }
+
+  /** How many rows the list has, read or not: the jobs it holds and the selected ones kept on screen, marked, after they stopped matching. */
+  get extent(): number {
+    return Math.max(this.held.length, (this.held.count ?? 0) + this.held.outsideCount);
   }
 
   get phase(): WindowPhase {
@@ -96,9 +110,19 @@ export class ListWindow {
     return this.reader.pages.isComplete;
   }
 
-  /** Counts the reads from the top, so work begun for one is not applied to the next. */
+  /** Whether the read under way has yet to bring its first page, so the order held is not yet its own. */
+  get isAwaitingPage(): boolean {
+    return this.reader.isAwaitingPage;
+  }
+
+  /** Runs `run` once the read under way brings its first page, in place of what was to run then. */
+  whenRead(run: () => void): void {
+    this.onRead = run;
+  }
+
+  /** Counts the reads from the top and the live sorts that ordered the rows held, so work begun under one is not applied to the next. */
   get epoch(): number {
-    return this.reader.generation;
+    return this.reader.generation + this.liveSorts;
   }
 
   /** The rows in view, as `show` last gave them. */
@@ -162,17 +186,22 @@ export class ListWindow {
    */
   reload(): void {
     const id = this.held.ids()[this.range.first];
-    const from = this.reader.pages.checkpointAt(this.range.first);
+    const from = this.reader.pages.checkpointAt(this.range.first, (each) => this.held.readPlace(each));
     if (id === undefined || from === undefined) {
       return this.restart(id === undefined ? null : { id, until: this.range.last + LOOKAHEAD }, true);
     }
     this.restart({ id, until: this.range.last + LOOKAHEAD }, true, from);
   }
 
-  /** Reads again from the top through the row the view was on, as when the engine no longer takes a cursor or too many jobs changed to check. */
+  /**
+   * Reads again from the top through the view and its lookahead, looking for
+   * the row the view was on there, as when the engine no longer takes a
+   * cursor, a read again lost where it began, or too many jobs changed to
+   * check; however much of the order was read before, no more is read now.
+   */
   rebuild(): void {
     const id = this.held.ids()[this.range.first];
-    this.restart(id === undefined ? null : { id, until: Math.max(this.held.length, this.range.last + 1) }, true);
+    this.restart(id === undefined ? null : { id, until: this.range.last + LOOKAHEAD }, true);
   }
 
   stop(): void {
@@ -183,18 +212,14 @@ export class ListWindow {
     return this.isAwayNow;
   }
 
-  /** The engine went away: reads under way are let go, retries cancelled, and nothing is read; the rows shown stay. */
+  /**
+   * The engine went away: reads under way are let go, retries cancelled, and
+   * nothing is read again; the rows shown stay. Its return builds a new
+   * window, opened at the job in view, so this one never reads again.
+   */
   pause(): void {
     this.isAwayNow = true;
     this.reader.stop();
-  }
-
-  /** The engine is back: the list is read again around the view, as events may have been missed. */
-  resume(): void {
-    if (this.isAwayNow) {
-      this.isAwayNow = false;
-      this.reload();
-    }
   }
 
   /** A check of what events touched failed, or answered again: the banner says so, and the rows shown stay. */
@@ -228,6 +253,14 @@ export class ListWindow {
     this.reader.pump(this.query.params, { range: this.range, through });
   }
 
+  private read(): void {
+    const run = this.onRead;
+    if (run !== null && !this.reader.isAwaitingPage) {
+      this.onRead = null;
+      run();
+    }
+  }
+
   private findAnchor(): void {
     if (this.anchor === null || this.reader.isResuming) {
       return;
@@ -259,6 +292,7 @@ export class ListWindow {
   private applyLive(): void {
     const live = this.query.live;
     if (live !== null) {
+      this.liveSorts += 1;
       this.held.reorder(liveOrder(this.held.ids(), (id) => this.held.row(id), live));
     }
     this.deps.onChange();

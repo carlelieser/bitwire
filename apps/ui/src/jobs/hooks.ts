@@ -11,6 +11,7 @@ import { urlCopy } from "./clipboard";
 import { commandRunner } from "./failure";
 import { planRemoval, type RemovalPlan } from "./removal";
 import { fileRunner, type MoveAction, moveRunner, removalRunner } from "./runners";
+import type { WithRows } from "./selectedRows";
 import type { JobTable, Row } from "./table";
 
 /** Visible rows refresh at 4 Hz (FEATURES §5 "Live updates"). */
@@ -94,19 +95,19 @@ export function whileConnected(isDimmed: () => boolean, run: (action: JobAction,
   };
 }
 
-/** The removal question: the jobs it is about while it is open, and what confirming does. */
-/** Where a job's row is found, and whether the list shows it marked as no longer matching. */
+/** Where the rows of the jobs an action names come from, and whether the list shows a job marked as no longer matching. */
 export interface JobRows {
-  row: (id: string) => Row | undefined;
+  withRows: WithRows;
   isOutside: (id: string) => boolean;
 }
 
+/** The removal question: the jobs it is about while it is open, every one named, and what confirming does. */
 export function createRemoval(api: EngineApi, jobs: JobRows) {
   const [plan, setPlan] = createSignal<RemovalPlan | null>(null);
   const remove = removalRunner(api);
   return {
     plan,
-    ask: (ids: string[]) => setPlan(planRemoval(ids.flatMap((id) => jobs.row(id) ?? []), jobs.isOutside)),
+    ask: (ids: string[]) => jobs.withRows(ids, (rows) => setPlan(planRemoval(rows, jobs.isOutside))),
     close: () => setPlan(null),
     confirm: (asked: RemovalPlan, checked: ReadonlySet<string>) => void remove(asked, checked),
   };
@@ -116,13 +117,14 @@ export function createRemoval(api: EngineApi, jobs: JobRows) {
 export function createDialogs(api: EngineApi, table: JobTable, list: { revision: Accessor<number>; jobs: JobRows }) {
   const { revision } = list;
   const removal = createRemoval(api, list.jobs);
-  const redownload = createRedownload(api, table);
+  const redownload = createRedownload(api, list.jobs.withRows);
   const edit = createEdit(table, revision);
   const copy = copier();
-  const copyUrls = (ids: string[]) => {
-    const { text, what } = urlCopy(ids.flatMap((id) => table.row(id) ?? []));
-    void copy(text, what);
-  };
+  const copyUrls = (ids: string[]) =>
+    list.jobs.withRows(ids, (rows) => {
+      const { text, what } = urlCopy(rows);
+      void copy(text, what);
+    });
   const handlers: Handlers = { remove: removal.ask, redownload: redownload.ask, edit: edit.ask, addChecksum: edit.askChecksum, copy: copyUrls };
   return { removal, redownload, edit, handlers };
 }
@@ -173,13 +175,13 @@ function sameJobs(before: readonly JobView[] | null, after: readonly JobView[] |
   return before === after || (before !== null && after !== null && before.length === after.length && before.every((job, index) => job === after[index]));
 }
 
-/** The re-download question: the jobs it is about while it is open, and what confirming does. */
-export function createRedownload(api: EngineApi, table: JobTable) {
+/** The re-download question: the jobs it is about while it is open, every one named, and what confirming does. */
+export function createRedownload(api: EngineApi, withRows: WithRows) {
   const [rows, setRows] = createSignal<readonly Row[] | null>(null);
   const command = commandRunner(api);
   return {
     rows,
-    ask: (ids: string[]) => setRows(ids.flatMap((id) => table.row(id) ?? [])),
+    ask: (ids: string[]) => withRows(ids, setRows),
     close: () => setRows(null),
     confirm: (asked: readonly Row[]) => command("restart", asked.map((row) => row.job.id)),
   };

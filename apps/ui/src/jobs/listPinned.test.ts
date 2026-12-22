@@ -9,6 +9,7 @@ import { job } from "../sidebar/fixtures";
 import { ALL } from "../sidebar/views";
 import { drained, GatedList } from "../testing/gatedList";
 import { ManualScheduler } from "../testing/manualScheduler";
+import { watched } from "../testing/watchedList";
 import { listQuery } from "./listQuery";
 import { ListWindow } from "./listWindow";
 
@@ -52,5 +53,34 @@ describe("selected jobs a new filter hides", () => {
     await drain();
     expect(window.ids().filter((id) => id === "j1")).toHaveLength(1);
     expect(window.ids()).toHaveLength(1_502);
+  });
+
+  it("counts the marked rows in the rows the list has, so the end of the list is past them", async () => {
+    const small = Array.from({ length: 1_500 }, (_, at) => `j${2 * at + 2}`);
+    const { window, drain } = await selectedThenFiltered(3_000, small);
+
+    expect(window.total).toBe(1_500);
+    expect(window.extent).toBe(3_000);
+    window.reach(window.extent - 1);
+    await drain();
+
+    expect(window.isComplete).toBe(true);
+    expect(window.ids()).toHaveLength(window.extent);
+    expect(window.ids().at(-1)).toBe("j1");
+  });
+
+  it("checks a marked row again when progress makes its size known under a size filter", async () => {
+    const list = new GatedList(jobs(30).map((each) => (each.id === "j3" ? { ...each, totalBytes: undefined } : each)));
+    const { window, events, settle } = await watched(list, { sort: null });
+    window.pin(new Set(["j3"]));
+    window.setQuery(big(listQuery(null, { view: ALL, filters: {}, query: "", sort: null })));
+    await settle(0);
+    expect(window.rows.isOutside("j3")).toBe(true);
+    const before = list.calls.length;
+
+    events.receive({ method: "job.progress", params: { jobs: [{ id: "j3", completedBytes: 1, totalBytes: 5_000, bytesPerSecond: 1, connections: 1 }] } });
+    await settle();
+
+    expect(list.calls.slice(before).filter((call) => call.ids?.includes("j3"))).toHaveLength(1);
   });
 });

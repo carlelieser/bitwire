@@ -14,6 +14,7 @@ import { createKeyHandler } from "./listKeys";
 import { createRowDrag, type RowDrag, type RowMoves } from "./rowDrag";
 import { createRowSignals, type RowSource } from "./rowSignals";
 import { click, contextTarget, prune, type Selection } from "./selection";
+import type { WithRows } from "./selectedRows";
 import type { Row, Sort } from "./table";
 
 /** Rows drawn beyond each edge so fast scrolling shows no gaps. */
@@ -22,8 +23,10 @@ const OVERSCAN = 8;
 /** The list as the window read it. */
 export interface ListRows extends RowSource {
   ids: Accessor<readonly string[]>;
-  /** How many jobs the list holds in all; `undefined` until the engine said. */
-  total: () => number | undefined;
+  /** How many rows the list has, read or not: its jobs and the marked rows of selected jobs it no longer matches. */
+  extent: () => number;
+  /** Whether the whole order is read. */
+  isComplete: () => boolean;
   sort: () => Sort | null;
   /** The rows from `first` to `last` are in view. */
   show: (first: number, last: number) => void;
@@ -38,8 +41,8 @@ export interface ListRows extends RowSource {
 
 export interface JobListProps {
   list: ListRows;
-  /** Every job the window knows, for what the keys do to selected jobs that are not in view. */
-  rowOf: (id: string) => Row | undefined;
+  /** Runs what a key does on the selected jobs' rows, read from the engine where the list holds none. */
+  withRows: WithRows;
   /** Changes whenever the table does, at most 4 times a second. */
   revision: Accessor<number>;
   /** Unix seconds. */
@@ -130,7 +133,7 @@ function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (w
       list.clearAnchor();
     }
   });
-  const extent = () => Math.max(list.total() ?? 0, list.ids().length);
+  const extent = () => list.extent();
   const pageRows = () => Math.max(1, Math.floor(height() / rowHeight()) - 1);
   return { visible, extent, reveal, toTop: () => scrollTo(0), attach: (element: HTMLDivElement) => (viewport = element), onScroll: () => setScrollTop(viewport?.scrollTop ?? 0), pageRows };
 }
@@ -187,14 +190,14 @@ export function JobList(props: JobListProps) {
     view.reveal(next.focus === null ? -1 : ids().indexOf(next.focus));
   };
   selectRevealed(props.reveal, ids, select);
-  const keys = createKeyHandler({ ...props, selection, select, ids, extent: view.extent, pageRows: view.pageRows, reach: props.list.reach, rowOf: props.rowOf });
+  const keys = createKeyHandler({ ...props, selection, select, ids, extent: view.extent, isComplete: props.list.isComplete, pageRows: view.pageRows, reach: props.list.reach });
   createEffect(() => props.onWaiting(keys.isWaiting()));
   let rows: HTMLDivElement | undefined;
   const drag = createRowDrag({ ids, selected: () => selection().selected, rowHeight: () => props.rowHeight, onMove: props.reorder.move });
   const pointer = pointerHandlers(props, ids, { drag, rows: () => rows });
   const focus = () => selection().focus;
   return (
-    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={view.extent() + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-busy={props.isBusy() || keys.isWaiting()} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} aria-keyshortcuts={props.reorder.isAllowed() ? "Alt+ArrowUp Alt+ArrowDown" : undefined} tabIndex={0} onKeyDown={keys.onKeyDown} onPointerDown={keys.cancel}>
+    <div ref={props.attach} class="job-grid" role="grid" aria-label="Downloads" aria-rowcount={view.extent() + 1} aria-multiselectable={true} data-dimmed={props.isDimmed() ? "" : undefined} aria-busy={props.isBusy() || keys.isWaiting()} style={{ "--job-columns": props.columns.template() }} aria-activedescendant={focus() === null ? undefined : `job-${focus()}`} aria-keyshortcuts={props.reorder.isAllowed() ? "Alt+ArrowUp Alt+ArrowDown" : undefined} tabIndex={0} on:keydown={keys.onWaitKey} onKeyDown={keys.onKeyDown} onPointerDown={keys.cancel}>
       <JobHeader sort={props.list.sort} columns={props.columns} onSort={props.onSort} />
       <div class="job-viewport" ref={view.attach} onScroll={view.onScroll}>
         <div ref={rows} class="job-rows" style={{ height: `${view.extent() * props.rowHeight}px` }}>
