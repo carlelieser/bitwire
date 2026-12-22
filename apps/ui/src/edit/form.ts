@@ -5,7 +5,7 @@ import { createMemo, createSignal } from "solid-js";
 
 import { reasonOf } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
-import { failureWords } from "../request/credentials";
+import { failureReason } from "../request/credentials";
 import { blankDraft, connectionsProblem, draftOf, type RequestDraft, requestUpdate, type SavedRequest, savedOf, typedHeaders } from "../request/model";
 import { type Draft, type Field, isMixed, problems, type Refusal, save, saveRefusal, startValue, updates } from "./model";
 
@@ -53,7 +53,7 @@ function createRequestState(api: EngineApi, jobs: readonly JobView[], onEdit: ()
         setDraft((typed) => ({ ...draftOf(read), connections: typed.connections }));
         setLoaded(true);
       },
-      (error: unknown) => setFailure(failureWords(error) ?? reasonOf(error)),
+      (error: unknown) => setFailure(failureReason(error)),
     );
   }
   const change = (next: Partial<RequestDraft>) => {

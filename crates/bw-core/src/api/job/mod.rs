@@ -4,7 +4,6 @@
 mod checksum;
 mod log;
 mod params;
-mod state;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -15,11 +14,11 @@ pub use self::params::{
     DEFAULT_PAGE, JobsResult, ListParams, ListResult, MAX_PAGE, MoveParams, ProbeParams, ProbeResult,
     PublishedChecksum,
 };
-pub use self::state::{JobState, PausedReason};
 use super::commands::{ConnectionView, SegmentsView};
 use super::request::RequestView;
 use crate::checksum::Algorithm;
 use crate::job::{Failure, State};
+pub use crate::job::{JobState, PauseReason as PausedReason};
 use crate::ports::{AuthChallenge, FailureDetail, JobRecord};
 
 /// A job as clients see it.

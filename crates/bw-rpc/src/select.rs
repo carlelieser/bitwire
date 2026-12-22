@@ -7,7 +7,8 @@ use bw_core::api::select::{JobFilter, Selection};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::JobRecord;
 
-use crate::jobs::{app_error, invalid_params, job_id};
+use crate::errors::{app_error, invalid_params};
+use crate::jobs::job_id;
 use crate::queues::queue_id;
 
 pub struct Selected {

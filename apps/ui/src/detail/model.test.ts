@@ -7,6 +7,7 @@ const row = (overrides: Partial<JobView>) => ({
   job: { id: "j", queue: "q", name: "a.iso", input: "https://example.com/a.iso", state: "active", completedBytes: 0, createdAt: 0, ...overrides } as JobView,
   speed: 0,
   connections: 0,
+  revision: 0,
 });
 
 describe("problem", () => {

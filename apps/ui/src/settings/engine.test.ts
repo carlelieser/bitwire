@@ -81,4 +81,18 @@ describe("engine settings", () => {
       expect(settings.isEditable(key)).toBe(true);
     }
   });
+
+  it("locks a value the managed policy sets, and says whose policy it is", async () => {
+    const sources = {
+      "connections.per_job": { layer: "policy", origin: "/etc/bitwire/policy.toml" },
+      "retry.cap": { layer: "stored" },
+    };
+    const { settings } = subject(() => Promise.resolve({ sources }));
+    await settle();
+
+    expect(settings.fixedBy("connections.per_job")).toBe("Set by your organization's policy.");
+    expect(settings.isEditable("connections.per_job")).toBe(false);
+    expect(settings.isPolicyLocked("connections.per_job")).toBe(true);
+    expect(settings.isPolicyLocked("retry.cap")).toBe(false);
+  });
 });

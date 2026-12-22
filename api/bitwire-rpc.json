@@ -650,7 +650,7 @@
                 "type": "null"
               }
             ],
-            "description": "`invalid_input`: the parameter that was refused."
+            "description": "`invalid_input` and `invalid_params`: the parameter that was refused."
           },
           "jobId": {
             "description": "`duplicate`: the job that already has the input.",
@@ -663,12 +663,34 @@
             "$ref": "#/components/schemas/ErrorKind",
             "description": "Repeats the code's name."
           },
+          "locked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingLocked"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_input`: the setting a layer above the stored ones fixes."
+          },
           "path": {
             "description": "`invalid_input` with a request option's `field`: where in the params\nthe refused value is, such as `inputs[1].options.headers[0].value`;\nnever the value.",
             "type": [
               "string",
               "null"
             ]
+          },
+          "queryLimit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QueryLimit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_params`: the limit a refused `job.list` query went past."
           },
           "rule": {
             "anyOf": [
@@ -757,6 +779,11 @@
             "const": "credentials",
             "description": "`job.add`'s, `job.update`'s, and `job.probe`'s `credentials`.",
             "type": "string"
+          },
+          {
+            "const": "query",
+            "description": "`job.list`'s `query`.",
+            "type": "string"
           }
         ]
       },
@@ -838,6 +865,42 @@
         "required": [
           "volume",
           "freeBytes"
+        ],
+        "type": "object"
+      },
+      "IgnoredReason": {
+        "description": "Why a layer's entry is not in effect although the policy is.",
+        "oneOf": [
+          {
+            "const": "no_such_setting",
+            "description": "This version has no setting of that name, such as a key a newer one\nhas.",
+            "type": "string"
+          },
+          {
+            "const": "conflicts_with_policy",
+            "description": "The value conflicts with one the policy fixes; the policy's wins.",
+            "type": "string"
+          }
+        ]
+      },
+      "IgnoredSetting": {
+        "description": "An entry of a layer that is left out of what is in effect.",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "layer": {
+            "$ref": "#/components/schemas/SettingLayer",
+            "description": "The layer that holds the entry."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/IgnoredReason"
+          }
+        },
+        "required": [
+          "key",
+          "layer",
+          "reason"
         ],
         "type": "object"
       },
@@ -1056,7 +1119,7 @@
         "type": "object"
       },
       "JobState": {
-        "description": "A job's state on the wire.",
+        "description": "A job's state without its details; `job.state` on the wire.",
         "enum": [
           "queued",
           "starting",
@@ -1942,6 +2005,27 @@
           }
         ]
       },
+      "PolicyView": {
+        "description": "The managed policy in effect (ARCHITECTURE §12.4), absent when the\nmachine has none.",
+        "properties": {
+          "ignoredKeys": {
+            "description": "What the engine left out, so an administrator can see a key a\npolicy names for another version.",
+            "items": {
+              "$ref": "#/components/schemas/IgnoredSetting"
+            },
+            "type": "array"
+          },
+          "origin": {
+            "description": "The file or registry key it was read from.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin",
+          "ignoredKeys"
+        ],
+        "type": "object"
+      },
       "Preallocate": {
         "description": "How much a part reserves up front (`storage.preallocate`).",
         "oneOf": [
@@ -2043,6 +2127,49 @@
           "url"
         ],
         "type": "object"
+      },
+      "QueryLimit": {
+        "description": "The limit a refused query went past (`data.queryLimit`).",
+        "oneOf": [
+          {
+            "description": "More than `maxBytes` bytes of text.",
+            "properties": {
+              "maxBytes": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "tooLong",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "maxBytes"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "More than `max` search words.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "tooManyWords",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "max"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "QueueChangedEvent": {
         "description": "The `queue.changed` notification; `queue` is absent once it is removed.",
@@ -2441,8 +2568,29 @@
             "const": "flag",
             "description": "A `--set` flag. It fixes the value: `settings.patch` refuses the key.",
             "type": "string"
+          },
+          {
+            "const": "policy",
+            "description": "The machine's managed policy, above every other layer. It locks the\nkey: `settings.patch` and `settings.reset` refuse it.",
+            "type": "string"
           }
         ]
+      },
+      "SettingLocked": {
+        "description": "The key a refused change named and the layer that fixes its value\n(`data.locked` of an `invalid_input` error).",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "layer": {
+            "$ref": "#/components/schemas/SettingLayer"
+          }
+        },
+        "required": [
+          "key",
+          "layer"
+        ],
+        "type": "object"
       },
       "SettingSource": {
         "description": "Where one setting's value comes from.",
@@ -2540,6 +2688,17 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PolicyView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The managed policy, when the machine has one."
           },
           "resume.on_remote_change": {
             "$ref": "#/components/schemas/RemoteChange"
@@ -2814,6 +2973,30 @@
       "paramStructure": "by-name",
       "params": [
         {
+          "name": "addedBefore",
+          "required": false,
+          "schema": {
+            "description": "Only jobs added before this, in Unix seconds.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "addedSince",
+          "required": false,
+          "schema": {
+            "description": "Only jobs added at or after this, in Unix seconds.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "cursor",
           "required": false,
           "schema": {
@@ -2838,12 +3021,63 @@
           }
         },
         {
+          "name": "maxSize",
+          "required": false,
+          "schema": {
+            "description": "Only jobs of at most this many bytes in all; leaves out jobs of\nunknown size.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "minSize",
+          "required": false,
+          "schema": {
+            "description": "Only jobs of at least this many bytes in all; leaves out jobs of\nunknown size.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "query",
           "required": false,
           "schema": {
-            "description": "Only jobs whose name or URL has a word starting with every word of this.",
+            "description": "Only jobs with a word starting with every word of this, ignoring\ncase and accents (FEATURES F-3.4): words of the name, of the URL\ndecoded with its host in Unicode, or of the file's path. A word is\na run of letters, digits, and marks, and a run of a script written\nwithout spaces matches any stretch of it; everything else separates\nwords and means nothing more, so a query without words lists no\njobs.",
             "type": [
               "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "queue",
+          "required": false,
+          "schema": {
+            "description": "Only jobs in this queue, by id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "states",
+          "required": false,
+          "schema": {
+            "description": "Only jobs in one of these states; at least one.",
+            "items": {
+              "$ref": "#/components/schemas/JobState"
+            },
+            "type": [
+              "array",
               "null"
             ]
           }

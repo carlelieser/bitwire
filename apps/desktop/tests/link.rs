@@ -1,16 +1,17 @@
 //! The shell's engine link against a real engine in a temporary data folder.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use bitwire_desktop::link::{self, Folders};
 use bw_core::paths;
-use bw_engine::{Engine, EngineConfig};
+use bw_engine::{Engine, EngineConfig, NoPolicy};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn connects_to_a_running_engine_without_starting_another() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
-    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()))
+    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy)))
         .await
         .expect("engine");
 
@@ -27,7 +28,7 @@ async fn connects_to_a_running_engine_without_starting_another() {
 async fn a_refused_hello_gives_the_engines_reason_alone() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
-    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()))
+    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy)))
         .await
         .expect("engine");
     std::fs::write(paths::token(&data_dir), "not-the-token").expect("write a wrong token");
@@ -81,7 +82,7 @@ async fn says_why_when_the_engine_exits_while_starting() {
 async fn the_event_connection_receives_job_events() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
-    let mut config = EngineConfig::for_data_dir(data_dir.clone());
+    let mut config = EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy));
     config.download_dir = dir.path().join("downloads");
     let engine = Engine::start(config).await.expect("engine");
     let (mut client, _) = link::open(&Folders::in_data(data_dir.clone()), Path::new("no-such-engine"))
@@ -108,7 +109,7 @@ async fn the_event_connection_receives_job_events() {
 async fn stop_returns_once_the_engine_no_longer_listens() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
-    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()))
+    let engine = Engine::start(EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy)))
         .await
         .expect("engine");
     let running = tokio::spawn(async move {

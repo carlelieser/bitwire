@@ -6,10 +6,12 @@
 mod add;
 mod catalog;
 mod commands;
+mod errors;
 mod feed;
 mod frame;
 mod fs;
 mod jobs;
+mod list;
 mod listener;
 mod openrpc;
 mod queues;

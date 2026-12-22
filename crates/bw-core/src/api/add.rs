@@ -52,7 +52,8 @@ impl<'de> Visitor<'de> for InputVisitor {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<AddInput, A::Error> {
-        AddEntry::deserialize(de::value::MapAccessDeserializer::new(map)).map(|entry| AddInput::Entry(Box::new(entry)))
+        AddEntry::deserialize(de::value::MapAccessDeserializer::new(map))
+            .map(|entry| AddInput::Entry(Box::new(entry)))
     }
 }
 

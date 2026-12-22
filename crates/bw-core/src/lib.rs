@@ -3,6 +3,7 @@
 pub mod api;
 pub mod bandwidth;
 pub mod checksum;
+pub mod dotted;
 pub mod exit;
 pub mod filename;
 pub mod ids;
@@ -17,6 +18,7 @@ pub mod ports;
 pub mod request;
 pub mod request_rules;
 pub mod scheduler;
+pub mod search;
 pub mod segment;
 pub mod sidecar;
 pub mod time;

@@ -75,7 +75,10 @@ fn take(state: &State, request: &Request<Incoming>) -> Taken {
     let path = request.uri().path().to_owned();
     let mut shared = state.lock().expect("fault server lock");
     shared.requests.push(recorded(request, &path));
-    let target = request.uri().path_and_query().map_or("/", |target| target.as_str());
+    let target = request
+        .uri()
+        .path_and_query()
+        .map_or("/", |target| target.as_str());
     let authorization = header_of(request, AUTHORIZATION);
     let guard = shared.sign_ins.get_mut(&path);
     if let Some(lines) = guard.and_then(|guard| guard.turns_away(authorization.as_deref(), target)) {

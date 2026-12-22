@@ -28,4 +28,11 @@ describe("pane layout", () => {
     layout.resize(10);
     expect(createLayout(kept).width()).toBe(300);
   });
+
+  it("keeps the Request tab across launches", () => {
+    const kept = storage();
+    createLayout(kept).show("request");
+
+    expect(createLayout(kept).tab()).toBe("request");
+  });
 });

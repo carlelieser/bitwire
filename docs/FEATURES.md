@@ -537,6 +537,32 @@ User-editable.
 ### F-3.4 History and search — `MVP` · FR-O6
 
 - Full-text search over name, URL, host; filters by state, queue, category, date, size.
+- Search reads a job's name and its input as a person reads it: a URL with
+  its path and query decoded and its host in Unicode (`xn--bcher-kva.example`
+  is `bücher.example`), a magnet link decoded, a local file's path.
+- The job's text and the query become search words by one rule.
+  Compatibility forms are their plain letters (`ﬁ` is `fi`, `Ⓐ` is `a`,
+  full-width letters are ASCII). Case is ignored: dotted and dotless `i` are
+  `i`, final sigma is sigma, and `ß` is `ss`. Accents are ignored: the
+  combining diacritics shared by every script, the optional vowel marks of
+  Hebrew and Arabic, and the strokes of `ł ø đ ħ ŧ`; the marks a script
+  spells with, such as Devanagari vowel signs, Thai tone marks, and Japanese
+  voicing marks, stay with their letter. A word is a run of letters, digits,
+  and marks; anything else separates words and has no other meaning, so
+  search has no operators.
+- Scripts written without spaces (Chinese, Japanese, Thai, Lao, Khmer,
+  Myanmar) have no words to start, so each run of them is cut into
+  overlapping two-letter grams and its last letter: `動画` finds
+  `東京タワー動画`, and `東京動画` does not.
+- Every word of the query must start a word of the job; a query without
+  words matches nothing. A query holds at most 1 KiB of text and 16 search
+  words, a gram counting as one, once repeated words and words that start
+  another of its words are dropped; a longer one is refused, so one search
+  cannot hold the store for long.
+- Filters combine with the query and with each other: state is any of the
+  states given, date is the time added, size is the total size, and a job
+  of unknown size is outside any size bound. Category filters come with
+  categories (F-3.3).
 - Retention: keep forever / N days / N items; "clear completed" action.
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 
@@ -892,6 +918,7 @@ The Start failed screen adds one action for the cause the engine reports:
 | Invalid configuration | **Start with default settings**: renames `config.toml` to `config.toml.broken-{date}` and starts; then a toast "Started with default settings. Your previous settings were saved as {file}." with **Reveal** |
 | Migration failed or database corrupt | **Restore backup** (`bitwired --restore-backup`); shown only when a `bitwire.db.pre-<schema>` backup exists |
 | Database newer than this engine | Message "This version is older than your data. Update Bitwire." with **Check for updates**; no restart offered |
+| Managed policy cannot be applied (exit status 79) | Message "Your organization's policy for Bitwire can't be applied: {reason}. Contact your administrator.", the reason naming the policy file or registry key and the value; **Restart engine** reads the policy again once an administrator has fixed it |
 | Data folder not writable | **Reveal data folder** |
 | Engine binary missing or corrupt | **Reinstall Bitwire** (opens the download page) |
 
@@ -1269,12 +1296,48 @@ hiding a level announces nothing. An entry whose kind this version does not
 know reads "An event this version doesn't know", counts in **Copy log**, and
 is not announced.
 
-**Request:** read-only method, URL, user agent, referrer, custom headers,
-and cookies (count and names). Cookie values show as `••••` with a **Show**
-button each; `Authorization` and credential values are never shown; **Copy**
-excludes hidden values. A **Last response** disclosure, collapsed by
-default, lists the probe's status and response headers. **Edit…** opens
-the job editor.
+**Request:** read-only method, link, user agent, referrer, connection limit, custom
+headers, and cookies, worded as the job editor words them: "Bitwire's own"
+without a user agent, "None" without a referrer, header, or cookie, "Default"
+without the job's own connection limit, the referrer as its site alone with
+"Only its site is shown.", and headers and cookies as "{n} headers saved:
+{names}. Values are not shown." ("1 header saved: {name}. Its value is not
+shown."). The engine never reports a header or cookie value (ARCHITECTURE
+§9.2), so no value is shown and the tab has no **Show** button; the link,
+user agent, and referrer are set in the mono face; a link with a user name or
+password in it is shown and copied without them. **Copy request** copies the
+rows as a line each, label then text, and confirms "Copied request". **Edit…**
+opens the job editor; it is offered for a download that is not finished while
+the engine answers, also when the options cannot be read. A **Last response**
+disclosure, collapsed by default, lists the probe's status and response
+headers. The API reports no method yet, so the tab has no method row until
+`RequestView` carries one; it never shows an assumed method.
+
+The tab reads the options with `job.get` (`include: ["request"]`) once for the
+selected job, and again whenever the engine reports the job added, updated
+(an edit of its saved headers, cookies, user agent, referrer, or connection
+limit is one, in any state, whether or not what the list shows changed), or in
+a new state, and when the engine connection returns; a running job's progress
+does not read it again. It reads nothing
+while it is not the selected tab, while the engine is away, or while the
+window is hidden, and starts over when another job is selected. Until the
+first read answers it says "Loading the request." (the tab is marked busy, as
+the Log tab's list is) A read that fails shows
+"Bitwire couldn't read this download's saved options: {reason}" (the editor's
+alert, with the same reason: "keychain unavailable" or "saved cookies
+unreadable" for a keychain failure, else the engine's) with a **Retry**
+link-button, and at once when **Retry** is pressed; the alert goes with the
+next read that answers. While a retry is read, **Retry** is marked busy and
+takes no second press; when it answers, the focus that left with the alert
+moves to the tab's content, and a retry that fails again is announced again.
+The rows and **Copy request** of an earlier read are not shown beside the
+alert of a later read that failed; **Edit…** stays. Whether it is tried again on its own depends on why it
+failed, so a failing keychain is not touched again and again: "saved cookies
+unreadable" is never tried again on its own; "keychain unavailable" is tried
+again three times, after 1 s, 2 s, then 4 s, and then waits. A read that is
+waiting is made again by **Retry**, by the window shown again, by the engine
+connection returning, and by another job being selected. Any other failure is
+tried again after 1 s, then 2 s, doubling up to 30 s, as the Log tab does.
 
 **Two or more jobs selected**: no tabs; "{n} selected", combined size,
 "{done} of {total}" with a combined progress bar, a count per sidebar
@@ -1293,8 +1356,8 @@ torrents).
 | Problem alert's action succeeds | None | The alert clears and the state line updates |
 
 - **Accept:** a job failed with `auth_required` shows **Sign in…** and
-  resumes after valid credentials; no cookie value or `Authorization`
-  value appears in the Request tab's copied text unless shown; the segment
+  resumes after valid credentials; no header, cookie, or
+  `Authorization` value appears in the Request tab or its copied text; the segment
   map's accessible label matches the `SegmentMap` counts.
 
 #### Tray and menu bar
@@ -1363,8 +1426,8 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
    and closes the window, **Cancel** or Esc closes it. What is not a number is
    refused under the field before anything is sent, and a value the engine
    refuses is worded as under "Refused speed limits" below, from the
-   refusal's field and rule; a refusal that names no rule, such as a limit a
-   variable fixes, shows the engine's message there, as sent.
+   refusal's field and rule, or from the layer that fixes the limit; a
+   refusal that names neither shows the engine's message there, as sent.
 7. **Recent downloads ▸**: the last 5 completed jobs as "{name} · 12 min
    ago", each with a submenu **Open**, **Reveal**; then **Show all**
    (Completed view).
@@ -1543,6 +1606,13 @@ them), and **Restore defaults** resets both.
 bounds written as a rate, and shows each under the control that holds the
 value, whichever control changed. A refusal whose rule the window does not know
 shows the engine's message.
+
+A refusal that carries `data.locked` (`{key, layer}`) is worded from the layer
+alone, never from the engine's message, by the Settings window, the status bar
+popover, the Custom… window, the palette, the queue sheet, and the tray: layer
+`environment` is "Set by the {variable} variable.", `flag` is "Set by the --set
+flag the engine started with.", and `policy` is "Set by your organization's
+policy." The same sentences stand under a locked row in Settings.
 
 | Rule | `field` `download`, `downloadLimit`, `limits.download` | `field` `limits.presets` |
 | --- | --- | --- |
@@ -1731,10 +1801,13 @@ checks off is always named. Matching rules are in
 the OS keychain; the file vault is for headless installs.
 
 `settings.get` says which layer each value comes from: default, `config.toml`
-(with its path), stored, a `BITWIRE_*` variable (with its name), or `--set`.
-A value that a variable or `--set` sets cannot be changed in the window: its
-control is disabled, and under it an info line reads "Set by the {name}
-variable." or "Set by the --set flag the engine started with." Values from
+(with its path), stored, a `BITWIRE_*` variable (with its name), `--set`, or
+the managed policy ([ARCHITECTURE §12.4](ARCHITECTURE.md#124-configuration)).
+A value that a variable, `--set`, or the policy sets cannot be changed in the
+window: its control is disabled, and under it an info line reads "Set by the
+{name} variable.", "Set by the --set flag the engine started with.", or "Set
+by your organization's policy." A locked setting has no other badge, and
+**Restore defaults** and **Reset all settings** leave it as it is. Values from
 `config.toml` or the defaults can be changed, which stores the change over
 them.
 

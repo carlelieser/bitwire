@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use bw_app::Engine;
 
-use crate::jobs::app_error;
+use crate::errors::app_error;
 use crate::queues::queue_id;
 use crate::{Outcome, parse, reply};
 

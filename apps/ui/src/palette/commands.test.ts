@@ -8,7 +8,7 @@ import { countJobs } from "../sidebar/counts";
 import { type Actions, buildSources, DOWNLOAD_MATCHES, type PaletteContext } from "./commands";
 
 const job = (id: string, state: JobView["state"], name = `${id}.bin`): JobView => ({ id, state, name, queue: "q1" }) as JobView;
-const row = (view: JobView): Row => ({ job: view, speed: 0, connections: 0 });
+const row = (view: JobView): Row => ({ job: view, speed: 0, connections: 0, revision: 0 });
 
 function context(jobs: JobView[], changes: Partial<PaletteContext> = {}) {
   const calls: unknown[][] = [];

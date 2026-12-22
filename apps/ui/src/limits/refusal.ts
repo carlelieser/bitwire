@@ -1,7 +1,9 @@
 // The window's words for a refused speed limit (FEATURES §5 "Engine errors"),
-// built from the refusal's field and rule, never from the engine's message.
+// built from the refusal's field and rule, or from the layer that locks the
+// setting, never from the engine's message.
 
 import { engineData } from "../engine/errors";
+import { lockedRefusal } from "../engine/locked";
 import type { ErrorField, LimitRule } from "../engine/rpc.gen";
 import { formatRate } from "./rate";
 
@@ -23,8 +25,12 @@ export function limitProblem(field: ErrorField, rule: LimitRule): string {
   }
 }
 
-/** The wording for a refused limit; `undefined` when `error` is not a refusal the window knows, so the caller shows the engine's message. */
+/** The wording for a refused limit, or for a setting that a variable, a flag, or the policy locks; `undefined` when `error` is not a refusal the window knows, so the caller shows the engine's message. */
 export function limitRefusal(error: unknown): string | undefined {
+  const locked = lockedRefusal(error);
+  if (locked !== undefined) {
+    return locked;
+  }
   const data = engineData(error);
   if (data?.kind !== "invalid_input" || data.field === undefined || data.rule === undefined) {
     return undefined;

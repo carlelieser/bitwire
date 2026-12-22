@@ -208,9 +208,11 @@ the keychain cannot seal adds nothing and fails with `storage` and the same
 `data.error.detail`. `job.update` opens the job's row under the revision
 stored with the job, applies its change, and seals the result under the
 next revision and a fresh nonce, storing that revision with the job in the
-same transaction, so a row from before the change no longer opens. A
-change that leaves nothing deletes the row, which empties the WAL as a
-removal does, and still advances the revision. `job.update` finds or makes
+same transaction, so a row from before the change no longer opens. The
+store deletes the old row and inserts the new one, so the old row is
+overwritten and leaves the WAL as a removal's does ([§8.1](#81-engine-state-sqlite)).
+A change that leaves nothing deletes the row and still advances the
+revision. `job.update` finds or makes
 its key as `job.add` does, and fails like `job.add` when the keychain
 cannot open or seal; it then changes nothing.
 
@@ -944,18 +946,29 @@ implementations where available.
   `synchronous=NORMAL`, checkpoint on idle. After power loss the database may
   roll back to its last WAL sync; this only under-reports progress.
   `secure_delete=ON` overwrites what a delete frees in the database file,
-  but the WAL keeps the older frames until a checkpoint, so a commit that
-  deletes a sealed request context then runs `wal_checkpoint(TRUNCATE)`,
-  and so does every open, for a deletion a crash cut off before its
-  checkpoint. The removed context then leaves the database file and the
-  WAL before the commit returns; backups written before the delete still
-  hold it, sealed. `secure_delete` costs nothing measurable on the
-  checkpoint benchmark; the checkpoint adds about 0.6 ms to removing a job
-  with a context (0.83–0.93 ms against 0.21–0.24 ms without, release build,
-  macOS, 200 removals).
+  but the WAL keeps the older frames until a checkpoint. Storing a sealed
+  request context deletes the job's row first, so replacing one is a
+  delete too, and a commit that deletes a row (a removed job, a
+  `job.update` that replaces or clears the context) then runs
+  `wal_checkpoint(TRUNCATE)`, and so does every open, for a commit a crash
+  cut off before its checkpoint. The old context then leaves the database
+  file and the WAL before the commit returns; a commit that only adds a
+  row leaves the WAL to the idle checkpoint. Backups written before the
+  delete still hold it, sealed. `secure_delete` costs nothing measurable
+  on the checkpoint benchmark; the checkpoint adds about 0.6 ms to
+  removing a job with a context (0.83–0.93 ms against 0.21–0.24 ms
+  without, release build, macOS, 200 removals) and about 0.2 ms to a
+  `job.update` commit that replaces one (0.29–0.34 ms against
+  0.11–0.12 ms without, same conditions, 200 updates).
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
+- Migrations are numbered 1, 2, 3, … without a gap. A new migration takes
+  main's highest number plus one at the time it merges, renumbered if main
+  gained one meanwhile; numbers are never reserved for work in flight. The
+  runner applies only versions above the newest applied, so the engine
+  refuses a database whose applied versions skip one, and a build whose
+  own do, rather than leave a migration out.
 - The engine refuses to start on a newer schema than it knows. A downgraded
   engine that finds a matching backup offers to restore it
   (`bitwired --restore-backup`); part files then resume from the older map.
@@ -968,7 +981,7 @@ implementations where available.
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
 | `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, and whether the job ignores `Content-Digest` (§7.6) |
-| `jobs_fts`      | FTS5 index over name, URL, host (history search)      |
+| `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
@@ -1132,13 +1145,19 @@ Conventions:
   second, `null` for unlimited, as `settings.patch` would; an absent field
   leaves its limit as it is. It answers the limits in effect, absent being
   unlimited; it lets a `control` client change the limit. A value
-  outside 1,000 to 100,000,000,000, or one a variable or flag fixes, is
+  outside 1,000 to 100,000,000,000, or one a variable, a flag, or the managed policy fixes, is
   `invalid_input`. A queue's limit is `downloadLimit` in `queue.create`,
   `queue.update` (`null` removes it), and the queue view; absent is
   unlimited in what the engine answers. Clients read the
   engine's limit from `settings.get` and see it change in
   `engine.limits` and `settings.changed`, and a queue's in
   `queue.changed`.
+- `settings.get` reports the managed policy when the machine has one, as
+  `policy { origin, ignoredKeys[] }`: where it was read from, and each
+  entry of any layer the engine left out, as `{ key, layer, reason }` with
+  `reason` `no_such_setting` (a policy key this version has no setting
+  for) or `conflicts_with_policy` ([§12.4](#124-configuration)). `policy` is
+  absent on a machine with none.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options? }` for the options only its own job
@@ -1234,7 +1253,21 @@ Conventions:
   final at once, and so is every forgotten job; `undo` is absent when no
   removed job can come back.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
-  `query`.
+  `query` (FEATURES F-3.4), and filters that each narrow the page: `states`
+  (any of them, at least one), `queue` (an unknown queue is `not_found`, as
+  in a command's `filter`), `addedSince` and `addedBefore` (Unix seconds, the
+  first included), and `minSize` and `maxSize` (bytes of the total size, both
+  included). A `query` past 1,024 bytes or 16 search words is
+  `invalid_params` with `data.field` `query` and `data.queryLimit`
+  `{ name: "tooLong", maxBytes }` or `{ name: "tooManyWords", max }`. The
+  store answers the page itself, from `jobs_fts` and the job
+  rows, so a search reads one page however long the history is. The cursor
+  stays the last job's id: a job whose state changes between pages may move
+  into or out of a filtered view. A client cannot apply a `query` itself,
+  as only the engine's search words decide what it matches, so a client
+  that shows a list with a query reads `job.list` again, debounced, when
+  `job.*` events arrive; one with filters alone may apply them to the
+  events.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
   `request` adds `request { userAgent?, referrerOrigin?, headerNames,
   cookies? { count, names }, credentials? { scheme, allowUnencrypted } }`:
@@ -1286,7 +1319,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`; `data.path`, where it is in the params); a refused speed limit (`data.field`: `download`, `downloadLimit`, `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`, or a sign-in's, with `data.error.challenge`, as on a failed job); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `credentials`, `maxConnections`; `data.path`, where it is in the params); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit`, `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
@@ -1507,8 +1540,9 @@ on, so its secrets, the request-context key included, go in the vault.
 Layered, later wins: built-in defaults → `config.toml` in config dir →
 settings stored in DB (`settings.patch`, `bitwire config set`) → environment
 (`BITWIRE_*`) → CLI flags → managed policy. Managed policy
-(`/etc/bitwire/policy.toml`, macOS managed preferences, Windows
-`HKLM\Software\Policies\Bitwire`) locks the keys it sets. The effective config
+(`/etc/bitwire/policy.toml`, `/usr/local/etc/bitwire/policy.toml` on FreeBSD, macOS managed preferences, Windows
+`HKLM\Software\Policies\Bitwire`) locks the keys it sets
+([Managed policy](#managed-policy) below). The effective config
 is inspectable via `bitwire config show --effective`. A variable or `--set`
 writes a list as comma-separated text (`a.example, b.example`); empty text
 is the empty list.
@@ -1556,6 +1590,48 @@ is the empty list.
 | `plugins.registry_url`, `plugins.registry_keys` | official registry | Index location and trusted keys |
 | `remote.enabled`, `remote.listen` | `false`, `"127.0.0.1:8617"` | Remote mode                         |
 | `experimental.<flag>`          | `false`       | Feature flags ([FEATURES §8](FEATURES.md#8-feature-flags)) |
+
+#### Managed policy
+
+An administrator sets keys for the whole machine in one place per system,
+read as the engine starts, whatever its data folder:
+
+| System          | Where                                                                  | Shape |
+| --------------- | ---------------------------------------------------------------------- | ----- |
+| Linux           | `/etc/bitwire/policy.toml`                                             | TOML as in `config.toml`: tables or dotted keys |
+| FreeBSD         | `/usr/local/etc/bitwire/policy.toml`, where FreeBSD keeps the configuration of software it does not ship | The same TOML |
+| macOS           | `/Library/Managed Preferences/io.github.carlelieser.bitwire.plist`, the file a device-scope configuration profile for the app's bundle identifier writes; a profile installed for one user writes under that user's folder and is not read | A property list of dictionaries or dotted keys; strings, numbers, booleans, and arrays only |
+| Windows         | Values under `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`          | One value per key, named by the dotted key: `REG_DWORD` for a number, or 0 or 1 for a switch; `REG_SZ` for text, or for a number or list written as a variable writes it (`3`, `a, b`); `REG_MULTI_SZ` for a list. Value names are read without regard to case, as the registry does. `REG_EXPAND_SZ` is refused: the engine expands no variables, so the value must be `REG_SZ`; any other type, and a subkey, is refused too |
+
+No file or key is no policy. A key the policy names is locked: its value
+is the policy's, `settings.get` reports its source as `policy` with the
+file or key as origin, `settings.patch` refuses it, and `settings.reset`
+refuses it when it names the key; a reset of every key resets the others
+and leaves it as the policy sets it. A policy is read at start only, as
+`config.toml` is: a change applies after the engine restarts. A policy that
+exists and cannot be read (not TOML, not a property list, a value of
+another type), or that names a value its key refuses, refuses the start
+with the reason naming the file or key, and the exit status 79, which the
+shell tells apart from an invalid setting (78) to say that an administrator
+must act; the engine never runs without a policy that is there, since that
+would lift what it locks.
+
+A policy key this version has no setting for does not refuse the start: a
+fleet policy may be written for a newer version, and may name keys of the
+table above that are not built yet. The engine skips it, logs a warning
+for it at start, and lists it in `settings.get` under `policy.ignoredKeys`
+so an administrator can see what did not apply.
+
+Keys that must agree (`retry.base` not longer than `retry.cap`,
+`connections.stall_after` shorter than `connections.read_timeout`) are
+checked on the values in effect. When a value of a layer below the policy
+disagrees with a key the policy fixes, the policy wins and the engine starts:
+that value is left out, the topmost layer's first, and listed in
+`policy.ignoredKeys` with its layer and the reason `conflicts_with_policy`
+(and in the start warning). Two keys the policy fixes that disagree refuse
+the start, naming the policy and both keys. Any other disagreement, between
+layers below the policy or in a change, is `invalid_input` naming both keys
+and where each value comes from.
 
 ## 13. Key dependencies
 

@@ -3,7 +3,7 @@
 import type { SettingSource, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
 import { checkedPresets, parsedRate, rateText } from "./fakeLimits";
-import { settingRefused } from "./refusals";
+import { settingLocked, settingRefused } from "./refusals";
 import { SETTING_DEFAULTS, type SettingsKey } from "./settings";
 
 const DEFAULT_SOURCE: SettingSource = { layer: "default" };
@@ -29,7 +29,7 @@ function canonicalHosts(entries: readonly string[]): string[] {
 }
 
 /** Layers a change cannot override. */
-const FIXED: ReadonlySet<string> = new Set(["environment", "flag"]);
+const FIXED: ReadonlySet<string> = new Set(["environment", "flag", "policy"]);
 
 /** What the engine makes of a list of extensions: lower case, no dot, one letter or digit at least, none twice. */
 function normalizeExtensions(values: readonly string[]): string[] {
@@ -94,11 +94,11 @@ export class FakeSettings {
     return this.publish({ ...this.view, ...normalized, sources });
   }
 
-  /** Every setting when no keys are given; a fixed one is left as it is. */
+  /** Every setting when no keys are given; one a variable, a flag, or the policy fixes is left as it is, and a named one the policy locks is refused. */
   reset(keys?: readonly string[]): SettingsView {
     const named = keys?.filter((key) => key in SETTING_DEFAULTS) as SettingsKey[] | undefined;
-    named?.forEach((key) => this.refuseIfFixed(key));
-    const targets = named ?? ALL_KEYS.filter((key) => !this.isFixed(key));
+    named?.filter((key) => this.view.sources[key]?.layer === "policy").forEach((key) => this.refuseIfFixed(key));
+    const targets = (named ?? ALL_KEYS).filter((key) => !this.isFixed(key));
     const sources = { ...this.view.sources };
     const values: Record<string, unknown> = {};
     for (const key of targets) {
@@ -115,8 +115,8 @@ export class FakeSettings {
 
   private refuseIfFixed(key: string): void {
     const source = this.view.sources[key];
-    if (this.isFixed(key)) {
-      throw settingRefused(key, `is set by ${source?.origin ?? "--set"}, which takes precedence`);
+    if (source !== undefined && this.isFixed(key)) {
+      throw settingLocked(key, source.layer, source.origin ?? "--set");
     }
   }
 

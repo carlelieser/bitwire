@@ -11,13 +11,16 @@ use crate::codec::{
 use crate::{checksums, jobs, log};
 
 /// Applies `writes` in one transaction. One that deletes a sealed request
-/// context, alone or with its job, also empties the WAL, whose older frames
-/// still hold it.
+/// context, alone, with its job, or to put another in its place, also
+/// empties the WAL, whose older frames still hold it.
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
     let mut erased = 0;
     for write in writes {
-        if let StateWrite::DeleteJob(id) | StateWrite::DeleteRequestContext(id) = &write {
+        if let StateWrite::DeleteJob(id)
+        | StateWrite::DeleteRequestContext(id)
+        | StateWrite::PutRequestContext { job: id, .. } = &write
+        {
             erased += delete_request_context(&transaction, *id)?;
         }
         apply(&transaction, write)?;
@@ -42,6 +45,8 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::PutChecksums { job, checksums } => {
             checksums::put(transaction, job, &checksums).map(|()| checksums.len())
         }
+        // Any row before it was deleted in `commit`, which counts it to
+        // empty the WAL.
         StateWrite::PutRequestContext { job, sealed } => put_request_context(transaction, job, &sealed),
         // Deleted in `commit`, which counts it to empty the WAL.
         StateWrite::DeleteRequestContext(_) => Ok(0),
@@ -89,8 +94,7 @@ fn put_request_context(
     sealed: &SealedContext,
 ) -> rusqlite::Result<usize> {
     transaction.execute(
-        "INSERT INTO request_ctx (job_id, nonce, ciphertext) VALUES (?1, ?2, ?3)
-         ON CONFLICT (job_id) DO UPDATE SET nonce = excluded.nonce, ciphertext = excluded.ciphertext",
+        "INSERT INTO request_ctx (job_id, nonce, ciphertext) VALUES (?1, ?2, ?3)",
         params![job.to_string(), sealed.nonce, sealed.ciphertext],
     )
 }
@@ -198,26 +202,6 @@ pub fn host_profile(connection: &mut Connection, host: &str) -> rusqlite::Result
             |row| decode_profile(&row.get::<_, String>(0)?, Timestamp(row.get(1)?)),
         )
         .optional()
-}
-
-/// Every word of `query` must prefix a word of the job's name or URL.
-pub fn search(connection: &mut Connection, query: &str) -> rusqlite::Result<Vec<JobId>> {
-    let terms: Vec<String> = query
-        .split(|character: char| !character.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(|word| format!("\"{}\"*", word.to_lowercase()))
-        .collect();
-    if terms.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut statement = connection.prepare(
-        "SELECT jobs.id FROM jobs_fts JOIN jobs ON jobs.rowid = jobs_fts.rowid
-         WHERE jobs_fts MATCH ?1 ORDER BY jobs.created_at DESC, jobs.id DESC",
-    )?;
-    let rows = statement.query_map([terms.join(" ")], |row| {
-        parsed(row, 0, "job id", |text| text.parse().ok())
-    })?;
-    rows.collect()
 }
 
 /// Merges the search index so deleted words leave it, rebuilds the file

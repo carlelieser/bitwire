@@ -181,6 +181,15 @@ pub async fn server_with(
     storage: Arc<MemoryStorage>,
     credentials: Arc<MemoryCredentials>,
 ) -> Arc<ServerConfig> {
+    boot(protocol, storage, (credentials, Layers::default())).await
+}
+
+/// `server_with` for an engine that also reads `layers` over the default settings.
+async fn boot(
+    protocol: Arc<Example>,
+    storage: Arc<MemoryStorage>,
+    (credentials, layers): (Arc<MemoryCredentials>, Layers),
+) -> Arc<ServerConfig> {
     let (sender, _) = broadcast::channel(1_024);
     let ports = Ports {
         state: Arc::new(MemoryState::default()),
@@ -192,7 +201,7 @@ pub async fn server_with(
         verifiers: vec![Arc::new(bw_testkit::fakes::FnvVerifier::default())],
         credentials,
     };
-    let engine = Engine::start(ports, Settings::new(folder()), Layers::default())
+    let engine = Engine::start(ports, Settings::new(folder()), layers)
         .await
         .expect("engine starts");
     Arc::new(ServerConfig {
@@ -210,10 +219,14 @@ impl Peer {
     }
 
     pub async fn start_on(storage: MemoryStorage) -> Self {
+        Self::start_with(storage, Layers::default()).await
+    }
+
+    pub async fn start_with(storage: MemoryStorage, layers: Layers) -> Self {
         let protocol = Arc::new(Example::default());
         let storage = Arc::new(storage);
         let credentials = Arc::new(MemoryCredentials::default());
-        let config = server_with(protocol.clone(), storage.clone(), credentials.clone()).await;
+        let config = boot(protocol.clone(), storage.clone(), (credentials.clone(), layers)).await;
         let shutdown = config.shutdown.subscribe();
         let (client, server) = tokio::io::duplex(64 * 1024);
         tokio::spawn(serve_connection(server, config));
@@ -234,7 +247,12 @@ impl Peer {
     }
 
     pub async fn ready_on(storage: MemoryStorage) -> Self {
-        let mut peer = Self::start_on(storage).await;
+        Self::ready_with(storage, Layers::default()).await
+    }
+
+    /// A peer that has said hello to an engine reading `layers`.
+    pub async fn ready_with(storage: MemoryStorage, layers: Layers) -> Self {
+        let mut peer = Self::start_with(storage, layers).await;
         let hello = peer.call("api.hello", hello(TOKEN, &[1])).await;
         assert!(hello.error.is_none(), "hello failed: {hello:?}");
         peer

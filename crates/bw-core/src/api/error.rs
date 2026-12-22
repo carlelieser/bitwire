@@ -1,10 +1,12 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::api::settings::SettingLocked;
 use crate::job::JobErrorKind;
 use crate::limit_rules::{LimitField, LimitRule};
 use crate::ports::{AuthChallenge, FailureDetail, StorageErrorKind};
 use crate::request_rules::RequestField;
+use crate::search::QueryLimit;
 
 /// Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
 /// Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
@@ -105,7 +107,7 @@ pub struct ErrorData {
     /// `storage`: what went wrong on disk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<StorageErrorKind>,
-    /// `invalid_input`: the parameter that was refused.
+    /// `invalid_input` and `invalid_params`: the parameter that was refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<ErrorField>,
     /// `invalid_input` with a request option's `field`: where in the params
@@ -116,6 +118,12 @@ pub struct ErrorData {
     /// `invalid_input`: the rule the refused speed limit broke.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<LimitRule>,
+    /// `invalid_params`: the limit a refused `job.list` query went past.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query_limit: Option<QueryLimit>,
+    /// `invalid_input`: the setting a layer above the stored ones fixes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked: Option<SettingLocked>,
 }
 
 /// The parameter a refusal is about (`data.field`), by the name the caller
@@ -153,6 +161,9 @@ pub enum ErrorField {
     /// `job.add`'s, `job.update`'s, and `job.probe`'s `credentials`.
     #[serde(rename = "credentials")]
     Credentials,
+    /// `job.list`'s `query`.
+    #[serde(rename = "query")]
+    Query,
 }
 
 impl From<RequestField> for ErrorField {
@@ -190,6 +201,8 @@ impl ErrorData {
             field: None,
             path: None,
             rule: None,
+            query_limit: None,
+            locked: None,
         }
     }
 }

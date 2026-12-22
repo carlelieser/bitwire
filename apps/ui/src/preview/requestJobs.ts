@@ -16,6 +16,9 @@ export const READ_LOCKED = "options-keychain-read-locked.iso";
 export const READ_LOST = "options-keychain-read-lost.iso";
 export const SAVE_LOCKED = "options-keychain-save-locked.iso";
 export const SAVE_LOST = "options-keychain-save-lost.iso";
+export const SLOW = "options-slow-read.iso";
+export const RECOVERS = "options-keychain-read-recovers.iso";
+export const FINISHED = "options-finished.iso";
 
 const VIEWS: Readonly<Record<string, RequestView>> = {
   [EVERYTHING_SAVED]: {
@@ -30,10 +33,14 @@ const VIEWS: Readonly<Record<string, RequestView>> = {
   [SAVE_LOCKED]: { headerNames: ["Authorization"] },
   [SAVE_LOST]: { cookies: { count: 1, names: ["session"] } },
   [RUNNING]: { headerNames: ["X-Token"] },
+  [SLOW]: { headerNames: ["Authorization"], cookies: { count: 1, names: ["session"] }, userAgent: "Mozilla/5.0 (preview)" },
+  [RECOVERS]: { headerNames: ["Authorization"], cookies: { count: 1, names: ["session"] } },
+  [FINISHED]: { referrerOrigin: "https://example.com" },
 };
 
+const paused = { state: "paused" as const, pausedReason: "user" as const, totalBytes: GB, completedBytes: GB / 5 };
+
 function seeds(now: number): Seed[] {
-  const paused = { state: "paused" as const, pausedReason: "user" as const, totalBytes: GB, completedBytes: GB / 5 };
   return [
     { ...paused, name: EVERYTHING_SAVED, maxConnections: 6 },
     { ...paused, name: ONLY_HEADERS },
@@ -47,8 +54,20 @@ function seeds(now: number): Seed[] {
   ];
 }
 
-export function requestJobs(now: number): SampleJobs {
-  const jobs = build(seeds(now), now);
+function sample(seeded: Seed[], now: number): SampleJobs {
+  const jobs = build(seeded, now);
   const requests = new Map(jobs.flatMap((entry) => (VIEWS[entry.name] === undefined ? [] : [[entry.id, VIEWS[entry.name] as RequestView] as const])));
   return { jobs, retrying: [], held: [], requests };
+}
+
+export function requestJobs(now: number): SampleJobs {
+  return sample(seeds(now), now);
+}
+
+/** The Request tab's downloads: the options' ones, a finished one, which has no **Edit…**, one whose reads are slow, and one whose locked keychain opens. */
+export function requestTabJobs(now: number): SampleJobs {
+  const finished = { name: FINISHED, state: "complete" as const, totalBytes: GB, completedBytes: GB, completedAt: now - 60, elapsedSeconds: 90 };
+  const jobs = sample([...seeds(now), { ...paused, name: SLOW }, { ...paused, name: RECOVERS }, finished], now);
+  const slow = jobs.jobs.find((entry) => entry.name === SLOW)?.id;
+  return { ...jobs, slowRequests: slow === undefined ? [] : [slow] };
 }

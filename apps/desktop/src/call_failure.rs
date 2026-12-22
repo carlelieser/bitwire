@@ -3,7 +3,8 @@
 
 use std::fmt;
 
-use bw_core::api::{ErrorKind, RpcError};
+use bw_core::api::settings::{SettingLayer, variable_of};
+use bw_core::api::{ErrorData, ErrorKind, RpcError};
 use bw_rpc_client::ClientError;
 use serde::{Deserialize, Serialize};
 
@@ -45,11 +46,29 @@ impl From<ClientError> for CallFailure {
 impl fmt::Display for CallFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Engine { error } => write!(formatter, "{}", error.message),
+            Self::Engine { error } => match locked_wording(error) {
+                Some(wording) => formatter.write_str(&wording),
+                None => formatter.write_str(&error.message),
+            },
             Self::NotConnected => write!(formatter, "Bitwire isn't connected to the engine."),
             Self::Closed { cause } => write!(formatter, "The engine connection closed: {cause}."),
             Self::BadReply { cause } => write!(formatter, "The engine's reply made no sense: {cause}."),
         }
+    }
+}
+
+/// The window's words for a refused change of a setting a variable, a flag,
+/// or the managed policy fixes, from `data.locked` alone
+/// (apps/ui/src/engine/locked.ts).
+fn locked_wording(error: &RpcError) -> Option<String> {
+    let locked = serde_json::from_value::<ErrorData>(error.data.clone())
+        .ok()?
+        .locked?;
+    match locked.layer {
+        SettingLayer::Environment => Some(format!("Set by the {} variable.", variable_of(&locked.key))),
+        SettingLayer::Flag => Some("Set by the --set flag the engine started with.".to_owned()),
+        SettingLayer::Policy => Some("Set by your organization's policy.".to_owned()),
+        _ => None,
     }
 }
 

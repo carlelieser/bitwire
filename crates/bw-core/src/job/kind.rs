@@ -1,12 +1,11 @@
-//! Job states and pause reasons as clients see them.
+//! A job's state without its details, as filters and the wire name it.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-pub use crate::job::PauseReason as PausedReason;
-use crate::job::State;
+use super::State;
 
-/// A job's state on the wire.
+/// A job's state without its details; `job.state` on the wire.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum JobState {

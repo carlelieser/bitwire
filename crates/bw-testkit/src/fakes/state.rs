@@ -7,13 +7,13 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
+    HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
     StatePort, StateWrite,
 };
 use tokio::sync::watch;
 
-use super::Changes;
 use super::log::MemoryLog;
+use super::{Changes, job_match};
 
 /// Engine state in memory. A commit applies to a copy and swaps it in, so
 /// a failed batch changes nothing.
@@ -136,30 +136,6 @@ impl Data {
     }
 }
 
-/// Lowercase words of `text`, split at anything not alphanumeric.
-fn words(text: &str) -> Vec<String> {
-    text.split(|character: char| !character.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .collect()
-}
-
-/// Every query word is a prefix of some word of the job's name or URL.
-fn matches(job: &JobRecord, query: &[String]) -> bool {
-    let text = words(&format!("{} {}", job.name, locator_text(job)));
-    query
-        .iter()
-        .all(|word| text.iter().any(|candidate| candidate.starts_with(word.as_str())))
-}
-
-fn locator_text(job: &JobRecord) -> String {
-    match &job.input {
-        bw_core::locator::Locator::Url(url) => url.to_string(),
-        bw_core::locator::Locator::Magnet(magnet) => magnet.as_str().to_owned(),
-        bw_core::locator::Locator::File(path) => path.display().to_string(),
-    }
-}
-
 impl MemoryState {
     /// Sees every commit that succeeds after this call.
     pub fn commits(&self) -> watch::Receiver<u64> {
@@ -255,16 +231,16 @@ impl StatePort for MemoryState {
         Ok(())
     }
 
-    async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError> {
-        let query = words(query);
+    async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError> {
         self.read(|data| {
             let mut found: Vec<&JobRecord> = data
                 .jobs
                 .iter()
-                .filter(|job| !query.is_empty() && matches(job, &query))
+                .filter(|job| query.after.is_none_or(|after| job.id > after))
+                .filter(|job| job_match::matches(job, &query.filter))
                 .collect();
-            found.sort_by_key(|job| std::cmp::Reverse((job.created_at, job.id)));
-            found.into_iter().map(|job| job.id).collect()
+            found.sort_by_key(|job| job.id);
+            found.into_iter().take(query.limit).cloned().collect()
         })
     }
 }
