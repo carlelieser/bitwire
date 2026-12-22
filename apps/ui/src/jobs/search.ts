@@ -7,8 +7,8 @@
 import { createBackoff } from "../detail/retry";
 import { engineData } from "../engine/errors";
 import type { EngineApi, QueryLimit } from "../engine/rpc.gen";
+import { SearchAnswer } from "./searchAnswer";
 import { PendingWork, type ReadPlan, type SearchEvent } from "./searchEvents";
-import { type AddedWindow, readPages } from "./searchRead";
 
 /** The pause after the last keystroke or event before the engine is asked (FEATURES §5 "Job list"). */
 export const SEARCH_DEBOUNCE_MS = 150;
@@ -46,15 +46,11 @@ export function queryLimitOf(error: unknown): QueryLimit | undefined {
 type Outcome = "done" | "stale" | { error: unknown };
 
 export class JobSearch {
-  private readonly api: EngineApi;
   private readonly onChange: (state: SearchState) => void;
   private readonly work = new PendingWork();
+  private readonly answer: SearchAnswer;
   private state = NO_SEARCH;
   private query = "";
-  /** The ids the engine named for `query`; `null` before its first answer. */
-  private answer: Set<string> | null = null;
-  /** Ids removed while a read ran, which its pages may still name. */
-  private gone = new Set<string>();
   /** Counts the queries; an answer for any but the latest is dropped. */
   private version = 0;
   private reading: number | null = null;
@@ -67,8 +63,8 @@ export class JobSearch {
   private nextRetry = createBackoff();
 
   constructor(api: EngineApi, onChange: (state: SearchState) => void) {
-    this.api = api;
     this.onChange = onChange;
+    this.answer = new SearchAnswer(api, () => this.show());
   }
 
   /** What the field holds; an empty query shows the whole list at once. */
@@ -80,7 +76,7 @@ export class JobSearch {
     this.query = query;
     this.version += 1;
     this.nextRetry = createBackoff();
-    this.answer = null;
+    this.answer.clear();
     this.work.take();
     this.stopWaiting();
     if (query === "") {
@@ -99,10 +95,23 @@ export class JobSearch {
     }
     this.isConnected = isConnected;
     this.stopWaiting();
-    if (isConnected && this.isReadable()) {
+    if (!isConnected) {
+      this.leave();
+    } else if (this.isReadable()) {
       this.work.readAll();
       this.set({ ...this.state, isReading: true });
       this.schedule();
+    }
+  }
+
+  /** A read in flight stops at its next page boundary, and nothing is on its way. */
+  private leave(): void {
+    this.version += 1;
+    this.reading = null;
+    this.answer.abandon();
+    this.work.take();
+    if (this.state.isReading) {
+      this.set({ ...this.state, isReading: false });
     }
   }
 
@@ -137,8 +146,7 @@ export class JobSearch {
   }
 
   private drop(id: string): void {
-    this.gone.add(id);
-    if (this.answer?.delete(id) === true) {
+    if (this.answer.drop(id)) {
       this.show();
     }
   }
@@ -180,8 +188,11 @@ export class JobSearch {
   }
 
   private show(): void {
-    const ids = new Set(this.answer);
-    this.set({ result: { query: this.query, ids }, isReading: !this.work.isEmpty(), refusal: null, failure: null });
+    const ids = this.answer.visible();
+    if (ids !== null) {
+      const isReading = this.answer.isArriving || !this.work.isEmpty();
+      this.set({ result: { query: this.query, ids }, isReading, refusal: null, failure: null });
+    }
   }
 
   private async read(): Promise<void> {
@@ -194,7 +205,7 @@ export class JobSearch {
     if (!this.state.isReading) {
       this.set({ ...this.state, isReading: true });
     }
-    this.gone = new Set();
+    this.answer.beginRead();
     const outcome = await this.perform(plan, query, version);
     if (outcome === "stale" || version !== this.version) {
       return;
@@ -214,9 +225,10 @@ export class JobSearch {
     }
     const refusal = queryLimitOf(outcome.error);
     if (refusal !== undefined) {
-      this.answer = new Set();
+      this.answer.refuse();
       this.set({ result: { query: this.query, ids: new Set() }, isReading: false, refusal, failure: null });
     } else if (this.isConnected) {
+      this.answer.abandon();
       this.work.readAll();
       this.set({ ...this.state, isReading: false, failure: { error: outcome.error } });
       this.retryLater();
@@ -233,53 +245,10 @@ export class JobSearch {
   private async perform(plan: ReadPlan, query: string, version: number): Promise<Outcome> {
     const isCurrent = () => version === this.version;
     try {
-      if (plan.kind === "all" || this.answer === null) {
-        await this.readAll(query, isCurrent);
-      } else {
-        await this.readChanges(plan, query, isCurrent);
-      }
+      await (plan.kind === "all" ? this.answer.readAll(query, isCurrent) : this.answer.readChanges(plan, query, isCurrent));
     } catch (error: unknown) {
       return { error };
     }
     return isCurrent() ? "done" : "stale";
-  }
-
-  /** The ids of a window of the answer; empty once the query is no longer the query. */
-  private async idsIn(query: string, window: AddedWindow, isCurrent: () => boolean): Promise<Set<string>> {
-    const found = new Set<string>();
-    await readPages({ api: this.api, query, window }, (page) => {
-      page.forEach((id) => found.add(id));
-      return isCurrent();
-    });
-    return found;
-  }
-
-  private async readAll(query: string, isCurrent: () => boolean): Promise<void> {
-    const found = await this.idsIn(query, {}, isCurrent);
-    if (isCurrent()) {
-      this.answer = this.withoutGone(found);
-    }
-  }
-
-  /** Jobs added since a time are merged in; each renamed job is read from the second it was added in. */
-  private async readChanges(plan: Extract<ReadPlan, { kind: "changes" }>, query: string, isCurrent: () => boolean): Promise<void> {
-    if (plan.addedSince !== undefined) {
-      const found = await this.idsIn(query, { addedSince: plan.addedSince }, isCurrent);
-      found.forEach((id) => this.answer?.add(id));
-    }
-    for (const [id, createdAt] of plan.renamed) {
-      const found = await this.idsIn(query, { addedSince: createdAt, addedBefore: createdAt + 1 }, isCurrent);
-      if (found.has(id)) {
-        this.answer?.add(id);
-      } else {
-        this.answer?.delete(id);
-      }
-    }
-    this.gone.forEach((id) => this.answer?.delete(id));
-  }
-
-  private withoutGone(ids: Set<string>): Set<string> {
-    this.gone.forEach((id) => ids.delete(id));
-    return ids;
   }
 }
