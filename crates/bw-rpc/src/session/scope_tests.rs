@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use bw_app::{Engine, Layers, Ports, Settings};
-use bw_core::api::{Id, Request, Scope};
+use bw_core::api::{Id, Request, Response, Scope};
 use bw_testkit::fakes::{
     FakeNetEnv, FnvVerifier, MemoryCredentials, MemoryState, MemoryStorage, PausedClock, RecordingSink,
 };
@@ -15,7 +15,8 @@ use tokio::sync::{mpsc, watch};
 use super::Session;
 use crate::ServerConfig;
 
-async fn session(scope: Scope) -> Session {
+/// A session granted `scope`, and what it sends apart from its replies.
+async fn session(scope: Scope) -> (Session, mpsc::Receiver<Vec<u8>>) {
     let ports = Ports {
         state: Arc::new(MemoryState::default()),
         storage: Arc::new(MemoryStorage::default()),
@@ -38,10 +39,10 @@ async fn session(scope: Scope) -> Session {
         events: Arc::new(move || events.subscribe()),
         shutdown: watch::Sender::new(false),
     };
-    let (outbound, _) = mpsc::channel(1);
+    let (outbound, sent) = mpsc::channel(1);
     let mut session = Session::new(Arc::new(config), outbound);
     session.scope = Some(scope);
-    session
+    (session, sent)
 }
 
 #[tokio::test(start_paused = true)]
@@ -51,17 +52,16 @@ async fn a_preview_of_names_needs_admin_as_it_tells_which_files_exist() {
     let message = serde_json::to_vec(&request).expect("request");
 
     for scope in [Scope::Read, Scope::Control, Scope::Capture] {
-        let response = session(scope).await.handle(&message).await.expect("a reply");
+        let response = session(scope).await.0.handle(&message).await.expect("a reply");
 
         let error = response.error.expect("refused");
         assert_eq!(error.code, 1002, "under {scope:?}");
         assert_eq!(error.data, json!({ "kind": "forbidden" }), "under {scope:?}");
     }
-    let admitted = session(Scope::Admin)
-        .await
-        .handle(&message)
-        .await
-        .expect("a reply");
+    let (mut admin, mut sent) = session(Scope::Admin).await;
+    assert!(admin.handle(&message).await.is_none(), "answered apart, not in turn");
+    let reply = sent.recv().await.expect("a reply");
+    let admitted: Response = serde_json::from_slice(&reply).expect("a response");
     let refusal = admitted.error.map(|error| error.code);
     assert_ne!(refusal, Some(1002), "admin was refused the method");
 }
