@@ -1,81 +1,16 @@
 //! What the tray shows, from the engine events it receives.
 
+mod failures;
+mod support;
+
 use bitwire_desktop::tray::face::{
-    Action, COMPLETED_VIEW, DOWNLOADING_VIEW, Engine, Entry, FAILED_VIEW, Face, Glyph, Link, Mood, Progress,
-    face,
+    Action, COMPLETED_VIEW, DOWNLOADING_VIEW, Entry, FAILED_VIEW, Glyph, Link, Mood, Progress, face,
 };
-use bitwire_desktop::tray::jobs::{Applied, Jobs};
+use bitwire_desktop::tray::jobs::Jobs;
 use bitwire_desktop::tray::limits::Limits;
 use bitwire_desktop::tray::text;
-use bw_core::api::Request;
-use bw_core::api::job::JobView;
-use serde_json::{Value, json};
-
-const NOW: i64 = 1_000_000;
-
-fn job(id: &str, state: &str, more: Value) -> Value {
-    let mut job = json!({
-        "id": id, "queue": "main", "name": format!("{id}.zip"), "input": "https://example.com/a",
-        "state": state, "completedBytes": 0, "createdAt": 1, "directory": "/downloads",
-    });
-    job.as_object_mut()
-        .expect("object")
-        .extend(more.as_object().expect("object").clone());
-    job
-}
-
-fn jobs(list: &[Value]) -> Jobs {
-    let mut jobs = Jobs::default();
-    jobs.load(views(list));
-    jobs
-}
-
-fn views(list: &[Value]) -> Vec<JobView> {
-    list.iter()
-        .map(|job| serde_json::from_value(job.clone()).expect("job"))
-        .collect()
-}
-
-fn send(jobs: &mut Jobs, method: &str, params: Value) -> Applied {
-    let event = json!({ "jsonrpc": "2.0", "method": method, "params": params });
-    jobs.apply(&serde_json::from_value::<Request>(event).expect("event"))
-}
-
-fn state(jobs: &mut Jobs, previous: &str, job: &Value) {
-    let params = json!({ "seq": 1, "id": job["id"], "previous": previous, "job": job });
-    assert_eq!(send(jobs, "job.state", params), Applied::Done);
-}
-
-fn engine<'a>(link: Link, limits: &'a Limits) -> Engine<'a> {
-    Engine { link, limits }
-}
-
-fn shown(jobs: &Jobs) -> Face {
-    face(jobs, &engine(Link::Connected, &Limits::default()), NOW)
-}
-
-/// Top-level lines, "-" for separators, "x" before what can't be chosen.
-fn lines(face: &Face) -> Vec<String> {
-    face.menu
-        .iter()
-        .map(|entry| match entry {
-            Entry::Item {
-                text,
-                action: Some(_),
-            } => text.clone(),
-            Entry::Item { text, action: None } => format!("x {text}"),
-            Entry::Check { text, .. } => text.clone(),
-            Entry::Submenu { text, .. } => format!("{text} >"),
-            Entry::Separator => "-".into(),
-        })
-        .collect()
-}
-
-fn has(face: &Face, wanted: &Action) -> bool {
-    face.menu
-        .iter()
-        .any(|entry| matches!(entry, Entry::Item { action: Some(action), .. } if action == wanted))
-}
+use serde_json::json;
+use support::{NOW, engine, has, job, jobs, lines, send, shown, state, views};
 
 #[test]
 fn rests_when_nothing_downloads() {
@@ -165,55 +100,6 @@ fn offers_resume_all_though_one_job_was_paused_by_itself() {
     let face = shown(&jobs);
     assert_eq!(face.glyph, Glyph::Idle);
     assert!(!has(&face, &Action::ResumeAll) && !has(&face, &Action::PauseAll));
-}
-
-#[test]
-fn counts_failures_until_they_are_seen() {
-    let old = job("old", "failed", json!({}));
-    let mut jobs = jobs(&[old.clone(), job("new", "active", json!({}))]);
-    assert_eq!(jobs.unseen_failures(), 0, "failed before Bitwire opened");
-
-    state(&mut jobs, "active", &job("new", "failed", json!({})));
-    let face = shown(&jobs);
-    assert!(lines(&face).contains(&"1 failed download".into()));
-    assert_eq!(
-        face.progress,
-        Some(Progress {
-            percent: 100,
-            mood: Mood::Error
-        })
-    );
-
-    jobs.mark_seen();
-    assert_eq!(shown(&jobs).unseen_failures, 0);
-}
-
-#[test]
-fn a_retried_or_removed_failure_no_longer_counts() {
-    let mut jobs = jobs(&[job("one", "active", json!({})), job("two", "active", json!({}))]);
-    state(&mut jobs, "active", &job("one", "failed", json!({})));
-    state(&mut jobs, "active", &job("two", "failed", json!({})));
-
-    state(&mut jobs, "failed", &job("one", "queued", json!({})));
-    assert_eq!(jobs.unseen_failures(), 1);
-    send(&mut jobs, "job.removed", json!({ "seq": 1, "id": "two" }));
-    assert_eq!(jobs.unseen_failures(), 0);
-}
-
-#[test]
-fn a_failure_during_missed_events_still_counts() {
-    let mut jobs = jobs(&[job("one", "active", json!({}))]);
-    assert_eq!(
-        send(&mut jobs, "events.resync", json!({ "seq": 9 })),
-        Applied::Reload
-    );
-
-    jobs.load(views(&[
-        job("one", "failed", json!({})),
-        job("old", "failed", json!({})),
-    ]));
-
-    assert_eq!(jobs.unseen_failures(), 1);
 }
 
 #[test]
