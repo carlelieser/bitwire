@@ -64,8 +64,8 @@ function createWindow(data: JobsData, environment: ListEnvironment, onAnchor: (i
   const events = new ListEvents({ api: data.api, scheduler, window, onRows: data.refresh.markDirty, onAnchor });
   const stopListening = data.listen((notification) => events.receive(notification));
   onCleanup(() => (stopListening(), events.stop(), window.stop()));
-  /** Nothing is read while the engine is away; its return reads again around the view. */
-  createEffect(on(environment.isDimmed, (isDimmed) => (isDimmed ? (window.pause(), events.pause()) : (window.resume(), events.resume())), { defer: true }));
+  /** Nothing is read once the engine is away; its return gives a new session, and the window builds a new list on it. */
+  createEffect(on(environment.isDimmed, (isDimmed) => (isDimmed ? (window.pause(), events.pause()) : undefined), { defer: true }));
   return window;
 }
 

@@ -139,16 +139,9 @@ export class ListEvents {
     this.deps.onRows();
   }
 
-  /** The engine went away: no check runs, and the jobs touched wait for its return. */
+  /** The engine went away: no check runs again; its return builds a new list, read from the top. */
   pause(): void {
     this.cancel();
-  }
-
-  /** The engine is back: jobs touched while it was away are checked at the pause. */
-  resume(): void {
-    if (this.touched.size > 0) {
-      this.touch(null);
-    }
   }
 
   /** Waits for the pause; `null` touches no job but asks for the count again. */

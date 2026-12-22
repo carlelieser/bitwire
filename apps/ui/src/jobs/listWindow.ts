@@ -207,18 +207,14 @@ export class ListWindow {
     return this.isAwayNow;
   }
 
-  /** The engine went away: reads under way are let go, retries cancelled, and nothing is read; the rows shown stay. */
+  /**
+   * The engine went away: reads under way are let go, retries cancelled, and
+   * nothing is read again; the rows shown stay. Its return builds a new
+   * window, opened at the job in view, so this one never reads again.
+   */
   pause(): void {
     this.isAwayNow = true;
     this.reader.stop();
-  }
-
-  /** The engine is back: the list is read again around the view, as events may have been missed. */
-  resume(): void {
-    if (this.isAwayNow) {
-      this.isAwayNow = false;
-      this.reload();
-    }
   }
 
   /** A check of what events touched failed, or answered again: the banner says so, and the rows shown stay. */
