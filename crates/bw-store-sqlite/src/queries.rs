@@ -11,13 +11,16 @@ use crate::codec::{
 use crate::{checksums, jobs, log};
 
 /// Applies `writes` in one transaction. One that deletes a sealed request
-/// context, alone or with its job, also empties the WAL, whose older frames
-/// still hold it.
+/// context, alone, with its job, or to put another in its place, also
+/// empties the WAL, whose older frames still hold it.
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
     let mut erased = 0;
     for write in writes {
-        if let StateWrite::DeleteJob(id) | StateWrite::DeleteRequestContext(id) = &write {
+        if let StateWrite::DeleteJob(id)
+        | StateWrite::DeleteRequestContext(id)
+        | StateWrite::PutRequestContext { job: id, .. } = &write
+        {
             erased += delete_request_context(&transaction, *id)?;
         }
         apply(&transaction, write)?;
@@ -42,6 +45,8 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::PutChecksums { job, checksums } => {
             checksums::put(transaction, job, &checksums).map(|()| checksums.len())
         }
+        // Any row before it was deleted in `commit`, which counts it to
+        // empty the WAL.
         StateWrite::PutRequestContext { job, sealed } => put_request_context(transaction, job, &sealed),
         // Deleted in `commit`, which counts it to empty the WAL.
         StateWrite::DeleteRequestContext(_) => Ok(0),
@@ -89,8 +94,7 @@ fn put_request_context(
     sealed: &SealedContext,
 ) -> rusqlite::Result<usize> {
     transaction.execute(
-        "INSERT INTO request_ctx (job_id, nonce, ciphertext) VALUES (?1, ?2, ?3)
-         ON CONFLICT (job_id) DO UPDATE SET nonce = excluded.nonce, ciphertext = excluded.ciphertext",
+        "INSERT INTO request_ctx (job_id, nonce, ciphertext) VALUES (?1, ?2, ?3)",
         params![job.to_string(), sealed.nonce, sealed.ciphertext],
     )
 }
