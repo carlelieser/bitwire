@@ -124,7 +124,7 @@ export function addInput(entry: Entry): AddInput {
 
 /** The refusal's status for a row: it keeps the probe's answer the row had. */
 export function refusedStatus(entry: Entry): Status {
-  const probe = entry.status.kind === "ready" || entry.status.kind === "refused" ? entry.status.probe : undefined;
+  const probe = probeOf(entry);
   return probe === undefined ? { kind: "refused" } : { kind: "refused", probe };
 }
 
@@ -139,10 +139,16 @@ export function probed(entry: Entry, status: Status): Entry {
   return { ...entry, status };
 }
 
+/** What the last probe that answered found; a refusal of an option keeps it. */
+function probeOf(entry: Entry): ProbeResult | undefined {
+  return entry.status.kind === "ready" || entry.status.kind === "refused" ? entry.status.probe : undefined;
+}
+
 /** The probe's name, else the URL's last path segment, else the input. */
 export function suggestedName(entry: Entry): string {
-  if (entry.status.kind === "ready" && entry.status.probe.suggestedName !== undefined) {
-    return entry.status.probe.suggestedName;
+  const found = probeOf(entry)?.suggestedName;
+  if (found !== undefined) {
+    return found;
   }
   const url = URL.parse(entry.input);
   const segment = url?.pathname.split("/").filter((part) => part.length > 0).pop();
@@ -161,8 +167,9 @@ function nameForRules(entry: Entry): string {
   if (typed !== "") {
     return typed;
   }
-  if (entry.status.kind === "ready" && entry.status.probe.suggestedName !== undefined) {
-    return entry.status.probe.suggestedName;
+  const found = probeOf(entry)?.suggestedName;
+  if (found !== undefined) {
+    return found;
   }
   const url = URL.parse(entry.input);
   return url === null ? entry.input : decodeURIComponent(url.pathname.split("/").pop() ?? "");
@@ -170,8 +177,7 @@ function nameForRules(entry: Entry): string {
 
 /** The category the rules give the row now: the name the engine will save it under, and the media type its probe reported. */
 export function automaticCategory(entry: Entry, items: readonly CategoryItem[]): string {
-  const mediaType = entry.status.kind === "ready" ? entry.status.probe.mime : undefined;
-  return assignCategory(nameForRules(entry), mediaType, items);
+  return assignCategory(nameForRules(entry), probeOf(entry)?.mime, items);
 }
 
 const FRIENDLY_TYPES: Record<string, string> = {

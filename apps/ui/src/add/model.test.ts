@@ -4,7 +4,7 @@ import { EngineApi, type JobView, type RpcCaller } from "../engine/rpc.gen";
 import builtinTable from "../../../../api/builtin-categories.json";
 import { itemsOf } from "../categories/list";
 import { publishedLabel } from "../checksum/published";
-import { addInput, automaticCategory, blocksAdding, checking, displayName, type Entry, hasBadChecksum, canUsePublished, isAbsoluteFolder, isPublishedInUse, parseInputs, probed, publishedChecksum, submit, toAdd, typeLabel } from "./model";
+import { addInput, automaticCategory, blocksAdding, checking, displayName, type Entry, hasBadChecksum, canUsePublished, isAbsoluteFolder, isPublishedInUse, parseInputs, probed, publishedChecksum, refusedStatus, submit, suggestedName, toAdd, typeLabel } from "./model";
 
 describe("parseInputs", () => {
   it("takes one input per line and lists the lines that aren't inputs", () => {
@@ -197,21 +197,27 @@ describe("a row's category", () => {
     expect(blocksAdding({ ...refused, isChecked: false })).toBe(false);
   });
 
-  it("is what the rules give the name shown, and the probe's media type for a name without an extension", () => {
-    const probed = (entry: Entry, mime: string) => ({ ...entry, status: { kind: "ready" as const, probe: { hasRanges: true, mime } } });
+  const ready = (entry: Entry, probe: { suggestedName?: string; mime?: string } = {}): Entry => ({ ...entry, status: { kind: "ready", probe: { hasRanges: true, ...probe } } });
 
-    expect(automaticCategory(row("film.mkv"), lists)).toBe("anime");
+  it("is what the rules give the name shown, and the probe's media type for a name without an extension", () => {
+    expect(automaticCategory(ready(row("film.mkv")), lists)).toBe("anime");
     expect(automaticCategory({ ...row("film.mkv"), name: "film.pdf" }, lists)).toBe("documents");
-    expect(automaticCategory(row("download"), lists)).toBe("other");
-    expect(automaticCategory(probed(row("download"), "application/pdf"), lists)).toBe("documents");
-    expect(automaticCategory(probed(row("film.mkv"), "application/pdf"), lists)).toBe("anime");
+    expect(automaticCategory(ready(row("download")), lists)).toBe("other");
+    expect(automaticCategory(ready(row("download"), { mime: "application/pdf" }), lists)).toBe("documents");
+    expect(automaticCategory(ready(row("film.mkv"), { mime: "application/pdf" }), lists)).toBe("anime");
   });
 
   it("follows the name the engine will save the file under, so a link ending in a slash is the fallback name", () => {
-    expect(automaticCategory({ ...row("report.pdf"), name: "report.pdf " }, lists)).toBe("documents");
-    expect(automaticCategory(row("movie.mkv."), lists)).toBe("anime");
-    expect(automaticCategory(row("files.zip/"), lists)).toBe("other");
-    const ready = { ...row("files.zip/"), status: { kind: "ready" as const, probe: { hasRanges: true, mime: "application/pdf" } } };
-    expect(automaticCategory(ready, lists)).toBe("documents");
+    expect(automaticCategory(ready({ ...row("report.pdf"), name: "report.pdf " }), lists)).toBe("documents");
+    expect(automaticCategory(ready(row("movie.mkv.")), lists)).toBe("anime");
+    expect(automaticCategory(ready(row("files.zip/")), lists)).toBe("other");
+    expect(automaticCategory(ready(row("files.zip/"), { mime: "application/pdf" }), lists)).toBe("documents");
+  });
+
+  it("keeps the name and type of the last probe that answered when an option is refused", () => {
+    const answered = ready(row("download"), { suggestedName: "report.pdf", mime: "application/pdf" });
+
+    expect(automaticCategory({ ...answered, status: refusedStatus(answered) }, lists)).toBe("documents");
+    expect(suggestedName({ ...answered, status: refusedStatus(answered) })).toBe("report.pdf");
   });
 });
