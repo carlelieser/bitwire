@@ -1040,7 +1040,7 @@ position, text, and action for each message.
 
 | Component | Placement | Lifetime | Accessibility | Use for |
 | --- | --- | --- | --- | --- |
-| Field message | Directly under one input, 12 pt, severity color | While the condition holds | `aria-describedby` on the field; errors set `aria-invalid` | One field's value |
+| Field message | Directly under one input, 12 pt, severity color | While the condition holds | `aria-describedby` on the field; errors set `aria-invalid` and are `role="alert"` | One field's value |
 | Row status | Status column of a list row and a second line under the row's name | While the condition holds | Part of the row's accessible name | One item in a list |
 | Inline alert | Full-width box inside the surface it concerns: icon, text, at most one action; never overlays content | While the condition holds; not dismissible | `role="alert"` for errors, `role="status"` for warnings and info | The whole dialog or view |
 | Toast | Bottom-center of the main window; at most 3 stacked | 5 s, paused while hovered or focused; at most one action | `role="status"` | Confirming an action whose result is not on screen |
@@ -1522,10 +1522,14 @@ hiding a level announces nothing. An entry whose kind this version does not
 know reads "An event this version doesn't know", counts in **Copy log**, and
 is not announced.
 
-**Request:** read-only method, link, user agent, referrer, connection limit, custom
-headers, and cookies, worded as the job editor words them: "Bitwire's own"
-without a user agent, "None" without a referrer, header, or cookie, "Default"
-without the job's own connection limit, the referrer as its site alone with
+**Request:** read-only method, link, user agent, referrer, connection limit,
+speed limit, custom headers, and cookies, worded as the job editor words them:
+"Bitwire's own" without a user agent, "None" without a referrer, header,
+cookie, or speed limit of its own, "Default" without the job's own connection
+limit, the speed limit as the app writes a speed it only shows, in the largest
+unit that holds it ("5 MB/s", "500 KB/s", "100 GB/s"; the editable field keeps
+its number and unit),
+the referrer as its site alone with
 "Only its site is shown.", and headers and cookies as "{n} headers saved:
 {names}. Values are not shown." ("1 header saved: {name}. Its value is not
 shown."). The engine never reports a header or cookie value (ARCHITECTURE
@@ -1541,8 +1545,8 @@ headers. The API reports no method yet, so the tab has no method row until
 
 The tab reads the options with `job.get` (`include: ["request"]`) once for the
 selected job, and again whenever the engine reports the job added, updated
-(an edit of its saved headers, cookies, user agent, referrer, or connection
-limit is one, in any state, whether or not what the list shows changed), or in
+(an edit of its saved headers, cookies, user agent, referrer, connection
+limit, or speed limit is one, in any state, whether or not what the list shows changed), or in
 a new state, and when the engine connection returns; a running job's progress
 does not read it again. It reads nothing
 while it is not the selected tab, while the engine is away, or while the
@@ -1818,7 +1822,9 @@ with the reason and is not sent.
 
 Limit download speed is the same control as the queue sheet's. The switch and
 the unit apply when changed and the number on `Enter` or when left, like any
-number field; a number that is not a speed stays in the field with the
+number field. A number typed with a unit of its own (`500k`, `5 MB/s`, read as
+in the palette) takes it in place of the unit beside it, and on `Enter` or when
+left the field shows the number and unit apart (`500` and KB/s); a number that is not a speed stays in the field with the
 wording in "Refused speed limits" below and is not sent. Presets lists each as
 "5 MB/s" with **Remove**, and a field with **Add** that takes a rate as typed
 anywhere. The window sends the whole list and shows what the engine answers:
@@ -2074,6 +2080,26 @@ not editable. With several jobs selected only Folder and Queue appear; a field
 whose values differ shows "Mixed" as placeholder; fields left untouched are
 not applied.
 
+While the sheet is open, a change to the job elsewhere (`job.updated`) is
+followed. A field the person has not touched, or has typed back to what the
+job had, shows the job's new value; a field they changed keeps their text.
+**Save** compares each field with the job as it is now, so a value the job has
+since come to have is not sent again and one that still differs is. This holds
+for Name, Folder, Queue, Checksum, Speed limit, and Connections. User agent,
+referrer, headers, and cookies are not in the job's events: they are what the
+sheet read when it opened, and **Save** compares with those. A job that is
+removed while the sheet is open (`job.removed`) leaves the sheet showing it as
+it was last seen, with the warning alert below and **Save** disabled.
+
+When **Save** would overwrite a value that changed elsewhere after the person
+typed (a field they changed whose job value is now neither what it had when
+they started nor what they typed), the field shows the hint "Changed elsewhere
+to {value}" in the info style, under it: for Name, Folder, Queue (the queue's
+name), Checksum, Speed limit ("no limit" when it was taken off), and
+Connections. It does not block **Save**, and goes when the field is typed back
+to the job's value. User agent, referrer, headers, and cookies are never
+shown this way; their values are secrets or not reported.
+
 **Request options.** The engine never reports a header or cookie value, so the
 sheet cannot show one. It reads the job's saved options when it opens
 (`job.get` with `include: ["request"]`) and Advanced shows them as follows:
@@ -2131,6 +2157,7 @@ completes; the sheet then closes.
 | Saved options could not be read | Inline alert, error, in Advanced | "Bitwire couldn't read this download's saved options: {reason}", where {reason} for a keychain failure is "keychain unavailable" or "saved cookies unreadable" and otherwise the engine's reason | Enabled for the other fields |
 | Too little space in the new folder | Field message, warning, under Folder | "{volume} has {free} free; this download needs {remaining}." ("these downloads need" for several) | Enabled |
 | Move failed | Inline alert, error, top of the sheet | "Couldn't move the file: {reason}." | Sheet stays open; job stays in its old folder, paused |
+| A job was removed while the sheet is open | Inline alert, warning, top of the sheet | "This download was removed, so there is nothing to save." With several jobs: "1 of these downloads was removed. Close this sheet and edit the rest again." ("{n} of these downloads were removed.") | Disabled |
 | Saved | None | — | Row and detail pane update |
 
 #### Confirmation dialogs
@@ -2340,13 +2367,22 @@ referrer.
   the browser, never written to local storage, and cleared when the dialog
   closes or the jobs are added.
 - Each row has its own Advanced section (with several URLs, in the selected
-  row's detail panel). The disclosure is open while the engine's refusal sits
-  in it.
+  row's detail panel). A refusal of one of the row's options opens the
+  disclosure when it arrives, and so does going to a row that holds one; it
+  then stays open until the person closes it, however the field is edited.
+  Opening for a refusal is not remembered across opens. The job editor's
+  Advanced section does the same.
 - The options that reach a request (headers, cookies, user agent, referrer) go
   with `job.probe` too, so a link that needs a cookie probes correctly. The row
   probes again once typing in them settles (300 ms, as for the URL field). A
   row whose probe failed and then succeeds is checked again; a row the person
   unchecked stays unchecked.
+  A row removed from the text is not probed for an edit it was waiting on,
+  and an edit to an option the probe does not carry (connections, speed limit)
+  never probes: clearing the engine's refusal of one restores the row as the
+  last probe found it. A refusal from `job.add` stands until its field is
+  edited, whatever a probe that started earlier, or was waiting out its
+  pause, answers.
 - The engine refuses an option in `job.probe` and `job.add` alike, naming it
   (`data.field`) and, for `job.add`, the row and header (`data.path`, whose
   header index counts the headers sent, so rows left empty do not shift it).
@@ -2355,6 +2391,12 @@ referrer.
   Advanced" below, stays checked, and its **Download** is disabled until the
   field is edited. A refusal of options shared by the whole call (the dialog
   sends none: each row carries its own) shows in the alert at the top.
+  A value typed that is not valid (connections outside 1–32, a speed that is
+  not one) is told the same way, as "Options not valid" with "See Advanced"
+  in the row of a checked row, so a closed section never leaves **Download**
+  disabled without a visible reason; going to such a row opens the section
+  as it does for a refusal. A disabled button cannot be pressed, so the row
+  is where the reason is read.
 - A row that is already a download and set to **Skip** is not sent, so what
   was typed in its Advanced section is not used; the row says "Its options
   won't be applied while it is skipped." If a link became a job after the
@@ -2421,6 +2463,7 @@ by the name `/Volumes` lists.
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
 | Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
+| An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
 | Sign-in required | Row status | Status column; username and password fields expand under the row | "Sign-in required" | **Sign in** (probes again with the credentials) | Row unchecked until signed in |
 | Duplicate of an existing job | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |

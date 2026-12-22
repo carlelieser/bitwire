@@ -1,6 +1,7 @@
 import { X } from "lucide-solid";
 import { createSignal, For } from "solid-js";
 
+import { isComposingKey } from "./composition";
 import { tagKeyAction, wordsIn } from "./tags";
 
 export interface TagListProps {
@@ -43,6 +44,9 @@ function TagInput(props: TagInputProps) {
     }
   };
   const onKeyDown = (event: KeyboardEvent) => {
+    if (isComposingKey(event)) {
+      return;
+    }
     const action = tagKeyAction(event.key, text(), props.values.length);
     if (action === "add") {
       event.preventDefault();

@@ -1,3 +1,5 @@
+import { Show } from "solid-js";
+
 export interface FieldMessageProps {
   /** Referenced by the field's `aria-describedby`. */
   id: string;
@@ -5,10 +7,20 @@ export interface FieldMessageProps {
   text: string;
 }
 
+/** A hint is plain; a problem is an alert, read when it appears and each time its words change, and a change of severity makes a new element so it is read then too. */
 export function FieldMessage(props: FieldMessageProps) {
   return (
-    <p id={props.id} class="bw-field-message" data-severity={props.severity}>
-      {props.text}
-    </p>
+    <Show
+      when={props.severity === "danger"}
+      fallback={
+        <p id={props.id} class="bw-field-message" data-severity={props.severity}>
+          {props.text}
+        </p>
+      }
+    >
+      <p id={props.id} class="bw-field-message" data-severity={props.severity} role="alert">
+        {props.text}
+      </p>
+    </Show>
   );
 }
