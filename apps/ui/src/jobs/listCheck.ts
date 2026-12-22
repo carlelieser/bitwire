@@ -23,13 +23,21 @@ function baseOf(window: ListWindow, touched: ReadonlySet<string>): string[] {
   return window.ids().filter((id) => !touched.has(id));
 }
 
-/** Under a live sort rows do not move: a job that came to match goes first. */
+/** Under a live sort rows do not move: a job that came to match goes first, unless it sorts past the rows read, which its page brings. */
 async function livePlacement(api: EngineApi, params: ListParams, window: ListWindow, touched: readonly string[]): Promise<Placement> {
   const set = new Set(touched);
-  const answer = touched.length === 0 ? [] : await readOrder(api, params, touched);
+  const edge = window.rows.edge.filter((id) => !set.has(id)).slice(-1);
+  const answer = touched.length === 0 ? [] : await readOrder(api, params, [...touched, ...edge]);
+  const last = edge[0] === undefined ? -1 : answer.indexOf(edge[0]);
+  const isPast = (at: number) => last >= 0 && at > last && !window.isComplete;
   const placement = noPlacement();
   answer.filter((id) => set.has(id)).forEach((id) => placement.matched.add(id));
-  answer.filter((id) => !window.rows.isRead(id)).forEach((id) => placement.after.set(id, null));
+  answer.forEach((id, at) => {
+    if (!set.has(id) || window.rows.isRead(id)) {
+      return;
+    }
+    return isPast(at) ? placement.pastRead.push(id) : placement.after.set(id, null);
+  });
   return placement;
 }
 

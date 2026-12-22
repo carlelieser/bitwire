@@ -208,4 +208,17 @@ describe("the list window under events", () => {
     expect(names(window)).toEqual(["n00003.iso", "n00004.iso", "n00005.iso", "n00008.iso", "n00009.iso"]);
     expect(scheduler.pending).toBe(0);
   });
+  it("leaves a job that comes to match under a live sort to its page when it sorts past the rows read", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, settle } = await watched(list);
+    const byName = listQuery(null, { view: ALL, filters: {}, query: "", sort: BY_NAME });
+    window.setQuery(listQuery(byName, { view: ALL, filters: {}, query: "", sort: { key: "speed", direction: "descending" } }));
+
+    await list.engine.jobAdd({ inputs: [{ input: "https://example.com/zzz.iso" }, { input: "https://example.com/a-first.iso" }] });
+    await settle();
+
+    expect(names(window).slice(0, 2)).toEqual(["a-first.iso", "n00001.iso"]);
+    expect(names(window)).not.toContain("zzz.iso");
+    expect(window.total).toBe(3_002);
+  });
 });

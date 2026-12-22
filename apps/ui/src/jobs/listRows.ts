@@ -10,6 +10,9 @@ import type { Row } from "./tableOrder";
 /** The most rows held; past it, rows far from view are let go. */
 export const MAX_ROWS = 2_000;
 
+/** How many of the last page's ids mark where the order read ends. */
+const EDGE = 8;
+
 /** What a check of touched jobs moves; see `WindowRows.apply`. */
 export interface Moves {
   out: ReadonlySet<string>;
@@ -24,6 +27,7 @@ export class WindowRows {
   private readonly outside = new Set<string>();
   private pinned: ReadonlySet<string> = new Set();
   private pages = 0;
+  private lastPage: readonly string[] = [];
   /** How many jobs the list holds in all, from the engine. */
   count: number | undefined;
   private readonly meter: Meter;
@@ -60,6 +64,11 @@ export class WindowRows {
     return this.order.has(id);
   }
 
+  /** The last ids of the latest page read, where the order read ends in the list's own order. */
+  get edge(): readonly string[] {
+    return this.lastPage;
+  }
+
   isOutside(id: string): boolean {
     return this.outside.has(id);
   }
@@ -72,6 +81,7 @@ export class WindowRows {
   clear(count: number | undefined): void {
     this.order.clear();
     this.outside.clear();
+    this.lastPage = [];
     [...this.rows.keys()].filter((id) => !this.pinned.has(id)).forEach((id) => this.rows.delete(id));
     this.count = count;
   }
@@ -80,6 +90,7 @@ export class WindowRows {
   append(ids: readonly string[]): void {
     this.order.append(ids);
     this.pages += 1;
+    this.lastPage = ids.slice(-EDGE);
   }
 
   /** How many pages of ids have come, so a check can tell whether the order grew under it. */
