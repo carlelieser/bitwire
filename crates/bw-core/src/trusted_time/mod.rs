@@ -12,10 +12,14 @@ use std::time::Duration;
 use crate::time::Timestamp;
 
 mod pending;
+mod reading;
 mod stored;
+mod verdict;
 
 use pending::Pending;
+pub use reading::Reading;
 pub use stored::{NotAPending, Stored, StoredPending};
+pub use verdict::{Verdict, Watch};
 
 /// How far the wall clock may stray from the time that passed and still
 /// keep pace: clock corrections and the seconds a pass takes stay within it.
@@ -24,69 +28,6 @@ pub const SLACK: Duration = Duration::from_secs(120);
 /// How much running time a wall clock that reads ahead is watched for
 /// before it is believed.
 pub const HOLD: Duration = Duration::from_secs(3_600);
-
-/// A wall time, and the time since boot it was read at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Reading {
-    pub wall: Timestamp,
-    pub at: Duration,
-}
-
-impl Reading {
-    /// The wall time `later` should read, had the wall clock kept pace
-    /// since this reading.
-    fn expected(self, later: Duration) -> Timestamp {
-        let passed = later.saturating_sub(self.at).as_secs();
-        Timestamp(
-            self.wall
-                .0
-                .saturating_add(i64::try_from(passed).unwrap_or(i64::MAX)),
-        )
-    }
-
-    /// How many seconds `later` reads ahead of what this reading expects;
-    /// negative is behind.
-    fn drift(self, later: Self) -> i64 {
-        later.wall.0.saturating_sub(self.expected(later.at).0)
-    }
-
-    fn keeps_pace(self, later: Self) -> bool {
-        self.drift(later).unsigned_abs() <= SLACK.as_secs()
-    }
-}
-
-/// What a pass may age the history by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Verdict {
-    /// The time to age by: the trusted time, or a wall clock behind it.
-    Trusted(Timestamp),
-    /// A wall clock reading ahead of the trusted time, watched before it
-    /// is believed.
-    Pending(Watch),
-}
-
-/// A wall clock reading being watched.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Watch {
-    /// The time last believed and the running time since; `None` before
-    /// any time was believed.
-    pub lower: Option<Timestamp>,
-    /// What the watched wall clock reads now.
-    pub reading: Timestamp,
-    /// The running time still to watch it for before it is believed.
-    pub remaining: Duration,
-}
-
-impl Verdict {
-    /// The time the history may age by now: never later than the real
-    /// time, while a reading ahead is watched.
-    pub fn age_by(self) -> Option<Timestamp> {
-        match self {
-            Self::Trusted(at) => Some(at),
-            Self::Pending(watch) => watch.lower,
-        }
-    }
-}
 
 /// The engine's belief about the wall clock.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
