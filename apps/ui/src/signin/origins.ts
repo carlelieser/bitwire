@@ -3,12 +3,6 @@
 // link, or, from an `http` link, the same host upgraded to `https`, both on
 // their scheme's default port. No other origin gets them.
 
-/** The origin of a link, or `undefined` for text that is no link. */
-export function originOf(link: string): string | undefined {
-  const origin = URL.parse(link)?.origin;
-  return origin === undefined || origin === "null" ? undefined : origin;
-}
-
 function isUpgrade(bound: URL, hop: URL): boolean {
   const isSecured = bound.protocol === "http:" && hop.protocol === "https:";
   const isDefaultPort = bound.port === "" && hop.port === "";
@@ -23,7 +17,7 @@ function isUpgrade(bound: URL, hop: URL): boolean {
 export function maySendTo(link: string, origin: string): boolean {
   const bound = URL.parse(link);
   const hop = URL.parse(origin);
-  if (bound === null || hop === null || originOf(link) === undefined) {
+  if (bound === null || hop === null || bound.origin === "null") {
     return false;
   }
   return hop.origin === bound.origin || isUpgrade(bound, hop);

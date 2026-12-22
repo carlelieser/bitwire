@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { maySendTo, originOf } from "./origins";
+import { maySendTo } from "./origins";
 
 // The engine's cases (bw-core tests/credential_rules.rs, bw-adapter-http
 // tests/sign_in_origins.rs): the link the credentials were given for, the
@@ -29,12 +29,5 @@ describe("maySendTo", () => {
   it("sends nothing for a link or an origin that is no URL", () => {
     expect(maySendTo("magnet:?xt=urn:btih:abc", "https://example.com")).toBe(false);
     expect(maySendTo("https://example.com/a", "not an origin")).toBe(false);
-  });
-});
-
-describe("originOf", () => {
-  it("is the scheme, host and port of a link, and nothing for text that is no link", () => {
-    expect(originOf("https://files.example.com:8443/a?b=c")).toBe("https://files.example.com:8443");
-    expect(originOf("not a link")).toBeUndefined();
   });
 });

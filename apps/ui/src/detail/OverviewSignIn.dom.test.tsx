@@ -125,6 +125,7 @@ describe("Sign in… in the problem alert", () => {
     await settleReads();
     settle();
     await person().type(screen.getByLabelText("User name"), "ann");
+    await person().type(screen.getByLabelText("Password"), "pw");
     await person().keyboard("{Enter}");
     await settleReads();
 

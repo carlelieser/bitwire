@@ -1,11 +1,11 @@
 // The parts of the sign-in sheet that say who receives the sign-in, what the
-// server called it, what to beware of, and which kind to give.
+// server called it, what to beware of, and why Sign in is off.
 
 import { type JSX, Show } from "solid-js";
 
-import { Checkbox, FieldMessage, InlineAlert, SegmentedControl } from "../components";
-import type { Ask, CredentialKind } from "./ask";
-import type { SignInForm } from "./signInForm";
+import { FieldMessage, InlineAlert } from "../components";
+import { ALLOW_UNENCRYPTED, UNENCRYPTED_WARNING } from "../request/signIn";
+import type { Ask } from "./ask";
 
 /** Who receives the sign-in, which is always the link's own site, then who asked when that is its https upgrade. */
 export function Receiver(props: { ask: Ask }): JSX.Element {
@@ -42,46 +42,22 @@ function Realm(props: { ask: Ask }): JSX.Element {
   );
 }
 
-/** The words of the add dialog's sign-in for an `http` link, and of its box. */
-export const UNENCRYPTED_WARNING = "This link uses http, so anyone on the network could read the sign-in. It is sent only if you allow it.";
-export const ALLOW_UNENCRYPTED = "Allow sending it unencrypted";
-
-/** The warning about an unencrypted link. */
-export function Warnings(props: { ask: Ask }): JSX.Element {
+/** The warning about an unencrypted link, which the sign-in's box names as its description. */
+export function Warnings(props: { ask: Ask; id: string }): JSX.Element {
   return (
     <Show when={props.ask.isUnencrypted}>
-      <InlineAlert severity="warning">{UNENCRYPTED_WARNING}</InlineAlert>
-    </Show>
-  );
-}
-
-/** The box an `http` link's sign-in waits on, and why **Sign in** is off without it. */
-export function UnencryptedChoice(props: { form: SignInForm; gateId: string; refusalId: string }): JSX.Element {
-  const refusal = () => {
-    const found = props.form.refusal();
-    return found?.place === "unencrypted" ? found.text : undefined;
-  };
-  return (
-    <div class="bw-field">
-      <Checkbox label={ALLOW_UNENCRYPTED} isChecked={props.form.isAllowed()} onChange={props.form.allow} />
-      <Show when={!props.form.isAllowed()}>
-        <FieldMessage id={props.gateId} severity="info" text={`Sign in stays off until “${ALLOW_UNENCRYPTED}” is on.`} />
-      </Show>
-      <Show when={refusal()}>{(text) => <FieldMessage id={props.refusalId} severity="danger" text={text()} />}</Show>
-    </div>
-  );
-}
-
-const KIND_LABELS: Readonly<Record<CredentialKind, string>> = { password: "User name and password", token: "Bearer token" };
-
-/** The kinds the server offered, to choose from when it offered both. */
-export function KindChoice(props: { ask: Ask; kind: CredentialKind; onChange: (kind: CredentialKind) => void }): JSX.Element {
-  return (
-    <Show when={props.ask.kinds.length > 1}>
-      <div class="signin-kind">
-        <SegmentedControl label="Sign in with" value={props.kind} options={props.ask.kinds.map((value) => ({ value, label: KIND_LABELS[value] }))} onChange={props.onChange} />
+      <div id={props.id}>
+        <InlineAlert severity="warning">{UNENCRYPTED_WARNING}</InlineAlert>
       </div>
     </Show>
   );
 }
 
+/** Why **Sign in** is off while an `http` link's box is not on; the button names it as its description. */
+export function GateMessage(props: { id: string; isShown: boolean }): JSX.Element {
+  return (
+    <Show when={props.isShown}>
+      <FieldMessage id={props.id} severity="info" text={`Sign in stays off until “${ALLOW_UNENCRYPTED}” is on.`} />
+    </Show>
+  );
+}

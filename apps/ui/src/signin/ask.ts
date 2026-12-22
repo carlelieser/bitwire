@@ -1,11 +1,9 @@
 // What a failed sign-in asks of the person (FEATURES §5 "Detail pane"): which
 // kind of credentials, from which site, and what to warn about.
 
-import type { AuthScheme, JobErrorView } from "../engine/rpc.gen";
-import { maySendTo, originOf } from "./origins";
-
-/** The credentials the sheet asks for: a user name and password, or a token. */
-export type CredentialKind = "password" | "token";
+import type { AuthScheme, CredentialsScheme, JobErrorView } from "../engine/rpc.gen";
+import { originOf } from "../request/signIn";
+import { maySendTo } from "./origins";
 
 /** Details whose failure a sign-in can fix; no detail is a plain `auth_required`. */
 const SIGNABLE: ReadonlySet<string | undefined> = new Set([undefined, "sign_in_needed", "sign_in_rejected"]);
@@ -15,10 +13,10 @@ const SIGNABLE: ReadonlySet<string | undefined> = new Set([undefined, "sign_in_n
  * password answers Basic and Digest (the engine picks the strongest), a token
  * answers Bearer. A server that offers nothing Bitwire answers has none.
  */
-export function kindsFor(schemes: readonly AuthScheme[]): CredentialKind[] {
+export function kindsFor(schemes: readonly AuthScheme[]): CredentialsScheme[] {
   const hasPassword = schemes.some((scheme) => scheme === "basic" || scheme === "digest");
-  const kinds: CredentialKind[] = hasPassword ? ["password"] : [];
-  return schemes.includes("bearer") ? [...kinds, "token"] : kinds;
+  const kinds: CredentialsScheme[] = hasPassword ? ["password"] : [];
+  return schemes.includes("bearer") ? [...kinds, "bearer"] : kinds;
 }
 
 /** The server asked the job for a sign-in that a person can give: not a proxy's, and not one the job's credentials may not go to. */
@@ -27,7 +25,7 @@ export function isSignInRequest(error: JobErrorView | undefined): boolean {
 }
 
 /** The credentials a failed job's sign-in may be given; none when no sign-in fixes it, or when there is no challenge to answer. */
-export function askedKinds(error: JobErrorView | undefined): CredentialKind[] {
+export function askedKinds(error: JobErrorView | undefined): CredentialsScheme[] {
   if (error?.challenge === undefined || !isSignInRequest(error)) {
     return [];
   }
@@ -37,7 +35,7 @@ export function askedKinds(error: JobErrorView | undefined): CredentialKind[] {
 /** Whom the sheet says receives the sign-in, who asked, and what it warns about. */
 export interface Ask {
   /** What the person may choose to give, as offered: one or both, a password first. */
-  kinds: CredentialKind[];
+  kinds: CredentialsScheme[];
   /** The origin of the job's link: the one the credentials are sent to. */
   receiver: string;
   /** The origin that asked, when it is not the receiver but its `https` upgrade. */
@@ -73,14 +71,11 @@ export function shownRealm(realm: string | undefined): string | undefined {
 export function askOf(error: JobErrorView | undefined, link: string): Ask | undefined {
   const kinds = askedKinds(error);
   const challenge = error?.challenge;
+  if (kinds.length === 0 || challenge === undefined || !maySendTo(link, challenge.origin)) {
+    return undefined;
+  }
   const receiver = originOf(link);
-  if (kinds.length === 0 || challenge === undefined || receiver === undefined) {
-    return undefined;
-  }
-  if (!maySendTo(link, challenge.origin)) {
-    return undefined;
-  }
-  const asker = originOf(challenge.origin) ?? challenge.origin;
+  const asker = originOf(challenge.origin);
   const realm = shownRealm(challenge.realm);
   return {
     kinds,

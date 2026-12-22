@@ -1,15 +1,17 @@
-// The sign-in sheet's live state: what was typed, whether the person allowed an
-// unencrypted link, what the engine refused, the save that sends it, and a
-// saved sign-in whose download was not restarted.
+// The sign-in sheet's live state: what was typed in the sign-in field the add
+// dialog and the editor share, what the engine refused, the save that sends
+// it, a saved sign-in whose download was not restarted, and a request that
+// changed under what was typed.
 
 import { type Accessor, createEffect, createMemo, createSignal, on } from "solid-js";
 
 import type { EngineApi, JobView } from "../engine/rpc.gen";
-import type { Ask, CredentialKind } from "./ask";
-import { type CredentialDraft, credentialsOf, EMPTY_DRAFT, isFilled } from "./credentialDraft";
-import type { CredentialRefusal } from "./credentialRefusal";
+import { blankDraft, type RequestDraft } from "../request/model";
+import { type OptionField, type RequestRefusals, withoutRefusal } from "../request/refusal";
+import { blankSignIn, isSignInComplete, type SignInDraft, signInParams } from "../request/signIn";
+import type { Ask } from "./ask";
 import { keepInPane } from "./focus";
-import { restart, type SaveOutcome, saveSignIn } from "./save";
+import { restart, type SaveOutcome, saveSignIn, type SignInRefusal } from "./save";
 
 export interface SignInFormProps {
   api: EngineApi;
@@ -20,56 +22,24 @@ export interface SignInFormProps {
 }
 
 export interface SignInForm {
-  /** The kind chosen among those offered. */
-  kind: Accessor<CredentialKind>;
-  choose: (kind: CredentialKind) => void;
-  draft: Accessor<CredentialDraft>;
-  isAllowed: Accessor<boolean>;
-  refusal: Accessor<CredentialRefusal | undefined>;
+  /** The request options the sign-in field reads; only its sign-in is ever set. */
+  draft: Accessor<RequestDraft>;
+  signIn: Accessor<SignInDraft>;
+  refusals: Accessor<RequestRefusals>;
+  /** A refusal that names no field, for the top of the sheet. */
+  refusalText: Accessor<string | undefined>;
   /** The site's request changed while the sheet was open, and the typed secret was cleared. */
   isChanged: Accessor<boolean>;
   /** The engine's reason the download was not restarted once the sign-in was saved; then only the retry is left to do. */
   notRestarted: Accessor<string | undefined>;
   canSend: () => boolean;
-  edit: (change: Partial<CredentialDraft>) => void;
-  allow: (isChecked: boolean) => void;
+  change: (change: Partial<RequestDraft>) => void;
+  dropRefusal: (field: OptionField) => void;
   send: () => Promise<void>;
 }
 
-/** The kind chosen, kept to those the server offers. */
-function createKindChoice(props: SignInFormProps) {
-  const [chosen, choose] = createSignal<CredentialKind>();
-  const kind = (): CredentialKind => {
-    const picked = chosen();
-    return picked !== undefined && props.ask.kinds.includes(picked) ? picked : (props.ask.kinds[0] ?? "password");
-  };
-  return { kind, choose };
-}
-
-/** What is typed and allowed, and the refusal that any change clears. */
-function createEntry() {
-  const [draft, setDraft] = createSignal<CredentialDraft>(EMPTY_DRAFT);
-  const [isAllowed, setAllowed] = createSignal(false);
-  const [refusal, setRefusal] = createSignal<CredentialRefusal>();
-  const edit = (change: Partial<CredentialDraft>) => {
-    setDraft({ ...draft(), ...change });
-    setRefusal(undefined);
-  };
-  const allow = (isChecked: boolean) => {
-    setAllowed(isChecked);
-    setRefusal(undefined);
-  };
-  return {
-    draft,
-    isAllowed,
-    refusal,
-    edit,
-    allow,
-    setRefusal,
-    clear: () => setDraft(EMPTY_DRAFT),
-    clearSecrets: () => setDraft({ ...draft(), password: "", token: "" }),
-  };
-}
+/** A blank sign-in of the first kind the server offers. */
+const startOf = (ask: Ask): SignInDraft => ({ ...blankSignIn(), scheme: ask.kinds[0] ?? "password" });
 
 /** What makes one request for a sign-in another: who receives it, who asked, what they call it, and what they take. */
 const requestKey = (ask: Ask) => JSON.stringify([ask.receiver, ask.upgradedTo, ask.realm, ask.kinds, ask.isUnencrypted]);
@@ -80,37 +50,64 @@ function watchRequest(props: SignInFormProps, onChange: () => void): void {
   createEffect(on(key, onChange, { defer: true }));
 }
 
-export function createSignInForm(props: SignInFormProps): SignInForm {
-  const opener = document.activeElement;
-  const { kind, choose } = createKindChoice(props);
-  const { draft, isAllowed, refusal, edit: change, allow, setRefusal, clear, clearSecrets } = createEntry();
+/** What is typed and the refusals any change of it makes stale. */
+function createEntry(props: SignInFormProps) {
+  const [signIn, setSignIn] = createSignal(startOf(props.ask));
+  const [refusals, setRefusals] = createSignal<RequestRefusals>({});
+  const [refusalText, setRefusalText] = createSignal<string>();
   const [isChanged, setChanged] = createSignal(false);
-  watchRequest(props, () => {
-    clearSecrets();
-    setRefusal(undefined);
-    setChanged(true);
-  });
-  const edit = (update: Partial<CredentialDraft>) => {
-    change(update);
+  const draft = (): RequestDraft => ({ ...blankDraft(), signIn: { kind: "set", value: signIn() } });
+  const change = (update: Partial<RequestDraft>) => {
+    if (update.signIn?.kind === "set") {
+      setSignIn(update.signIn.value);
+    }
+    setRefusalText(undefined);
     setChanged(false);
   };
+  watchRequest(props, () => {
+    const kept = signIn();
+    const scheme = props.ask.kinds.includes(kept.scheme) ? kept.scheme : startOf(props.ask).scheme;
+    setSignIn({ ...kept, scheme, password: "", token: "" });
+    setRefusals({});
+    setChanged(true);
+  });
+  const dropRefusal = (field: OptionField) => setRefusals(withoutRefusal(refusals(), field));
+  return { signIn, setSignIn, draft, refusals, setRefusals, refusalText, setRefusalText, isChanged, change, dropRefusal };
+}
+
+/** A refusal under the sign-in when it names the credentials, else at the top of the sheet. */
+function showRefusal(entry: ReturnType<typeof createEntry>, refusal: SignInRefusal): void {
+  if ("refusals" in refusal) {
+    entry.setRefusals(refusal.refusals);
+  } else {
+    entry.setRefusalText(refusal.text);
+  }
+}
+
+export function createSignInForm(props: SignInFormProps): SignInForm {
+  const opener = document.activeElement;
+  const entry = createEntry(props);
   const [notRestarted, setNotRestarted] = createSignal<string>();
   const [isSending, setSending] = createSignal(false);
-  const isPermitted = () => isAllowed() || !props.ask.isUnencrypted;
-  const isReady = () => notRestarted() !== undefined || (isFilled(kind(), draft()) && isPermitted());
+  const isPermitted = () => entry.signIn().allowUnencrypted || !props.ask.isUnencrypted;
+  const isReady = () => notRestarted() !== undefined || (isSignInComplete(entry.signIn()) && isPermitted());
   const canSend = () => isReady() && !isSending();
   const settle = (outcome: SaveOutcome) => {
     if (outcome.step === "restarted") {
       props.onClose(true);
       keepInPane(opener);
     } else if (outcome.step === "refused") {
-      setRefusal(outcome.refusal);
+      showRefusal(entry, outcome.refusal);
     } else {
-      clear();
+      entry.setSignIn(startOf(props.ask));
       setNotRestarted(outcome.reason);
     }
   };
-  const save = () => (notRestarted() === undefined ? saveSignIn(props.api, props.job.id, credentialsOf(kind(), draft(), isAllowed())) : restart(props.api, props.job.id));
+  const save = async () => {
+    const credentials = signInParams(entry.signIn());
+    const isSaved = notRestarted() !== undefined;
+    return isSaved || credentials === undefined ? restart(props.api, props.job.id) : saveSignIn(props.api, props.job.id, credentials);
+  };
   const send = async () => {
     if (canSend()) {
       setSending(true);
@@ -119,5 +116,6 @@ export function createSignInForm(props: SignInFormProps): SignInForm {
       settle(outcome);
     }
   };
-  return { kind, choose, draft, isAllowed, refusal, isChanged, notRestarted, canSend, edit, allow, send };
+  const { draft, signIn, refusals, refusalText, isChanged, change, dropRefusal } = entry;
+  return { draft, signIn, refusals, refusalText, isChanged, notRestarted, canSend, change, dropRefusal, send };
 }

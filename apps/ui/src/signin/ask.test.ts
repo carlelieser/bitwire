@@ -13,12 +13,12 @@ describe("kindsFor", () => {
   it("offers a password whenever Basic or Digest is offered, and a token beside it when Bearer is too", () => {
     expect(kindsFor(["basic"])).toEqual(["password"]);
     expect(kindsFor(["digest"])).toEqual(["password"]);
-    expect(kindsFor(["bearer", "basic"])).toEqual(["password", "token"]);
-    expect(kindsFor(["digest", "bearer"])).toEqual(["password", "token"]);
+    expect(kindsFor(["bearer", "basic"])).toEqual(["password", "bearer"]);
+    expect(kindsFor(["digest", "bearer"])).toEqual(["password", "bearer"]);
   });
 
   it("offers a token alone when Bearer is all that is offered", () => {
-    expect(kindsFor(["bearer"])).toEqual(["token"]);
+    expect(kindsFor(["bearer"])).toEqual(["bearer"]);
   });
 
   it("offers nothing when no scheme Bitwire answers is offered", () => {

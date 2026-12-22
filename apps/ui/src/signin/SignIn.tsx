@@ -4,9 +4,10 @@ import { Button, InlineAlert, Sheet, SheetDescription } from "../components";
 import { endSentence } from "../engine/errors";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { type Ask, askOf } from "./ask";
-import { CredentialFields } from "./CredentialFields";
+import { isComposingKey } from "../components/composition";
+import { SignInOption } from "../request/SignInField";
 import { createSignInForm, type SignInForm } from "./signInForm";
-import { KindChoice, Receiver, UnencryptedChoice, Warnings } from "./SignInParts";
+import { GateMessage, Receiver, Warnings } from "./SignInParts";
 import "./signin.css";
 
 export interface SignInProps {
@@ -24,47 +25,58 @@ export function SignIn(props: SignInProps): JSX.Element {
   return <Show when={isOffered() ? askOf(props.job.error, props.job.input) : undefined}>{(ask) => <SignInSheet {...props} ask={ask()} />}</Show>;
 }
 
-/** What the person gives: the kind, the fields, and the box an `http` link needs. */
-function Entry(props: { ask: Ask; form: SignInForm; gateId: string }): JSX.Element {
-  const refusalId = createUniqueId();
+/** What the person gives: the sign-in field the add dialog and the editor use, kept to the kinds offered, with Enter in a field saving. */
+function Entry(props: { ask: Ask; form: SignInForm; ids: { warning: string; gate: string } }): JSX.Element {
+  const submitOnEnter = (event: KeyboardEvent) => {
+    const isInField = event.target instanceof HTMLInputElement && event.target.classList.contains("bw-input");
+    if (event.key === "Enter" && isInField && !isComposingKey(event)) {
+      void props.form.send();
+    }
+  };
   return (
-    <>
-      <KindChoice ask={props.ask} kind={props.form.kind()} onChange={props.form.choose} />
-      <CredentialFields editor={props.form} />
-      <Show when={props.ask.isUnencrypted}>
-        <UnencryptedChoice form={props.form} gateId={props.gateId} refusalId={refusalId} />
-      </Show>
-    </>
+    <div class="signin-fields" onKeyDown={submitOnEnter}>
+      <SignInOption
+        draft={props.form.draft()}
+        refusals={props.form.refusals()}
+        input={props.ask.receiver}
+        signInKinds={props.ask.kinds}
+        httpWarningId={props.ids.warning}
+        isSignInFirst
+        onChange={props.form.change}
+        onEdit={props.form.dropRefusal}
+      />
+      <GateMessage id={props.ids.gate} isShown={props.ask.isUnencrypted && !props.form.signIn().allowUnencrypted} />
+    </div>
   );
 }
 
 function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
   const form = createSignInForm(props);
-  const gateId = createUniqueId();
+  const ids = { warning: createUniqueId(), gate: createUniqueId() };
   const isSaved = () => form.notRestarted() !== undefined;
-  const isGated = () => props.ask.isUnencrypted && !form.isAllowed() && !isSaved();
+  const isGated = () => props.ask.isUnencrypted && !form.signIn().allowUnencrypted && !isSaved();
   const close = () => props.onClose(isSaved());
   const footer = (
     <>
       <Button onClick={close}>{isSaved() ? "Close" : "Cancel"}</Button>
-      <Button variant="primary" disabled={!form.canSend()} describedBy={isGated() ? gateId : undefined} onClick={() => void form.send()}>
+      <Button variant="primary" disabled={!form.canSend()} describedBy={isGated() ? ids.gate : undefined} onClick={() => void form.send()}>
         {isSaved() ? "Retry" : "Sign in"}
       </Button>
     </>
   );
   return (
     <Sheet title="Sign in" width={480} isOpen={true} onClose={close} footer={footer}>
-      <Show when={form.refusal()?.place === undefined ? form.refusal() : undefined}>{(found) => <InlineAlert severity="danger">{found().text}</InlineAlert>}</Show>
+      <Show when={form.refusalText()}>{(text) => <InlineAlert severity="danger">{text()}</InlineAlert>}</Show>
       <Show when={form.isChanged()}>
         <InlineAlert severity="warning">{REQUEST_CHANGED}</InlineAlert>
       </Show>
       <Show when={form.notRestarted()}>{(reason) => <InlineAlert severity="danger">{notRestartedText(reason())}</InlineAlert>}</Show>
       <SheetDescription>
         <Receiver ask={props.ask} />
-        <Warnings ask={props.ask} />
+        <Warnings ask={props.ask} id={ids.warning} />
       </SheetDescription>
       <Show when={!isSaved()}>
-        <Entry ask={props.ask} form={form} gateId={gateId} />
+        <Entry ask={props.ask} form={form} ids={ids} />
       </Show>
     </Sheet>
   );
