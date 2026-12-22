@@ -18,7 +18,8 @@ pub enum LimitField {
     /// `engine.setLimits`'s `download`.
     #[serde(rename = "download")]
     Download,
-    /// A queue's `downloadLimit` in `queue.create` or `queue.update`.
+    /// A queue's `downloadLimit` in `queue.create` or `queue.update`, or a
+    /// job's in `job.add` or `job.update`.
     #[serde(rename = "downloadLimit")]
     DownloadLimit,
     #[serde(rename = "limits.download")]
@@ -92,4 +93,9 @@ pub fn checked_rate(rate: u64, field: LimitField) -> Result<u64, LimitRefusal> {
         field,
         rule: LimitRule::out_of_range(),
     })
+}
+
+/// Refuses a `limit` that is not unlimited and not within [`RATES`].
+pub fn check_limit(limit: Option<u64>, field: LimitField) -> Result<(), LimitRefusal> {
+    limit.map_or(Ok(()), |rate| checked_rate(rate, field).map(|_| ()))
 }

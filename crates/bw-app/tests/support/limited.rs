@@ -16,6 +16,7 @@ use bw_testkit::fakes::{
 use tokio::time::Instant;
 
 use super::flowing::Flowing;
+use super::gated_state::GatedState;
 use super::verifying::{Events, storage};
 use super::{folder, within};
 
@@ -24,7 +25,42 @@ pub struct Limited {
     pub protocol: Arc<Flowing>,
     pub storage: Arc<MemoryStorage>,
     pub state: Arc<MemoryState>,
-    events: Arc<Events>,
+    pub events: Arc<Events>,
+    port: Arc<GatedState>,
+}
+
+/// What an engine starts on and a restarted one keeps.
+struct Parts {
+    protocol: Arc<Flowing>,
+    storage: Arc<MemoryStorage>,
+    port: Arc<GatedState>,
+}
+
+impl Parts {
+    async fn start(self, settings: Settings) -> Limited {
+        let events = Arc::new(Events::default());
+        let ports = Ports {
+            state: self.port.clone(),
+            storage: self.storage.clone(),
+            protocols: vec![self.protocol.clone()],
+            clock: Arc::new(PausedClock::default()),
+            events: events.clone(),
+            net_env: Arc::new(FakeNetEnv::default()),
+            verifiers: vec![Arc::new(FnvVerifier::default())],
+            credentials: Arc::new(MemoryCredentials::default()),
+        };
+        let engine = Engine::start(ports, settings, Layers::default())
+            .await
+            .expect("engine starts");
+        Limited {
+            engine,
+            state: Arc::clone(&self.port.inner),
+            protocol: self.protocol,
+            storage: self.storage,
+            events,
+            port: self.port,
+        }
+    }
 }
 
 /// `connections` per job, ranges split down to one 64 KiB block, no racing.
@@ -43,29 +79,30 @@ pub fn settings(connections: usize) -> Settings {
 
 impl Limited {
     pub async fn start(protocol: Flowing, settings: Settings) -> Self {
-        let protocol = Arc::new(protocol);
-        let (events, storage) = (Arc::new(Events::default()), storage());
-        let state = Arc::new(MemoryState::default());
-        let ports = Ports {
-            state: state.clone(),
-            storage: storage.clone(),
-            protocols: vec![protocol.clone()],
-            clock: Arc::new(PausedClock::default()),
-            events: events.clone(),
-            net_env: Arc::new(FakeNetEnv::default()),
-            verifiers: vec![Arc::new(FnvVerifier::default())],
-            credentials: Arc::new(MemoryCredentials::default()),
+        let state = Arc::new(GatedState::new(Arc::new(MemoryState::default())));
+        Self::start_over(protocol, settings, state).await
+    }
+
+    /// Like [`Limited::start`], storing through `port`.
+    pub async fn start_over(protocol: Flowing, settings: Settings, port: Arc<GatedState>) -> Self {
+        let parts = Parts {
+            protocol: Arc::new(protocol),
+            storage: storage(),
+            port,
         };
-        let engine = Engine::start(ports, settings, Layers::default())
-            .await
-            .expect("engine starts");
-        Self {
-            engine,
-            protocol,
-            storage,
-            state,
-            events,
-        }
+        parts.start(settings).await
+    }
+
+    /// A new engine on `settings` over this one's state, files, and
+    /// server, once this one has stopped.
+    pub async fn restarted(self, settings: Settings) -> Self {
+        self.engine.stop().await;
+        let parts = Parts {
+            protocol: self.protocol,
+            storage: self.storage,
+            port: self.port,
+        };
+        parts.start(settings).await
     }
 
     /// Adds `url` to `queue`, the default queue when `None`.

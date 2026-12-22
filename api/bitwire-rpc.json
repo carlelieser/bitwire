@@ -78,6 +78,15 @@
               "null"
             ]
           },
+          "downloadLimit": {
+            "description": "Bytes per second each job downloads at most, 1,000 to\n100,000,000,000, under its queue's and the engine's limits.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "headers": {
             "description": "Extra request headers, in order; a name may repeat.",
             "items": {
@@ -532,7 +541,7 @@
             "description": "`invalid_input`: the setting a layer above the stored ones fixes."
           },
           "path": {
-            "description": "`invalid_input` with a request option's `field`: where in the params\nthe refused value is, such as `inputs[1].options.headers[0].value`;\nnever the value.",
+            "description": "`invalid_input` with a request option's `field`, or a job's\n`downloadLimit`: where in the params the refused value is, such as\n`inputs[1].options.headers[0].value`; never the value.",
             "type": [
               "string",
               "null"
@@ -594,7 +603,7 @@
           },
           {
             "const": "downloadLimit",
-            "description": "A queue's `downloadLimit` in `queue.create` or `queue.update`.",
+            "description": "A queue's `downloadLimit` in `queue.create` or `queue.update`, or a\njob's in `job.add` or `job.update`.",
             "type": "string"
           },
           {
@@ -1041,6 +1050,15 @@
               }
             ],
             "description": "Set when `pausedReason` is `disk_full` and the engine could tell\nwhich volume ran out."
+          },
+          "downloadLimit": {
+            "description": "The job's own download limit in bytes per second; absent when it\nhas none.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "elapsedSeconds": {
             "default": 0,
@@ -1729,7 +1747,7 @@
       },
       "OptionsChange": {
         "additionalProperties": false,
-        "description": "Request options and connection limit, each given one in place of the\none of the same name: in a `job.add` entry, the shared one for that job\nalone. `null`, and for `headers` an empty list, leaves the job none of\nit; a field left out keeps the shared one. Cookies, headers, and the\nreferrer go only to the entry's own origin.",
+        "description": "Request options, connection limit, and download limit, each given one\nin place of the one of the same name: in a `job.add` entry, the shared\none for that job alone. `null`, and for `headers` an empty list, leaves\nthe job none of it; a field left out keeps the shared one. Cookies,\nheaders, and the referrer go only to the entry's own origin.",
         "properties": {
           "cookies": {
             "anyOf": [
@@ -1741,6 +1759,16 @@
               }
             ],
             "description": "Replaces the shared `Cookie` value, or `null` to send none.",
+            "x-clearable": true
+          },
+          "downloadLimit": {
+            "description": "1,000 to 100,000,000,000 bytes per second for this job alone, or\n`null` for none.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
             "x-clearable": true
           },
           "headers": {
@@ -3158,6 +3186,20 @@
               "string",
               "null"
             ]
+          }
+        },
+        {
+          "name": "downloadLimit",
+          "required": false,
+          "schema": {
+            "description": "1,000 to 100,000,000,000 bytes per second, or `null` to remove the\njob's own limit. Applies to a running download at once.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-clearable": true
           }
         },
         {
