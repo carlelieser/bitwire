@@ -398,6 +398,52 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 Per job: headers, cookies, user agent, referrer, HTTP auth (Basic, Digest,
 Bearer), TLS insecure opt-out (explicit, per host).
 
+- **Sign-in.** A job's credentials are a user name and password, or a
+  bearer token, sealed with its other request options
+  ([ARCHITECTURE §5](ARCHITECTURE.md#5-domain-model)). They are sent only
+  once the server answers `401` with a challenge, never before, and only
+  to the origin of the job's own link: never after a redirect to another
+  origin, which an `https` page sending the job to `http` always is. A
+  password answers the strongest scheme offered: Digest (RFC 7616,
+  `qop=auth` or a server without `qop`, SHA-256 before MD5, `-sess`
+  forms with `qop` only, their key made once from the first answer's
+  `cnonce`), else Basic; a token answers only Bearer. A Digest challenge
+  whose realm, nonce, or opaque holds more than 1 KiB is not answered. A
+  source remembers how its origin asked until its attempt ends, so its
+  later requests answer at once, a Digest nonce counting its uses (`nc`),
+  and an answer the server calls stale is given once more with the new
+  nonce.
+- **Unencrypted links.** Credentials for an `http` link are refused
+  unless `allowUnencrypted` says the person accepts that anyone on the
+  way can read them (Basic and Bearer send them as they are; Digest
+  hashes the password, but only weakly with MD5, and over `http` it gives
+  no protection against an active attacker, who can offer Basic in its
+  place, read the answer, or change the file, since `qop=auth` covers no
+  byte of it). A link that holds its
+  own user name and password (`https://user:pass@host/`) gives them as
+  credentials, which may go over `http` only when the link itself is
+  `http`; they leave the link the job stores and reports. A
+  `job.refreshSource` link that holds them is refused, and while a job
+  has credentials, so is one on another origin. A job added before
+  this keeps its link's login only until the engine next opens or tries
+  it, which moves the login into its credentials.
+- **Upgrades.** Credentials of an `http` link also go where a redirect
+  only upgrades it: `https` on the same host, both on their scheme's
+  default port (`http://host/` to `https://host/`). No other origin gets
+  them, nor a port that is not the scheme's default.
+- **Failure.** A `401` the job has no credentials for, or none of a
+  scheme offered, fails it with `auth_required` and `detail:
+  sign_in_needed`; one its credentials may not go to (another origin than
+  their link's, or `http` without `allowUnencrypted`), with
+  `sign_in_not_sent`, so a client never asks for a password that could
+  not be sent either; one that refuses the credentials sent, with
+  `sign_in_rejected`. Each carries `challenge { origin, schemes, realm?
+  }`: the origin that asked, the schemes offered that Bitwire answers,
+  and the server's realm, its own text cut to 128 characters without
+  control characters, shown and never acted on. A `407` comes
+  from a proxy, which the job's credentials never go to:
+  `proxy_sign_in_needed`, for the proxy settings (F-2.5). After
+  `job.update` gives new credentials, `job.retry` resumes from the part.
 - Cookies, headers, and every other secret (a sign-in, a plugin's
   answers) go only to the site (scheme, host, and port) they were given
   for, whatever link the job has later. **Update link…** with a link on
@@ -405,10 +451,10 @@ Bearer), TLS insecure opt-out (explicit, per host).
   changes nothing. For `invalid_input` with `data.field` `cookies` or
   `headers`, the sheet's field says "Saved cookies and headers only go
   to the site they were given for. Remove them with Edit… to use a link
-  on another site."; for `credential` or `answers` it says "Saved
+  on another site."; for `credentials` or `answers` it says "Saved
   sign-in details only go to the site they were given for." The user
   agent and the referrer's origin move with the link (ARCHITECTURE §9.2).
-- **Accept:** each option is observable in the test server's request log; credentials are absent from the database and logs (NFR-S2).
+- **Accept:** each option is observable in the test server's request log; credentials are absent in plain text from the database and logs, which hold them only sealed under a key that only the OS keychain holds; one key opens every job's secrets, and the keychain gives no access control per credential (NFR-S2).
 
 ### F-2.7 HTTP/3 — `v0.4` · FR-T6
 
@@ -1223,7 +1269,7 @@ the code and data.
 | Progress | Shown | 4 pt bar and percentage; during `Verifying` and `PostProcessing` the bar tracks that step and the label names it ("Verifying 63%") | Size unknown: indeterminate bar and bytes so far ("312 MB") |
 | Speed | Shown | "12.4 MB/s" | Blank when not downloading |
 | ETA | Shown | "<1 min", "3 min", "1 h 12 min", "2 d 4 h" | "—" |
-| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable" | — |
+| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`) | — |
 | Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
 | Connections | Hidden | Active connection count | Blank when not downloading |
 | Checksum | Hidden | "Mismatch" in the error color, "Unverified" muted, or "Verified" (F-4.1); sorts mismatches first | Blank without a checksum the engine computes |
@@ -1365,6 +1411,9 @@ are not updated until scrolled into view.
    | `disk_full`, volume unreadable | "The disk ran out of space." | **Resume** |
    | Credential store unavailable (`detail: credentials_unavailable`) | "Bitwire couldn't reach the system keychain. Unlock it, then retry." | **Retry** |
    | Saved request context unreadable (`detail: credentials_unreadable`) | "This download's saved cookies and headers can't be read." | — |
+   | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
+   | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Retry**; **Sign in…** once built |
+   | Proxy sign-in (`detail: proxy_sign_in_needed`) | "The proxy needs a sign-in." | — |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
 
@@ -1464,7 +1513,7 @@ out are in ARCHITECTURE §8.1; each reads:
 | `verified` | "Matches its {algorithms} checksum" |
 | `checksum_mismatch` | "Doesn't match its {algorithm} checksum. Downloading again." |
 | `completed` | "Completed" |
-| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message}; with neither, "Failed: couldn't write {file}"; with `detail`, "Failed: keychain unavailable" (`credentials_unavailable`) or "Failed: saved cookies unreadable" (`credentials_unreadable`), worded as the State column words it |
+| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message}; with neither, "Failed: couldn't write {file}"; with `detail`, "Failed: keychain unavailable" (`credentials_unavailable`), "Failed: saved cookies unreadable" (`credentials_unreadable`), or a sign-in's detail, worded as the State column words it |
 | `stopped` | "Bitwire quit. Queued again at the next start." |
 | `interrupted` | "Bitwire stopped while this was running. Queued again." |
 | `retried` | "Retried" |
@@ -2046,8 +2095,9 @@ Fields, top to bottom: Name; Folder (path, **Choose…**); Queue (select);
 Category (select, below); Speed limit (switch, number, unit); Connections (stepper 1–32, empty means
 "Use default ({n})", where {n} is `connections.per_job`); Checksum (as in the
 add dialog); **Advanced**, collapsed: headers (key/value list), cookies,
-username and password (the password field reads "Saved" when stored and is
-never prefilled), user agent, referrer.
+username and password (when stored, both read "Saved" and neither is
+prefilled: the engine reports only that credentials are stored, and their
+scheme), user agent, referrer.
 
 Until sign-in is built (see [TODO](TODO.md)), Advanced has no username or
 password. Checksum

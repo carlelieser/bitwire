@@ -2,7 +2,7 @@
 // and with its words, so the fake engine refuses what the real one refuses.
 
 import type { EngineError } from "../engine/errors";
-import type { ErrorField, LimitRule, RequestHeader } from "../engine/rpc.gen";
+import type { CredentialsParams, ErrorField, LimitRule, RequestHeader } from "../engine/rpc.gen";
 import { refused } from "./refusals";
 
 const MAX_VALUE_BYTES = 8 * 1024;
@@ -38,6 +38,13 @@ const SET_BY_BITWIRE: ReadonlySet<string> = new Set([
 const CONDITIONAL: ReadonlySet<string> = new Set(["if-none-match", "if-modified-since", "if-match", "if-unmodified-since", "expect"]);
 
 const TOKEN = /^[A-Za-z0-9!#$%&'*+\-.^_`|~]+$/;
+const TOKEN68 = /^[A-Za-z0-9\-._~+/]+=*$/;
+
+/** A control character, as Rust's `char::is_control` finds one. */
+const isControl = (letter: string): boolean => {
+  const code = letter.codePointAt(0) ?? 0;
+  return code < 0x20 || (code >= 0x7f && code <= 0x9f);
+};
 const PRINTABLE = /^[\t\x20-\x7e]*$/;
 
 /** A refusal of the option at `path`, from the options object. */
@@ -62,6 +69,7 @@ export interface Values {
   cookies?: string;
   userAgent?: string;
   referrer?: string;
+  credentials?: CredentialsParams;
 }
 
 const bytes = (text: string): number => new TextEncoder().encode(text).length;
@@ -75,11 +83,51 @@ function checkPrintable(field: ErrorField, path: string, what: string, value: st
   }
 }
 
-function checkFilled(field: ErrorField, what: string, value: string): void {
+function checkFilled(field: ErrorField, what: string, value: string, path: string = field): void {
   if (value.trim().length === 0) {
-    throw new Refusal(field, field, `${what} must not be empty`);
+    throw new Refusal(field, path, `${what} must not be empty`);
   }
-  checkPrintable(field, field, what, value);
+  checkPrintable(field, path, what, value);
+}
+
+function checkLength(path: string, what: string, value: string): void {
+  if (bytes(value) > MAX_VALUE_BYTES) {
+    throw new Refusal("credentials", path, `${what} may hold at most ${MAX_VALUE_BYTES / 1024} KiB`);
+  }
+}
+
+/** Refuses credentials as the engine does, by their path under `credentials`. */
+function checkCredentials(credentials: CredentialsParams): void {
+  if (credentials.scheme === "bearer") {
+    checkLength("credentials.token", "the token", credentials.token);
+    if (!TOKEN68.test(credentials.token)) {
+      throw new Refusal("credentials", "credentials.token", "the token may hold only letters, digits, and -._~+/, then any = signs");
+    }
+    return;
+  }
+  if (credentials.userName.trim().length === 0) {
+    throw new Refusal("credentials", "credentials.userName", "the user name must not be empty");
+  }
+  checkText("credentials.userName", "the user name", credentials.userName);
+  if (credentials.userName.includes(":")) {
+    throw new Refusal("credentials", "credentials.userName", "the user name must not hold a colon");
+  }
+  checkText("credentials.password", "the password", credentials.password);
+}
+
+/** Refuses a user name or password past the length bound or with control characters; any script is taken. */
+function checkText(path: string, what: string, value: string): void {
+  checkLength(path, what, value);
+  if ([...value].some(isControl)) {
+    throw new Refusal("credentials", path, `${what} must not hold control characters`);
+  }
+}
+
+function credentialBytes(credentials: CredentialsParams | undefined): number {
+  if (credentials === undefined) {
+    return 0;
+  }
+  return credentials.scheme === "bearer" ? bytes(credentials.token) : bytes(credentials.userName) + bytes(credentials.password);
 }
 
 function checkHeader(header: RequestHeader, index: number): void {
@@ -129,7 +177,7 @@ function checkReferrer(text: string): void {
 function checkTotal(values: Values): void {
   const headers = values.headers.reduce((sum, header) => sum + bytes(header.name) + bytes(header.value), 0);
   const others = [values.cookies, values.userAgent, values.referrer].reduce((sum, value) => sum + (value === undefined ? 0 : bytes(value)), 0);
-  if (headers + others > MAX_TOTAL_BYTES) {
+  if (headers + others + credentialBytes(values.credentials) > MAX_TOTAL_BYTES) {
     throw new Refusal("headers", "headers", `the request options may hold at most ${MAX_TOTAL_BYTES / 1024} KiB together`);
   }
 }
@@ -141,6 +189,9 @@ export function check(values: Values): void {
   }
   values.headers.forEach(checkHeader);
   checkTotal(values);
+  if (values.credentials !== undefined) {
+    checkCredentials(values.credentials);
+  }
   if (values.cookies !== undefined) {
     checkFilled("cookies", "cookies", values.cookies);
   }
@@ -149,6 +200,18 @@ export function check(values: Values): void {
   }
   if (values.referrer !== undefined) {
     checkReferrer(values.referrer);
+  }
+}
+
+/** Refuses credentials bound for an `http` link unless the person allowed them to cross the network unencrypted. */
+export function checkSentTo(credentials: CredentialsParams | undefined, input: string): void {
+  const isPlainHttp = URL.parse(input)?.protocol === "http:";
+  if (credentials !== undefined && isPlainHttp && credentials.allowUnencrypted !== true) {
+    throw new Refusal(
+      "credentials",
+      "credentials",
+      "the link is http, so the credentials would cross the network unencrypted; set allowUnencrypted to send them anyway",
+    );
   }
 }
 

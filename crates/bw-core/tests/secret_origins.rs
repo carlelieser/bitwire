@@ -1,10 +1,10 @@
 //! Every secret a request context holds is bound to its origin
-//! (ARCHITECTURE §9.2): a credential or a plugin's answers alone keep a
+//! (ARCHITECTURE §9.2): credentials or a plugin's answers alone keep a
 //! job's link on its site, reach no other, and are dropped as cookies and
 //! headers are.
 
 use bw_core::locator::Locator;
-use bw_core::request::{CredentialRef, RequestContext, Secret};
+use bw_core::request::{Credentials, Login, RequestContext, Secret};
 use bw_core::request_rules::{RequestField, check_moved};
 use url::Url;
 
@@ -20,7 +20,10 @@ fn locator(input: &str) -> Locator {
 /// the field a refusal names for it.
 fn each_secret_alone() -> [(RequestContext, RequestField); 2] {
     let credential = RequestContext {
-        credential: Some(CredentialRef(SECRET.to_owned())),
+        credentials: Some(Credentials {
+            login: Login::Bearer(Secret::new(SECRET)),
+            can_send_unencrypted: false,
+        }),
         ..RequestContext::default()
     };
     let answers = RequestContext {
@@ -28,13 +31,13 @@ fn each_secret_alone() -> [(RequestContext, RequestField); 2] {
         ..RequestContext::default()
     };
     [
-        (credential.bound_to(&locator(SITE)), RequestField::Credential),
+        (credential.bound_to(&locator(SITE)), RequestField::Credentials),
         (answers.bound_to(&locator(SITE)), RequestField::Answers),
     ]
 }
 
 #[test]
-fn a_credential_or_answers_alone_keep_the_link_on_its_site() {
+fn credentials_or_answers_alone_keep_the_link_on_its_site() {
     for (context, field) in each_secret_alone() {
         let refusal = check_moved(&context, &locator(OTHER_SITE)).expect_err("refused");
 
@@ -45,7 +48,7 @@ fn a_credential_or_answers_alone_keep_the_link_on_its_site() {
 }
 
 #[test]
-fn a_credential_or_answers_alone_reach_no_other_site() {
+fn credentials_or_answers_alone_reach_no_other_site() {
     let other = Url::parse(OTHER_SITE).expect("url");
     for (context, field) in each_secret_alone() {
         assert!(context.holds_secrets(), "{field:?}");

@@ -5,7 +5,7 @@ use crate::api::settings::SettingLocked;
 use crate::category::CategoryField;
 use crate::job::JobErrorKind;
 use crate::limit_rules::{LimitField, LimitRule};
-use crate::ports::{FailureDetail, StorageErrorKind};
+use crate::ports::{AuthChallenge, FailureDetail, StorageErrorKind};
 use crate::request_rules::RequestField;
 use crate::search::QueryLimit;
 
@@ -161,9 +161,9 @@ pub enum ErrorField {
     /// `job.add`'s and `job.update`'s `maxConnections`.
     #[serde(rename = "maxConnections")]
     MaxConnections,
-    /// The credential a job holds, named by `job.refreshSource`'s refusal.
-    #[serde(rename = "credential")]
-    Credential,
+    /// `job.add`'s, `job.update`'s, and `job.probe`'s `credentials`.
+    #[serde(rename = "credentials")]
+    Credentials,
     /// A plugin's answers a job holds, named by `job.refreshSource`'s
     /// refusal.
     #[serde(rename = "answers")]
@@ -200,7 +200,7 @@ impl From<RequestField> for ErrorField {
             RequestField::UserAgent => Self::UserAgent,
             RequestField::Referrer => Self::Referrer,
             RequestField::MaxConnections => Self::MaxConnections,
-            RequestField::Credential => Self::Credential,
+            RequestField::Credentials => Self::Credentials,
             RequestField::Answers => Self::Answers,
         }
     }
@@ -245,4 +245,7 @@ pub struct ErrorCause {
     /// What went wrong beyond the kind, when the adapter could tell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<FailureDetail>,
+    /// How the server asked for a sign-in, for `auth_required`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub challenge: Option<AuthChallenge>,
 }

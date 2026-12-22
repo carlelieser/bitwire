@@ -128,3 +128,34 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect()
 }
+
+/// The most times [`Watched::reaches`] reads a job again before it gives
+/// up: far more events than one download publishes.
+const MAX_LOOKS: u32 = 100_000;
+
+/// An engine and the sink its events go to.
+pub struct Watched<'a> {
+    pub engine: &'a Engine,
+    pub events: &'a RecordingSink,
+}
+
+impl Watched<'_> {
+    /// Waits for the job to reach a state `is_reached` takes, reading it
+    /// again after each event the engine publishes. A job that ends in any
+    /// other state, or never gets there within [`MAX_LOOKS`] events, fails
+    /// the test at once with the state it is in.
+    pub async fn reaches(&self, id: JobId, is_reached: impl Fn(State) -> bool) -> State {
+        let mut published = self.events.published();
+        for _ in 0..MAX_LOOKS {
+            published.mark_unchanged();
+            let state = self.engine.job(id).await.expect("job").state;
+            if is_reached(state) {
+                return state;
+            }
+            let has_ended = matches!(state, State::Complete | State::Failed(_));
+            assert!(!has_ended, "job {id} ended {state:?}, not in the state awaited");
+            published.changed().await.expect("the sink lives");
+        }
+        panic!("job {id} did not reach the state awaited within {MAX_LOOKS} events");
+    }
+}

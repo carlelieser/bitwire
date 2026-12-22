@@ -101,6 +101,7 @@ fn a_failed_job_carries_the_engine_message() {
     let job = JobRecord {
         error_message: Some("example.com answered 500".to_owned()),
         error_detail: None,
+        error_challenge: None,
         context_revision: 0,
         ..record(failed)
     };

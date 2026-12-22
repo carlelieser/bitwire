@@ -6,6 +6,7 @@ use bw_core::ids::JobId;
 use bw_core::job::Event;
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, StateWrite};
+use bw_core::request_rules;
 use bw_core::segment::SegmentMap;
 
 use crate::jobs::{self, Change};
@@ -42,8 +43,14 @@ impl Engine {
     /// when the new link serves the same file (ARCHITECTURE §7.3). A link
     /// on another origin is refused while the job holds secrets, which stay
     /// bound to the origin they were given for (§9.2). Refusals come in
-    /// §9.2's order: the input, the job, its state, then its context.
+    /// §9.2's order: the input, the job, its state, then its context. A
+    /// login the old link still holds counts as the job's credentials and
+    /// moves into its context.
     pub async fn refresh_source(&self, id: JobId, input: Locator) -> Result<JobRecord, AppError> {
+        if !matches!(request_rules::take_login(input.clone()), Ok((_, None))) {
+            let reason = "the new link must not hold a user name or password; give them as credentials";
+            return Err(AppError::InvalidInput(reason.to_owned()));
+        }
         if self.core.shared.protocol_for_input(&input).is_none() {
             return Err(AppError::Unsupported(input.to_string()));
         }
@@ -51,6 +58,7 @@ impl Engine {
         let job = self.job(id).await?;
         jobs::allowed(&job, Event::RefreshSource, COMMAND)?;
         let moved = self.moved_context(&job, &input).await?;
+        let had_login = job.input.has_login();
         let revision = moved.as_ref().map(|(revision, _)| *revision);
         let change = Change {
             event: Event::RefreshSource,
@@ -63,6 +71,11 @@ impl Engine {
             notes: Vec::new(),
         };
         let job = self.core.shared.jobs.apply_change(id, change).await?;
+        if had_login {
+            // The old link with its login stays in the store's files until
+            // they are overwritten, as a forgotten job's does.
+            self.core.shared.jobs.state.purge().await?;
+        }
         self.core.kick();
         Ok(job)
     }

@@ -9,12 +9,12 @@ use std::fmt;
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, StateWrite};
-use bw_core::request::{Referrer, RequestContext, Secret};
+use bw_core::request::{Credentials, Referrer, RequestContext, Secret};
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 
 use crate::contexts::Opened;
 use crate::settings::PER_JOB;
-use crate::{AppError, Engine};
+use crate::{AppError, Engine, link_logins};
 
 /// What `job.update` does to a job's request options, and what a `job.add`
 /// entry does to the shared ones; `None` keeps one,
@@ -26,6 +26,7 @@ pub struct RequestChange {
     pub cookies: Option<Option<Secret>>,
     pub user_agent: Option<Option<String>>,
     pub referrer: Option<Option<Referrer>>,
+    pub credentials: Option<Option<Credentials>>,
 }
 
 impl fmt::Debug for RequestChange {
@@ -36,6 +37,7 @@ impl fmt::Debug for RequestChange {
             .field("cookies", &self.cookies.as_ref().map(Option::is_some))
             .field("user_agent", &self.user_agent.as_ref().map(Option::is_some))
             .field("referrer", &self.referrer.as_ref().map(Option::is_some))
+            .field("credentials", &self.credentials.as_ref().map(Option::is_some))
             .finish()
     }
 }
@@ -52,6 +54,7 @@ impl RequestChange {
             cookies: self.cookies.clone().flatten(),
             user_agent: self.user_agent.clone().flatten(),
             referrer: self.referrer.clone().flatten(),
+            credentials: self.credentials.clone().flatten(),
             ..RequestContext::default()
         }
     }
@@ -73,6 +76,9 @@ impl RequestChange {
         }
         if let Some(referrer) = self.referrer {
             context.referrer = referrer;
+        }
+        if let Some(credentials) = self.credentials {
+            context.credentials = credentials;
         }
     }
 }
@@ -130,30 +136,32 @@ impl Engine {
         let mut context = self.stored_context(job).await?;
         change.apply(&mut context);
         request_rules::check(&context).map_err(AppError::RequestOption)?;
+        request_rules::check_sent_to(&context, &job.input).map_err(AppError::RequestOption)?;
         self.resealed(job, &context).await
     }
 
     /// Refuses `input` as the job's new link while the job holds secrets
-    /// bound to another origin; otherwise returns what [`Engine::resealed`]
-    /// does with the job on `input`, or nothing when it has no stored
-    /// context. The caller holds `editing`.
+    /// bound to another origin; a login its old link still holds counts as
+    /// its credentials and moves into the context. Otherwise returns what
+    /// [`Engine::resealed`] does with the job on `input`, or nothing when it
+    /// has no context to store. The caller holds `editing`.
     pub(crate) async fn moved_context(
         &self,
         job: &JobRecord,
         input: &Locator,
     ) -> Result<Option<(u32, StateWrite)>, AppError> {
-        if self
-            .core
-            .shared
-            .jobs
-            .state
-            .request_context(job.id)
-            .await?
-            .is_none()
-        {
+        let stored = self.opened(job).await?;
+        let login = request_rules::take_login(job.input.clone())
+            .ok()
+            .and_then(|(_, login)| login);
+        if stored.is_none() && login.is_none() {
             return Ok(None);
         }
-        let context = self.stored_context(job).await?;
+        let mut context = stored.map(|opened| opened.context).unwrap_or_default();
+        if login.is_some() {
+            link_logins::adopt(&mut context, login);
+            context = context.bound_to(&job.input);
+        }
         request_rules::check_moved(&context, input).map_err(AppError::RequestOption)?;
         let moved = JobRecord {
             input: input.clone(),

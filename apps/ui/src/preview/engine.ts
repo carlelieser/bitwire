@@ -119,8 +119,9 @@ export class FakeEngine implements EngineMethods {
   jobRestore: EngineApi["jobRestore"] = async (params) => this.undo.restore(params);
   jobUpdate: EngineApi["jobUpdate"] = async ({ id, ...changes }) => this.jobs.edit(id, changes);
   jobRetry: EngineApi["jobRetry"] = async (params = {}) => ({ jobs: this.jobs.retry(params, params.isRestart === true) });
+  /** A link on another origin is refused while the job holds secrets, as the engine refuses it. */
   jobRefreshSource: EngineApi["jobRefreshSource"] = async ({ id, input }) => {
-    const job = await this.jobGet({ id, include: ["request"] });
+    const job = this.jobs.get({ id, include: ["request"] });
     checkMoved(job.request, job.input, input);
     return this.jobs.update(id, { input });
   };

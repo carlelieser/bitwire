@@ -56,6 +56,11 @@ export interface AddOptions {
    */
   cookies?: Secret;
   /**
+   * How each job signs in when its server asks; only when every input
+   * that takes them shares one origin.
+   */
+  credentials?: CredentialsParams;
+  /**
    * Absolute folder for the files; defaults to the queue's, then the
    * category's while `storage.sort_by_category` is on, then
    * `storage.default_dir`.
@@ -106,6 +111,33 @@ export interface AddResult {
    */
   skipped?: JobView[];
 }
+
+/**
+ * How a server asked for a sign-in, for a client to ask the person.
+ */
+export interface AuthChallenge {
+  /**
+   * The origin that asked (`https://files.example.com`), which may be a
+   * redirect's rather than the link's own.
+   */
+  origin: string;
+  /**
+   * The server's name for what it protects: its own text, to show as it
+   * is and never to act on. At most [`AuthChallenge::MAX_REALM_CHARS`]
+   * characters, without control characters; absent when it gave none.
+   */
+  realm?: string;
+  /**
+   * The schemes the server offered that Bitwire answers, in the
+   * server's order and without repeats; empty when it offered none of them.
+   */
+  schemes: AuthScheme[];
+}
+
+/**
+ * A way of signing in to a server that Bitwire can answer (RFC 9110 §11).
+ */
+export type AuthScheme = "basic" | "digest" | "bearer";
 
 /**
  * One category: a built-in one, by its fixed id, or one a person made.
@@ -219,6 +251,44 @@ export interface CookiesView {
 }
 
 /**
+ * How to sign in, sent only once the server asks and only to the input's
+ * own origin. To an `http` input only with `allowUnencrypted`, as anyone
+ * on the way could read them.
+ */
+export type CredentialsParams = {
+  allowUnencrypted?: boolean;
+  password: Secret;
+  scheme: "password";
+  /**
+   * Printable ASCII without a colon.
+   */
+  userName: Secret;
+} | {
+  allowUnencrypted?: boolean;
+  scheme: "bearer";
+  /**
+   * `token68`: letters, digits, and `-._~+/`, then any `=` signs.
+   */
+  token: Secret;
+};
+
+/**
+ * What a job's credentials are, as `scheme` names them in `credentials`.
+ */
+export type CredentialsScheme = "password" | "bearer";
+
+/**
+ * That the job has credentials, and of what kind, without them.
+ */
+export interface CredentialsView {
+  /**
+   * Whether they may go to an `http` origin.
+   */
+  allowUnencrypted: boolean;
+  scheme: CredentialsScheme;
+}
+
+/**
  * The volume a `disk_full` pause found full.
  */
 export interface DiskFullView {
@@ -270,6 +340,10 @@ export interface EngineStatus {
  * Why a probe failed, as a failed job would say it.
  */
 export interface ErrorCause {
+  /**
+   * How the server asked for a sign-in, for `auth_required`.
+   */
+  challenge?: AuthChallenge;
   /**
    * What went wrong beyond the kind, when the adapter could tell.
    */
@@ -339,7 +413,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "credential" | "answers" | "query" | "category" | "categories.builtin" | "categories.user";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "credentials" | "answers" | "query" | "category" | "categories.builtin" | "categories.user";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -351,7 +425,7 @@ export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" |
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable" | "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed";
 
 export interface FreeSpaceResult {
   freeBytes: number;
@@ -386,6 +460,10 @@ export type Include = "segments" | "connections" | "request" | "log";
 export type JobErrorKind = "network" | "http_status" | "tls" | "auth_required" | "link_expired" | "remote_changed" | "no_source" | "checksum_mismatch" | "storage" | "signature_invalid" | "post_process" | "archive_password" | "archive_incomplete" | "scan_rejected" | "plugin_fault" | "host_key_unknown";
 
 export interface JobErrorView {
+  /**
+   * How the server asked for a sign-in, for `auth_required`.
+   */
+  challenge?: AuthChallenge;
   /**
    * What went wrong beyond the kind, when the engine could tell.
    */
@@ -725,6 +803,10 @@ export interface OptionsChange {
    */
   cookies?: Secret | null;
   /**
+   * Replaces the shared credentials, or `null` to sign in with none.
+   */
+  credentials?: CredentialsParams | null;
+  /**
    * 1,000 to 100,000,000,000 bytes per second for this job alone, or
    * `null` for none.
    */
@@ -901,15 +983,19 @@ export interface RequestHeader {
 }
 
 /**
- * Cookies, headers, user agent, and referrer for a request. They are
- * stored encrypted; cookies and headers go only to the input's own origin
- * (scheme, host, and port).
+ * Cookies, headers, user agent, referrer, and credentials for a request.
+ * They are stored encrypted; cookies, headers, and credentials go only to
+ * the input's own origin (scheme, host, and port).
  */
 export interface RequestParams {
   /**
    * The `Cookie` header's value, such as `session=abc; theme=dark`.
    */
   cookies?: Secret;
+  /**
+   * How to sign in when the server asks.
+   */
+  credentials?: CredentialsParams;
   /**
    * Extra request headers, in order; a name may repeat.
    */
@@ -927,14 +1013,18 @@ export interface RequestParams {
 
 /**
  * What a job's requests carry, as `job.get` with `include: ["request"]`
- * shows it. It has no field for a header or cookie value, so no secret
- * can reach it (ARCHITECTURE §12.2).
+ * shows it. It has no field for a header or cookie value, nor for a user
+ * name, password, or token, so no secret can reach it (ARCHITECTURE §12.2).
  */
 export interface RequestView {
   /**
    * Absent when the job sends no cookies.
    */
   cookies?: CookiesView;
+  /**
+   * Absent when the job has no credentials.
+   */
+  credentials?: CredentialsView;
   /**
    * The extra headers' names, in order; a repeated name repeats.
    */
@@ -1319,6 +1409,10 @@ export interface JobUpdateParams {
    * Replaces the `Cookie` value, or `null` to remove it.
    */
   cookies?: Secret | null;
+  /**
+   * Replaces the credentials, or `null` to remove them.
+   */
+  credentials?: CredentialsParams | null;
   /**
    * Absolute folder; the partial file moves there.
    */
