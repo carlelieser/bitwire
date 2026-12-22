@@ -41,8 +41,7 @@ has decided yet.
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | `job.get` `include`: under `request` the probe's last response (status and headers) | Stored response headers | Unscheduled |
-| `job.add` per-job sign-in | Credentials / HTTP auth (F-2.6) | Phase 3 |
-| Edit per-job sign-in with `job.update`, and the sign-in fields in the Advanced section of the add dialog and the editor | Credentials / HTTP auth (F-2.6) | Phase 3 |
+| Sign-in fields in the Advanced section of the add dialog and the editor | Nothing in the engine: `job.add` and `job.update` take `credentials` | Phase 3 |
 | Capture scope for the browser extension; every connection gets admin access today | Browser extension | Phase 3 |
 | `job.forget`: check log files and telemetry for traces | Log files, telemetry | Phase 5 |
 
@@ -65,11 +64,9 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Sidebar **Categories** group (FEATURES §5 "Sidebar"); the sidebar lists All, the states, and the queues | — | Unscheduled |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
 | Plugin actions in the job context menu and the command palette (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
-| The category filter of search (the Filter popover shows no category control until then) | Categories in the engine (F-3.3) | Phase 4 |
 
 ### Settings window
 
@@ -111,7 +108,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Sources tab | Source data in the API | Unscheduled |
 | Request method on the Request tab | A method field in `RequestView` | Unscheduled |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
-| **Sign in…** for `auth_required`; it offers Retry today | Credentials | Phase 3 |
+| **Sign in…** for `auth_required` (`sign_in_needed`, `sign_in_rejected`); it offers Retry today | Nothing in the engine: `job.update` takes `credentials`, and the failure carries the challenge | Phase 3 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |
 
 ## Not verified yet

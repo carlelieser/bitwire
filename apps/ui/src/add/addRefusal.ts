@@ -2,6 +2,7 @@
 // "Add dialog"): under the field of the row `data.path` names, else in the
 // alert at the top.
 
+import { CATEGORY_REFUSED, categoryPlace } from "../category/refusal";
 import { typedHeaders } from "../request/model";
 import { placeOf, refusalAt, type RequestRefusals } from "../request/refusal";
 import { addFailure } from "./addFailure";
@@ -12,11 +13,23 @@ export interface AddRefusal {
   alert?: string;
   /** The row the refusal names, with what to show under its fields. */
   row?: { input: string; refusals: RequestRefusals };
+  /** The row whose category the engine refused, which shows it under its Category field. */
+  category?: { input: string };
+}
+
+/** A refused category: under the field of the row it names, else in the alert. */
+function categoryRefusal(place: { entry?: number }, failure: AddFailure | undefined): AddRefusal {
+  const row = place.entry === undefined ? undefined : failure?.failed[place.entry];
+  return row === undefined ? { alert: CATEGORY_REFUSED } : { category: { input: row.input } };
 }
 
 export function addRefusal(error: unknown): AddRefusal {
   const failure = error instanceof AddFailure ? error : undefined;
   const cause = failure?.cause ?? error;
+  const categoryAt = categoryPlace(cause);
+  if (categoryAt !== undefined) {
+    return categoryRefusal(categoryAt, failure);
+  }
   const place = placeOf(cause);
   if (place === undefined) {
     return { alert: addFailure(cause) };

@@ -9,7 +9,7 @@ use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
-use crate::ports::FailureDetail;
+use crate::ports::{AuthChallenge, FailureDetail};
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -192,6 +192,8 @@ pub struct JobRecord {
     pub error_message: Option<String>,
     /// What the failure the job is in was, beyond its kind, when known.
     pub error_detail: Option<FailureDetail>,
+    /// How the server asked for the sign-in the job failed for, when it did.
+    pub error_challenge: Option<AuthChallenge>,
     /// The revision of the job's sealed request context; its row opens
     /// only under this one.
     pub context_revision: u32,

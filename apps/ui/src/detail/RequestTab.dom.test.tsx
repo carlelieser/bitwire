@@ -195,6 +195,20 @@ describe("request tab", () => {
     expect(screen.getByRole("button", { name: "Edit…" })).toBeTruthy();
   });
 
+  it("shows the job's own speed limit, and the new one once the engine reports the job updated", async () => {
+    const fake = engine({ j1: SAVED });
+    const [row, setRow] = createSignal(rowOf(paused()));
+    render(() => <Pane api={fake.api} row={row} />);
+    await settleReads();
+    expect(screen.getByText("Speed limit").nextElementSibling?.textContent).toBe("None");
+
+    setRow({ ...rowOf(paused("j1")), job: job("j1", { state: "paused", downloadLimit: 750_000 }), revision: 1 });
+    await settleReads();
+
+    expect(screen.getByText("Speed limit").nextElementSibling?.textContent).toBe("750 KB/s");
+    expect(fake.reads).toHaveLength(2);
+  });
+
   it("says why it could not copy the request, in the words of the copy failure", async () => {
     const user = person();
     const fake = engine({ j1: SAVED });

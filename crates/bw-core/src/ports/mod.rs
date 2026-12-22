@@ -21,7 +21,7 @@ mod verify;
 pub use clock::ClockPort;
 pub use credentials::{CredentialError, CredentialErrorKind, CredentialPort};
 pub use events::{DomainEvent, EventSink};
-pub use failure::{AdapterFailure, FailureDetail, InputForm, Retry};
+pub use failure::{AdapterFailure, AuthChallenge, AuthScheme, FailureDetail, InputForm, Retry};
 pub use job_query::{
     Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, SortKey, TimeRange, checksum_rank,
 };

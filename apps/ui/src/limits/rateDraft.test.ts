@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkRate, rateDraftOf, rateSetting, settingRate, withSwitch } from "./rateDraft";
+import { checkRate, rateDraftOf, rateSetting, settingRate, settled, withSwitch } from "./rateDraft";
 
 describe("rateDraftOf", () => {
   it("is off with no limit", () => {
@@ -39,6 +39,14 @@ describe("checkRate", () => {
     expect(checkRate(on(".5"))).toEqual({ value: 500_000 });
   });
 
+  it("takes a unit typed with the number in place of the one beside it, as the palette does", () => {
+    expect(checkRate(on("500k"))).toEqual({ value: 500_000 });
+    expect(checkRate(on("1.5M", "KB"))).toEqual({ value: 1_500_000 });
+    expect(checkRate(on(" 5 MB/s ", "KB"))).toEqual({ value: 5_000_000 });
+    expect(checkRate(on("2g"))).toEqual({ value: 2_000_000_000 });
+    expect(checkRate(on("500GB"))).toEqual({ problem: "Enter a speed from 1 KB/s to 100 GB/s." });
+  });
+
   it("accepts the ends of the range and refuses past them", () => {
     expect(checkRate(on("1", "KB"))).toEqual({ value: 1_000 });
     expect(checkRate(on("100000"))).toEqual({ value: 100_000_000_000 });
@@ -48,8 +56,23 @@ describe("checkRate", () => {
   });
 
   it("refuses text that is not a number", () => {
-    for (const amount of ["", "  ", "five", "-1", "1e3", "5MB", "1,5", "1."]) {
+    for (const amount of ["", "  ", "five", "-1", "1e3", "1,5", "1.", "off", "5 bananas"]) {
       expect(checkRate(on(amount))).toEqual({ problem: "Enter a speed such as 5 or 500k." });
+    }
+  });
+});
+
+describe("settled", () => {
+  const on = (amount: string, unit: "KB" | "MB" = "MB") => ({ isOn: true, amount, unit });
+
+  it("writes a number with its own unit as the number and unit the field shows", () => {
+    expect(settled(on("500k"))).toEqual({ isOn: true, amount: "500", unit: "KB" });
+    expect(settled(on("1.5M", "KB"))).toEqual({ isOn: true, amount: "1.5", unit: "MB" });
+  });
+
+  it("leaves a plain number, a switch that is off, and a text that is not a limit as they are", () => {
+    for (const draft of [on("5", "KB"), { isOn: false, amount: "500k", unit: "MB" as const }, on("fast"), on("500GB")]) {
+      expect(settled(draft)).toEqual(draft);
     }
   });
 });

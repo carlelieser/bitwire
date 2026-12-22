@@ -8,11 +8,14 @@ use http::{HeaderName, HeaderValue, Request, header};
 use http_body_util::Empty;
 use url::Url;
 
+use bw_core::ids::SourceId;
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, Retry};
 use bw_core::request::{RangeRequest, RequestContext};
 use bw_core::validator::Validator;
+
+use crate::auth::Sessions;
 
 const USER_AGENT: &str = concat!("Bitwire/", env!("CARGO_PKG_VERSION"));
 /// Asks for whole-file digests and digests of each response's content
@@ -26,13 +29,21 @@ pub(crate) struct RequestPlan<'a> {
     pub range: Range<u64>,
     pub validator: Option<&'a Validator>,
     pub insecure_hosts: &'a InsecureHosts,
+    pub source: SourceId,
+    /// How each source's origin asked for a sign-in last.
+    pub sessions: &'a Sessions,
 }
 
 /// The request for `plan` sent to `url`, a redirect target or the original.
 /// Cookies and extra headers go only to the original origin (scheme, host,
 /// and port), so a redirect cannot carry them to another server. The
-/// referrer follows [`referer_for`].
-pub(crate) fn build(plan: &RequestPlan<'_>, url: &Url) -> Result<Request<Empty<Bytes>>, AdapterFailure> {
+/// referrer follows [`referer_for`]. `authorization`, a sign-in the caller
+/// checked may go to `url`, replaces any `Authorization` among the headers.
+pub(crate) fn build(
+    plan: &RequestPlan<'_>,
+    url: &Url,
+    authorization: Option<&HeaderValue>,
+) -> Result<Request<Empty<Bytes>>, AdapterFailure> {
     let mut builder = Request::get(url.as_str())
         .header(header::ACCEPT_ENCODING, "identity")
         .header("want-repr-digest", WANT_DIGEST)
@@ -56,6 +67,9 @@ pub(crate) fn build(plan: &RequestPlan<'_>, url: &Url) -> Result<Request<Empty<B
     let headers = builder.headers_mut().expect("static headers are valid");
     if url.origin() == plan.url.origin() {
         add_secrets(headers, plan.context).map_err(|what| invalid(url, &what))?;
+    }
+    if let Some(authorization) = authorization {
+        headers.insert(header::AUTHORIZATION, authorization.clone());
     }
     builder
         .body(Empty::new())

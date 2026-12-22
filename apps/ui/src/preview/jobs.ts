@@ -3,6 +3,7 @@
 
 import type { ConnectionStatus, ConnectionView, JobErrorView, JobState, JobView, RequestView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
+import { BUILTIN_CATEGORIES, categoryOf } from "./categories";
 import type { LogSeed } from "./fakeLog";
 import { QUEUE_DEFAULT, QUEUE_NIGHT, QUEUE_WORK } from "./queues";
 
@@ -118,6 +119,15 @@ const FAILURES: readonly JobErrorView[] = [
   { kind: "storage", message: "No space left on device" },
   { kind: "storage", message: "the credential store could not be reached: User interaction is not allowed.", detail: "credentials_unavailable" },
   { kind: "storage", message: "the saved request context cannot be read: the key is missing", detail: "credentials_unreadable" },
+  { kind: "auth_required", message: "files.example.com asked for a sign-in", detail: "sign_in_needed", challenge: { origin: "https://files.example.com", schemes: ["digest", "basic"], realm: "Ann's files" } },
+  {
+    kind: "auth_required",
+    message: "cdn.example.net asked for a sign-in the job's credentials may not go to",
+    detail: "sign_in_not_sent",
+    challenge: { origin: "https://cdn.example.net", schemes: ["basic"] },
+  },
+  { kind: "auth_required", message: "files.example.com refused the sign-in", detail: "sign_in_rejected", challenge: { origin: "https://files.example.com", schemes: ["basic"], realm: "Ann's files" } },
+  { kind: "auth_required", message: "a proxy on the way to files.example.com asked for a sign-in", detail: "proxy_sign_in_needed" },
   { kind: "unrecognized_kind", message: "The engine said something new" },
   { kind: "unrecognized_kind_without_message" },
 ];
@@ -142,7 +152,8 @@ function finishedSeeds(now: number): Seed[] {
 
 function toJob(seed: Seed, index: number, now: number): JobView {
   const id = `j${String(index + 1).padStart(2, "0")}`;
-  return job(id, { input: `https://downloads.example.com/${seed.name}`, queue: QUEUE_DEFAULT, createdAt: now - 1_800 * index - 30, ...seed });
+  const sorted = { category: categoryOf(seed, BUILTIN_CATEGORIES) };
+  return job(id, { input: `https://downloads.example.com/${seed.name}`, queue: QUEUE_DEFAULT, createdAt: now - 1_800 * index - 30, ...sorted, ...seed });
 }
 
 /** Numbers each queue's unfinished jobs in list order. */

@@ -52,6 +52,7 @@ pub fn job(n: u64, jobs: u64) -> JobRecord {
         completed_at: None,
         error_message: None,
         error_detail: None,
+        error_challenge: None,
         context_revision: 0,
         disk_full: None,
         mime: None,

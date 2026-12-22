@@ -1,5 +1,7 @@
 // The add dialog's state, apart from the screen (FEATURES §5 "Add dialog").
 
+import type { CategoryItem } from "../categories/list";
+import { assignCategory } from "../category/match";
 import { readChecksum, trimEdge } from "../checksum/text";
 import type { AddEntry, AddInput, AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
 import { blankDraft, draftProblem, entryOptions, type RequestDraft } from "../request/model";
@@ -28,7 +30,7 @@ export type Status =
   | { kind: "checking" }
   | { kind: "ready"; probe: ProbeResult }
   /** The engine refused an Advanced option; the refusal is on the entry, under its field. */
-  | { kind: "refused" }
+  | { kind: "refused"; /** What the probe found before the refusal, kept so clearing it needs no new probe. */ probe?: ProbeResult }
   | { kind: "failed"; reason: string };
 
 /** What to do with an input that is already a job. */
@@ -42,6 +44,10 @@ export interface Entry {
   name?: string;
   /** What was typed in the Checksum field. */
   checksum?: string;
+  /** The category chosen for the row; none lets the rules decide. */
+  category?: string;
+  /** Set when the engine refused the row's category, which holds until the category is chosen again. */
+  categoryRefusal?: string;
   /** Set when a failed probe unchecked the row, so a probe that then succeeds checks it again. */
   isHeldBack?: boolean;
   /** What **Use published checksum** put in the Checksum field; once edited, the field is the person's own. */
@@ -68,9 +74,14 @@ export function hasBadChecksum(entry: Entry): boolean {
   return readChecksum(entry.checksum ?? "").kind === "malformed";
 }
 
+/** Whether the row is to be added with an option typed that is not a valid value. */
+export function hasOptionProblem(entry: Entry): boolean {
+  return toAdd([entry]).length > 0 && draftProblem(entry.request) !== undefined;
+}
+
 /** Whether the row is to be added with a checksum or an option the engine refuses, which keeps Download disabled. */
 export function blocksAdding(entry: Entry): boolean {
-  const isRefused = entry.status.kind === "refused" || draftProblem(entry.request) !== undefined;
+  const isRefused = entry.status.kind === "refused" || entry.categoryRefusal !== undefined || hasOptionProblem(entry);
   return toAdd([entry]).length > 0 && (hasBadChecksum(entry) || isRefused);
 }
 
@@ -103,10 +114,18 @@ export function addInput(entry: Entry): AddInput {
   const name = (entry.name ?? "").trim();
   const checksum = checksumField(entry);
   const options = entryOptions(entry.request);
-  if (name === "" && Object.keys(checksum).length === 0 && options === undefined) {
+  const isPlain = name === "" && Object.keys(checksum).length === 0;
+  if (isPlain && options === undefined && entry.category === undefined) {
     return entry.input;
   }
-  return { input: entry.input, ...(name === "" ? {} : { name }), ...checksum, ...(options === undefined ? {} : { options }) };
+  const own = { ...(name === "" ? {} : { name }), ...(entry.category === undefined ? {} : { category: entry.category }) };
+  return { input: entry.input, ...own, ...checksum, ...(options === undefined ? {} : { options }) };
+}
+
+/** The refusal's status for a row: it keeps the probe's answer the row had. */
+export function refusedStatus(entry: Entry): Status {
+  const probe = probeOf(entry);
+  return probe === undefined ? { kind: "refused" } : { kind: "refused", probe };
 }
 
 /** A failed probe unchecks its row (FEATURES §5 "Probe failed"); a later probe that succeeds checks it again. */
@@ -120,10 +139,16 @@ export function probed(entry: Entry, status: Status): Entry {
   return { ...entry, status };
 }
 
+/** What the last probe that answered found; a refusal of an option keeps it. */
+function probeOf(entry: Entry): ProbeResult | undefined {
+  return entry.status.kind === "ready" || entry.status.kind === "refused" ? entry.status.probe : undefined;
+}
+
 /** The probe's name, else the URL's last path segment, else the input. */
 export function suggestedName(entry: Entry): string {
-  if (entry.status.kind === "ready" && entry.status.probe.suggestedName !== undefined) {
-    return entry.status.probe.suggestedName;
+  const found = probeOf(entry)?.suggestedName;
+  if (found !== undefined) {
+    return found;
   }
   const url = URL.parse(entry.input);
   const segment = url?.pathname.split("/").filter((part) => part.length > 0).pop();
@@ -134,6 +159,29 @@ export function suggestedName(entry: Entry): string {
 export function displayName(entry: Entry): string {
   const typed = (entry.name ?? "").trim();
   return typed === "" ? suggestedName(entry) : typed;
+}
+
+/** What the engine makes the job's name from: the typed name, else the probe's, else the link's last path segment, empty when the path ends in a slash. */
+function nameForRules(entry: Entry): string {
+  const typed = (entry.name ?? "").trim();
+  if (typed !== "") {
+    return typed;
+  }
+  const found = probeOf(entry)?.suggestedName;
+  if (found !== undefined) {
+    return found;
+  }
+  const url = URL.parse(entry.input);
+  return url === null ? entry.input : decodeURIComponent(url.pathname.split("/").pop() ?? "");
+}
+
+/** The category the rules give the row now: the name the engine will save it under, and the media type its probe reported; none while the probe that names the row is still running. */
+export function automaticCategory(entry: Entry, items: readonly CategoryItem[]): string | undefined {
+  const isNameKnown = (entry.name ?? "").trim() !== "" || entry.status.kind !== "checking";
+  if (!isNameKnown) {
+    return undefined;
+  }
+  return assignCategory(nameForRules(entry), probeOf(entry)?.mime, items);
 }
 
 const FRIENDLY_TYPES: Record<string, string> = {

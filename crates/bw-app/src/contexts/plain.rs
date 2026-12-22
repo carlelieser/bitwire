@@ -1,6 +1,6 @@
 //! A request context as it is encrypted.
 
-use bw_core::request::{CredentialRef, Referrer, RequestContext, Secret};
+use bw_core::request::{Credentials, Login, Referrer, RequestContext, Secret};
 use bw_core::request_rules;
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -15,8 +15,52 @@ pub(super) struct Plain {
     headers: Vec<(String, Secret)>,
     referrer: Option<String>,
     user_agent: Option<String>,
-    credential: Option<String>,
+    credentials: Option<PlainCredentials>,
     answers: Vec<(String, Secret)>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlainCredentials {
+    #[serde(flatten)]
+    login: PlainLogin,
+    can_send_unencrypted: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "scheme", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum PlainLogin {
+    Password { user_name: Secret, password: Secret },
+    Bearer { token: Secret },
+}
+
+impl From<&Credentials> for PlainCredentials {
+    fn from(credentials: &Credentials) -> Self {
+        let login = match &credentials.login {
+            Login::Password { user_name, password } => PlainLogin::Password {
+                user_name: user_name.clone(),
+                password: password.clone(),
+            },
+            Login::Bearer(token) => PlainLogin::Bearer { token: token.clone() },
+        };
+        Self {
+            login,
+            can_send_unencrypted: credentials.can_send_unencrypted,
+        }
+    }
+}
+
+impl From<PlainCredentials> for Credentials {
+    fn from(plain: PlainCredentials) -> Self {
+        let login = match plain.login {
+            PlainLogin::Password { user_name, password } => Login::Password { user_name, password },
+            PlainLogin::Bearer { token } => Login::Bearer(token),
+        };
+        Self {
+            login,
+            can_send_unencrypted: plain.can_send_unencrypted,
+        }
+    }
 }
 
 impl From<&RequestContext> for Plain {
@@ -26,7 +70,7 @@ impl From<&RequestContext> for Plain {
             headers: context.headers.clone(),
             referrer: context.referrer.as_deref().map(ToString::to_string),
             user_agent: context.user_agent.clone(),
-            credential: context.credential.as_ref().map(|reference| reference.0.clone()),
+            credentials: context.credentials.as_ref().map(PlainCredentials::from),
             answers: context.answers.clone(),
         }
     }
@@ -52,7 +96,7 @@ impl Plain {
             headers: self.headers,
             referrer,
             user_agent: self.user_agent,
-            credential: self.credential.map(CredentialRef),
+            credentials: self.credentials.map(Credentials::from),
             answers: self.answers,
         })
     }

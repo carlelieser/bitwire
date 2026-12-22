@@ -37,14 +37,30 @@ pub enum FailureDetail {
     /// store holds it in a form it cannot hand back, or the job's saved
     /// context does not open with it.
     CredentialsUnreadable,
+    /// The server asked for a sign-in the job has no credentials for, or
+    /// none of a kind it offered.
+    SignInNeeded,
+    /// The server asked for a sign-in the job's credentials may not go
+    /// to: another origin than their link's, or `http` without
+    /// `allowUnencrypted`. New ones would not be sent either.
+    SignInNotSent,
+    /// The server refused the job's credentials.
+    SignInRejected,
+    /// A proxy asked for a sign-in (`407`); proxies sign in with their own
+    /// settings (F-2.5), never with the job's credentials.
+    ProxySignInNeeded,
 }
 
 impl FailureDetail {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 8] = [
         Self::UnresolvedHost,
         Self::UntrustedCertificate,
         Self::CredentialsUnavailable,
         Self::CredentialsUnreadable,
+        Self::SignInNeeded,
+        Self::SignInNotSent,
+        Self::SignInRejected,
+        Self::ProxySignInNeeded,
     ];
 
     /// The wire name used by the RPC API.
@@ -54,6 +70,10 @@ impl FailureDetail {
             Self::UntrustedCertificate => "untrusted_certificate",
             Self::CredentialsUnavailable => "credentials_unavailable",
             Self::CredentialsUnreadable => "credentials_unreadable",
+            Self::SignInNeeded => "sign_in_needed",
+            Self::SignInNotSent => "sign_in_not_sent",
+            Self::SignInRejected => "sign_in_rejected",
+            Self::ProxySignInNeeded => "proxy_sign_in_needed",
         }
     }
 
@@ -61,6 +81,38 @@ impl FailureDetail {
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|detail| detail.name() == name)
     }
+}
+
+/// A way of signing in to a server that Bitwire can answer (RFC 9110 §11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthScheme {
+    /// With a user name and password (RFC 7617).
+    Basic,
+    /// With a user name and password, which never cross the network (RFC 7616).
+    Digest,
+    /// With a token (RFC 6750).
+    Bearer,
+}
+
+/// How a server asked for a sign-in, for a client to ask the person.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AuthChallenge {
+    /// The origin that asked (`https://files.example.com`), which may be a
+    /// redirect's rather than the link's own.
+    pub origin: String,
+    /// The schemes the server offered that Bitwire answers, in the
+    /// server's order and without repeats; empty when it offered none of them.
+    pub schemes: Vec<AuthScheme>,
+    /// The server's name for what it protects: its own text, to show as it
+    /// is and never to act on. At most [`AuthChallenge::MAX_REALM_CHARS`]
+    /// characters, without control characters; absent when it gave none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub realm: Option<String>,
+}
+
+impl AuthChallenge {
+    pub const MAX_REALM_CHARS: usize = 128;
 }
 
 /// An adapter error: what the job fails with if retries run out, and how to retry.
@@ -74,6 +126,9 @@ pub struct AdapterFailure {
     pub detail: Option<FailureDetail>,
     /// What went wrong on disk, for a failure of kind `storage`.
     pub storage: Option<StorageFault>,
+    /// How the server asked for a sign-in, for a failure of kind
+    /// `auth_required`; boxed, as few failures have one.
+    pub challenge: Option<Box<AuthChallenge>>,
 }
 
 impl AdapterFailure {
@@ -85,6 +140,7 @@ impl AdapterFailure {
             status: None,
             detail: None,
             storage: None,
+            challenge: None,
         }
     }
 
@@ -100,6 +156,14 @@ impl AdapterFailure {
     pub fn with_detail(self, detail: FailureDetail) -> Self {
         Self {
             detail: Some(detail),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_challenge(self, challenge: AuthChallenge) -> Self {
+        Self {
+            challenge: Some(Box::new(challenge)),
             ..self
         }
     }

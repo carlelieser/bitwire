@@ -1,6 +1,8 @@
 // What the edit sheet changes and how a save is sent (FEATURES §5 "Job editor").
 
 import { isAbsoluteFolder } from "../add/model";
+import { AUTOMATIC } from "../category/match";
+import { CATEGORY_REFUSED, categoryPlace } from "../category/refusal";
 import { MALFORMED_TEXT, readChecksum, trimEdge } from "../checksum/text";
 import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { EngineApi, JobUpdateParams, JobView } from "../engine/rpc.gen";
@@ -9,14 +11,23 @@ import { failureWords } from "../request/credentials";
 import type { HeaderRow } from "../request/model";
 import { type FieldRefusal, type OptionField, placeOf, refusalAt } from "../request/refusal";
 
-export type Field = "name" | "folder" | "queue" | "checksum";
+export type Field = "name" | "folder" | "queue" | "category" | "checksum";
 
 /** What the person changed; a field not in it is untouched and not applied. */
 export type Draft = Partial<Record<Field, string>>;
 
-/** One job has all the fields; several have only those that make sense for every job. */
-export function fieldsFor(count: number): readonly Field[] {
-  return count === 1 ? ["name", "folder", "queue", "checksum"] : ["folder", "queue"];
+/** One job has all the fields, a finished one only its category; several have only those that make sense for every job. */
+export function fieldsFor(jobs: readonly JobView[]): readonly Field[] {
+  if (jobs.length !== 1) {
+    return ["folder", "queue"];
+  }
+  return jobs[0]?.state === "complete" ? ["category"] : ["name", "folder", "queue", "category", "checksum"];
+}
+
+/** What was typed into the fields the jobs still offer: a job that finished leaves the rest unsent and unchecked. */
+export function offered(draft: Draft, jobs: readonly JobView[]): Draft {
+  const shown = fieldsFor(jobs);
+  return Object.fromEntries(Object.entries(draft).filter(([field]) => shown.includes(field as Field)));
 }
 
 /** The checksum the user gave, written as the field takes it. */
@@ -29,11 +40,12 @@ const PICK: Record<Field, (job: JobView) => string | undefined> = {
   name: (job) => job.name,
   folder: (job) => job.directory,
   queue: (job) => job.queue,
+  category: (job) => (job.isCategoryChosen ? job.category : AUTOMATIC),
   checksum: userChecksum,
 };
 
 /** The `job.update` parameter each field is sent as. */
-const PARAM: Record<Field, keyof JobUpdateParams> = { name: "name", folder: "directory", queue: "queue", checksum: "checksum" };
+const PARAM: Record<Field, keyof JobUpdateParams> = { name: "name", folder: "directory", queue: "queue", category: "category", checksum: "checksum" };
 
 /** The jobs' values for a field, which are not all the same when the sheet shows "Mixed". */
 export function isMixed(jobs: readonly JobView[], field: Field): boolean {
@@ -64,18 +76,30 @@ function checksumChange(typed: string | undefined, current: string | undefined):
   return next === current ? undefined : next;
 }
 
-function changeOf(field: Field, typed: string | undefined, current: string | undefined): string | null | undefined {
-  return field === "checksum" ? checksumChange(typed, current) : changed(typed, current);
+/** What to send for a category: the one chosen, `null` for Automatic, nothing when unchanged. */
+function categoryChange(typed: string | undefined, current: string | undefined): string | null | undefined {
+  if (typed === undefined || typed === current) {
+    return undefined;
+  }
+  return typed === AUTOMATIC ? null : typed;
 }
+
+const CHANGE: Record<Field, (typed: string | undefined, current: string | undefined) => string | null | undefined> = {
+  name: changed,
+  folder: changed,
+  queue: changed,
+  category: categoryChange,
+  checksum: checksumChange,
+};
 
 /** The request options a one-job edit changes, which go in its call. */
 export type RequestChange = Omit<JobUpdateParams, "id">;
 
 /** The call for each job the draft changes; jobs it leaves alone are skipped. */
 export function updates(jobs: readonly JobView[], draft: Draft, request: RequestChange = {}): JobUpdateParams[] {
-  const fields = fieldsFor(jobs.length);
+  const fields = fieldsFor(jobs);
   const calls = jobs.map((job) => {
-    const values = fields.map((field) => [field, changeOf(field, draft[field], PICK[field](job))] as const);
+    const values = fields.map((field) => [field, CHANGE[field](draft[field], PICK[field](job))] as const);
     const params: JobUpdateParams = { id: job.id, ...(jobs.length === 1 ? request : {}) };
     for (const [field, value] of values) {
       if (value !== undefined) {
@@ -108,6 +132,11 @@ export function touched(draft: Draft): Field[] {
   return (Object.keys(draft) as Field[]).filter((field) => draft[field] !== undefined);
 }
 
+/** The touched fields that change the file: a category does not. */
+function fileFields(draft: Draft): Field[] {
+  return touched(draft).filter((field) => field !== "category");
+}
+
 /** A refused check shows under the field it concerns when that is the one field that changed; anything else at the top of the sheet. */
 export type Refusal = { field: Field | OptionField | "sheet"; text: string; header?: FieldRefusal["header"] };
 
@@ -133,20 +162,23 @@ function asSentence(clause: string): string {
 
 /** What a refused save says: an option under its field in the window's words, a failure of the credential store or of options alone as such, else as `refusal` words a move. `rows` are the header rows that were sent. */
 export function saveRefusal(draft: Draft, error: unknown, rows: readonly HeaderRow[] = []): Refusal {
+  if (categoryPlace(error) !== undefined) {
+    return { field: "category", text: CATEGORY_REFUSED };
+  }
   const place = placeOf(error);
   const shown = place === undefined ? undefined : refusalAt(place, rows)[place.field];
   if (place !== undefined && shown !== undefined) {
     return { field: place.field, ...shown };
   }
   const words = failureWords(error);
-  if (words !== undefined || touched(draft).length === 0) {
+  if (words !== undefined || fileFields(draft).length === 0) {
     return { field: "sheet", text: `Couldn't save the changes: ${endSentence(words ?? reasonOf(error))}` };
   }
   return refusal(draft, error);
 }
 
 export function refusal(draft: Draft, error: unknown): Refusal {
-  const fields = touched(draft).filter((field) => field !== "queue");
+  const fields = fileFields(draft).filter((field) => field !== "queue");
   const only = fields.length === 1 ? fields[0] : undefined;
   const check = checkRefusal(error);
   const concerns = check?.field ?? only;

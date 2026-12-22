@@ -32,6 +32,9 @@ const FAILED: Partial<Record<string, Problem>> = {
 const FAILED_DETAIL: Partial<Record<FailureDetail, Problem>> = {
   credentials_unavailable: { text: "Bitwire couldn't reach the system keychain. Unlock it, then retry.", action: RETRY },
   credentials_unreadable: { text: "This download's saved cookies and headers can't be read." },
+  sign_in_not_sent: { text: "Another site asked for a sign-in. This download's credentials only go to its own site." },
+  sign_in_rejected: { text: "The server refused the sign-in.", action: RETRY },
+  proxy_sign_in_needed: { text: "The proxy needs a sign-in." },
 };
 
 /** What to say about the other failures when the engine gave no message. */

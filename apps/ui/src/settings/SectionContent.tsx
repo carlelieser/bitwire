@@ -16,6 +16,7 @@ import { InsecureHostsSetting } from "./InsecureHosts";
 import { DownloadLimitSetting, PresetsSetting } from "./LimitFields";
 import { LeftOverNotice, TrayNotice } from "./Notices";
 import { RestoreDefaults } from "./RestoreDefaults";
+import { CategoriesRows } from "./categories/CategoriesSection";
 import { CHANNELS, CheckNow } from "./UpdateFields";
 import type { Section } from "./catalog";
 import { PREALLOCATE, REMOTE_CHANGE, segmentSizes } from "./values";
@@ -40,6 +41,7 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
           <TrayNotice shell={props.shell} />
           <LeftOverNotice shell={props.shell} />
           {row("folder", (label) => <FolderSetting engine={props.engine} label={label} chooseFolder={props.shell.chooseFolder} />)}
+          {row("sortByCategory", (label) => <EngineSwitchSetting engine={props.engine} setting="storage.sort_by_category" label={label} />)}
           {row("skipAddDialog", (label) => <SwitchSetting client={props.client} label={label} setting="skipAddDialog" />)}
           {row("clipboard", (label) => <ClipboardSetting engine={props.engine} shell={props.shell} label={label} />)}
           {row("updateCheck", (label) => <EngineSwitchSetting engine={props.engine} setting="update.check" label={label} />)}
@@ -63,6 +65,9 @@ export function SectionContent(props: SectionsProps & { section: Section }) {
         <Match when={props.section.id === "downloads"}>
           {row("publishedChecksums", (label) => <EngineSwitchSetting engine={props.engine} setting="checksum.sidecar_discovery" label={label} />)}
           {row("clear", (label) => <ClearCompleted {...props} label={label} />)}
+        </Match>
+        <Match when={props.section.id === "categories"}>
+          <CategoriesRows engine={props.engine} api={props.api} section={props.section} chooseFolder={props.shell.chooseFolder} />
         </Match>
         <Match when={props.section.id === "connections"}>
           {row("perJob", (label) => <NumberSetting engine={props.engine} setting="connections.per_job" label={label} min={1} max={32} />)}

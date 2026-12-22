@@ -2,10 +2,11 @@
 
 import { createSignal, onCleanup } from "solid-js";
 
+import { AUTOMATIC } from "../category/match";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { blankDraft, type RequestDraft } from "../request/model";
 import { type OptionField, type RequestRefusals, withoutRefusal } from "../request/refusal";
-import { checking, type DuplicateChoice, type Entry, parseInputs, publishedChecksum } from "./model";
+import { checking, type DuplicateChoice, type Entry, parseInputs, probed, publishedChecksum, refusedStatus, type Status } from "./model";
 import { createProber, PROBE_DELAY_MS, type Update } from "./prober";
 
 /** The job that already has an input, if any. */
@@ -20,6 +21,12 @@ function entryEdits(update: Update) {
   const choose = (input: string, choice: DuplicateChoice) =>
     update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice } }));
   const setName = (input: string, name: string) => update(input, (entry) => ({ ...entry, name }));
+  const setCategory = (input: string, category: string) =>
+    update(input, (entry) => {
+      const { category: _chosen, categoryRefusal: _refused, ...rest } = entry;
+      return category === AUTOMATIC ? rest : { ...rest, category };
+    });
+  const refuseCategory = (input: string, categoryRefusal: string) => update(input, (entry) => ({ ...entry, categoryRefusal }));
   const setChecksum = (input: string, checksum: string) => update(input, (entry) => ({ ...entry, checksum }));
   const usePublished = (input: string) =>
     update(input, (entry) => {
@@ -29,16 +36,19 @@ function entryEdits(update: Update) {
   const setRequest = (input: string, change: Partial<RequestDraft>) => update(input, (entry) => ({ ...entry, request: { ...entry.request, ...change } }));
   /** An edited option's old refusal no longer stands. */
   const edited = (input: string, field: OptionField) => update(input, (entry) => ({ ...entry, refusals: withoutRefusal(entry.refusals, field) }));
-  return { toggle, choose, setName, setChecksum, usePublished, setRequest, edited };
+  return { toggle, choose, setName, setCategory, refuseCategory, setChecksum, usePublished, setRequest, edited };
 }
 
 /** What the dialog does to the list as a whole. */
-function rowActions(setEntries: (change: (all: Entry[]) => Entry[]) => void) {
+function rowActions(setEntries: (change: (all: Entry[]) => Entry[]) => void, cancel: (input: string) => boolean) {
   /** Forgets every secret typed: the options of every row, once they have been sent. */
   const scrub = () => setEntries((all) => all.map((entry) => ({ ...entry, request: blankDraft() })));
-  /** Puts the engine's refusal of an option on the row it concerned. */
-  const refuse = (input: string, refusals: RequestRefusals) =>
-    setEntries((all) => all.map((entry): Entry => (entry.input === input ? { ...entry, status: { kind: "refused" }, refusals } : entry)));
+  /** Puts the engine's refusal of an option on the row it concerned; an edit still waiting for its probe leaves the row's older answer behind, which is not kept. */
+  const refuse = (input: string, refusals: RequestRefusals) => {
+    const isStale = cancel(input);
+    const statusOf = (entry: Entry): Status => (isStale ? { kind: "refused" } : refusedStatus(entry));
+    setEntries((all) => all.map((entry): Entry => (entry.input === input ? { ...entry, status: statusOf(entry), refusals } : entry)));
+  };
   return { scrub, refuse };
 }
 
@@ -58,10 +68,11 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
   const [entries, setEntries] = createSignal<Entry[]>([]);
   const [rejected, setRejected] = createSignal<string[]>([]);
   const update: Update = (input, change) => setEntries((all) => all.map((entry) => (entry.input === input ? change(entry) : entry)));
-  const { probe, reprobe } = createProber(api, entries, update);
+  const { probe, reprobe, cancel } = createProber(api, entries, update);
   const parse = () => {
     const parsed = parseInputs(text());
     const known = new Map(entries().map((entry) => [entry.input, entry]));
+    [...known.keys()].filter((input) => !parsed.inputs.includes(input)).forEach(cancel);
     setEntries(parsed.inputs.map((input) => known.get(input) ?? checking(input, findJob(input))));
     setRejected(parsed.rejected);
     parsed.inputs.filter((input) => !known.has(input)).forEach(probe);
@@ -81,13 +92,19 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
     parse();
   };
   const edits = entryEdits(update);
-  /** A refused row lost its probe with the refusal, so the edit that clears the last refusal checks it again. */
+  /** The edit that clears a row's last refusal lets it go ahead: as the probe found it, unless the edit changes what a probe sends. */
   const edited = (input: string, field: OptionField) => {
     const entry = entries().find((row) => row.input === input);
     edits.edited(input, field);
-    if (entry?.status.kind === "refused" && Object.keys(withoutRefusal(entry.refusals, field)).length === 0) {
-      reprobe(input);
+    if (entry?.status.kind !== "refused" || Object.keys(withoutRefusal(entry.refusals, field)).length > 0) {
+      return;
     }
+    if (entry.status.probe === undefined || PROBED_OPTIONS.some((option) => option === field)) {
+      reprobe(input);
+      return;
+    }
+    const answer = entry.status.probe;
+    update(input, (row) => probed(row, { kind: "ready", probe: answer }));
   };
   /** Changes a row's options; those the probe sends make it probe again. */
   const changeRequest = (input: string, change: Partial<RequestDraft>) => {
@@ -96,5 +113,5 @@ export function createEntries(api: EngineApi, initial: string, findJob: FindJob)
       reprobe(input);
     }
   };
-  return { text, edit, append, entries, rejected, probe, ...rowActions(setEntries), ...edits, edited, changeRequest };
+  return { text, edit, append, entries, rejected, probe, ...rowActions(setEntries, cancel), ...edits, edited, changeRequest };
 }

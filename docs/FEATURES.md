@@ -398,7 +398,53 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 Per job: headers, cookies, user agent, referrer, HTTP auth (Basic, Digest,
 Bearer), TLS insecure opt-out (explicit, per host).
 
-- **Accept:** each option is observable in the test server's request log; credentials are absent from the database and logs (NFR-S2).
+- **Sign-in.** A job's credentials are a user name and password, or a
+  bearer token, sealed with its other request options
+  ([ARCHITECTURE §5](ARCHITECTURE.md#5-domain-model)). They are sent only
+  once the server answers `401` with a challenge, never before, and only
+  to the origin of the job's own link: never after a redirect to another
+  origin, which an `https` page sending the job to `http` always is. A
+  password answers the strongest scheme offered: Digest (RFC 7616,
+  `qop=auth` or a server without `qop`, SHA-256 before MD5, `-sess`
+  forms with `qop` only, their key made once from the first answer's
+  `cnonce`), else Basic; a token answers only Bearer. A Digest challenge
+  whose realm, nonce, or opaque holds more than 1 KiB is not answered. A
+  source remembers how its origin asked until its attempt ends, so its
+  later requests answer at once, a Digest nonce counting its uses (`nc`),
+  and an answer the server calls stale is given once more with the new
+  nonce.
+- **Unencrypted links.** Credentials for an `http` link are refused
+  unless `allowUnencrypted` says the person accepts that anyone on the
+  way can read them (Basic and Bearer send them as they are; Digest
+  hashes the password, but only weakly with MD5, and over `http` it gives
+  no protection against an active attacker, who can offer Basic in its
+  place, read the answer, or change the file, since `qop=auth` covers no
+  byte of it). A link that holds its
+  own user name and password (`https://user:pass@host/`) gives them as
+  credentials, which may go over `http` only when the link itself is
+  `http`; they leave the link the job stores and reports. A
+  `job.refreshSource` link that holds them is refused, and while a job
+  has credentials, so is one on another origin. A job added before
+  this keeps its link's login only until the engine next opens or tries
+  it, which moves the login into its credentials.
+- **Upgrades.** Credentials of an `http` link also go where a redirect
+  only upgrades it: `https` on the same host, both on their scheme's
+  default port (`http://host/` to `https://host/`). No other origin gets
+  them, nor a port that is not the scheme's default.
+- **Failure.** A `401` the job has no credentials for, or none of a
+  scheme offered, fails it with `auth_required` and `detail:
+  sign_in_needed`; one its credentials may not go to (another origin than
+  their link's, or `http` without `allowUnencrypted`), with
+  `sign_in_not_sent`, so a client never asks for a password that could
+  not be sent either; one that refuses the credentials sent, with
+  `sign_in_rejected`. Each carries `challenge { origin, schemes, realm?
+  }`: the origin that asked, the schemes offered that Bitwire answers,
+  and the server's realm, its own text cut to 128 characters without
+  control characters, shown and never acted on. A `407` comes
+  from a proxy, which the job's credentials never go to:
+  `proxy_sign_in_needed`, for the proxy settings (F-2.5). After
+  `job.update` gives new credentials, `job.retry` resumes from the part.
+- **Accept:** each option is observable in the test server's request log; credentials are absent in plain text from the database and logs, which hold them only sealed under a key that only the OS keychain holds; one key opens every job's secrets, and the keychain gives no access control per credential (NFR-S2).
 
 ### F-2.7 HTTP/3 — `v0.4` · FR-T6
 
@@ -887,9 +933,20 @@ Order and contents, top to bottom:
    | Failures | Pause, resume, delete, or move refused by the engine: toast "Bitwire couldn't {pause, resume, delete, move} the queue {name}: {reason}" |
    | Focus | After the sheet or the delete question closes, focus returns to the queue (to **+** after a new queue; to the Default queue after a delete) |
 4. **Categories** — built-in and user categories (F-3.3).
+
+   | Detail | Behavior |
+   | --- | --- |
+   | Items | Every category, empty or not, each with its count: the built-in ones in the order `categories.builtin` holds them (F-3.3's table until the person changes it: Documents, Archives, Audio, Video, Images, Programs, Disk images, Other), then the person's in their order in `categories.user`. Until the settings have been read the built-in ones show as the table words them |
+   | Names | The name each category's setting holds, a built-in one's too: the folder is named after it (F-3.3). One list, read from the settings, gives the sidebar, the Filter popover's Category control, the palette's **Go to** rows, and the list's title their names, so a rename shows in all four at once. Rows are told apart by id, so a person's category may take the name a built-in one had |
+   | Icons | One icon for each built-in category (DESIGN "Iconography"), and a folder for each of the person's |
+   | Counts | The client counts the jobs it holds by their `category`, as it counts states and queues; a job whose category was removed counts in none until the engine hands it the category the rules give |
+   | Selection | A category's view is `category:{id}` and holds the jobs of that category; the query and the filters narrow it as they narrow a state or queue view, except that the view is the category, so choosing it clears a category filter and the Filter popover has no Category control there. The group has no menu, no **+**, and no drag, as the person's categories are managed in Settings; it does not collapse, as no group does |
+   | Keys | As the other groups: `↑`/`↓`, `Home` and `End` move focus through every item, and the arrow after the last queue goes to the first category; `Enter` or `Space` chooses |
+   | Live | The categories are read from `settings.get` (`categories.builtin` and `categories.user`), follow `settings.changed`, are read again on `events.resync`, and after a failed read in 1 s, then 2 s, doubling up to 30 s, as the Log tab does, so an added, renamed, reordered, or removed category shows at once. A read that began before a change never replaces it, and a change no newer than the last one seen is ignored. A selected category that is removed falls back to All, as a removed queue's view does; a built-in category cannot be removed |
 5. **Tags** — from v1.
 
-Each item shows a live count. The selection at launch is the last view
+Each item shows a live count, and its name as a tooltip, as a long name is cut
+short with an ellipsis. The selection at launch is the last view
 used; on first launch it is **All**. With nothing selected in the job list,
 the detail pane is hidden.
 
@@ -1002,7 +1059,7 @@ position, text, and action for each message.
 
 | Component | Placement | Lifetime | Accessibility | Use for |
 | --- | --- | --- | --- | --- |
-| Field message | Directly under one input, 12 pt, severity color | While the condition holds | `aria-describedby` on the field; errors set `aria-invalid` | One field's value |
+| Field message | Directly under one input, 12 pt, severity color | While the condition holds | `aria-describedby` on the field; errors set `aria-invalid` and are `role="alert"` | One field's value |
 | Row status | Status column of a list row and a second line under the row's name | While the condition holds | Part of the row's accessible name | One item in a list |
 | Inline alert | Full-width box inside the surface it concerns: icon, text, at most one action; never overlays content | While the condition holds; not dismissible | `role="alert"` for errors, `role="status"` for warnings and info | The whole dialog or view |
 | Toast | Bottom-center of the main window; at most 3 stacked | 5 s, paused while hovered or focused; at most one action | `role="status"` | Confirming an action whose result is not on screen |
@@ -1049,7 +1106,7 @@ the code and data.
 | --- | --- | --- |
 | View title | Left | Sidebar item name and job count in secondary text: "All · 1,284" |
 | Search field | Right, 240 pt | `⌘/Ctrl+F` focuses; matches name, URL, host (F-3.4) 150 ms after the last keystroke; `Esc` clears the text, then leaves for the list; `↓` and `Enter` leave for the list |
-| **Filter** button | Right of search | Popover with the F-3.4 filters: state, queue, category, date added, size; label shows the active count ("Filter · 2"). The category filter comes with categories (F-3.3) and is not shown before |
+| **Filter** button | Right of search | Popover with the F-3.4 filters: state, queue, category, date added, size; label shows the active count ("Filter · 2"). The category filter is not shown in a category view |
 | **Add** button (`+`) | Far right | Opens the add dialog |
 
 **Search** (the field and what it shows):
@@ -1131,7 +1188,7 @@ the code and data.
 **Filter** (the button and its popover):
 
 - The button reads "Filter", and "Filter · {n}" with `n` filters in force:
-  state, queue, date added, and size count one each, however many of their
+  state, queue, category, date added, and size count one each, however many of their
   values are set; a filter whose text is wrong (below) does not count, and
   the button takes the accent tint while any is in force. Its popover is the
   app's popover, opening below the button from its right edge, by click,
@@ -1141,14 +1198,16 @@ the code and data.
 - Fields, in order. **State**: a checkbox for each state the sidebar lists,
   where Downloading stands for every state of a running job; none ticked is
   no filter. **Queue**: a select of "Any queue" and each queue, shown only
-  while queues are listed; a queue that goes away leaves the filter. **Date
+  while queues are listed; a queue that goes away leaves the filter.
+  **Category**: a select of "Any category", the built-in categories, and the
+  person's, by the names the sidebar shows; one category's jobs, by its id
+  (F-3.3); a category of the person's that is removed leaves the filter. **Date
   added**: **From** and **To**, date fields, whole days in the person's time
   zone, both included; one alone is open on the other side. **Size**: **At
   least** and **At most**, each an amount (digits with a point or a comma
   for the decimals, ".5" and "5." too, and spaces around it), with one unit, KB, MB, or GB, in
   the base of the Size column; both included, and a job of unknown size is
-  outside any size bound (ARCHITECTURE §9.2). Category is not shown until there are
-  categories.
+  outside any size bound (ARCHITECTURE §9.2).
 - Text that is wrong shows a message under its field and applies nothing of
   that field until it is right: "Enter dates as year, month, and day.",
   "Enter a year with four digits, from 1000 to 9999." (a month that is not
@@ -1160,13 +1219,16 @@ the code and data.
   inputs are wrong. The engine is never sent a value it would refuse.
 - **Clear** empties every field and is disabled while they are empty; it puts
   the focus in the first field, as it cannot keep it. The
-  fields stay across views and across the engine's restarts, as the search
+  fields stay across views (but see the State and Category groups below) and across the engine's restarts, as the search
   text does, and are not kept when the app closes.
 - The State group is not shown in a sidebar view that is itself one state
   (Downloading, Queued, Waiting, Paused, Completed, or Failed): its jobs are
-  of that state alone, so a state filter could only keep them all or none. A
-  state filter set before the view was chosen stays in force, is counted on
-  the button, and goes with **Clear**.
+  of that state alone, so a state filter could only keep them all or none. The
+  Category group is not shown in a category view for the same reason. Choosing
+  such a view clears the filter it has no control for, so no filter applies
+  unseen: a state filter leaves when a state view is chosen, and a category
+  filter when a category view is chosen. Every other filter stays, and both
+  come back to be set again in All or a queue view.
 - The list shows the jobs of the sidebar view that the query and the filters
   all let through, so a filter narrows a view and never widens it: a queue
   filter inside another queue's view lists nothing. The client applies the
@@ -1205,7 +1267,7 @@ the code and data.
 | Progress | Shown | 4 pt bar and percentage; during `Verifying` and `PostProcessing` the bar tracks that step and the label names it ("Verifying 63%") | Size unknown: indeterminate bar and bytes so far ("312 MB") |
 | Speed | Shown | "12.4 MB/s" | Blank when not downloading |
 | ETA | Shown | "<1 min", "3 min", "1 h 12 min", "2 d 4 h" | "—" |
-| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable" | — |
+| State | Shown | Icon, sidebar state label, and detail when present: "Waiting · retry in 30 s", "Paused · disk full", "Failed · 404 Not Found", "Extracting"; a failure the credential store caused reads "Failed · keychain unavailable" or "Failed · saved cookies unreadable"; a sign-in "Failed · sign-in needed" (`sign_in_needed`), "Failed · sign-in not sent" (`sign_in_not_sent`), "Failed · sign-in refused" (`sign_in_rejected`), or "Failed · proxy sign-in needed" (`proxy_sign_in_needed`) | — |
 | Added | Shown | Relative within 24 h ("12 min ago"), otherwise localized date; absolute time in a tooltip | — |
 | Connections | Hidden | Active connection count | Blank when not downloading |
 | Checksum | Hidden | "Mismatch" in the error color, "Unverified" muted, or "Verified" (F-4.1); sorts mismatches first | Blank without a checksum the engine computes |
@@ -1316,7 +1378,8 @@ on those jobs only. Inapplicable actions are hidden, not disabled.
   in the queue to its end. Top and bottom keep each job in its queue and its
   order among the selection.
 - **Edit…** (`⌘/Ctrl+E`) applies to unfinished jobs (the Job editor lists
-  them) and opens the sheet for those.
+  them) and opens the sheet for those; with no unfinished job selected, it
+  applies to one finished job and opens the sheet for its category alone.
 - Every action except Open, Reveal, and Copy URL is left out while the engine
   is disconnected.
 
@@ -1366,6 +1429,9 @@ are not updated until scrolled into view.
    | `disk_full`, volume unreadable | "The disk ran out of space." | **Resume** |
    | Credential store unavailable (`detail: credentials_unavailable`) | "Bitwire couldn't reach the system keychain. Unlock it, then retry." | **Retry** |
    | Saved request context unreadable (`detail: credentials_unreadable`) | "This download's saved cookies and headers can't be read." | — |
+   | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
+   | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Retry**; **Sign in…** once built |
+   | Proxy sign-in (`detail: proxy_sign_in_needed`) | "The proxy needs a sign-in." | — |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
 
@@ -1465,7 +1531,7 @@ out are in ARCHITECTURE §8.1; each reads:
 | `verified` | "Matches its {algorithms} checksum" |
 | `checksum_mismatch` | "Doesn't match its {algorithm} checksum. Downloading again." |
 | `completed` | "Completed" |
-| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message}; with neither, "Failed: couldn't write {file}"; with `detail`, "Failed: keychain unavailable" (`credentials_unavailable`) or "Failed: saved cookies unreadable" (`credentials_unreadable`), worded as the State column words it |
+| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message}; with neither, "Failed: couldn't write {file}"; with `detail`, "Failed: keychain unavailable" (`credentials_unavailable`), "Failed: saved cookies unreadable" (`credentials_unreadable`), or a sign-in's detail, worded as the State column words it |
 | `stopped` | "Bitwire quit. Queued again at the next start." |
 | `interrupted` | "Bitwire stopped while this was running. Queued again." |
 | `retried` | "Retried" |
@@ -1501,10 +1567,14 @@ hiding a level announces nothing. An entry whose kind this version does not
 know reads "An event this version doesn't know", counts in **Copy log**, and
 is not announced.
 
-**Request:** read-only method, link, user agent, referrer, connection limit, custom
-headers, and cookies, worded as the job editor words them: "Bitwire's own"
-without a user agent, "None" without a referrer, header, or cookie, "Default"
-without the job's own connection limit, the referrer as its site alone with
+**Request:** read-only method, link, user agent, referrer, connection limit,
+speed limit, custom headers, and cookies, worded as the job editor words them:
+"Bitwire's own" without a user agent, "None" without a referrer, header,
+cookie, or speed limit of its own, "Default" without the job's own connection
+limit, the speed limit as the app writes a speed it only shows, in the largest
+unit that holds it ("5 MB/s", "500 KB/s", "100 GB/s"; the editable field keeps
+its number and unit),
+the referrer as its site alone with
 "Only its site is shown.", and headers and cookies as "{n} headers saved:
 {names}. Values are not shown." ("1 header saved: {name}. Its value is not
 shown."). The engine never reports a header or cookie value (ARCHITECTURE
@@ -1520,8 +1590,8 @@ headers. The API reports no method yet, so the tab has no method row until
 
 The tab reads the options with `job.get` (`include: ["request"]`) once for the
 selected job, and again whenever the engine reports the job added, updated
-(an edit of its saved headers, cookies, user agent, referrer, or connection
-limit is one, in any state, whether or not what the list shows changed), or in
+(an edit of its saved headers, cookies, user agent, referrer, connection
+limit, or speed limit is one, in any state, whether or not what the list shows changed), or in
 a new state, and when the engine connection returns; a running job's progress
 does not read it again. It reads nothing
 while it is not the selected tab, while the engine is away, or while the
@@ -1797,7 +1867,9 @@ with the reason and is not sent.
 
 Limit download speed is the same control as the queue sheet's. The switch and
 the unit apply when changed and the number on `Enter` or when left, like any
-number field; a number that is not a speed stays in the field with the
+number field. A number typed with a unit of its own (`500k`, `5 MB/s`, read as
+in the palette) takes it in place of the unit beside it, and on `Enter` or when
+left the field shows the number and unit apart (`500` and KB/s); a number that is not a speed stays in the field with the
 wording in "Refused speed limits" below and is not sent. Presets lists each as
 "5 MB/s" with **Remove**, and a field with **Add** that takes a rate as typed
 anywhere. The window sends the whole list and shows what the engine answers:
@@ -1849,6 +1921,87 @@ and **Remove**.
 **Choose…**), and an edit button. Built-ins are editable, not deletable;
 **Restore built-in categories** resets them. **Add category** opens a
 sheet with name, extensions, folder.
+
+The section has two rows, **Built-in categories** and **Your categories**,
+each listing its setting's categories in their order (F-3.3), read from the
+window's read of the settings, which the shared category list (§5 "Sidebar")
+is made from. A category shows its name, its first six extensions and how many
+more, and its folder (or that it is named after the category inside the
+download folder), with **Edit…** and, for the person's own, **Remove**. The
+built-in row ends with **Restore built-in categories**, behind a confirmation
+(below); the person's with **Add category…**, disabled at 64 with "There can
+be at most 64." There is no control to reorder the person's categories: they
+are matched in the order they were added. **Restore defaults** resets both
+lists.
+
+**Edit…** and **Add category…** open one sheet, 480 pt wide: **Name**,
+**Extensions** (a tag list: Enter or a comma adds what was typed, and Enter in the empty field saves the sheet like Enter in the other fields; a leading dot
+and capitals are dropped and a repeat kept once; a word that is not letters and
+digits, up to 16, is left out and named under the field), and **Folder** (blank,
+or a full path, with **Choose…**). **Save** (**Add** for a new category) is off
+while a name or folder is wrong. The window checks what the engine checks, and
+says it under the field before sending: a name that is not 1 to 64 characters,
+cannot be a folder's name, or that another category has (in NFC, ignoring case,
+across both lists), and a folder that is not a full path, which it says as
+"Enter a full path." and not as a folder that does not exist: a full path is
+one the engine reads as such, so a drive (`C:\Media`) or `\\` on Windows and
+one from the root (`/Volumes/Media`) everywhere else, by the platform the
+window runs on, which is where the engine runs. An extension another
+category lists is allowed, as the engine allows it; the field says which
+categories list it. A new category's id is its name's lowercase letters and
+digits joined by `-`, made unique with `-2`, `-3`, and so on (`category` where
+the name has none). **Remove** reads how many downloads are in the category
+and asks (below); while it reads, the row is busy ("Counting…") and every
+**Remove** is off, so a press cannot start a second read. The read is the
+first page of 1,000, and the question says "More than 1,000" when there is a
+page after it. If it cannot be read the row says why and nothing is asked.
+
+**Refused categories.** A refusal shows under the field of the category it
+names. The engine names the list in `data.field` and the place in `data.path`
+(`categories.user[2].name`), and no rule, so the window words each place from
+its list and field alone: a name, "The engine didn't accept this name. Use 1 to
+64 characters that can name a folder, and no name another category has."; extensions,
+"The engine didn't accept these extensions. Use letters and digits, up to 16
+each, and at most 64."; a folder, "This folder doesn't exist, or Bitwire can't
+write to it."; a list as a whole, "The engine didn't accept your categories.
+There can be at most 64." or "The engine didn't accept the built-in
+categories." A refusal about a category other than the one the sheet is open
+for (the engine checks every folder of the list it is given, so another
+category's folder on an unmounted drive refuses this save) shows on that
+category's row, which stays after the sheet is closed until something changes,
+and in the sheet as an alert that names the category: "Nothing was saved. The
+folder of {name} doesn't exist, or Bitwire can't write to it. Close this sheet
+and fix it in its row." (a name, "The name of {name} isn't one the engine
+accepts."; extensions, "The extensions of {name} aren't ones the engine
+accepts."). The alert does not open that category's sheet, which would drop what
+was typed. A removal the engine refuses keeps its dialog open and says in it,
+as an alert, "{name} was not removed." and the same sentence about the category
+the engine named. One the window has no sentence for shows the engine's message. A list a variable, a flag, or the policy fixes is worded from
+its layer, as for every setting, and its controls are disabled, except that
+**Edit…** reads **View…** and opens the category to be read: a sheet titled "View
+{name}" with the name, every extension (the row shows six), and the folder, none
+of them changeable, "{who fixes the list} Its categories can be read here, not
+changed.", and only **Close**. When the limit note ("There can be at most 64.")
+shows on a fixed list, the line saying who fixes the list follows it in the
+same message.
+
+**Edits that overlap.** Each list is sent whole, so the window sends one change
+of a list at a time: a second change (a removal while a save waits for its
+reply, say) waits for the reply and is made from the list as that reply left
+it, not from the list the person saw when asking. A category's sheet that was
+opened before another window removed the category refuses **Save** with "This
+category was removed elsewhere." in the sheet, and does not add it back. A new
+category whose id was taken in the meantime gets the next free one.
+
+Restoring the built-in categories gives them Bitwire's names back, and the
+engine refuses that while a category of the person's has one of those names
+(it reads the lists together), at that category's entry. The window checks
+first (the dialog table says what it shows); if the engine still refuses, the
+dialog stays open and says, from `data.field` and `data.path` and not from the
+engine's message, "Nothing was restored. {name} in Your categories has the name
+of a built-in category. Rename it first." **Restore defaults** of the section
+empties the person's list along with the built-in one, so it is refused only
+when something fixes that list.
 
 **Privacy**
 
@@ -2032,17 +2185,18 @@ this device. Nothing is moved or deleted.
 
 | Property | Value |
 | --- | --- |
-| Opened by | **Edit…** in the context menu, the detail pane's **⋯** and Request tab, `⌘/Ctrl+E` |
-| Available for | `Queued`, Downloading, `Waiting`, `Paused`, `Failed`; not `Complete` |
+| Opened by | **Edit…** in the context menu, the detail pane's **⋯**, and the Request tab (not for a finished job: the tab is about request options, which a finished job no longer takes; its category is edited from the menu, the **⋯**, or `⌘/Ctrl+E`), `⌘/Ctrl+E` |
+| Available for | `Queued`, Downloading, `Waiting`, `Paused`, `Failed`; a lone `Complete` job, for its category alone |
 | Form | Modal sheet on the main window, 520 pt wide |
 | Commit | **Save** and **Cancel**; `Enter` saves, `Esc` cancels |
 
 Fields, top to bottom: Name; Folder (path, **Choose…**); Queue (select);
-Speed limit (switch, number, unit); Connections (stepper 1–32, empty means
+Category (select, below); Speed limit (switch, number, unit); Connections (stepper 1–32, empty means
 "Use default ({n})", where {n} is `connections.per_job`); Checksum (as in the
 add dialog); **Advanced**, collapsed: headers (key/value list), cookies,
-username and password (the password field reads "Saved" when stored and is
-never prefilled), user agent, referrer.
+username and password (when stored, both read "Saved" and neither is
+prefilled: the engine reports only that credentials are stored, and their
+scheme), user agent, referrer.
 
 Until sign-in is built (see [TODO](TODO.md)), Advanced has no username or
 password. Checksum
@@ -2051,6 +2205,54 @@ clearing the field removes it. Checksums from the server or a sidecar file are
 not editable. With several jobs selected only Folder and Queue appear; a field
 whose values differ shows "Mixed" as placeholder; fields left untouched are
 not applied.
+
+**Category.** The select of the add dialog: **Automatic**, written
+"Automatic ({category})", then every category. For a job the rules sorted it
+shows Automatic with the job's category and says "Chosen from the name and
+type of the file."; for one set by hand (`isCategoryChosen`) it shows that
+category and says "Chosen by hand. Choose Automatic to go back to the rules."
+**Save** sends the category chosen, or `null` for Automatic, so the name and
+the media type decide again; for a job set by hand, or once its Name has been
+changed in the sheet (the engine sorts a job again when it is renamed),
+Automatic shows the category the rules would give the name typed and the media
+type now. A lone finished job
+(**Edit…** is listed for one finished job, not for several) opens a sheet with
+this field alone, whose **Save** sends only the category (F-3.3). A refusal
+(`data.field` `category`) shows "This category no longer exists. Choose
+another, or Automatic." under the field, with **Save** disabled until it is
+changed. Category follows the job as the sheet's other fields do, with no
+"Changed elsewhere" hint. A key an input method is composing with does nothing
+in the select.
+
+While the sheet is open, a change to the job elsewhere (`job.updated`) is
+followed. A field the person has not touched, or has typed back to what the
+job had, shows the job's new value; a field they changed keeps their text.
+**Save** compares each field with the job as it is now, so a value the job has
+since come to have is not sent again and one that still differs is. This holds
+for Name, Folder, Queue, Checksum, Speed limit, and Connections. User agent,
+referrer, headers, and cookies are not in the job's events: they are what the
+sheet read when it opened, and **Save** compares with those. A job that is
+removed while the sheet is open (`job.removed`) leaves the sheet showing it as
+it was last seen, with the warning alert below and **Save** disabled.
+
+A one-job sheet whose job completes while it is open (`job.updated`) becomes the
+sheet of a finished job: it shows the info alert "This download finished; only
+its category can change." and the Category field alone, and what was typed into
+the fields it no longer shows is neither checked nor sent. **Save** works for
+the category.
+
+The Category select is a button that `Enter` opens, and the sheet of a finished
+job has no other field to press `Enter` in. There, `Enter` on the select opens
+its list until a category has been chosen, and saves it from then on.
+
+When **Save** would overwrite a value that changed elsewhere after the person
+typed (a field they changed whose job value is now neither what it had when
+they started nor what they typed), the field shows the hint "Changed elsewhere
+to {value}" in the info style, under it: for Name, Folder, Queue (the queue's
+name), Checksum, Speed limit ("no limit" when it was taken off), and
+Connections. It does not block **Save**, and goes when the field is typed back
+to the job's value. User agent, referrer, headers, and cookies are never
+shown this way; their values are secrets or not reported.
 
 **Request options.** The engine never reports a header or cookie value, so the
 sheet cannot show one. It reads the job's saved options when it opens
@@ -2109,6 +2311,7 @@ completes; the sheet then closes.
 | Saved options could not be read | Inline alert, error, in Advanced | "Bitwire couldn't read this download's saved options: {reason}", where {reason} for a keychain failure is "keychain unavailable" or "saved cookies unreadable" and otherwise the engine's reason | Enabled for the other fields |
 | Too little space in the new folder | Field message, warning, under Folder | "{volume} has {free} free; this download needs {remaining}." ("these downloads need" for several) | Enabled |
 | Move failed | Inline alert, error, top of the sheet | "Couldn't move the file: {reason}." | Sheet stays open; job stays in its old folder, paused |
+| A job was removed while the sheet is open | Inline alert, warning, top of the sheet | "This download was removed, so there is nothing to save." With several jobs: "1 of these downloads was removed. Close this sheet and edit the rest again." ("{n} of these downloads were removed.") | Disabled |
 | Saved | None | — | Row and detail pane update |
 
 #### Confirmation dialogs
@@ -2127,7 +2330,9 @@ is deleted.
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
-| Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost." | — | **Keep** / **Restore** |
+| Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten, and those that sorting put in its folder move to the folder of the category they get."; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets."; none: "No downloads are in it."; past the first page of 1,000: "More than 1,000 downloads in it will go to the category their names give them." | — | **Keep** / **Remove** |
+| Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
+| Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost."; in Categories, when the person's list is fixed (so it is not emptied) and has such a name, the text above for a fixed list, and **Restore** is off | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
 
 After confirming:
@@ -2218,8 +2423,10 @@ and `Enter` while an input method composes is the method's own.
 
 Details the table leaves open. Rows are titled **Recent** for the recent
 commands, and the typed link's row sits first without a heading. A **Go to**
-row reads "Go to {view}", and "Go to Settings: {section}" opens the settings
-window on that section. **Pause all** is listed while any job is running or
+row reads "Go to {view}"; when two views share a name (a category named like a
+queue or a state), each reads "Go to {name} — {kind}" with the kind "state",
+"queue", "category", or "view" for All, and the plain name still finds both. "Go to
+Settings: {section}" opens the settings window on that section. **Pause all** is listed while any job is running or
 waiting, **Resume all** while any is paused, and neither while the engine is
 away. The current theme and density are not offered again. `⌘/Ctrl+K` while the
 palette is open closes it, and while a sheet or dialog is open it does nothing.
@@ -2250,18 +2457,20 @@ show a toast in, it opens the dialog.
 3. Name field.
 4. Folder field with **Choose…** button.
 5. Queue select.
-6. Checksum field.
-7. **Advanced** disclosure, collapsed by default.
-8. Footer: **Cancel**, and the split button **Download** with a menu holding
+6. Category select.
+7. Checksum field.
+8. **Advanced** disclosure, collapsed by default.
+9. Footer: **Cancel**, and the split button **Download** with a menu holding
    **Add paused** and, from v0.2, **Start at…**.
 
 **Layout, several URLs:** the URL field becomes a list, one row per entry
 with columns checkbox, name, size, type, status. Folder, queue, and start
 option apply to every checked row and sit below the list. Selecting a row
-opens a detail panel under the list with that row's name, checksum,
+opens a detail panel under the list with that row's name, category, checksum,
 overwrite option, and Advanced section. The checksum field is per row only.
 With one row the panel needs no selecting and its fields follow *Layout, one
-URL*: Name right below the list, above Folder, and Checksum below Queue. With
+URL*: Name right below the list, above Folder, and Category and Checksum below
+Queue. With
 several, clicking or focusing a row selects it. A
 row to be added whose checksum is not recognized says "Checksum not
 recognized" under its name, so the disabled **Download** has a visible cause
@@ -2273,6 +2482,66 @@ even when another row is selected.
 2. The selected queue's default folder (F-3.1).
 3. The category's folder (F-3.3), when category sorting is on.
 4. The download folder from the welcome flow or Settings → General.
+
+**Category** (per row; with several URLs in the row's detail panel, between Name
+and Checksum). A select whose first choice is **Automatic**, written
+"Automatic ({category})" with the category the rules give the row now; then
+the categories of `categories.builtin` in their order (Documents … Other by
+default), then those of `categories.user`, each under the name the settings
+give it, which a person can change for a built-in one too (the table in F-3.3
+names them only before the first read). The settings (`categories.builtin`,
+`categories.user`, `storage.sort_by_category`, `storage.default_dir`) are read
+when the dialog opens and kept current from `settings.changed` and
+`events.resync`, so a rename or a new category shows at once.
+
+- **What Automatic shows.** The window gives the name the engine will save the
+  row under (the one typed, else the probe's, else the link's last path
+  segment, which is empty when the path ends in a slash) the engine's rules
+  (F-3.3), after the engine's own cleaning of a name: its last path component,
+  with control and bidi-override characters, leading whitespace, and trailing
+  dots and whitespace removed, cut at 255 bytes, and `download` when nothing is
+  left, so `report.pdf ` is Documents, `movie.mkv.` Video, and a link ending
+  `/files.zip/` Other. (The `_` the engine puts before a Windows device name
+  changes no extension and is not applied.) The name's extension first (the extensions in the settings, which a person
+  can edit for a built-in category too), the person's categories before the
+  built-in ones, then, once the probe has answered, the media type it reports, else Other.
+  `job.probe` reports a media type and no category, so the window applies the
+  same table (`api/builtin-categories.json`) and the settings' extension lists
+  itself; its tests run the engine's cases. The job's own probe sorts it again
+  when it runs, so the real category can differ from the preview only where
+  that probe reports another media type or another file name. While the probe
+  that names a row is still running and no name was typed, the field says
+  **Automatic** alone and nothing is claimed of the row's folder; a refused
+  option keeps the name and type of the last probe that answered. While the settings are unread, or
+  could not be read, the field offers only **Automatic**, disabled, and says
+  "Bitwire couldn't read the categories: {reason}" under itself.
+- **Sent as.** A category chosen is the entry's own `category` in `job.add`
+  (set by hand: neither the name, the probe, nor a rename changes it later);
+  **Automatic** sends none. The dialog sends no shared `options.category`: the
+  rules give each row its own.
+- **With the Folder field.** While `storage.sort_by_category` is on, no folder
+  is typed, and the queue has none of its own, the folder a row will go to is
+  its category's (its own folder, else a folder of its name in
+  `storage.default_dir`), and the Folder field shows it: as the empty field's
+  placeholder, with "From the {category} category" below. Checked rows whose
+  categories differ say "From each file's category" and "Each file's category
+  folder". It follows each change of category or name at once. A folder the
+  person typed or picked is never replaced, and says nothing below it. While
+  the queues are unread, or could not be read, the dialog cannot know that the
+  queue has no folder of its own, which wins over the category's, so it names no
+  category folder. The free
+  space is asked of that folder when every checked row goes to the same one.
+  With no category sorting the placeholder is the queue's folder, else the
+  download folder.
+- **Refused.** The engine refuses a category it does not know (`invalid_input`,
+  `data.field` `category`), as after another window removed it. With `data.path`
+  `inputs[N].category` the message "This category no longer exists. Choose
+  another, or Automatic." shows under that row's Category field; the row reads
+  "Category refused" with "See Category" below, stays checked, and its
+  **Download** is disabled until a category is chosen again. A refusal that
+  names no row (`options.category`) is the alert at the top.
+- **Keys.** A key an input method is composing with does nothing in the
+  select, like `Enter` in the other fields (`isComposingKey`).
 
 **Advanced** (per job), in this order: connections, speed limit, custom
 headers (key/value list), cookies, username and password (stored via
@@ -2318,13 +2587,22 @@ referrer.
   the browser, never written to local storage, and cleared when the dialog
   closes or the jobs are added.
 - Each row has its own Advanced section (with several URLs, in the selected
-  row's detail panel). The disclosure is open while the engine's refusal sits
-  in it.
+  row's detail panel). A refusal of one of the row's options opens the
+  disclosure when it arrives, and so does going to a row that holds one; it
+  then stays open until the person closes it, however the field is edited.
+  Opening for a refusal is not remembered across opens. The job editor's
+  Advanced section does the same.
 - The options that reach a request (headers, cookies, user agent, referrer) go
   with `job.probe` too, so a link that needs a cookie probes correctly. The row
   probes again once typing in them settles (300 ms, as for the URL field). A
   row whose probe failed and then succeeds is checked again; a row the person
   unchecked stays unchecked.
+  A row removed from the text is not probed for an edit it was waiting on,
+  and an edit to an option the probe does not carry (connections, speed limit)
+  never probes: clearing the engine's refusal of one restores the row as the
+  last probe found it. A refusal from `job.add` stands until its field is
+  edited, whatever a probe that started earlier, or was waiting out its
+  pause, answers.
 - The engine refuses an option in `job.probe` and `job.add` alike, naming it
   (`data.field`) and, for `job.add`, the row and header (`data.path`, whose
   header index counts the headers sent, so rows left empty do not shift it).
@@ -2333,6 +2611,12 @@ referrer.
   Advanced" below, stays checked, and its **Download** is disabled until the
   field is edited. A refusal of options shared by the whole call (the dialog
   sends none: each row carries its own) shows in the alert at the top.
+  A value typed that is not valid (connections outside 1–32, a speed that is
+  not one) is told the same way, as "Options not valid" with "See Advanced"
+  in the row of a checked row, so a closed section never leaves **Download**
+  disabled without a visible reason; going to such a row opens the section
+  as it does for a refusal. A disabled button cannot be pressed, so the row
+  is where the reason is read.
 - A row that is already a download and set to **Skip** is not sent, so what
   was typed in its Advanced section is not used; the row says "Its options
   won't be applied while it is skipped." If a link became a job after the
@@ -2399,10 +2683,12 @@ by the name `/Volumes` lists.
 | Size unknown | Row status | Status column | "Size unknown", secondary color | — | Enabled |
 | Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
+| An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
 | Sign-in required | Row status | Status column; username and password fields expand under the row | "Sign-in required" | **Sign in** (probes again with the credentials) | Row unchecked until signed in |
 | Duplicate of an existing job | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
-| Folder source | Field message, info | Under the folder field | "From the {category} category", "From queue {queue}", or "Default folder" | — | — |
+| Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder" | — | — |
+| The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |
 | Folder not writable | Field message, error | Under the folder field | "Bitwire can't write to this folder." | — | Disabled |
 | Checksum recognized | Field message, info | Under the checksum field | Algorithm name, e.g. "SHA-256"; a bare 64-digit digest says "SHA-256 (for BLAKE3, write blake3: before it)" | — | — |
 | Checksum malformed | Field message, error | Under the checksum field | "Not a recognized checksum (MD5, SHA-1, SHA-256, SHA-512, BLAKE3)." | — | Disabled |
