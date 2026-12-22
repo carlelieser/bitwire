@@ -17,7 +17,7 @@ pub type OpenStore = fn() -> keyring_core::Result<Arc<CredentialStore>>;
 pub struct Keychain {
     service: String,
     open: OpenStore,
-    store: Mutex<Option<Arc<CredentialStore>>>,
+    store: Arc<Mutex<Option<Arc<CredentialStore>>>>,
 }
 
 impl Keychain {
@@ -31,51 +31,59 @@ impl Keychain {
         Self {
             service: service.into(),
             open,
-            store: Mutex::new(None),
+            store: Arc::default(),
         }
     }
 
-    fn entry(&self, reference: &CredentialRef) -> Result<Entry, CredentialError> {
+    /// Runs `call` on the entry for `reference`, off the async workers:
+    /// opening the store and every keychain call may wait on the system.
+    async fn with_entry<T: Send + 'static>(
+        &self,
+        reference: &CredentialRef,
+        call: impl FnOnce(Entry) -> keyring_core::Result<T> + Send + 'static,
+    ) -> Result<keyring_core::Result<T>, CredentialError> {
+        let (store, open) = (Arc::clone(&self.store), self.open);
+        let (service, name) = (self.service.clone(), reference.0.clone());
         let failed = |error: Error| CredentialError::new(reference, error.to_string());
-        let mut store = self.store.lock().expect("keychain lock");
-        let opened = match store.as_ref() {
-            Some(opened) => Arc::clone(opened),
-            None => Arc::clone(store.insert((self.open)().map_err(failed)?)),
+        let run = move || {
+            let opened = opened(&store, open)?;
+            Ok(Entry::new_in_store(&opened, &service, &name).and_then(call))
         };
-        Entry::new_in_store(&opened, &self.service, &reference.0).map_err(failed)
+        let ran = tokio::task::spawn_blocking(run).await.map_err(|error| {
+            CredentialError::new(reference, format!("the keychain call stopped: {error}"))
+        })?;
+        ran.map_err(failed)
+    }
+}
+
+/// The store, opened on first use.
+fn opened(
+    store: &Mutex<Option<Arc<CredentialStore>>>,
+    open: OpenStore,
+) -> keyring_core::Result<Arc<CredentialStore>> {
+    let mut store = store.lock().expect("keychain lock");
+    match store.as_ref() {
+        Some(opened) => Ok(Arc::clone(opened)),
+        None => Ok(Arc::clone(store.insert(open()?))),
     }
 }
 
 #[async_trait]
 impl CredentialPort for Keychain {
     async fn fetch(&self, reference: &CredentialRef) -> Result<Option<Secret>, CredentialError> {
-        let entry = self.entry(reference)?;
-        let read = blocking(reference, move || entry.get_password()).await;
-        match read {
-            Ok(Ok(password)) => Ok(Some(Secret::new(password))),
-            Ok(Err(Error::NoEntry)) => Ok(None),
-            Ok(Err(error)) => Err(CredentialError::new(reference, error.to_string())),
-            Err(error) => Err(error),
+        match self.with_entry(reference, |entry| entry.get_password()).await? {
+            Ok(password) => Ok(Some(Secret::new(password))),
+            Err(Error::NoEntry) => Ok(None),
+            Err(error) => Err(CredentialError::new(reference, error.to_string())),
         }
     }
 
     async fn store(&self, reference: &CredentialRef, secret: &Secret) -> Result<(), CredentialError> {
-        let entry = self.entry(reference)?;
         let secret = secret.clone();
-        blocking(reference, move || entry.set_password(secret.expose()))
+        self.with_entry(reference, move |entry| entry.set_password(secret.expose()))
             .await?
             .map_err(|error| CredentialError::new(reference, error.to_string()))
     }
-}
-
-/// Runs a keychain call off the async workers: it may wait on the system.
-async fn blocking<T: Send + 'static>(
-    reference: &CredentialRef,
-    call: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, CredentialError> {
-    tokio::task::spawn_blocking(call)
-        .await
-        .map_err(|error| CredentialError::new(reference, format!("the keychain call stopped: {error}")))
 }
 
 #[cfg(target_os = "macos")]

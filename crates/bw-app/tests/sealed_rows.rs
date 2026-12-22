@@ -13,7 +13,7 @@ use bw_core::ports::{FailureDetail, JobRecord, SealedContext, StatePort, StateWr
 use bw_core::request::{RequestContext, Secret};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
-use support::{Fixture, GatedProtocol, Setup, URL};
+use support::{Fixture, GatedProtocol, Setup, URL, within};
 
 /// The format version, then the revision, big-endian.
 const HEADER: [u8; 5] = [1, 0, 0, 0, 0];
@@ -54,9 +54,9 @@ async fn put_row(fixture: &Fixture, id: JobId, sealed: SealedContext) {
     fixture.state.commit(vec![write]).await.expect("commit");
 }
 
-/// Restarts the engine on the same state and keychain, resumes the queue,
-/// and waits for `id` to run or fail.
-async fn run_after_restart(fixture: Fixture, id: JobId) -> (Fixture, JobRecord) {
+/// Restarts the engine on the same state and keychain and resumes the
+/// queue.
+async fn restarted(fixture: Fixture) -> Fixture {
     fixture.engine.stop().await;
     let setup = Setup {
         state: fixture.state.clone(),
@@ -66,6 +66,13 @@ async fn run_after_restart(fixture: Fixture, id: JobId) -> (Fixture, JobRecord) 
     let fixture = Fixture::start_with(setup, GatedProtocol::held()).await;
     let queue = fixture.engine.default_queue();
     fixture.engine.resume_queue(queue).await.expect("resume");
+    fixture
+}
+
+/// Restarts the engine, resumes the queue, and waits for `id` to run or
+/// fail.
+async fn run_after_restart(fixture: Fixture, id: JobId) -> (Fixture, JobRecord) {
+    let fixture = restarted(fixture).await;
     let ended = |job: &JobRecord| matches!(job.state, State::Active | State::Failed(_));
     let job = fixture.wait_for(id, ended).await;
     (fixture, job)
@@ -211,4 +218,23 @@ async fn a_row_of_another_revision_does_not_open() {
     let (_, job) = run_after_restart(fixture, id).await;
 
     assert!(unreadable(&job), "{job:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pause_ends_an_attempt_that_waits_on_the_keychain() {
+    let fixture = Fixture::start(GatedProtocol::held()).await;
+    let id = paused_adds(&fixture, 1).await[0];
+    fixture.credentials.set_held(true);
+
+    let fixture = restarted(fixture).await;
+    fixture.wait_for_state(id, State::Starting).await;
+    fixture.engine.pause(id).await.expect("pause");
+
+    let paused = fixture
+        .wait_for(id, |job| matches!(job.state, State::Paused { .. }))
+        .await;
+    assert_eq!(paused.error_detail, None);
+    let stopped = within(fixture.engine.stop()).await;
+    assert!(stopped.is_some(), "the attempt still waits on the keychain");
+    assert_eq!(fixture.protocol.opens(), Vec::new(), "nothing was fetched");
 }

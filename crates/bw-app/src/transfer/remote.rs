@@ -18,16 +18,17 @@ pub(super) struct Remote {
 }
 
 impl Attempt<'_> {
-    pub(super) async fn remote(&self, job: &JobRecord, source: SourceRef) -> Result<Remote, Halt> {
+    /// What the attempt sends. Opening the context may wait on the
+    /// keychain, so a pause or stop ends that wait.
+    pub(super) async fn remote(&mut self, job: &JobRecord, source: SourceRef) -> Result<Remote, Halt> {
         let protocol = self.shared.protocol_for(job).ok_or_else(no_adapter)?;
         let state = &self.shared.jobs.state;
         let stored = state.request_context(self.id).await.map_err(state_failure)?;
         let context = match stored {
             Some(sealed) => {
-                self.shared
-                    .contexts
-                    .open(self.id, FIRST_REVISION, &sealed)
-                    .await?
+                let shared = self.shared;
+                let opening = shared.contexts.open(self.id, FIRST_REVISION, &sealed);
+                self.until_stopped(opening).await??
             }
             None => RequestContext::default(),
         };
