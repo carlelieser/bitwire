@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
-import { rowAction } from "./JobRow";
+import { rowAction } from "./rowAction";
 import type { Row } from "./table";
 
 const finished = (overrides: Partial<JobView> = {}): Row => ({ job: { id: "j", state: "complete", queue: "q", ...overrides } as JobView, speed: 0, connections: 0, revision: 0 });
