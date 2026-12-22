@@ -1392,7 +1392,9 @@ are not updated until scrolled into view.
 
    | Error | Text | Action |
    | --- | --- | --- |
-   | `auth_required` | "The server needs a sign-in." | **Sign in…** (sheet: username, password); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
+   | `auth_required`, `detail: sign_in_needed` or none, with a `challenge` from an origin the link's credentials are sent to | "The server needs a sign-in." | **Sign in…** (the sign-in sheet below); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
+   | `auth_required` without a `challenge`, or with one that offers no scheme Bitwire answers (`schemes` empty) | "The server asked for a sign-in that Bitwire can't answer." | — |
+   | `auth_required` with a `challenge` from an origin the link's credentials are never sent to (another site, as after a redirect) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
@@ -1402,10 +1404,45 @@ are not updated until scrolled into view.
    | Credential store unavailable (`detail: credentials_unavailable`) | "Bitwire couldn't reach the system keychain. Unlock it, then retry." | **Retry** |
    | Saved request context unreadable (`detail: credentials_unreadable`) | "This download's saved cookies and headers can't be read." | — |
    | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
-   | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Retry**; **Sign in…** once built |
+   | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Sign in…** |
    | Proxy sign-in (`detail: proxy_sign_in_needed`) | "The proxy needs a sign-in." | — |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
+
+   **Sign-in sheet** (from **Sign in…**, which opens a sheet and so ends in an
+   ellipsis, where the add dialog's row says "Sign-in required" and its **Sign
+   in** acts in place; a modal sheet titled "Sign in", 480 pt wide). It is offered for `sign_in_needed`, `sign_in_rejected`, and an
+   `auth_required` with no detail, each only when it carries a `challenge`
+   the sheet can answer (nothing else says who asked or how), and only when
+   the origin that asked is one the link's credentials are sent to: the
+   link's own origin, or from an `http` link the same host upgraded to
+   `https`, both on their scheme's default port (the engine's rule, F-2.6
+   "Upgrades"). Any other origin, as after a redirect to another site,
+   shows the `sign_in_not_sent` words with no action: the engine would send
+   what was typed to the link's own site, never to the one that asked, so a
+   client never asks for a password that could not be sent there. It is
+   never offered for `sign_in_not_sent` or `proxy_sign_in_needed`: a
+   proxy's sign-in is not a job's, and credentials the job may not send to
+   the site that asked cannot be fixed by typing them again. It is in the
+   alert of one selected job only, not in the row, the context menu, the
+   palette, or the many-jobs pane, even when several selected jobs failed
+   for the same site and realm; **Retry** stays on the header's row button
+   and in the menu, since an alert holds at most one action.
+
+   | Part | Behavior |
+   | --- | --- |
+   | Who receives it | First, always: "Bitwire will send this to {link origin}.", the origin of the job's link, which is where the engine sends the credentials. When the origin that asked is that link's `https` upgrade, a second line: "{origin} asked for it: the same site over https." The origin that asked is shown only then |
+   | The server's words | The `challenge`'s realm, which the server chooses and so may imitate Bitwire's own text or a site's origin: on a muted line of its own after who receives it, labelled "The site calls this:", in a monospace box, never bold and never inside a sentence; as text, never markup. Every invisible formatting character (Unicode category Cf: bidirectional controls, zero-width characters, word joiner, byte order mark, soft hyphen), control character, and line or paragraph separator is left out, and at most 128 characters are shown; a realm with nothing left shows no line |
+   | Fields | The Advanced section's **Sign-in** field (below, "Advanced"), as the add dialog and the editor show it, kept to the schemes offered: **User name** and **Password** when `basic` or `digest` is offered (a password answers either, the engine picking the strongest); **Token** when `bearer` is offered. When both kinds are offered its segmented choice, "Sign in with", offers **User name and password** (first, and chosen at the start) and **Bearer token**; a kind not offered is not shown, and only the chosen kind is sent. The password and the token are secret fields (DESIGN §4.6), and what is typed is sent as typed, untrimmed, as there. The first field has the focus as the sheet opens |
+   | `http` link | The field's warning, "This link uses http, so anyone on the network could read the sign-in. It is sent only if you choose Allow sending it unencrypted.", shown once, in the sheet's description rather than under the field, and the field's box **Allow sending it unencrypted**, which must be on before **Sign in** is enabled; it sends `allowUnencrypted: true`. While it is off, under the field: "Sign in stays off until “Allow sending it unencrypted” is on." |
+   | **Sign in** | Disabled until the sign-in is whole: a user name and a password, or a token; `Enter` in the user name with no password yet moves to the password, as in the add dialog. It sends `job.update` with `credentials` and, once that is accepted, `job.retry`, as one action. A refused update retries nothing. The sheet closes when both are accepted |
+   | Saved, not restarted | When the update is accepted and the retry is not, the sheet says at its top "The sign-in is saved, but the download wasn't restarted: {reason}. Retry tries it again."; the fields go (the secret is dropped, since it is saved), **Sign in** becomes **Retry**, which sends `job.retry` alone, and **Cancel** becomes **Close**; the focus moves from the fields that go to that message, so `Esc` still closes the sheet. Closed then, the job's alert, which the engine still reports as `sign_in_needed` or `sign_in_rejected`, reads "The sign-in is saved, but the download wasn't restarted." with **Retry** instead, until the job leaves Failed or another job is shown: the job list carries no state for a saved sign-in, so the window keeps this for the alert it opened the sheet from |
+   | Refusals | As the field words them in the add dialog and the editor (below, "Advanced"), by `data.field: credentials` and `data.path`, under the field. A keychain failure (`data.error.detail`) reads "Bitwire couldn't reach the system keychain to keep the sign-in. Unlock it, then try again." or "Bitwire can't keep the sign-in: the system keychain holds its key in a form it can't read." Any other refusal shows the engine's reason in an alert at the top of the sheet. A refusal clears when the sign-in changes |
+   | Refused again | The sheet closes once the update and the retry are accepted. If the server then refuses what was sent, the job fails with `sign_in_rejected` and the alert says "The server refused the sign-in." with **Sign in…** again. Nothing retries or asks again by itself |
+   | Screen reader | The sheet's description, read with its title as it opens, is who receives the sign-in, the line on the `https` upgrade, the server's words, and the warnings. The disabled **Sign in** of an `http` link is described by the message under the checkbox (`aria-describedby`), so the reason it is off is heard |
+   | Request changed | If the job fails again while the sheet is open and the request differs (who receives it, the `https` upgrade that asked, the realm, the kinds offered, or the link's scheme), the sheet shows the new request, clears the password and the token (the user name stays), and says at its top "The site's request for a sign-in changed, so Bitwire cleared the password and token. Check who receives it, then type them again." until a field is edited. The same request reported again changes nothing |
+   | Keyboard | Opens on the first field; `Enter` in a field saves, except while an input method composes; `Esc` closes, giving the focus back to **Sign in…**. After a save, which removes the alert, the focus moves to the detail pane. A sheet whose job is no longer failing this way closes |
+   | Secrets | A saved password or token is never shown back: **Show** reveals only what is being typed. What is typed appears in no URL, title, label, hint, attribute, log, or preview log, and is gone from the page once the sheet closes, its state dropped with it |
 
 2. **Progress**: 6 pt bar; "1.2 GB of 4.7 GB · 26%"; speed and ETA;
    elapsed time. Completed jobs show total time and average speed.
@@ -1599,7 +1636,7 @@ torrents).
 | Situation | Component | Text |
 | --- | --- | --- |
 | Copy (URL, checksum, log) | Toast | "Copied {what}" |
-| Update link or Sign in fails | Field message, error, under the sheet's field | The engine's reason |
+| Update link or Sign in fails | Field message, error, under the sheet's field | The engine's reason; for Sign in the window's words by `data.path` (the sign-in sheet) |
 | Problem alert's action succeeds | None | The alert clears and the state line updates |
 
 - **Accept:** a job failed with `auth_required` shows **Sign in…** and

@@ -10,6 +10,8 @@ export interface SecretInputProps {
   placeholder?: string;
   /** What the browser may fill in: nothing, or `new-password` so a password is not offered for saving. */
   autocomplete?: "off" | "new-password";
+  /** The field a sheet focuses when it opens. */
+  isAutofocus?: boolean;
   onInput: (text: string) => void;
 }
 
@@ -23,6 +25,7 @@ export function SecretInput(props: SecretInputProps) {
         class="bw-input request-mono"
         type={isShown() ? "text" : "password"}
         autocomplete={props.autocomplete ?? "off"}
+        autofocus={props.isAutofocus === true}
         spellcheck={false}
         aria-label={props.id === undefined ? props.label : undefined}
         aria-invalid={props.isInvalid}
