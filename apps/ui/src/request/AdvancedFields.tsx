@@ -7,7 +7,7 @@ import { createUniqueId, type JSX, Show } from "solid-js";
 
 import { FieldMessage, Stepper } from "../components";
 import { HeaderList } from "./HeaderList";
-import { CONNECTIONS, connectionsOf, connectionsProblem, type RequestDraft, type SavedRequest } from "./model";
+import { CONNECTIONS, connectionsOf, connectionsProblem, type RequestDraft, type SavedRequest, savedSummary } from "./model";
 import type { OptionField, RequestRefusals } from "./refusal";
 import { SecretInput } from "./SecretInput";
 import "./request.css";
@@ -128,21 +128,12 @@ function SavedChoice(props: SavedChoiceProps) {
   );
 }
 
-/** "2 headers saved: Authorization, X-Api-Key. Values are not shown."; nothing when none is saved. */
-function summaryOf(noun: "header" | "cookie", names: readonly string[], count: number): string | undefined {
-  if (count === 0) {
-    return undefined;
-  }
-  const listed = names.length === 0 ? "" : `: ${names.join(", ")}`;
-  return `${count} ${noun}${count === 1 ? "" : "s"} saved${listed}. ${count === 1 ? "Its value is" : "Values are"} not shown.`;
-}
-
 function HeadersOption(props: RequestFieldsProps) {
   const names = () => props.saved?.headerNames ?? [];
   return (
     <SavedChoice
       label="Headers"
-      summary={summaryOf("header", names(), names().length)}
+      summary={savedSummary("header", names(), names().length)}
       kind={props.draft.headers.kind}
       onKeep={() => props.onChange({ headers: { kind: "keep" } })}
       onReplace={() => props.onChange({ headers: { kind: "set", value: [{ name: "", value: "" }] } })}
@@ -178,7 +169,7 @@ function CookiesOption(props: RequestFieldsProps) {
   return (
     <SavedChoice
       label="Cookies"
-      summary={summaryOf("cookie", props.saved?.cookieNames ?? [], count())}
+      summary={savedSummary("cookie", props.saved?.cookieNames ?? [], count())}
       kind={props.draft.cookies.kind}
       onKeep={() => props.onChange({ cookies: { kind: "keep" } })}
       onReplace={() => props.onChange({ cookies: { kind: "set", value: "" } })}
