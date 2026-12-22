@@ -23,6 +23,7 @@ fn layers() -> Layers {
         }),
         environment: vec![("BITWIRE_CONNECTIONS_PER_JOB".into(), "4".into())],
         flags: vec![(FLAG_KEY.into(), "false".into())],
+        ..Layers::default()
     }
 }
 

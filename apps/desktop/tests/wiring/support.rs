@@ -10,7 +10,7 @@ use bitwire_desktop::notify::content::{Effect, Notification};
 use bitwire_desktop::notify::desk::Desk;
 use bitwire_desktop::session::{self, Connection};
 use bitwire_desktop::{clipboard, tray::Tray, update::Updates};
-use bw_engine::{Engine, EngineConfig};
+use bw_engine::{Engine, EngineConfig, NoPolicy};
 use serde_json::Value;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
 use tauri::{App, AppHandle, Listener, Manager};
@@ -70,7 +70,7 @@ pub struct Running {
 pub async fn engine() -> Running {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
-    let mut config = EngineConfig::for_data_dir(data_dir.clone());
+    let mut config = EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy));
     config.download_dir = dir.path().join("downloads");
     let engine = Engine::start(config).await.expect("engine");
     Running {

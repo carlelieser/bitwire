@@ -52,6 +52,18 @@ fn the_shell_words_each_failure_as_the_window_does() {
     }
 }
 
+/// The window words these the same way: apps/ui/src/engine/locked.test.ts.
+#[test]
+fn a_refused_change_of_a_locked_setting_is_worded_from_its_layer_not_the_engines_message() {
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("fixtures/locked_failures.json")).expect("fixture");
+
+    for case in cases {
+        let failure: CallFailure = serde_json::from_value(case["failure"].clone()).expect("a failure");
+        assert_eq!(failure.to_string(), case["text"].as_str().expect("text"));
+    }
+}
+
 #[test]
 fn only_the_engine_having_nothing_under_the_id_counts_as_not_found() {
     let refusal = |kind| CallFailure::from(ClientError::Rpc(RpcError::new(kind, "no job 01J")));

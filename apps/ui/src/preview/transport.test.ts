@@ -54,6 +54,13 @@ describe("FakeTransport", () => {
     await expect(transportFor("start-failed-config").connect()).rejects.toEqual({ cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" });
   });
 
+  it("refuses a start under an invalid policy with the organization's cause and reason", async () => {
+    await expect(transportFor("start-failed-policy").connect()).rejects.toEqual({
+      cause: "Your organization's policy for Bitwire can't be applied: /etc/bitwire/policy.toml: connections.per_job must be 1 to 32. Contact your administrator.",
+      reason: "invalidPolicy",
+    });
+  });
+
   it("stops after the planned time and answers the second reconnect", async () => {
     const { timers, fire } = manualTimers();
     const transport = transportFor("engine-reconnects", timers);

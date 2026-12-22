@@ -3,8 +3,10 @@
 //! stored per key as its JSON value, in the layer between `config.toml` and
 //! the `BITWIRE_*` variables; it applies to transfers that start after it.
 
+mod conflicts;
 mod layers;
 mod parse;
+mod policy;
 mod values;
 
 use std::sync::{Arc, RwLock};
@@ -37,10 +39,11 @@ pub(crate) struct LiveSettings {
 
 impl LiveSettings {
     /// `defaults` with `layers` and the stored values over them. Refuses a
-    /// layer value this build does not accept; a stored value it does not
-    /// accept is left out instead.
+    /// layer value this build does not accept, and a policy that disagrees
+    /// with itself; a stored value it does not accept, or one that
+    /// disagrees with the policy, is left out instead.
     pub async fn load(jobs: &Jobs, defaults: Settings, layers: Layers) -> Result<Self, AppError> {
-        let layers = Resolved::new(defaults, layers)?;
+        let mut layers = Resolved::new(defaults, layers)?;
         layers.effective(&Map::new())?;
         let mut stored = Map::new();
         for key in KEYS {
@@ -54,6 +57,8 @@ impl LiveSettings {
             with_key.insert(key.name.to_owned(), value);
             if layers.effective(&with_key).is_ok() {
                 stored = with_key;
+            } else {
+                layers.note_overridden(key.name, &with_key);
             }
         }
         let settings = Arc::new(layers.effective(&stored)?);
@@ -72,7 +77,10 @@ impl LiveSettings {
     /// The settings in effect with the layer of each value.
     pub fn view(&self) -> SettingsView {
         let current = self.current.read().expect("settings lock");
-        view(&current.settings, current.sources.clone())
+        SettingsView {
+            policy: self.layers.policy(),
+            ..view(&current.settings, current.sources.clone())
+        }
     }
 
     /// Checks every value, stores the changed keys, then puts them in
@@ -102,13 +110,18 @@ impl LiveSettings {
 
     /// Forgets what was stored for `keys`, or every key, so the file's
     /// value or the default applies; a key a variable or flag sets keeps
-    /// that value.
+    /// that value. Refuses a named key the policy locks; resetting every
+    /// key leaves those as the policy sets them.
     pub async fn reset(&self, jobs: &Jobs, keys: Option<Vec<String>>) -> Result<SettingsView, AppError> {
         let mut stored = self.stored.lock().await;
+        let explicit = keys.is_some();
         let keys = keys.unwrap_or_else(|| KEYS.iter().map(|key| key.name.to_owned()).collect());
         let mut next_stored = stored.clone();
         for name in &keys {
             key(name).ok_or_else(|| invalid(name, "is not a setting"))?;
+            if explicit {
+                self.layers.check_resettable(name)?;
+            }
             next_stored.remove(name);
         }
         let next = self.layers.effective(&next_stored)?;

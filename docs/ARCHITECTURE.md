@@ -1137,13 +1137,19 @@ Conventions:
   second, `null` for unlimited, as `settings.patch` would; an absent field
   leaves its limit as it is. It answers the limits in effect, absent being
   unlimited; it lets a `control` client change the limit. A value
-  outside 1,000 to 100,000,000,000, or one a variable or flag fixes, is
+  outside 1,000 to 100,000,000,000, or one a variable, a flag, or the managed policy fixes, is
   `invalid_input`. A queue's limit is `downloadLimit` in `queue.create`,
   `queue.update` (`null` removes it), and the queue view; absent is
   unlimited in what the engine answers. Clients read the
   engine's limit from `settings.get` and see it change in
   `engine.limits` and `settings.changed`, and a queue's in
   `queue.changed`.
+- `settings.get` reports the managed policy when the machine has one, as
+  `policy { origin, ignoredKeys[] }`: where it was read from, and each
+  entry of any layer the engine left out, as `{ key, layer, reason }` with
+  `reason` `no_such_setting` (a policy key this version has no setting
+  for) or `conflicts_with_policy` ([§12.4](#124-configuration)). `policy` is
+  absent on a machine with none.
 - `job.add` takes `inputs[]`, shared `options`, and `onDuplicate`
   (`error` default, `add`, `skip`, `replace`). An input is a string, or
   `{ input, name?, checksum?, options? }` for the options only its own job
@@ -1280,7 +1286,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1101 | `not_found`           | Unknown job, queue, plugin, token, or open undo      |
 | 1102 | `invalid_state`       | Transition not allowed from the current state        |
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
-| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`; `data.path`, where it is in the params); a refused speed limit (`data.field`: `download`, `downloadLimit`, `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`) |
+| 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option or connection limit (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`, `maxConnections`; `data.path`, where it is in the params); a setting a variable, a flag, or the managed policy fixes (`data.locked`: `{ key, layer }`, the layer being `environment`, `flag`, or `policy`); a refused speed limit (`data.field`: `download`, `downloadLimit`, `limits.download`, `limits.presets`; `data.rule`: `{ name: "outOfRange", min, max }` in bytes per second, `{ name: "tooManyPresets", max }`, or `{ name: "notARate" }`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
 | 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the store holds the key in a form it cannot hand back, such as two matching entries or one that is not text, or the key is malformed); a database that fails while the key is looked up is `internal` |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
@@ -1494,8 +1500,9 @@ on, so its secrets, the request-context key included, go in the vault.
 Layered, later wins: built-in defaults → `config.toml` in config dir →
 settings stored in DB (`settings.patch`, `bitwire config set`) → environment
 (`BITWIRE_*`) → CLI flags → managed policy. Managed policy
-(`/etc/bitwire/policy.toml`, macOS managed preferences, Windows
-`HKLM\Software\Policies\Bitwire`) locks the keys it sets. The effective config
+(`/etc/bitwire/policy.toml`, `/usr/local/etc/bitwire/policy.toml` on FreeBSD, macOS managed preferences, Windows
+`HKLM\Software\Policies\Bitwire`) locks the keys it sets
+([Managed policy](#managed-policy) below). The effective config
 is inspectable via `bitwire config show --effective`. A variable or `--set`
 writes a list as comma-separated text (`a.example, b.example`); empty text
 is the empty list.
@@ -1543,6 +1550,48 @@ is the empty list.
 | `plugins.registry_url`, `plugins.registry_keys` | official registry | Index location and trusted keys |
 | `remote.enabled`, `remote.listen` | `false`, `"127.0.0.1:8617"` | Remote mode                         |
 | `experimental.<flag>`          | `false`       | Feature flags ([FEATURES §8](FEATURES.md#8-feature-flags)) |
+
+#### Managed policy
+
+An administrator sets keys for the whole machine in one place per system,
+read as the engine starts, whatever its data folder:
+
+| System          | Where                                                                  | Shape |
+| --------------- | ---------------------------------------------------------------------- | ----- |
+| Linux           | `/etc/bitwire/policy.toml`                                             | TOML as in `config.toml`: tables or dotted keys |
+| FreeBSD         | `/usr/local/etc/bitwire/policy.toml`, where FreeBSD keeps the configuration of software it does not ship | The same TOML |
+| macOS           | `/Library/Managed Preferences/io.github.carlelieser.bitwire.plist`, the file a device-scope configuration profile for the app's bundle identifier writes; a profile installed for one user writes under that user's folder and is not read | A property list of dictionaries or dotted keys; strings, numbers, booleans, and arrays only |
+| Windows         | Values under `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`          | One value per key, named by the dotted key: `REG_DWORD` for a number, or 0 or 1 for a switch; `REG_SZ` for text, or for a number or list written as a variable writes it (`3`, `a, b`); `REG_MULTI_SZ` for a list. Value names are read without regard to case, as the registry does. `REG_EXPAND_SZ` is refused: the engine expands no variables, so the value must be `REG_SZ`; any other type, and a subkey, is refused too |
+
+No file or key is no policy. A key the policy names is locked: its value
+is the policy's, `settings.get` reports its source as `policy` with the
+file or key as origin, `settings.patch` refuses it, and `settings.reset`
+refuses it when it names the key; a reset of every key resets the others
+and leaves it as the policy sets it. A policy is read at start only, as
+`config.toml` is: a change applies after the engine restarts. A policy that
+exists and cannot be read (not TOML, not a property list, a value of
+another type), or that names a value its key refuses, refuses the start
+with the reason naming the file or key, and the exit status 79, which the
+shell tells apart from an invalid setting (78) to say that an administrator
+must act; the engine never runs without a policy that is there, since that
+would lift what it locks.
+
+A policy key this version has no setting for does not refuse the start: a
+fleet policy may be written for a newer version, and may name keys of the
+table above that are not built yet. The engine skips it, logs a warning
+for it at start, and lists it in `settings.get` under `policy.ignoredKeys`
+so an administrator can see what did not apply.
+
+Keys that must agree (`retry.base` not longer than `retry.cap`,
+`connections.stall_after` shorter than `connections.read_timeout`) are
+checked on the values in effect. When a value of a layer below the policy
+disagrees with a key the policy fixes, the policy wins and the engine starts:
+that value is left out, the topmost layer's first, and listed in
+`policy.ignoredKeys` with its layer and the reason `conflicts_with_policy`
+(and in the start warning). Two keys the policy fixes that disagree refuse
+the start, naming the policy and both keys. Any other disagreement, between
+layers below the policy or in a change, is `invalid_input` naming both keys
+and where each value comes from.
 
 ## 13. Key dependencies
 

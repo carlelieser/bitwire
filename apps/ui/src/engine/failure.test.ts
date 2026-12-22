@@ -14,6 +14,10 @@ describe("startActions", () => {
     expect(startActions("invalidSettings").map((action) => action.label)).toEqual(["Restart engine"]);
   });
 
+  it("offers only a restart for a policy that cannot be applied, which the administrator fixes and a restart then reads", () => {
+    expect(startActions("invalidPolicy").map((action) => action.label)).toEqual(["Restart engine"]);
+  });
+
   it("offers only checking for updates when the data is newer than this version, since a restart cannot help", () => {
     expect(startActions("newerData").map((action) => action.label)).toEqual(["Check for updates"]);
   });

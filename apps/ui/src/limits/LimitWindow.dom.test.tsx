@@ -62,7 +62,20 @@ describe("speed limit window", () => {
     expect(closed).toEqual([]);
   });
 
-  it("shows the engine's text under the field when a variable fixes the limit", async () => {
+  it("says the organization's policy sets the limit under the field, not the engine's text", async () => {
+    const { user, closed, field } = await open("limit-policy");
+
+    await user.clear(field);
+    await user.type(field, "7{Enter}");
+    await flush();
+
+    const message = screen.getByText("Set by your organization's policy.");
+    expect(field.getAttribute("aria-describedby")).toBe(message.id);
+    expect(screen.queryByText(/takes precedence/)).toBeNull();
+    expect(closed).toEqual([]);
+  });
+
+  it("words a variable that fixes the limit from its layer, not the engine's text", async () => {
     const { user, field } = await open("limit-fixed");
 
     await user.clear(field);

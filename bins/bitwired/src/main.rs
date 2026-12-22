@@ -107,6 +107,9 @@ async fn main() -> ExitCode {
             return ExitCode::from(error.exit_code());
         }
     };
+    for notice in engine.policy_notices() {
+        eprintln!("bitwired: warning: {notice}");
+    }
     let endpoint = match engine.endpoint() {
         Endpoint::Socket(path) => path.display().to_string(),
         Endpoint::Pipe(name) => name.clone(),

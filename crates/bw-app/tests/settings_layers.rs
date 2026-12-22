@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bw_app::{AppError, ConfigFile, Layers};
-use bw_core::api::settings::{SettingsPatch, SettingsView};
+use bw_core::api::settings::{SettingLayer, SettingsPatch, SettingsView};
 use bw_core::ports::{StatePort, StateWrite};
 use bw_testkit::fakes::MemoryState;
 use serde_json::{Value, json};
@@ -252,10 +252,12 @@ async fn a_patch_to_a_key_a_variable_sets_is_refused_and_stores_nothing() {
 
     let refused = fixture.engine.patch_settings(&per_job(2)).await;
 
-    let Err(AppError::InvalidInput(reason)) = refused else {
+    let Err(AppError::Locked { key, layer, origin }) = refused else {
         panic!("{refused:?}");
     };
-    assert!(reason.contains("BITWIRE_CONNECTIONS_PER_JOB"), "{reason}");
+    assert_eq!(key, "connections.per_job");
+    assert_eq!(layer, SettingLayer::Environment);
+    assert_eq!(origin, "BITWIRE_CONNECTIONS_PER_JOB");
     assert_eq!(fixture.engine.settings().connections_per_job, 4);
     assert_eq!(state.setting("connections.per_job").await.expect("read"), None);
 }
