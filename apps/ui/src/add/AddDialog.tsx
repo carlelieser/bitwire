@@ -15,7 +15,8 @@ import { EntryAdvanced, EntryCategory, EntryChecksum, EntryDetail, EntryName } f
 import { EntryList } from "./EntryList";
 import type { FindJob } from "./entries";
 import { type AddForm, createAddForm } from "./form";
-import { displayName, toAdd } from "./model";
+import { toAdd } from "./model";
+import { addNotice } from "./notices";
 import { PerRow } from "./PerRow";
 import { FolderField, spaceQuestion } from "./AddFolder";
 import { createQueues, type Queues } from "./queues";
@@ -38,8 +39,8 @@ export interface AddDialogProps {
   sizeBase: SizeBase;
   isMac: boolean;
   onClose: () => void;
-  /** The jobs made, and the names of rows whose options no job took. */
-  onAdded: (jobs: JobView[], notApplied: string[]) => void;
+  /** The jobs made, and what the add has to say of the rows it left out or whose options no job took. */
+  onAdded: (jobs: JobView[], notice: string | undefined) => void;
   chooseFolder: (current: string) => Promise<string | null>;
 }
 
@@ -58,7 +59,7 @@ export function AddDialog(props: AddDialogProps) {
     }
     const added = await form.send(isPaused, queues.chosen);
     if (added !== undefined) {
-      props.onAdded(added.jobs, added.notApplied.map(displayName));
+      props.onAdded(added.jobs, addNotice(added));
     }
   };
   const footer = <Footer canSubmit={form.canSubmit()} onCancel={() => props.onClose()} onAdd={(isPaused) => void add(isPaused)} />;

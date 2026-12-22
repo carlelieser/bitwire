@@ -3,7 +3,7 @@
 import type { CategoryItem } from "../categories/list";
 import { assignCategory } from "../category/match";
 import { readChecksum, trimEdge } from "../checksum/text";
-import type { AddEntry, AddInput, JobView, OnDuplicate, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
+import type { AddEntry, AddInput, JobView, OnDuplicate, OptionsChange, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
 import { blankDraft, draftProblem, entryOptions, type RequestDraft } from "../request/model";
 import type { RequestRefusals } from "../request/refusal";
 import { linkWithoutLogin } from "../request/signIn";
@@ -43,6 +43,8 @@ export interface Entry {
   isChecked: boolean;
   /** What was typed in the Name field; blank keeps the server's name. */
   name?: string;
+  /** Set when **Overwrite** is checked: the file of the typed name is replaced, not numbered around. */
+  isOverwriting?: boolean;
   /** What was typed in the Checksum field. */
   checksum?: string;
   /** The category chosen for the row; none lets the rules decide. */
@@ -117,11 +119,32 @@ function checksumField(entry: Entry): Pick<AddEntry, "checksum" | "publishedChec
   return isPublishedInUse(entry) ? { publishedChecksum: checksum } : { checksum };
 }
 
+/** The name typed for the row; blank keeps the server's. */
+export function typedName(entry: Entry): string {
+  return (entry.name ?? "").trim();
+}
+
+/** Whether **Overwrite** can be chosen: it replaces the file of the row's own name, which a server's suggestion would change. */
+export function canOverwrite(entry: Entry): boolean {
+  return typedName(entry) !== "";
+}
+
+/** Whether the row replaces a file of its typed name when it is added. */
+export function isOverwritten(entry: Entry): boolean {
+  return entry.isOverwriting === true && canOverwrite(entry);
+}
+
+/** The row's own options: what was typed in Advanced, and its conflict policy when it overwrites. */
+function ownOptions(entry: Entry): OptionsChange | undefined {
+  const options = entryOptions(entry.request);
+  return isOverwritten(entry) ? { ...options, conflict: "overwrite" } : options;
+}
+
 /** The input alone, or with the name, checksum, and options its row carries. */
 export function addInput(entry: Entry): AddInput {
-  const name = (entry.name ?? "").trim();
+  const name = typedName(entry);
   const checksum = checksumField(entry);
-  const options = entryOptions(entry.request);
+  const options = ownOptions(entry);
   const isPlain = name === "" && Object.keys(checksum).length === 0;
   if (isPlain && options === undefined && entry.category === undefined) {
     return entry.input;

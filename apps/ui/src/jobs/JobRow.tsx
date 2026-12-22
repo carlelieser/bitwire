@@ -44,7 +44,7 @@ export function rowAction(row: Row): { action: JobAction; label: string } | unde
     case "failed":
       return { action: "retry", label: "Retry" };
     case "completed":
-      return { action: "reveal", label: "Reveal" };
+      return row.job.fileReplaced === true ? undefined : { action: "reveal", label: "Reveal" };
   }
 }
 

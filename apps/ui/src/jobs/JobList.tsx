@@ -5,7 +5,7 @@ import { type Accessor, createEffect, createMemo, createSignal, Index, on, onCle
 
 import type { SizeBase } from "./format";
 import type { MenuAnchor } from "../components";
-import { editableIds, finishedIds, isAvailable, type JobAction } from "./actions";
+import { editableIds, isAvailable, type JobAction, openableIds } from "./actions";
 import { pointAnchor, rowAnchor } from "./anchors";
 import { spaceActions } from "./commands";
 import type { ColumnState } from "./columnState";
@@ -122,7 +122,7 @@ function run(props: JobListProps, keys: Keys, intent: KeyIntent) {
     case "enter":
       return props.onEnter();
     case "reveal":
-      return props.onAction("reveal", finishedIds(rows));
+      return props.onAction("reveal", openableIds(rows));
     case "copy":
       return props.onAction("copy", selected);
     case "edit":

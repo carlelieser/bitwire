@@ -20,7 +20,9 @@ function entryEdits(update: Update) {
   const toggle = (input: string) => update(input, (entry) => ({ ...entry, isChecked: !entry.isChecked, isHeldBack: false }));
   const choose = (input: string, choice: DuplicateChoice) =>
     update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice } }));
-  const setName = (input: string, name: string) => update(input, (entry) => ({ ...entry, name }));
+  /** Overwrite replaces the file of the typed name, so a cleared name lets go of it. */
+  const setName = (input: string, name: string) => update(input, (entry) => ({ ...entry, name, ...(name.trim() === "" ? { isOverwriting: false } : {}) }));
+  const setOverwrite = (input: string, isOverwriting: boolean) => update(input, (entry) => ({ ...entry, isOverwriting }));
   const setCategory = (input: string, category: string) =>
     update(input, (entry) => {
       const { category: _chosen, categoryRefusal: _refused, ...rest } = entry;
@@ -37,7 +39,7 @@ function entryEdits(update: Update) {
     update(input, (entry) => ({ ...entry, request: { ...entry.request, ...change }, ...("signIn" in change ? { isSignInProbed: false } : {}) }));
   /** An edited option's old refusal no longer stands. */
   const edited = (input: string, field: OptionField) => update(input, (entry) => ({ ...entry, refusals: withoutRefusal(entry.refusals, field) }));
-  return { toggle, choose, setName, setCategory, refuseCategory, setChecksum, usePublished, setRequest, edited };
+  return { toggle, choose, setName, setOverwrite, setCategory, refuseCategory, setChecksum, usePublished, setRequest, edited };
 }
 
 /** What the dialog does to the list as a whole. */

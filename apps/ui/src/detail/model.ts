@@ -26,16 +26,26 @@ export const SIGN_IN_SAVED: Problem = { text: "The sign-in is saved, but the dow
 
 const NOT_SENT: Problem = { text: "Another site asked for a sign-in. This download's credentials only go to its own site." };
 
+const NAME_HELD = "A file in the folder already has this name";
+const FIX_NAME = "Move that file or rename this download with Edit…, then retry.";
+
+/** The conflict failures (FEATURES F-4.2): a name a file or a folder has, which **Retry** checks again. */
+const NAME_CLASH: Problem = { text: `${NAME_HELD}, so the download stopped. ${FIX_NAME}`, action: RETRY };
+
 /** Failures with words and a fix of their own; any other shows the engine's message. */
 const FAILED: Partial<Record<string, Problem>> = {
   link_expired: { text: "The link no longer works.", action: UPDATE_LINK },
   no_source: { text: "The link no longer works.", action: UPDATE_LINK },
+  file_exists: NAME_CLASH,
   checksum_mismatch: { text: "The file doesn't match its checksum.", action: { label: "Re-download", does: "restart" } },
   remote_changed: { text: "The file changed on the server.", action: { label: "Re-download", does: "restart" } },
 };
 
 /** Failures worded from their detail, whatever their kind. */
 const FAILED_DETAIL: Partial<Record<FailureDetail, Problem>> = {
+  conflict_skip: { text: `${NAME_HELD}, so the download was skipped. ${FIX_NAME}`, action: RETRY },
+  conflict_fail: NAME_CLASH,
+  folder_in_the_way: { text: "A folder in the download's folder has this name, and a download never replaces a folder. Move the folder or rename this download with Edit…, then retry.", action: RETRY },
   credentials_unavailable: { text: "Bitwire couldn't reach the system keychain. Unlock it, then retry.", action: RETRY },
   credentials_unreadable: { text: "This download's saved cookies and headers can't be read." },
   sign_in_not_sent: NOT_SENT,
@@ -62,6 +72,9 @@ const UNEXPLAINED: Partial<Record<string, string>> = {
   tls: "Bitwire couldn't make a secure connection to the server.",
   storage: "Bitwire couldn't write the file.",
 };
+
+/** What a finished download says when another download replaced its file: the file is no longer its own. */
+export const FILE_REPLACED = "Another download replaced this file. Open and Reveal are off for this one, and removing it with its file leaves the new file alone.";
 
 /** The volume, and the room it lacks, when the engine knew them (FEATURES §5 "Overview"). */
 function diskFull(job: Pick<JobView, "diskFull">, base: SizeBase): Problem {

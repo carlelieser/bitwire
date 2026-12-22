@@ -24,11 +24,13 @@ export class AddFailure extends Error {
   }
 }
 
-/** What an add did: the jobs it made, and the rows whose options no job took. */
+/** What an add did: the jobs it made, the rows whose options no job took, and the rows it left out. */
 export interface Added {
   jobs: JobView[];
   /** Rows left out as duplicates that carried options: the job they match keeps its own. */
   notApplied: Entry[];
+  /** Rows `skip` left out because a file has the name they chose. */
+  notAdded: Entry[];
 }
 
 /** The ways of treating a duplicate; each is one call, since `onDuplicate` is the call's. */
@@ -50,6 +52,7 @@ function callOptions(submission: Submission): AddOptions {
 export async function submit(api: EngineApi, submission: Submission): Promise<Added> {
   const jobs: JobView[] = [];
   const notApplied: Entry[] = [];
+  const notAdded: Entry[] = [];
   for (const onDuplicate of DUPLICATE_ORDER) {
     const rows = toAdd(submission.entries).filter((entry) => (entry.duplicate?.choice ?? "skip") === onDuplicate);
     if (rows.length === 0) {
@@ -59,13 +62,14 @@ export async function submit(api: EngineApi, submission: Submission): Promise<Ad
       const result = await api.jobAdd({ inputs: rows.map(addInput), options: callOptions(submission), onDuplicate });
       jobs.push(...result.jobs);
       notApplied.push(...(result.requestOptionsNotApplied ?? []).flatMap((index) => rows[index] ?? []));
+      notAdded.push(...(result.notAdded ?? []).flatMap(({ index }) => rows[index] ?? []));
     } catch (error: unknown) {
       throw new AddFailure(error, rows);
     }
   }
   if (!submission.isPaused || jobs.length === 0) {
-    return { jobs, notApplied };
+    return { jobs, notApplied, notAdded };
   }
   const paused = await api.jobPause({ ids: jobs.map((job) => job.id) });
-  return { jobs: paused.jobs, notApplied };
+  return { jobs: paused.jobs, notApplied, notAdded };
 }

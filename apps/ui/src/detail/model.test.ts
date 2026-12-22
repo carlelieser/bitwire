@@ -40,6 +40,20 @@ describe("problem", () => {
     expect(failed("credentials_unreadable")).toEqual({ text: "This download's saved cookies and headers can't be read." });
   });
 
+  it("words each name clash from its detail, not from the message, and offers Retry, which checks the name again", () => {
+    const failed = (detail?: "conflict_skip" | "conflict_fail" | "folder_in_the_way") =>
+      problem({ state: "failed", error: { kind: "file_exists", message: "an engine message", ...(detail === undefined ? {} : { detail }) } }, 1000);
+    const retry = { label: "Retry", does: "retry" };
+
+    expect(failed("conflict_skip")).toEqual({ text: "A file in the folder already has this name, so the download was skipped. Move that file or rename this download with Edit…, then retry.", action: retry });
+    expect(failed("conflict_fail")?.text).toBe("A file in the folder already has this name, so the download stopped. Move that file or rename this download with Edit…, then retry.");
+    expect(failed()?.text).toBe(failed("conflict_fail")?.text);
+    expect(failed("folder_in_the_way")).toEqual({
+      text: "A folder in the download's folder has this name, and a download never replaces a folder. Move the folder or rename this download with Edit…, then retry.",
+      action: retry,
+    });
+  });
+
   it("words each sign-in failure from its detail, not from the message", () => {
     const failed = (detail: "sign_in_needed" | "sign_in_not_sent" | "sign_in_rejected" | "proxy_sign_in_needed") =>
       problem({ state: "failed", input: "https://cdn.example.net/a.iso", error: { kind: "auth_required", message: "cdn.example.net asked for a sign-in", detail, challenge: { origin: "https://cdn.example.net", schemes: ["basic"] } } }, 1000)?.text;

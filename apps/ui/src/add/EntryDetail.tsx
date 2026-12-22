@@ -9,11 +9,13 @@ import { AUTOMATIC } from "../category/match";
 import { CategoryField } from "../category/CategoryField";
 import { ChecksumField } from "../checksum/ChecksumField";
 import { publishedLabel } from "../checksum/published";
-import { Button } from "../components";
+import { Button, Checkbox, FieldMessage } from "../components";
 import type { AdvancedState } from "./advanced";
 import { AdvancedSection } from "./AdvancedSection";
 import type { AddForm } from "./form";
-import { automaticCategory, canUsePublished, type Entry, isPublishedInUse, publishedChecksum, suggestedName } from "./model";
+import { automaticCategory, canOverwrite, canUsePublished, type Entry, isOverwritten, isPublishedInUse, publishedChecksum, suggestedName, typedName } from "./model";
+
+const OVERWRITE_MESSAGE = "add-overwrite-message";
 
 interface EntryFieldProps {
   form: AddForm;
@@ -32,7 +34,30 @@ export function EntryName(props: EntryFieldProps) {
         value={props.entry.name ?? ""}
         onInput={(event) => props.form.setName(props.entry.input, event.currentTarget.value)}
       />
+      <EntryOverwrite {...props} />
     </div>
+  );
+}
+
+/** **Overwrite** replaces the file of the typed name; the dialog says which file, since a server's suggestion would change it. */
+function EntryOverwrite(props: EntryFieldProps) {
+  const message = () => {
+    if (!canOverwrite(props.entry)) {
+      return "Type the name of the file to replace.";
+    }
+    return isOverwritten(props.entry) ? `If ${typedName(props.entry)} exists, it goes to the Trash when the download is complete.` : undefined;
+  };
+  return (
+    <>
+      <Checkbox
+        label="Overwrite"
+        isChecked={isOverwritten(props.entry)}
+        disabled={!canOverwrite(props.entry)}
+        describedBy={message() === undefined ? undefined : OVERWRITE_MESSAGE}
+        onChange={(isOn) => props.form.setOverwrite(props.entry.input, isOn)}
+      />
+      <Show when={message()}>{(text) => <FieldMessage id={OVERWRITE_MESSAGE} severity="info" text={text()} />}</Show>
+    </>
   );
 }
 

@@ -9,7 +9,7 @@ import { formatAbsolute, formatEta, formatSize, formatSpeed, percent, secondsLef
 import { shownProgress } from "../jobs/progress";
 import type { Row } from "../jobs/table";
 import { copier } from "./copy";
-import { averageSpeed, problem, resumable, runSeconds, SIGN_IN_SAVED } from "./model";
+import { averageSpeed, FILE_REPLACED, problem, resumable, runSeconds, SIGN_IN_SAVED } from "./model";
 import { SegmentMap } from "./SegmentMap";
 import { SignIn } from "../signin/SignIn";
 import { UpdateLink } from "./UpdateLink";
@@ -33,6 +33,9 @@ export function Overview(props: OverviewProps) {
   return (
     <div class="detail-sections">
       <ProblemAlert api={props.api} job={job()} sizeBase={props.sizeBase} isDisabled={props.isDisabled} onCommand={props.onCommand} />
+      <Show when={job().fileReplaced === true}>
+        <InlineAlert severity="warning">{FILE_REPLACED}</InlineAlert>
+      </Show>
       <Progress row={props.row} sizeBase={props.sizeBase} />
       <Show when={props.detail?.segments}>
         {(segments) => <SegmentMap segments={segments()} connections={props.detail?.connections ?? []} sizeBase={props.sizeBase} />}
