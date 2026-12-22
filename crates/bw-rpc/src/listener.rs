@@ -30,7 +30,6 @@ impl Listener {
             inner: platform::bind(endpoint)?,
         })
     }
-
 }
 
 impl Accept for Listener {

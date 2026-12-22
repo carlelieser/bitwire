@@ -59,7 +59,11 @@ async fn a_queued_job_holds_it_until_it_has_run() {
         ..QueueChange::default()
     };
     let queue = fixture.engine.default_queue();
-    fixture.engine.update_queue(queue, one_slot).await.expect("one slot");
+    fixture
+        .engine
+        .update_queue(queue, one_slot)
+        .await
+        .expect("one slot");
     let first = add(&fixture, FIRST).await;
     let second = add(&fixture, SECOND).await;
     fixture.wait_for_state(first, State::Active).await;
@@ -145,7 +149,11 @@ async fn the_gap_between_a_job_ending_and_the_next_starting_holds_it() {
         ..QueueChange::default()
     };
     let queue = fixture.engine.default_queue();
-    fixture.engine.update_queue(queue, one_slot).await.expect("one slot");
+    fixture
+        .engine
+        .update_queue(queue, one_slot)
+        .await
+        .expect("one slot");
     let first = add(&fixture, FIRST).await;
     let second = add(&fixture, SECOND).await;
     port.refuse_batches_with(move |write| {
@@ -156,7 +164,10 @@ async fn the_gap_between_a_job_ending_and_the_next_starting_holds_it() {
     fixture.protocol.release();
     fixture.wait_for_state(first, State::Complete).await;
 
-    assert!(wait.is_still_waiting().await, "exited with a job queued for a free slot");
+    assert!(
+        wait.is_still_waiting().await,
+        "exited with a job queued for a free slot"
+    );
     let left = fixture.engine.job(second).await.expect("second job");
     assert_eq!(left.state, State::Queued);
 }

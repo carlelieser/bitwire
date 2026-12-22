@@ -44,7 +44,11 @@ async fn serving() -> Serving {
     let stopped = config.shutdown.subscribe();
     let (connect, accepted) = mpsc::channel(1);
     let task = tokio::spawn(serve(Pipes(accepted), config));
-    Serving { connect, task, stopped }
+    Serving {
+        connect,
+        task,
+        stopped,
+    }
 }
 
 impl Serving {
@@ -70,7 +74,10 @@ async fn serving_stops_as_asked_once_idle_for_the_grace_and_refuses_clients_afte
     let stopped_at = serving.stops_at().await;
 
     assert_eq!(stopped_at - start, GRACE);
-    assert!(*serving.stopped.borrow(), "the stop was not asked as engine.shutdown asks it");
+    assert!(
+        *serving.stopped.borrow(),
+        "the stop was not asked as engine.shutdown asks it"
+    );
     assert_eq!(serving.connect().await.err(), Some("refused"));
 }
 

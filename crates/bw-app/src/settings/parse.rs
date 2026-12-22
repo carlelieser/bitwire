@@ -108,7 +108,10 @@ pub(super) fn duration(value: &Value, range: &RangeInclusive<Duration>) -> Resul
 }
 
 /// `"never"` as `None`, any other value as `read` reads it.
-pub(super) fn unless_never<T>(value: &Value, read: impl Fn(&Value) -> Result<T, Reason>) -> Result<Option<T>, Reason> {
+pub(super) fn unless_never<T>(
+    value: &Value,
+    read: impl Fn(&Value) -> Result<T, Reason>,
+) -> Result<Option<T>, Reason> {
     if value.as_str() == Some(NEVER) {
         return Ok(None);
     }
