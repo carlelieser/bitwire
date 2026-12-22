@@ -35,7 +35,7 @@ export function HeaderList(props: HeaderListProps) {
   const ofRow = (index: number) => (props.refusal?.header?.row === index ? props.refusal : undefined);
   const ofList = () => (props.refusal?.header === undefined ? props.refusal : undefined);
   return (
-    <div class="request-headers" ref={root} role="group" aria-label="Headers" aria-describedby={ofList() === undefined ? undefined : `${id}-message`}>
+    <div class="request-headers" ref={root} role="group" aria-label="Header list" aria-describedby={ofList() === undefined ? undefined : `${id}-message`}>
       <Index each={props.rows}>
         {(row, index) => (
           <HeaderRowFields
