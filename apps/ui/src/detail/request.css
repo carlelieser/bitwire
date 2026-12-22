@@ -1,0 +1,32 @@
+/* The Request tab (FEATURES §5 "Detail pane", Request). */
+
+.request-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.request-tab:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.request-tab > .bw-inline-alert,
+.request-tab > .detail-muted {
+  margin: 0;
+}
+
+.request-tab-mono {
+  font: var(--type-mono-weight) var(--type-mono-size) / var(--type-mono-line) var(--type-mono-family);
+}
+
+.request-tab-note {
+  display: block;
+  color: var(--ink-muted);
+  font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
+}
+
+.request-tab-actions {
+  display: flex;
+  gap: var(--space-2);
+}

@@ -26,6 +26,30 @@ export function checkKeychain(job: Pick<JobView, "name">, access: Access): void 
   }
 }
 
+/** The word that makes a job's saved options unreadable for a few reads, then readable. */
+export const RECOVERING_WORD = "keychain-read-recovers";
+
+/** How many reads of such a job fail before one answers. */
+export const READS_BEFORE_RECOVERY = 4;
+
+/** A locked keychain that opens: the first reads of a job fail, one answers, and the next visit fails again. */
+export class RecoveringKeychain {
+  private readonly failed = new Map<string, number>();
+
+  check(job: Pick<JobView, "id" | "name">): void {
+    if (!job.name.includes(RECOVERING_WORD)) {
+      return;
+    }
+    const count = this.failed.get(job.id) ?? 0;
+    if (count >= READS_BEFORE_RECOVERY) {
+      this.failed.delete(job.id);
+      return;
+    }
+    this.failed.set(job.id, count + 1);
+    throw refused({ kind: "storage", error: { kind: "storage", detail: "credentials_unavailable" } }, LOCKED);
+  }
+}
+
 /** The words of a link that make `job.add` fail as it does when the keychain cannot keep the add's cookies and headers. */
 const ADD_FAILURES: readonly (readonly [string, FailureDetail, string])[] = [
   ["keychain-locked", "credentials_unavailable", LOCKED],

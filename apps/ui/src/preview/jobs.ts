@@ -27,10 +27,15 @@ export interface SampleJobs {
   slow?: string[];
   /** What `job.get` reports of each job's request options, by job id; a job not listed has none. */
   requests?: ReadonlyMap<string, RequestView>;
+  /** Jobs whose reads of request options answer after `SLOW_REQUEST_MS`. */
+  slowRequests?: string[];
 }
 
 /** How long a slow log takes to answer its first read. */
 export const SLOW_LOG_MS = 4_000;
+
+/** How long a read of a slow job's request options takes. */
+export const SLOW_REQUEST_MS = 4_000;
 
 /** One name per state; a state added to the schema fails the check until it has one. */
 const NAME_OF_STATE: Record<JobState, string> = {

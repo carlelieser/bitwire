@@ -1241,12 +1241,48 @@ hiding a level announces nothing. An entry whose kind this version does not
 know reads "An event this version doesn't know", counts in **Copy log**, and
 is not announced.
 
-**Request:** read-only method, URL, user agent, referrer, custom headers,
-and cookies (count and names). Cookie values show as `••••` with a **Show**
-button each; `Authorization` and credential values are never shown; **Copy**
-excludes hidden values. A **Last response** disclosure, collapsed by
-default, lists the probe's status and response headers. **Edit…** opens
-the job editor.
+**Request:** read-only method, link, user agent, referrer, connection limit, custom
+headers, and cookies, worded as the job editor words them: "Bitwire's own"
+without a user agent, "None" without a referrer, header, or cookie, "Default"
+without the job's own connection limit, the referrer as its site alone with
+"Only its site is shown.", and headers and cookies as "{n} headers saved:
+{names}. Values are not shown." ("1 header saved: {name}. Its value is not
+shown."). The engine never reports a header or cookie value (ARCHITECTURE
+§9.2), so no value is shown and the tab has no **Show** button; the link,
+user agent, and referrer are set in the mono face; a link with a user name or
+password in it is shown and copied without them. **Copy request** copies the
+rows as a line each, label then text, and confirms "Copied request". **Edit…**
+opens the job editor; it is offered for a download that is not finished while
+the engine answers, also when the options cannot be read. A **Last response**
+disclosure, collapsed by default, lists the probe's status and response
+headers. The API reports no method yet, so the tab has no method row until
+`RequestView` carries one; it never shows an assumed method.
+
+The tab reads the options with `job.get` (`include: ["request"]`) once for the
+selected job, and again whenever the engine reports the job added, updated
+(an edit of its saved headers, cookies, user agent, referrer, or connection
+limit is one, in any state, whether or not what the list shows changed), or in
+a new state, and when the engine connection returns; a running job's progress
+does not read it again. It reads nothing
+while it is not the selected tab, while the engine is away, or while the
+window is hidden, and starts over when another job is selected. Until the
+first read answers it says "Loading the request." (the tab is marked busy, as
+the Log tab's list is) A read that fails shows
+"Bitwire couldn't read this download's saved options: {reason}" (the editor's
+alert, with the same reason: "keychain unavailable" or "saved cookies
+unreadable" for a keychain failure, else the engine's) with a **Retry**
+link-button, and at once when **Retry** is pressed; the alert goes with the
+next read that answers. While a retry is read, **Retry** is marked busy and
+takes no second press; when it answers, the focus that left with the alert
+moves to the tab's content, and a retry that fails again is announced again.
+The rows and **Copy request** of an earlier read are not shown beside the
+alert of a later read that failed; **Edit…** stays. Whether it is tried again on its own depends on why it
+failed, so a failing keychain is not touched again and again: "saved cookies
+unreadable" is never tried again on its own; "keychain unavailable" is tried
+again three times, after 1 s, 2 s, then 4 s, and then waits. A read that is
+waiting is made again by **Retry**, by the window shown again, by the engine
+connection returning, and by another job being selected. Any other failure is
+tried again after 1 s, then 2 s, doubling up to 30 s, as the Log tab does.
 
 **Two or more jobs selected**: no tabs; "{n} selected", combined size,
 "{done} of {total}" with a combined progress bar, a count per sidebar
@@ -1265,8 +1301,8 @@ torrents).
 | Problem alert's action succeeds | None | The alert clears and the state line updates |
 
 - **Accept:** a job failed with `auth_required` shows **Sign in…** and
-  resumes after valid credentials; no cookie value or `Authorization`
-  value appears in the Request tab's copied text unless shown; the segment
+  resumes after valid credentials; no header, cookie, or
+  `Authorization` value appears in the Request tab or its copied text; the segment
   map's accessible label matches the `SegmentMap` counts.
 
 #### Tray and menu bar
