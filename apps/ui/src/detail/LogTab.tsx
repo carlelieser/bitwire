@@ -1,17 +1,18 @@
 // The Log tab: what happened to the job, oldest first (FEATURES §5 "Detail
 // pane", Log).
 
-import { createEffect, createMemo, createSignal, on, Show } from "solid-js";
+import { createEffect, createMemo, on, Show } from "solid-js";
 
 import { InlineAlert } from "../components";
 import { reasonOf } from "../engine/errors";
-import type { EngineApi, LogLevel } from "../engine/rpc.gen";
+import type { EngineApi } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import type { Row } from "../jobs/table";
 import { createClock } from "../jobs/hooks";
 import { copier } from "./copy";
 import { createVisibility } from "./live";
-import { filterLevels, LEVELS, logText } from "./logModel";
+import { filterLevels, logText } from "./logModel";
+import { createLevels } from "./logLevels";
 import { createAnnouncer } from "./logAnnouncer";
 import { createLog } from "./logLive";
 import { LogList } from "./LogList";
@@ -32,20 +33,13 @@ const copyText = copier();
 
 export function LogTab(props: LogTabProps) {
   const live = createLog(props.api, () => props.row.job, { isVisible: createVisibility(), isConnected: () => props.isConnected });
-  const [shown, setShown] = createSignal<ReadonlySet<LogLevel>>(new Set(LEVELS));
+  const { shown, toggle } = createLevels();
   const now = createClock();
   const wording = () => ({ sizeBase: props.sizeBase, now: now() });
   const entries = createMemo(() => filterLevels(live.log().entries, shown()));
   const announcer = createAnnouncer(live.added, shown, wording);
   createEffect(on(() => props.row.job.id, announcer.clear, { defer: true }));
   const isLoading = () => !live.isLoaded() && live.failure() === undefined;
-  const toggle = (level: LogLevel) => {
-    const next = new Set(shown());
-    if (!next.delete(level)) {
-      next.add(level);
-    }
-    setShown(next);
-  };
   const emptyText = () => {
     const log = live.log();
     if (isLoading()) {
