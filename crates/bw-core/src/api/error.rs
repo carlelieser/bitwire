@@ -7,6 +7,7 @@ use crate::job::JobErrorKind;
 use crate::limit_rules::{LimitField, LimitRule};
 use crate::ports::{FailureDetail, StorageErrorKind};
 use crate::request_rules::RequestField;
+use crate::search::QueryLimit;
 
 /// Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
 /// Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
@@ -107,7 +108,7 @@ pub struct ErrorData {
     /// `storage`: what went wrong on disk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<StorageErrorKind>,
-    /// `invalid_input`: the parameter that was refused.
+    /// `invalid_input` and `invalid_params`: the parameter that was refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<ErrorField>,
     /// `invalid_input` with a request option's or a category's `field`:
@@ -119,6 +120,9 @@ pub struct ErrorData {
     /// `invalid_input`: the rule the refused speed limit broke.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<LimitRule>,
+    /// `invalid_params`: the limit a refused `job.list` query went past.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query_limit: Option<QueryLimit>,
     /// `invalid_input`: the setting a layer above the stored ones fixes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locked: Option<SettingLocked>,
@@ -156,6 +160,9 @@ pub enum ErrorField {
     /// `job.add`'s and `job.update`'s `maxConnections`.
     #[serde(rename = "maxConnections")]
     MaxConnections,
+    /// `job.list`'s `query`.
+    #[serde(rename = "query")]
+    Query,
     /// A job's `category` in `job.add`, `job.update`, or `job.list`.
     #[serde(rename = "category")]
     Category,
@@ -211,6 +218,7 @@ impl ErrorData {
             field: None,
             path: None,
             rule: None,
+            query_limit: None,
             locked: None,
         }
     }

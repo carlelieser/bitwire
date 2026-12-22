@@ -649,6 +649,7 @@ dependencies = [
  "async-trait",
  "bw-testkit",
  "bytes",
+ "idna",
  "mime",
  "percent-encoding",
  "pollster",
@@ -736,6 +737,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "unicode-normalization",
  "url",
 ]
 

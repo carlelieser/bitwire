@@ -70,7 +70,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
 | Plugin actions in the job context menu and the command palette (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
-| Search and filter, and the palette's "Search downloads for…" row | History search | Phase 4 |
+| Search and filter, and the palette's "Search downloads for…" row | Categories in the engine (F-3.3), for the category filter only | Phase 4 |
 
 ### Settings window
 
@@ -109,8 +109,8 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Request tab | `include`: `request` | Unscheduled |
 | Sources tab | Source data in the API | Unscheduled |
+| Request method on the Request tab | A method field in `RequestView` | Unscheduled |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
 | **Sign in…** for `auth_required`; it offers Retry today | Credentials | Phase 3 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |

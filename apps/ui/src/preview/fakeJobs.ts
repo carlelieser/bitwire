@@ -2,8 +2,9 @@
 
 import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, OptionsChange, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
-import { checkKeychain, checkKeychainAdd } from "./fakeKeychain";
+import { checkKeychain, checkKeychainAdd, RecoveringKeychain } from "./fakeKeychain";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
+import { isListed, queryWords } from "./fakeSearch";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
 import { probeOf } from "./probes";
@@ -31,6 +32,7 @@ export class FakeJobs {
   private readonly jobs = new Map<string, JobView>();
   /** What each job's requests carry, as `job.get` shows it; never a value. */
   private readonly requests = new Map<string, RequestView>();
+  private readonly recovering = new RecoveringKeychain();
   private readonly bus: EventBus;
   private readonly defaultQueue: string;
   private nextId: number;
@@ -65,8 +67,8 @@ export class FakeJobs {
   }
 
   list(params: JobListParams): ListResult {
-    const query = params.query?.toLowerCase() ?? "";
-    const matching = this.all().filter((entry) => entry.name.toLowerCase().includes(query));
+    const wanted = queryWords(params);
+    const matching = this.all().filter((entry) => isListed(entry, params, wanted));
     const from = params.cursor === undefined ? 0 : matching.findIndex((entry) => entry.id === params.cursor) + 1;
     const page = matching.slice(from, from + (params.limit ?? PAGE));
     const last = page.at(-1);
@@ -80,6 +82,7 @@ export class FakeJobs {
     }
     if (params.include.includes("request")) {
       checkKeychain(entry, "read");
+      this.recovering.check(entry);
     }
     const request = params.include.includes("request") ? { request: this.requests.get(entry.id) ?? {} } : {};
     return { ...entry, ...detailOf(entry), ...request };

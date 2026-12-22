@@ -5,8 +5,9 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::ports::StatePort;
 use bw_store_sqlite::{SqliteStore, current_schema, latest_schema};
 use rusqlite::Connection;
+use rusqlite::functions::FunctionFlags;
 
-const BEFORE_CATEGORIES: [(&str, &str); 13] = [
+const BEFORE_CATEGORIES: [(&str, &str); 14] = [
     ("V1__initial", include_str!("../migrations/V1__initial.sql")),
     (
         "V2__job_position",
@@ -50,6 +51,10 @@ const BEFORE_CATEGORIES: [(&str, &str); 13] = [
         "V13__job_error_detail",
         include_str!("../migrations/V13__job_error_detail.sql"),
     ),
+    (
+        "V14__jobs_search_words",
+        include_str!("../migrations/V14__jobs_search_words.sql"),
+    ),
 ];
 
 /// Names and media types of the stored jobs, with the category each gets.
@@ -61,15 +66,25 @@ const STORED: [(&str, Option<&str>, &str); 5] = [
     ("README", None, "other"),
 ];
 
-fn schema_thirteen_with_jobs(path: &std::path::Path) -> Vec<JobId> {
+/// The schema before categories, with its search index fed each job's
+/// name: only the store's own connection has the engine's search words.
+fn schema_fourteen_with_jobs(path: &std::path::Path) -> Vec<JobId> {
     let mut connection = Connection::open(path).expect("raw open");
+    connection
+        .create_scalar_function(
+            "bw_search_words",
+            2,
+            FunctionFlags::SQLITE_DETERMINISTIC,
+            |call| call.get::<String>(0),
+        )
+        .expect("search words");
     let migrations: Vec<refinery::Migration> = BEFORE_CATEGORIES
         .iter()
         .map(|(name, sql)| refinery::Migration::unapplied(name, sql).expect("migration"))
         .collect();
     refinery::Runner::new(&migrations)
         .run(&mut connection)
-        .expect("schema 13");
+        .expect("schema 14");
     let queue = QueueId::from_parts(1, 1).to_string();
     connection
         .execute(
@@ -96,7 +111,7 @@ fn schema_thirteen_with_jobs(path: &std::path::Path) -> Vec<JobId> {
 async fn jobs_stored_before_categories_are_sorted_by_the_built_in_rules() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bitwire.db");
-    let ids = schema_thirteen_with_jobs(&path);
+    let ids = schema_fourteen_with_jobs(&path);
 
     let store = SqliteStore::open(&path).expect("migrate");
 

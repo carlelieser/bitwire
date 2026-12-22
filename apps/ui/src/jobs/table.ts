@@ -15,6 +15,8 @@ export interface Row {
   connections: number;
   /** Bytes hashed so far, from the latest progress event while the job verifies. */
   verifiedBytes?: number;
+  /** Counts the job's added, updated, and state events; progress events leave it, so a change to what is saved shows. */
+  revision: number;
 }
 
 export type SortKey = "name" | "size" | "progress" | "speed" | "eta" | "state" | "added" | "connections" | "checksum";
@@ -73,6 +75,11 @@ function verified(bytes: number | undefined): Pick<Row, "verifiedBytes"> {
   return bytes === undefined ? {} : { verifiedBytes: bytes };
 }
 
+/** A row's revision after an event for its job; a job the table did not have starts at 0. */
+function nextRevision(existing: Row | undefined): number {
+  return existing === undefined ? 0 : existing.revision + 1;
+}
+
 export class JobTable {
   private rows = new Map<string, Row>();
   /** Every job, in display order. */
@@ -85,7 +92,8 @@ export class JobTable {
 
   /** Replaces every job, as after `job.list`. */
   load(jobs: readonly JobView[]): void {
-    this.rows = new Map(jobs.map((job) => [job.id, { job, speed: 0, connections: 0 }]));
+    const before = this.rows;
+    this.rows = new Map(jobs.map((job) => [job.id, { job, speed: 0, connections: 0, revision: nextRevision(before.get(job.id)) }]));
     this.reorder();
   }
 
@@ -168,7 +176,7 @@ export class JobTable {
     const existing = this.rows.get(job.id);
     // Bytes hashed belong to one verification: one that ended leaves none for the next.
     const isStillVerifying = job.state === "verifying" && existing?.job.state === "verifying";
-    this.rows.set(job.id, { job, speed: existing?.speed ?? 0, connections: existing?.connections ?? 0, ...verified(isStillVerifying ? existing.verifiedBytes : undefined) });
+    this.rows.set(job.id, { job, speed: existing?.speed ?? 0, connections: existing?.connections ?? 0, revision: nextRevision(existing), ...verified(isStillVerifying ? existing.verifiedBytes : undefined) });
     if (existing !== undefined) {
       return this.settle(existing.job, job);
     }
@@ -190,7 +198,12 @@ export class JobTable {
   private changeState(event: JobStateEvent): Change {
     const existing = this.rows.get(event.id);
     const isDownloading = viewState(event.job.state) === "downloading";
-    this.rows.set(event.id, { job: event.job, speed: isDownloading ? (existing?.speed ?? 0) : 0, connections: isDownloading ? (existing?.connections ?? 0) : 0 });
+    this.rows.set(event.id, {
+      job: event.job,
+      speed: isDownloading ? (existing?.speed ?? 0) : 0,
+      connections: isDownloading ? (existing?.connections ?? 0) : 0,
+      revision: nextRevision(existing),
+    });
     if (existing === undefined) {
       this.insert(event.id);
       return "membership";
@@ -215,7 +228,7 @@ export class JobTable {
         continue;
       }
       const job = { ...row.job, completedBytes: update.completedBytes, totalBytes: update.totalBytes ?? row.job.totalBytes };
-      this.rows.set(update.id, { job, speed: update.bytesPerSecond, connections: update.connections, ...verified(update.verifiedBytes) });
+      this.rows.set(update.id, { job, speed: update.bytesPerSecond, connections: update.connections, revision: row.revision, ...verified(update.verifiedBytes) });
       change = "rows";
     }
     return change;

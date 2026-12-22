@@ -66,6 +66,7 @@ Scenarios (`src/preview/scenario.ts`):
 | `empty-cleared` | No downloads left after a cleared history |
 | `many-jobs` | 10,000 jobs, 100 of them downloading and reporting progress four times a second, for measuring scrolling |
 | `request-options` | Downloads with saved headers and cookies, a user agent, a referrer, and a connection limit, for the editor's Advanced section: one with all of them, headers only, a cookie only, none, one downloading, and four whose keychain fails reading (`keychain-read-locked`, `keychain-read-lost`) or saving (`keychain-save-locked`, `keychain-save-lost`) the options, as the word in the name says |
+| `request` | The Request tab, with these downloads: `options-all-saved` (every option saved), `options-headers-only`, `options-cookie-only`, `options-none`, `options-while-downloading`, `options-finished` (a referrer, no **Edit…**), `options-slow-read` (every read takes 4 s: the loading line), `options-keychain-read-locked` and `options-keychain-read-lost` (reading the options fails and stays failed), `options-keychain-read-recovers` (a locked keychain: four reads fail, the fifth, **Retry** after the automatic ones, answers), and `options-keychain-save-locked` and `options-keychain-save-lost` (their reads answer; saving in the editor fails). |
 | `low-space` | 2 GB free, for the add dialog's warning |
 | `space-unreadable` | The engine cannot read the free space |
 | `undo-files-gone` | **Undo** brings rows back, but the Trash was emptied of their files |

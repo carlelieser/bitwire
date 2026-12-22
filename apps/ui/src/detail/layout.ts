@@ -2,7 +2,7 @@
 
 import { createSignal } from "solid-js";
 
-const TABS = ["overview", "connections", "integrity", "log"] as const;
+const TABS = ["overview", "connections", "integrity", "log", "request"] as const;
 
 export type Tab = (typeof TABS)[number];
 

@@ -1,6 +1,6 @@
 //! `StatePort`: records read back exactly, batches are atomic, deleting a
-//! job takes its resources and request context along, and search matches
-//! word prefixes.
+//! job takes its resources and request context along, and jobs are found
+//! by search and filters.
 
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::job::State;
@@ -19,7 +19,8 @@ pub async fn run(state: &dyn StatePort) {
     failed_batches_change_nothing(state).await;
     deleting_a_job_removes_its_resources(state).await;
     settings_and_maps_are_replaced(state).await;
-    search_matches_word_prefixes_newest_first(state).await;
+    super::find::run(state).await;
+    super::search::run(state).await;
     super::hosts::run(state).await;
     super::queues::run(state).await;
 }
@@ -212,26 +213,4 @@ async fn settings_and_maps_are_replaced(state: &dyn StatePort) {
     let deletes = ["limits.global", "missing"].map(|key| StateWrite::DeleteSetting(key.into()));
     commit(state, deletes.into()).await;
     assert_eq!(state.setting("limits.global").await.expect("setting"), None);
-}
-
-async fn search_matches_word_prefixes_newest_first(state: &dyn StatePort) {
-    let older = job(40, MAIN, "Ubuntu Desktop", "https://releases.ubuntu.com/n");
-    let newer = job(41, MAIN, "ubuntu server", "https://cdimage.example.org/s");
-    commit(
-        state,
-        [&older, &newer]
-            .map(|job| StateWrite::put_job(job.clone()))
-            .into(),
-    )
-    .await;
-
-    assert_eq!(
-        state.search("ubun").await.expect("search"),
-        vec![newer.id, older.id]
-    );
-    assert_eq!(
-        state.search("ubuntu releases").await.expect("search"),
-        vec![older.id]
-    );
-    assert!(state.search("fedora").await.expect("search").is_empty());
 }

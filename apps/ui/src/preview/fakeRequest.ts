@@ -3,6 +3,7 @@
 // and kept only as `job.get` shows them, so no value is ever held.
 
 import type { AddInput, AddOptions, ErrorField, OptionsChange, RequestParams, RequestView } from "../engine/rpc.gen";
+import { SLOW_REQUEST_MS } from "./jobs";
 import { Refusal, type Values, check, checkConnections, referrerOf } from "./requestRules";
 
 /** What one job of a `job.add` takes: its request view and connection limit. */
@@ -151,4 +152,20 @@ export function updatedView(current: RequestView | undefined, change: OptionsCha
   } as RequestView;
   const shown = Object.fromEntries(Object.entries(view).filter(([, value]) => value !== undefined)) as RequestView;
   return Object.keys(shown).length === 0 ? undefined : shown;
+}
+
+/** Jobs whose reads of their request options answer late, as a keychain that takes a while does. */
+export class SlowRequestReads {
+  private readonly slow: ReadonlySet<string>;
+
+  constructor(ids: readonly string[] = []) {
+    this.slow = new Set(ids);
+  }
+
+  /** Answers when the options can be read: `SLOW_REQUEST_MS` for a slow job, on each visit to it. */
+  async ready(id: string): Promise<void> {
+    if (this.slow.has(id)) {
+      await new Promise((resolve) => setTimeout(resolve, SLOW_REQUEST_MS));
+    }
+  }
 }

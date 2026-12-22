@@ -19,6 +19,7 @@ pub mod ports;
 pub mod request;
 pub mod request_rules;
 pub mod scheduler;
+pub mod search;
 pub mod segment;
 pub mod sidecar;
 pub mod time;

@@ -1,4 +1,4 @@
--- Schema v14: each job's category (FEATURES F-3.3), whether the person set
+-- Schema v15: each job's category (FEATURES F-3.3), whether the person set
 -- it, and whether its folder is its category's. Jobs stored before this
 -- get their category from the built-in rules when the store opens, so the
 -- rules are written once, in the engine.
