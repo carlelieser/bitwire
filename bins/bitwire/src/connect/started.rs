@@ -1,13 +1,14 @@
 //! What the CLI says when the engine it waits for does not answer: worded
 //! from the start's outcome, the engine's exit status by `bw_core::exit`,
-//! and the engine's own reason on stderr.
+//! and the refusal the engine marked on stderr.
 
 use std::io;
 use std::path::Path;
 use std::time::Duration;
 
-use bw_core::exit::Refusal;
+use bw_core::exit::{Refusal, Refused};
 use bw_core::paths::Endpoint;
+use bw_rpc_client::start::StartError;
 
 use super::attempt::shown;
 use super::launch::Exited;
@@ -20,8 +21,8 @@ impl Failure {
         Self::new(exit::ENGINE_UNAVAILABLE, message)
     }
 
-    pub(super) fn not_listening(endpoint: &Endpoint, attempts: u32, poll: Duration) -> Self {
-        let waited = poll.saturating_mul(attempts).as_secs();
+    pub(super) fn not_listening(endpoint: &Endpoint, waited: Duration) -> Self {
+        let waited = waited.as_secs();
         let message = format!(
             "the engine didn't listen at {} within {waited} s",
             shown(endpoint)
@@ -38,12 +39,17 @@ impl Failure {
         Self::new(exit::ENGINE_UNAVAILABLE, message).hint("stop that engine, then run the command again.")
     }
 
-    pub(super) fn not_started(error: &io::Error) -> Self {
-        Self::new(
-            exit::ENGINE_UNAVAILABLE,
-            format!("Bitwire can't start the engine: {error}"),
-        )
-        .hint("install bitwired beside bitwire or on the PATH.")
+    pub(super) fn not_started(error: &StartError) -> Self {
+        let unavailable = |message: String| Self::new(exit::ENGINE_UNAVAILABLE, message);
+        match error {
+            StartError::Missing { .. } => unavailable(format!("Bitwire can't start the engine: {error}"))
+                .hint("install bitwired beside bitwire or on the PATH."),
+            StartError::DataFolder { .. } => {
+                unavailable(format!("Bitwire can't create the engine's data folder {error}"))
+                    .hint("pass --data-dir with a folder you may write to.")
+            }
+            StartError::Refused { .. } => unavailable(format!("Bitwire can't start the engine: {error}")),
+        }
     }
 
     pub(super) fn lost(error: &io::Error) -> Self {
@@ -51,12 +57,18 @@ impl Failure {
         Self::new(exit::ENGINE_UNAVAILABLE, message)
     }
 
-    /// The engine this run started ended before it listened.
+    /// The engine this run started ended before it listened: worded from
+    /// the refusal it marked, else from its exit status.
     pub(super) fn ended(exited: &Exited) -> Self {
-        let refusal = exited.code.and_then(Refusal::of_status);
-        let reason = reason_in(&exited.said)
-            .map(str::to_owned)
-            .unwrap_or_else(|| format!("{} ({})", meaning(refusal), status(exited.code)));
+        let (marked, _) = Refused::read(&exited.said);
+        let refusal = match &marked {
+            Some(refused) => refused.kind,
+            None => exited.code.and_then(Refusal::of_status),
+        };
+        let reason = match marked {
+            Some(refused) => format!("{}: {}", meaning(refusal), refused.reason),
+            None => format!("{} ({})", meaning(refusal), status(exited.code)),
+        };
         let failure = Self::new(
             exit::ENGINE_UNAVAILABLE,
             format!("the engine didn't start: {reason}"),
@@ -68,12 +80,29 @@ impl Failure {
     }
 }
 
+/// What else the engine said, each line as `-v` shows it: its notices
+/// and warnings, never the refusal it opened with.
+pub(super) fn said_besides(exited: &Exited) -> impl Iterator<Item = String> + '_ {
+    let (_, besides) = Refused::read(&exited.said);
+    besides
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            format!(
+                "the engine said: {}",
+                line.strip_prefix("bitwired: ").unwrap_or(line)
+            )
+        })
+}
+
 fn meaning(refusal: Option<Refusal>) -> &'static str {
     match refusal {
         Some(Refusal::AlreadyRunning) => "another engine holds its data folder",
         Some(Refusal::NewerDatabase) => "its data was written by a newer Bitwire",
         Some(Refusal::InvalidSettings) => "it refused its settings",
         Some(Refusal::InvalidPolicy) => "the managed policy can't be applied",
+        Some(Refusal::Unknown) => "it refused to start",
         None => "it stopped",
     }
 }
@@ -83,7 +112,7 @@ fn fix(refusal: Option<Refusal>) -> Option<&'static str> {
         Refusal::NewerDatabase => Some("update Bitwire."),
         Refusal::InvalidSettings => Some("correct the setting it names, then run the command again."),
         Refusal::InvalidPolicy => Some("ask your administrator to fix the managed policy."),
-        Refusal::AlreadyRunning => None,
+        Refusal::AlreadyRunning | Refusal::Unknown => None,
     }
 }
 
@@ -92,10 +121,4 @@ fn status(code: Option<i32>) -> String {
         Some(code) => format!("exit status {code}"),
         None => "ended by a signal".to_owned(),
     }
-}
-
-/// The first thing the engine said, without its `bitwired: ` prefix.
-fn reason_in(said: &str) -> Option<&str> {
-    let line = said.lines().map(str::trim).find(|line| !line.is_empty())?;
-    Some(line.strip_prefix("bitwired: ").unwrap_or(line))
 }
