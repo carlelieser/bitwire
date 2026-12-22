@@ -27,6 +27,17 @@ function opened(list: GatedList) {
   return { window, scheduler, anchors, drain: () => drained(list, scheduler) };
 }
 
+/** Every id the fake engine lists in its default order, read past the window. */
+async function engineOrder(list: GatedList): Promise<string[]> {
+  const ids: string[] = [];
+  for (let cursor: string | undefined, isFirst = true; isFirst || cursor !== undefined; isFirst = false) {
+    const page = await list.engine.jobList({ sort: { by: "added", direction: "descending" }, fields: "ids", limit: PAGE, ...(cursor === undefined ? {} : { cursor }) });
+    ids.push(...(page.ids ?? []));
+    cursor = page.nextCursor ?? undefined;
+  }
+  return ids;
+}
+
 const refusal = (field?: "cursor" | "query") => new EngineError({ code: -32602, message: "no", data: { kind: "invalid_params", ...(field === undefined ? {} : { field }) } });
 const busy = () => new EngineError({ code: -32010, message: "busy", data: { kind: "busy" } });
 
@@ -189,6 +200,21 @@ describe("the list window", () => {
     expect(window.ids().indexOf(top ?? "")).toBe(29_971);
     expect(anchors.at(-1)).toBe(29_971);
     expect(window.row(window.ids()[30_000] ?? "")?.job.id).toBe("j1");
+  });
+
+  it("reads the view's page of ids again after lost events, though more of the order is read below it", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, drain } = opened(list);
+    window.setQuery(query());
+    window.show(1_500, 1_520);
+    await drain();
+    await list.engine.jobAdd({ inputs: [1, 2, 3, 4, 5].map((at) => ({ input: `https://example.com/new-${at}.iso` })) });
+
+    window.reload();
+    await drain();
+
+    expect(window.ids()).toEqual((await engineOrder(list)).slice(0, 2_105));
+    expect(window.total).toBe(3_005);
   });
 
   it("reads the order through an index a key goes to, though no row there is in view", async () => {

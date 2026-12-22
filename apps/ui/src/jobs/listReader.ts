@@ -89,7 +89,7 @@ export class ListReader {
       return;
     }
     const held = this.deps.held;
-    const needsIds = !this.pages.isStarted || held.length <= wanted.through;
+    const needsIds = this.isStale || !this.pages.isStarted || held.length <= wanted.through;
     if (needsIds && this.pages.canRead) {
       void this.readNext(params, this.generation);
     }
