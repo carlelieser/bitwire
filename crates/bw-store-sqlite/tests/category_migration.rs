@@ -124,3 +124,22 @@ async fn jobs_stored_before_categories_are_sorted_by_the_built_in_rules() {
     let connection = Connection::open(&path).expect("raw open");
     assert_eq!(current_schema(&connection).expect("schema"), latest_schema());
 }
+
+#[tokio::test]
+async fn a_row_without_a_category_reads_as_the_built_in_rules_sort_it() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    let ids = schema_fourteen_with_jobs(&path);
+    let store = SqliteStore::open(&path).expect("migrate");
+    let connection = Connection::open(&path).expect("raw open");
+    connection
+        .execute("UPDATE jobs SET category = NULL", [])
+        .expect("clear");
+
+    let jobs = store.jobs(None).await.expect("read");
+
+    let categories: Vec<&str> = jobs.iter().map(|job| job.category.as_str()).collect();
+    let expected: Vec<&str> = STORED.iter().map(|(_, _, category)| *category).collect();
+    assert_eq!(categories, expected);
+    assert_eq!(jobs.len(), ids.len());
+}

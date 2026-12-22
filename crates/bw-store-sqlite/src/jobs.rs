@@ -94,10 +94,20 @@ pub fn job_from_row(row: &Row<'_>) -> rusqlite::Result<JobRecord> {
         ignores_content_digest: row.get(20)?,
         has_seen_content_digest: row.get(21)?,
         context_revision: row.get(23)?,
-        category: row.get(24)?,
+        category: category(row)?,
         is_category_chosen: row.get(25)?,
         is_folder_by_category: row.get(26)?,
     })
+}
+
+/// The stored category; a row a migration left without one reads as the
+/// built-in rules sort it, as the fill at open would.
+fn category(row: &Row<'_>) -> rusqlite::Result<String> {
+    if let Some(category) = row.get(24)? {
+        return Ok(category);
+    }
+    let (name, mime): (String, Option<String>) = (row.get(2)?, row.get(12)?);
+    Ok(Categories::default().assign(&name, mime.as_deref()).to_owned())
 }
 
 fn error_detail(row: &Row<'_>) -> rusqlite::Result<Option<FailureDetail>> {
@@ -152,17 +162,16 @@ pub fn jobs(connection: &mut Connection, queue: Option<QueueId>) -> rusqlite::Re
 pub fn categorize_unsorted(connection: &mut Connection) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
     let unsorted: Vec<(String, String, Option<String>)> = {
-        let mut statement = transaction.prepare("SELECT id, name, mime FROM jobs WHERE category IS NULL")?;
+        let mut statement = transaction.prepare_cached("SELECT id, name, mime FROM jobs WHERE category IS NULL")?;
         let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
         rows.collect::<rusqlite::Result<_>>()?
     };
     let categories = Categories::default();
-    for (id, name, mime) in unsorted {
-        let category = categories.assign(&name, mime.as_deref());
-        transaction.execute(
-            "UPDATE jobs SET category = ?1 WHERE id = ?2",
-            params![category, id],
-        )?;
+    {
+        let mut update = transaction.prepare_cached("UPDATE jobs SET category = ?1 WHERE id = ?2")?;
+        for (id, name, mime) in unsorted {
+            update.execute(params![categories.assign(&name, mime.as_deref()), id])?;
+        }
     }
     transaction.commit()
 }
