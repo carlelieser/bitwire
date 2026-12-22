@@ -1,0 +1,23 @@
+//! `bw_search_words(name, input)`: a job's search words, space-separated,
+//! for the `jobs_fts` triggers and migrations, so the index holds the words
+//! `bw_core::search` gives and SQLite's own Unicode tables decide nothing.
+
+use bw_core::locator::Locator;
+use bw_core::search::job_words;
+use rusqlite::Connection;
+use rusqlite::functions::{Context, FunctionFlags};
+
+pub fn register(connection: &Connection) -> rusqlite::Result<()> {
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+    connection.create_scalar_function("bw_search_words", 2, flags, indexed_words)
+}
+
+fn indexed_words(context: &mut Context<'_>) -> rusqlite::Result<String> {
+    let name: String = context.get(0)?;
+    let input: String = context.get(1)?;
+    let locator = Locator::parse(&input).map_err(|_| {
+        let message = format!("stored locator {input:?} does not decode");
+        rusqlite::Error::UserFunctionError(message.into())
+    })?;
+    Ok(job_words(&name, &locator).join(" "))
+}

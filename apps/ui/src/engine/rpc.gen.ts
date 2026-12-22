@@ -257,7 +257,7 @@ export interface ErrorData {
    */
   error?: ErrorCause;
   /**
-   * `invalid_input`: the parameter that was refused.
+   * `invalid_input` and `invalid_params`: the parameter that was refused.
    */
   field?: ErrorField;
   /**
@@ -279,6 +279,10 @@ export interface ErrorData {
    */
   path?: string;
   /**
+   * `invalid_params`: the limit a refused `job.list` query went past.
+   */
+  queryLimit?: QueryLimit;
+  /**
    * `invalid_input`: the rule the refused speed limit broke.
    */
   rule?: LimitRule;
@@ -297,7 +301,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "query";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -413,7 +417,7 @@ export interface JobRemovedEvent {
 }
 
 /**
- * A job's state on the wire.
+ * A job's state without its details; `job.state` on the wire.
  */
 export type JobState = "queued" | "starting" | "resolving" | "active" | "waiting" | "verifying" | "post_processing" | "complete" | "failed" | "paused";
 
@@ -757,6 +761,17 @@ export interface PublishedChecksum {
 }
 
 /**
+ * The limit a refused query went past (`data.queryLimit`).
+ */
+export type QueryLimit = {
+  maxBytes: number;
+  name: "tooLong";
+} | {
+  max: number;
+  name: "tooManyWords";
+};
+
+/**
  * The `queue.changed` notification; `queue` is absent once it is removed.
  */
 export interface QueueChangedEvent {
@@ -1087,6 +1102,14 @@ export interface JobGetParams {
  */
 export interface JobListParams {
   /**
+   * Only jobs added before this, in Unix seconds.
+   */
+  addedBefore?: number;
+  /**
+   * Only jobs added at or after this, in Unix seconds.
+   */
+  addedSince?: number;
+  /**
    * `nextCursor` from the previous page.
    */
   cursor?: string;
@@ -1095,9 +1118,33 @@ export interface JobListParams {
    */
   limit?: number;
   /**
-   * Only jobs whose name or URL has a word starting with every word of this.
+   * Only jobs of at most this many bytes in all; leaves out jobs of
+   * unknown size.
+   */
+  maxSize?: number;
+  /**
+   * Only jobs of at least this many bytes in all; leaves out jobs of
+   * unknown size.
+   */
+  minSize?: number;
+  /**
+   * Only jobs with a word starting with every word of this, ignoring
+   * case and accents (FEATURES F-3.4): words of the name, of the URL
+   * decoded with its host in Unicode, or of the file's path. A word is
+   * a run of letters, digits, and marks, and a run of a script written
+   * without spaces matches any stretch of it; everything else separates
+   * words and means nothing more, so a query without words lists no
+   * jobs.
    */
   query?: string;
+  /**
+   * Only jobs in this queue, by id.
+   */
+  queue?: string;
+  /**
+   * Only jobs in one of these states; at least one.
+   */
+  states?: JobState[];
 }
 
 /**

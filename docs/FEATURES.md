@@ -508,6 +508,32 @@ User-editable.
 ### F-3.4 History and search — `MVP` · FR-O6
 
 - Full-text search over name, URL, host; filters by state, queue, category, date, size.
+- Search reads a job's name and its input as a person reads it: a URL with
+  its path and query decoded and its host in Unicode (`xn--bcher-kva.example`
+  is `bücher.example`), a magnet link decoded, a local file's path.
+- The job's text and the query become search words by one rule.
+  Compatibility forms are their plain letters (`ﬁ` is `fi`, `Ⓐ` is `a`,
+  full-width letters are ASCII). Case is ignored: dotted and dotless `i` are
+  `i`, final sigma is sigma, and `ß` is `ss`. Accents are ignored: the
+  combining diacritics shared by every script, the optional vowel marks of
+  Hebrew and Arabic, and the strokes of `ł ø đ ħ ŧ`; the marks a script
+  spells with, such as Devanagari vowel signs, Thai tone marks, and Japanese
+  voicing marks, stay with their letter. A word is a run of letters, digits,
+  and marks; anything else separates words and has no other meaning, so
+  search has no operators.
+- Scripts written without spaces (Chinese, Japanese, Thai, Lao, Khmer,
+  Myanmar) have no words to start, so each run of them is cut into
+  overlapping two-letter grams and its last letter: `動画` finds
+  `東京タワー動画`, and `東京動画` does not.
+- Every word of the query must start a word of the job; a query without
+  words matches nothing. A query holds at most 1 KiB of text and 16 search
+  words, a gram counting as one, once repeated words and words that start
+  another of its words are dropped; a longer one is refused, so one search
+  cannot hold the store for long.
+- Filters combine with the query and with each other: state is any of the
+  states given, date is the time added, size is the total size, and a job
+  of unknown size is outside any size bound. Category filters come with
+  categories (F-3.3).
 - Retention: keep forever / N days / N items; "clear completed" action.
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 

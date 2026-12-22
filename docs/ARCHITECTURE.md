@@ -965,6 +965,12 @@ implementations where available.
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
+- Migrations are numbered 1, 2, 3, … without a gap. A new migration takes
+  main's highest number plus one at the time it merges, renumbered if main
+  gained one meanwhile; numbers are never reserved for work in flight. The
+  runner applies only versions above the newest applied, so the engine
+  refuses a database whose applied versions skip one, and a build whose
+  own do, rather than leave a migration out.
 - The engine refuses to start on a newer schema than it knows. A downgraded
   engine that finds a matching backup offers to restore it
   (`bitwired --restore-backup`); part files then resume from the older map.
@@ -977,7 +983,7 @@ implementations where available.
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
 | `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, and whether the job ignores `Content-Digest` (§7.6) |
-| `jobs_fts`      | FTS5 index over name, URL, host (history search)      |
+| `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
 | `segment_maps`  | Roaring bitmap per resource                           |
@@ -1252,7 +1258,21 @@ Conventions:
   final at once, and so is every forgotten job; `undo` is absent when no
   removed job can come back.
 - `job.list` is cursor-paginated (`limit` ≤ 1,000) with sort and full-text
-  `query`.
+  `query` (FEATURES F-3.4), and filters that each narrow the page: `states`
+  (any of them, at least one), `queue` (an unknown queue is `not_found`, as
+  in a command's `filter`), `addedSince` and `addedBefore` (Unix seconds, the
+  first included), and `minSize` and `maxSize` (bytes of the total size, both
+  included). A `query` past 1,024 bytes or 16 search words is
+  `invalid_params` with `data.field` `query` and `data.queryLimit`
+  `{ name: "tooLong", maxBytes }` or `{ name: "tooManyWords", max }`. The
+  store answers the page itself, from `jobs_fts` and the job
+  rows, so a search reads one page however long the history is. The cursor
+  stays the last job's id: a job whose state changes between pages may move
+  into or out of a filtered view. A client cannot apply a `query` itself,
+  as only the engine's search words decide what it matches, so a client
+  that shows a list with a query reads `job.list` again, debounced, when
+  `job.*` events arrive; one with filters alone may apply them to the
+  events.
 - `job.get` takes `include` (`segments`, `connections`, `request`, `log`).
   `request` adds `request { userAgent?, referrerOrigin?, headerNames,
   cookies? { count, names } }`: the stored options with no header or

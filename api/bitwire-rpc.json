@@ -516,7 +516,7 @@
                 "type": "null"
               }
             ],
-            "description": "`invalid_input`: the parameter that was refused."
+            "description": "`invalid_input` and `invalid_params`: the parameter that was refused."
           },
           "jobId": {
             "description": "`duplicate`: the job that already has the input.",
@@ -546,6 +546,17 @@
               "string",
               "null"
             ]
+          },
+          "queryLimit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QueryLimit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`invalid_params`: the limit a refused `job.list` query went past."
           },
           "rule": {
             "anyOf": [
@@ -628,6 +639,11 @@
           {
             "const": "maxConnections",
             "description": "`job.add`'s and `job.update`'s `maxConnections`.",
+            "type": "string"
+          },
+          {
+            "const": "query",
+            "description": "`job.list`'s `query`.",
             "type": "string"
           }
         ]
@@ -938,7 +954,7 @@
         "type": "object"
       },
       "JobState": {
-        "description": "A job's state on the wire.",
+        "description": "A job's state without its details; `job.state` on the wire.",
         "enum": [
           "queued",
           "starting",
@@ -1954,6 +1970,49 @@
         ],
         "type": "object"
       },
+      "QueryLimit": {
+        "description": "The limit a refused query went past (`data.queryLimit`).",
+        "oneOf": [
+          {
+            "description": "More than `maxBytes` bytes of text.",
+            "properties": {
+              "maxBytes": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "tooLong",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "maxBytes"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "More than `max` search words.",
+            "properties": {
+              "max": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "const": "tooManyWords",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "max"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "QueueChangedEvent": {
         "description": "The `queue.changed` notification; `queue` is absent once it is removed.",
         "properties": {
@@ -2734,6 +2793,30 @@
       "paramStructure": "by-name",
       "params": [
         {
+          "name": "addedBefore",
+          "required": false,
+          "schema": {
+            "description": "Only jobs added before this, in Unix seconds.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "addedSince",
+          "required": false,
+          "schema": {
+            "description": "Only jobs added at or after this, in Unix seconds.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "cursor",
           "required": false,
           "schema": {
@@ -2758,12 +2841,63 @@
           }
         },
         {
+          "name": "maxSize",
+          "required": false,
+          "schema": {
+            "description": "Only jobs of at most this many bytes in all; leaves out jobs of\nunknown size.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "minSize",
+          "required": false,
+          "schema": {
+            "description": "Only jobs of at least this many bytes in all; leaves out jobs of\nunknown size.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
           "name": "query",
           "required": false,
           "schema": {
-            "description": "Only jobs whose name or URL has a word starting with every word of this.",
+            "description": "Only jobs with a word starting with every word of this, ignoring\ncase and accents (FEATURES F-3.4): words of the name, of the URL\ndecoded with its host in Unicode, or of the file's path. A word is\na run of letters, digits, and marks, and a run of a script written\nwithout spaces matches any stretch of it; everything else separates\nwords and means nothing more, so a query without words lists no\njobs.",
             "type": [
               "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "queue",
+          "required": false,
+          "schema": {
+            "description": "Only jobs in this queue, by id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "states",
+          "required": false,
+          "schema": {
+            "description": "Only jobs in one of these states; at least one.",
+            "items": {
+              "$ref": "#/components/schemas/JobState"
+            },
+            "type": [
+              "array",
               "null"
             ]
           }
