@@ -2,8 +2,7 @@
 
 use std::process::Child;
 
-use bw_core::api::settings::SettingsView;
-use bw_rpc_client::{Client, ClientError};
+use bw_rpc_client::Client;
 use serde::Serialize;
 use serde_json::Value;
 use tauri::async_runtime::JoinHandle;
@@ -15,6 +14,10 @@ use crate::link::{self, EngineInfo, Failure, Folders};
 use crate::tray::{self, Tray, face::Link};
 use crate::update;
 use crate::{clipboard, notify, settings_file};
+
+mod calls;
+
+pub use calls::{call, request, settings};
 
 /// Each engine notification, as `{ method, params }`.
 const ENGINE_EVENT: &str = "engine-event";
@@ -212,31 +215,6 @@ pub async fn engine_call<R: Runtime>(
     params: Value,
 ) -> Result<Value, CallFailure> {
     request(&app, &method, params).await
-}
-
-/// Calls a method without parameters whose result does not matter.
-pub async fn call<R: Runtime>(app: &AppHandle<R>, method: &str) -> Result<(), String> {
-    Ok(request(app, method, Value::Null).await.map(drop)?)
-}
-
-pub async fn settings<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsView, String> {
-    let settings = request(app, "settings.get", Value::Null).await?;
-    serde_json::from_value(settings).map_err(|error| format!("The engine's settings make no sense: {error}."))
-}
-
-pub async fn request<R: Runtime>(
-    app: &AppHandle<R>,
-    method: &str,
-    params: Value,
-) -> Result<Value, CallFailure> {
-    let connection = app.state::<Connection>();
-    let mut session = connection.session.lock().await;
-    let open = session.as_mut().ok_or(CallFailure::NotConnected)?;
-    let called = open.client.call(method, params).await;
-    if let Err(ClientError::Io(_)) = &called {
-        close(app, &mut session);
-    }
-    Ok(called?)
 }
 
 pub fn folders() -> Result<Folders, String> {
