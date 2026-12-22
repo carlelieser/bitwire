@@ -2005,8 +2005,8 @@ username and password (when stored, both read "Saved" and neither is
 prefilled: the engine reports only that credentials are stored, and their
 scheme), user agent, referrer.
 
-Until the per-job speed limit and sign-in are built (see [TODO](TODO.md)), the
-sheet has no Speed limit field and Advanced no username or password. Checksum
+Until sign-in is built (see [TODO](TODO.md)), Advanced has no username or
+password. Checksum
 holds the one the user gave, written `algorithm:hex`, and **Save** replaces it;
 clearing the field removes it. Checksums from the server or a sidecar file are
 not editable. With several jobs selected only Folder and Queue appear; a field
@@ -2034,6 +2034,7 @@ sheet cannot show one. It reads the job's saved options when it opens
   unless you change it." A referrer left untouched is not sent again.
 - **Connections** shows the job's own limit, empty for none. Emptying it
   returns the job to the setting.
+- **Speed limit** shows the job's own limit, off for none, as in the add dialog.
 - Only what differs from what is saved is sent, in the same `job.update` as the
   other fields. For a download that is running (Starting, Resolving,
   Downloading) Advanced says "A running download keeps the options it started
@@ -2237,14 +2238,34 @@ even when another row is selected.
 **Advanced** (per job), in this order: connections, speed limit, custom
 headers (key/value list), cookies, username and password (stored via
 `CredentialPort`), user agent, referrer, and a **Private download** toggle
-(F-7.3). Until the speed limit, sign-in, and Private download are built (see
-[TODO](TODO.md)), the section holds connections, headers, cookies, user agent,
-and referrer.
+(F-7.3). Until sign-in and Private download are built (see [TODO](TODO.md)),
+the section holds connections, speed limit, headers, cookies, user agent, and
+referrer.
 
 - **Connections:** a stepper, 1–32; empty reads "Use default ({n})" with {n}
   the `connections.per_job` setting ("Default" while it is unknown). A number
   outside 1–32 reads "Enter a whole number from 1 to 32." under the field and
   disables **Download**.
+- **Speed limit:** the queue sheet's switch, number, and unit (KB/s or MB/s;
+  1 KB/s to 100 GB/s, a bare number is MB/s as in the palette), off for a new
+  row, which reads "No limit of its own"; while on it reads "The tightest of
+  this, its queue's, and the engine's limit applies." (F-2.4). A number that
+  is not a speed reads as in Settings → Limits ("Enter a speed from 1 KB/s to
+  100 GB/s.", "Enter a speed such as 5 or 500k.") under the field and disables
+  **Download**. A row sends it as its own `downloadLimit` in bytes per second,
+  and nothing while the switch is off; the dialog sends no shared limit. In
+  the editor the field sits above Connections, outside Advanced, and shows the
+  job's own limit; **Save** sends a changed limit, and `null` once the switch
+  is turned off. A limit applies to a running download at once (F-2.4), so
+  the editor's note about options that wait for a restart does not cover it.
+  The engine's refusal (`data.field` `downloadLimit`, with `data.path`) is
+  worded from its `rule` as under "Refused speed limits" and shown under that
+  row's field, or under the editor's, until the number is edited; a rule the
+  window does not know shows the engine's message. A speed limit is not a
+  setting, so no layer locks it. `Enter` in the number commits it, and in a
+  field being composed by an input method it does nothing, there and in the
+  dialog and the editor, which otherwise take `Enter` as **Download** and
+  **Save**.
 - **Headers:** a list of name and value rows, **Add header** below it, and a
   remove button on each row. **Add header** moves focus to the new row's name;
   removing a row moves it to the row that took its place, else the one before,

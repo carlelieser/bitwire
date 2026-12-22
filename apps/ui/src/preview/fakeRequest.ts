@@ -4,7 +4,7 @@
 
 import type { AddEntry, AddInput, AddOptions, ErrorField, OptionsChange, RequestParams, RequestView } from "../engine/rpc.gen";
 import { SLOW_REQUEST_MS } from "./jobs";
-import { Refusal, type Values, check, checkConnections, checkDownloadLimit, checkSentTo, referrerOf } from "./requestRules";
+import { Refusal, type Values, check, checkCappedLimit, checkConnections, checkDownloadLimit, checkSentTo, referrerOf } from "./requestRules";
 
 /** What one job of a `job.add` takes: its request view and its own limits. */
 export interface Planned {
@@ -186,6 +186,7 @@ export function planAdd(inputs: readonly AddInput[], options: AddOptions = {}): 
         return shared;
       }
       checkChange(own);
+      checkCappedLimit(inputOf(input), own.downloadLimit);
       const merged = changed(shared, own);
       check(merged);
       return merged;
