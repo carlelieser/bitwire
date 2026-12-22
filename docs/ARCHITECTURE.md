@@ -947,6 +947,12 @@ implementations where available.
 - Migrations embedded and versioned (`refinery`), forward-only, run in a
   transaction at startup. Before migrating, the engine writes
   `bitwire.db.pre-<schema>` with `VACUUM INTO` and keeps the two newest.
+- Migrations are numbered 1, 2, 3, … without a gap. A new migration takes
+  main's highest number plus one at the time it merges, renumbered if main
+  gained one meanwhile; numbers are never reserved for work in flight. The
+  runner applies only versions above the newest applied, so the engine
+  refuses a database whose applied versions skip one, and a build whose
+  own do, rather than leave a migration out.
 - The engine refuses to start on a newer schema than it knows. A downgraded
   engine that finds a matching backup offers to restore it
   (`bitwired --restore-backup`); part files then resume from the older map.

@@ -242,6 +242,9 @@ pub enum StateErrorKind {
     MissingParent,
     /// The database was written by a newer engine.
     NewerSchema,
+    /// The database's applied migrations, or this engine's, skip a
+    /// version, so migrating would leave a change out without saying so.
+    SchemaGap,
     /// A stored value no longer decodes; the store is damaged.
     Corrupt,
     Io,

@@ -18,17 +18,28 @@ const BACKUPS_KEPT: usize = 2;
 
 /// The newest schema this build knows.
 pub fn latest_schema() -> u32 {
+    let versions = embedded_versions();
+    u32::try_from(versions.last().copied().unwrap_or(0)).expect("migration versions are positive")
+}
+
+fn embedded_versions() -> Vec<i64> {
     let runner = embedded::migrations::runner();
-    let latest = runner
+    let mut versions: Vec<i64> = runner
         .get_migrations()
         .iter()
-        .map(refinery::Migration::version)
-        .max();
-    u32::try_from(latest.unwrap_or(0)).expect("migration versions are positive")
+        .map(|migration| i64::from(migration.version()))
+        .collect();
+    versions.sort_unstable();
+    versions
 }
 
 /// The schema a database is at; 0 for a new one.
 pub fn current_schema(connection: &Connection) -> Result<u32, StateError> {
+    let versions = applied_versions(connection)?;
+    Ok(versions.last().map_or(0, |&version| u32::try_from(version).unwrap_or(0)))
+}
+
+fn applied_versions(connection: &Connection) -> Result<Vec<i64>, StateError> {
     let has_history: bool = connection
         .query_row(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'refinery_schema_history'",
@@ -39,24 +50,48 @@ pub fn current_schema(connection: &Connection) -> Result<u32, StateError> {
         .map_err(state_error)?
         .unwrap_or(false);
     if !has_history {
-        return Ok(0);
+        return Ok(Vec::new());
     }
-    let version: Option<i64> = connection
-        .query_row("SELECT MAX(version) FROM refinery_schema_history", [], |row| {
-            row.get(0)
-        })
+    let mut statement = connection
+        .prepare("SELECT version FROM refinery_schema_history ORDER BY version")
         .map_err(state_error)?;
-    Ok(u32::try_from(version.unwrap_or(0)).unwrap_or(0))
+    let rows = statement.query_map([], |row| row.get(0)).map_err(state_error)?;
+    rows.collect::<Result<_, _>>().map_err(state_error)
 }
 
-/// Brings the database at `path` to [`latest_schema`], refusing newer ones.
-pub fn migrate(connection: &mut Connection, path: Option<&Path>) -> Result<(), StateError> {
-    let current = current_schema(connection)?;
+/// `versions` are exactly 1 to their newest, so none was skipped.
+fn is_contiguous(versions: &[i64]) -> bool {
+    versions.iter().zip(1..).all(|(&version, expected)| version == expected)
+}
+
+/// The schema a database is at, after checking that its applied versions
+/// and this build's are both 1 to their newest without a gap: the runner
+/// applies only versions above the newest applied, so a migration with a
+/// lower number than one already applied would be skipped silently.
+fn checked_schemas(connection: &Connection) -> Result<(u32, u32), StateError> {
+    let embedded = embedded_versions();
+    if !is_contiguous(&embedded) {
+        let message = format!("this engine's migrations skip a version: {embedded:?}");
+        return Err(StateError::new(StateErrorKind::SchemaGap, message));
+    }
     let latest = latest_schema();
+    let current = current_schema(connection)?;
     if current > latest {
         let message = format!("database schema {current} is newer than this engine's {latest}");
         return Err(StateError::new(StateErrorKind::NewerSchema, message));
     }
+    let applied = applied_versions(connection)?;
+    if !is_contiguous(&applied) {
+        let message = format!("database schema history skips a version: {applied:?}");
+        return Err(StateError::new(StateErrorKind::SchemaGap, message));
+    }
+    Ok((current, latest))
+}
+
+/// Brings the database at `path` to [`latest_schema`], refusing newer
+/// ones and histories with a gap.
+pub fn migrate(connection: &mut Connection, path: Option<&Path>) -> Result<(), StateError> {
+    let (current, latest) = checked_schemas(connection)?;
     if current == latest {
         return Ok(());
     }
@@ -115,6 +150,13 @@ fn prune_backups(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_migrations_are_numbered_one_to_the_latest_without_a_gap() {
+        let expected: Vec<i64> = (1..=i64::from(latest_schema())).collect();
+
+        assert_eq!(embedded_versions(), expected);
+    }
 
     #[test]
     fn backups_are_named_after_the_schema_they_hold() {

@@ -1,4 +1,4 @@
--- Schema v16: history search ignores every accent of a Latin letter
+-- Schema v14: history search ignores every accent of a Latin letter
 -- (FEATURES F-3.4), so "tieng" finds "Tiếng"; the default tokenizer kept
 -- letters that carry two. The index is rebuilt from the jobs.
 
