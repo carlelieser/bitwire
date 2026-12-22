@@ -32,6 +32,19 @@ describe("createFollower", () => {
     expect(view.scrollTop).toBe(100);
   });
 
+  it("follows again when the content shrinks until nothing is below the view", () => {
+    const view = box(600, 400);
+    const changes = vi.fn();
+    const follower = createFollower(view, changes);
+    view.scrollTop = 0;
+    follower.scrolled();
+
+    view.scrollHeight = 150;
+    follower.changed();
+
+    expect(changes.mock.calls).toEqual([[false], [true]]);
+  });
+
   it("jumps to the latest entry and follows again", () => {
     const view = box(600, 400);
     const changes = vi.fn();

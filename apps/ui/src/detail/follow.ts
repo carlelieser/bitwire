@@ -27,10 +27,12 @@ export function createFollower(box: ScrollBox, onChange: (isFollowing: boolean) 
   return {
     /** The reader scrolled, or the box changed size. */
     scrolled: () => set(isAtBottom(box)),
-    /** The content changed. */
+    /** The content changed; content that no longer reaches past the box has nothing below it to jump to. */
     changed: () => {
       if (isFollowing) {
         toBottom();
+      } else {
+        set(isAtBottom(box));
       }
     },
     /** Jump to latest, or a new job's log. */
