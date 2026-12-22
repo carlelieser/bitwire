@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use super::face::Action;
 use super::{Tray, menu};
@@ -14,7 +14,7 @@ const SHOW_JOB: &str = "show-job";
 const SHOW_VIEW: &str = "show-view";
 
 /// Handles the tray menu and the macOS app menu.
-pub fn on_menu(app: &AppHandle, id: &str) {
+pub fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let Some(action) = menu::parse(id) else { return };
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -24,7 +24,7 @@ pub fn on_menu(app: &AppHandle, id: &str) {
     });
 }
 
-async fn act(app: &AppHandle, action: Action) -> Result<(), String> {
+async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), String> {
     match action {
         Action::Show => window::show(app),
         Action::ShowJob(id) => {
@@ -59,12 +59,12 @@ async fn act(app: &AppHandle, action: Action) -> Result<(), String> {
     Ok(())
 }
 
-fn tell(app: &AppHandle, event: &str, detail: &str) -> Result<(), String> {
+fn tell<R: Runtime>(app: &AppHandle<R>, event: &str, detail: &str) -> Result<(), String> {
     app.emit_to(window::MAIN, event, detail)
         .map_err(|error| format!("Bitwire can't reach its window: {error}."))
 }
 
-fn existing_file(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+fn existing_file<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<PathBuf, String> {
     let job = app
         .state::<Tray>()
         .finished(id)
