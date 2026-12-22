@@ -36,6 +36,7 @@ impl PolicyPort for PlistPolicy {
         Ok(Some(ManagedPolicy {
             origin: self.path.display().to_string(),
             values: dotted::flatten(json),
+            ..ManagedPolicy::default()
         }))
     }
 }

@@ -155,6 +155,7 @@ async fn a_patch_and_a_reset_of_a_policy_key_name_the_key_and_the_layer() {
         policy: Some(ManagedPolicy {
             origin: "/etc/bitwire/policy.toml".to_owned(),
             values,
+            ..ManagedPolicy::default()
         }),
         ..Layers::default()
     };

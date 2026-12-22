@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde_json::{Map, Value};
@@ -9,6 +10,10 @@ pub struct ManagedPolicy {
     /// Where they were read from: a file path or a registry key.
     pub origin: String,
     pub values: Map<String, Value>,
+    /// Keys whose value the system keeps as text, such as a registry string
+    /// for a number or a list: read by the key's kind as the text of a
+    /// variable is. A key is in `values` or here, not both.
+    pub texts: BTreeMap<String, String>,
 }
 
 /// A policy that exists and cannot be read.

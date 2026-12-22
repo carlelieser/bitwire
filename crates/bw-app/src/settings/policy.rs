@@ -4,8 +4,9 @@ use bw_core::api::settings::{IgnoredReason, IgnoredSetting, PolicyView, SettingL
 use bw_core::ports::ManagedPolicy;
 use serde_json::Value;
 
-use super::layers::{Entry, Origin};
+use super::layers::{Entry, Origin, from_text};
 use super::values::{Key, Kind, key};
+use crate::AppError;
 
 /// What the policy sets, and what it names that this build has no setting
 /// for.
@@ -20,30 +21,44 @@ impl PolicyLayer {
     /// One entry per key the policy names that is a setting. A key that is
     /// not one is skipped and reported: a policy written for a newer
     /// version must not stop this one. A known key's value is checked when
-    /// the layers are applied, and refuses the start.
-    pub fn new(policy: Option<ManagedPolicy>) -> Self {
+    /// the layers are applied, and refuses the start; so does text that is
+    /// not of its key's kind.
+    pub fn new(policy: Option<ManagedPolicy>) -> Result<Self, AppError> {
         let Some(policy) = policy else {
-            return Self::default();
+            return Ok(Self::default());
         };
+        let origin = Origin::Policy(policy.origin.clone());
         let mut layer = Self {
-            origin: Some(policy.origin.clone()),
+            origin: Some(policy.origin),
             ..Self::default()
         };
         for (name, value) in policy.values {
-            match key(&name) {
-                Some(key) => layer.entries.push(Entry {
-                    key,
-                    value: as_kind(key, value),
-                    origin: Origin::Policy(policy.origin.clone()),
-                }),
-                None => layer.ignored.push(IgnoredSetting {
-                    key: name,
-                    layer: SettingLayer::Policy,
-                    reason: IgnoredReason::NoSuchSetting,
-                }),
-            }
+            let entry = key(&name).map(|key| Entry {
+                key,
+                value: as_kind(key, value),
+                origin: origin.clone(),
+            });
+            layer.keep(name, entry);
         }
-        layer
+        for (name, text) in policy.texts {
+            let entry = key(&name)
+                .map(|key| from_text(key, &text, origin.clone()))
+                .transpose()?;
+            layer.keep(name, entry);
+        }
+        Ok(layer)
+    }
+
+    /// `entry`, or `name` listed as a key this version has no setting for.
+    fn keep(&mut self, name: String, entry: Option<Entry>) {
+        match entry {
+            Some(entry) => self.entries.push(entry),
+            None => self.ignored.push(IgnoredSetting {
+                key: name,
+                layer: SettingLayer::Policy,
+                reason: IgnoredReason::NoSuchSetting,
+            }),
+        }
     }
 
     pub fn view(&self) -> Option<PolicyView> {

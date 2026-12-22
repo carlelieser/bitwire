@@ -35,6 +35,7 @@ impl PolicyPort for TomlPolicy {
         Ok(Some(ManagedPolicy {
             origin: self.path.display().to_string(),
             values: dotted::flatten(json),
+            ..ManagedPolicy::default()
         }))
     }
 }

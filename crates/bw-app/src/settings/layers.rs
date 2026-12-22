@@ -97,7 +97,7 @@ impl Resolved {
         };
         let mut above = from_environment(layers.environment)?;
         above.extend(from_flags(layers.flags)?);
-        let policy = PolicyLayer::new(layers.policy);
+        let policy = PolicyLayer::new(layers.policy)?;
         let mut resolved = Self {
             defaults,
             below,
@@ -260,7 +260,7 @@ fn from_flags(flags: Vec<(String, String)>) -> Result<Vec<Entry>, AppError> {
         .collect()
 }
 
-fn from_text(key: &'static Key, text: &str, origin: Origin) -> Result<Entry, AppError> {
+pub(super) fn from_text(key: &'static Key, text: &str, origin: Origin) -> Result<Entry, AppError> {
     let value = typed(key.kind, text).map_err(|reason| refused(&origin, key.name, &reason))?;
     Ok(Entry { key, value, origin })
 }

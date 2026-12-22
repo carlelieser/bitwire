@@ -117,7 +117,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 ## Not verified yet
 
-- [ ] The managed policy on Windows: the registry reader (`HKEY_LOCAL_MACHINE\Software\Policies\Bitwire`) was compiled and linted for `x86_64-pc-windows-msvc` as a crate of its own, not as part of `bw-adapter-os`, whose other dependencies cannot be cross-built on macOS; its value conversion is tested on every system, and it never read a real registry key
+- [ ] The managed policy on Windows: a read of a real `HKEY_LOCAL_MACHINE\Software\Policies\Bitwire` key. The conversion of its values (types, case, text, subkeys) is tested on every system; the Windows-only lines that open the key, list its values and subkeys, and read each value's type were not built or run on Windows
 - [ ] The managed policy on macOS: the property list reader is tested on files in a temporary folder, but no configuration profile wrote `/Library/Managed Preferences/io.github.carlelieser.bitwire.plist` and no run read one
 - [ ] The add dialog's free-space warning in the running desktop app: it was rendered in the browser preview only (the free space there is the fake engine's)
 - [ ] The OS keychain behind request contexts (`Keychain` in `bw-adapter-os`) on Windows and Linux: it is tested over keyring's in-memory store and the engine over an in-memory keychain; no key was stored in or read from a real Credential Manager or Secret Service (on macOS a throwaway entry was stored, read back, and deleted in the login Keychain with no prompt)

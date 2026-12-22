@@ -5,15 +5,17 @@
 mod file;
 mod plist;
 mod registry;
+#[cfg(windows)]
+mod windows;
 
 use bw_core::ports::{ManagedPolicy, PolicyError, PolicyPort};
 
 pub use file::TomlPolicy;
 pub use plist::PlistPolicy;
-pub use registry::{RegistryValue, from_registry};
+pub use registry::{RegistryContents, RegistryValue, from_registry};
 
 #[cfg(windows)]
-pub use registry::WindowsPolicy;
+pub use windows::WindowsPolicy;
 
 /// A machine with no managed policy.
 #[derive(Clone, Copy, Debug, Default)]

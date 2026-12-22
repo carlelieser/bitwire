@@ -21,6 +21,7 @@ fn layers(values: Value) -> Layers {
         policy: Some(ManagedPolicy {
             origin: ORIGIN.to_owned(),
             values,
+            ..ManagedPolicy::default()
         }),
         ..Layers::default()
     }

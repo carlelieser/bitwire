@@ -21,6 +21,7 @@ fn policy(values: Value) -> Option<ManagedPolicy> {
     Some(ManagedPolicy {
         origin: ORIGIN.to_owned(),
         values,
+        ..ManagedPolicy::default()
     })
 }
 
