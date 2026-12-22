@@ -5,7 +5,10 @@
 //! opening the database.
 
 // An engine's stderr may be a pipe nobody reads; it says what it must through its warnings.
-#![cfg_attr(not(test), deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro))]
+#![cfg_attr(
+    not(test),
+    deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)
+)]
 
 mod layers;
 mod notices;

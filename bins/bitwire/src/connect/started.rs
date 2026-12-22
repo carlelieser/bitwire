@@ -82,7 +82,12 @@ pub(super) fn said_besides(exited: &Exited) -> impl Iterator<Item = String> + '_
         .lines()
         .map(str::trim_end)
         .filter(|line| !line.is_empty() && Refused::find(line).is_none())
-        .map(|line| format!("the engine said: {}", line.strip_prefix("bitwired: ").unwrap_or(line)))
+        .map(|line| {
+            format!(
+                "the engine said: {}",
+                line.strip_prefix("bitwired: ").unwrap_or(line)
+            )
+        })
 }
 
 fn meaning(refusal: Option<Refusal>) -> &'static str {

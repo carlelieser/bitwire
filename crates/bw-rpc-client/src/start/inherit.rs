@@ -40,7 +40,11 @@ pub(super) fn standard_streams_only(command: &mut Command) -> io::Result<()> {
 fn open_descriptors() -> io::Result<Vec<std::os::fd::RawFd>> {
     use std::os::fd::RawFd;
 
-    let listing = if cfg!(target_os = "linux") { "/proc/self/fd" } else { "/dev/fd" };
+    let listing = if cfg!(target_os = "linux") {
+        "/proc/self/fd"
+    } else {
+        "/dev/fd"
+    };
     let mut open = Vec::new();
     for entry in std::fs::read_dir(listing)? {
         let name = entry?.file_name();

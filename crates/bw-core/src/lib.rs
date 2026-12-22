@@ -1,7 +1,10 @@
 //! Domain types, job state machine, and port traits. No async runtime, no I/O.
 
 // An engine's stderr may be a pipe nobody reads; it says what it must through its warnings.
-#![cfg_attr(not(test), deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro))]
+#![cfg_attr(
+    not(test),
+    deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)
+)]
 
 pub mod api;
 pub mod bandwidth;

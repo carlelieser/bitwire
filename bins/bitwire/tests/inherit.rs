@@ -34,5 +34,9 @@ fn a_pipe_this_run_holds_ends_when_it_lets_go_while_the_engine_runs() {
     let mut byte = [0];
     let read = reader.read(&mut byte);
     engine.kill().expect("kill");
-    assert_eq!(read.map_err(|error| error.kind()), Ok(0), "the engine holds the pipe");
+    assert_eq!(
+        read.map_err(|error| error.kind()),
+        Ok(0),
+        "the engine holds the pipe"
+    );
 }

@@ -28,7 +28,10 @@ async fn a_corrupt_response_reads_as_absent_with_a_warning() {
         ..Setup::default()
     };
     let protocol = GatedProtocol::open();
-    protocol.answer_with(ProbeResponse::capture(206, [("content-type", &b"text/plain"[..])]));
+    protocol.answer_with(ProbeResponse::capture(
+        206,
+        [("content-type", &b"text/plain"[..])],
+    ));
     let fixture = Fixture::start_over(setup, protocol, port).await;
     let input = Locator::parse(URL).expect("fixture URL");
     let add = AddJob {

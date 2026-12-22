@@ -98,7 +98,8 @@ async fn a_notice_said_before_the_refusal_is_not_taken_for_it() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
     let path = write_config(&data_dir, BAD_FILE);
-    let notice = "echo 'bitwired: notice: /old/config.toml is not read; settings come from /new/config.toml' >&2";
+    let notice =
+        "echo 'bitwired: notice: /old/config.toml is not read; settings come from /new/config.toml' >&2";
 
     let failure = refused(&Folders::in_data(data_dir), &launcher(dir.path(), notice)).await;
 

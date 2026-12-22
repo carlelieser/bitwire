@@ -193,7 +193,8 @@ async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInf
 }
 
 fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
-    let cannot = |error: std::io::Error| format!("Bitwire can't start the engine at {}: {error}.", engine.display());
+    let cannot =
+        |error: std::io::Error| format!("Bitwire can't start the engine at {}: {error}.", engine.display());
     let mut command = starting::command(engine, &folders.data, &folders.config).map_err(cannot)?;
     hide_console(&mut command);
     command.spawn().map(Spawned::new).map_err(cannot)
@@ -202,7 +203,11 @@ fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
 /// Waits for the engine to listen where it records it does, reading the
 /// record again at each try: the engine started rewrites it.
 async fn start<S: Spawn + ?Sized>(installed: &Installed<'_, S>) -> Result<(Client, Option<Child>), Failure> {
-    let Installed { folders, engine, pace } = installed;
+    let Installed {
+        folders,
+        engine,
+        pace,
+    } = installed;
     let mut process = engine.spawn(folders)?;
     for _ in 0..pace.attempts {
         if let Ok(client) = location::connect(&folders.data).await {

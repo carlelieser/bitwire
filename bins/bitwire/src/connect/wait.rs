@@ -18,7 +18,9 @@ pub(super) enum Started {
     None,
     Running(Box<dyn Launched>),
     /// Ended because another held the data folder; started again at `again`.
-    Held { again: Instant },
+    Held {
+        again: Instant,
+    },
 }
 
 /// What the last tries met.

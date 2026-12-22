@@ -142,7 +142,11 @@ async fn an_engine_that_refuses_its_settings_ends_the_wait_with_its_marked_reaso
     let dir = tempfile::tempdir().expect("temp dir");
     let began = Instant::now();
 
-    let ran = get_paused(&dir.path().join("data"), start(ended(78, &refused_settings()), 10)).await;
+    let ran = get_paused(
+        &dir.path().join("data"),
+        start(ended(78, &refused_settings()), 10),
+    )
+    .await;
 
     assert_eq!(began.elapsed(), Duration::from_secs(1), "seen at the first poll");
     assert_eq!((ran.code, ran.err.as_str()), (3, REFUSED_SETTINGS));

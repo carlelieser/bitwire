@@ -74,7 +74,9 @@ async fn a_stale_record_is_read_again_while_the_started_engine_comes_up() {
     let mut config = EngineConfig::for_data_dir(data_dir.clone()).with_policy(Arc::new(NoPolicy));
     config.endpoint = Endpoint::Socket(dir.path().join("run.sock"));
     let engine = Engine::start(config).await.expect("engine");
-    let stale = Endpoint::Socket(data_dir.join("stale.sock")).record().expect("a record");
+    let stale = Endpoint::Socket(data_dir.join("stale.sock"))
+        .record()
+        .expect("a record");
     std::fs::write(paths::endpoint_record(&data_dir), stale).expect("write a stale record");
     let folders = Folders::in_data(data_dir.clone());
     let relisting = Relisting {
@@ -106,7 +108,10 @@ async fn the_engine_works_in_its_data_folder() {
     let dir = tempfile::tempdir().expect("temp dir");
     let script = dir.path().join("engine.sh");
     let worked_in = dir.path().join("worked-in");
-    write_executable(&script, &format!("#!/bin/sh\npwd -P > '{}'\n", worked_in.display()));
+    write_executable(
+        &script,
+        &format!("#!/bin/sh\npwd -P > '{}'\n", worked_in.display()),
+    );
     let data_dir = dir.path().join("data");
 
     let stopped = link::open(&Folders::in_data(data_dir.clone()), &script).await;

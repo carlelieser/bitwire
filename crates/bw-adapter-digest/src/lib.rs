@@ -3,7 +3,10 @@
 //! instructions at run time; BLAKE3 uses its SIMD code.
 
 // An engine's stderr may be a pipe nobody reads; it says what it must through its warnings.
-#![cfg_attr(not(test), deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro))]
+#![cfg_attr(
+    not(test),
+    deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)
+)]
 
 use async_trait::async_trait;
 use bw_core::checksum::{Algorithm, Digest};
