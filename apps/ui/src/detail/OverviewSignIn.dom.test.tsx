@@ -29,8 +29,13 @@ describe("the problem alert of a failed sign-in", () => {
     expect(offers(signInError("sign_in_rejected", asked(["basic"])))).toEqual(["Sign in…"]);
   });
 
-  it("offers Sign in… for an auth_required with no detail", () => {
-    expect(offers({ kind: "auth_required" })).toEqual(["Sign in…"]);
+  it("offers Sign in… for an auth_required with no detail that carries a challenge", () => {
+    expect(offers(signInError(undefined))).toEqual(["Sign in…"]);
+  });
+
+  it("offers nothing, and says Bitwire can't answer, for an auth_required with no challenge", () => {
+    expect(offers({ kind: "auth_required" })).toEqual([]);
+    expect(screen.getByRole("alert").textContent).toContain("The server asked for a sign-in that Bitwire can't answer.");
   });
 
   it("offers nothing for credentials that may not go to the site that asked", () => {

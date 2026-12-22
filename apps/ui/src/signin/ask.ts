@@ -26,12 +26,12 @@ export function isSignInRequest(error: JobErrorView | undefined): boolean {
   return error?.kind === "auth_required" && SIGNABLE.has(error.detail);
 }
 
-/** The credentials a failed job's sign-in asks for; none when no sign-in fixes it. */
+/** The credentials a failed job's sign-in asks for; none when no sign-in fixes it, or when there is no challenge to answer. */
 export function askedKind(error: JobErrorView | undefined): CredentialKind | undefined {
-  if (error === undefined || !isSignInRequest(error)) {
+  if (error?.challenge === undefined || !isSignInRequest(error)) {
     return undefined;
   }
-  return error.challenge === undefined ? "password" : kindFor(error.challenge.schemes);
+  return kindFor(error.challenge.schemes);
 }
 
 /** The origin of a link, or `undefined` for text that is no link. */

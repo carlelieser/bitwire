@@ -27,10 +27,15 @@ describe("kindFor", () => {
 });
 
 describe("askedKind", () => {
-  it("is offered for a needed or refused sign-in, and for an auth_required without a detail", () => {
+  it("is offered for a needed or refused sign-in, and for an auth_required without a detail that carries a challenge", () => {
     expect(askedKind(failure("sign_in_needed"))).toBe("password");
     expect(askedKind(failure("sign_in_rejected"))).toBe("password");
-    expect(askedKind({ kind: "auth_required" })).toBe("password");
+    expect(askedKind(failure(undefined))).toBe("password");
+  });
+
+  it("is not offered for an auth_required that carries no challenge to answer", () => {
+    expect(askedKind({ kind: "auth_required" })).toBeUndefined();
+    expect(askedKind({ kind: "auth_required", detail: "sign_in_needed" })).toBeUndefined();
   });
 
   it("is not offered for a sign-in the job's credentials may not go to, a proxy's, or another failure", () => {

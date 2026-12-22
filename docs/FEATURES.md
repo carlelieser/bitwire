@@ -1392,8 +1392,8 @@ are not updated until scrolled into view.
 
    | Error | Text | Action |
    | --- | --- | --- |
-   | `auth_required`, `detail: sign_in_needed` or none | "The server needs a sign-in." | **Sign in…** (the sign-in sheet below); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
-   | `auth_required` with a challenge that offers no scheme Bitwire answers (`schemes` empty) | "The server asked for a sign-in that Bitwire can't answer." | — |
+   | `auth_required`, `detail: sign_in_needed` or none, with a `challenge` | "The server needs a sign-in." | **Sign in…** (the sign-in sheet below); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
+   | `auth_required` without a `challenge`, or with one that offers no scheme Bitwire answers (`schemes` empty) | "The server asked for a sign-in that Bitwire can't answer." | — |
    | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
@@ -1410,7 +1410,9 @@ are not updated until scrolled into view.
 
    **Sign-in sheet** (from **Sign in…**; a modal sheet titled "Sign in", 480 pt
    wide). It is offered for `sign_in_needed`, `sign_in_rejected`, and an
-   `auth_required` with no detail, never for `sign_in_not_sent` or
+   `auth_required` with no detail, each only when it carries a `challenge`
+   the sheet can answer (nothing else says who asked or how), never for
+   `sign_in_not_sent` or
    `proxy_sign_in_needed`: a proxy's sign-in is not a job's, and credentials
    the job may not send to the site that asked cannot be fixed by typing them
    again. It is in the alert of one selected job only, not in the row, the
