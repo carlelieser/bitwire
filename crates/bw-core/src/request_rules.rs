@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::request::RequestContext;
+use crate::request::{Referrer, RequestContext};
 
 /// The request option a refusal is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -106,16 +106,16 @@ pub fn check(context: &RequestContext) -> Result<(), RequestRefusal> {
     if let Some(user_agent) = &context.user_agent {
         check_filled(RequestField::UserAgent, "the user agent", user_agent)?;
     }
-    context.referrer.as_ref().map_or(Ok(()), check_referrer)
+    context.referrer.as_deref().map_or(Ok(()), check_referrer)
 }
 
 /// Reads `text` as a referrer, without the fragment, which browsers never send.
-pub fn referrer(text: &str) -> Result<Url, RequestRefusal> {
+pub fn referrer(text: &str) -> Result<Referrer, RequestRefusal> {
     let mut url = Url::parse(text.trim())
         .map_err(|_| RequestRefusal::new(RequestField::Referrer, "the referrer is not a URL"))?;
     url.set_fragment(None);
     check_referrer(&url)?;
-    Ok(url)
+    Ok(Referrer::new(url))
 }
 
 /// Refuses options that hold more than [`MAX_TOTAL_BYTES`] together; only

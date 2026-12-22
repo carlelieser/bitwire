@@ -124,20 +124,26 @@ fn a_referrer_is_a_plain_web_url_without_its_fragment() {
 }
 
 #[test]
-fn printed_add_params_hide_cookies_and_header_values() {
+fn printed_add_params_and_contexts_hide_cookies_header_values_and_the_referrer() {
+    let page = format!("https://example.com/{SECRET}");
     let params: AddParams = serde_json::from_value(json!({
         "inputs": ["https://example.com/file.bin"],
         "options": {
             "cookies": format!("session={SECRET}"),
             "headers": [{ "name": "Authorization", "value": format!("Bearer {SECRET}") }],
+            "referrer": page,
         },
     }))
     .expect("params");
+    let context = RequestContext {
+        referrer: Some(referrer(&page).expect("referrer")),
+        ..with_header("Authorization", SECRET)
+    };
 
-    let printed = format!("{params:?}");
-
-    assert!(!printed.contains(SECRET), "{printed}");
-    assert!(printed.contains("Authorization"), "{printed}");
+    for printed in [format!("{params:?}"), format!("{context:?}")] {
+        assert!(!printed.contains(SECRET), "{printed}");
+        assert!(printed.contains("Authorization"), "{printed}");
+    }
 }
 
 fn headers(count: usize, value_bytes: usize) -> RequestContext {

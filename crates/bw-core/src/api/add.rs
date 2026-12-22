@@ -102,8 +102,9 @@ pub struct AddOptions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_agent: Option<String>,
     /// An `http` or `https` URL sent as `Referer`, without its fragment.
+    /// It can name a private page, so it is a secret like the cookies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub referrer: Option<String>,
+    pub referrer: Option<Secret>,
 }
 
 /// One extra request header.

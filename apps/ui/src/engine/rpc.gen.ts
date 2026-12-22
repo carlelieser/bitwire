@@ -49,8 +49,9 @@ export interface AddOptions {
   queue?: string;
   /**
    * An `http` or `https` URL sent as `Referer`, without its fragment.
+   * It can name a private page, so it is a secret like the cookies.
    */
-  referrer?: string;
+  referrer?: Secret;
   /**
    * Replaces Bitwire's own `User-Agent`.
    */

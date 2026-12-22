@@ -75,11 +75,15 @@
             ]
           },
           "referrer": {
-            "description": "An `http` or `https` URL sent as `Referer`, without its fragment.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Secret"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An `http` or `https` URL sent as `Referer`, without its fragment.\nIt can name a private page, so it is a secret like the cookies."
           },
           "userAgent": {
             "description": "Replaces Bitwire's own `User-Agent`.",

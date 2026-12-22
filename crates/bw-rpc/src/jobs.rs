@@ -198,7 +198,10 @@ fn new_job(job: AddJob, input: &AddInput, context: &RequestContext) -> Result<Ne
 /// The request context `job.add`'s options give every job; the engine
 /// checks the rest of it.
 fn request_context(options: &AddOptions) -> Result<RequestContext, RpcError> {
-    let referrer = options.referrer.as_deref().map(request_rules::referrer);
+    let referrer = options
+        .referrer
+        .as_ref()
+        .map(|referrer| request_rules::referrer(referrer.expose()));
     Ok(RequestContext {
         cookies: options.cookies.clone(),
         headers: options

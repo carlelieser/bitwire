@@ -1,6 +1,6 @@
 //! A request context as it is encrypted.
 
-use bw_core::request::{CredentialRef, RequestContext, Secret};
+use bw_core::request::{CredentialRef, Referrer, RequestContext, Secret};
 use bw_core::request_rules;
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -24,7 +24,7 @@ impl From<&RequestContext> for Plain {
         Self {
             cookies: context.cookies.clone(),
             headers: context.headers.clone(),
-            referrer: context.referrer.as_ref().map(ToString::to_string),
+            referrer: context.referrer.as_deref().map(ToString::to_string),
             user_agent: context.user_agent.clone(),
             credential: context.credential.as_ref().map(|reference| reference.0.clone()),
             answers: context.answers.clone(),
@@ -46,6 +46,7 @@ pub(super) fn to_json(context: &RequestContext) -> Zeroizing<Vec<u8>> {
 impl Plain {
     pub(super) fn into_context(self) -> Option<RequestContext> {
         let referrer = self.referrer.as_deref().map(Url::parse).transpose().ok()?;
+        let referrer = referrer.map(Referrer::new);
         Some(RequestContext {
             cookies: self.cookies,
             headers: self.headers,
