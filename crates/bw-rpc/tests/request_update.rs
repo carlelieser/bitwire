@@ -110,11 +110,20 @@ async fn refusals_name_the_field_and_quote_no_value() {
     let (mut peer, id) = with_job().await;
     let header = |value: &str| json!([{ "name": "X-Token", "value": value }]);
     let updates = [
-        (json!({ "headers": header("n3w-s3cret\r\n") }), ("headers", "headers[0].value")),
+        (
+            json!({ "headers": header("n3w-s3cret\r\n") }),
+            ("headers", "headers[0].value"),
+        ),
         (json!({ "cookies": "n3w-s3cret\n" }), ("cookies", "cookies")),
         (json!({ "userAgent": " " }), ("userAgent", "userAgent")),
-        (json!({ "referrer": "ftp://n3w-s3cret.example/" }), ("referrer", "referrer")),
-        (json!({ "maxConnections": 33 }), ("maxConnections", "maxConnections")),
+        (
+            json!({ "referrer": "ftp://n3w-s3cret.example/" }),
+            ("referrer", "referrer"),
+        ),
+        (
+            json!({ "maxConnections": 33 }),
+            ("maxConnections", "maxConnections"),
+        ),
     ];
 
     for (mut change, (field, path)) in updates {

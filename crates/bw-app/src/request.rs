@@ -120,10 +120,9 @@ impl Engine {
         let mut context = self.stored_context(job).await?;
         change.apply(&mut context);
         request_rules::check(&context).map_err(AppError::RequestOption)?;
-        let revision = job
-            .context_revision
-            .checked_add(1)
-            .ok_or_else(|| AppError::InvalidInput("the job's request options cannot change again".to_owned()))?;
+        let revision = job.context_revision.checked_add(1).ok_or_else(|| {
+            AppError::InvalidInput("the job's request options cannot change again".to_owned())
+        })?;
         if context == RequestContext::default() {
             return Ok((revision, StateWrite::DeleteRequestContext(job.id)));
         }

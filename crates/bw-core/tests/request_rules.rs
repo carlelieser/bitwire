@@ -214,5 +214,8 @@ fn a_refusal_says_where_the_refused_value_is() {
     };
     assert_eq!(path(&many), "headers");
     let refusal = check(&headers(("X-Token", "a\nb"))).expect_err("refused");
-    assert_eq!(refusal.within("inputs[2].options").path, "inputs[2].options.headers[1].value");
+    assert_eq!(
+        refusal.within("inputs[2].options").path,
+        "inputs[2].options.headers[1].value"
+    );
 }

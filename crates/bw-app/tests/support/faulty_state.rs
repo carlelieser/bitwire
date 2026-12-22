@@ -9,8 +9,8 @@ use async_trait::async_trait;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::{JobLog, LogEvent};
 use bw_core::ports::{
-    HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind, StatePort,
-    StateWrite,
+    HostProfile, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
+    StatePort, StateWrite,
 };
 use bw_testkit::fakes::MemoryState;
 use tokio::sync::Semaphore;

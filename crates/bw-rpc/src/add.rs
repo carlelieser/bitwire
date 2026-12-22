@@ -54,7 +54,11 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     reply(&AddResult {
         jobs: added.jobs.iter().map(|job| job_view(engine, job)).collect(),
         skipped: added.skipped.iter().map(|job| job_view(engine, job)).collect(),
-        request_options_not_applied: added.unapplied_contexts.iter().map(|&index| wire_index(index)).collect(),
+        request_options_not_applied: added
+            .unapplied_contexts
+            .iter()
+            .map(|&index| wire_index(index))
+            .collect(),
     })
 }
 
@@ -149,9 +153,15 @@ type Secret = (RequestField, bool, fn(&OptionsChange) -> bool);
 fn check_shared_origins(params: &AddParams, inputs: &[Locator]) -> Result<(), RequestRefusal> {
     let options = &params.options;
     let secrets: [Secret; 3] = [
-        (RequestField::Headers, !options.headers.is_empty(), |own| own.headers.is_some()),
-        (RequestField::Cookies, options.cookies.is_some(), |own| own.cookies.is_some()),
-        (RequestField::Referrer, options.referrer.is_some(), |own| own.referrer.is_some()),
+        (RequestField::Headers, !options.headers.is_empty(), |own| {
+            own.headers.is_some()
+        }),
+        (RequestField::Cookies, options.cookies.is_some(), |own| {
+            own.cookies.is_some()
+        }),
+        (RequestField::Referrer, options.referrer.is_some(), |own| {
+            own.referrer.is_some()
+        }),
     ];
     for (field, _, is_replaced) in secrets.into_iter().filter(|(_, is_shared, _)| *is_shared) {
         let mut origins = params

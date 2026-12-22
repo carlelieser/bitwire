@@ -78,7 +78,8 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
 pub async fn probe(engine: &Engine, params: Value) -> Outcome {
     let params: ProbeParams = parse(params)?;
     let within = |error| app_error_within(OPTIONS, error);
-    let context = request_context(&params.options).map_err(|refusal| within(AppError::RequestOption(refusal)))?;
+    let context =
+        request_context(&params.options).map_err(|refusal| within(AppError::RequestOption(refusal)))?;
     let probe = engine
         .probe(locator(&params.input)?, context)
         .await

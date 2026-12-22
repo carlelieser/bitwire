@@ -87,7 +87,12 @@ async fn resume(fixture: &Fixture) {
 #[tokio::test(start_paused = true)]
 async fn a_row_from_before_an_update_does_not_open() {
     let fixture = held_queue(Setup::default()).await;
-    let id = fixture.engine.add(with_cookies(URL, "s=0")).await.expect("add").id;
+    let id = fixture
+        .engine
+        .add(with_cookies(URL, "s=0"))
+        .await
+        .expect("add")
+        .id;
     let added = stored(&fixture, id).await.expect("sealed");
     update(&fixture, id, cookies(Some("s=1"))).await.expect("update");
     let first = stored(&fixture, id).await.expect("sealed");
@@ -115,7 +120,12 @@ async fn a_row_from_before_an_update_does_not_open() {
 #[tokio::test(start_paused = true)]
 async fn the_attempt_after_an_update_opens_the_new_revision() {
     let fixture = held_queue(Setup::default()).await;
-    let id = fixture.engine.add(with_cookies(URL, "s=0")).await.expect("add").id;
+    let id = fixture
+        .engine
+        .add(with_cookies(URL, "s=0"))
+        .await
+        .expect("add")
+        .id;
     update(&fixture, id, cookies(Some("s=1"))).await.expect("update");
 
     let fixture = restarted(fixture).await;
@@ -131,13 +141,20 @@ async fn the_attempt_after_an_update_opens_the_new_revision() {
 #[tokio::test(start_paused = true)]
 async fn clearing_the_only_context_lets_a_later_change_make_a_key() {
     let fixture = held_queue(Setup::default()).await;
-    let id = fixture.engine.add(with_cookies(URL, "s=0")).await.expect("add").id;
+    let id = fixture
+        .engine
+        .add(with_cookies(URL, "s=0"))
+        .await
+        .expect("add")
+        .id;
     update(&fixture, id, cookies(None)).await.expect("clear");
     assert_eq!(stored(&fixture, id).await, None);
     fixture.credentials.clear();
 
     let fixture = restarted(fixture).await;
-    update(&fixture, id, cookies(Some("s=1"))).await.expect("set again");
+    update(&fixture, id, cookies(Some("s=1")))
+        .await
+        .expect("set again");
 
     assert_eq!(fixture.credentials.names().len(), 1, "a key was made");
     let context = fixture.engine.request_context(id).await.expect("opens");
@@ -147,7 +164,12 @@ async fn clearing_the_only_context_lets_a_later_change_make_a_key() {
 #[tokio::test(start_paused = true)]
 async fn a_change_makes_no_key_while_other_contexts_need_the_lost_one() {
     let fixture = held_queue(Setup::default()).await;
-    let id = fixture.engine.add(with_cookies(URL, "s=0")).await.expect("add").id;
+    let id = fixture
+        .engine
+        .add(with_cookies(URL, "s=0"))
+        .await
+        .expect("add")
+        .id;
     fixture.engine.add(with_cookies(OTHER, "t=0")).await.expect("add");
     update(&fixture, id, cookies(None)).await.expect("clear");
     fixture.credentials.clear();

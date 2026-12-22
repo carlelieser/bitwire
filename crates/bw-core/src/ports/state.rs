@@ -7,8 +7,8 @@ use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
-use crate::ports::FailureDetail;
 use crate::log::{JobLog, LogEntry, LoggedEntry};
+use crate::ports::FailureDetail;
 use crate::time::Timestamp;
 use crate::validator::Validator;
 

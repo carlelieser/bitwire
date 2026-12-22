@@ -69,10 +69,19 @@ async fn a_refused_option_names_its_field_and_adds_nothing() {
             json!({ "headers": [{ "name": "X-Token", "value": format!("{TOKEN}\r\n") }] }),
             ("headers", "headers[0].value"),
         ),
-        (json!({ "cookies": format!("{COOKIE}\n") }), ("cookies", "cookies")),
+        (
+            json!({ "cookies": format!("{COOKIE}\n") }),
+            ("cookies", "cookies"),
+        ),
         (json!({ "userAgent": "" }), ("userAgent", "userAgent")),
-        (json!({ "referrer": "ftp://example.com/" }), ("referrer", "referrer")),
-        (json!({ "maxConnections": 0 }), ("maxConnections", "maxConnections")),
+        (
+            json!({ "referrer": "ftp://example.com/" }),
+            ("referrer", "referrer"),
+        ),
+        (
+            json!({ "maxConnections": 0 }),
+            ("maxConnections", "maxConnections"),
+        ),
     ];
 
     for (options, (field, path)) in refusals {

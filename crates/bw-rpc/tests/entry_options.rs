@@ -72,8 +72,16 @@ async fn one_refused_entry_adds_nothing_and_names_where_it_is() {
     let bad = json!({ "headers": [{ "name": "X-Token", "value": "t0ken\n" }] });
     let refusals = [
         (bad, "inputs[1].options.headers[0].value", "headers"),
-        (json!({ "maxConnections": 33 }), "inputs[1].options.maxConnections", "maxConnections"),
-        (json!({ "referrer": "ftp://example.com/" }), "inputs[1].options.referrer", "referrer"),
+        (
+            json!({ "maxConnections": 33 }),
+            "inputs[1].options.maxConnections",
+            "maxConnections",
+        ),
+        (
+            json!({ "referrer": "ftp://example.com/" }),
+            "inputs[1].options.referrer",
+            "referrer",
+        ),
     ];
 
     for (own, path, field) in refusals {
@@ -85,7 +93,10 @@ async fn one_refused_entry_adds_nothing_and_names_where_it_is() {
             .expect("refused");
 
         assert_eq!(error.code, 1104);
-        assert_eq!(error.data, json!({ "kind": "invalid_input", "field": field, "path": path }));
+        assert_eq!(
+            error.data,
+            json!({ "kind": "invalid_input", "field": field, "path": path })
+        );
         assert!(!error.message.contains("t0ken"), "{}", error.message);
     }
     assert_eq!(peer.ok("job.list", json!({})).await["jobs"], json!([]));
@@ -122,11 +133,18 @@ async fn shared_secrets_reach_one_origin_only() {
     for own in [json!(null), json!("evil=own")] {
         let replaced = json!([URL, SAME_SITE, { "input": OTHER_SITE, "options": { "cookies": own } }]);
         let added = peer
-            .ok("job.add", json!({ "inputs": replaced, "options": cookies, "onDuplicate": "add" }))
+            .ok(
+                "job.add",
+                json!({ "inputs": replaced, "options": cookies, "onDuplicate": "add" }),
+            )
             .await;
         let other = request_view(&mut peer, &added["jobs"][2]["id"]).await;
         let names = other["request"]["cookies"]["names"].clone();
-        assert_ne!(names, json!(["bank"]), "the other site never gets the shared cookies");
+        assert_ne!(
+            names,
+            json!(["bank"]),
+            "the other site never gets the shared cookies"
+        );
     }
 }
 

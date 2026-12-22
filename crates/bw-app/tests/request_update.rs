@@ -153,7 +153,10 @@ async fn a_sealed_row_opens_only_under_its_own_job() {
     fixture.state.commit(vec![swap]).await.expect("commit");
 
     let read = fixture.engine.request_context(second).await;
-    assert_eq!(credential_detail(&read), Some(FailureDetail::CredentialsUnreadable));
+    assert_eq!(
+        credential_detail(&read),
+        Some(FailureDetail::CredentialsUnreadable)
+    );
     let queue = fixture.engine.default_queue();
     fixture.engine.resume_queue(queue).await.expect("resume");
     let failed = fixture
@@ -192,7 +195,10 @@ async fn a_change_without_the_keychain_changes_nothing() {
     };
     let refused = update(&restarted, id, change).await;
 
-    assert_eq!(credential_detail(&refused), Some(FailureDetail::CredentialsUnavailable));
+    assert_eq!(
+        credential_detail(&refused),
+        Some(FailureDetail::CredentialsUnavailable)
+    );
     assert_eq!(stored(&restarted, id).await, Some(before));
     assert_eq!(restarted.engine.job(id).await.expect("job").state, State::Queued);
 }
