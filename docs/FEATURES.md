@@ -1248,7 +1248,8 @@ without the job's own connection limit, the referrer as its site alone with
 {names}. Values are not shown." ("1 header saved: {name}. Its value is not
 shown."). The engine never reports a header or cookie value (ARCHITECTURE
 §9.2), so no value is shown and the tab has no **Show** button; the link,
-user agent, and referrer are set in the mono face. **Copy request** copies the
+user agent, and referrer are set in the mono face; a link with a user name or
+password in it is shown and copied without them. **Copy request** copies the
 rows as a line each, label then text, and confirms "Copied request". **Edit…**
 opens the job editor; it is offered for a download that is not finished while
 the engine answers, also when the options cannot be read. A **Last response**

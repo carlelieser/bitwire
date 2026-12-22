@@ -54,6 +54,26 @@ describe("requestRows", () => {
   });
 });
 
+describe("a link with a user name and password", () => {
+  const SIGNED_IN = "https://alice:s3cret@example.com/a.iso?x=1";
+  const rows = requestRows({ input: SIGNED_IN }, {});
+
+  it("is shown without them", () => {
+    expect(rows[0]?.text).toBe("https://example.com/a.iso?x=1");
+  });
+
+  it("is copied without them", () => {
+    expect(requestText(rows)).not.toMatch(/alice|s3cret/);
+    expect(requestText(rows)).toContain("Link: https://example.com/a.iso?x=1");
+  });
+
+  it("is left as it is when it has none, whatever it points at", () => {
+    for (const link of [LINK, "magnet:?xt=urn:btih:abc&dn=a", "/Users/me/a.torrent", "https://example.com/a@b"]) {
+      expect(requestRows({ input: link }, {})[0]?.text).toBe(link);
+    }
+  });
+});
+
 describe("requestText", () => {
   it("is a line a row, label and text", () => {
     expect(requestText(rowsOf({ headerNames: ["X-Token"] }))).toBe(

@@ -23,11 +23,22 @@ function machine(label: string, text: string, note?: string): RequestRow {
   return { label, text, isMonospace: true, ...(note === undefined ? {} : { note }) };
 }
 
+/** The link without a user name or password, which the engine reports as the person typed the link. */
+export function withoutUserinfo(link: string): string {
+  const url = URL.parse(link);
+  if (url === null || (url.username === "" && url.password === "")) {
+    return link;
+  }
+  url.username = "";
+  url.password = "";
+  return url.href;
+}
+
 /** The tab's rows for a job and what `job.get` reported of its options. */
 export function requestRows(job: Pick<JobView, "input" | "maxConnections">, view: RequestView): RequestRow[] {
   const saved = savedOf(job.maxConnections, view);
   return [
-    machine("Link", job.input),
+    machine("Link", withoutUserinfo(job.input)),
     saved.userAgent === "" ? plain("User agent", "Bitwire's own") : machine("User agent", saved.userAgent),
     saved.referrer === "" ? plain("Referrer", "None") : machine("Referrer", saved.referrer, REFERRER_NOTE),
     plain("Headers", savedSummary("header", saved.headerNames, saved.headerNames.length) ?? "None"),
