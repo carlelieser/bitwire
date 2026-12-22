@@ -192,7 +192,7 @@
             "type": "string"
           },
           "name": {
-            "description": "1 to 64 characters, unlike any other name in its list ignoring case.",
+            "description": "1 to 64 characters that are a folder's name as they are, unlike\nany other category's name in NFC and ignoring case.",
             "type": "string"
           }
         },
@@ -1061,7 +1061,6 @@
         "description": "A job as clients see it.",
         "properties": {
           "category": {
-            "default": "other",
             "description": "The id of its category (FEATURES F-3.3).",
             "type": "string"
           },
@@ -1160,7 +1159,6 @@
             "type": "string"
           },
           "isCategoryChosen": {
-            "default": false,
             "description": "The person set the category; otherwise the job's name and media\ntype give it.",
             "type": "boolean"
           },
@@ -1280,6 +1278,8 @@
           "name",
           "input",
           "state",
+          "category",
+          "isCategoryChosen",
           "completedBytes",
           "createdAt"
         ],

@@ -38,7 +38,7 @@ export function categoryFields(chosen: string | undefined, name: string): Pick<J
 }
 
 /** `job.update`'s category: one set by hand, or `null` for the one the name gives. */
-export function categoryChange(chosen: string | null | undefined, name: string): Pick<JobView, "category" | "isCategoryChosen"> {
+export function categoryChange(chosen: string | null | undefined, name: string): Partial<Pick<JobView, "category" | "isCategoryChosen">> {
   if (chosen === undefined) {
     return {};
   }

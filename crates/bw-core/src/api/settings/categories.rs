@@ -16,7 +16,8 @@ pub struct CategorySetting {
     /// `programs`, `disk_images`, `other`. Made by a person: 1 to 64
     /// lowercase letters, digits, and `-`, starting with a letter or digit.
     pub id: String,
-    /// 1 to 64 characters, unlike any other name in its list ignoring case.
+    /// 1 to 64 characters that are a folder's name as they are, unlike
+    /// any other category's name in NFC and ignoring case.
     pub name: String,
     /// Extensions without the dot, matched in any case; at most 64.
     #[serde(default)]

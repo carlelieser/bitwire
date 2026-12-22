@@ -122,7 +122,8 @@ export interface CategorySetting {
    */
   id: string;
   /**
-   * 1 to 64 characters, unlike any other name in its list ignoring case.
+   * 1 to 64 characters that are a folder's name as they are, unlike
+   * any other category's name in NFC and ignoring case.
    */
   name: string;
 }
@@ -477,7 +478,7 @@ export interface JobView {
   /**
    * The id of its category (FEATURES F-3.3).
    */
-  category?: string;
+  category: string;
   /**
    * The digests the file must match, in the order they were learned.
    */
@@ -532,7 +533,7 @@ export interface JobView {
    * The person set the category; otherwise the job's name and media
    * type give it.
    */
-  isCategoryChosen?: boolean;
+  isCategoryChosen: boolean;
   /**
    * Only from `job.get` with `include: ["log"]`.
    */

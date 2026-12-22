@@ -47,11 +47,9 @@ pub struct JobView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub directory: Option<String>,
     /// The id of its category (FEATURES F-3.3).
-    #[serde(default = "other")]
     pub category: String,
     /// The person set the category; otherwise the job's name and media
     /// type give it.
-    #[serde(default)]
     pub is_category_chosen: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_bytes: Option<u64>,
@@ -130,10 +128,6 @@ pub struct DiskFullView {
     /// when the size is unknown or the volume had room again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needed_bytes: Option<u64>,
-}
-
-fn other() -> String {
-    crate::category::OTHER.to_owned()
 }
 
 /// Why a paused job waits, or what a failed one failed with.
