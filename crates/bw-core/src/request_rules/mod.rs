@@ -78,7 +78,9 @@ impl RequestRefusal {
         self.at(&format!("headers[{index}].{part}"))
     }
 
-    fn at(mut self, path: &str) -> Self {
+    /// The same refusal at `path` in the params, such as a link's.
+    #[must_use]
+    pub fn at(mut self, path: &str) -> Self {
         path.clone_into(&mut self.path);
         self
     }

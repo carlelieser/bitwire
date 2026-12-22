@@ -11,7 +11,7 @@ use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
 use bw_core::ports::{DomainEvent, JobRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::request::RequestContext;
-use bw_core::request_rules;
+use bw_core::request_rules::{self, RequestRefusal};
 
 use crate::contexts::FIRST_REVISION;
 use crate::edit::valid_name;
@@ -80,13 +80,13 @@ fn unsealed(contexts: &HashMap<JobId, (usize, RequestContext)>, extras: &Extras)
 /// `new` with the user name and password its link holds moved into its
 /// credentials, unless it has its own, and gone from the link it stores
 /// and reports.
-fn login_moved(mut new: NewJob) -> NewJob {
-    let (input, login) = request_rules::take_login(new.job.input);
+fn login_moved(mut new: NewJob) -> Result<NewJob, RequestRefusal> {
+    let (input, login) = request_rules::take_login(new.job.input)?;
     new.job.input = input;
     if new.context.credentials.is_none() {
         new.context.credentials = login;
     }
-    new
+    Ok(new)
 }
 
 /// What `Engine::add_all` did.
@@ -121,7 +121,7 @@ impl Engine {
         let mut extras = Extras::default();
         let mut contexts = HashMap::new();
         for (index, add) in adds.into_iter().enumerate() {
-            let new = login_moved(add.into());
+            let new = login_moved(add.into()).map_err(AppError::RequestOption)?;
             request_rules::check(&new.context).map_err(AppError::RequestOption)?;
             request_rules::check_sent_to(&new.context, &new.job.input).map_err(AppError::RequestOption)?;
             check_connections(new.max_connections).map_err(AppError::RequestOption)?;

@@ -8,6 +8,7 @@ use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, AddResult};
 use bw_core::api::request::OptionsChange;
 use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::Checksum;
+use bw_core::locator::Locator;
 use bw_core::request::RequestContext;
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use serde_json::Value;
@@ -30,7 +31,8 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     let inputs = params
         .inputs
         .iter()
-        .map(|input| locator(input.input()))
+        .enumerate()
+        .map(|(index, input)| link(index, input))
         .collect::<Result<Vec<_>, _>>()?;
     let takes = |index: usize, field| takes_shared(&params.inputs[index], field);
     request_rules::check_one_origin(&shared.context, &inputs, takes)
@@ -57,6 +59,20 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
             .map(|&index| wire_index(index))
             .collect(),
     })
+}
+
+/// The entry's input, refused at its own path when the login it holds could
+/// not be sent; the engine moves that login into the credentials.
+fn link(index: usize, input: &AddInput) -> Result<Locator, RpcError> {
+    let link = locator(input.input())?;
+    if let Err(refusal) = request_rules::take_login(link.clone()) {
+        let path = match input {
+            AddInput::Input(_) => format!("inputs[{index}]"),
+            AddInput::Entry(_) => format!("inputs[{index}].input"),
+        };
+        return Err(refused(refusal.at(&path)));
+    }
+    Ok(link)
 }
 
 /// The call's folder, which must be absolute.

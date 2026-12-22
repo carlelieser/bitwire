@@ -39,7 +39,7 @@ impl Engine {
     /// Replaces a failed job's link and queues it again; its progress stays
     /// when the new link serves the same file (ARCHITECTURE §7.3).
     pub async fn refresh_source(&self, id: JobId, input: Locator) -> Result<JobRecord, AppError> {
-        if request_rules::take_login(input.clone()).1.is_some() {
+        if !matches!(request_rules::take_login(input.clone()), Ok((_, None))) {
             let reason = "the new link must not hold a user name or password; give them as credentials";
             return Err(AppError::InvalidInput(reason.to_owned()));
         }

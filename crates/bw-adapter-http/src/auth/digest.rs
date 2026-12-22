@@ -2,10 +2,27 @@
 //! 2069, over MD5 and SHA-256 and their `-sess` forms.
 
 use md5::Md5;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use sha2::{Digest as _, Sha256};
 use zeroize::Zeroizing;
 
 use super::challenge::Challenge;
+
+/// What an `ext-value` leaves unescaped besides letters and digits
+/// (RFC 8187 §3.2.1, `attr-char`).
+const ATTR_CHAR: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'!')
+    .remove(b'#')
+    .remove(b'$')
+    .remove(b'&')
+    .remove(b'+')
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'^')
+    .remove(b'_')
+    .remove(b'`')
+    .remove(b'|')
+    .remove(b'~');
 
 /// The most bytes Bitwire keeps of a server's realm, nonce, or opaque,
 /// which it sends back with every answer.
@@ -146,8 +163,8 @@ pub(crate) fn authorization(challenge: &DigestChallenge, answer: &Answer<'_>) ->
     };
     let response = algorithm.hash(&joined);
     let mut header = format!(
-        "Digest username={}, realm={}, uri={}, algorithm={}, nonce={}",
-        quoted(answer.user_name),
+        "Digest {}, realm={}, uri={}, algorithm={}, nonce={}",
+        user_name_param(answer.user_name),
         quoted(&challenge.realm),
         quoted(answer.uri),
         algorithm.name(),
@@ -164,6 +181,15 @@ pub(crate) fn authorization(challenge: &DigestChallenge, answer: &Answer<'_>) ->
         header.push_str(&format!(", opaque={}", quoted(opaque)));
     }
     Zeroizing::new(header)
+}
+
+/// `username`, or `username*` in UTF-8 for a name a quoted string cannot
+/// carry (RFC 7616 §3.4.4).
+fn user_name_param(user_name: &str) -> String {
+    if user_name.is_ascii() {
+        return format!("username={}", quoted(user_name));
+    }
+    format!("username*=UTF-8''{}", utf8_percent_encode(user_name, ATTR_CHAR))
 }
 
 fn bounded(value: &str) -> Option<String> {

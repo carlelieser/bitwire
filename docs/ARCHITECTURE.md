@@ -1181,11 +1181,15 @@ Conventions:
   (the `Cookie` header's value), `userAgent` (replaces Bitwire's),
   `referrer`, and `credentials`: `{ scheme: "password", userName,
   password, allowUnencrypted? }` or `{ scheme: "bearer", token,
-  allowUnencrypted? }`. A user name is printable ASCII without a colon, a
-  password holds no control character, a token is `token68`, each at most
-  8 KiB and counted in the 64 KiB; credentials for an `http` input need
-  `allowUnencrypted: true`. A URL input's own user name and password
-  become its credentials unless it is given some, and leave the URL. A header name is an RFC 9110 token and is none of `Host`,
+  allowUnencrypted? }`. A user name is text in any script without a
+  control character or a colon (Basic sends it in UTF-8, Digest as
+  `username*`), a password holds no control character, a token is
+  `token68`, each at most 8 KiB and counted in the 64 KiB; credentials
+  for an `http` input need `allowUnencrypted: true`. A URL input's own
+  user name and password become its credentials unless it is given some,
+  and leave the URL; ones that break these rules are refused at the
+  input's own path (`inputs[0]`, `inputs[1].input`, `input` for
+  `job.probe`). A header name is an RFC 9110 token and is none of `Host`,
   `Range`, `If-Range`, `Accept-Encoding`, `Want-Repr-Digest`,
   `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `TE`,
   `Trailer`, `Upgrade`, `Proxy-Authorization`, `Proxy-Connection`, which

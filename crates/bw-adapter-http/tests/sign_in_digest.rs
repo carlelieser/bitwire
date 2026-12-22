@@ -101,3 +101,17 @@ async fn a_sess_challenge_without_qop_is_not_answered() {
     assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
     assert_eq!(signed.authorizations(), [None]);
 }
+
+#[tokio::test]
+async fn a_user_name_beyond_ascii_signs_in_with_each_scheme() {
+    for scheme in [Scheme::Basic, Scheme::DigestSha256] {
+        let signed = plain().await;
+        signed
+            .server
+            .protect(support::PATH, SignIn::new(&[scheme], "Zoë 名前", "right"));
+
+        let body = signed.download(&password("Zoë 名前", "right")).await;
+
+        assert_eq!(body.expect("the download signs in"), BODY, "{scheme:?}");
+    }
+}

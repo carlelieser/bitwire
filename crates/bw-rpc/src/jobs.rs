@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::commands::jobs_result;
 use crate::errors::{app_error, invalid_params};
-use crate::request::{app_error_within, request_context};
+use crate::request::{app_error_within, refused, request_context};
 use crate::select::Selected;
 use crate::{Outcome, parse, reply};
 
@@ -47,7 +47,8 @@ pub async fn probe(engine: &Engine, params: Value) -> Outcome {
     let within = |error| app_error_within(OPTIONS, error);
     let mut context =
         request_context(&params.options).map_err(|refusal| within(AppError::RequestOption(refusal)))?;
-    let (input, login) = request_rules::take_login(locator(&params.input)?);
+    let (input, login) = request_rules::take_login(locator(&params.input)?)
+        .map_err(|refusal| refused(refusal.at("input")))?;
     if context.credentials.is_none() {
         context.credentials = login;
     }

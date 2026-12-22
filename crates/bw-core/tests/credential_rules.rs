@@ -21,7 +21,7 @@ fn credentials(can_send_unencrypted: bool) -> Credentials {
 }
 
 fn link_login(link: &str) -> Credentials {
-    let (_, login) = take_login(Locator::Url(url(link)));
+    let (_, login) = take_login(Locator::Url(url(link))).expect("a login the job can send");
     login.expect("the link's login")
 }
 
@@ -76,4 +76,30 @@ fn credentials_go_to_their_own_origin_over_http_only_when_allowed() {
     assert!(may_send_to(&credentials(true), &bound, &url("http://example.com/b")));
     assert!(!may_send_to(&credentials(false), &bound, &url("http://example.com/b")));
     assert!(!may_send_to(&credentials(true), &url("https://example.com/a"), &url("http://example.com/a")));
+}
+
+#[test]
+fn a_user_name_may_be_in_any_script() {
+    let context = bw_core::request::RequestContext {
+        credentials: Some(Credentials {
+            login: Login::Password {
+                user_name: Secret::new("Zoë 名前"),
+                password: Secret::new("s3cret"),
+            },
+            can_send_unencrypted: false,
+        }),
+        ..Default::default()
+    };
+
+    assert_eq!(bw_core::request_rules::check(&context), Ok(()));
+}
+
+#[test]
+fn a_link_login_the_job_cannot_send_is_refused_at_the_link() {
+    let link = Locator::Url(url("https://ann%3Ax:s3cret@example.com/a"));
+
+    let refusal = take_login(link).expect_err("a colon in the user name");
+
+    assert_eq!(refusal.path, "input");
+    assert_eq!(refusal.field, bw_core::request_rules::RequestField::Credentials);
 }

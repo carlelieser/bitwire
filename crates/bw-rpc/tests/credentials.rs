@@ -142,3 +142,18 @@ async fn refusals_name_the_credentials_and_quote_no_value() {
     let update = json!({ "id": id, "credentials": spaced });
     refused(peer.call("job.update", update).await.error, "credentials.token");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_link_login_with_a_colon_is_refused_at_the_link() {
+    let mut peer = held().await;
+    let link = "https://ann-us3r%3Ax:pa55-s3cret@example.com/file.bin";
+    let cases = [
+        (json!({ "inputs": [link] }), "inputs[0]"),
+        (json!({ "inputs": [URL, { "input": link }] }), "inputs[1].input"),
+    ];
+    for (params, path) in cases {
+        refused(peer.call("job.add", params).await.error, path);
+    }
+    refused(peer.call("job.probe", json!({ "input": link })).await.error, "input");
+    assert_eq!(peer.ok("job.list", json!({})).await["jobs"], json!([]));
+}
