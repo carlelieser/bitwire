@@ -155,10 +155,23 @@ export function displayName(entry: Entry): string {
   return typed === "" ? suggestedName(entry) : typed;
 }
 
-/** The category the rules give the row now: its name, and the media type its probe reported. */
+/** What the engine makes the job's name from: the typed name, else the probe's, else the link's last path segment, empty when the path ends in a slash. */
+function nameForRules(entry: Entry): string {
+  const typed = (entry.name ?? "").trim();
+  if (typed !== "") {
+    return typed;
+  }
+  if (entry.status.kind === "ready" && entry.status.probe.suggestedName !== undefined) {
+    return entry.status.probe.suggestedName;
+  }
+  const url = URL.parse(entry.input);
+  return url === null ? entry.input : decodeURIComponent(url.pathname.split("/").pop() ?? "");
+}
+
+/** The category the rules give the row now: the name the engine will save it under, and the media type its probe reported. */
 export function automaticCategory(entry: Entry, items: readonly CategoryItem[]): string {
   const mediaType = entry.status.kind === "ready" ? entry.status.probe.mime : undefined;
-  return assignCategory(displayName(entry), mediaType, items);
+  return assignCategory(nameForRules(entry), mediaType, items);
 }
 
 const FRIENDLY_TYPES: Record<string, string> = {

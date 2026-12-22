@@ -6,6 +6,7 @@
 
 import builtinTable from "../../../../api/builtin-categories.json";
 import type { CategoryItem } from "../categories/list";
+import { sanitizeName } from "./filename";
 
 export const OTHER = "other";
 
@@ -33,10 +34,10 @@ function inMatchOrder(items: readonly CategoryItem[]): CategoryItem[] {
   return [...items.filter((item) => !item.isBuiltin), ...items.filter((item) => item.isBuiltin)];
 }
 
-/** The id of the category a file of this name and media type is in. */
+/** The id of the category a file suggested as this name, with this media type, is in: the engine sorts the name it saves the file under. */
 export function assignCategory(name: string, mediaType: string | undefined, items: readonly CategoryItem[]): string {
   const all = inMatchOrder(items);
-  const extension = extensionOf(name);
+  const extension = extensionOf(sanitizeName(name));
   const byExtension = extension === undefined ? undefined : all.find((category) => category.extensions.includes(extension));
   const typeId = mediaType === undefined ? undefined : builtinForType(mediaType);
   const byType = typeId === undefined ? undefined : all.find((category) => category.id === typeId);

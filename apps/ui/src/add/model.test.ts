@@ -206,4 +206,12 @@ describe("a row's category", () => {
     expect(automaticCategory(probed(row("download"), "application/pdf"), lists)).toBe("documents");
     expect(automaticCategory(probed(row("film.mkv"), "application/pdf"), lists)).toBe("anime");
   });
+
+  it("follows the name the engine will save the file under, so a link ending in a slash is the fallback name", () => {
+    expect(automaticCategory({ ...row("report.pdf"), name: "report.pdf " }, lists)).toBe("documents");
+    expect(automaticCategory(row("movie.mkv."), lists)).toBe("anime");
+    expect(automaticCategory(row("files.zip/"), lists)).toBe("other");
+    const ready = { ...row("files.zip/"), status: { kind: "ready" as const, probe: { hasRanges: true, mime: "application/pdf" } } };
+    expect(automaticCategory(ready, lists)).toBe("documents");
+  });
 });

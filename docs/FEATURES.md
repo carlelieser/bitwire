@@ -2327,16 +2327,22 @@ names them only before the first read). The settings (`categories.builtin`,
 when the dialog opens and kept current from `settings.changed` and
 `events.resync`, so a rename or a new category shows at once.
 
-- **What Automatic shows.** The window gives the row's current name (the one
-  typed, else the probe's, else the link's) the engine's rules (F-3.3): the
-  name's extension first (the extensions in the settings, which a person
+- **What Automatic shows.** The window gives the name the engine will save the
+  row under (the one typed, else the probe's, else the link's last path
+  segment, which is empty when the path ends in a slash) the engine's rules
+  (F-3.3), after the engine's own cleaning of a name: its last path component,
+  with control and bidi-override characters, leading whitespace, and trailing
+  dots and whitespace removed, cut at 255 bytes, and `download` when nothing is
+  left, so `report.pdf ` is Documents, `movie.mkv.` Video, and a link ending
+  `/files.zip/` Other. (The `_` the engine puts before a Windows device name
+  changes no extension and is not applied.) The name's extension first (the extensions in the settings, which a person
   can edit for a built-in category too), the person's categories before the
   built-in ones, then, once the probe has answered, the media type it reports, else Other.
   `job.probe` reports a media type and no category, so the window applies the
   same table (`api/builtin-categories.json`) and the settings' extension lists
   itself; its tests run the engine's cases. The job's own probe sorts it again
   when it runs, so the real category can differ from the preview only where
-  that probe reports another media type. While the settings are unread, or
+  that probe reports another media type or another file name. While the settings are unread, or
   could not be read, the field offers only **Automatic**, disabled, and says
   "Bitwire couldn't read the categories: {reason}" under itself.
 - **Sent as.** A category chosen is the entry's own `category` in `job.add`

@@ -51,12 +51,19 @@ describe("the engine's cases", () => {
     }
   });
 
+  it("sorts the name the engine saves the file under: no trailing dots or spaces, no control characters, the last path component, cut at 255 bytes", () => {
+    const cases: [string, string][] = [["report.pdf ", "documents"], ["movie.mkv.", "video"], ["  clip.mp4", "video"], ["pa\u0000per.pdf", "documents"], ["a/b/photo.png", "images"], [`${"a".repeat(300)}.zip`, OTHER]];
+    for (const [name, expected] of cases) {
+      expect(assigned(name), name).toBe(expected);
+    }
+  });
+
   it("lets the extension win over the media type", () => {
     expect(assigned("setup.exe", "application/pdf")).toBe("programs");
   });
 
   it("puts a file no category claims in Other, and sorts nothing by the types servers send for every file", () => {
-    const cases: [string, string | undefined][] = [["README", undefined], [".profile", undefined], ["notes.unknown", "application/octet-stream"], ["page", "not a media type"], ["download", "text/plain"], ["library", "application/java-archive"], ["trailing.", undefined]];
+    const cases: [string, string | undefined][] = [["README", undefined], [".profile", undefined], ["notes.unknown", "application/octet-stream"], ["page", "not a media type"], ["download", "text/plain"], ["library", "application/java-archive"], ["slides.key", undefined], ["trailing.", undefined]];
     for (const [name, mediaType] of cases) {
       expect(assigned(name, mediaType), name).toBe(OTHER);
     }

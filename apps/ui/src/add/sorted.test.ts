@@ -29,6 +29,12 @@ describe("sortedFolders", () => {
     expect(sortedFolders([{ ...row("a.mkv"), category: "archives" }], settings(true))).toEqual({ folders: ["/Users/me/Downloads/Archives"], names: ["Archives"] });
   });
 
+  it("goes by the name the engine saves under, so a trailing space or dot or a link ending in a slash sorts as the engine does", () => {
+    expect(sortedFolders([{ ...row("a.pdf"), name: "a.pdf " }], settings(true))?.names).toEqual(["Documents"]);
+    expect(sortedFolders([row("a.mkv.")], settings(true))?.names).toEqual(["Anime"]);
+    expect(sortedFolders([row("a.zip/")], settings(true))).toEqual({ folders: ["/Users/me/Downloads/Other"], names: ["Other"] });
+  });
+
   it("lists each folder and name once, for the rows to be added only", () => {
     const rows = [row("a.pdf"), row("b.txt"), row("c.mkv"), { ...row("d.zip"), isChecked: false }];
 
