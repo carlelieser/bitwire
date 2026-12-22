@@ -59,7 +59,10 @@ async fn a_preview_of_names_needs_admin_as_it_tells_which_files_exist() {
         assert_eq!(error.data, json!({ "kind": "forbidden" }), "under {scope:?}");
     }
     let (mut admin, mut sent) = session(Scope::Admin).await;
-    assert!(admin.handle(&message).await.is_none(), "answered apart, not in turn");
+    assert!(
+        admin.handle(&message).await.is_none(),
+        "answered apart, not in turn"
+    );
     let reply = sent.recv().await.expect("a reply");
     let admitted: Response = serde_json::from_slice(&reply).expect("a response");
     let refusal = admitted.error.map(|error| error.code);
