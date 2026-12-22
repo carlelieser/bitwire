@@ -60,6 +60,7 @@ Job data the API doesn't report, which the detail pane needs:
 | Managed policy that locks keys | — | Unscheduled |
 | `bitwire config`, including `config show --effective` | CLI | Phase 4 |
 | Keys for features not built yet, such as upload speed limits and file conflicts | Their features | With each feature |
+| Limits: **Yield to other apps** (`limits.auto`) | Auto limit (ARCHITECTURE §7.4) | v1.0 |
 
 Running downloads keep the settings they started with. This is by design for now.
 
@@ -71,7 +72,6 @@ Running downloads keep the settings they started with. This is by design for now
 | --- | --- | --- |
 | Sidebar **Categories** group (FEATURES §5 "Sidebar"); the sidebar lists All, the states, and the queues | Categories in the engine (F-3.3) | Unscheduled |
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
-| **Speed limit** field in the queue sheet (FEATURES §5 "Sidebar") | Bandwidth limiter | Phase 3 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
 | Plugin actions in the job context menu and the command palette (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
 | Search and filter, and the palette's "Search downloads for…" row | History search | Phase 4 |
@@ -83,7 +83,7 @@ Running downloads keep the settings they started with. This is by design for now
 | General: category folders, open at login, language | Their features | With each feature |
 | Downloads: file conflicts, checksum discovery, history retention; only **Clear completed** is there | Their features | With each feature |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
-| Sections for Limits, Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
+| Sections for Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 
 ### Tray and menu bar
 
