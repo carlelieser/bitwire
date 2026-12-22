@@ -197,22 +197,20 @@ async fn a_list_of_ids_keeps_only_those_jobs(state: &dyn StatePort, jobs: &[JobR
     ];
     for (filter, expected) in cases {
         let query = JobQuery {
-            filter: filter.clone(),
+            filter,
             ..in_queue(by_name, 100)
         };
-        let found = state.list_job_ids(&query).await.expect("find job ids").items;
-        let total = state.count_jobs(&filter).await.expect("count jobs");
-        assert_eq!(
-            found.iter().map(|cursor| cursor.id).collect::<Vec<_>>(),
-            expected,
-            "{filter:?}"
-        );
-        assert_eq!(
-            total,
-            u64::try_from(expected.len()).expect("small"),
-            "total of {filter:?}"
-        );
+        assert_lists(state, &query, &expected).await;
     }
+}
+
+/// The ids page of `query` lists `expected`, and so does its total.
+async fn assert_lists(state: &dyn StatePort, query: &JobQuery, expected: &[JobId]) {
+    let page = state.list_job_ids(query).await.expect("list job ids");
+    let found: Vec<JobId> = page.items.iter().map(|cursor| cursor.id).collect();
+    let total = u64::try_from(expected.len()).expect("small");
+    assert_eq!(found, expected, "{:?}", query.filter);
+    assert_eq!(page.total, Some(total), "total of {:?}", query.filter);
 }
 
 async fn found_jobs_keep_their_checksums(state: &dyn StatePort, jobs: &[JobRecord]) {
