@@ -1,7 +1,7 @@
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
-use bw_core::ports::{JobMatch, JobQuery, JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord, QueueRecord, StatePort, StateWrite};
 use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
@@ -101,6 +101,7 @@ fn searched(text: &str) -> JobQuery {
     };
     JobQuery {
         filter,
+        order: JobOrder::default(),
         after: None,
         limit: 10,
     }

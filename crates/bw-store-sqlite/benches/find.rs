@@ -6,7 +6,8 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{JobState, PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{
-    JobMatch, JobQuery, JobRecord, QueueRecord, SizeRange, StatePort, StateWrite, TimeRange,
+    Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, QueueRecord, SizeRange, SortBy, StatePort,
+    StateWrite, TimeRange,
 };
 use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
@@ -137,18 +138,35 @@ fn every_word_narrowed(jobs: u64) -> JobMatch {
 fn first_page(filter: JobMatch) -> JobQuery {
     JobQuery {
         filter,
+        order: JobOrder::default(),
         after: None,
         limit: PAGE,
     }
 }
 
-/// The page that starts nine tenths of the way through the jobs.
-fn deep(filter: JobMatch, jobs: u64) -> JobQuery {
-    let n = jobs - jobs / 10;
+fn sorted(filter: JobMatch, by: SortBy, direction: Direction) -> JobQuery {
     JobQuery {
-        after: Some(job(n, jobs).id),
+        order: JobOrder { by, direction },
         ..first_page(filter)
     }
+}
+
+/// The page that starts nine tenths of the way through the jobs.
+fn deep(query: JobQuery, jobs: u64) -> JobQuery {
+    let n = jobs - jobs / 10;
+    JobQuery {
+        after: Some(JobCursor::after(&job(n, jobs), query.order.by)),
+        ..query
+    }
+}
+
+fn sorts() -> Vec<(&'static str, SortBy, Direction)> {
+    vec![
+        ("added_newest", SortBy::Added, Direction::Descending),
+        ("name", SortBy::Name, Direction::Ascending),
+        ("size_largest", SortBy::Size, Direction::Descending),
+        ("state", SortBy::State, Direction::Ascending),
+    ]
 }
 
 fn lookups(jobs: u64) -> Vec<(&'static str, JobQuery)> {
@@ -177,8 +195,46 @@ fn lookups(jobs: u64) -> Vec<(&'static str, JobQuery)> {
         ("rare_queue", first_page(rare)),
         ("rare_state_at_end", first_page(paused)),
         ("word_and_state", first_page(word_and_state)),
-        ("deep_cursor", deep(JobMatch::default(), jobs)),
-        ("every_word_deep_cursor", deep(text("example"), jobs)),
+        ("deep_cursor", deep(first_page(JobMatch::default()), jobs)),
+        ("every_word_deep_cursor", deep(first_page(text("example")), jobs)),
+    ]
+}
+
+fn sorted_lookups(jobs: u64) -> Vec<(String, JobQuery)> {
+    let paused = JobMatch {
+        states: vec![JobState::Paused],
+        ..JobMatch::default()
+    };
+    let mut lookups = Vec::new();
+    for (name, by, direction) in sorts() {
+        let all = sorted(JobMatch::default(), by, direction);
+        lookups.push((format!("sort_{name}"), all.clone()));
+        lookups.push((format!("sort_{name}_deep_cursor"), deep(all, jobs)));
+        lookups.push((
+            format!("sort_{name}_every_word"),
+            sorted(text("example"), by, direction),
+        ));
+        lookups.push((format!("sort_{name}_word"), sorted(text("ubuntu"), by, direction)));
+        lookups.push((
+            format!("sort_{name}_rare_state"),
+            sorted(paused.clone(), by, direction),
+        ));
+    }
+    lookups
+}
+
+fn counts(jobs: u64) -> Vec<(&'static str, JobMatch)> {
+    let paused = JobMatch {
+        states: vec![JobState::Paused],
+        ..JobMatch::default()
+    };
+    vec![
+        ("all", JobMatch::default()),
+        ("every_word", text("example")),
+        ("word", text("ubuntu")),
+        ("every_word_narrowed", every_word_narrowed(jobs)),
+        ("filters", filtered(jobs)),
+        ("rare_state", paused),
     ]
 }
 
@@ -186,9 +242,18 @@ fn measure(runtime: &Runtime, jobs: u64, iterations: u32) {
     let dir = tempfile::tempdir().expect("temp dir");
     let store = SqliteStore::open(&dir.path().join("bench.db")).expect("open");
     fill(&store, runtime, jobs);
-    for (name, query) in lookups(jobs) {
-        bench::per_iteration(&format!("store/find_{name}_{}k", jobs / 1_000), iterations, || {
+    let size = jobs / 1_000;
+    let named = lookups(jobs)
+        .into_iter()
+        .map(|(name, query)| (name.to_owned(), query));
+    for (name, query) in named.chain(sorted_lookups(jobs)) {
+        bench::per_iteration(&format!("store/find_{name}_{size}k"), iterations, || {
             runtime.block_on(store.find_jobs(&query)).expect("find");
+        });
+    }
+    for (name, filter) in counts(jobs) {
+        bench::per_iteration(&format!("store/count_{name}_{size}k"), iterations, || {
+            runtime.block_on(store.count_jobs(&filter)).expect("count");
         });
     }
 }

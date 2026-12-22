@@ -7,8 +7,8 @@ use bw_core::checksum::Checksum;
 use bw_core::ids::{JobId, QueueId, ResourceId};
 use bw_core::log::JobLog;
 use bw_core::ports::{
-    HostProfile, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError, StateErrorKind,
-    StatePort, StateWrite,
+    HostProfile, JobMatch, JobQuery, JobRecord, QueueRecord, ResourceRecord, SealedContext, StateError,
+    StateErrorKind, StatePort, StateWrite,
 };
 use tokio::sync::watch;
 
@@ -232,15 +232,28 @@ impl StatePort for MemoryState {
     }
 
     async fn find_jobs(&self, query: &JobQuery) -> Result<Vec<JobRecord>, StateError> {
+        if !query.has_cursor_of_order() {
+            return Err(StateError::new(
+                StateErrorKind::InvalidQuery,
+                "the cursor is of another order",
+            ));
+        }
         self.read(|data| {
             let mut found: Vec<&JobRecord> = data
                 .jobs
                 .iter()
-                .filter(|job| query.after.is_none_or(|after| job.id > after))
+                .filter(|job| query.is_after_cursor(job))
                 .filter(|job| job_match::matches(job, &query.filter))
                 .collect();
-            found.sort_by_key(|job| job.id);
+            found.sort_by(|left, right| query.order.compare(left, right));
             found.into_iter().take(query.limit).cloned().collect()
+        })
+    }
+
+    async fn count_jobs(&self, filter: &JobMatch) -> Result<u64, StateError> {
+        self.read(|data| {
+            let matching = data.jobs.iter().filter(|job| job_match::matches(job, filter));
+            u64::try_from(matching.count()).expect("job count fits u64")
         })
     }
 }

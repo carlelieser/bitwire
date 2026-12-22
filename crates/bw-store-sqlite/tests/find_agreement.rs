@@ -1,13 +1,16 @@
-//! The SQLite store and the memory fake page through the same jobs for
-//! generated jobs and filters: ids out of step with the time added, ties
-//! in every field, every state with its details, and unknown sizes.
+//! The SQLite store and the memory fake page through the same jobs in the
+//! same order, and count the same total, for generated jobs, filters, and
+//! orders: ids out of step with the time added, ties in every field,
+//! every state with its details, and unknown sizes.
 
 mod support;
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobMatch, JobQuery, JobRecord, SizeRange, StatePort, TimeRange};
+use bw_core::ports::{
+    Direction, JobCursor, JobMatch, JobOrder, JobQuery, JobRecord, SizeRange, SortBy, StatePort, TimeRange,
+};
 use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
 use bw_store_sqlite::SqliteStore;
@@ -78,6 +81,20 @@ fn filter(draw: &mut Draw) -> JobMatch {
     }
 }
 
+fn order(draw: &mut Draw) -> JobOrder {
+    let bys = [
+        SortBy::Id,
+        SortBy::Added,
+        SortBy::Name,
+        SortBy::Size,
+        SortBy::State,
+    ];
+    JobOrder {
+        by: *draw.pick(&bys),
+        direction: *draw.pick(&[Direction::Ascending, Direction::Descending]),
+    }
+}
+
 /// Every page of `query`, each ending where the next starts.
 async fn pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>> {
     let mut pages = Vec::new();
@@ -86,13 +103,13 @@ async fn pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>> {
         let Some(last) = page.last() else {
             return pages;
         };
-        query.after = Some(last.id);
+        query.after = Some(JobCursor::after(last, query.order.by));
         pages.push(page.iter().map(|job| job.id).collect());
     }
 }
 
 #[tokio::test]
-async fn sqlite_and_the_memory_fake_page_through_the_same_jobs() {
+async fn sqlite_and_the_memory_fake_page_through_the_same_jobs_in_every_order() {
     let mut draw = Draw(0x2545_F491_4F6C_DD1D);
     let jobs: Vec<JobRecord> = (0..JOBS).map(|n| generated(n, &mut draw)).collect();
     let sqlite = SqliteStore::in_memory().expect("open");
@@ -104,11 +121,18 @@ async fn sqlite_and_the_memory_fake_page_through_the_same_jobs() {
     for _ in 0..QUERIES {
         let query = JobQuery {
             filter: filter(&mut draw),
+            order: order(&mut draw),
             after: None,
             limit: 1 + draw.below(40),
         };
         let expected = pages(&memory, query.clone()).await;
         assert_eq!(pages(&sqlite, query.clone()).await, expected, "{query:?}");
+        let total = memory.count_jobs(&query.filter).await.expect("count");
+        assert_eq!(
+            sqlite.count_jobs(&query.filter).await.expect("count"),
+            total,
+            "{query:?}"
+        );
         found_any += usize::from(!expected.is_empty());
     }
 

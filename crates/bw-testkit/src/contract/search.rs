@@ -5,7 +5,7 @@
 
 use bw_core::ids::QueueId;
 use bw_core::locator::Locator;
-use bw_core::ports::{JobMatch, JobQuery, JobRecord, StatePort, StateWrite};
+use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord, StatePort, StateWrite};
 use bw_core::search::SearchText;
 
 use super::state::{commit, job, queue};
@@ -114,6 +114,7 @@ async fn found(state: &dyn StatePort, text: &str) -> Vec<bw_core::ids::JobId> {
     };
     let query = JobQuery {
         filter,
+        order: JobOrder::default(),
         after: None,
         limit: 100,
     };

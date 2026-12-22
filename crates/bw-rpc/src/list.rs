@@ -4,7 +4,7 @@
 use bw_app::Engine;
 use bw_core::api::job::{DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE};
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
-use bw_core::ports::{JobMatch, JobQuery, SizeRange, TimeRange};
+use bw_core::ports::{JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortKey, TimeRange};
 use bw_core::search::{QueryLimit, SearchText};
 use bw_core::time::Timestamp;
 use serde_json::Value;
@@ -18,7 +18,8 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
     let params: ListParams = parse(params)?;
     let limit = page_limit(params.limit)?;
     let query = JobQuery {
-        after: params.cursor.as_deref().map(job_id).transpose()?,
+        order: JobOrder::default(),
+        after: params.cursor.as_deref().map(cursor).transpose()?,
         filter: job_match(engine, params).await?,
         limit: limit + 1,
     };
@@ -29,6 +30,13 @@ pub async fn list(engine: &Engine, params: Value) -> Outcome {
     reply(&ListResult {
         jobs: page,
         next_cursor,
+    })
+}
+
+fn cursor(text: &str) -> Result<JobCursor, RpcError> {
+    Ok(JobCursor {
+        id: job_id(text)?,
+        key: SortKey::Id,
     })
 }
 

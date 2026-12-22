@@ -5,7 +5,7 @@ mod support;
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::locator::Locator;
-use bw_core::ports::{JobMatch, JobQuery, JobRecord, StatePort};
+use bw_core::ports::{JobMatch, JobOrder, JobQuery, JobRecord, StatePort};
 use bw_core::search::SearchText;
 use bw_store_sqlite::SqliteStore;
 use bw_testkit::fakes::MemoryState;
@@ -111,6 +111,7 @@ async fn ids(state: &dyn StatePort, text: &str) -> Vec<JobId> {
     };
     let query = JobQuery {
         filter,
+        order: JobOrder::default(),
         after: None,
         limit: 1_000,
     };
