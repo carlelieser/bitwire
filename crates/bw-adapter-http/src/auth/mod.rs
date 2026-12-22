@@ -83,11 +83,14 @@ pub(crate) fn answer(
     Ok((value, next))
 }
 
-/// The job's credentials when they may go to `url` from the job's own
-/// link ([`request_rules::may_send_to`]).
+/// The job's credentials when they may go to `url`: only while the
+/// context is bound to the job's own link, and then as
+/// [`request_rules::may_send_to`] allows from that link (ARCHITECTURE §12.3).
 fn sendable<'a>(plan: &RequestPlan<'a>, url: &Url) -> Option<&'a Credentials> {
     let credentials = plan.context.credentials.as_ref()?;
-    request_rules::may_send_to(credentials, plan.url, url).then_some(credentials)
+    let is_bound = plan.context.is_bound_to(plan.url);
+    let may_go = is_bound && request_rules::may_send_to(credentials, plan.url, url);
+    may_go.then_some(credentials)
 }
 
 /// The failure for a `407`, which only a proxy sends: the job's
