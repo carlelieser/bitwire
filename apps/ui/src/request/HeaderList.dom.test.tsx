@@ -82,4 +82,22 @@ describe("header list refusals", () => {
     expect(screen.getByLabelText("Header 2 value").getAttribute("aria-invalid")).toBe("false");
     expect(screen.getByText("Header 2's name can't be used.").closest(".request-header")).toBe(name(2).closest(".request-header"));
   });
+
+  it("marks the refused row's value and not its name when the refusal names the value", () => {
+    open([{ name: "A", value: "1" }, { name: "B", value: "bad" }], { text: "Header 2's value can't be used.", header: { row: 1, part: "value" } });
+
+    const value = screen.getByLabelText("Header 2 value");
+    expect(value.getAttribute("aria-invalid")).toBe("true");
+    expect(value.getAttribute("aria-describedby")).toBe(screen.getByText("Header 2's value can't be used.").id);
+    expect(name(2).getAttribute("aria-invalid")).toBe("false");
+    expect(name(2).getAttribute("aria-describedby")).toBeNull();
+    expect(screen.getByLabelText("Header 1 value").getAttribute("aria-invalid")).toBe("false");
+  });
+
+  it("marks both cells of a row the refusal names without a part", () => {
+    open([{ name: "A", value: "1" }, { name: "B", value: "2" }], { text: "Header 2 can't be used.", header: { row: 1 } });
+
+    expect([name(2), screen.getByLabelText("Header 2 value")].map((cell) => cell.getAttribute("aria-invalid"))).toEqual(["true", "true"]);
+    expect(name(1).getAttribute("aria-invalid")).toBe("false");
+  });
 });

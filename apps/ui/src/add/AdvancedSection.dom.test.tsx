@@ -43,3 +43,24 @@ describe("a refusal from job.add lands from its path", () => {
     expect(screen.getByRole("button", { name: /Advanced/ }).getAttribute("aria-expanded")).toBe("true");
   });
 });
+
+describe("a refusal of a header's value", () => {
+  it("marks the value cell of the second link's refused row and not its name or the other rows", async () => {
+    const { form } = await open();
+    form.changeRequest(FIRST, { headers: { kind: "set", value: [{ name: "X-One", value: "1" }] } });
+    form.changeRequest(SECOND, { headers: { kind: "set", value: [{ name: "X-Two", value: "2" }, { name: "X-Three", value: "bad\u0001" }] } });
+
+    await form.send(false, async () => undefined);
+    form.select(FIRST);
+    await settleReads();
+    expect(screen.queryByText(/can't be used/)).toBeNull();
+
+    form.select(SECOND);
+    await settleReads();
+    const message = screen.getByText("Header 2's value can't be used: it must be printable ASCII, at most 8 KiB.");
+    expect(message.closest(".request-header")).toBe(screen.getByLabelText("Header 2 value").closest(".request-header"));
+    expect(screen.getByLabelText("Header 2 value").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Header 2 name").getAttribute("aria-invalid")).toBe("false");
+    expect(screen.getByLabelText("Header 1 value").getAttribute("aria-invalid")).toBe("false");
+  });
+});

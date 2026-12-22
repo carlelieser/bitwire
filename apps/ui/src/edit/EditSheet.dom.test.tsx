@@ -1,4 +1,4 @@
-import { render, screen, within } from "@solidjs/testing-library";
+import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
@@ -67,5 +67,21 @@ describe("the editor's saved secrets", () => {
     expect(screen.getByText(/Header 1's name can't be used/).closest(".request-header")).toBe(screen.getByLabelText("Header 1 name").closest(".request-header"));
     expect(screen.getByLabelText("Header 1 value").getAttribute("aria-invalid")).toBe("false");
     expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("marks the value cell, and only it, when the engine refuses a header's value", async () => {
+    const user = await open();
+    press("Headers", "Replace…").focus();
+    await user.keyboard("{Enter}");
+    settle();
+    await user.type(screen.getByLabelText("Header 1 name"), "X-Token");
+    fireEvent.input(screen.getByLabelText("Header 1 value"), { target: { value: "bad\u0001" } });
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await settleReads();
+
+    expect(screen.getByText("Header 1's value can't be used: it must be printable ASCII, at most 8 KiB.").closest(".request-header")).toBe(screen.getByLabelText("Header 1 value").closest(".request-header"));
+    expect(screen.getByLabelText("Header 1 value").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Header 1 name").getAttribute("aria-invalid")).toBe("false");
   });
 });
