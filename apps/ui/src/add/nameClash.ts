@@ -1,0 +1,58 @@
+// What the add dialog tells of a row's name before the add (FEATURES §5
+// "Add dialog", "Name clash on disk"): the question it asks the engine, and
+// the words for each typed answer.
+
+import type { JobPreviewNamesParams, NamePreview, PreviewInput } from "../engine/rpc.gen";
+import { type Entry, toAdd } from "./model";
+
+/** What the dialog's rows and folder choose, which the preview depends on. */
+export interface Choices {
+  entries: readonly Entry[];
+  /** The typed folder; blank leaves the queue's and the category's to decide. */
+  folder: string;
+  queue?: string | undefined;
+}
+
+/** The row as the engine's preview takes it: its typed name, else the one its probe found. */
+export function previewInput(entry: Entry): PreviewInput {
+  const name = (entry.name ?? "").trim();
+  const suggested = entry.status.kind === "ready" ? entry.status.probe.suggestedName : undefined;
+  return {
+    input: entry.input,
+    ...(name === "" ? {} : { name }),
+    ...(name === "" && suggested !== undefined ? { suggestedName: suggested } : {}),
+    ...(entry.category === undefined ? {} : { category: entry.category }),
+  };
+}
+
+/** The rows the add would make, in order, and the options they share; none while nothing is to be added or the folder is not a full path. */
+export function previewQuestion(choices: Choices, isFolderValid: boolean): JobPreviewNamesParams | undefined {
+  const rows = toAdd(choices.entries);
+  if (rows.length === 0 || !isFolderValid) {
+    return undefined;
+  }
+  const folder = choices.folder.trim();
+  const options = { ...(folder === "" ? {} : { directory: folder }), ...(choices.queue === undefined ? {} : { queue: choices.queue }) };
+  return { inputs: rows.map(previewInput), options };
+}
+
+/** How serious a line is: a name that changes is news, a download that will not happen is a warning. */
+export interface ClashLine {
+  text: string;
+  severity: "info" | "warning";
+}
+
+const LINES: Readonly<Record<NamePreview["kind"], (preview: NamePreview) => ClashLine | undefined>> = {
+  save_as: (preview) => (preview.kind === "save_as" && preview.numbered ? { text: `Will save as ${preview.name}`, severity: "info" } : undefined),
+  replace: (preview) => (preview.kind === "replace" ? { text: `Will replace ${preview.name}; the old file goes to the Trash`, severity: "info" } : undefined),
+  left_out: () => ({ text: "Won't be added: a file has this name", severity: "warning" }),
+  will_fail: () => ({ text: "Will stop at once: a file has this name", severity: "warning" }),
+  folder_in_the_way: () => ({ text: "Can't replace: a folder has this name", severity: "warning" }),
+  unnamed: () => undefined,
+  invalid_name: () => undefined,
+};
+
+/** The words under a row for what the engine said of its name; nothing when the name stays as it is. */
+export function clashLine(preview: NamePreview | undefined): ClashLine | undefined {
+  return preview === undefined ? undefined : LINES[preview.kind](preview);
+}

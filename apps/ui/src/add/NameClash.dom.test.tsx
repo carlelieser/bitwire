@@ -1,0 +1,74 @@
+import { render, screen } from "@solidjs/testing-library";
+import { describe, expect, it, vi } from "vitest";
+
+import { fakeApi } from "../request/fakeApi";
+import { LiveCategoriesWindow } from "../testing/liveCategories";
+import { person, settleReads } from "../testing/user";
+import { AddDialog } from "./AddDialog";
+import { NAME_DELAY_MS } from "./namePreview";
+
+const LINK = "https://files.example/quarterly";
+/** The name of a finished download in the `all` scenario, so a file of that name is in the default folder. */
+const TAKEN = "complete-example.pdf";
+
+async function open() {
+  const { api, calls, transport } = await fakeApi("all");
+  render(() => (
+    <LiveCategoriesWindow api={api} transport={transport}>
+      <AddDialog api={api} isStandalone initial={LINK} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
+    </LiveCategoriesWindow>
+  ));
+  await settleReads();
+  return { api, calls, user: person() };
+}
+
+const name = () => screen.getByLabelText("Name") as HTMLInputElement;
+const folder = () => screen.getByLabelText("Folder") as HTMLInputElement;
+const settled = () => vi.advanceTimersByTimeAsync(NAME_DELAY_MS);
+
+describe("the name clash line of an add row", () => {
+  it("says what a taken name becomes, and goes when the name is free again", async () => {
+    const { user } = await open();
+    await user.type(name(), TAKEN);
+    expect(screen.queryByText(/^Will save as/)).toBeNull();
+
+    await settled();
+    expect(screen.getByText("Will save as complete-example (1).pdf")).toBeTruthy();
+
+    await user.type(name(), "-2");
+    expect(screen.queryByText(/^Will save as/)).toBeNull();
+    await settled();
+    expect(screen.queryByText(/^Will save as/)).toBeNull();
+  });
+
+  it("follows the policy when it changes", async () => {
+    const { api, user } = await open();
+    await user.type(name(), TAKEN);
+    await settled();
+
+    await api.settingsPatch({ "storage.conflict": "skip" });
+    await settleReads();
+    expect(screen.queryByText(/^Will save as/)).toBeNull();
+    await settled();
+    expect(screen.getByText("Won't be added: a file has this name")).toBeTruthy();
+
+    await api.settingsPatch({ "storage.conflict": "overwrite" });
+    await settleReads();
+    await settled();
+    expect(screen.getByText(`Will replace ${TAKEN}; the old file goes to the Trash`)).toBeTruthy();
+  });
+
+  it("follows the folder, where the file is not", async () => {
+    const { calls, user } = await open();
+    await user.type(name(), TAKEN);
+    await settled();
+    expect(screen.getByText(/^Will save as/)).toBeTruthy();
+
+    await user.type(folder(), "/Users/preview/Elsewhere");
+    await settled();
+
+    expect(screen.queryByText(/^Will save as/)).toBeNull();
+    const asked = calls.filter(([method]) => method === "job.previewNames").map(([, params]) => params);
+    expect(asked.at(-1)).toMatchObject({ options: { directory: "/Users/preview/Elsewhere" } });
+  });
+});

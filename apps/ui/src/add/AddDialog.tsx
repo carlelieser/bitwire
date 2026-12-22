@@ -13,6 +13,8 @@ import { createDefaultConnections } from "../request/defaults";
 import { type AdvancedState, createAdvancedState } from "./advanced";
 import { EntryAdvanced, EntryCategory, EntryChecksum, EntryDetail, EntryName } from "./EntryDetail";
 import { EntryList } from "./EntryList";
+import { createNamePreview, type NameState } from "./namePreview";
+import { previewQuestion } from "./nameClash";
 import type { FindJob } from "./entries";
 import { type AddForm, createAddForm } from "./form";
 import { displayName, toAdd } from "./model";
@@ -48,6 +50,11 @@ export function AddDialog(props: AddDialogProps) {
   const queues = createQueues(props.api, localStorage, props.queue);
   const categories = useCategories();
   const checked = () => toAdd(form.entries()).map((entry) => entry.input).join("\n");
+  const names = createNamePreview(
+    props.api,
+    () => previewQuestion({ entries: form.entries(), folder: form.folder(), queue: queues.selected()?.id }, form.isFolderValid()),
+    categories,
+  );
   const advanced = createAdvancedState(localStorage);
   const fallback = createDefaultConnections(props.api);
   const space = createFreeSpace(props.api, () => spaceQuestion(form, queues.selected(), categories()), checked);
@@ -62,7 +69,7 @@ export function AddDialog(props: AddDialogProps) {
     }
   };
   const footer = <Footer canSubmit={form.canSubmit()} onCancel={() => props.onClose()} onAdd={(isPaused) => void add(isPaused)} />;
-  const body = <AddBody {...props} form={form} queues={queues} categories={categories} space={space} advanced={advanced} fallback={fallback} onAdd={(isPaused) => void add(isPaused)} />;
+  const body = <AddBody {...props} form={form} names={names} queues={queues} categories={categories} space={space} advanced={advanced} fallback={fallback} onAdd={(isPaused) => void add(isPaused)} />;
   return (
     <Show
       when={props.isStandalone === true}
@@ -81,6 +88,7 @@ export function AddDialog(props: AddDialogProps) {
 
 interface AddBodyProps extends AddDialogProps {
   form: AddForm;
+  names: Accessor<NameState>;
   queues: Queues;
   categories: Accessor<LiveCategories>;
   space: ReturnType<typeof createFreeSpace>;
@@ -115,7 +123,7 @@ function AddBody(props: AddBodyProps) {
       <InputField form={form} />
       <Rejected lines={form.rejected()} />
       <Show when={form.entries().length > 0}>
-        <EntryList form={form} sizeBase={props.sizeBase} />
+        <EntryList form={form} sizeBase={props.sizeBase} names={props.names} />
       </Show>
       <PerRow entry={amongSeveral()}>{(entry) => <EntryDetail form={form} entry={entry()} categories={categories} state={props.advanced} fallback={props.fallback()} />}</PerRow>
       <Show when={alone()}>{(entry) => <EntryName form={form} entry={entry()} />}</Show>

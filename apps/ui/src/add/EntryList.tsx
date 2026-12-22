@@ -7,6 +7,8 @@ import { FileIcon } from "../jobs/icons";
 import type { AddForm } from "./form";
 import { entryOptions } from "../request/model";
 import { linkWithoutLogin } from "../request/signIn";
+import { type NameState, previewOf } from "./namePreview";
+import { clashLine } from "./nameClash";
 import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
@@ -16,17 +18,18 @@ const CHOICES = [
 ] as const;
 
 /** One row per entry: checkbox, name, size, type, status (FEATURES §5 "Add dialog"). */
-export function EntryList(props: { form: AddForm; sizeBase: SizeBase }) {
+export function EntryList(props: { form: AddForm; sizeBase: SizeBase; names?: (() => NameState) | undefined }) {
   return (
     <div class="add-entries" role="list" aria-label="Downloads to add">
-      <Index each={props.form.entries()}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} />}</Index>
+      <Index each={props.form.entries()}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} names={props.names} />}</Index>
     </div>
   );
 }
 
-function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
+function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; names: (() => NameState) | undefined }) {
   const name = () => displayName(props.entry);
   const probe = () => (props.entry.status.kind === "ready" ? props.entry.status.probe : undefined);
+  const clash = () => (props.names === undefined ? undefined : clashLine(previewOf(props.names(), props.entry.input)));
   const extension = () => name().match(/(\.[^.]+)$/)?.[1] ?? "";
   return (
     <div class="add-entry" role="listitem" aria-current={props.form.entries().length > 1 && props.form.selected()?.input === props.entry.input} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
@@ -42,6 +45,13 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
       <EntryStatus entry={props.entry} onRetry={() => props.form.retry(props.entry.input)} />
       <Show when={props.form.entries().length > 1 && blocksAdding(props.entry) && hasBadChecksum(props.entry)}>
         <div class="add-entry-checksum">Checksum not recognized</div>
+      </Show>
+      <Show when={clash()}>
+        {(line) => (
+          <div class="add-entry-clash" classList={{ "is-warning": line().severity === "warning" }} role="status">
+            {line().text}
+          </div>
+        )}
       </Show>
       <Show when={props.entry.duplicate}>
         {(duplicate) => (
