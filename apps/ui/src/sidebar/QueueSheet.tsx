@@ -5,7 +5,9 @@ import { createMemo, createSignal, Show } from "solid-js";
 import { reasonOf } from "../engine/errors";
 import { Button, FieldMessage, InlineAlert, Sheet, Stepper } from "../components";
 import type { QueueView } from "../engine/rpc.gen";
-import { canSave, CONCURRENCY, concurrencyValue, type DraftProblems, draftOf, draftProblems, type QueueDraft, saveFailure } from "./queueForm";
+import { RateField } from "../limits/RateField";
+import { isSameRate, type RateDraft } from "../limits/rateDraft";
+import { canSave, CONCURRENCY, concurrencyValue, type DraftProblems, draftOf, draftProblems, isLimitRefusal, type QueueDraft, saveFailure } from "./queueForm";
 
 export interface QueueSheetProps {
   /** Absent for a new queue. */
@@ -21,10 +23,17 @@ function createSheetState(props: QueueSheetProps) {
   const initial = draftOf(props.queue);
   const [draft, setDraft] = createSignal<QueueDraft>(initial);
   const [failure, setFailure] = createSignal<string>();
+  /** The engine's reason for refusing the limit, until the limit changes. */
+  const [limitRefusal, setLimitRefusal] = createSignal<string>();
   const [isSaving, setSaving] = createSignal(false);
   const others = () => props.queues.filter((queue) => queue.id !== props.queue?.id);
   const problems = createMemo(() => draftProblems(draft(), others()));
-  const edit = (change: Partial<QueueDraft>) => setDraft({ ...draft(), ...change });
+  const edit = (change: Partial<QueueDraft>) => {
+    if ("limit" in change) {
+      setLimitRefusal(undefined);
+    }
+    setDraft({ ...draft(), ...change });
+  };
   /** A field's problem shows once its value differs from where it started. */
   const shown = (field: keyof QueueDraft) => (draft()[field] === initial[field] ? undefined : problems()[field]);
   const submit = async () => {
@@ -36,12 +45,13 @@ function createSheetState(props: QueueSheetProps) {
       await props.save(props.queue, draft());
       props.onClose();
     } catch (error: unknown) {
-      setFailure(reasonOf(error));
+      const refusal = isLimitRefusal(error, props.queue, draft()) ? setLimitRefusal : setFailure;
+      refusal(reasonOf(error));
     } finally {
       setSaving(false);
     }
   };
-  return { draft, edit, problems, shown, failure, isSaving, submit };
+  return { draft, edit, problems, shown, failure, limitRefusal, isSaving, submit };
 }
 
 type SheetState = ReturnType<typeof createSheetState>;
@@ -75,6 +85,7 @@ export function QueueSheet(props: QueueSheetProps) {
         <NameField state={state} />
         <ConcurrencyField state={state} fallback={props.queue?.maxActive} />
         <FolderField state={state} onChoose={() => void choose()} />
+        <LimitField state={state} />
       </div>
     </Sheet>
   );
@@ -130,6 +141,28 @@ function FolderField(props: { state: SheetState; onChoose: () => void }) {
         <Button onClick={() => props.onChoose()}>Choose…</Button>
       </div>
       <FieldMessage id="queue-folder-message" severity={message().severity} text={message().text} />
+    </div>
+  );
+}
+
+function limitMessage(problem: string | undefined, isOn: boolean): { severity: "info" | "danger"; text: string } {
+  if (problem !== undefined) {
+    return { severity: "danger", text: problem };
+  }
+  return { severity: "info", text: isOn ? "Shared by every download in this queue." : "No limit" };
+}
+
+function LimitField(props: { state: SheetState }) {
+  const limit = () => props.state.draft().limit;
+  const problem = () => props.state.limitRefusal() ?? props.state.shown("limit");
+  const message = () => limitMessage(problem(), limit().isOn);
+  /** Leaving the number without typing is not a change, so a refusal stays. */
+  const change = (next: RateDraft) => isSameRate(next, limit()) || props.state.edit({ limit: next });
+  return (
+    <div class="bw-field">
+      <label for="queue-limit">Speed limit</label>
+      <RateField id="queue-limit" label="Speed limit" draft={limit()} isInvalid={message().severity === "danger"} describedBy="queue-limit-message" onEdit={change} onCommit={change} />
+      <FieldMessage id="queue-limit-message" severity={message().severity} text={message().text} />
     </div>
   );
 }

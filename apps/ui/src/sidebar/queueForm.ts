@@ -1,10 +1,10 @@
-// The queue sheet's fields (FEATURES §5 "Sidebar"): name, concurrency, and
-// folder, checked as the engine checks them. The speed limit waits on the
-// bandwidth limiter.
+// The queue sheet's fields (FEATURES §5 "Sidebar"): name, concurrency,
+// folder, and speed limit, checked as the engine checks them.
 
 import { isAbsoluteFolder } from "../add/model";
-import { endSentence } from "../engine/errors";
+import { endSentence, engineData } from "../engine/errors";
 import type { QueueCreateParams, QueueUpdateParams, QueueView } from "../engine/rpc.gen";
+import { checkRate, type RateDraft, rateDraftOf } from "../limits/rateDraft";
 import { wholeNumber } from "../settings/values";
 
 export const MAX_NAME_CHARS = 64;
@@ -17,20 +17,23 @@ export interface QueueDraft {
   concurrency: string;
   /** Blank uses the default folder. */
   folder: string;
+  /** Off for a queue with no limit of its own. */
+  limit: RateDraft;
 }
 
 export interface DraftProblems {
   name?: string;
   concurrency?: string;
   folder?: string;
+  limit?: string;
 }
 
 /** What the sheet starts with: the queue's values, or a new queue's. */
 export function draftOf(queue: QueueView | undefined): QueueDraft {
   if (queue === undefined) {
-    return { name: "", concurrency: String(NEW_CONCURRENCY), folder: "" };
+    return { name: "", concurrency: String(NEW_CONCURRENCY), folder: "", limit: rateDraftOf(null) };
   }
-  return { name: queue.name, concurrency: String(queue.maxActive), folder: queue.directory ?? "" };
+  return { name: queue.name, concurrency: String(queue.maxActive), folder: queue.directory ?? "", limit: rateDraftOf(queue.downloadLimit) };
 }
 
 function nameProblem(name: string, others: readonly QueueView[]): string | undefined {
@@ -53,11 +56,23 @@ export function draftProblems(draft: QueueDraft, others: readonly QueueView[]): 
     name: nameProblem(draft.name, others),
     concurrency: "problem" in concurrency ? concurrency.problem : undefined,
     folder: isFolderValid ? undefined : "Enter a full folder path.",
+    limit: limitProblem(draft.limit),
   };
 }
 
+function limitProblem(limit: RateDraft): string | undefined {
+  const checked = checkRate(limit);
+  return "problem" in checked ? checked.problem : undefined;
+}
+
+/** Bytes per second the valid draft sets, `null` for no limit. */
+function limitValue(limit: RateDraft): number | null {
+  const checked = checkRate(limit);
+  return "value" in checked ? checked.value : null;
+}
+
 export function canSave(problems: DraftProblems): boolean {
-  return problems.name === undefined && problems.concurrency === undefined && problems.folder === undefined;
+  return Object.values(problems).every((problem) => problem === undefined);
 }
 
 /** The number the stepper counts from; the last valid one while the text is not. */
@@ -69,21 +84,37 @@ export function concurrencyValue(text: string, fallback: number): number {
 /** `queue.create` for a valid draft. */
 export function createParams(draft: QueueDraft): QueueCreateParams {
   const folder = draft.folder.trim();
-  return { name: draft.name.trim(), maxActive: Number(draft.concurrency.trim()), ...(folder === "" ? {} : { directory: folder }) };
+  const downloadLimit = limitValue(draft.limit);
+  return { name: draft.name.trim(), maxActive: Number(draft.concurrency.trim()), ...(folder === "" ? {} : { directory: folder }), ...(downloadLimit === null ? {} : { downloadLimit }) };
 }
 
-/** `queue.update` with only the fields that changed; a cleared folder is sent as `null`. */
+/** `queue.update` with only the fields that changed; a cleared folder or limit is sent as `null`. */
 export function updateParams(queue: QueueView, draft: QueueDraft): QueueUpdateParams {
   const name = draft.name.trim();
   const maxActive = Number(draft.concurrency.trim());
   const folder = draft.folder.trim();
   const isFolderChanged = folder !== (queue.directory ?? "");
+  const downloadLimit = limitValue(draft.limit);
   return {
     id: queue.id,
     ...(name === queue.name ? {} : { name }),
     ...(maxActive === queue.maxActive ? {} : { maxActive }),
     ...(isFolderChanged ? { directory: folder === "" ? null : folder } : {}),
+    ...(downloadLimit === (queue.downloadLimit ?? null) ? {} : { downloadLimit }),
   };
+}
+
+/**
+ * Whether an engine refusal of this save is the speed limit's: the sheet
+ * checks the other fields itself, so `invalid_input` for a save that changed
+ * only the limit can be nothing else.
+ */
+export function isLimitRefusal(error: unknown, queue: QueueView | undefined, draft: QueueDraft): boolean {
+  if (queue === undefined || engineData(error)?.kind !== "invalid_input") {
+    return false;
+  }
+  const changed = Object.keys(updateParams(queue, draft)).filter((key) => key !== "id");
+  return changed.length === 1 && changed[0] === "downloadLimit";
 }
 
 /** The sheet's alert when the engine refuses the save: "Bitwire couldn't save the queue: {reason}." */
