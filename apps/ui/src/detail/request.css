@@ -11,21 +11,21 @@
   margin: 0;
 }
 
-.request-mono {
+.request-tab-mono {
   font: var(--type-mono-weight) var(--type-mono-size) / var(--type-mono-line) var(--type-mono-family);
 }
 
-.request-note {
+.request-tab-note {
   display: block;
   color: var(--ink-muted);
   font: var(--type-caption-weight) var(--type-caption-size) / var(--type-caption-line) var(--type-caption-family);
 }
 
-.request-actions {
+.request-tab-actions {
   display: flex;
   gap: var(--space-2);
 }
 
-.request-actions:empty {
+.request-tab-actions:empty {
   display: none;
 }

@@ -22,6 +22,8 @@ export default defineConfig({
   build: { target: "es2022" },
   test: {
     // Pure tests stay in node; only `*.dom.test.tsx` pays for a DOM.
+    // A stylesheet a test reads as text keeps its content.
+    css: { include: [/\?raw/] },
     projects: [
       { extends: true, test: { name: "node", environment: "node", include: ["src/**/*.test.ts"] } },
       { extends: true, test: { name: "dom", environment: "jsdom", include: ["src/**/*.dom.test.tsx"], setupFiles: ["./src/testing/dom.ts"] } },

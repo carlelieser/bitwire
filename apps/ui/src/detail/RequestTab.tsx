@@ -49,21 +49,21 @@ export function RequestTab(props: RequestTabProps) {
         </p>
       </Show>
       <Show when={rows().length > 0}>
-        <dl class="detail-list request-list">
+        <dl class="detail-list request-tab-list">
           <For each={rows()}>
             {(row) => (
               <>
                 <dt>{row.label}</dt>
-                <dd classList={{ "request-mono": row.isMonospace }}>
+                <dd classList={{ "request-tab-mono": row.isMonospace }}>
                   {row.text}
-                  <Show when={row.note}>{(note) => <span class="request-note">{note()}</span>}</Show>
+                  <Show when={row.note}>{(note) => <span class="request-tab-note">{note()}</span>}</Show>
                 </dd>
               </>
             )}
           </For>
         </dl>
       </Show>
-      <div class="request-actions">
+      <div class="request-tab-actions">
         <Show when={rows().length > 0}>
           <Button onClick={() => void copyText(requestText(rows()), "request")}>Copy request</Button>
         </Show>
