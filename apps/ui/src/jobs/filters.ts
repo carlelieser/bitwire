@@ -173,3 +173,17 @@ export function jobPredicate(params: FilterParams): (job: JobView) => boolean {
     return isInState && isInQueue && isAddedAllowed(job.createdAt, params) && isSizeAllowed(job.totalBytes, params);
   };
 }
+
+/** The filter the popover's fields stand for, resolved when asked: the days are those of the time zone now, so a change of zone shows at the next ask. The same function comes back while neither the fields nor the zone changed. */
+export function filterSource(filters: () => JobFilters, base: SizeBase): () => ((job: JobView) => boolean) | null {
+  let cached: { fields: JobFilters; zone: string; test: ((job: JobView) => boolean) | null } | undefined;
+  return () => {
+    const fields = filters();
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (cached?.fields !== fields || cached.zone !== zone) {
+      const { params, count } = resolveFilters(fields, base);
+      cached = { fields, zone, test: count === 0 ? null : jobPredicate(params) };
+    }
+    return cached.test;
+  };
+}

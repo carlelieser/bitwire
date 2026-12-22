@@ -212,7 +212,7 @@ describe("JobTable filter", () => {
     const table = new JobTable();
     table.load([job("j1", { state: "failed" }), job("j2"), job("j3", { state: "failed" })]);
 
-    expect(table.setFilter(isFailed)).toBe(true);
+    expect(table.setFilter(() => isFailed)).toBe(true);
     expect([table.ids(), table.members]).toEqual([["j3", "j1"], 2]);
     expect(table.setFilter(null)).toBe(true);
     expect(table.ids()).toEqual(["j3", "j2", "j1"]);
@@ -221,7 +221,7 @@ describe("JobTable filter", () => {
   it("lets a job in or out as its state changes, with no help from a read", () => {
     const table = new JobTable();
     table.load([job("j1"), job("j2", { state: "failed" })]);
-    table.setFilter(isFailed);
+    table.setFilter(() => isFailed);
 
     expect(table.apply(state("j1", "failed"))).toBe("membership");
     expect(table.ids()).toEqual(["j2", "j1"]);
@@ -232,13 +232,13 @@ describe("JobTable filter", () => {
   it("lets a job in when its total size becomes known, and out when progress changes it", () => {
     const table = new JobTable();
     table.load([job("j1", { state: "active" })]);
-    table.setFilter(isSized);
+    table.setFilter(() => isSized);
 
     expect(table.ids()).toEqual([]);
     expect(table.apply(progress("j1", 1, 1))).toBe("membership");
     expect(table.ids()).toEqual(["j1"]);
     expect(table.apply(progress("j1", 2, 1))).toBe("rows");
-    table.setFilter((entry) => entry.totalBytes === 100);
+    table.setFilter(() => (entry) => entry.totalBytes === 100);
     expect(table.apply({ method: "job.progress", params: { seq: 3, jobs: [{ id: "j1", completedBytes: 3, totalBytes: 200, bytesPerSecond: 1, connections: 1 }] } })).toBe("membership");
     expect(table.ids()).toEqual([]);
   });
@@ -246,12 +246,25 @@ describe("JobTable filter", () => {
   it("lists only what the filter, the view, and the search's matches all let through", () => {
     const table = new JobTable();
     table.load([job("j1", { state: "failed" }), job("j2", { state: "failed" }), job("j3")]);
-    table.setFilter(isFailed);
+    table.setFilter(() => isFailed);
     table.setMatches(new Set(["j1", "j3"]));
 
     expect(table.ids()).toEqual(["j1"]);
     expect(table.isMember("j3")).toBe(false);
     table.setView({ kind: "state", state: "paused" });
     expect(table.ids()).toEqual([]);
+  });
+
+  it("asks its source again at each event, so a filter that depends on the clock or the zone is current", () => {
+    const table = new JobTable();
+    table.load([job("j1", { state: "failed" }), job("j2", { state: "failed" })]);
+    let filter: (entry: JobView) => boolean = () => true;
+    table.setFilter(() => filter);
+    expect(table.ids()).toEqual(["j2", "j1"]);
+
+    filter = (entry) => entry.id === "j1";
+    table.apply({ method: "job.progress", params: { seq: 1, jobs: [] } });
+
+    expect(table.ids()).toEqual(["j1"]);
   });
 });

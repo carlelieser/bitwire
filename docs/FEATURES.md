@@ -1107,7 +1107,9 @@ the code and data.
   after **To** (the engine's `addedSince` is inclusive, `addedBefore`
   exclusive). A job whose total
   size is not known is outside a size bound, whichever bound is set and
-  whatever its value, 0 included (ARCHITECTURE §9.2).
+  whatever its value, 0 included (ARCHITECTURE §9.2). The days are read in
+  the time zone of the moment the list is checked, which is each event and
+  each edit, so a change of zone while the app is open shows at the next one.
 - Events keep the list current from what they carry, with no read: a job
   whose state, queue, or total size changes, from an update or from
   progress, enters or leaves the list at once. Reads belong to the query

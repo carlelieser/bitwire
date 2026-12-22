@@ -19,6 +19,9 @@ export type Change = "none" | "rows" | "membership" | "identity" | "resync";
 /** Whether a job passes the filters. */
 export type JobFilter = (job: JobView) => boolean;
 
+/** The filter now in force, or `null`; asked again at each event, so what it reads from the clock or the zone is current. */
+export type JobFilterSource = () => JobFilter | null;
+
 function isIdentityChanged(before: JobView, after: JobView): boolean {
   return before.name !== after.name || before.input !== after.input;
 }
@@ -45,7 +48,8 @@ export class JobTable {
   private matches: ReadonlySet<string> | null = null;
   private currentSort: Sort | null = null;
   private memberCount = 0;
-  /** The Filter popover's conditions; `null` when none are in force. */
+  private filterSource: JobFilterSource | null = null;
+  /** The Filter popover's conditions as last asked; `null` when none are in force. */
   private filter: JobFilter | null = null;
 
   /** Replaces every job, as after `job.list`. */
@@ -128,12 +132,24 @@ export class JobTable {
   }
 
   /** Shows only the jobs that pass; `null` ends the filtering. Returns whether the list changed. */
-  setFilter(filter: JobFilter | null): boolean {
-    this.filter = filter;
+  setFilter(source: JobFilterSource | null): boolean {
+    this.filterSource = source;
+    this.askFilter();
     return this.refilter();
   }
 
+  /** Asks the source again; returns whether it named another filter. */
+  private askFilter(): boolean {
+    const next = this.filterSource?.() ?? null;
+    const isChanged = next !== this.filter;
+    this.filter = next;
+    return isChanged;
+  }
+
   apply(notification: EngineNotification): Change {
+    if (this.askFilter()) {
+      this.refilter();
+    }
     const params = notification.params as Record<string, unknown>;
     switch (notification.method) {
       case "job.added":

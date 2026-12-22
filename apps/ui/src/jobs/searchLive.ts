@@ -4,7 +4,7 @@
 import { createComputed, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
 import type { JobsData } from "./data";
-import { type JobFilters, jobPredicate, NO_FILTERS, resolveFilters } from "./filters";
+import { filterSource, type JobFilters, NO_FILTERS, resolveFilters } from "./filters";
 import { sizeBase } from "./format";
 import { JobSearch, NO_SEARCH, phaseOf, type SearchState } from "./search";
 import { searchEventOf } from "./searchEvents";
@@ -56,9 +56,10 @@ export function createJobSearch(data: JobsData, environment: SearchEnvironment) 
   const isActive = createMemo(() => query() !== "" || isFiltered());
   const phase = createMemo(() => (query() === "" ? (isFiltered() ? "results" : "idle") : phaseOf(state())));
   const matches = createMemo(() => (query() === "" ? null : (state().result?.ids ?? NO_MATCHES)));
+  const filterNow = filterSource(filters, sizeBase(navigator.platform));
   createComputed(
-    on(resolved, ({ params, count }) => {
-      data.table.setFilter(count === 0 ? null : jobPredicate(params));
+    on(filters, () => {
+      data.table.setFilter(filterNow);
       data.refresh.now();
     }),
   );
