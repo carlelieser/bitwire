@@ -30,7 +30,9 @@ describe("resultsAnnouncement", () => {
 
 describe("noResultsText", () => {
   it("quotes the query as typed", () => {
-    expect(noResultsText("café  ß")).toBe('No results for "café  ß"');
+    expect(noResultsText("café  ß", false)).toBe('No results for "café  ß"');
+    expect(noResultsText("café", true)).toBe('No results for "café" with these filters');
+    expect(noResultsText("", true)).toBe("No results with these filters");
   });
 });
 
