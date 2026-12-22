@@ -1803,11 +1803,6 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
 
 - `tracing` spans per job and per connection; logs rotated in `<data_dir>/logs`
   (default 5 × 10 MB). Secrets and cookies are redacted by type, not by regex.
-- The engine log: what the engine reports beside the jobs' own logs, such
-  as an unreadable `history.seen` or a job the retention pass could not
-  remove (FEATURES F-3.4), goes out as a `Notice` domain event, never to
-  clients; `bitwired` writes each to standard error as `bitwired: notice:`
-  until the rotated logs above exist.
 - `engine.diagnostics` RPC returns a redacted bundle for bug reports.
 - Prometheus endpoint (`/metrics`) in remote mode.
 

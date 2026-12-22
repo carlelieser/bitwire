@@ -1,5 +1,3 @@
-use std::fmt;
-
 use crate::ids::{JobId, QueueId};
 use crate::job::State;
 use crate::time::Timestamp;
@@ -48,27 +46,6 @@ pub enum DomainEvent {
     SettingsChanged,
     /// The engine's download limit in effect changed.
     LimitsChanged,
-    /// Something for the engine's log, which whoever runs the engine keeps.
-    Notice(EngineNotice),
-}
-
-/// What the engine reports in its log, beside the jobs' own logs.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum EngineNotice {
-    /// `history.seen` holds text that is not a time, so retention trusts
-    /// no time until it has watched the wall clock (FEATURES F-3.4).
-    UnreadableSeen { stored: String },
-}
-
-impl fmt::Display for EngineNotice {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::UnreadableSeen { stored } => write!(
-                formatter,
-                "history.seen holds {stored:?}, which is not a time; history ages again after an hour of watching the clock"
-            ),
-        }
-    }
 }
 
 /// Publishes domain events. Must not block: implementations buffer, and a

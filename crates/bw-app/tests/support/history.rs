@@ -3,8 +3,8 @@
 //! where its next timer is set; the wall clock can be set apart from it,
 //! and the machine put to sleep.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bw_app::{AddJob, Pace, Settings};
@@ -16,6 +16,7 @@ use bw_core::ports::{JobRecord, StatePort, StateWrite};
 use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::{ManualClock, Sleeper};
+use tokio::sync::broadcast;
 
 use super::{Fixture, GatedProtocol, Setup, URL, active_job, settings, within};
 
@@ -29,6 +30,8 @@ pub struct History {
     pub fixture: Fixture,
     pub clock: Arc<ManualClock>,
     next: AtomicU64,
+    /// The engine's log from its start.
+    log: Mutex<broadcast::Receiver<String>>,
 }
 
 /// How a history's engine starts.
@@ -93,10 +96,13 @@ impl History {
             ..begin.setup
         };
         let fixture = Fixture::start_with(setup, GatedProtocol::open()).await;
+        // Subscribed before the first pass, which runs once the test yields.
+        let log = Mutex::new(fixture.engine.warnings());
         let history = Self {
             fixture,
             clock,
             next: AtomicU64::new(10),
+            log,
         };
         history.finished_pass(Duration::ZERO).await;
         history
@@ -174,6 +180,12 @@ impl History {
             ..SettingsPatch::default()
         };
         self.fixture.engine.patch_settings(&patch).await.expect("patch");
+    }
+
+    /// The warnings the engine logged since the last call.
+    pub fn warnings(&self) -> Vec<String> {
+        let mut log = self.log.lock().expect("log");
+        std::iter::from_fn(|| log.try_recv().ok()).collect()
     }
 
     pub fn set_skew(&self, seconds: i64) {

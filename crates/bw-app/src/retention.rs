@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
-use bw_core::ports::{DomainEvent, EngineNotice, HistoryCut, JobRecord, StateWrite};
+use bw_core::ports::{HistoryCut, JobRecord, StateWrite};
 use bw_core::retention::Retention;
 use bw_core::time::Timestamp;
 use bw_core::trusted_time::{TrustedTime, Verdict};
@@ -99,7 +99,7 @@ async fn sweep(engine: &Engine, is_loaded: &mut bool) -> Duration {
 async fn pass(engine: &Engine, is_loaded: &mut bool) -> Result<Option<Duration>, AppError> {
     let jobs = &engine.core.shared.jobs;
     if !*is_loaded {
-        let seen = stored_seen(jobs).await?;
+        let seen = stored_seen(engine).await?;
         *jobs.trust.lock().expect("trust lock") = TrustedTime::starting_from(seen, jobs.clock.since_boot());
         *is_loaded = true;
     }
@@ -120,16 +120,19 @@ async fn pass(engine: &Engine, is_loaded: &mut bool) -> Result<Option<Duration>,
 }
 
 /// The time last trusted, as stored. Text that is not a time is reported
-/// and read as none, so the wall clock is watched before it is believed.
-async fn stored_seen(jobs: &Jobs) -> Result<Option<Timestamp>, AppError> {
-    let Some(stored) = jobs.state.setting(SEEN_SETTING).await? else {
+/// in the engine's log and read as none, so the wall clock is watched
+/// before it is believed.
+async fn stored_seen(engine: &Engine) -> Result<Option<Timestamp>, AppError> {
+    let state = &engine.core.shared.jobs.state;
+    let Some(stored) = state.setting(SEEN_SETTING).await? else {
         return Ok(None);
     };
     if let Ok(seconds) = stored.parse() {
         return Ok(Some(Timestamp(seconds)));
     }
-    let notice = EngineNotice::UnreadableSeen { stored };
-    jobs.events.publish(DomainEvent::Notice(notice));
+    engine.warn(format!(
+        "history.seen holds {stored:?}, which is not a time; history ages again after an hour of watching the clock"
+    ));
     Ok(None)
 }
 

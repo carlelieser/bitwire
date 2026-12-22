@@ -8,7 +8,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bw_core::job::State;
-use bw_core::ports::{DomainEvent, EngineNotice};
 use bw_core::retention::Retention;
 use support::Setup;
 use support::history::{Begin, DAY, EVERY, History, START};
@@ -180,15 +179,12 @@ async fn an_unreadable_seen_time_is_reported_and_held() {
     history.pass_after(EVERY).await;
 
     assert!(history.is_listed(old).await, "not read as the wall clock");
-    let notice = EngineNotice::UnreadableSeen {
-        stored: "yesterday".to_owned(),
-    };
+    let warnings = history.warnings();
     assert!(
-        history
-            .fixture
-            .events
-            .events()
-            .contains(&DomainEvent::Notice(notice))
+        warnings
+            .iter()
+            .any(|warning| warning.contains("\"yesterday\", which is not a time")),
+        "{warnings:?}"
     );
     history.passes_until(HOUR).await;
     assert!(!history.is_listed(old).await);

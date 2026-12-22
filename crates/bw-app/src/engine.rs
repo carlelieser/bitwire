@@ -163,6 +163,11 @@ impl Engine {
         self.core.warnings.subscribe()
     }
 
+    /// Writes `warning` to the engine's log; with no writer listening, it is lost.
+    pub(crate) fn warn(&self, warning: String) {
+        let _ = self.core.warnings.send(warning);
+    }
+
     /// Whether a verifier computes `algorithm`, so checksums in it are enforced.
     pub fn supports(&self, algorithm: &Algorithm) -> bool {
         let verifiers = &self.core.shared.verifiers;
