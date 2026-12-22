@@ -7,10 +7,10 @@ import { refused } from "./refusals";
 
 const FOLDERS: ReadonlySet<string> = new Set(["Documents"]);
 
-/** `name (1).ext`, as the engine numbers a name. */
+/** `name (1).ext`, as the engine numbers a name: before the first dot that does not start it (api/name-cases.json). */
 function numbered(name: string, attempt: number): string {
-  const dot = name.lastIndexOf(".");
-  return dot <= 0 ? `${name} (${attempt})` : `${name.slice(0, dot)} (${attempt})${name.slice(dot)}`;
+  const dot = name.indexOf(".", 1);
+  return dot < 0 ? `${name} (${attempt})` : `${name.slice(0, dot)} (${attempt})${name.slice(dot)}`;
 }
 
 /** What the fake reads of a job: its folder, its name, and whether it is finished. */

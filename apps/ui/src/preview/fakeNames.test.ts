@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import sharedCases from "../../../../api/name-cases.json";
 import type { ConflictPolicy, NamePreview } from "../engine/rpc.gen";
 import { FakeEngine } from "./engine";
+import { type NamedJob, previewNames } from "./fakeNames";
 import { SCENARIOS } from "./scenario";
 
 const NOW = 1_800_000_000;
@@ -50,6 +52,25 @@ describe("the fake engine's name preview", () => {
 
     await expect(fake.jobPreviewNames({ inputs: [{ input: LINK, conflict: "overwrite" }] })).rejects.toMatchObject({ data: { field: "conflict", path: "inputs[0].conflict" } });
     await expect(fake.jobPreviewNames({ inputs: [{ input: LINK }], options: { conflict: "overwrite" } })).rejects.toMatchObject({ data: { path: "options.conflict" } });
+  });
+});
+
+interface SharedCase {
+  about: string;
+  name: string;
+  policy: ConflictPolicy;
+  files: string[];
+  held: string[];
+  expected: NamePreview;
+}
+
+describe("the fake engine's names beside the engine's", () => {
+  it.each(sharedCases as SharedCase[])("names as the engine does: $about", (shared) => {
+    const jobs: NamedJob[] = [...shared.files.map((name): NamedJob => ({ name, state: "complete" })), ...shared.held.map((name): NamedJob => ({ name, state: "active" }))];
+
+    const result = previewNames(jobs, { inputs: [{ input: LINK, name: shared.name }] }, { policy: shared.policy });
+
+    expect(result.names).toEqual([shared.expected]);
   });
 });
 
