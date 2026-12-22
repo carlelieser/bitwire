@@ -3,7 +3,8 @@
 import { vi } from "vitest";
 
 import type { EngineApi, JobListParams, JobView, ListResult } from "../engine/rpc.gen";
-import { JobSearch, SEARCH_DEBOUNCE_MS, type SearchState } from "../jobs/search";
+import { JobSearch, SEARCH_DEBOUNCE_MS } from "../jobs/search";
+import type { SearchState } from "../jobs/searchState";
 
 export const found = (...ids: string[]): ListResult => ({ jobs: ids.map((id) => ({ id }) as JobView) });
 

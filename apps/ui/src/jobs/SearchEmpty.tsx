@@ -6,7 +6,7 @@ import { Search, SearchX } from "lucide-solid";
 import { Show } from "solid-js";
 
 import { Button } from "../components";
-import type { SearchPhase } from "./search";
+import type { SearchPhase } from "./searchState";
 import { FAILED_TEXT, noResultsText, PENDING_TEXT } from "./searchText";
 
 export interface SearchEmptyProps {

@@ -2,7 +2,7 @@
 
 import { createEffect, createSignal, on } from "solid-js";
 
-import type { SearchPhase } from "./search";
+import type { SearchPhase } from "./searchState";
 import { EMPTY, move } from "./selection";
 import type { SelectedJobs } from "./selected";
 import type { JobTable } from "./table";

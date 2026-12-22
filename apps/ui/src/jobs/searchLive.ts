@@ -4,7 +4,8 @@
 import { createComputed, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
 import type { JobsData } from "./data";
-import { JobSearch, NO_SEARCH, phaseOf, type SearchState } from "./search";
+import { JobSearch } from "./search";
+import { NO_SEARCH, phaseOf, type SearchState } from "./searchState";
 import { searchEventOf } from "./searchEvents";
 import { refusalText, searchFailureText } from "./searchText";
 
