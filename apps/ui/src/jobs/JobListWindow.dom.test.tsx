@@ -73,7 +73,30 @@ describe("a list longer than the rows it holds", () => {
     expect(selected().map((row) => row.getAttribute("aria-rowindex"))).toEqual(["2"]);
     await person().keyboard("{PageDown}");
     await readThrough();
-    expect(selected().map((row) => row.getAttribute("aria-rowindex"))).not.toEqual(["2"]);
+    /** jsdom lays nothing out, so a page is the one row the list moves by at least. */
+    expect(selected().map((row) => row.getAttribute("aria-rowindex"))).toEqual(["3"]);
+  });
+
+  it("selects a row the window read with a click, extends with Shift, toggles with the modifier, and opens the menu on a right-click", async () => {
+    await manyJobs();
+    const cell = (index: number) => rowAt(index)?.querySelector(".file-name") as HTMLElement;
+    const indexes = () => selected().map((row) => row.getAttribute("aria-rowindex"));
+    const user = person();
+
+    await user.click(cell(1));
+    expect(indexes()).toEqual(["3"]);
+    await user.keyboard("{Shift>}");
+    await user.click(cell(3));
+    await user.keyboard("{/Shift}");
+    expect(indexes()).toEqual(["3", "4", "5"]);
+    await user.keyboard("{Control>}");
+    await user.click(cell(2));
+    await user.keyboard("{/Control}");
+    expect(indexes()).toEqual(["3", "5"]);
+
+    await user.pointer({ keys: "[MouseRight]", target: cell(5) });
+    expect(indexes()).toEqual(["7"]);
+    expect(screen.getByRole("menu")).toBeDefined();
   });
 
   it("selects every job with select-all, rows not read included, and acts on that selection though the list changes", async () => {
