@@ -4,6 +4,8 @@
 //! search words are quoted FTS5 strings, so none of them is read as query
 //! syntax.
 
+#[cfg(test)]
+mod fixture;
 mod order;
 mod page;
 #[cfg(test)]
