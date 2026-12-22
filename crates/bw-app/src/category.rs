@@ -3,11 +3,10 @@
 //! placed it, its folder, which follows the category until the file is
 //! first named.
 
-use bw_core::category::{Categories, CategoryRefusal};
+use bw_core::category::{Categories, Category, CategoryRefusal};
 use bw_core::ids::JobId;
-use bw_core::ports::{DomainEvent, JobRecord, StateWrite};
+use bw_core::ports::{DomainEvent, JobMatch, JobQuery, JobRecord, StatePort};
 
-use crate::jobs::Jobs;
 use crate::{AppError, Engine, Settings};
 
 /// Refuses an id that names no category.
@@ -64,20 +63,57 @@ impl Engine {
     }
 }
 
-/// Stores `writes` with the jobs whose category `next` no longer has, each
-/// given the one its name and media type belong to now; returns those jobs.
-pub(crate) async fn store_with_regained(
-    jobs: &Jobs,
-    next: &Settings,
-    writes: Vec<StateWrite>,
-) -> Result<Vec<JobId>, AppError> {
-    let categories = &next.categories;
-    let is_gone = |job: &JobRecord| categories.get(&job.category).is_none();
-    let regain = |job: &mut JobRecord| {
-        job.is_category_chosen = false;
-        let media_type = job.mime.clone();
-        assign(job, categories, media_type.as_deref());
-        place(job, next);
-    };
-    jobs.update_where(is_gone, regain, writes).await
+/// Hands a job whose category is not one of `settings`' back to the
+/// rules; returns whether it did.
+pub(crate) fn keep_known(job: &mut JobRecord, settings: &Settings) -> bool {
+    if settings.categories.get(&job.category).is_some() {
+        return false;
+    }
+    job.is_category_chosen = false;
+    let media_type = job.mime.clone();
+    assign(job, &settings.categories, media_type.as_deref());
+    place(job, settings);
+    true
 }
+
+/// The ids of the categories `current` has and `next` does not.
+pub(crate) fn removed(current: &Categories, next: &Categories) -> Vec<String> {
+    let is_gone = |category: &&Category| next.get(&category.id).is_none();
+    current.all().filter(is_gone).map(|category| category.id.clone()).collect()
+}
+
+/// The jobs in the categories `removed`, found through the store's
+/// category match, each handed back to the rules of `next`.
+pub(crate) async fn regained(
+    state: &dyn StatePort,
+    removed: &[String],
+    next: &Settings,
+) -> Result<Vec<JobRecord>, AppError> {
+    let mut regained = Vec::new();
+    for id in removed {
+        let mut query = JobQuery {
+            filter: JobMatch {
+                category: Some(id.clone()),
+                ..JobMatch::default()
+            },
+            after: None,
+            limit: PAGE,
+        };
+        loop {
+            let page = state.find_jobs(&query).await?;
+            query.after = page.last().map(|job| job.id);
+            let is_last = page.len() < PAGE;
+            for mut job in page {
+                keep_known(&mut job, next);
+                regained.push(job);
+            }
+            if is_last {
+                break;
+            }
+        }
+    }
+    Ok(regained)
+}
+
+/// Jobs read at once while handing a removed category's jobs back.
+const PAGE: usize = 512;

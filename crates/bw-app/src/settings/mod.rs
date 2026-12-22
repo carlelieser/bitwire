@@ -136,21 +136,29 @@ impl LiveSettings {
         Ok(self.view())
     }
 
+    /// Stores `writes`, and hands the jobs of a category `next` drops back
+    /// to the rules, then puts `next` in effect, all under the jobs lock:
+    /// a job stored after it is checked against `next`.
     async fn apply(
         &self,
         jobs: &Jobs,
         next: (Settings, SettingSources),
-        writes: Vec<StateWrite>,
+        mut writes: Vec<StateWrite>,
     ) -> Result<(), AppError> {
         let (settings, sources) = next;
-        let regained = category::store_with_regained(jobs, &settings, writes).await?;
+        let held = jobs.hold().await;
+        let removed = category::removed(&self.get().categories, &settings.categories);
+        let regained = category::regained(&*jobs.state, &removed, &settings).await?;
+        writes.extend(regained.iter().map(|job| StateWrite::put_job(job.clone())));
+        held.commit(writes).await?;
         *self.current.write().expect("settings lock") = Effective {
             settings: Arc::new(settings),
             sources,
         };
+        drop(held);
         jobs.events.publish(DomainEvent::SettingsChanged);
         for job in regained {
-            jobs.events.publish(DomainEvent::JobUpdated { job });
+            jobs.events.publish(DomainEvent::JobUpdated { job: job.id });
         }
         Ok(())
     }
