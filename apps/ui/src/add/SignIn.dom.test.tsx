@@ -277,3 +277,39 @@ describe("a secret shown in one row", () => {
     expect(field("Password").type).toBe("password");
   });
 });
+
+describe("what the sign-in fields name as their description", () => {
+  it("ties the http warning to the fields and the box, and the link note to the fields", async () => {
+    const { user } = await open(`http://ann:${SECRET}@files.example/a.iso`);
+    await show(user, 0);
+    await user.type(field("User name"), "bob");
+
+    const warning = screen.getByText(/This link uses http, so anyone on the network could read the sign-in/);
+    const note = screen.getByText(/Bitwire signs in with them unless you type a sign-in here/);
+    for (const label of ["User name", "Password"]) {
+      expect(field(label).getAttribute("aria-describedby")?.split(" ")).toEqual([warning.id, note.id]);
+    }
+    expect(screen.getByRole("checkbox", { name: "Allow sending it unencrypted" }).getAttribute("aria-describedby")).toBe(warning.id);
+  });
+
+  it("adds a refusal to the one field it concerns, ahead of the others", async () => {
+    const { user } = await open(`${FIRST}`);
+    await signIn(user, 0, "ann", "bad\u0001");
+    await user.click(download());
+    await settleReads();
+
+    const message = screen.getByText(/This password can't be used/);
+    expect(field("Password").getAttribute("aria-describedby")).toBe(message.id);
+    expect(field("User name").getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("is a group named Sign-in that holds the kind, the fields, and the box", async () => {
+    const { user } = await open(PLAIN);
+    await show(user, 0);
+
+    const group = screen.getByRole("group", { name: "Sign-in" });
+    expect(within(group).getByRole("radio", { name: "User name and password" })).toBeTruthy();
+    expect(within(group).getByLabelText("Password")).toBeTruthy();
+    expect(within(group).getByRole("checkbox", { name: "Allow sending it unencrypted" })).toBeTruthy();
+  });
+});

@@ -7,6 +7,7 @@ import { createUniqueId, For, Show } from "solid-js";
 import { Checkbox, FieldMessage, SegmentedControl } from "../components";
 import { isComposingKey } from "../components/composition";
 import type { CredentialsScheme, CredentialsView } from "../engine/rpc.gen";
+import { describedBy } from "./describe";
 import type { RequestFieldsProps } from "./fieldProps";
 import { SavedChoice } from "./SavedChoice";
 import { SecretInput } from "./SecretInput";
@@ -29,12 +30,29 @@ const KINDS: readonly { value: CredentialsScheme; label: string }[] = [
 
 const UNENCRYPTED_WARNING = "This link uses http, so anyone on the network could read the sign-in. It is sent only if you allow it.";
 
+/** The messages that go with the fields, which each field names as its description while they show. */
+interface Messages {
+  refusal: string;
+  /** The http warning, while it shows. */
+  warning: string | undefined;
+  /** The note about a login the link holds, while it shows. */
+  note: string | undefined;
+}
+
 interface FieldsProps extends RequestFieldsProps {
   value: SignInDraft;
   edit: (change: Partial<SignInDraft>) => void;
+  messages: Messages;
+  /** Whether the fields are a group of their own, named by their heading. */
+  isGroup: boolean;
 }
 
-function UserNameInput(props: FieldsProps & { id: string; messageId: string; passwordId: string }) {
+/** What describes a field: its refusal when it is the one refused, the http warning, and the note. */
+function descriptionOf(messages: Messages, isInvalid: boolean): string | undefined {
+  return describedBy(isInvalid ? messages.refusal : undefined, messages.warning, messages.note);
+}
+
+function UserNameInput(props: FieldsProps & { id: string; passwordId: string }) {
   const isInvalid = () => props.refusals.credentials?.signIn === "userName";
   /** Enter with no password yet goes to the password, not to a save that could only send half a sign-in. */
   const onKeyDown = (event: KeyboardEvent) => {
@@ -53,7 +71,7 @@ function UserNameInput(props: FieldsProps & { id: string; messageId: string; pas
         spellcheck={false}
         autocomplete="off"
         aria-invalid={isInvalid()}
-        aria-describedby={isInvalid() ? props.messageId : undefined}
+        aria-describedby={descriptionOf(props.messages, isInvalid())}
         value={props.value.userName}
         onKeyDown={onKeyDown}
         onInput={(event) => props.edit({ userName: event.currentTarget.value })}
@@ -62,7 +80,7 @@ function UserNameInput(props: FieldsProps & { id: string; messageId: string; pas
   );
 }
 
-function SecretField(props: FieldsProps & { id: string; messageId: string; part: "password" | "token"; label: string }) {
+function SecretField(props: FieldsProps & { id: string; part: "password" | "token"; label: string }) {
   const isInvalid = () => props.refusals.credentials?.signIn === props.part;
   return (
     <div class="bw-field">
@@ -73,32 +91,41 @@ function SecretField(props: FieldsProps & { id: string; messageId: string; part:
         autocomplete="new-password"
         value={props.value[props.part]}
         isInvalid={isInvalid()}
-        describedBy={isInvalid() ? props.messageId : undefined}
+        describedBy={descriptionOf(props.messages, isInvalid())}
         onInput={(text) => props.edit({ [props.part]: text })}
       />
     </div>
   );
 }
 
-function Fields(props: FieldsProps) {
+function Fields(props: Omit<FieldsProps, "messages"> & { noteId: string | undefined }) {
   const id = createUniqueId();
-  const messageId = `${id}-message`;
+  const isWarned = () => isUnencrypted(props.input) && !isLoginSentUnencrypted(props.input, props.value);
+  const messages = (): Messages => ({ refusal: `${id}-message`, warning: isWarned() ? `${id}-http` : undefined, note: props.noteId });
+  const fields = () => ({ ...props, messages: messages() });
   return (
-    <div class="request-signin" onFocusOut={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && props.onSignInDone?.()}>
-      <span class="request-label">Sign-in</span>
+    <div
+      class="request-signin"
+      role={props.isGroup ? "group" : undefined}
+      aria-labelledby={props.isGroup ? `${id}-heading` : undefined}
+      onFocusOut={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && props.onSignInDone?.()}
+    >
+      <span class="request-label" id={`${id}-heading`}>
+        Sign-in
+      </span>
       <SegmentedControl label="Sign in with" value={props.value.scheme} options={KINDS} onChange={(scheme) => props.edit({ scheme })} />
       <Show
         when={props.value.scheme === "password"}
-        fallback={<SecretField {...props} id={`${id}-token`} messageId={messageId} part="token" label="Token" />}
+        fallback={<SecretField {...fields()} id={`${id}-token`} part="token" label="Token" />}
       >
-        <UserNameInput {...props} id={`${id}-user`} messageId={messageId} passwordId={`${id}-password`} />
-        <SecretField {...props} id={`${id}-password`} messageId={messageId} part="password" label="Password" />
+        <UserNameInput {...fields()} id={`${id}-user`} passwordId={`${id}-password`} />
+        <SecretField {...fields()} id={`${id}-password`} part="password" label="Password" />
       </Show>
-      <Show when={isUnencrypted(props.input) && !isLoginSentUnencrypted(props.input, props.value)}>
+      <Show when={isWarned()}>
         <FieldMessage id={`${id}-http`} severity="warning" text={UNENCRYPTED_WARNING} />
-        <Checkbox label="Allow sending it unencrypted" isChecked={props.value.allowUnencrypted} onChange={(allowUnencrypted) => props.edit({ allowUnencrypted })} />
+        <Checkbox label="Allow sending it unencrypted" isChecked={props.value.allowUnencrypted} describedBy={`${id}-http`} onChange={(allowUnencrypted) => props.edit({ allowUnencrypted })} />
       </Show>
-      <Show when={props.refusals.credentials}>{(refusal) => <FieldMessage id={messageId} severity="danger" text={refusal().text} />}</Show>
+      <Show when={props.refusals.credentials}>{(refusal) => <FieldMessage id={messages().refusal} severity="danger" text={refusal().text} />}</Show>
     </div>
   );
 }
@@ -126,6 +153,7 @@ function SavedFields(props: { saved: CredentialsView }) {
 
 export function SignInOption(props: RequestFieldsProps) {
   const noteId = createUniqueId();
+  const hasNote = () => props.input !== undefined && hasLinkLogin(props.input);
   const value = () => (props.draft.signIn.kind === "set" ? props.draft.signIn.value : undefined);
   const edit = (change: Partial<SignInDraft>) => {
     props.onChange({ signIn: { kind: "set", value: { ...(value() ?? replacementOf(props.saved?.signIn)), ...change } } });
@@ -142,9 +170,9 @@ export function SignInOption(props: RequestFieldsProps) {
         onReplace={() => props.onChange({ signIn: { kind: "set", value: replacementOf(props.saved?.signIn) } })}
         onRemove={() => props.onChange({ signIn: { kind: "clear" } })}
       >
-        <Show when={value()}>{(shown) => <Fields {...props} value={shown()} edit={edit} />}</Show>
+        <Show when={value()}>{(shown) => <Fields {...props} value={shown()} edit={edit} noteId={hasNote() ? noteId : undefined} isGroup={props.saved?.signIn === undefined} />}</Show>
       </SavedChoice>
-      <Show when={props.input !== undefined && hasLinkLogin(props.input)}>
+      <Show when={hasNote()}>
         <Show when={isLoginSentUnencrypted(props.input, value())} fallback={<FieldMessage id={noteId} severity="info" text={LINK_LOGIN_NOTE} />}>
           <FieldMessage id={noteId} severity="warning" text={LINK_LOGIN_UNENCRYPTED_NOTE} />
         </Show>
