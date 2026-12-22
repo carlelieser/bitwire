@@ -20,8 +20,28 @@ const CHOICES = [
 /** One row per entry: checkbox, name, size, type, status (FEATURES §5 "Add dialog"). */
 export function EntryList(props: { form: AddForm; sizeBase: SizeBase; names?: (() => NameState) | undefined }) {
   return (
-    <div class="add-entries" role="list" aria-label="Downloads to add">
-      <Index each={props.form.entries()}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} names={props.names} />}</Index>
+    <>
+      <div class="add-entries" role="list" aria-label="Downloads to add">
+        <Index each={props.form.entries()}>{(entry) => <EntryRow entry={entry()} form={props.form} sizeBase={props.sizeBase} names={props.names} />}</Index>
+      </div>
+      <ClashAnnouncement form={props.form} names={props.names} />
+    </>
+  );
+}
+
+/** Read aloud, never drawn: the name line of the row being edited, once the engine has answered for it; the other rows' lines stay quiet. */
+function ClashAnnouncement(props: { form: AddForm; names: (() => NameState) | undefined }) {
+  const text = () => {
+    const entry = props.form.selected();
+    if (entry === undefined || props.names === undefined) {
+      return "";
+    }
+    const line = clashLine(previewOf(props.names(), entry.input));
+    return line === undefined ? "" : `${displayName(entry)}: ${line.text}`;
+  };
+  return (
+    <div class="add-clash-announcement" role="status" aria-live="polite">
+      {text()}
     </div>
   );
 }
@@ -48,7 +68,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase; name
       </Show>
       <Show when={clash()}>
         {(line) => (
-          <div class="add-entry-clash" classList={{ "is-warning": line().severity === "warning" }} role="status">
+          <div class="add-entry-clash" classList={{ "is-warning": line().severity === "warning" }}>
             {line().text}
           </div>
         )}

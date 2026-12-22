@@ -95,3 +95,18 @@ describe("the name clash line and Overwrite", () => {
     expect(screen.getByText("Will save as complete-example (1).pdf")).toBeTruthy();
   });
 });
+
+describe("what a screen reader hears of the name clash lines", () => {
+  const live = () => screen.getAllByRole("status").filter((region) => region.getAttribute("aria-live") === "polite" && region.textContent?.includes("Will"));
+
+  it("reads the edited row's line once, from one polite region, after the answer", async () => {
+    const { user } = await open();
+    await user.type(name(), TAKEN);
+    expect(live()).toEqual([]);
+
+    await settled();
+
+    expect(live().map((region) => region.textContent)).toEqual([`${TAKEN}: Will save as complete-example (1).pdf`]);
+    expect(screen.getByText("Will save as complete-example (1).pdf").closest("[role=status]")).toBeNull();
+  });
+});
