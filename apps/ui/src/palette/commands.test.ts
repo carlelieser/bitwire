@@ -114,6 +114,18 @@ describe("go to", () => {
 
     expect(calls).toEqual([["showView", { kind: "state", state: "failed" }], ["showView", { kind: "queue", id: "q1" }], ["showView", { kind: "category", id: "audio" }], ["openSettings", "appearance"], ["openSettings"]]);
   });
+
+  it("tells rows apart that would read the same: a queue and a category with one name, or one named like a state", () => {
+    const { built, calls } = context([], { queueNames: new Map([["q1", "Default"], ["q2", "Work"]]), categoryNames: new Map([["work", "Work"], ["failed", "Failed"], ["audio", "Audio"]]) });
+
+    const goTo = buildSources(built).goTo;
+
+    expect(labels(goTo).filter((label) => /Work|Failed|Audio/.test(label))).toEqual(["Go to Failed — state", "Go to Work — queue", "Go to Work — category", "Go to Failed — category", "Go to Audio"]);
+    find(goTo, "go:queue:q2")?.run();
+    find(goTo, "go:category:work")?.run();
+    expect(calls).toEqual([["showView", { kind: "queue", id: "q2" }], ["showView", { kind: "category", id: "work" }]]);
+    expect(goTo.find((entry) => entry.id === "go:category:work")?.aliases).toEqual(["Work"]);
+  });
 });
 
 describe("selection", () => {

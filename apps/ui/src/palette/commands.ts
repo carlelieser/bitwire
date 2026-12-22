@@ -68,6 +68,16 @@ function selectionItems(context: PaletteContext): Item[] {
   });
 }
 
+/** What a view is, said after a label that two views share. */
+const KIND_WORDS: Readonly<Record<View["kind"], string>> = { all: "view", state: "state", queue: "queue", category: "category" };
+
+/** A label that two views share says what each is, so "Go to Work" is never offered twice. */
+function toldApart(views: readonly { label: string; view: View }[]): string[] {
+  const uses = new Map<string, number>();
+  views.forEach(({ label }) => uses.set(label, (uses.get(label) ?? 0) + 1));
+  return views.map(({ label, view }) => ((uses.get(label) ?? 0) > 1 ? `${label} — ${KIND_WORDS[view.kind]}` : label));
+}
+
 function viewItems(context: PaletteContext): Item[] {
   const { actions } = context;
   const views: { id: string; label: string; view: View }[] = [
@@ -76,7 +86,8 @@ function viewItems(context: PaletteContext): Item[] {
     ...[...context.queueNames].map(([id, name]) => ({ id: `queue:${id}`, label: name, view: { kind: "queue", id } as View })),
     ...[...context.categoryNames].map(([id, name]) => ({ id: `category:${id}`, label: name, view: { kind: "category", id } as View })),
   ];
-  return views.map(({ id, label, view }) => ({ id: `go:${id}`, group: "Go to", label: `Go to ${label}`, aliases: [label], run: () => actions.showView(view) }));
+  const labels = toldApart(views);
+  return views.map(({ id, label, view }, index) => ({ id: `go:${id}`, group: "Go to", label: `Go to ${labels[index]}`, aliases: [label], run: () => actions.showView(view) }));
 }
 
 function settingsItems(context: PaletteContext): Item[] {

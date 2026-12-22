@@ -2204,8 +2204,10 @@ and `Enter` while an input method composes is the method's own.
 
 Details the table leaves open. Rows are titled **Recent** for the recent
 commands, and the typed link's row sits first without a heading. A **Go to**
-row reads "Go to {view}", and "Go to Settings: {section}" opens the settings
-window on that section. **Pause all** is listed while any job is running or
+row reads "Go to {view}"; when two views share a name (a category named like a
+queue or a state), each reads "Go to {name} — {kind}" with the kind "state",
+"queue", "category", or "view" for All, and the plain name still finds both. "Go to
+Settings: {section}" opens the settings window on that section. **Pause all** is listed while any job is running or
 waiting, **Resume all** while any is paused, and neither while the engine is
 away. The current theme and density are not offered again. `⌘/Ctrl+K` while the
 palette is open closes it, and while a sheet or dialog is open it does nothing.
