@@ -1,0 +1,76 @@
+//! What the tests that hold the SQLite store to the memory fake share: a
+//! seeded generator, so every run checks the same cases, and jobs.
+
+use bw_core::ids::{JobId, QueueId};
+use bw_core::job::State;
+use bw_core::locator::Locator;
+use bw_core::ports::{JobRecord, QueueRecord, StatePort, StateWrite};
+use bw_core::time::Timestamp;
+
+/// A seeded xorshift generator.
+pub struct Draw(pub u64);
+
+impl Draw {
+    pub fn below(&mut self, bound: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        let bound = u64::try_from(bound).expect("small");
+        usize::try_from(self.0 % bound).expect("small")
+    }
+
+    pub fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+        &items[self.below(items.len())]
+    }
+}
+
+/// A queued job of unknown size in `queue`, added at 1.
+pub fn job(id: JobId, queue: QueueId, name: String, input: Locator) -> JobRecord {
+    JobRecord {
+        id,
+        queue,
+        name,
+        input,
+        state: State::Queued,
+        directory: None,
+        total_bytes: None,
+        completed_bytes: 0,
+        created_at: Timestamp(1),
+        completed_at: None,
+        error_message: None,
+        error_detail: None,
+        context_revision: 0,
+        disk_full: None,
+        mime: None,
+        has_ranges: None,
+        started_at: None,
+        retry_at: None,
+        elapsed_seconds: 0,
+        position: 0,
+        checksums: Vec::new(),
+        mismatch_restarts: 0,
+        max_connections: None,
+        ignores_content_digest: false,
+        has_seen_content_digest: false,
+    }
+}
+
+/// Puts `queues`, then `jobs`, in one commit.
+pub async fn filled(state: &dyn StatePort, queues: &[QueueId], jobs: &[JobRecord]) {
+    let mut writes: Vec<StateWrite> = queues
+        .iter()
+        .map(|&id| {
+            StateWrite::PutQueue(QueueRecord {
+                id,
+                name: id.to_string(),
+                max_active: 3,
+                directory: None,
+                is_paused: false,
+                position: 0,
+                download_limit: None,
+            })
+        })
+        .collect();
+    writes.extend(jobs.iter().cloned().map(StateWrite::put_job));
+    state.commit(writes).await.expect("commit");
+}
