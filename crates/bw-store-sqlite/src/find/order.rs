@@ -4,9 +4,7 @@
 //! each as `+column`, so SQLite cannot walk that index instead.
 
 use bw_core::job::JobState;
-use bw_core::ports::{
-    Direction, JobCursor, JobMatch, JobOrder, SizeRange, SortBy, SortKey, TimeRange,
-};
+use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, SizeRange, SortBy, SortKey, TimeRange};
 use bw_core::time::Timestamp;
 use rusqlite::Row;
 use rusqlite::types::Value;
@@ -79,7 +77,11 @@ pub fn seeking(order: JobOrder, filter: &JobMatch) -> Reading {
         SortBy::Size => filter.size != SizeRange::default(),
         _ => false,
     };
-    if is_tested { Reading::Indexed } else { Reading::Sorted }
+    if is_tested {
+        Reading::Indexed
+    } else {
+        Reading::Sorted
+    }
 }
 
 /// Only jobs past `cursor`, whose key is of `order.by`.

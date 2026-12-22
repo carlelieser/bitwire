@@ -14,8 +14,8 @@ use rusqlite::Connection;
 use rusqlite::functions::FunctionFlags;
 
 use super::fixture::{COMMON_QUEUE, RARE_QUEUE, by, category, first_page, text};
-use super::walk::{WALK_BUDGET, find_with};
 use super::page;
+use super::walk::{WALK_BUDGET, find_with};
 use crate::SqliteStore;
 
 const JOBS: usize = 20_010;
