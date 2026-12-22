@@ -175,11 +175,18 @@ pub fn on_engine_event<R: Runtime>(app: &AppHandle<R>, event: &Request) {
     }
 }
 
-/// The add window added these jobs; it opens only while the main window is hidden.
+/// The add window added these jobs; it opens only while the main window is
+/// hidden, so the person hears of them, and of the `notice` it words about the
+/// add, by notification.
 #[tauri::command]
-pub fn notify_added(app: AppHandle, jobs: Vec<AddedJob>) {
-    if !jobs.is_empty() {
-        post(&app, Kind::Added, wording::added(&jobs));
+pub fn notify_added(app: AppHandle, jobs: Vec<AddedJob>, notice: Option<String>) {
+    announce_added(&app, &jobs, notice.as_deref());
+}
+
+/// Notifies of an add that `notice` or at least one job tells of; of nothing otherwise.
+pub fn announce_added<R: Runtime>(app: &AppHandle<R>, jobs: &[AddedJob], notice: Option<&str>) {
+    if !jobs.is_empty() || notice.is_some() {
+        post(app, Kind::Added, wording::added(jobs, notice));
     }
 }
 

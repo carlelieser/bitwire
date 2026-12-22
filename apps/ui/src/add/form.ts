@@ -2,11 +2,11 @@
 
 import { createSignal } from "solid-js";
 
-import type { EngineApi, JobView } from "../engine/rpc.gen";
-import { addFailure } from "./addFailure";
+import type { EngineApi } from "../engine/rpc.gen";
+import { addRefusal } from "./addRefusal";
 import { createEntries, createSelection, type FindJob } from "./entries";
 import { createFolderField } from "./folderField";
-import { blocksAdding, submit, toAdd } from "./model";
+import { type Added, blocksAdding, submit, toAdd } from "./model";
 
 export function createAddForm(api: EngineApi, initial: string, findJob: FindJob) {
   const list = createEntries(api, initial, findJob);
@@ -15,15 +15,23 @@ export function createAddForm(api: EngineApi, initial: string, findJob: FindJob)
   const [isSubmitting, setSubmitting] = createSignal(false);
   const isReady = () => toAdd(list.entries()).length > 0 && !list.entries().some(blocksAdding);
   const canSubmit = () => isReady() && field.isFolderValid() && !isSubmitting();
-  const send = async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<JobView[] | undefined> => {
+  const refuse = (error: unknown) => {
+    const refusal = addRefusal(error);
+    setFailure(refusal.alert ?? null);
+    if (refusal.row !== undefined) {
+      list.refuse(refusal.row.input, refusal.row.refusals);
+    }
+  };
+  const send = async (isPaused: boolean, chosenQueue: () => Promise<string | undefined>): Promise<Added | undefined> => {
     setSubmitting(true);
     try {
       const submission = { entries: list.entries(), folder: field.folder(), isPaused };
-      const jobs = await submit(api, { ...submission, queue: await chosenQueue() });
+      const added = await submit(api, { ...submission, queue: await chosenQueue() });
       setFailure(null);
-      return jobs;
+      list.scrub();
+      return added;
     } catch (error: unknown) {
-      setFailure(addFailure(error));
+      refuse(error);
       return undefined;
     } finally {
       setSubmitting(false);

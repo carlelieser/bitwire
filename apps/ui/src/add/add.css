@@ -55,6 +55,11 @@
   color: var(--ink-muted);
 }
 
+.add-entry-note {
+  grid-column: 3 / -1;
+  color: var(--ink-muted);
+}
+
 .add-entry + .add-entry {
   border-top: 1px solid var(--border);
 }

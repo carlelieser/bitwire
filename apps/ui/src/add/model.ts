@@ -2,6 +2,8 @@
 
 import { readChecksum, trimEdge } from "../checksum/text";
 import type { AddEntry, AddInput, AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
+import { blankDraft, connectionsProblem, entryOptions, type RequestDraft } from "../request/model";
+import type { RequestRefusals } from "../request/refusal";
 
 /** What the input box held: entries to probe, and lines that aren't inputs. */
 export interface Parsed {
@@ -25,6 +27,8 @@ export function parseInputs(text: string): Parsed {
 export type Status =
   | { kind: "checking" }
   | { kind: "ready"; probe: ProbeResult }
+  /** The engine refused an Advanced option; the refusal is on the entry, under its field. */
+  | { kind: "refused" }
   | { kind: "failed"; reason: string };
 
 /** What to do with an input that is already a job. */
@@ -38,14 +42,19 @@ export interface Entry {
   name?: string;
   /** What was typed in the Checksum field. */
   checksum?: string;
+  /** Set when a failed probe unchecked the row, so a probe that then succeeds checks it again. */
+  isHeldBack?: boolean;
   /** What **Use published checksum** put in the Checksum field; once edited, the field is the person's own. */
   usedPublished?: string;
   /** Set when a job already has this input. */
   duplicate?: { of: JobView; choice: DuplicateChoice };
+  /** The Advanced section's options for this row; their values are secrets and live only while the dialog is open. */
+  request: RequestDraft;
+  refusals: RequestRefusals;
 }
 
 export function checking(input: string, existing?: JobView): Entry {
-  const entry: Entry = { input, status: { kind: "checking" }, isChecked: true };
+  const entry: Entry = { input, status: { kind: "checking" }, isChecked: true, request: blankDraft(), refusals: {} };
   return existing === undefined ? entry : { ...entry, duplicate: { of: existing, choice: "skip" } };
 }
 
@@ -59,9 +68,10 @@ export function hasBadChecksum(entry: Entry): boolean {
   return readChecksum(entry.checksum ?? "").kind === "malformed";
 }
 
-/** Whether the row is to be added with a checksum the engine refuses, which keeps Download disabled. */
+/** Whether the row is to be added with a checksum or an option the engine refuses, which keeps Download disabled. */
 export function blocksAdding(entry: Entry): boolean {
-  return toAdd([entry]).length > 0 && hasBadChecksum(entry);
+  const isRefused = entry.status.kind === "refused" || connectionsProblem(entry.request) !== undefined;
+  return toAdd([entry]).length > 0 && (hasBadChecksum(entry) || isRefused);
 }
 
 /** The checksum published next to the row's URL, which the probe found. */
@@ -88,19 +98,26 @@ function checksumField(entry: Entry): Pick<AddEntry, "checksum" | "publishedChec
   return isPublishedInUse(entry) ? { publishedChecksum: checksum } : { checksum };
 }
 
-/** The input alone, or with the name and checksum its row carries. */
+/** The input alone, or with the name, checksum, and options its row carries. */
 export function addInput(entry: Entry): AddInput {
   const name = (entry.name ?? "").trim();
   const checksum = checksumField(entry);
-  if (name === "" && Object.keys(checksum).length === 0) {
+  const options = entryOptions(entry.request);
+  if (name === "" && Object.keys(checksum).length === 0 && options === undefined) {
     return entry.input;
   }
-  return { input: entry.input, ...(name === "" ? {} : { name }), ...checksum };
+  return { input: entry.input, ...(name === "" ? {} : { name }), ...checksum, ...(options === undefined ? {} : { options }) };
 }
 
-/** A failed probe unchecks its row (FEATURES §5 "Probe failed"). */
+/** A failed probe unchecks its row (FEATURES §5 "Probe failed"); a later probe that succeeds checks it again. */
 export function probed(entry: Entry, status: Status): Entry {
-  return { ...entry, status, isChecked: status.kind === "failed" ? false : entry.isChecked };
+  if (status.kind === "failed") {
+    return { ...entry, status, isChecked: false, isHeldBack: true };
+  }
+  if (status.kind === "ready" && entry.isHeldBack === true) {
+    return { ...entry, status, isChecked: true, isHeldBack: false };
+  }
+  return { ...entry, status };
 }
 
 /** The probe's name, else the URL's last path segment, else the input. */
@@ -155,28 +172,59 @@ export interface Submission {
   isPaused: boolean;
 }
 
-/**
- * Adds the jobs, one call per way of treating duplicates, pausing them first
- * when asked; returns them as added. An input that became a job since the
- * dialog looked is left out, like any other duplicate nobody chose to repeat.
- */
-export async function submit(api: EngineApi, submission: Submission): Promise<JobView[]> {
+/** The rows of the call the engine refused, which added nothing. */
+export class AddFailure extends Error {
+  readonly failed: readonly Entry[];
+
+  constructor(cause: unknown, failed: readonly Entry[]) {
+    super("job.add failed", { cause });
+    this.name = "AddFailure";
+    this.failed = failed;
+  }
+}
+
+/** What an add did: the jobs it made, and the rows whose options no job took. */
+export interface Added {
+  jobs: JobView[];
+  /** Rows left out as duplicates that carried options: the job they match keeps its own. */
+  notApplied: Entry[];
+}
+
+/** The ways of treating a duplicate; each is one call, since `onDuplicate` is the call's. */
+const DUPLICATE_ORDER: readonly DuplicateChoice[] = ["skip", "replace", "add"];
+
+function callOptions(submission: Submission): AddOptions {
   const folder = submission.folder.trim();
-  const options: AddOptions = {
-    ...(folder === "" ? {} : { directory: folder }),
-    ...(submission.queue === undefined ? {} : { queue: submission.queue }),
-  };
-  const added: JobView[] = [];
-  for (const onDuplicate of ["skip", "replace", "add"] as const) {
-    const chosen = toAdd(submission.entries).filter((entry) => (entry.duplicate?.choice ?? "skip") === onDuplicate);
-    if (chosen.length > 0) {
-      const result = await api.jobAdd({ inputs: chosen.map(addInput), options, onDuplicate });
-      added.push(...result.jobs);
+  return { ...(folder === "" ? {} : { directory: folder }), ...(submission.queue === undefined ? {} : { queue: submission.queue }) };
+}
+
+/**
+ * Adds the jobs: every row in one call, each with its own options, so they
+ * are added together or not at all. Rows that treat a duplicate differently
+ * cannot share a call, since `onDuplicate` belongs to the call. Pauses the
+ * jobs first when asked. An input that became a job since the dialog looked
+ * is left out, like any other duplicate nobody chose to repeat. A refused
+ * call throws an `AddFailure` naming its rows.
+ */
+export async function submit(api: EngineApi, submission: Submission): Promise<Added> {
+  const jobs: JobView[] = [];
+  const notApplied: Entry[] = [];
+  for (const onDuplicate of DUPLICATE_ORDER) {
+    const rows = toAdd(submission.entries).filter((entry) => (entry.duplicate?.choice ?? "skip") === onDuplicate);
+    if (rows.length === 0) {
+      continue;
+    }
+    try {
+      const result = await api.jobAdd({ inputs: rows.map(addInput), options: callOptions(submission), onDuplicate });
+      jobs.push(...result.jobs);
+      notApplied.push(...(result.requestOptionsNotApplied ?? []).flatMap((index) => rows[index] ?? []));
+    } catch (error: unknown) {
+      throw new AddFailure(error, rows);
     }
   }
-  if (!submission.isPaused || added.length === 0) {
-    return added;
+  if (!submission.isPaused || jobs.length === 0) {
+    return { jobs, notApplied };
   }
-  const paused = await api.jobPause({ ids: added.map((job) => job.id) });
-  return paused.jobs;
+  const paused = await api.jobPause({ ids: jobs.map((job) => job.id) });
+  return { jobs: paused.jobs, notApplied };
 }

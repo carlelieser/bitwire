@@ -103,10 +103,31 @@ fn one_added_download_is_named_several_are_counted_and_show_shows_them_all() {
         name: name.to_owned(),
     });
 
-    assert_eq!(added(&jobs[..1]).title, "Added a.iso");
-    let several = added(&jobs);
+    assert_eq!(added(&jobs[..1], None).title, "Added a.iso");
+    let several = added(&jobs, None);
     assert_eq!(several.title, "Added 2 downloads");
     assert_eq!(several.actions[0].effect, show(&["id-a.iso", "id-b.iso"]));
+}
+
+#[test]
+fn an_adds_notice_is_the_body_and_stands_as_the_title_when_no_job_was_added() {
+    let job = AddedJob {
+        id: "id-a.iso".to_owned(),
+        name: "a.iso".to_owned(),
+    };
+    let notice = "Options not applied to b.iso: already in downloads.";
+
+    let with_job = added(std::slice::from_ref(&job), Some(notice));
+    let alone = added(&[], Some(notice));
+
+    assert_eq!(
+        (with_job.title.as_str(), with_job.body.as_str()),
+        ("Added a.iso", notice)
+    );
+    assert_eq!(
+        (alone.title.as_str(), alone.body.as_str(), alone.actions.len()),
+        (notice, "", 0)
+    );
 }
 
 #[test]

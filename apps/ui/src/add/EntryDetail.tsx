@@ -7,6 +7,8 @@ import { Show } from "solid-js";
 import { ChecksumField } from "../checksum/ChecksumField";
 import { publishedLabel } from "../checksum/published";
 import { Button } from "../components";
+import type { AdvancedState } from "./advanced";
+import { AdvancedSection } from "./AdvancedSection";
 import type { AddForm } from "./form";
 import { canUsePublished, type Entry, isPublishedInUse, publishedChecksum, suggestedName } from "./model";
 
@@ -64,11 +66,16 @@ export function EntryChecksum(props: EntryFieldProps) {
   );
 }
 
-export function EntryDetail(props: EntryFieldProps) {
+export function EntryAdvanced(props: EntryFieldProps & { state: AdvancedState; fallback: number | undefined }) {
+  return <AdvancedSection form={props.form} entry={props.entry} state={props.state} fallback={props.fallback} />;
+}
+
+export function EntryDetail(props: EntryFieldProps & { state: AdvancedState; fallback: number | undefined }) {
   return (
     <div class="add-detail" role="group" aria-label={`Name and checksum of ${suggestedName(props.entry)}`}>
       <EntryName form={props.form} entry={props.entry} />
       <EntryChecksum form={props.form} entry={props.entry} />
+      <EntryAdvanced {...props} />
     </div>
   );
 }

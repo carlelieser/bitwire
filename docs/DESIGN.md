@@ -229,3 +229,9 @@ The consumer provides the cell states (from `SegmentMap`) and the summary counts
 
 - Opened from the keyboard (`Shift+F10`, the Menu key, or `Enter` or `Space` on a **⋯** button), a menu focuses its first enabled item. Opened with a pointer (right-click or a click on **⋯**), focus is on the menu and no item is highlighted until the pointer or an arrow key reaches one.
 - Closing a menu returns focus to what had it.
+
+### 4.6 Disclosure and secret fields
+
+- **Disclosure**: a ghost-styled `label` button with a 16px chevron (right closed, down open), `aria-expanded` and `aria-controls`, at the left edge of the form; the body stacks at `space-3` under it. Closed, its fields are not in the tab order. A form opens it by itself when a field message inside it must be seen.
+- **Key/value list**: rows of two fields and a 16px remove icon button, `space-2` apart, with an **Add header**-style secondary button under the last row. Adding a row focuses its first field; removing one focuses the row that took its place, else the one before, else the add button. Every control has an accessible name that includes the row's number.
+- **Secret field**: a field whose value is masked, with `autocomplete="off"`, and a trailing icon button (Eye, EyeOff) named "Show {field}" or "Hide {field}" with `aria-pressed`. A value the system never reports back is not prefilled: the field shows what is saved as text ("2 cookies saved: session, theme. Values are not shown.") with **Replace…** and **Remove** buttons, and **Keep** or **Keep saved** to undo. Focus moves to the field that appears, or to the button that undoes the choice.
