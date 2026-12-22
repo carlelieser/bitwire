@@ -15,6 +15,14 @@ serde = "1"
 serde_json = "1"
 tokio = { version = "1", features = ["io-util", "net", "time"] }
 
+[target.'cfg(unix)'.dependencies]
+# Marks the client's descriptors close-on-exec in the engine it starts.
+rustix = "1"
+
+[target.'cfg(windows)'.dependencies]
+# Keeps the client's standard handles out of the engine it starts.
+windows-sys = { version = "0.61", features = ["Win32_Foundation"] }
+
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread"] }

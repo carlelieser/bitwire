@@ -3,6 +3,9 @@
 //! starting or by one on its way out, and only a new start tells which, so
 //! the client starts it again after a pause until it holds the lock.
 
+mod inherit;
+
+use std::io;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -19,9 +22,10 @@ pub fn is_started_again(code: Option<i32>) -> bool {
 }
 
 /// The command that starts `program` as the engine of the `data` and
-/// `config` folders: nothing on its stdin and stdout, and its stderr piped
-/// for the client to read why it did not start.
-pub fn command(program: &Path, data: &Path, config: &Path) -> Command {
+/// `config` folders: nothing on its stdin and stdout, its stderr piped for
+/// the client to read why it did not start, and nothing else of this
+/// process's open files or pipes.
+pub fn command(program: &Path, data: &Path, config: &Path) -> io::Result<Command> {
     let mut command = Command::new(program);
     command
         .arg("--data-dir")
@@ -31,7 +35,8 @@ pub fn command(program: &Path, data: &Path, config: &Path) -> Command {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-    command
+    inherit::standard_streams_only(&mut command)?;
+    Ok(command)
 }
 
 #[cfg(test)]

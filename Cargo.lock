@@ -773,10 +773,12 @@ version = "0.0.0"
 dependencies = [
  "bw-core",
  "dirs",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

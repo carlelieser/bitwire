@@ -193,12 +193,10 @@ async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInf
 }
 
 fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
-    let mut command = starting::command(engine, &folders.data, &folders.config);
+    let cannot = |error: std::io::Error| format!("Bitwire can't start the engine at {}: {error}.", engine.display());
+    let mut command = starting::command(engine, &folders.data, &folders.config).map_err(cannot)?;
     hide_console(&mut command);
-    command
-        .spawn()
-        .map(Spawned::new)
-        .map_err(|error| format!("Bitwire can't start the engine at {}: {error}.", engine.display()))
+    command.spawn().map(Spawned::new).map_err(cannot)
 }
 
 /// Waits for the engine to listen where it records it does, reading the

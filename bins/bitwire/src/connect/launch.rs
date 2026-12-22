@@ -54,7 +54,7 @@ impl Process {
     /// Starts the engine on `location`'s folders, detached from this
     /// terminal, with what it says on stderr kept.
     pub fn spawn(&self, location: &Location) -> io::Result<Engine> {
-        let mut command = start::command(&self.program, &location.data, &location.config);
+        let mut command = start::command(&self.program, &location.data, &location.config)?;
         detach(&mut command);
         let mut child = command.spawn()?;
         let said = child
