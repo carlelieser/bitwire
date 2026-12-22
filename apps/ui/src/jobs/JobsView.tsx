@@ -50,7 +50,7 @@ export interface JobsViewProps {
 export function JobsView(props: JobsViewProps) {
   const data = createJobsData(props.transport, props.sidebar);
   const { api, table } = data;
-  const search = createJobSearch(data, { transport: props.transport, text: props.searchText, isDimmed: props.isDimmed });
+  const search = createJobSearch(data, { text: props.searchText, isDimmed: props.isDimmed });
   const isMac = /mac/i.test(navigator.platform);
   const base = sizeBase(navigator.platform);
   const findJob = (input: string) => table.withInput(input)?.job;

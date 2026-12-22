@@ -1,35 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LinkError } from "../engine/errors";
-import type { EngineApi, JobListParams, JobView, ListResult } from "../engine/rpc.gen";
+import type { JobView } from "../engine/rpc.gen";
 import { refused } from "../preview/refusals";
 import { RETRY_FIRST_MS } from "../detail/retry";
-import { JobSearch, queryLimitOf, SEARCH_DEBOUNCE_MS, type SearchState } from "./search";
-
-const found = (...ids: string[]): ListResult => ({ jobs: ids.map((id) => ({ id }) as JobView) });
-
-/** A `job.list` that answers when the test says so. */
-function harness() {
-  const calls: { params: JobListParams; answer: (result: ListResult | Error) => void }[] = [];
-  const api = {
-    jobList: (params: JobListParams) =>
-      new Promise<ListResult>((resolve, reject) => {
-        calls.push({ params, answer: (result) => (result instanceof Error ? reject(result) : resolve(result)) });
-      }),
-  } as unknown as EngineApi;
-  const states: SearchState[] = [];
-  const search = new JobSearch(api, (state) => states.push(state));
-  const latest = () => states.at(-1) as SearchState;
-  const answer = async (result: ListResult | Error, call = calls.length - 1) => {
-    calls[call]?.answer(result);
-    await vi.advanceTimersByTimeAsync(0);
-  };
-  const pause = (ms = SEARCH_DEBOUNCE_MS) => vi.advanceTimersByTimeAsync(ms);
-  return { search, calls, latest, answer, pause };
-}
-
-const MEMBERSHIP_EVENTS = ["job.added", "job.updated", "job.state", "job.removed", "events.resync"];
-const event = (method: string) => ({ method, params: {} });
+import { found, harness } from "../testing/searchModel";
+import { queryLimitOf } from "./search";
 
 describe("JobSearch", () => {
   beforeEach(() => void vi.useFakeTimers());
@@ -115,53 +91,6 @@ describe("JobSearch", () => {
     expect(latest()).toMatchObject({ isPending: true, result: { query: "a" } });
   });
 
-  it("reads again, after the pause, when a job is added, changed, moved on, removed, or events were lost", async () => {
-    const { search, calls, pause, answer } = harness();
-    search.setText("report");
-    await pause();
-    await answer(found("j1"));
-
-    for (const [index, method] of MEMBERSHIP_EVENTS.entries()) {
-      search.receive(event(method));
-      await pause(SEARCH_DEBOUNCE_MS - 1);
-      expect(calls).toHaveLength(index + 1);
-      await pause(1);
-      await answer(found("j1"));
-    }
-
-    expect(calls).toHaveLength(MEMBERSHIP_EVENTS.length + 1);
-  });
-
-  it("does not read again for progress, or when it has no query", async () => {
-    const { search, calls, pause, answer } = harness();
-    search.receive(event("job.added"));
-    search.setText("report");
-    await pause();
-    await answer(found("j1"));
-
-    search.receive(event("job.progress"));
-    await pause();
-
-    expect(calls).toHaveLength(1);
-  });
-
-  it("reads again after an answer when an event came while it was read", async () => {
-    const { search, calls, latest, pause, answer } = harness();
-    search.setText("report");
-    await pause();
-
-    search.receive(event("job.added"));
-    await pause();
-    expect(calls).toHaveLength(1);
-    await answer(found("j1"));
-    expect(latest().result?.ids).toEqual(new Set(["j1"]));
-    await pause();
-
-    expect(calls).toHaveLength(2);
-    await answer(found("j1", "j2"));
-    expect(latest().result?.ids).toEqual(new Set(["j1", "j2"]));
-  });
-
   it("takes a refused query as a limit, from the engine's data and not its message", async () => {
     const { search, latest, pause, answer } = harness();
     search.setText("one two");
@@ -197,7 +126,7 @@ describe("JobSearch", () => {
     search.setText("a");
     await pause();
     await answer(found("j1"));
-    search.receive(event("job.added"));
+    search.receive({ kind: "resync" });
     await pause();
 
     await answer(refused({ kind: "storage", storage: "other" }, "disk"));
@@ -252,7 +181,7 @@ describe("JobSearch", () => {
 
     search.setConnected(false);
     search.setText("ab");
-    search.receive(event("job.added"));
+    search.receive({ kind: "resync" });
     await pause(10_000);
     expect(calls).toHaveLength(1);
     expect(latest().result?.query).toBe("a");

@@ -1,20 +1,17 @@
 // The job list's search (FEATURES F-3.4, §5 "Job list"): which jobs the
 // engine says match the query. Typing waits for a pause, the answer is read
-// a page at a time, and events that can change who matches read it again
-// (ARCHITECTURE §9.2). An answer for a query that is no longer the query is
-// never shown.
+// a page at a time, and an event that can change who matches reads only what
+// it touched (ARCHITECTURE §9.2). An answer for a query that is no longer the
+// query is never shown.
 
 import { createBackoff } from "../detail/retry";
 import { engineData } from "../engine/errors";
 import type { EngineApi, QueryLimit } from "../engine/rpc.gen";
-import type { EngineNotification } from "../engine/transport";
-import { readPages } from "./searchRead";
+import { PendingWork, type ReadPlan, type SearchEvent } from "./searchEvents";
+import { type AddedWindow, readPages } from "./searchRead";
 
 /** The pause after the last keystroke or event before the engine is asked (FEATURES §5 "Job list"). */
 export const SEARCH_DEBOUNCE_MS = 150;
-
-/** Events after which the same query can match other jobs; progress cannot change that. */
-const MEMBERSHIP_EVENTS: ReadonlySet<string> = new Set(["job.added", "job.updated", "job.state", "job.removed", "events.resync"]);
 
 export interface SearchResult {
   /** The query these ids answer. */
@@ -43,20 +40,26 @@ export function queryLimitOf(error: unknown): QueryLimit | undefined {
   return data?.field === "query" && isKnown ? limit : undefined;
 }
 
-type Outcome = { ids: Set<string> } | { error: unknown };
+type Outcome = "done" | "stale" | { error: unknown };
 
 export class JobSearch {
   private readonly api: EngineApi;
   private readonly onChange: (state: SearchState) => void;
+  private readonly work = new PendingWork();
   private state = NO_SEARCH;
   private query = "";
+  /** The ids the engine named for `query`; `null` before its first answer. */
+  private answer: Set<string> | null = null;
+  /** Ids removed while a read ran, which its pages may still name. */
+  private gone = new Set<string>();
   /** Counts the queries; an answer for any but the latest is dropped. */
   private version = 0;
   private reading: number | null = null;
-  private isDirty = false;
   private isConnected = true;
   private isStopped = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Set while a failed read waits to be tried again; events do not shorten the wait. */
+  private retry: ReturnType<typeof setTimeout> | undefined;
   private nextRetry = createBackoff();
 
   constructor(api: EngineApi, onChange: (state: SearchState) => void) {
@@ -73,11 +76,14 @@ export class JobSearch {
     this.query = query;
     this.version += 1;
     this.nextRetry = createBackoff();
-    clearTimeout(this.timer);
+    this.answer = null;
+    this.work.take();
+    this.stopWaiting();
     if (query === "") {
       this.set(NO_SEARCH);
       return;
     }
+    this.work.readAll();
     this.set({ ...this.state, isPending: true, refusal: null, failure: null });
     this.schedule();
   }
@@ -88,34 +94,54 @@ export class JobSearch {
       return;
     }
     this.isConnected = isConnected;
-    clearTimeout(this.timer);
+    this.stopWaiting();
     if (isConnected && this.query !== "") {
+      this.work.readAll();
       this.set({ ...this.state, isPending: true });
       this.schedule();
     }
   }
 
-  receive(notification: EngineNotification): void {
-    if (this.query !== "" && MEMBERSHIP_EVENTS.has(notification.method)) {
-      this.reread();
+  receive(event: SearchEvent): void {
+    if (this.query === "") {
+      return;
     }
+    if (event.kind === "removed") {
+      this.drop(event.id);
+    }
+    this.work.add(event);
+    this.reread();
   }
 
   stop(): void {
     this.isStopped = true;
     this.version += 1;
+    this.stopWaiting();
+  }
+
+  private stopWaiting(): void {
     clearTimeout(this.timer);
+    clearTimeout(this.retry);
+    this.retry = undefined;
+  }
+
+  private drop(id: string): void {
+    this.gone.add(id);
+    if (this.answer?.delete(id) === true) {
+      this.show();
+    }
   }
 
   private reread(): void {
-    if (this.reading === this.version) {
-      this.isDirty = true;
-    } else {
+    if (this.reading !== this.version && !this.work.isEmpty()) {
       this.schedule();
     }
   }
 
   private schedule(): void {
+    if (this.retry !== undefined) {
+      return;
+    }
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.read(), SEARCH_DEBOUNCE_MS);
   }
@@ -127,50 +153,104 @@ export class JobSearch {
     }
   }
 
+  private show(): void {
+    const ids = new Set(this.answer);
+    this.set({ result: { query: this.query, ids }, isPending: false, refusal: null, failure: null });
+  }
+
   private async read(): Promise<void> {
     const { version, query } = this;
-    if (!this.isConnected || this.reading === version) {
+    if (!this.isConnected || this.reading === version || this.work.isEmpty()) {
       return;
     }
+    const plan = this.work.take();
     this.reading = version;
-    this.isDirty = false;
-    const outcome = await this.fetch(query, version);
-    if (outcome === undefined || version !== this.version) {
+    this.gone = new Set();
+    const outcome = await this.perform(plan, query, version);
+    if (outcome === "stale" || version !== this.version) {
       return;
     }
     this.reading = null;
-    this.take(query, outcome);
-    if (this.isDirty) {
+    this.take(outcome);
+    if (!this.work.isEmpty()) {
       this.schedule();
     }
   }
 
-  private take(query: string, outcome: Outcome): void {
-    if ("ids" in outcome) {
+  private take(outcome: Exclude<Outcome, "stale">): void {
+    if (outcome === "done") {
       this.nextRetry = createBackoff();
-      this.set({ result: { query, ids: outcome.ids }, isPending: false, refusal: null, failure: null });
+      this.show();
       return;
     }
     const refusal = queryLimitOf(outcome.error);
     if (refusal !== undefined) {
-      this.set({ result: { query, ids: new Set() }, isPending: false, refusal, failure: null });
+      this.answer = new Set();
+      this.set({ result: { query: this.query, ids: new Set() }, isPending: false, refusal, failure: null });
     } else if (this.isConnected) {
+      this.work.readAll();
       this.set({ ...this.state, isPending: false, failure: { error: outcome.error } });
-      this.timer = setTimeout(() => void this.read(), this.nextRetry());
+      this.retryLater();
     }
   }
 
-  /** Every page of the answer; `undefined` once the query is no longer the query. */
-  private async fetch(query: string, version: number): Promise<Outcome | undefined> {
-    const ids = new Set<string>();
+  private retryLater(): void {
+    this.retry = setTimeout(() => {
+      this.retry = undefined;
+      void this.read();
+    }, this.nextRetry());
+  }
+
+  private async perform(plan: ReadPlan, query: string, version: number): Promise<Outcome> {
+    const isCurrent = () => version === this.version;
     try {
-      await readPages({ api: this.api, query, window: {} }, (page) => {
-        page.forEach((id) => ids.add(id));
-        return version === this.version;
-      });
+      if (plan.kind === "all" || this.answer === null) {
+        await this.readAll(query, isCurrent);
+      } else {
+        await this.readChanges(plan, query, isCurrent);
+      }
     } catch (error: unknown) {
       return { error };
     }
-    return version === this.version ? { ids } : undefined;
+    return isCurrent() ? "done" : "stale";
+  }
+
+  /** The ids of a window of the answer; empty once the query is no longer the query. */
+  private async idsIn(query: string, window: AddedWindow, isCurrent: () => boolean): Promise<Set<string>> {
+    const found = new Set<string>();
+    await readPages({ api: this.api, query, window }, (page) => {
+      page.forEach((id) => found.add(id));
+      return isCurrent();
+    });
+    return found;
+  }
+
+  private async readAll(query: string, isCurrent: () => boolean): Promise<void> {
+    const found = await this.idsIn(query, {}, isCurrent);
+    if (isCurrent()) {
+      this.answer = this.withoutGone(found);
+    }
+  }
+
+  /** Jobs added since a time are merged in; each renamed job is read from the second it was added in. */
+  private async readChanges(plan: Extract<ReadPlan, { kind: "changes" }>, query: string, isCurrent: () => boolean): Promise<void> {
+    if (plan.addedSince !== undefined) {
+      const found = await this.idsIn(query, { addedSince: plan.addedSince }, isCurrent);
+      found.forEach((id) => this.answer?.add(id));
+    }
+    for (const [id, createdAt] of plan.renamed) {
+      const found = await this.idsIn(query, { addedSince: createdAt, addedBefore: createdAt + 1 }, isCurrent);
+      if (found.has(id)) {
+        this.answer?.add(id);
+      } else {
+        this.answer?.delete(id);
+      }
+    }
+    this.gone.forEach((id) => this.answer?.delete(id));
+  }
+
+  private withoutGone(ids: Set<string>): Set<string> {
+    this.gone.forEach((id) => ids.delete(id));
+    return ids;
   }
 }
