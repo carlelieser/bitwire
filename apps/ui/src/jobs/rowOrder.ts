@@ -1,6 +1,6 @@
 // Where rows go when they are dragged or moved by key in a queue view
 // (FEATURES §5 "Sorting and order"): only in the queue's own order, and
-// only while the engine is connected.
+// only while the engine is connected and no search narrows the list.
 
 import type { JobMoveParams } from "../engine/rpc.gen";
 import type { View } from "../sidebar/views";
@@ -10,10 +10,12 @@ export interface ReorderInput {
   view: View;
   sort: Sort | null;
   isDimmed: boolean;
+  isSearching: boolean;
 }
 
 export function canReorder(input: ReorderInput): boolean {
-  return input.view.kind === "queue" && input.sort === null && !input.isDimmed;
+  const isOrdered = input.view.kind === "queue" && input.sort === null;
+  return isOrdered && !input.isDimmed && !input.isSearching;
 }
 
 /** The ids of `selected` in list order, or `id` alone when it is not selected. */
