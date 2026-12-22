@@ -90,13 +90,21 @@ function algorithmList(algorithms: readonly string[]): string {
   return new Intl.ListFormat("en", { type: "conjunction" }).format(algorithms.map(algorithmLabel));
 }
 
-/** The line for an entry. */
-export function describe(entry: LogEntryView, wording: Wording): string {
+/** Kinds that say the same thing every time. */
+const FIXED: ReadonlyMap<string, string> = new Map(Object.entries({
+  added: "Added",
+  started: "Started",
+  offline: "Waiting for the network.",
+  resumed: "Resumed",
+  verifying: "Verifying",
+  completed: "Completed",
+  interrupted: "Bitwire stopped while this was running. Queued again.",
+  retried: "Retried",
+  link_updated: "Link updated",
+}));
+
+function fieldText(entry: LogEntryView, wording: Wording): string | undefined {
   switch (entry.kind) {
-    case "added":
-      return "Added";
-    case "started":
-      return "Started";
     case "redirected":
       return `Redirected to ${entry.to}`;
     case "downloading":
@@ -105,31 +113,22 @@ export function describe(entry: LogEntryView, wording: Wording): string {
       return connectionFailedText(entry, wording);
     case "retrying":
       return `${entry.message}. Retrying at ${momentText(entry.retryAt, wording)}.`;
-    case "offline":
-      return "Waiting for the network.";
     case "host_busy":
       return `The server asked to wait until ${momentText(entry.retryAt, wording)}.`;
     case "paused":
       return `Paused${PAUSE_REASONS[entry.reason]}`;
-    case "resumed":
-      return "Resumed";
-    case "verifying":
-      return "Verifying";
     case "verified":
       return `Matches its ${algorithmList(entry.algorithms)} checksum`;
     case "checksum_mismatch":
       return `Doesn't match its ${algorithmLabel(entry.algorithm)} checksum. Downloading again.`;
-    case "completed":
-      return "Completed";
     case "failed":
       return failedText(entry);
-    case "interrupted":
-      return "Bitwire stopped while this was running. Queued again.";
-    case "retried":
-      return "Retried";
-    case "link_updated":
-      return "Link updated";
     default:
-      return "An event this version doesn't know";
+      return undefined;
   }
+}
+
+/** The line for an entry. */
+export function describe(entry: LogEntryView, wording: Wording): string {
+  return FIXED.get(entry.kind) ?? fieldText(entry, wording) ?? "An event this version doesn't know";
 }
