@@ -86,7 +86,7 @@ async fn a_failure_is_logged_as_an_error_with_its_kind() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_redirect_is_logged_without_credentials_signature_or_fragment() {
+async fn a_redirect_is_logged_as_its_scheme_host_and_port_alone() {
     let mut peer = Peer::ready().await;
     peer.serve(MOVED, BODY);
     let id = added_until(&mut peer, json!(MOVED), "complete").await;
@@ -95,9 +95,9 @@ async fn a_redirect_is_logged_without_credentials_signature_or_fragment() {
 
     let redirected = &log["entries"][2];
     assert_eq!(redirected["kind"], "redirected");
-    assert_eq!(redirected["to"], "https://mirror.example.net/file.bin");
+    assert_eq!(redirected["to"], "https://mirror.example.net:8443");
     let text = log.to_string();
-    for secret in ["user", "hunter2", "s3cr3t", "part"] {
+    for secret in ["user", "hunter2", "t0ken", "s3cr3t", "part"] {
         assert!(!text.contains(secret), "{secret} reached the log: {text}");
     }
 }

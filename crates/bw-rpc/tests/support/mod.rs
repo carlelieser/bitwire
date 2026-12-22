@@ -44,7 +44,8 @@ pub struct Example(MemoryProtocol);
 pub const HANGING: &str = "https://example.com/hang/file.bin";
 pub const MOVED: &str = "https://example.com/moved/file.bin";
 /// Where [`MOVED`] ends, with credentials and a signature in the URL.
-pub const MOVED_TO: &str = "https://user:hunter2@mirror.example.net/file.bin?signature=s3cr3t#part";
+pub const MOVED_TO: &str =
+    "https://user:hunter2@mirror.example.net:8443/t0ken/file.bin?signature=s3cr3t#part";
 
 fn hangs(locator: &Locator) -> bool {
     matches!(locator, Locator::Url(url) if url.path().starts_with("/hang/"))

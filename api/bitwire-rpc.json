@@ -951,7 +951,7 @@
             "type": "object"
           },
           {
-            "description": "The probe was redirected; `to` is the final URL without user name,\npassword, query, or fragment.",
+            "description": "The probe was redirected; `to` is where the redirects ended, its\nscheme, host, and port alone.",
             "properties": {
               "kind": {
                 "const": "redirected",

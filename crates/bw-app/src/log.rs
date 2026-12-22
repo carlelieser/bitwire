@@ -5,7 +5,8 @@
 
 use bw_core::ids::JobId;
 use bw_core::job::{Event, State};
-use bw_core::log::{JobLog, LogEntry, LogEvent};
+use bw_core::locator::Locator;
+use bw_core::log::{JobLog, LogEntry, LogEvent, origin};
 use bw_core::ports::{AdapterFailure, JobRecord, StateWrite};
 use bw_core::time::Timestamp;
 
@@ -17,6 +18,14 @@ pub(crate) fn note(job: JobId, at: Timestamp, event: LogEvent) -> StateWrite {
         job,
         entry: LogEntry { at, event },
     }
+}
+
+/// The entry of a probe that was redirected to `target`.
+pub(crate) fn redirected(target: &Locator) -> Option<LogEvent> {
+    let Locator::Url(url) = target else {
+        return None;
+    };
+    Some(LogEvent::Redirected { to: origin(url) })
 }
 
 /// The entry of a job failing with `failure`.

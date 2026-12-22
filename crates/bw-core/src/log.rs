@@ -4,9 +4,9 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use url::Url;
 
 use crate::job::{JobErrorKind, PauseReason};
-use crate::locator::Locator;
 use crate::time::Timestamp;
 
 /// The most entries kept per job; an append past it drops the job's oldest.
@@ -31,8 +31,8 @@ pub enum LogEvent {
     Added,
     /// The job got a queue slot.
     Started,
-    /// The probe was redirected; `to` is the final URL without user name,
-    /// password, query, or fragment.
+    /// The probe was redirected; `to` is where the redirects ended, its
+    /// scheme, host, and port alone.
     Redirected {
         to: String,
     },
@@ -183,17 +183,12 @@ pub struct JobLog {
     pub has_earlier: bool,
 }
 
-/// A URL as the log keeps it: without user name, password, query, or
-/// fragment, where credentials and signatures travel.
-pub fn shown(locator: &Locator) -> String {
-    let Locator::Url(url) = locator else {
-        return locator.to_string();
-    };
-    let mut url = url.clone();
-    // Only URLs that cannot have credentials refuse these, and they have none.
-    let _ = url.set_username("");
-    let _ = url.set_password(None);
-    url.set_query(None);
-    url.set_fragment(None);
-    url.to_string()
+/// A URL as the log keeps it: its scheme, host, and port alone, since
+/// credentials, tokens, and signatures travel in the rest.
+pub fn origin(url: &Url) -> String {
+    let host = url.host_str().unwrap_or_default();
+    match url.port() {
+        Some(port) => format!("{}://{host}:{port}", url.scheme()),
+        None => format!("{}://{host}", url.scheme()),
+    }
 }

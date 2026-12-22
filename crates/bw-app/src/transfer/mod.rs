@@ -9,7 +9,6 @@ use std::sync::Arc;
 use bw_core::checksum::{ChecksumOrigin, with_added, with_found};
 use bw_core::ids::JobId;
 use bw_core::job::Event;
-use bw_core::log::LogEvent;
 use bw_core::ports::{JobRecord, Preallocate, Probe, ProtocolError, ProtocolPort, ResourceRecord};
 use bw_core::request::{RangeRequest, RequestContext, SourceRef};
 use bw_core::segment::initial;
@@ -20,6 +19,7 @@ use crate::engine::Shared;
 use crate::halt::{no_adapter, protocol_failure, storage_halt};
 use crate::hosts;
 use crate::jobs::Change;
+use crate::log;
 use crate::plan::Plan;
 use crate::progress::Progress;
 use crate::retry::Backoff;
@@ -75,9 +75,7 @@ impl Attempt<'_> {
     /// Stores what the probe found and moves the job to `Active`. After a
     /// mismatch restart, the checksums the file failed stay.
     async fn store_probe(&self, probe: &Probe) -> Result<JobRecord, Halt> {
-        let redirected = probe.redirected_to.as_ref().map(|target| LogEvent::Redirected {
-            to: bw_core::log::shown(target),
-        });
+        let redirected = probe.redirected_to.as_ref().and_then(log::redirected);
         let change = Change {
             event: Event::ProbeSucceeded,
             command: "probe",
