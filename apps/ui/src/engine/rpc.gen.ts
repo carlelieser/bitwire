@@ -860,6 +860,12 @@ export type Preallocate = "auto" | "full" | "none";
  * What a probe's response said: its status and the headers it sent, in order.
  */
 export interface ProbeResponse {
+  /**
+   * The origin (`https://cdn.example.net`) of the site that answered, when
+   * redirects ended on another site than the link's. Never a path, a
+   * query, or a login, which can carry a secret.
+   */
+  answeredBy?: string;
   headers: ResponseHeader[];
   /**
    * How many headers past the cap, or with a name too long, are not listed.

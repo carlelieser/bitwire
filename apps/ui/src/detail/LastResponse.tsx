@@ -5,15 +5,23 @@ import { createSignal, For, Show } from "solid-js";
 
 import { Disclosure } from "../components";
 import type { ProbeResponse } from "../engine/rpc.gen";
-import { omittedText, responseLines } from "./requestModel";
+import { omittedText, responseLines, withheldText } from "./requestModel";
 
 export function LastResponse(props: { response: ProbeResponse }) {
   const [isOpen, setOpen] = createSignal(false);
   return (
     <Disclosure title="Last response" isOpen={isOpen()} onToggle={setOpen}>
-      <dl class="detail-list request-tab-list">
+      <dl class="detail-list request-response">
         <dt>Status</dt>
         <dd class="request-tab-mono">{props.response.status}</dd>
+        <Show when={props.response.answeredBy}>
+          {(site) => (
+            <>
+              <dt>Answered by</dt>
+              <dd class="request-tab-mono">{site()}</dd>
+            </>
+          )}
+        </Show>
         <For each={responseLines(props.response)}>
           {(line) => (
             <>
@@ -23,6 +31,7 @@ export function LastResponse(props: { response: ProbeResponse }) {
           )}
         </For>
       </dl>
+      <Show when={withheldText(props.response)}>{(text) => <p class="detail-muted">{text()}</p>}</Show>
       <Show when={omittedText(props.response)}>{(text) => <p class="detail-muted">{text()}</p>}</Show>
     </Disclosure>
   );

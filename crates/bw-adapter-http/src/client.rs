@@ -148,12 +148,12 @@ impl Exchange<'_> {
             match response.status() {
                 StatusCode::UNAUTHORIZED => {}
                 StatusCode::PROXY_AUTHENTICATION_REQUIRED => {
-                    return Err(auth::proxy_failure(url).with_response(answered(&response)));
+                    return Err(auth::proxy_failure(url).with_response(answered(self.plan, url, &response)));
                 }
                 _ => return Ok(response),
             }
             let (answer, next) = auth::answer(self.plan, url, response.headers(), tried)
-                .map_err(|failure| failure.with_response(answered(&response)))?;
+                .map_err(|failure| failure.with_response(answered(self.plan, url, &response)))?;
             authorization = Some(answer);
             tried = next;
         }
@@ -173,8 +173,8 @@ impl Exchange<'_> {
     }
 }
 
-fn answered(response: &Response<Incoming>) -> ProbeResponse {
-    probe::response(response.status(), response.headers())
+fn answered(plan: &RequestPlan<'_>, url: &Url, response: &Response<Incoming>) -> ProbeResponse {
+    probe::response(response.status(), response.headers()).answered_from(plan.url, url)
 }
 
 fn redirect_target(current: &Url, response: &Response<Incoming>) -> Option<Url> {

@@ -126,7 +126,7 @@ impl ProtocolPort for HttpProtocol {
         };
         let fetched = fetch(&self.client, &plan, &self.patience(&options)).await?;
         let (status, headers) = (fetched.response.status(), fetched.response.headers());
-        let response = probe::response(status, headers);
+        let response = probe::response(status, headers).answered_from(plan.url, &fetched.url);
         if let Some(empty) = probe::read_empty(status, headers) {
             return Ok(Probe {
                 response: Some(response),

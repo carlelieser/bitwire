@@ -4,6 +4,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use url::Url;
 
 /// Most distinct header names kept; the lines of the rest are counted in
 /// `omittedHeaders`.
@@ -44,6 +45,11 @@ pub struct ProbeResponse {
     /// How many headers past the cap, or with a name too long, are not listed.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub omitted_headers: u32,
+    /// The origin (`https://cdn.example.net`) of the site that answered, when
+    /// redirects ended on another site than the link's. Never a path, a
+    /// query, or a login, which can carry a secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_by: Option<String>,
 }
 
 /// One response header: its name, and its value unless it may be secret.
@@ -99,6 +105,18 @@ impl ProbeResponse {
             status,
             headers: groups.iter().map(Group::header).collect(),
             omitted_headers: u32::try_from(omitted).unwrap_or(u32::MAX),
+            answered_by: None,
+        }
+    }
+
+    /// Names the site that answered after redirects: `answered`'s origin
+    /// when it is not `link`'s, with nothing else of the URL.
+    #[must_use]
+    pub fn answered_from(self, link: &Url, answered: &Url) -> Self {
+        let is_other = answered.origin() != link.origin();
+        Self {
+            answered_by: is_other.then(|| answered.origin().ascii_serialization()),
+            ..self
         }
     }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RequestView } from "../engine/rpc.gen";
-import { CUT, omittedText, requestRows, requestText, responseLines, WITHHELD } from "./requestModel";
+import { CUT, omittedText, requestRows, requestText, responseLines, withheldText } from "./requestModel";
 
 const LINK = "https://example.com/a.iso";
 const SAVED: RequestView = {
@@ -111,13 +111,22 @@ describe("method and last response", () => {
     expect(rowsOf({}).some((row) => row.label === "Method")).toBe(false);
   });
 
-  it("says a withheld value is not shown, and a cut one is cut", () => {
+  it("lists the headers with a value, marks a cut one, and says how often a name was sent", () => {
     const lines = responseLines({
       status: 206,
-      headers: [{ name: "etag", value: '"v1"' }, { name: "set-cookie" }, { name: "content-disposition", value: "attachment", isValueCut: true }],
+      headers: [{ name: "etag", value: '"v1"' }, { name: "set-cookie" }, { name: "vary", value: "Accept", count: 2 }, { name: "content-disposition", value: "attachment", isValueCut: true }],
     });
 
-    expect(lines.map((line) => line.text)).toEqual(['"v1"', WITHHELD, `attachment ${CUT}`]);
+    expect(lines.map((line) => line.text)).toEqual(['"v1"', "Accept (sent 2 times)", `attachment ${CUT}`]);
+  });
+
+  it("sums up every header whose value is not shown in one line, from the typed data", () => {
+    const withheld = (names: string[]) => withheldText({ status: 200, headers: [...names.map((name) => ({ name })), { name: "etag", value: "x" }] });
+
+    expect(withheld([])).toBeUndefined();
+    expect(withheld(["set-cookie"])).toBe("1 header holds a value that is not shown: set-cookie.");
+    expect(withheld(["set-cookie", "location"])).toBe("2 headers hold values that are not shown: set-cookie, location.");
+    expect(withheldText({ status: 200, headers: [{ name: "set-cookie", count: 70 }] })).toBe("1 header holds a value that is not shown: set-cookie (sent 70 times).");
   });
 
   it("counts the headers it was not given", () => {

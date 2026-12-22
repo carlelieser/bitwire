@@ -138,3 +138,34 @@ async fn a_sign_in_request_carries_its_401_without_the_challenge() {
         .find(|header| header.name == "www-authenticate");
     assert_eq!(challenge.expect("named").value, None);
 }
+
+#[tokio::test]
+async fn a_redirect_to_another_site_names_only_its_origin() {
+    let origin = FaultServer::start().await;
+    let other = FaultServer::start().await;
+    other.serve(PATH, Resource::new(Bytes::from_static(BODY)));
+    let mut target = other.url(PATH);
+    target.set_query(Some("sig=s3cret"));
+    let _ = target.set_username("ann");
+    origin.redirect("/old/link", Redirect::new(302, target.as_str()));
+
+    let response = probed(&origin, "/old/link").await;
+
+    let site = other.url("/").origin().ascii_serialization();
+    assert_eq!(response.answered_by.as_deref(), Some(site.as_str()));
+    let shown = format!("{response:?}");
+    for secret in ["s3cret", "ann", PATH] {
+        assert!(!shown.contains(secret), "{secret} in {shown}");
+    }
+}
+
+#[tokio::test]
+async fn a_redirect_within_the_site_names_no_other_site() {
+    let server = FaultServer::start().await;
+    server.serve(PATH, Resource::new(Bytes::from_static(BODY)));
+    server.redirect("/old/link", Redirect::new(302, PATH));
+
+    let response = probed(&server, "/old/link").await;
+
+    assert_eq!(response.answered_by, None);
+}

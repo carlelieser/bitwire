@@ -1605,10 +1605,17 @@ opens the job editor; it is offered for a download that is not finished while
 the engine answers, also when the options cannot be read. A **Last response**
 disclosure, collapsed by default, lists the status and response headers of the
 job's last probe, which is the answer that failed it when the probe failed
-with one, and none when it got no answer, each as the engine reports it: a header whose value may be
-secret shows "Value not shown.", a value the engine cut ends with "(cut)", and
-headers it did not list are counted ("3 more headers are not listed."). A job
-not probed yet has no disclosure. The **Method** row, after the link, shows the
+with one, and none when it got no answer. After redirects that ended on
+another site it adds an "Answered by" row with that site's origin alone,
+never a path, query, or login. A header whose value the engine kept is a row,
+its name wrapping in a column of bounded width so that a long name never
+squeezes the value, a value the engine cut ends with "(cut)", and a name the
+server sent on several lines shows its first value and "(sent {n} times)".
+Headers whose values are not shown are not rows: one line sums them up, "{n}
+headers hold values that are not shown: {names}." ("1 header holds a value
+that is not shown: {name}."), and headers the engine did not list are counted
+("3 more headers are not listed."). A job not probed yet has no disclosure.
+The **Method** row, after the link, shows the
 method the engine reports (`GET` for a download over HTTP); the tab never
 shows an assumed method, so a job whose view names none has no method row.
 

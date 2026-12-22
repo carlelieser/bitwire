@@ -178,7 +178,9 @@ bytes is cut on a character and flagged `isValueCut`. A name sent on several
 lines is one entry, with its first value and `count` of its lines, and the
 headers whose values are kept come before the rest, so a flood of one name
 cannot push the headers that matter past the cap; the lines left out are
-counted in `omittedHeaders`. The row goes with the job when it is removed or
+counted in `omittedHeaders`. When redirects ended on another site than the
+link's, `answeredBy` names that site by its origin alone, never its path,
+query, or login. The row goes with the job when it is removed or
 forgotten, and a removed job brought back by `job.restore` has it back;
 `job.refreshSource` and the move of a login out of a stored link clear it, as
 the response belongs to the old link. A job probed before the table existed
@@ -1414,7 +1416,7 @@ Conventions:
   referrerOrigin?, headerNames, cookies? { count, names }, credentials?
   { scheme, allowUnencrypted } }`: `method` is `GET` for a job fetched over
   HTTP and absent for any other input; `lastResponse { status, headers,
-  omittedHeaders? }` is what the job's last probe was answered with
+  omittedHeaders?, answeredBy? }` is what the job's last probe was answered with
   ([§5](#5-domain-model), Last response), absent until it is probed, and
   each header is `{ name, value?, isValueCut?, count? }`;
   the stored options with no header or cookie value, and of the referrer

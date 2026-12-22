@@ -2172,6 +2172,13 @@
       "ProbeResponse": {
         "description": "What a probe's response said: its status and the headers it sent, in order.",
         "properties": {
+          "answeredBy": {
+            "description": "The origin (`https://cdn.example.net`) of the site that answered, when\nredirects ended on another site than the link's. Never a path, a\nquery, or a login, which can carry a secret.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "headers": {
             "items": {
               "$ref": "#/components/schemas/ResponseHeader"
