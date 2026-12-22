@@ -154,6 +154,18 @@ describe("a refused save", () => {
     expect(form.refused()).toEqual({ field: "sheet", text: "Couldn't save the changes: keychain unavailable." });
   });
 
+  it("words a keychain failure the same when a name changed too, not as a failed move", async () => {
+    const failing: Intercept = (method) =>
+      method === "job.update" ? new EngineError({ code: 1301, message: "locked", data: { kind: "storage", error: { kind: "storage", detail: "credentials_unreadable" } } }) : undefined;
+    const { form } = await open(NO_OPTIONS, failing);
+    form.set("name", "other.iso");
+    form.request.change({ cookies: { kind: "set", value: "a=1" } });
+
+    await form.submit();
+
+    expect(form.refused()).toEqual({ field: "sheet", text: "Couldn't save the changes: saved cookies unreadable." });
+  });
+
   it("words a failure with no field as a failed save, not a failed move", async () => {
     const failing: Intercept = (method) => (method === "job.update" ? new EngineError({ code: -32603, message: "the credential store is unavailable", data: { kind: "internal" } }) : undefined);
     const { form } = await open(NO_OPTIONS, failing);

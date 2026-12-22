@@ -24,10 +24,10 @@ async function open() {
 }
 
 describe("a refusal from job.add lands from its path", () => {
-  it("shows under the refused header row of the second link, and nowhere in the first", async () => {
+  it("shows under the refused header row of the second link, counting the rows sent, and nowhere in the first", async () => {
     const { form } = await open();
     form.changeRequest(FIRST, { headers: { kind: "set", value: [{ name: "X-One", value: "1" }] } });
-    form.changeRequest(SECOND, { headers: { kind: "set", value: [{ name: "X-Two", value: "2" }, { name: "Host", value: "x" }] } });
+    form.changeRequest(SECOND, { headers: { kind: "set", value: [{ name: "X-Two", value: "2" }, { name: "", value: "" }, { name: "Host", value: "x" }] } });
 
     await form.send(false, async () => undefined);
     form.select(FIRST);
@@ -36,9 +36,9 @@ describe("a refusal from job.add lands from its path", () => {
 
     form.select(SECOND);
     await settleReads();
-    const message = screen.getByText(/Header 2's name can't be used/);
-    expect(message.closest(".request-header")).toBe(screen.getByLabelText("Header 2 name").closest(".request-header"));
-    expect(screen.getByLabelText("Header 2 name").getAttribute("aria-invalid")).toBe("true");
+    const message = screen.getByText(/Header 3's name can't be used/);
+    expect(message.closest(".request-header")).toBe(screen.getByLabelText("Header 3 name").closest(".request-header"));
+    expect(screen.getByLabelText("Header 3 name").getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByLabelText("Header 1 name").getAttribute("aria-invalid")).toBe("false");
     expect(screen.getByRole("button", { name: /Advanced/ }).getAttribute("aria-expanded")).toBe("true");
   });

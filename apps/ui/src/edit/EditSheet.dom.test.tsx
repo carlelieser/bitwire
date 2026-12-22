@@ -64,8 +64,8 @@ describe("the editor's saved secrets", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     await settleReads();
 
-    expect(screen.getByText(/Header 1's name can't be used/)).toBeTruthy();
-    expect(screen.getByLabelText("Header 1 name").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText(/Header 1's name can't be used/).closest(".request-header")).toBe(screen.getByLabelText("Header 1 name").closest(".request-header"));
+    expect(screen.getByLabelText("Header 1 value").getAttribute("aria-invalid")).toBe("false");
     expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
   });
 });
