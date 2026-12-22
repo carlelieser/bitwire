@@ -4,12 +4,14 @@
 
 import { type Accessor, createSignal, onCleanup } from "solid-js";
 
+import { createBackoff } from "../detail/retry";
 import type { EngineApi, ResyncEvent, SettingsChangedEvent } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { categoriesOf, FALLBACK_CATEGORIES, type LiveCategories } from "./list";
 
 /**
- * Reads once now and again on `events.resync`. A change the engine sent carries every
+ * Reads once now, again after a failed read (on the detail pane's backoff),
+ * and again on `events.resync`. A change the engine sent carries every
  * setting, so a read that was under way when one arrived is dropped, and a
  * change that is not newer than the last one seen is ignored.
  */
@@ -18,7 +20,10 @@ export function createLiveCategories(api: EngineApi, transport: EngineTransport,
   let newest = -1;
   let current = 0;
   let isStopped = false;
+  let nextRetry = createBackoff();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const supersede = (): number => {
+    clearTimeout(timer);
     current += 1;
     return current;
   };
@@ -28,12 +33,14 @@ export function createLiveCategories(api: EngineApi, transport: EngineTransport,
     api.settingsGet().then(
       (settings) => {
         if (isCurrent(mine)) {
+          nextRetry = createBackoff();
           setCategories(categoriesOf(settings));
         }
       },
       (error: unknown) => {
         if (isCurrent(mine)) {
           onFailure(error);
+          timer = setTimeout(read, nextRetry());
         }
       },
     );
@@ -48,12 +55,14 @@ export function createLiveCategories(api: EngineApi, transport: EngineTransport,
       }
     } else if (notification.method === "events.resync") {
       newest = (notification.params as ResyncEvent).seq;
+      nextRetry = createBackoff();
       read();
     }
   };
   onCleanup(transport.listen(receive));
   onCleanup(() => {
     isStopped = true;
+    clearTimeout(timer);
   });
   read();
   return categories;

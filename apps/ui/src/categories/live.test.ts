@@ -1,5 +1,7 @@
 import { createRoot } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { RETRY_FIRST_MS } from "../detail/retry";
 
 import { EngineApi, type SettingsView } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
@@ -94,5 +96,58 @@ describe("the live category list", () => {
     live.send("settings.changed", { seq: 4, settings: settings(["After"]) });
 
     expect(live.names().slice(8)).toEqual(["After"]);
+  });
+});
+
+describe("the live category list after a failed read", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("reads again after the first delay and then twice that, until a read answers", async () => {
+    const live = open();
+    live.answers[0]?.fail(new Error("not connected"));
+    await flush();
+    expect(live.failures).toHaveLength(1);
+    expect(live.categories().isLoaded).toBe(false);
+
+    vi.advanceTimersByTime(RETRY_FIRST_MS - 1);
+    expect(live.answers).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(live.answers).toHaveLength(2);
+    live.answers[1]?.fail(new Error("not connected"));
+    await flush();
+    vi.advanceTimersByTime(2 * RETRY_FIRST_MS);
+    expect(live.answers).toHaveLength(3);
+    live.answers[2]?.succeed(settings(["Work"]));
+    await flush();
+
+    expect(live.names().slice(8)).toEqual(["Work"]);
+    vi.advanceTimersByTime(60_000);
+    expect(live.answers).toHaveLength(3);
+  });
+
+  it("reads at once when the engine comes back, without waiting for the delay", async () => {
+    const live = open();
+    live.answers[0]?.fail(new Error("not connected"));
+    await flush();
+
+    live.send("events.resync", { seq: 1 });
+    live.answers[1]?.succeed(settings(["Work"]));
+    await flush();
+
+    expect(live.names().slice(8)).toEqual(["Work"]);
+    vi.advanceTimersByTime(60_000);
+    expect(live.answers).toHaveLength(2);
+  });
+
+  it("stops trying once its window is gone", async () => {
+    const live = open();
+    live.answers[0]?.fail(new Error("not connected"));
+    await flush();
+
+    live.dispose();
+    vi.advanceTimersByTime(60_000);
+
+    expect(live.answers).toHaveLength(1);
   });
 });

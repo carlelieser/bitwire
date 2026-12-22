@@ -37,10 +37,12 @@ function asShellConnects(transport: FakeTransport): FakeTransport {
   });
 }
 
-export async function mountMainWindow(scenario: Scenario = SCENARIOS.all) {
+/** `prepare` runs on the engine and the cleared local storage before the window opens. */
+export async function mountMainWindow(scenario: Scenario = SCENARIOS.all, prepare: (engine: FakeEngine) => void = () => undefined) {
   vi.stubGlobal("ResizeObserver", StillObserver);
   localStorage.clear();
   const engine = new FakeEngine(scenario, NOW);
+  prepare(engine);
   const transport = asShellConnects(new FakeTransport(engine, scenario.connection));
   const { shell } = createFakeShell({ desktop: scenario.desktop, leftOver: scenario.leftOver, channel: CHANNEL, addText: "", updateResult: scenario.updateResult, openSettings: () => undefined }, []);
   render(() => <App transport={transport} shell={shell} client={createClientSettingsFor(shell)} />);
