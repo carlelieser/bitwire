@@ -1,4 +1,4 @@
-//! The program itself: exit statuses,.
+//! The program itself: exit statuses.
 
 mod support;
 
