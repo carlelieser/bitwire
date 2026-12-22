@@ -23,10 +23,11 @@ function entryEdits(update: Update) {
   /** Overwrite replaces the file of the typed name, so a cleared name lets go of it. */
   const setName = (input: string, name: string) => update(input, (entry) => ({ ...entry, name, ...(name.trim() === "" ? { isOverwriting: false } : {}) }));
   const setOverwrite = (input: string, isOverwriting: boolean) => update(input, (entry) => ({ ...entry, isOverwriting }));
+  /** A row's category decides its folder, and Overwrite names the file of one folder, so a new category lets go of it. */
   const setCategory = (input: string, category: string) =>
     update(input, (entry) => {
       const { category: _chosen, categoryRefusal: _refused, ...rest } = entry;
-      return category === AUTOMATIC ? rest : { ...rest, category };
+      return category === AUTOMATIC ? { ...rest, isOverwriting: false } : { ...rest, category, isOverwriting: false };
     });
   const refuseCategory = (input: string, categoryRefusal: string) => update(input, (entry) => ({ ...entry, categoryRefusal }));
   const setChecksum = (input: string, checksum: string) => update(input, (entry) => ({ ...entry, checksum }));
@@ -44,6 +45,8 @@ function entryEdits(update: Update) {
 
 /** What the dialog does to the list as a whole. */
 function rowActions(setEntries: (change: (all: Entry[]) => Entry[]) => void, cancel: (input: string) => boolean) {
+  /** A new folder or queue changes where every row goes, and Overwrite names the file of one folder. */
+  const forgetOverwrites = () => setEntries((all) => all.map((entry) => ({ ...entry, isOverwriting: false })));
   /** Forgets every secret typed: the options of every row, once they have been sent. */
   const scrub = () => setEntries((all) => all.map((entry) => ({ ...entry, request: blankDraft() })));
   /** Puts the engine's refusal of an option on the row it concerned; an edit still waiting for its probe leaves the row's older answer behind, which is not kept. */
@@ -52,7 +55,7 @@ function rowActions(setEntries: (change: (all: Entry[]) => Entry[]) => void, can
     const statusOf = (entry: Entry): Status => (isStale ? { kind: "refused" } : refusedStatus(entry));
     setEntries((all) => all.map((entry): Entry => (entry.input === input ? { ...entry, status: statusOf(entry), refusals } : entry)));
   };
-  return { scrub, refuse };
+  return { scrub, refuse, forgetOverwrites };
 }
 
 /** The row whose name and checksum show: the one picked, or the only one. */

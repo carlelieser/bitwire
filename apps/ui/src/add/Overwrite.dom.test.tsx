@@ -40,7 +40,7 @@ describe("Overwrite in the add dialog", () => {
     await user.type(name(), "report.pdf");
 
     await user.click(overwrite());
-    expect(screen.getByText("If report.pdf exists, it goes to the Trash when the download is complete.")).toBeTruthy();
+    expect(screen.getByText("If report.pdf exists in the folder it is saved to, it goes to the Trash when the download is complete.")).toBeTruthy();
     await user.click(download());
     await settleReads();
 

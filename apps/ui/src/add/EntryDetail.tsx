@@ -22,7 +22,14 @@ interface EntryFieldProps {
   entry: Entry;
 }
 
-export function EntryName(props: EntryFieldProps) {
+/** The folder a row is saved to, when it can be known. */
+export type Destination = (entry: Entry) => string | undefined;
+
+interface EntryNameProps extends EntryFieldProps {
+  destination: Destination;
+}
+
+export function EntryName(props: EntryNameProps) {
   return (
     <div class="bw-field">
       <label for="add-name">Name</label>
@@ -39,13 +46,14 @@ export function EntryName(props: EntryFieldProps) {
   );
 }
 
-/** **Overwrite** replaces the file of the typed name; the dialog says which file, since a server's suggestion would change it. */
-function EntryOverwrite(props: EntryFieldProps) {
+/** **Overwrite** replaces the file of the typed name in the folder the row is saved to; the dialog says which, since a server's suggestion would change it. */
+function EntryOverwrite(props: EntryNameProps) {
   const message = () => {
     if (!canOverwrite(props.entry)) {
       return "Type the name of the file to replace.";
     }
-    return isOverwritten(props.entry) ? `If ${typedName(props.entry)} exists, it goes to the Trash when the download is complete.` : undefined;
+    const folder = props.destination(props.entry) ?? "the folder it is saved to";
+    return isOverwritten(props.entry) ? `If ${typedName(props.entry)} exists in ${folder}, it goes to the Trash when the download is complete.` : undefined;
   };
   return (
     <>
@@ -119,10 +127,10 @@ export function EntryAdvanced(props: EntryFieldProps & { state: AdvancedState; f
   return <AdvancedSection form={props.form} entry={props.entry} state={props.state} fallback={props.fallback} />;
 }
 
-export function EntryDetail(props: EntryFieldProps & { categories: Accessor<LiveCategories>; state: AdvancedState; fallback: number | undefined }) {
+export function EntryDetail(props: EntryNameProps & { categories: Accessor<LiveCategories>; state: AdvancedState; fallback: number | undefined }) {
   return (
     <div class="add-detail" role="group" aria-label={`Name, category, and checksum of ${suggestedName(props.entry)}`}>
-      <EntryName form={props.form} entry={props.entry} />
+      <EntryName form={props.form} entry={props.entry} destination={props.destination} />
       <EntryCategory form={props.form} entry={props.entry} categories={props.categories} />
       <EntryChecksum form={props.form} entry={props.entry} />
       <EntryAdvanced {...props} />

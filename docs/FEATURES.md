@@ -2770,7 +2770,9 @@ clearing the field brings the button back.
 opt-in per row. **Overwrite** is a checkbox under the Name field, in the
 one-URL layout and in the row's detail panel alike. It is disabled until a
 name is typed, because it replaces the file of that name and a server's
-suggestion could change it; clearing the name unchecks it. A checked row is
+suggestion could change it; clearing the name unchecks it. It replaces the
+file of that name in one folder, so changing what decides the folder unchecks
+it too: the row's Category, or the dialog's Folder or Queue. A checked row is
 sent with its own `conflict: overwrite` and its `name`.
 
 **Remembered across opens:** last queue and the Advanced disclosure state.
@@ -2803,7 +2805,7 @@ by the name `/Volumes` lists.
 | Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
 | Duplicate of an existing job (links are compared without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
-| Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists, it goes to the Trash when the download is complete." | — | — |
+| Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists in {folder}, it goes to the Trash when the download is complete." ({folder} is the folder the row will be saved to, resolved as in "Folder resolution"; "the folder it is saved to" while that cannot be known) | — | — |
 | Rows left out by the Skip policy (`notAdded`, `reason: file_exists`) | Toast | Bottom-center of the main window | "Skipped {names}: a file has this name." (two names, then "and {n} more"; the options notice follows it in the same text) | — | Dialog closes; in a hidden window it is the notification's text |
 | The engine refuses Overwrite (`data.field: conflict`) | Inline alert, error | Top of the dialog | "Overwrite needs the name of the file to replace. Type it in the row's Name field, or turn Overwrite off." | **Retry** | Dialog stays open; input kept |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |

@@ -12,7 +12,7 @@ import { type Added, submit } from "./submit";
 
 export function createAddForm(api: EngineApi, initial: string, findJob: FindJob) {
   const list = createEntries(api, initial, findJob);
-  const field = createFolderField();
+  const field = createFolderField(() => list.forgetOverwrites());
   const [failure, setFailure] = createSignal<string | null>(null);
   const [isSubmitting, setSubmitting] = createSignal(false);
   const isReady = () => toAdd(list.entries()).length > 0 && !list.entries().some(blocksAdding);
