@@ -1137,7 +1137,10 @@ Conventions:
 
 - Mutating job methods take `ids` or a `filter` (state, queue, category, tag),
   which is how bulk actions and "clear completed" work. A filtered command
-  passes over jobs it does not apply to. The tag filter comes with tags.
+  passes over jobs it does not apply to. `category` is a filter like
+  `state` and `queue`: alone it picks that category's jobs, and an id that
+  names no category, the empty one included, is refused before any job is
+  changed, never read as every job. The tag filter comes with tags.
 - `engine.setLimits { download? }` sets `limits.download` in bytes per
   second, `null` for unlimited, as `settings.patch` would; an absent field
   leaves its limit as it is. It answers the limits in effect, absent being

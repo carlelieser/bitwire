@@ -136,6 +136,24 @@ async fn job_list_and_command_filters_pick_a_category() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_removal_by_an_unknown_or_empty_category_is_refused_not_read_as_every_job() {
+    let mut peer = held().await;
+    peer.ok("job.add", json!({ "inputs": [FILM, BOOK] })).await;
+
+    for category in ["films", ""] {
+        let params = json!({ "filter": { "category": category } });
+        let data = refused(&mut peer, "job.remove", params).await;
+        assert_eq!(
+            data,
+            json!({ "kind": "invalid_input", "field": "category", "path": "filter.category" }),
+            "{category:?}"
+        );
+    }
+    let listed = peer.ok("job.list", json!({})).await;
+    assert_eq!(listed["jobs"].as_array().map(Vec::len), Some(2));
+}
+
+#[tokio::test(start_paused = true)]
 async fn settings_show_the_categories_and_refuse_one_by_its_place() {
     let mut peer = held().await;
 
