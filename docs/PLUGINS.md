@@ -294,9 +294,10 @@ Rules:
 
 **Protocol plugins.** The core plans segments from `probe-result` exactly as
 for built-ins. For each segment the host calls `open` on its own instance and
-pulls bytes with `transfer.read`, after acquiring the same number of tokens
-from the job's bandwidth bucket; a guest runs only while called, so pacing
-reads paces its upstream. Storage, checkpointing, and verification stay in
+pulls bytes with `transfer.read`. The core paces what each read hands
+over as it paces a built-in's streams, so the host acquires no tokens
+itself; a guest runs only while called, so pacing reads paces its
+upstream. Storage, checkpointing, and verification stay in
 the core. `max-connections` caps the segment count, as does the instance
 limit.
 

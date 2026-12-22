@@ -11,6 +11,7 @@ use bytes::Bytes;
 use tokio::sync::watch;
 
 use super::served_ends::EndGate;
+use url::Url;
 
 /// A link that drops every `every` bytes it carries, whichever stream
 /// carries them.
@@ -107,5 +108,8 @@ impl ByteStream for Stream {
 
     fn content_digests(&self) -> Option<&ContentDigests> {
         self.digests.as_ref()
+    }
+    fn answered_by(&self) -> Option<&Url> {
+        None
     }
 }

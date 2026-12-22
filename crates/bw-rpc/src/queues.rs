@@ -28,6 +28,7 @@ pub fn view(queue: &QueueRecord, default: QueueId) -> QueueView {
             .map(|folder| folder.display().to_string()),
         is_paused: queue.is_paused,
         is_default: queue.id == default,
+        download_limit: queue.download_limit,
     }
 }
 
@@ -82,6 +83,7 @@ async fn create(engine: &Engine, params: Value) -> Outcome {
         name: params.name,
         max_active: params.max_active,
         directory: params.directory.map(PathBuf::from),
+        download_limit: params.download_limit,
     };
     let queue = engine.create_queue(new).await.map_err(app_error)?;
     reply(&view(&queue, engine.default_queue()))
@@ -93,6 +95,7 @@ async fn update(engine: &Engine, params: Value) -> Outcome {
         name: params.name,
         max_active: params.max_active,
         directory: params.directory.map(|folder| folder.map(PathBuf::from)),
+        download_limit: params.download_limit,
     };
     let queue = engine
         .update_queue(queue_id(&params.id)?, change)

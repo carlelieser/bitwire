@@ -99,6 +99,7 @@ impl Session {
             "engine.status" => jobs::status(engine, &self.config.engine_version).await,
             "engine.pauseAll" => commands::pause_all(engine).await,
             "engine.resumeAll" => commands::resume_all(engine).await,
+            "engine.setLimits" => settings::set_limits(engine, params).await,
             "engine.shutdown" => {
                 self.config.shutdown.send_replace(true);
                 Ok(Value::Null)

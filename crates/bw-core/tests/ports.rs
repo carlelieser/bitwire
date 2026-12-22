@@ -13,11 +13,12 @@ use bw_core::ids::{AdapterId, JobId, QueueId, ResourceId, SourceId};
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{
-    AdapterFailure, ByteStream, DomainEvent, EventSink, Hasher, Probe, ProtocolError, ProtocolPort,
-    Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, Retry, SignatureCheck, Signer,
-    VerifyError, VerifyPort,
+    AdapterFailure, ByteStream, ContentDigests, DomainEvent, EventSink, Hasher, Probe, ProtocolError,
+    ProtocolPort, Resolution, ResolveError, ResolveRequest, ResolvedResource, ResolverPort, Retry,
+    SignatureCheck, Signer, VerifyError, VerifyPort,
 };
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef, SourceState};
+use url::Url;
 
 struct ChunkStream(Vec<Bytes>);
 
@@ -25,6 +26,13 @@ struct ChunkStream(Vec<Bytes>);
 impl ByteStream for ChunkStream {
     async fn next_chunk(&mut self) -> Result<Option<Bytes>, ProtocolError> {
         Ok((!self.0.is_empty()).then(|| self.0.remove(0)))
+    }
+    fn content_digests(&self) -> Option<&ContentDigests> {
+        None
+    }
+
+    fn answered_by(&self) -> Option<&Url> {
+        None
     }
 }
 

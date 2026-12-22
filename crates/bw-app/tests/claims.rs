@@ -23,6 +23,7 @@ async fn renamed_aside(fixture: &Fixture) -> JobId {
         name: "Held".to_owned(),
         max_active: 1,
         directory: None,
+        download_limit: None,
     };
     let held = fixture.engine.create_queue(new).await.expect("queue").id;
     fixture.engine.pause_queue(held).await.expect("pause");

@@ -58,15 +58,11 @@ pub trait ByteStream: Send {
 
     /// What the response says its content hashes to (`Content-Digest`,
     /// `Content-MD5`); `None` when it says nothing.
-    fn content_digests(&self) -> Option<&ContentDigests> {
-        None
-    }
+    fn content_digests(&self) -> Option<&ContentDigests>;
 
     /// The URL that answered, after redirects; `None` when the adapter
     /// cannot tell.
-    fn answered_by(&self) -> Option<&Url> {
-        None
-    }
+    fn answered_by(&self) -> Option<&Url>;
 }
 
 /// Digests of one response's content and the bytes of the file it holds.

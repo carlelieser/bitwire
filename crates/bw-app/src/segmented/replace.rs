@@ -23,9 +23,11 @@ pub(super) struct Handover {
 impl Connections {
     /// Races the slowest range when little is left, so one stalled
     /// connection cannot hold up the whole job. A connection is raced only
-    /// once it has run for a sample.
+    /// once it has run for a sample, and not while the limiter holds the
+    /// job back: its speed is the limit's then, and a racer's bytes would
+    /// spend the limit twice.
     pub(super) fn race(&mut self, permit: Permit, now: Instant) {
-        if !self.is_endgame() {
+        if self.is_paced || !self.is_endgame() {
             return;
         }
         let Some(id) = self.slowest() else {
@@ -68,6 +70,17 @@ impl Connections {
         let held = self.active().filter(|(_, link)| !link.is_racer);
         held.min_by_key(|(_, link)| link.bytes_per_second)
             .map(|(id, _)| *id)
+    }
+
+    /// Retires the slowest connections beyond what the limit leaves room
+    /// for; their ranges go to the others.
+    pub(super) fn trim(&mut self) {
+        while self.running() > self.allowed() {
+            let Some(id) = self.slowest() else {
+                return;
+            };
+            self.retire(id);
+        }
     }
 
     /// Retires connections under `slow_percent` of the median speed for

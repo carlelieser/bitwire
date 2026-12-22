@@ -23,6 +23,7 @@ use bytes::Bytes;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::sync::broadcast;
+use url::Url;
 
 pub const TOKEN: &str = "0123456789abcdef";
 pub const URL: &str = "https://example.com/file.bin";
@@ -142,6 +143,9 @@ impl ByteStream for Spoiled {
 
     fn content_digests(&self) -> Option<&ContentDigests> {
         Some(&self.digests)
+    }
+    fn answered_by(&self) -> Option<&Url> {
+        self.stream.answered_by()
     }
 }
 

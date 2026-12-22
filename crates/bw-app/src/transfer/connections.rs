@@ -6,15 +6,46 @@ use bw_core::request::SourceRef;
 
 use super::{Attempt, Prepared, stopped};
 use crate::actor::Halt;
+use crate::bandwidth::{Pace, Paced};
 use crate::hosts;
 use crate::retry::Backoff;
-use crate::segmented::{Connections, Limits};
+use crate::segmented::{Connections, Fetch, Limits, Quiet};
 
 impl Attempt<'_> {
+    /// What fetches the job's ranges, and the limits it runs under.
+    pub(super) async fn fetching(
+        &self,
+        paced: Arc<Paced>,
+        source: SourceRef,
+        prepared: &Prepared,
+    ) -> Result<(Fetch, Limits), Halt> {
+        let range_checks = self.range_checks(prepared).await?;
+        let limits = self.limits(prepared, &source, paced.pace()).await;
+        let fetch = Fetch {
+            protocol: paced,
+            storage: Arc::clone(&self.shared.storage),
+            progress: Arc::clone(&prepared.progress),
+            source,
+            validator: prepared.resource.validator.clone(),
+            size: prepared.resource.size,
+            options: self.shared.settings.get().request_options(),
+            clock: Arc::clone(&self.shared.jobs.clock),
+            verifiers: self.shared.verifiers.clone(),
+            range_checks,
+            can_split: prepared.can_split,
+            piece: limits.tuning.checked_piece,
+            jobs: Arc::clone(&self.shared.jobs),
+            job: self.id,
+            quiet: Quiet::new(limits.caps.clone(), limits.backoff),
+        };
+        Ok((fetch, limits))
+    }
+
     /// One connection unless the source serves ranges of a known size;
     /// otherwise start from what was learned about the host. Either way the
-    /// connections count against the host's caps.
-    pub(super) async fn limits(&self, prepared: &Prepared, source: &SourceRef) -> Limits {
+    /// connections count against the host's caps, and under a limit
+    /// `pace` caps them.
+    pub(super) async fn limits(&self, prepared: &Prepared, source: &SourceRef, pace: Pace) -> Limits {
         let server = hosts::key(&source.locator);
         let host = server.as_deref().filter(|_| prepared.can_split);
         let settings = self.shared.settings.get();
@@ -42,6 +73,7 @@ impl Attempt<'_> {
             backoff: Backoff::from(&*settings),
             clock: Arc::clone(&self.shared.jobs.clock),
             net_env: Arc::clone(&self.shared.net_env),
+            pace,
         }
     }
 

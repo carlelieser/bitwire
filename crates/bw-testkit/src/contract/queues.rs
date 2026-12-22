@@ -1,5 +1,5 @@
-//! `StatePort` queues: a queue's folder, paused flag, and position read
-//! back, queues list by position and then oldest first, and a queue jobs
+//! `StatePort` queues: a queue's folder, paused flag, download limit, and
+//! position read back, queues list by position and then oldest first, and a queue jobs
 //! are still in cannot be deleted.
 
 use std::path::PathBuf;
@@ -21,6 +21,7 @@ fn queue(id: QueueId, name: &str) -> QueueRecord {
         directory: None,
         is_paused: false,
         position: 7,
+        download_limit: None,
     }
 }
 
@@ -63,6 +64,7 @@ async fn queues_read_back_by_position_then_oldest_first(state: &dyn StatePort) {
     let newer = QueueRecord {
         directory: Some(PathBuf::from(folder)),
         is_paused: true,
+        download_limit: Some(2_000_000),
         ..queue(NEWER, "A newer queue")
     };
     let older = queue(OLDER, "Z older queue");

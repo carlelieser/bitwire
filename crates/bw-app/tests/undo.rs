@@ -243,7 +243,7 @@ async fn a_job_returns_to_its_place_and_to_the_default_queue_if_its_own_is_gone(
     let new = NewQueue {
         name: "Night".to_owned(),
         max_active: 1,
-        directory: None,
+        ..NewQueue::default()
     };
     let night = undo.fixture.engine.create_queue(new).await.expect("queue").id;
     let first = undo.add(Some(night)).await;

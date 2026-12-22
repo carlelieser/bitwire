@@ -243,7 +243,9 @@ pub fn app_error(error: AppError) -> RpcError {
         }
         AppError::Duplicate(_) => ErrorKind::Duplicate,
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
-        AppError::InvalidInput(_) | AppError::NameTaken(_) | AppError::Adapter(_) => ErrorKind::InvalidInput,
+        AppError::InvalidInput(_) | AppError::Limit(_) | AppError::NameTaken(_) | AppError::Adapter(_) => {
+            ErrorKind::InvalidInput
+        }
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
         AppError::Storage(_) => ErrorKind::Storage,
         AppError::State(_) => ErrorKind::Internal,
@@ -260,6 +262,10 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
+        AppError::Limit(refusal) => {
+            data.field = Some(refusal.field);
+            data.rule = Some(refusal.rule);
+        }
         _ => {}
     }
     RpcError::with_data(data, error.to_string())
