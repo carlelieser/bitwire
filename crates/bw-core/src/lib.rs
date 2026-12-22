@@ -10,6 +10,7 @@ pub mod insecure_hosts;
 pub mod job;
 pub mod limit_rules;
 pub mod locator;
+pub mod log;
 pub mod path;
 pub mod paths;
 pub mod ports;

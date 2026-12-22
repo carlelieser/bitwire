@@ -23,6 +23,7 @@ mod jobs;
 mod lifecycle;
 mod limits;
 mod live;
+mod log;
 mod name;
 mod plan;
 mod progress;

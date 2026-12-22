@@ -2,6 +2,7 @@
 //! `job.*` methods.
 
 mod checksum;
+mod log;
 mod params;
 mod state;
 
@@ -9,6 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub use self::checksum::{ChecksumOriginView, ChecksumStatus, ChecksumView};
+pub use self::log::{JobLogView, LogEntryView};
 pub use self::params::{
     DEFAULT_PAGE, JobsResult, ListParams, ListResult, MAX_PAGE, MoveParams, ProbeParams, ProbeResult,
 };
@@ -86,6 +88,9 @@ pub struct JobView {
     /// for the job's host; absent when none is stored or it expired.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_connection_limit: Option<u32>,
+    /// Only from `job.get` with `include: ["log"]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log: Option<JobLogView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -112,7 +117,7 @@ pub struct DiskFullView {
 /// Why a paused job waits, or what a failed one failed with.
 fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
     match job.state {
-        State::Paused { reason, .. } => (Some(reason.into()), None),
+        State::Paused { reason, .. } => (Some(reason), None),
         State::Failed(Failure { kind, .. }) => (
             None,
             Some(JobErrorView {
@@ -164,6 +169,7 @@ impl JobView {
             connections: None,
             target_connections: None,
             host_connection_limit: None,
+            log: None,
         }
     }
 }

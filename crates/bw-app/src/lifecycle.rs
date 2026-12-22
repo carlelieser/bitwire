@@ -4,10 +4,13 @@
 use std::sync::atomic::Ordering;
 
 use bw_core::job::{Event, PauseReason, ResumeScope, State};
+use bw_core::log::LogEvent;
 use bw_core::ports::JobRecord;
+use bw_core::scheduler::holds_slot;
 
 use crate::actor::Stop;
-use crate::{AppError, Engine};
+use crate::jobs::Jobs;
+use crate::{AppError, Engine, log};
 
 impl Engine {
     /// Pauses every unfinished job that is not paused already; returns them.
@@ -52,7 +55,7 @@ impl Engine {
 
     /// Starts no more jobs, and waits while every running job checkpoints
     /// and closes its file. Their state is left as it is, so the next start
-    /// queues them again.
+    /// queues them again; each logs that the engine quit.
     pub async fn stop(&self) {
         self.core.is_stopping.store(true, Ordering::SeqCst);
         let running: Vec<_> = self
@@ -68,5 +71,21 @@ impl Engine {
             // Each transfer's outcome is moot once the engine stops.
             drop(job.task.await);
         }
+        // A job that is not logged as stopped reads as interrupted at the
+        // next start, which is what a crash leaves.
+        drop(log_stopped(&self.core.shared.jobs).await);
     }
+}
+
+/// Logs `stopped` for each job left holding a slot.
+async fn log_stopped(jobs: &Jobs) -> Result<(), AppError> {
+    let at = jobs.clock.wall();
+    let left = jobs
+        .state
+        .jobs(None)
+        .await?
+        .into_iter()
+        .filter(|job| holds_slot(job.state));
+    let writes = left.map(|job| log::note(job.id, at, LogEvent::Stopped));
+    jobs.commit(writes.collect()).await
 }

@@ -4,6 +4,7 @@ use bw_core::api::job::JobState;
 use bw_core::ids::{JobId, QueueId, RemovalId};
 use bw_core::job::State;
 use bw_core::limit_rules::LimitRefusal;
+use bw_core::path::PathError;
 use bw_core::ports::{AdapterFailure, StateError, StorageError};
 
 /// Why a use case was refused or could not run. `Display` is the reason
@@ -40,6 +41,13 @@ pub enum AppError {
 impl From<LimitRefusal> for AppError {
     fn from(refusal: LimitRefusal) -> Self {
         Self::Limit(refusal)
+    }
+}
+
+/// The reason alone, so a failure's message names no folder.
+impl From<PathError> for AppError {
+    fn from(error: PathError) -> Self {
+        Self::InvalidInput(format!("the file's path {}", error.reason()))
     }
 }
 
