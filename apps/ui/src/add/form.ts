@@ -7,7 +7,8 @@ import type { EngineApi } from "../engine/rpc.gen";
 import { addRefusal } from "./addRefusal";
 import { createEntries, createSelection, type FindJob } from "./entries";
 import { createFolderField } from "./folderField";
-import { type Added, blocksAdding, submit, toAdd } from "./model";
+import { blocksAdding, toAdd } from "./model";
+import { type Added, submit } from "./submit";
 
 export function createAddForm(api: EngineApi, initial: string, findJob: FindJob) {
   const list = createEntries(api, initial, findJob);

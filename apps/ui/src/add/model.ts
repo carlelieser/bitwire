@@ -3,7 +3,7 @@
 import type { CategoryItem } from "../categories/list";
 import { assignCategory } from "../category/match";
 import { readChecksum, trimEdge } from "../checksum/text";
-import type { AddEntry, AddInput, AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
+import type { AddEntry, AddInput, JobView, OnDuplicate, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
 import { blankDraft, draftProblem, entryOptions, type RequestDraft } from "../request/model";
 import type { RequestRefusals } from "../request/refusal";
 import { linkWithoutLogin } from "../request/signIn";
@@ -217,70 +217,4 @@ export function typeLabel(mime: string | undefined): string {
 
 export function isAbsoluteFolder(folder: string): boolean {
   return ABSOLUTE_PATH.test(folder.trim());
-}
-
-export interface Submission {
-  entries: readonly Entry[];
-  /** Blank uses the folder resolution decides. */
-  folder: string;
-  /** Queue id; absent leaves the engine's default queue to decide. */
-  queue?: string;
-  isPaused: boolean;
-}
-
-/** The rows of the call the engine refused, which added nothing. */
-export class AddFailure extends Error {
-  readonly failed: readonly Entry[];
-
-  constructor(cause: unknown, failed: readonly Entry[]) {
-    super("job.add failed", { cause });
-    this.name = "AddFailure";
-    this.failed = failed;
-  }
-}
-
-/** What an add did: the jobs it made, and the rows whose options no job took. */
-export interface Added {
-  jobs: JobView[];
-  /** Rows left out as duplicates that carried options: the job they match keeps its own. */
-  notApplied: Entry[];
-}
-
-/** The ways of treating a duplicate; each is one call, since `onDuplicate` is the call's. */
-const DUPLICATE_ORDER: readonly DuplicateChoice[] = ["skip", "replace", "add"];
-
-function callOptions(submission: Submission): AddOptions {
-  const folder = submission.folder.trim();
-  return { ...(folder === "" ? {} : { directory: folder }), ...(submission.queue === undefined ? {} : { queue: submission.queue }) };
-}
-
-/**
- * Adds the jobs: every row in one call, each with its own options, so they
- * are added together or not at all. Rows that treat a duplicate differently
- * cannot share a call, since `onDuplicate` belongs to the call. Pauses the
- * jobs first when asked. An input that became a job since the dialog looked
- * is left out, like any other duplicate nobody chose to repeat. A refused
- * call throws an `AddFailure` naming its rows.
- */
-export async function submit(api: EngineApi, submission: Submission): Promise<Added> {
-  const jobs: JobView[] = [];
-  const notApplied: Entry[] = [];
-  for (const onDuplicate of DUPLICATE_ORDER) {
-    const rows = toAdd(submission.entries).filter((entry) => (entry.duplicate?.choice ?? "skip") === onDuplicate);
-    if (rows.length === 0) {
-      continue;
-    }
-    try {
-      const result = await api.jobAdd({ inputs: rows.map(addInput), options: callOptions(submission), onDuplicate });
-      jobs.push(...result.jobs);
-      notApplied.push(...(result.requestOptionsNotApplied ?? []).flatMap((index) => rows[index] ?? []));
-    } catch (error: unknown) {
-      throw new AddFailure(error, rows);
-    }
-  }
-  if (!submission.isPaused || jobs.length === 0) {
-    return { jobs, notApplied };
-  }
-  const paused = await api.jobPause({ ids: jobs.map((job) => job.id) });
-  return { jobs: paused.jobs, notApplied };
 }
