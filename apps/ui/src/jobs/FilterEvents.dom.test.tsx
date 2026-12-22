@@ -1,4 +1,4 @@
-import { screen } from "@solidjs/testing-library";
+import { screen, within } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
 import { BUSY_TICK_MS } from "../preview/searchJobs";
@@ -35,7 +35,7 @@ describe("a queue filter", () => {
     const { engine } = await mountMainWindow(SCENARIOS["search-filter"]);
     const user = person();
     await user.click(button());
-    await user.click(screen.getByRole("button", { name: "Queue" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Filter downloads" })).getByRole("button", { name: /^Queue/ }));
     await user.click(screen.getByRole("option", { name: "Work" }));
     await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
     await settleReads();
