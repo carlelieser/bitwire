@@ -11,6 +11,8 @@ interface SharedCase {
   about: string;
   jobs: string[];
   rows: string[];
+  /** Which rows the dialog has checked; all when absent. Only these are asked about, so `expected` has an entry for each. */
+  checked?: boolean[];
   expected: ({ kind: "fresh" } | { kind: "existing"; job: number } | { kind: "repeat"; of: number })[];
 }
 
@@ -19,7 +21,8 @@ describe("the fake engine's duplicate check", () => {
     const fake = new FakeEngine(SCENARIOS.empty, NOW);
     const seeded = await fake.jobAdd({ inputs: shared.jobs, onDuplicate: "add" });
 
-    const result = await fake.jobCheckDuplicates({ inputs: shared.rows });
+    const sent = shared.rows.filter((_, place) => shared.checked?.[place] ?? true);
+    const result = await fake.jobCheckDuplicates({ inputs: sent });
 
     const expected = shared.expected.map((row): DuplicateRow => (row.kind === "existing" ? { kind: "existing", job: seeded.jobs[row.job]?.id ?? "", state: seeded.jobs[row.job]?.state ?? "queued" } : row));
     expect(result.duplicates).toEqual(expected);

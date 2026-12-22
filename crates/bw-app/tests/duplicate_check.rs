@@ -22,6 +22,10 @@ struct Case {
     /// The inputs of the jobs there are, in the order they were added.
     jobs: Vec<String>,
     rows: Vec<String>,
+    /// Which rows are checked, as the add dialog has them; all of them when
+    /// absent. Only the checked rows are asked about and added, so
+    /// `expected` has an entry for each of them.
+    checked: Option<Vec<bool>>,
     expected: Vec<Expected>,
 }
 
@@ -64,8 +68,17 @@ async fn started(case: &Case) -> (Fixture, Vec<JobId>) {
     (fixture, ids)
 }
 
+/// The rows the dialog sends: the checked ones.
+fn sent(case: &Case) -> Vec<&String> {
+    let is_checked = |place: usize| case.checked.as_ref().is_none_or(|checked| checked[place]);
+    let rows = case.rows.iter().enumerate();
+    rows.filter(|(place, _)| is_checked(*place))
+        .map(|(_, row)| row)
+        .collect()
+}
+
 fn adds(case: &Case) -> Vec<AddJob> {
-    case.rows.iter().map(|row| download(row)).collect()
+    sent(case).into_iter().map(|row| download(row)).collect()
 }
 
 fn found_as(found: &[Duplicate], ids: &[JobId]) -> Vec<Expected> {
@@ -111,9 +124,8 @@ fn replaced(case: &Case) -> usize {
 async fn the_preview_is_what_the_add_skips_and_adds() {
     for case in cases() {
         let (fixture, ids) = started(&case).await;
-        let links = case
-            .rows
-            .iter()
+        let links = sent(&case)
+            .into_iter()
             .map(|row| Locator::parse(row).expect("URL"))
             .collect();
         let found = fixture.engine.duplicates_of(links).await.expect("duplicates");
@@ -167,4 +179,27 @@ async fn the_preview_is_what_replace_removes() {
             case.about
         );
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_repeat_rows_login_is_dropped_and_reported() {
+    let fixture = Fixture::start(GatedProtocol::gated_at(BLOCK)).await;
+    let rows = [
+        "https://example.com/files/b.bin",
+        "https://user:secret@example.com/files/b.bin",
+    ];
+    let adds = rows.iter().map(|row| download(row)).collect();
+
+    let added = fixture
+        .engine
+        .add_all(adds, OnDuplicate::Skip)
+        .await
+        .expect("add");
+
+    assert_eq!(added.jobs.len(), 1);
+    assert_eq!(
+        added.unapplied_contexts,
+        [1],
+        "the second row's login went with the row"
+    );
 }

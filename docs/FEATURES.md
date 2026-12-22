@@ -2882,15 +2882,26 @@ referrer.
   is the body of its "Added" notification, or its title when no job was added.
 
 The duplicate status comes from `job.checkDuplicates` (ARCHITECTURE §9.2),
-asked with the rows' links as they are parsed, and again when a row's link
-changes; its `existing` answer gives the job's state for the status text. A `repeat`
-answer is two rows the dialog lists apart that the engine takes for one link
-(they differ only in the login or the way the URL is written): the later row
-shows the info line "Same link as an earlier row" in the place of the
-duplicate line, has no choice, and is left out of the add, which keeps the
-first. The call is `read` scope, so the answer shows
-once the engine is reached; until then the row shows no status and the add
-decides, as it always does. The choice **Skip**, **Add again**, or
+asked with the links of the checked rows alone, as they are parsed, once
+typing has settled for 300 ms, as for the name preview; it asks again when a
+row's link changes and when a row is checked or unchecked, because a row's
+answer depends on the checked rows above it. An unchecked row is not asked
+about, as the add does not take it. Its `existing` answer gives the job's
+state for the status text. A `repeat` answer is two checked rows the dialog
+lists apart that the engine takes for one link (they differ only in the
+login or the way the URL is written): the later row shows the info line
+"Same link as an earlier row" in the place of the duplicate line, has no
+choice, and is left out of the add, which keeps the first. Unchecking the
+first of them leaves the other a row of its own, which the next answer then
+shows as it is, fresh or a duplicate of a job. A repeat row's own login,
+typed in its link or in its Sign-in field, and its other Advanced options go
+with it: the add reports its place in `requestOptionsNotApplied`, so the row
+says "Its options won't be applied while it repeats an earlier row." and the
+toast "Options not applied to {names}: already in downloads." follows the
+add, as for a skipped duplicate. A login that should be used goes with the
+row that is kept, or the earlier row is unchecked. The call is `read` scope,
+so the answer shows once the engine is reached; until then the row shows no
+status and the add decides, as it always does. The choice **Skip**, **Add again**, or
 **Replace** is sent as `onDuplicate`.
 
 All checked rows go in one `job.add`, each row's Advanced values as its
@@ -3007,8 +3018,9 @@ by the name `/Volumes` lists.
 | The key for cookies and headers can't be read (`data.error.detail: credentials_unreadable`) | Inline alert, error | Top of the dialog | "Bitwire can't keep new cookies and headers: the system keychain holds their key in a form it can't read." | **Retry** | Dialog stays open; input kept |
 | Engine rejects the add | Inline alert, error | Top of the dialog | The engine's reason, e.g. "storage.default_dir is not an existing folder", or the window's wording when the call never got an answer, e.g. "Bitwire isn't connected to the engine." | **Retry** | Dialog stays open; input kept |
 | Added, main window visible | None | — | — | — | Dialog closes; new jobs are selected and scrolled into view |
-| Added, a skipped duplicate's options not applied (`requestOptionsNotApplied`) | Toast | Bottom-center of the main window | "Options not applied to {names}: already in downloads." | — | Dialog closes |
+| Added, the options of a skipped duplicate or of a repeat row not applied (`requestOptionsNotApplied`) | Toast | Bottom-center of the main window | "Options not applied to {names}: already in downloads." | — | Dialog closes |
 | Duplicate set to Skip with options typed | Row status, info | Third line under the name | "Its options won't be applied while it is skipped." | — | — |
+| Repeat of an earlier checked row, with options typed (a login included) | Row status, info | Third line under the name | "Its options won't be applied while it repeats an earlier row." | — | — |
 | Added, main window hidden | OS notification | — | "Added {name}" or "Added {n} downloads", with "Options not applied to {names}: already in downloads." as its body when a skipped duplicate's options were not applied (its title when no job was added, with no button) | **Show** (opens the window with the jobs selected) | — |
 | Quick add | Toast | Bottom-center | "Added {name}" | **Undo** (removes the job) | — |
 
