@@ -36,8 +36,10 @@ export interface EditSheetProps {
 
 export function EditSheet(props: EditSheetProps) {
   const form = createEditForm(props.api, () => props.jobs, () => props.onClose());
-  const fields = fieldsFor(props.jobs);
-  const isChecksumFocused = props.focus === "checksum" && fields.includes("checksum");
+  const opened = fieldsFor(props.jobs);
+  const fields = () => fieldsFor(props.jobs);
+  const isFinishedWhileOpen = () => opened.includes("name") && !fields().includes("name");
+  const isChecksumFocused = props.focus === "checksum" && opened.includes("checksum");
   const fallback = createDefaultConnections(props.api);
   const isRemoved = () => (props.removed ?? []).length > 0;
   const canSave = () => form.canSave() && !isRemoved();
@@ -53,32 +55,37 @@ export function EditSheet(props: EditSheetProps) {
   return (
     <Sheet title={title} width={520} isOpen={true} onClose={() => props.onClose()} footer={<Footer form={form} canSave={canSave()} onCancel={() => props.onClose()} />}>
       <div class="edit-form" onKeyDown={onKeyDown}>
+        <Show when={isFinishedWhileOpen()}>
+          <InlineAlert severity="info">{FINISHED_TEXT}</InlineAlert>
+        </Show>
         <Show when={isRemoved()}>
           <InlineAlert severity="warning">{removedText(props.removed?.length ?? 0, props.jobs.length)}</InlineAlert>
         </Show>
         <Show when={form.refused()?.field === "sheet" ? form.refused() : undefined}>{(refused) => <InlineAlert severity="danger">{refused().text}</InlineAlert>}</Show>
-        <Show when={fields.includes("name")}>
+        <Show when={fields().includes("name")}>
           <NameField form={form} isFocused={!isChecksumFocused} />
         </Show>
-        <Show when={fields.includes("folder")}>
+        <Show when={fields().includes("folder")}>
           <FolderField form={form} sheet={props} />
           <QueueField form={form} sheet={props} />
         </Show>
-        <Show when={fields.includes("category")}>
+        <Show when={fields().includes("category")}>
           <CategoryOption form={form} job={props.jobs[0]} />
         </Show>
-        <Show when={fields.includes("checksum")}>
+        <Show when={fields().includes("checksum")}>
           <LimitOption form={form} />
           <ConnectionsOption form={form} fallback={fallback()} />
           <ChecksumField value={form.value("checksum")} hint={movedText(form.moved("checksum"))} refusal={form.refused()?.field === "checksum" ? form.refused()?.text : undefined} onInput={(text) => form.set("checksum", text)} autofocus={isChecksumFocused} />
         </Show>
-        <Show when={fields.includes("checksum")}>
+        <Show when={fields().includes("checksum")}>
           <AdvancedSection form={form} job={props.jobs[0]} />
         </Show>
       </div>
     </Sheet>
   );
 }
+
+const FINISHED_TEXT = "This download finished; only its category can change.";
 
 function removedText(removed: number, total: number): string {
   if (total === 1) {

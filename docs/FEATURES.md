@@ -2074,6 +2074,12 @@ sheet read when it opened, and **Save** compares with those. A job that is
 removed while the sheet is open (`job.removed`) leaves the sheet showing it as
 it was last seen, with the warning alert below and **Save** disabled.
 
+A one-job sheet whose job completes while it is open (`job.updated`) becomes the
+sheet of a finished job: it shows the info alert "This download finished; only
+its category can change." and the Category field alone, and what was typed into
+the fields it no longer shows is neither checked nor sent. **Save** works for
+the category.
+
 When **Save** would overwrite a value that changed elsewhere after the person
 typed (a field they changed whose job value is now neither what it had when
 they started nor what they typed), the field shows the hint "Changed elsewhere

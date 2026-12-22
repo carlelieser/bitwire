@@ -24,6 +24,12 @@ export function fieldsFor(jobs: readonly JobView[]): readonly Field[] {
   return jobs[0]?.state === "complete" ? ["category"] : ["name", "folder", "queue", "category", "checksum"];
 }
 
+/** What was typed into the fields the jobs still offer: a job that finished leaves the rest unsent and unchecked. */
+export function offered(draft: Draft, jobs: readonly JobView[]): Draft {
+  const shown = fieldsFor(jobs);
+  return Object.fromEntries(Object.entries(draft).filter(([field]) => shown.includes(field as Field)));
+}
+
 /** The checksum the user gave, written as the field takes it. */
 function userChecksum(job: JobView): string | undefined {
   const given = job.checksums?.find((checksum) => checksum.origin === "user");
