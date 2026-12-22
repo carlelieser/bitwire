@@ -136,3 +136,20 @@ async fn a_policy_value_a_setting_refuses_refuses_the_start_naming_the_key() {
     assert!(reason.contains("connections.per_job"), "{reason}");
     assert!(reason.contains("policy.toml"), "{reason}");
 }
+
+#[tokio::test]
+async fn a_config_value_that_disagrees_with_the_policy_starts_and_is_warned_of_with_its_layer() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    let config = config(folder.path());
+    std::fs::create_dir_all(&config.config_dir).expect("config folder");
+    std::fs::write(config.config_dir.join("config.toml"), "[retry]\nbase = \"2m\"\n").expect("config.toml");
+    std::fs::write(folder.path().join("policy.toml"), "[retry]\ncap = \"1m\"\n").expect("policy");
+
+    let engine = Engine::start(config).await.expect("starts");
+    let notices = engine.policy_notices();
+    engine.shutdown().await;
+
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(notices[0].contains("retry.base"), "{notices:?}");
+    assert!(notices[0].contains("config.toml"), "{notices:?}");
+}
