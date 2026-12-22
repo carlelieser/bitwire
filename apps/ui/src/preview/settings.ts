@@ -68,3 +68,11 @@ export function withInsecureHosts(hosts: string[], source: SettingSource): () =>
     return { ...settings, "tls.insecure_hosts": hosts, sources: { ...settings.sources, "tls.insecure_hosts": source } };
   };
 }
+
+/** The sample settings with a download limit and presets, both set by `source`. */
+export function withLimits(download: string | undefined, presets: string[], source: SettingSource): () => SettingsView {
+  return () => {
+    const settings = sampleSettings();
+    return { ...settings, "limits.download": download, "limits.presets": presets, sources: { ...settings.sources, "limits.download": source, "limits.presets": source } };
+  };
+}

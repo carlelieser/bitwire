@@ -2,6 +2,7 @@
 
 import type { SettingSource, SettingsPatchParams, SettingsView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
+import { canonicalLimit, canonicalPresets } from "./fakeLimits";
 import { settingRefused } from "./refusals";
 import { SETTING_DEFAULTS, type SettingsKey } from "./settings";
 
@@ -74,10 +75,11 @@ export class FakeSettings {
     }
     const extensions = params["clipboard.extensions"];
     const hosts = params["tls.insecure_hosts"];
-    const { "limits.download": limit, ...rest } = params;
+    const { "limits.download": limit, "limits.presets": presets, ...rest } = params;
     const normalized = {
       ...rest,
-      ...(limit === undefined ? {} : { "limits.download": limit === null || limit === "unlimited" ? undefined : limit }),
+      ...(limit === undefined ? {} : { "limits.download": canonicalLimit(limit) }),
+      ...(presets === undefined ? {} : { "limits.presets": canonicalPresets(presets) }),
       ...(extensions === undefined ? {} : { "clipboard.extensions": normalizeExtensions(extensions) }),
       ...(hosts === undefined ? {} : { "tls.insecure_hosts": canonicalHosts(hosts) }),
     };
