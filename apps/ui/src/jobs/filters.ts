@@ -133,8 +133,13 @@ function sizeParams(filters: JobFilters, base: SizeBase): { params: FilterParams
   return { params: { ...(min === undefined ? {} : { minSize: min }), ...(max === undefined ? {} : { maxSize: max }) } };
 }
 
+/** The engine states the sidebar's states stand for. */
+export function engineStates(states: readonly ViewState[]): JobState[] {
+  return EVERY_STATE.filter((state) => states.includes(viewState(state)));
+}
+
 function statesParams(states: readonly ViewState[]): FilterParams {
-  return states.length === 0 ? {} : { states: EVERY_STATE.filter((state) => states.includes(viewState(state))) };
+  return states.length === 0 ? {} : { states: engineStates(states) };
 }
 
 /** The params the filters stand for, how many are in force, and what is wrong with the text of those that are not. */

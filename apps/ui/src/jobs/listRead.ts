@@ -1,0 +1,78 @@
+// The job list's reads of `job.list` (ARCHITECTURE §9.2): the start of the
+// order with its rows, the rest a page of ids at a time, the rows of named
+// jobs, and what a refusal means.
+
+import { engineData } from "../engine/errors";
+import type { EngineApi, JobView, QueryLimit } from "../engine/rpc.gen";
+import type { ListParams } from "./listQuery";
+import { queryLimitOf } from "./search";
+
+/** The most ids one call pages or names (`job.list` `limit` and `ids`). */
+export const PAGE = 1000;
+
+export interface IdsPage {
+  ids: string[];
+  /** Where the next page starts; absent on the last. */
+  next: string | undefined;
+  /** On the first page only. */
+  total: number | undefined;
+}
+
+/** Why a read did not answer: a cursor the engine no longer takes, a query too long, a refusal, or a failure worth trying again. */
+export type ReadFailure = { kind: "cursor" } | { kind: "query"; limit: QueryLimit } | { kind: "refused"; error: unknown } | { kind: "failed"; error: unknown };
+
+/** Refusals that would come again for the same params, as against the engine being busy or away. */
+const REFUSALS: ReadonlySet<string> = new Set(["invalid_params", "invalid_input", "not_found"]);
+
+/** Rows the first read brings with the order's start: a screen and its margin, so the list shows after one answer. */
+export const FIRST_ROWS = 100;
+
+export interface FirstPage extends IdsPage {
+  jobs: JobView[];
+}
+
+/** The start of the order with its rows, and how many jobs match. */
+export async function readFirst(api: EngineApi, params: ListParams): Promise<FirstPage> {
+  const page = await api.jobList({ ...params, limit: FIRST_ROWS });
+  return { ids: page.jobs.map((job) => job.id), jobs: page.jobs, next: page.nextCursor, total: page.total };
+}
+
+export async function readIds(api: EngineApi, params: ListParams, cursor: string | undefined): Promise<IdsPage> {
+  const page = await api.jobList({ ...params, fields: "ids", limit: PAGE, ...(cursor === undefined ? {} : { cursor }) });
+  return { ids: page.ids ?? [], next: page.nextCursor, total: page.total };
+}
+
+/** How many jobs the params match now. */
+export async function readTotal(api: EngineApi, params: ListParams): Promise<number> {
+  const page = await api.jobList({ ...params, fields: "ids", limit: 1 });
+  return page.total ?? 0;
+}
+
+/** The named jobs that the params still match, in the list's order; a job that left is not among them. */
+export async function readRows(api: EngineApi, params: ListParams, ids: readonly string[]): Promise<JobView[]> {
+  const rows: JobView[] = [];
+  for (let start = 0; start < ids.length; start += PAGE) {
+    const named = ids.slice(start, start + PAGE);
+    const page = await api.jobList({ ...params, ids: named, limit: named.length });
+    rows.push(...page.jobs);
+  }
+  return rows;
+}
+
+/** Which of the named jobs the params match now, in the list's order; at most PAGE ids. */
+export async function readOrder(api: EngineApi, params: ListParams, ids: readonly string[]): Promise<string[]> {
+  const page = await api.jobList({ ...params, ids: [...ids], fields: "ids", limit: ids.length });
+  return page.ids ?? [];
+}
+
+export function failureOf(error: unknown): ReadFailure {
+  const limit = queryLimitOf(error);
+  if (limit !== undefined) {
+    return { kind: "query", limit };
+  }
+  const data = engineData(error);
+  if (data?.field === "cursor") {
+    return { kind: "cursor" };
+  }
+  return data !== undefined && REFUSALS.has(data.kind) ? { kind: "refused", error } : { kind: "failed", error };
+}
