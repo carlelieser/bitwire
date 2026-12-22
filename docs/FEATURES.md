@@ -1069,19 +1069,19 @@ out are in ARCHITECTURE §8.1; each reads:
 | `retrying` | "{message}. Retrying at {time}." |
 | `offline` | "Waiting for the network." |
 | `host_busy` | "The server asked to wait until {time}." |
-| `paused` | "Paused", then for a reason other than `user`: "with all downloads", "with its queue", "because the disk is full", "because a plugin is off", "until you answer" |
+| `paused` | "Paused", then for a reason other than `user`: "with all downloads", "with its queue", "because the disk is full", "because a plugin is off", "until you answer"; a reason this version does not know reads as plain "Paused" |
 | `resumed` | "Resumed" |
 | `verifying` | "Verifying" |
 | `verified` | "Matches its {algorithms} checksum" |
 | `checksum_mismatch` | "Doesn't match its {algorithm} checksum. Downloading again." |
 | `completed` | "Completed" |
-| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message} |
+| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message}; with neither, "Failed: couldn't write {file}" |
 | `stopped` | "Bitwire quit. Queued again at the next start." |
 | `interrupted` | "Bitwire stopped while this was running. Queued again." |
 | `retried` | "Retried" |
 | `link_updated` | "Link updated" |
 
-{time} is the entry's `retryAt` for `retrying` and `host_busy`, else its
+{algorithms} and {algorithm} are the labels the checksum views use, and the engine's own name for one this version has no label for; {algorithms} joins them as a list in the system's language. {time} is the entry's `retryAt` for `retrying` and `host_busy`, else its
 time, and {firstAt} the first failure's time; each reads as the time column
 does.
 

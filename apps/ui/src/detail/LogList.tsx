@@ -66,7 +66,7 @@ export function LogList(props: LogListProps) {
 }
 
 function Entry(props: { entry: LogEntryView; previous: LogEntryView | undefined; wording: Wording }) {
-  const header = () => dayHeader(props.previous, props.entry, props.wording.zone);
+  const header = () => dayHeader(props.previous, props.entry, props.wording);
   const Icon = LEVEL_ICONS[props.entry.level];
   return (
     <>

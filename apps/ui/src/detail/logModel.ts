@@ -45,9 +45,9 @@ export function filterLevels(entries: readonly LogEntryView[], shown: ReadonlySe
 }
 
 /** The header an entry opens, when it is the first of its day among those shown. */
-export function dayHeader(previous: LogEntryView | undefined, entry: LogEntryView, zone?: string): string | undefined {
-  const isNewDay = previous === undefined || dayKey(previous.at, zone) !== dayKey(entry.at, zone);
-  return isNewDay ? dayLabel(entry.at, zone) : undefined;
+export function dayHeader(previous: LogEntryView | undefined, entry: LogEntryView, wording: Pick<Wording, "zone" | "locale">): string | undefined {
+  const isNewDay = previous === undefined || dayKey(previous.at, wording.zone) !== dayKey(entry.at, wording.zone);
+  return isNewDay ? dayLabel(entry.at, wording.zone, wording.locale) : undefined;
 }
 
 /** What Copy log puts on the clipboard: the entries shown, a line each. */

@@ -9,25 +9,29 @@ export interface Wording {
   sizeBase: SizeBase;
   /** An IANA time zone; the system's when absent. */
   zone?: string;
+  /** A BCP 47 locale for dates and lists; the system's when absent. */
+  locale?: string;
   /** Unix seconds; a time on another day than this one names its date. */
   now: number;
 }
 
-const PAUSE_REASONS: Record<PausedReason, string> = {
-  user: "",
-  all: " with all downloads",
-  queue: " with its queue",
-  disk_full: " because the disk is full",
-  adapter_disabled: " because a plugin is off",
-  input_required: " until you answer",
-};
+/** Keyed by the engine's text, which may be newer than this table. */
+const PAUSE_REASONS: ReadonlyMap<string, string> = new Map<PausedReason, string>([
+  ["all", " with all downloads"],
+  ["queue", " with its queue"],
+  ["disk_full", " because the disk is full"],
+  ["adapter_disabled", " because a plugin is off"],
+  ["input_required", " until you answer"],
+]);
 
-const STORAGE_REASONS: Partial<Record<StorageErrorKind, string>> = {
-  no_space: "the disk is full",
-  permission_denied: "Bitwire can't write to this folder",
-  not_found: "the folder is gone",
-  already_exists: "a file of that name is in the way",
-};
+const STORAGE_REASONS: ReadonlyMap<string, string> = new Map<StorageErrorKind, string>([
+  ["no_space", "the disk is full"],
+  ["permission_denied", "Bitwire can't write to this folder"],
+  ["not_found", "the folder is gone"],
+  ["already_exists", "a file of that name is in the way"],
+]);
+
+export const UNKNOWN_EVENT = "An event this version doesn't know";
 
 export const EARLIER_REMOVED = "Earlier entries were removed.";
 
@@ -54,14 +58,14 @@ export function dayKey(at: number, zone?: string): string {
 }
 
 /** The header that opens a day: the localized date. */
-export function dayLabel(at: number, zone?: string): string {
-  return formatter("label", { dateStyle: "medium" }, undefined, zone).format(at * 1000);
+export function dayLabel(at: number, zone?: string, locale?: string): string {
+  return formatter("label", { dateStyle: "medium" }, locale, zone).format(at * 1000);
 }
 
 /** A time in a message: the clock time, with the date when it is not today. */
 function momentText(at: number, wording: Wording): string {
   const isToday = dayKey(at, wording.zone) === dayKey(wording.now, wording.zone);
-  return isToday ? clockTime(at, wording.zone) : `${dayLabel(at, wording.zone)} ${clockTime(at, wording.zone)}`;
+  return isToday ? clockTime(at, wording.zone) : `${dayLabel(at, wording.zone, wording.locale)} ${clockTime(at, wording.zone)}`;
 }
 
 type Failed = Extract<LogEntryView, { kind: "failed" }>;
@@ -71,8 +75,9 @@ function failedText(entry: Failed): string {
   if (entry.storage === undefined) {
     return entry.message === undefined ? "Failed" : `Failed: ${entry.message}`;
   }
-  const reason = STORAGE_REASONS[entry.storage.kind] ?? entry.message;
-  return reason === undefined ? "Failed" : `Failed: couldn't write ${entry.storage.file ?? "the file"}: ${reason}`;
+  const reason = STORAGE_REASONS.get(entry.storage.kind) ?? entry.message;
+  const written = `Failed: couldn't write ${entry.storage.file ?? "the file"}`;
+  return reason === undefined ? written : `${written}: ${reason}`;
 }
 
 function connectionFailedText(entry: ConnectionFailed, wording: Wording): string {
@@ -86,8 +91,8 @@ function sizeText(totalBytes: number | undefined, sizeBase: SizeBase): string {
   return totalBytes === undefined ? "size unknown" : formatSize(totalBytes, sizeBase);
 }
 
-function algorithmList(algorithms: readonly string[]): string {
-  return new Intl.ListFormat("en", { type: "conjunction" }).format(algorithms.map(algorithmLabel));
+function algorithmList(algorithms: readonly string[], locale: string | undefined): string {
+  return new Intl.ListFormat(locale, { type: "conjunction" }).format(algorithms.map(algorithmLabel));
 }
 
 /** Kinds that say the same thing every time. */
@@ -117,9 +122,9 @@ function fieldText(entry: LogEntryView, wording: Wording): string | undefined {
     case "host_busy":
       return `The server asked to wait until ${momentText(entry.retryAt, wording)}.`;
     case "paused":
-      return `Paused${PAUSE_REASONS[entry.reason]}`;
+      return `Paused${PAUSE_REASONS.get(entry.reason) ?? ""}`;
     case "verified":
-      return `Matches its ${algorithmList(entry.algorithms)} checksum`;
+      return `Matches its ${algorithmList(entry.algorithms, wording.locale)} checksum`;
     case "checksum_mismatch":
       return `Doesn't match its ${algorithmLabel(entry.algorithm)} checksum. Downloading again.`;
     case "failed":
@@ -131,5 +136,5 @@ function fieldText(entry: LogEntryView, wording: Wording): string | undefined {
 
 /** The line for an entry. */
 export function describe(entry: LogEntryView, wording: Wording): string {
-  return FIXED.get(entry.kind) ?? fieldText(entry, wording) ?? "An event this version doesn't know";
+  return FIXED.get(entry.kind) ?? fieldText(entry, wording) ?? UNKNOWN_EVENT;
 }

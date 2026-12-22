@@ -48,7 +48,11 @@ describe("describe", () => {
     ["failed, folder gone, no file", { kind: "failed", error: "storage", storage: { kind: "not_found" } }, "Failed: couldn't write the file: the folder is gone"],
     ["failed, name in the way", { kind: "failed", error: "storage", storage: { kind: "already_exists", file: "a.iso" } }, "Failed: couldn't write a.iso: a file of that name is in the way"],
     ["failed, other storage fault", { kind: "failed", error: "storage", message: "Unexpected disk error", storage: { kind: "other", file: "a.iso" } }, "Failed: couldn't write a.iso: Unexpected disk error"],
-    ["failed, unknown storage fault without a message", { kind: "failed", error: "storage", storage: { kind: "other" } }, "Failed"],
+    ["failed, unlisted storage fault without a message", { kind: "failed", error: "storage", storage: { kind: "other", file: "a.iso" } }, "Failed: couldn't write a.iso"],
+    ["failed, unlisted storage fault without a file or message", { kind: "failed", error: "storage", storage: { kind: "other" } }, "Failed: couldn't write the file"],
+    ["paused for a reason added later", { kind: "paused", reason: "from_the_future" }, "Paused"],
+    ["paused for a reason that names a table key", { kind: "paused", reason: "constructor" }, "Paused"],
+    ["verified by an algorithm it has no label for", { kind: "verified", algorithms: ["xxh-128", "constructor"] }, "Matches its xxh-128 and constructor checksum"],
     ["stopped", { kind: "stopped" }, "Bitwire quit. Queued again at the next start."],
     ["interrupted", { kind: "interrupted" }, "Bitwire stopped while this was running. Queued again."],
     ["retried", { kind: "retried" }, "Retried"],
@@ -69,6 +73,14 @@ describe("describe", () => {
     const event = { kind: "connection_failed", error: "network", message: "cdn1 timed out", count: 3, firstAt: AT - 86_400 } as Kinded;
 
     expect(say(event)).toBe("Connections failed 3 times from Dec 20, 2026 14:03:22 to 14:03:22: cdn1 timed out. Retrying.");
+  });
+
+  it("words dates and lists in the locale it is given", () => {
+    const verified = entry({ kind: "verified", algorithms: ["sha256", "sha512"] });
+    const tomorrow = entry({ kind: "host_busy", retryAt: AT + 86_400 });
+
+    expect(wording(verified, { sizeBase: 1000, zone: "UTC", locale: "de", now: AT })).toBe("Matches its SHA-256 und SHA-512 checksum");
+    expect(wording(tomorrow, { sizeBase: 1000, zone: "UTC", locale: "de", now: AT })).toBe("The server asked to wait until 22.12.2026 14:03:22.");
   });
 
   it("uses the size base the list uses", () => {

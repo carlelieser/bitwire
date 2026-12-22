@@ -127,13 +127,13 @@ describe("dayHeader", () => {
     const later = entry(2, "info", NOON + 60);
     const tuesday = entry(3, "info", NOON + DAY);
 
-    expect(dayHeader(undefined, monday, "UTC")).toBe("Dec 21, 2026");
-    expect(dayHeader(monday, later, "UTC")).toBeUndefined();
-    expect(dayHeader(later, tuesday, "UTC")).toBe("Dec 22, 2026");
+    expect(dayHeader(undefined, monday, { zone: "UTC" })).toBe("Dec 21, 2026");
+    expect(dayHeader(monday, later, { zone: "UTC" })).toBeUndefined();
+    expect(dayHeader(later, tuesday, { zone: "UTC" })).toBe("Dec 22, 2026");
   });
 
   it("goes by the entries shown, so a hidden day's neighbor opens its own", () => {
-    expect(dayHeader(entry(1, "info", NOON), entry(3, "info", NOON + 2 * DAY), "UTC")).toBe("Dec 23, 2026");
+    expect(dayHeader(entry(1, "info", NOON), entry(3, "info", NOON + 2 * DAY), { zone: "UTC" })).toBe("Dec 23, 2026");
   });
 });
 
