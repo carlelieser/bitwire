@@ -661,11 +661,11 @@ export type LogLevel = "info" | "warning" | "error";
 export type OnDuplicate = "error" | "add" | "skip" | "replace";
 
 /**
- * Request options, connection limit, and download limit, each given one in place of the
- * one of the same name: in a `job.add` entry, the shared one for that job
- * alone. `null`, and for `headers` an empty list, leaves the job none of
- * it; a field left out keeps the shared one. Cookies, headers, and the
- * referrer go only to the entry's own origin.
+ * Request options, connection limit, and download limit, each given one
+ * in place of the one of the same name: in a `job.add` entry, the shared
+ * one for that job alone. `null`, and for `headers` an empty list, leaves
+ * the job none of it; a field left out keeps the shared one. Cookies,
+ * headers, and the referrer go only to the entry's own origin.
  */
 export interface OptionsChange {
   /**
