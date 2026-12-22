@@ -717,7 +717,8 @@ job, though none is written yet.
 - **Stored shape.** `data` holds the entry's kind and fields as JSON in
   the shape `job.get` sends, so that shape is a stored format: a kind or
   field is never renamed or removed and keeps its meaning, a field added
-  later is optional, and a client skips a kind it does not know.
+  later is optional, and a client shows a kind it does not know as an
+  unknown event and never fails on it.
 
 | Kind | Level | When | Fields |
 | --- | --- | --- | --- |
