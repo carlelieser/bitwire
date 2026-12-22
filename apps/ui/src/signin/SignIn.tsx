@@ -1,8 +1,8 @@
 import { createEffect, createMemo, createUniqueId, type JSX, Show } from "solid-js";
 
-import { Button, Checkbox, FieldMessage, InlineAlert, Sheet } from "../components";
+import { Button, Checkbox, FieldMessage, InlineAlert, SegmentedControl, Sheet } from "../components";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
-import { type Ask, askOf } from "./ask";
+import { type Ask, askOf, type CredentialKind } from "./ask";
 import { CredentialFields } from "./CredentialFields";
 import { createSignInForm } from "./signInForm";
 import "./signin.css";
@@ -57,6 +57,19 @@ function Warnings(props: { ask: Ask }): JSX.Element {
   );
 }
 
+const KIND_LABELS: Readonly<Record<CredentialKind, string>> = { password: "User name and password", token: "Bearer token" };
+
+/** The kinds the server offered, to choose from when it offered both. */
+function KindChoice(props: { ask: Ask; kind: CredentialKind; onChange: (kind: CredentialKind) => void }): JSX.Element {
+  return (
+    <Show when={props.ask.kinds.length > 1}>
+      <div class="signin-kind">
+        <SegmentedControl label="Sign in with" value={props.kind} options={props.ask.kinds.map((value) => ({ value, label: KIND_LABELS[value] }))} onChange={props.onChange} />
+      </div>
+    </Show>
+  );
+}
+
 /** Asks for the credentials a failed download's server wants, saves them, and tries the download again. */
 export function SignIn(props: SignInProps): JSX.Element {
   const isOffered = createMemo(() => askOf(props.job.error, props.job.input) !== undefined);
@@ -80,7 +93,8 @@ function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
     <Sheet title="Sign in" width={480} isOpen={true} onClose={() => props.onClose()} footer={footer}>
       <Receiver ask={props.ask} />
       <Warnings ask={props.ask} />
-      <CredentialFields kind={props.ask.kind} draft={form.draft()} refusal={form.refusal()} onEdit={form.edit} onSubmit={() => void form.send()} />
+      <KindChoice ask={props.ask} kind={form.kind()} onChange={form.choose} />
+      <CredentialFields kind={form.kind()} draft={form.draft()} refusal={form.refusal()} onEdit={form.edit} onSubmit={() => void form.send()} />
       <Show when={props.ask.isUnencrypted}>
         <div class="bw-field">
           <Checkbox label="Send it without encryption" isChecked={form.isAllowed()} onChange={form.allow} />

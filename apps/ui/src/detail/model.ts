@@ -4,7 +4,7 @@ import type { ConnectionView, FailureDetail, JobErrorView, JobView } from "../en
 import type { Command } from "../jobs/commands";
 import { formatSize, type SizeBase, type ViewState, viewState } from "../jobs/format";
 import type { Row } from "../jobs/table";
-import { askedKind, askOf, isSignInRequest } from "../signin/ask";
+import { askedKinds, askOf, isSignInRequest } from "../signin/ask";
 
 /** The alert at the top of Overview, and the one thing that may fix it. */
 export interface Problem {
@@ -49,7 +49,7 @@ function signIn(error: JobErrorView, link: string): Problem {
   if (askOf(error, link) !== undefined) {
     return { text, action: SIGN_IN };
   }
-  return askedKind(error) === undefined ? { text: "The server asked for a sign-in that Bitwire can't answer." } : NOT_SENT;
+  return askedKinds(error).length === 0 ? { text: "The server asked for a sign-in that Bitwire can't answer." } : NOT_SENT;
 }
 
 /** What to say about the other failures when the engine gave no message. */

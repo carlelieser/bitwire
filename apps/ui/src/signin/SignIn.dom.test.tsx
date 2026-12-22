@@ -33,11 +33,22 @@ describe("the Sign in sheet's content", () => {
     expect(screen.queryByLabelText("User name")).toBeNull();
   });
 
-  it("asks for a user name and password when Bearer and Basic are both offered", async () => {
+  it("lets the person choose a user name and password or a token when Bearer and Basic are both offered", async () => {
     await open(signInError("sign_in_needed", asked(["bearer", "basic"])));
+    const choices = () => screen.getAllByRole("radio").map((choice) => choice.closest(".bw-segment")?.textContent);
 
+    expect(choices()).toEqual(["User name and password", "Bearer token"]);
     expect(screen.getByLabelText("User name")).toBeTruthy();
-    expect(screen.queryByLabelText("Token")).toBeNull();
+    await person().click(screen.getByText("Bearer token"));
+
+    expect(screen.getByLabelText("Token")).toBeTruthy();
+    expect(screen.queryByLabelText("User name")).toBeNull();
+  });
+
+  it("offers no choice when only one kind is offered", async () => {
+    await open(PASSWORD_ERROR);
+
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 
   it("shows a realm that is markup as the text it is", async () => {
@@ -114,6 +125,17 @@ describe("saving a sign-in", () => {
       { method: "job.retry", params: { ids: ["j1"] } },
     ]);
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("sends the kind the person chose of two offered", async () => {
+    const { calls } = await open(signInError("sign_in_needed", asked(["basic", "bearer"])));
+    await person().click(screen.getByText("Bearer token"));
+    await person().type(screen.getByLabelText("Token"), "abc.def");
+
+    await person().click(screen.getByRole("button", { name: "Sign in" }));
+    await settleReads();
+
+    expect(calls[0]?.params).toEqual({ id: "j1", credentials: { scheme: "bearer", token: "abc.def" } });
   });
 
   it("sends a token as a bearer sign-in", async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AuthScheme, FailureDetail, JobErrorView } from "../engine/rpc.gen";
-import { askedKind, askOf, kindFor, MAX_REALM_CHARS, shownRealm } from "./ask";
+import { askedKinds, askOf, kindsFor, MAX_REALM_CHARS, shownRealm } from "./ask";
 
 const LINK = "https://files.example.com/a.iso";
 
@@ -9,44 +9,44 @@ function failure(detail: FailureDetail | undefined, schemes: AuthScheme[] = ["ba
   return { kind: "auth_required", ...(detail === undefined ? {} : { detail }), challenge: { origin, schemes } };
 }
 
-describe("kindFor", () => {
-  it("asks for a password whenever Basic or Digest is offered, whatever else is", () => {
-    expect(kindFor(["basic"])).toBe("password");
-    expect(kindFor(["digest"])).toBe("password");
-    expect(kindFor(["bearer", "basic"])).toBe("password");
-    expect(kindFor(["digest", "bearer"])).toBe("password");
+describe("kindsFor", () => {
+  it("offers a password whenever Basic or Digest is offered, and a token beside it when Bearer is too", () => {
+    expect(kindsFor(["basic"])).toEqual(["password"]);
+    expect(kindsFor(["digest"])).toEqual(["password"]);
+    expect(kindsFor(["bearer", "basic"])).toEqual(["password", "token"]);
+    expect(kindsFor(["digest", "bearer"])).toEqual(["password", "token"]);
   });
 
-  it("asks for a token only when Bearer is all that is offered", () => {
-    expect(kindFor(["bearer"])).toBe("token");
+  it("offers a token alone when Bearer is all that is offered", () => {
+    expect(kindsFor(["bearer"])).toEqual(["token"]);
   });
 
-  it("asks for nothing when no scheme Bitwire answers is offered", () => {
-    expect(kindFor([])).toBeUndefined();
+  it("offers nothing when no scheme Bitwire answers is offered", () => {
+    expect(kindsFor([])).toEqual([]);
   });
 });
 
-describe("askedKind", () => {
+describe("askedKinds", () => {
   it("is offered for a needed or refused sign-in, and for an auth_required without a detail that carries a challenge", () => {
-    expect(askedKind(failure("sign_in_needed"))).toBe("password");
-    expect(askedKind(failure("sign_in_rejected"))).toBe("password");
-    expect(askedKind(failure(undefined))).toBe("password");
+    expect(askedKinds(failure("sign_in_needed"))).toEqual(["password"]);
+    expect(askedKinds(failure("sign_in_rejected"))).toEqual(["password"]);
+    expect(askedKinds(failure(undefined))).toEqual(["password"]);
   });
 
   it("is not offered for an auth_required that carries no challenge to answer", () => {
-    expect(askedKind({ kind: "auth_required" })).toBeUndefined();
-    expect(askedKind({ kind: "auth_required", detail: "sign_in_needed" })).toBeUndefined();
+    expect(askedKinds({ kind: "auth_required" })).toEqual([]);
+    expect(askedKinds({ kind: "auth_required", detail: "sign_in_needed" })).toEqual([]);
   });
 
   it("is not offered for a sign-in the job's credentials may not go to, a proxy's, or another failure", () => {
-    expect(askedKind(failure("sign_in_not_sent"))).toBeUndefined();
-    expect(askedKind(failure("proxy_sign_in_needed"))).toBeUndefined();
-    expect(askedKind({ kind: "network" })).toBeUndefined();
-    expect(askedKind(undefined)).toBeUndefined();
+    expect(askedKinds(failure("sign_in_not_sent"))).toEqual([]);
+    expect(askedKinds(failure("proxy_sign_in_needed"))).toEqual([]);
+    expect(askedKinds({ kind: "network" })).toEqual([]);
+    expect(askedKinds(undefined)).toEqual([]);
   });
 
   it("is not offered when the server offered nothing that can be answered", () => {
-    expect(askedKind(failure("sign_in_needed", []))).toBeUndefined();
+    expect(askedKinds(failure("sign_in_needed", []))).toEqual([]);
   });
 });
 
@@ -54,7 +54,7 @@ describe("askOf", () => {
   it("names the link's origin as the one that receives the sign-in, with the realm, and no warning over https", () => {
     const error: JobErrorView = { kind: "auth_required", detail: "sign_in_needed", challenge: { origin: "https://files.example.com", schemes: ["basic"], realm: "Ann's files" } };
 
-    expect(askOf(error, LINK)).toEqual({ kind: "password", receiver: "https://files.example.com", realm: "Ann's files", isUnencrypted: false });
+    expect(askOf(error, LINK)).toEqual({ kinds: ["password"], receiver: "https://files.example.com", realm: "Ann's files", isUnencrypted: false });
   });
 
   it("asks nothing when a site the link's credentials never go to asked, as after a redirect", () => {
@@ -65,7 +65,7 @@ describe("askOf", () => {
   it("names the receiver and the https upgrade that asked, for an http link moved to https on its host", () => {
     const ask = askOf(failure("sign_in_needed", ["basic"], "https://files.example.com"), "http://files.example.com/a.iso");
 
-    expect(ask).toEqual({ kind: "password", receiver: "http://files.example.com", upgradedTo: "https://files.example.com", isUnencrypted: true });
+    expect(ask).toEqual({ kinds: ["password"], receiver: "http://files.example.com", upgradedTo: "https://files.example.com", isUnencrypted: true });
   });
 
   it("warns when the link is http", () => {
