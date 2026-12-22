@@ -45,13 +45,17 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
     }
     return refusal;
   };
-  const change = async (call: Promise<SettingsView>): Outcome => {
+  const attempt = async (call: Promise<SettingsView>): Promise<unknown> => {
     try {
       setView(await call);
       return undefined;
     } catch (error) {
-      return limitRefusal(error) ?? reasonOf(error);
+      return error;
     }
+  };
+  const change = async (call: Promise<SettingsView>): Outcome => {
+    const error = await attempt(call);
+    return error === undefined ? undefined : (limitRefusal(error) ?? reasonOf(error));
   };
   const isReady = () => isConnected() && view() !== undefined;
   return {
@@ -66,6 +70,8 @@ export function createEngineSettings(api: EngineApi, transport: EngineTransport,
     /** Whether `key` can be changed now. */
     isEditable: (key: SettingsKey) => isReady() && fixedBy(view()?.sources?.[key]) === undefined,
     patch: (changes: SettingsPatchParams) => change(api.settingsPatch(changes)),
+    /** The refusal itself, for a section that words it from the engine's data; `undefined` when the engine did as asked. */
+    tryPatch: (changes: SettingsPatchParams) => attempt(api.settingsPatch(changes)),
     /** Every setting when no keys are given. */
     reset,
     /** Grows with each reset, so fields drop what was typed in them. */
