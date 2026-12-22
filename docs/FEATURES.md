@@ -657,9 +657,14 @@ User-editable.
   and sorts what it keeps. One that keeps more walks the order's index,
   testing each job, in rounds of 4,000 jobs and then four times the last,
   and sorts its matches once they are no more than the next round would
-  read. A page so reads at most 4,000 jobs and 11 more for each job of
-  the fewer of those the order holds before its last one and those its
-  filters keep (ARCHITECTURE §8.1). Where the filters' jobs come often
+  read. A round reads its first jobs twice, to find its boundary and
+  then its rows, and before each next round the page counts its matches
+  up to that round's length; a page that sorts reads its matches twice
+  more, to count and to sort, from its cursor where the order lets its
+  filters' index seek there, otherwise from the index's start. A page
+  that sorts after the first round so reads at most the probe's rows,
+  8,000, and twice its matches; each further round adds three times its
+  length and one (ARCHITECTURE §8.1). Where the filters' jobs come often
   along the order, as for a common state, queue, or category in each
   order, or two states newest first, a page costs under 2.5 ms over 1M
   jobs; the newest 2,500 jobs by id cost about 1 ms. A search reads
