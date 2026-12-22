@@ -14,6 +14,9 @@ use crate::{
     Outcome, ServerConfig, add, catalog, commands, fs, jobs, list, names, parse, queues, reply, settings,
 };
 
+#[cfg(test)]
+mod scope_tests;
+
 /// One connection's state: unauthenticated until `api.hello` succeeds.
 pub struct Session {
     config: Arc<ServerConfig>,

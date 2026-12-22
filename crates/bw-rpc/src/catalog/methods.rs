@@ -84,7 +84,7 @@ pub const METHODS: [Method; 32] = [
         ..method(
             "job.previewNames",
             "What job.add would do to each row's name now; advice, as nothing is reserved.",
-            Scope::Read,
+            Scope::Admin,
         )
     },
     Method {

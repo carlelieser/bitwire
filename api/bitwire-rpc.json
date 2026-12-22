@@ -3749,7 +3749,7 @@
         }
       },
       "summary": "What job.add would do to each row's name now; advice, as nothing is reserved.",
-      "x-scope": "read"
+      "x-scope": "admin"
     },
     {
       "name": "job.add",

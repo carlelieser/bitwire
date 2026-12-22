@@ -1333,7 +1333,8 @@ the connection's scope, or fails with `version_unsupported`.
 | Namespace  | Methods                                                                                      | Scope     | Since |
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
 | `api`      | `api.hello`                                                                                  | —         | v0.1  |
-| `job`      | `job.get`, `job.list`, `job.probe`, `job.previewNames`                                        | `read`    | v0.1  |
+| `job`      | `job.get`, `job.list`, `job.probe`                                                           | `read`    | v0.1  |
+| `job`      | `job.previewNames` (what an add would name each row; tells which files exist, as `fs.*` does) | `admin`   | v0.1  |
 | `job`      | `job.add`, `job.update`, `job.pause`, `job.resume`, `job.retry`, `job.move`, `job.remove`, `job.restore`, `job.refreshSource`, `job.forget` | `control` | v0.1 |
 | `job`      | `job.setFiles` (resource selection and priority)                                             | `control` | v0.3  |
 | `queue`    | `queue.list`                                                                                 | `read`    | v0.1  |
@@ -1493,7 +1494,10 @@ Conventions:
   before it that the add would keep, and a row `left_out` holds nothing. The
   call reserves nothing, writes nothing, and takes no lock the add takes. It
   is advice: a file or a job can take the name before the add, which decides
-  again, and a client states it so. Duplicates are not looked at.
+  again, and a client states it so. Duplicates are not looked at. It needs
+  `admin`, like `fs.freeSpace` and `fs.listDirs`: whether a row would be
+  numbered, replaced, or fail tells whether a file or folder exists at any
+  absolute path the caller names.
 - `conflict: "overwrite"`, an entry's own or the shared one, is accepted
   only for an entry with its own `name`, so the file it replaces is the one
   the add dialog shows; otherwise it is `invalid_input` with `data.field`
