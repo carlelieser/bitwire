@@ -186,6 +186,11 @@ export const SCENARIOS = {
     description: "Settings → Downloads: **When a file already exists** is Skip, set by a variable, so the window cannot change it.",
     settings: withConflict("skip", { layer: "environment", origin: "BITWIRE_STORAGE_CONFLICT" }),
   },
+  "conflict-setting-overwrite-variable": {
+    ...EVERYTHING,
+    description: "Settings → Downloads: **When a file already exists** is Overwrite, set by a variable, so the window cannot change it and shows the note without asking.",
+    settings: withConflict("overwrite", { layer: "environment", origin: "BITWIRE_STORAGE_CONFLICT" }),
+  },
   "limits-stored": {
     ...EVERYTHING,
     description: "A download limit of 2.5 MB/s and the most presets the engine keeps, 8, so adding one is refused.",

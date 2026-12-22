@@ -1,0 +1,43 @@
+// **When a file already exists** (FEATURES §5 "Settings", Downloads). Overwrite
+// moves files to the Trash for every add, so it says so and asks first.
+
+import { createSignal, Show } from "solid-js";
+
+import { ConfirmDialog, Select } from "../components";
+import type { SettingsView } from "../engine/rpc.gen";
+import type { EngineSettingsStore } from "./engine";
+import { Row } from "./Row";
+import { CONFLICT } from "./values";
+
+type Policy = SettingsView["storage.conflict"];
+
+const KEY = "storage.conflict";
+
+export const OVERWRITE_NOTE = "Overwrite moves an existing file with the same name to the Trash when a download completes.";
+
+export function ConflictSetting(props: { engine: EngineSettingsStore; label: string }) {
+  const [problem, setProblem] = createSignal<string>();
+  const [isAsking, setAsking] = createSignal(false);
+  const change = async (next: Policy) => setProblem(await props.engine.patch({ [KEY]: next }));
+  // Enter chose it, and its keypress would still press the dialog's focused safe button if the dialog opened now.
+  const ask = () => void setTimeout(() => setAsking(true), 0);
+  const choose = (next: Policy) => (next === "overwrite" ? ask() : void change(next));
+  const current = () => props.engine.view()?.[KEY];
+  return (
+    <Row label={props.label} messageId={`${KEY}-message`} problem={problem()} note={current() === "overwrite" ? OVERWRITE_NOTE : undefined} fixedBy={props.engine.fixedBy(KEY)}>
+      <Show when={current()} fallback="—">
+        {(value) => <Select<Policy> label={props.label} value={value()} options={CONFLICT} disabled={!props.engine.isEditable(KEY)} onChange={choose} />}
+      </Show>
+      <Show when={isAsking()}>
+        <ConfirmDialog
+          title="Overwrite existing files?"
+          body={`${OVERWRITE_NOTE} This applies to every download you add, including suggested names, quick add, and clipboard adds.`}
+          keep="Cancel"
+          confirm="Use Overwrite"
+          onClose={() => setAsking(false)}
+          onConfirm={() => void change("overwrite")}
+        />
+      </Show>
+    </Row>
+  );
+}

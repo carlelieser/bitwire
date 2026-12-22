@@ -38,6 +38,9 @@ async function open(scenario: ScenarioName) {
 
 const trigger = () => screen.getByRole("button", { name: new RegExp(`^${LABEL}`) });
 
+const NOTE = "Overwrite moves an existing file with the same name to the Trash when a download completes.";
+const asked = () => screen.queryByRole("alertdialog");
+
 describe("the file-conflict setting", () => {
   it("shows the engine's value and offers every policy the engine accepts, picked by pointer", async () => {
     const { user, engine } = await open("all");
@@ -45,12 +48,12 @@ describe("the file-conflict setting", () => {
 
     await user.click(trigger());
     const names = within(screen.getByRole("listbox")).getAllByRole("option").map((option) => option.textContent);
-    await user.click(screen.getByRole("option", { name: "Overwrite" }));
+    await user.click(screen.getByRole("option", { name: "Fail" }));
     await flush();
 
     expect(names).toEqual(["Rename", "Overwrite", "Skip", "Fail"]);
-    expect((await engine.settingsGet())["storage.conflict"]).toBe("overwrite");
-    expect(trigger().textContent).toContain("Overwrite");
+    expect((await engine.settingsGet())["storage.conflict"]).toBe("fail");
+    expect(trigger().textContent).toContain("Fail");
   });
 
   it("is changed by keyboard", async () => {
@@ -99,5 +102,100 @@ describe("the file-conflict setting", () => {
 
     expect((await engine.settingsGet())["storage.conflict"]).toBe("rename");
     expect(trigger().textContent).toContain("Rename");
+  });
+
+  it("says what Overwrite does under the row while it is the value, and not otherwise", async () => {
+    const { user } = await open("conflict-setting-stored");
+    expect(screen.getByText(NOTE)).toBeTruthy();
+
+    await user.click(trigger());
+    await user.click(screen.getByRole("option", { name: "Skip" }));
+    await flush();
+
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it("asks before the person changes it to Overwrite, and cancel keeps the old value", async () => {
+    const { user, engine } = await open("all");
+
+    await user.click(trigger());
+    await user.click(screen.getByRole("option", { name: "Overwrite" }));
+    await flush();
+    expect(within(asked() as HTMLElement).getByText("Overwrite existing files?")).toBeTruthy();
+    expect((await engine.settingsGet())["storage.conflict"]).toBe("rename");
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await flush();
+
+    expect(asked()).toBeNull();
+    expect((await engine.settingsGet())["storage.conflict"]).toBe("rename");
+    expect(trigger().textContent).toContain("Rename");
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it("changes to Overwrite once confirmed, by pointer", async () => {
+    const { user, engine } = await open("all");
+    await user.click(trigger());
+    await user.click(screen.getByRole("option", { name: "Overwrite" }));
+    await flush();
+
+    await user.click(screen.getByRole("button", { name: "Use Overwrite" }));
+    await flush();
+
+    expect((await engine.settingsGet())["storage.conflict"]).toBe("overwrite");
+    expect(asked()).toBeNull();
+  });
+
+  it("changes to Overwrite once confirmed, by keyboard", async () => {
+    const { user, engine } = await open("all");
+
+    trigger().focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{Enter}");
+    await flush();
+    expect(asked()).not.toBeNull();
+    expect(document.activeElement?.textContent).toBe("Cancel");
+    await user.tab();
+    await user.keyboard("{Enter}");
+    await flush();
+
+    expect((await engine.settingsGet())["storage.conflict"]).toBe("overwrite");
+    expect(trigger().textContent).toContain("Overwrite");
+    expect(screen.getByText(NOTE)).toBeTruthy();
+  });
+
+  it("keeps the old value when the dialog is dismissed with Escape", async () => {
+    const { user, engine } = await open("all");
+    await user.click(trigger());
+    await user.click(screen.getByRole("option", { name: "Overwrite" }));
+    await flush();
+
+    await user.keyboard("{Escape}");
+    await flush();
+
+    expect(asked()).toBeNull();
+    expect((await engine.settingsGet())["storage.conflict"]).toBe("rename");
+  });
+
+  it("asks nothing for the other policies, and nothing when Overwrite is set elsewhere or restored", async () => {
+    const { user } = await open("conflict-setting-stored");
+
+    await user.click(screen.getByRole("button", { name: "Restore defaults" }));
+    await user.click(screen.getByRole("button", { name: "Restore" }));
+    await flush();
+
+    expect(asked()).toBeNull();
+    expect(trigger().textContent).toContain("Rename");
+  });
+});
+
+describe("the file-conflict setting, fixed", () => {
+  it("shows the note and the variable together, with no dialog", async () => {
+    await open("conflict-setting-overwrite-variable");
+
+    expect((trigger() as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(`${NOTE} Set by the BITWIRE_STORAGE_CONFLICT variable.`)).toBeTruthy();
+    expect(asked()).toBeNull();
   });
 });

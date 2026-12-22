@@ -1890,6 +1890,13 @@ the run and all of them leave the Action Center when it quits.
 | Setting | Control | Default | Key |
 | --- | --- | --- | --- |
 | When a file already exists | Select: Rename, Overwrite, Skip, Fail | Rename | `storage.conflict` |
+
+While **Overwrite** is the value, the row says under the control: "Overwrite
+moves an existing file with the same name to the Trash when a download
+completes." It does so whoever fixes the value (a variable, a flag, the
+policy), with the note of who fixes it after it. Changing the value to
+Overwrite asks first (Confirmation dialogs); a value fixed to it asks nothing,
+since nothing changes.
 | Look for published checksums | Switch | Off | `checksum.sidecar_discovery` |
 | Keep history | Select: Forever, Days…, Items… (number field for the last two) | Forever | `history.retention` |
 | Clear completed | Button, confirmation dialog | — | — |
@@ -2403,6 +2410,7 @@ is deleted.
 | Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
 | Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost."; in Categories, when the person's list is fixed (so it is not emptied) and has such a name, the text above for a fixed list, and **Restore** is off | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
+| Change "When a file already exists" to Overwrite | "Overwrite existing files?" | "Overwrite moves an existing file with the same name to the Trash when a download completes. This applies to every download you add, including suggested names, quick add, and clipboard adds." | — | **Cancel** (the value stays as it was) / **Use Overwrite** |
 
 After confirming:
 
