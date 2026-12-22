@@ -20,7 +20,7 @@ export interface ReaderDeps {
   onChange: () => void;
   /** A page of ids came, or the first page read again after lost events. */
   onPage: () => void;
-  /** The engine no longer takes the cursor: the list must be read again from the top. */
+  /** The engine no longer takes the cursor, or the id a read again began after has left the order: the list must be read again from the top. */
   onCursorLost: () => void;
   /** Rows came, or a retry is due: what the window shows changed, and what it wants may need reading. */
   onMore: () => void;
@@ -42,17 +42,22 @@ export class ListReader {
   /** The rows of the read before stay on screen until the first page of this one comes. */
   private isStale = false;
   /**
-   * After lost events: the order read before stays up to `index`, the pages
-   * from there are read again, then the first page, which leads the order
+   * After lost events: the order read before stays through the id `after`,
+   * the pages from there are read again, then the first page, which leads the order
    * and brings the count; the rows in and near view are read again.
    */
-  private resumed: { index: number; isBandRead: boolean; isReadingTop: boolean } | null = null;
+  private resumed: { after: string; isBandRead: boolean; isReadingTop: boolean } | null = null;
 
   constructor(deps: ReaderDeps) {
     this.deps = deps;
     this.pages = new IdPages(deps.api);
     this.fetcher = new RowFetch(deps.api, deps.held);
     this.phase = new ReadPhase(deps.scheduler);
+  }
+
+  /** Whether the read under way has yet to bring its first page: the rows shown are the read before's, or none. */
+  get isAwaitingPage(): boolean {
+    return this.isStale || !this.pages.isStarted;
   }
 
   /** Whether a read again around the view is still to bring the first page. */
@@ -63,7 +68,7 @@ export class ListReader {
   /** A read from the top of `params`, or from `from` on; `keep`: the rows shown stay until its first page comes. */
   restart(params: ListParams | null, keep: boolean, from?: Checkpoint): void {
     this.generation += 1;
-    this.resumed = from === undefined ? null : { index: from.index, isBandRead: false, isReadingTop: false };
+    this.resumed = from === undefined ? null : { after: from.after, isBandRead: false, isReadingTop: false };
     if (from === undefined) {
       this.pages.reset();
     } else {
@@ -89,7 +94,7 @@ export class ListReader {
       return;
     }
     const held = this.deps.held;
-    const needsIds = !this.pages.isStarted || held.length <= wanted.through;
+    const needsIds = this.isStale || !this.pages.isStarted || held.length <= wanted.through;
     if (needsIds && this.pages.canRead) {
       void this.readNext(params, this.generation);
     }
@@ -150,21 +155,30 @@ export class ListReader {
 
   private takePage(page: Page): void {
     const held = this.deps.held;
-    if (this.isStale) {
-      this.isStale = false;
-      if (this.resumed === null) {
-        held.clear(undefined);
-      } else {
-        held.cut(this.resumed.index);
-      }
+    if (this.isStale && !this.dropStale()) {
+      return this.deps.onCursorLost();
     }
-    const index = held.length;
     held.append(page.ids);
     held.take(page.jobs ?? []);
     held.count = this.pages.isStarted ? held.count : page.total;
-    this.pages.done(page, index);
+    this.pages.done(page);
     this.phase.ready();
     this.deps.onPage();
+  }
+
+  /** The first page of a read is in: the order before it goes, or after lost events what follows the id it began after; returns false when that id has left the order. */
+  private dropStale(): boolean {
+    const held = this.deps.held;
+    this.isStale = false;
+    if (this.resumed === null) {
+      held.clear(undefined);
+      return true;
+    }
+    const at = held.readPlace(this.resumed.after);
+    if (at >= 0) {
+      held.cut(at + 1);
+    }
+    return at >= 0;
   }
 
   private async fetch(params: ListParams, ids: readonly string[], generation: number): Promise<void> {

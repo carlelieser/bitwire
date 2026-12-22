@@ -3,7 +3,8 @@
 // what each event carries, and the jobs an event touched are checked again,
 // together, once events pause, against the list's query by `job.list`
 // `ids`, which also says where in the order they now go. One check runs at
-// a time; events during it go into the next.
+// a time; events during it go into the next. None runs while a read from
+// the top has yet to bring its first page: the order held is not its own.
 
 import { createBackoff } from "../detail/retry";
 import type { EngineApi, JobProgress, JobStateEvent, JobView } from "../engine/rpc.gen";
@@ -48,12 +49,14 @@ export class ListEvents {
   private touched = new Set<string>();
   private cancelPause: () => void = () => undefined;
   private cancelWait: (() => void) | null = null;
-  /** Set while a failed check waits to try again, for the read from the top it failed in: events add to it and do not bring it forward. */
+  /** Set while a failed check waits to try again, for the read from the top it failed in: events, those during the failing check too, add to it and do not bring it forward. */
   private retryEpoch: number | null = null;
   private backoff = createBackoff();
   private running: Running | null = null;
   /** A check fell due while one ran: it runs once that one is done. */
   private isDue = false;
+  /** Set while removals wait to keep the row in view on screen. */
+  private cancelAnchor: (() => void) | null = null;
   /** Jobs whose total size the window has seen known, so progress makes it known once. */
   private sized = new Set<string>();
 
@@ -79,18 +82,29 @@ export class ListEvents {
     }
   }
 
-  /** Lost events read the list again around the view. */
+  /** Lost events read the list again around the view; the jobs touched before are checked once it is read. */
   resync(): void {
     this.cancel();
-    this.touched.clear();
     this.deps.window.reload();
+    this.touch(null);
   }
 
   stop(): void {
     this.cancel();
+    this.cancelAnchor?.();
+    this.cancelAnchor = null;
   }
 
+  /**
+   * A removed job leaves at once. The first other row in view before a run
+   * of removals keeps its place on screen once they are in, found then, so
+   * a burst of removals costs one pass over the order, not one each.
+   */
   private removed(id: string): void {
+    if (this.cancelAnchor === null) {
+      const anchor = anchorOf(this.deps.window, new Set([id]));
+      this.cancelAnchor = this.deps.scheduler.after(0, () => ((this.cancelAnchor = null), this.keepOnScreen(anchor)));
+    }
     this.deps.window.rows.remove(id);
     this.running?.removed.add(id);
     this.touched.delete(id);
@@ -111,8 +125,9 @@ export class ListEvents {
     const params = window.params;
     const isSized = params !== null && isSizeRead(params);
     for (const update of updates) {
+      const wasUnknown = window.row(update.id)?.job.totalBytes === undefined;
       window.rows.update(update.id, (row) => progressRow(row, update));
-      const isNewSize = update.totalBytes !== undefined && !this.sized.has(update.id) && window.row(update.id)?.job.totalBytes === undefined;
+      const isNewSize = update.totalBytes !== undefined && !this.sized.has(update.id) && wasUnknown;
       if (update.totalBytes !== undefined) {
         this.sized.add(update.id);
       }
@@ -172,6 +187,9 @@ export class ListEvents {
     }
     this.cancel();
     const window = this.deps.window;
+    if (window.isAwaitingPage) {
+      return window.whenRead(() => this.touch(null));
+    }
     const params = window.params;
     const touched = [...this.touched];
     this.touched = new Set();
@@ -196,7 +214,7 @@ export class ListEvents {
   private settle(running: Running, touched: readonly string[], found: Parameters<typeof applyCheck>[2]): void {
     const window = this.deps.window;
     if (running.epoch !== window.epoch) {
-      return;
+      return this.requeue(running, touched);
     }
     this.backoff = createBackoff();
     window.noteCheck(null);
@@ -208,23 +226,33 @@ export class ListEvents {
   }
 
   private failed(running: Running, touched: readonly string[], error: unknown): void {
+    this.requeue(running, touched);
     if (running.epoch !== this.deps.window.epoch) {
       return;
     }
-    touched.filter((id) => !running.removed.has(id)).forEach((id) => this.touched.add(id));
     this.deps.window.noteCheck(error);
+    this.cancel();
+    this.isDue = false;
     this.retryEpoch = running.epoch;
     this.cancelPause = this.deps.scheduler.after(this.backoff(), () => void this.check());
   }
 
-  /** After a check: one that fell due meanwhile runs now, and jobs to check again wait for the pause. */
+  /** A check's jobs, but those removed meanwhile, are checked again: it failed, or the list was read again under it. */
+  private requeue(running: Running, touched: readonly string[]): void {
+    touched.filter((id) => !running.removed.has(id)).forEach((id) => this.touched.add(id));
+  }
+
+  /** After a check: one that fell due meanwhile runs now, and jobs to check again wait for the pause; after a failure, only the retry runs. */
   private next(): void {
+    if (this.retryEpoch !== null) {
+      return;
+    }
     if (this.isDue) {
       this.isDue = false;
       void this.check();
       return;
     }
-    if (this.touched.size > 0 && this.retryEpoch === null) {
+    if (this.touched.size > 0) {
       this.touch(null);
     }
   }
