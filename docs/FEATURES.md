@@ -2229,8 +2229,11 @@ referrer.
   the browser, never written to local storage, and cleared when the dialog
   closes or the jobs are added.
 - Each row has its own Advanced section (with several URLs, in the selected
-  row's detail panel). The disclosure is open while the engine's refusal sits
-  in it.
+  row's detail panel). A refusal of one of the row's options opens the
+  disclosure when it arrives, and so does going to a row that holds one; it
+  then stays open until the person closes it, however the field is edited.
+  Opening for a refusal is not remembered across opens. The job editor's
+  Advanced section does the same.
 - The options that reach a request (headers, cookies, user agent, referrer) go
   with `job.probe` too, so a link that needs a cookie probes correctly. The row
   probes again once typing in them settles (300 ms, as for the URL field). A

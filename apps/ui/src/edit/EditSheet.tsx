@@ -13,6 +13,7 @@ import { AdvancedFields, ConnectionsField } from "../request/AdvancedFields";
 import { createDefaultConnections } from "../request/defaults";
 import { DownloadLimitField } from "../request/DownloadLimitField";
 import { isOptionField, type RequestRefusals } from "../request/refusal";
+import { revealOnChange } from "../request/reveal";
 import { createEditForm, type EditForm } from "./form";
 import { fieldsFor, isMixed, remainingBytes, spaceWarning } from "./model";
 import "./edit.css";
@@ -151,14 +152,15 @@ function ConnectionsOption(props: { form: EditForm; fallback: number | undefined
   return <ConnectionsField {...fieldProps(props.form)} fallback={props.fallback} />;
 }
 
-/** A refusal in an option opens the section, so its message is not hidden. */
+/** A refusal in an option opens the section, which then stays open until the person closes it. */
 function AdvancedSection(props: { form: EditForm; job: JobView | undefined }) {
   const [isOpen, setOpen] = createSignal(false);
   const { request } = props.form;
-  const isRefused = () => Object.keys(refusalsOf(props.form)).some((field) => !IN_FIELDS.has(field));
+  const refused = () => Object.keys(refusalsOf(props.form)).filter((field) => !IN_FIELDS.has(field));
+  revealOnChange(() => refused().join(), () => setOpen(true));
   const isRunning = () => props.job !== undefined && RUNNING.has(props.job.state);
   return (
-    <Disclosure title="Advanced" isOpen={isOpen() || isRefused()} onToggle={setOpen}>
+    <Disclosure title="Advanced" isOpen={isOpen()} onToggle={setOpen}>
       <Show when={request.failure()}>{(reason) => <InlineAlert severity="danger">{`Bitwire couldn't read this download's saved options: ${reason()}`}</InlineAlert>}</Show>
       <Show when={request.isLoaded()}>
         <Show when={isRunning()}>

@@ -4,6 +4,7 @@
 import { Disclosure } from "../components";
 import { AdvancedFields, ConnectionsField } from "../request/AdvancedFields";
 import { DownloadLimitField } from "../request/DownloadLimitField";
+import { revealOnChange } from "../request/reveal";
 import type { AddForm } from "./form";
 import type { AdvancedState } from "./advanced";
 import type { Entry } from "./model";
@@ -15,9 +16,10 @@ export interface AdvancedSectionProps {
   fallback: number | undefined;
 }
 
-/** Open while the engine's refusal sits in it, so the message is not hidden. */
+/** Opens when the engine's refusal of one of its options arrives or the person goes to a refused row, and stays open until the person closes it. */
 export function AdvancedSection(props: AdvancedSectionProps) {
-  const isRefused = () => Object.keys(props.entry.refusals).length > 0;
+  const refused = () => Object.keys(props.entry.refusals);
+  revealOnChange(() => (refused().length === 0 ? "" : `${props.entry.input} ${refused().join()}`), props.state.reveal);
   const fields = () => ({
     draft: props.entry.request,
     refusals: props.entry.refusals,
@@ -25,7 +27,7 @@ export function AdvancedSection(props: AdvancedSectionProps) {
     onEdit: (field: Parameters<AddForm["edited"]>[1]) => props.form.edited(props.entry.input, field),
   });
   return (
-    <Disclosure title="Advanced" isOpen={props.state.isOpen() || isRefused()} onToggle={props.state.toggle}>
+    <Disclosure title="Advanced" isOpen={props.state.isOpen()} onToggle={props.state.toggle}>
       <ConnectionsField {...fields()} fallback={props.fallback} />
       <DownloadLimitField {...fields()} />
       <AdvancedFields {...fields()} />
