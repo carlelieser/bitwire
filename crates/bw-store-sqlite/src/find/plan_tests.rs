@@ -5,7 +5,9 @@
 
 use bw_core::ids::QueueId;
 use bw_core::job::JobState;
-use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, SortKey, TimeRange};
+use bw_core::ports::{
+    Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortBy, SortKey, TimeRange,
+};
 use bw_core::search::SearchText;
 use bw_core::time::Timestamp;
 use rusqlite::Connection;
@@ -43,7 +45,11 @@ fn plan(connection: &Connection, sql: &str, values: Vec<Value>) -> Vec<(String, 
         .expect("explain");
     let rows = statement
         .query_map(rusqlite::params_from_iter(values), |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(3)?))
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, String>(3)?,
+            ))
         })
         .expect("plan");
     let mut in_page: Vec<i64> = Vec::new();
@@ -113,10 +119,20 @@ fn queue(queue: QueueId) -> JobMatch {
 /// The page itself reads `index` and no index whose name starts with it,
 /// and sorts only when `index` does not hold the order.
 fn assert_reads(plan: &[(String, bool)], index: &str, is_sorted_by_index: bool) {
-    let page: Vec<&str> = plan.iter().filter(|line| line.1).map(|line| line.0.as_str()).collect();
-    assert!(page.iter().any(|line| line.contains(index)), "{index} in {plan:?}");
+    let page: Vec<&str> = plan
+        .iter()
+        .filter(|line| line.1)
+        .map(|line| line.0.as_str())
+        .collect();
+    assert!(
+        page.iter().any(|line| line.contains(index)),
+        "{index} in {plan:?}"
+    );
     let other = format!("{index}_");
-    assert!(page.iter().all(|line| !line.contains(&other)), "{index} itself in {plan:?}");
+    assert!(
+        page.iter().all(|line| !line.contains(&other)),
+        "{index} itself in {plan:?}"
+    );
     let sorts = page.iter().any(|line| line.contains("TEMP B-TREE"));
     assert_eq!(sorts, !is_sorted_by_index, "a sort in {plan:?}");
 }
@@ -168,8 +184,8 @@ fn rare_filter_cases() -> Vec<Case> {
     ]
 }
 
-/// A common state, queue, and category, and many states, in each order: each
-/// walks the order's index, or one of theirs that holds the order.
+/// A common state, queue, and category, and many states, in each order:
+/// each walks the order's index, or one of theirs that holds the order.
 fn common_filter_cases() -> Vec<Case> {
     let complete = states(&[JobState::Complete]);
     let many_states = states(&[JobState::Complete, JobState::Paused]);
@@ -242,6 +258,7 @@ fn a_page_after_a_cursor_searches_its_index_either_way() {
     }
 }
 
+/// Either state index serves a count; both lead with the state.
 #[test]
 fn a_count_of_a_state_searches_its_index() {
     let store = SqliteStore::in_memory().expect("open");
@@ -254,6 +271,25 @@ fn a_count_of_a_state_searches_its_index() {
     let sql = format!("SELECT count(*) FROM jobs{}", conditions.sql());
     let plan = plan(&connection, &sql, conditions.values.clone());
 
-    let wanted = "SEARCH jobs USING INDEX jobs_by_state (state_name=?)";
-    assert!(plan.iter().any(|line| line.0.contains(wanted)), "{plan:?}");
+    let is_searched = |line: &str| {
+        line.starts_with("SEARCH jobs USING INDEX jobs_by_state") && line.ends_with("(state_name=?)")
+    };
+    assert!(plan.iter().any(|line| is_searched(&line.0)), "{plan:?}");
+}
+
+/// A common state in state order reads only that state's part of the rank
+/// index, not the ranks before it.
+#[test]
+fn a_common_state_in_state_order_searches_its_rank() {
+    let store = SqliteStore::in_memory().expect("open");
+    let connection = store.connection.lock().expect("connection");
+    filled(&connection);
+    for direction in [Direction::Ascending, Direction::Descending] {
+        let query = first_page(states(&[JobState::Complete]), by(SortBy::State, direction));
+
+        let plan = page_plan(&connection, &query);
+
+        let wanted = "SEARCH jobs USING INDEX jobs_by_state_rank (state_rank=?)";
+        assert_reads(&plan, wanted, true);
+    }
 }

@@ -113,7 +113,10 @@ fn filtered(connection: &Connection, filter: &JobMatch, plan: Plan) -> rusqlite:
     };
     let Plan::Page(order) = plan else {
         let mut conditions = conditions(filter, None);
-        conditions.add_optional("rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)", terms);
+        conditions.add_optional(
+            "rowid IN (SELECT rowid FROM jobs_fts WHERE jobs_fts MATCH ?)",
+            terms,
+        );
         return Ok(Some(conditions));
     };
     let is_index_read = match &terms {
@@ -142,7 +145,11 @@ fn is_order_walked(connection: &Connection, filter: &JobMatch, order: JobOrder) 
     }
     let probe = format!("SELECT count(*) FROM (SELECT 1 FROM jobs{} LIMIT ?)", plain.sql());
     let mut statement = connection.prepare_cached(&probe)?;
-    let values = plain.values.iter().cloned().chain([Value::Integer(FEW_MATCHES + 1)]);
+    let values = plain
+        .values
+        .iter()
+        .cloned()
+        .chain([Value::Integer(FEW_MATCHES + 1)]);
     let count: i64 = statement.query_row(params_from_iter(values), |row| row.get(0))?;
     Ok(count > FEW_MATCHES)
 }
@@ -158,7 +165,9 @@ fn is_held_in_order(filter: &JobMatch, order: JobOrder) -> bool {
 
 /// The filters other than the text. With `walked`, the column a walked
 /// page reads in order, every other filter column is written `+column`,
-/// so SQLite reads none of their indexes.
+/// so SQLite reads none of their indexes; a page walked in state order
+/// tests the states on `state_rank`, so it reads only their part of the
+/// rank index.
 fn conditions(filter: &JobMatch, walked: Option<&str>) -> Conditions {
     let column = |name: &str| match walked {
         Some(order) if order != name => format!("+{name}"),
@@ -166,7 +175,9 @@ fn conditions(filter: &JobMatch, walked: Option<&str>) -> Conditions {
     };
     let mut conditions = Conditions::default();
     if !filter.states.is_empty() {
-        add_states(&mut conditions, filter, &column("state_name"));
+        let is_by_rank = walked == Some("state_rank");
+        let state = if is_by_rank { "state_rank" } else { "state_name" };
+        add_states(&mut conditions, filter, (&column(state), is_by_rank));
     }
     let queue = filter.queue.map(|queue| queue.to_string());
     conditions.add_optional(&format!("{} = ?", column("queue_id")), queue);
@@ -183,15 +194,15 @@ fn conditions(filter: &JobMatch, walked: Option<&str>) -> Conditions {
 }
 
 /// One parameter a state, so a single state is an equality the state
-/// index reads in id order.
-fn add_states(conditions: &mut Conditions, filter: &JobMatch, column: &str) {
+/// index reads in id order; each state's rank when `is_by_rank`.
+fn add_states(conditions: &mut Conditions, filter: &JobMatch, (column, is_by_rank): (&str, bool)) {
     let marks = vec!["?"; filter.states.len()].join(", ");
     conditions.clauses.push(format!("{column} IN ({marks})"));
-    let names = filter
-        .states
-        .iter()
-        .map(|state| Value::from(state.name().to_owned()));
-    conditions.values.extend(names);
+    let values = filter.states.iter().map(|state| match is_by_rank {
+        true => Value::Integer(i64::from(state.rank())),
+        false => Value::from(state.name().to_owned()),
+    });
+    conditions.values.extend(values);
 }
 
 fn has_many_matches(connection: &Connection, terms: &str) -> rusqlite::Result<bool> {

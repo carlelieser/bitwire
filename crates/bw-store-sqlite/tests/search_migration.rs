@@ -88,3 +88,24 @@ async fn jobs_added_before_sorting_sort_by_their_folded_name() {
 
     assert_eq!(jobs.iter().map(|job| job.id).collect::<Vec<_>>(), [alpha, zeta]);
 }
+
+/// The sort name is kept by a trigger through `bw_sort_name`, which only
+/// the store's connection has, so a write from elsewhere fails instead of
+/// leaving the job without one.
+#[tokio::test]
+async fn a_job_written_past_the_store_is_refused_rather_than_left_unsorted() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("bitwire.db");
+    schema_one_with_job(&path, JobId::from_parts(1, 1), "Zeta.bin");
+    drop(SqliteStore::open(&path).expect("migrate"));
+    let connection = Connection::open(&path).expect("raw open");
+
+    let written = connection.execute(
+        "INSERT INTO jobs (id, queue_id, name, input, state, created_at)
+         SELECT ?1, queue_id, 'Alpha.bin', input, state, created_at FROM jobs",
+        [JobId::from_parts(2, 2).to_string()],
+    );
+
+    let error = written.expect_err("no sort name without the store").to_string();
+    assert!(error.contains("bw_sort_name"), "{error}");
+}

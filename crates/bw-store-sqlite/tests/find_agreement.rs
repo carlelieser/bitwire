@@ -103,6 +103,12 @@ fn changes(draw: &mut Draw, jobs: &[JobRecord]) -> Vec<StateWrite> {
                 job: job.id,
                 checksums: checksums(draw),
             },
+            3 => {
+                let mut changed = job.clone();
+                changed.ignores_content_digest = !job.ignores_content_digest;
+                changed.state = state(draw);
+                StateWrite::put_job(changed)
+            }
             _ => continue,
         };
         writes.push(write);

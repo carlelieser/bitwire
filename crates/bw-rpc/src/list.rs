@@ -4,7 +4,7 @@
 use bw_app::Engine;
 use bw_core::api::job::{DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE};
 use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
-use bw_core::ports::{JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortKey, TimeRange};
+use bw_core::ports::{Direction, JobCursor, JobMatch, JobOrder, JobQuery, SizeRange, SortKey, TimeRange};
 use bw_core::search::{QueryLimit, SearchText};
 use bw_core::time::Timestamp;
 use serde_json::Value;
@@ -37,6 +37,7 @@ fn cursor(text: &str) -> Result<JobCursor, RpcError> {
     Ok(JobCursor {
         id: job_id(text)?,
         key: SortKey::Id,
+        direction: Direction::Ascending,
     })
 }
 
