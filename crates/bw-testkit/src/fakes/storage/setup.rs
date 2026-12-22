@@ -38,6 +38,11 @@ impl MemoryStorage {
         self
     }
 
+    /// Puts a finished file at `path`, as another program would.
+    pub fn put_file(&self, path: impl Into<PathBuf>, data: &[u8]) {
+        self.lock().files.insert(path.into(), data.to_vec());
+    }
+
     /// Makes every later write fail with `NoSpace`.
     pub fn fill_disk(&self) {
         self.lock().is_full = true;
