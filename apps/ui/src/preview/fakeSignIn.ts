@@ -3,7 +3,7 @@
 // A password or token of `wrong` is refused by the server; any other is taken.
 
 import type { CredentialsParams, JobErrorView } from "../engine/rpc.gen";
-import { originOf } from "../signin/origins";
+import { maySendTo, originOf } from "../signin/origins";
 
 /** The credentials the fake server refuses. */
 export const REFUSED_SECRET = "wrong";
@@ -41,7 +41,7 @@ export class FakeSignIns {
     const verdict = this.verdicts.get(id);
     if (verdict === undefined) {
       this.failures.set(id, answered("sign_in_needed"));
-    } else if (challenge !== undefined && challenge.origin !== originOf(link)) {
+    } else if (challenge !== undefined && !maySendTo(link, challenge.origin)) {
       this.failures.set(id, answered("sign_in_not_sent"));
     } else if (verdict === "refused") {
       this.failures.set(id, answered("sign_in_rejected"));

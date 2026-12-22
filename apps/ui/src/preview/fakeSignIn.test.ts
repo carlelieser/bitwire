@@ -65,6 +65,13 @@ describe("a retried sign-in in the fake engine", () => {
     expect(detail((await retry()).error)).toBe("sign_in_not_sent");
   });
 
+  it("sends an http link's credentials to the same host upgraded to https, as the engine does", async () => {
+    const { fake, id, retry } = await setup(SIGN_IN_NAMES.upgrade);
+    await fake.jobUpdate({ id, credentials: { ...PASSWORD("right"), allowUnencrypted: true } });
+
+    expect((await retry()).state).toBe("active");
+  });
+
   it("refuses credentials for an http link unless they may cross unencrypted, and takes them with that", async () => {
     const { fake, id, retry } = await setup(SIGN_IN_NAMES.plain);
 
