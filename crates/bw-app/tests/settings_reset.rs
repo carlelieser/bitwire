@@ -13,6 +13,23 @@ fn patch() -> SettingsPatch {
     SettingsPatch::default()
 }
 
+fn reversed_builtins() -> Vec<CategorySetting> {
+    builtin_defaults()
+        .iter()
+        .rev()
+        .map(CategorySetting::from)
+        .collect()
+}
+
+fn isos() -> CategorySetting {
+    CategorySetting {
+        id: "isos".to_owned(),
+        name: "ISOs".to_owned(),
+        extensions: vec!["iso".to_owned()],
+        folder: None,
+    }
+}
+
 /// An engine started with `Settings::new`, then changed in three keys.
 async fn changed() -> (Arc<MemoryState>, Fixture) {
     let state = Arc::new(MemoryState::default());
@@ -45,19 +62,8 @@ async fn changed() -> (Arc<MemoryState>, Fixture) {
         download_limit: Some(Some("5MB".to_owned())),
         limit_presets: Some(vec!["2MB".to_owned()]),
         sort_by_category: Some(true),
-        categories_builtin: Some(
-            builtin_defaults()
-                .iter()
-                .rev()
-                .map(CategorySetting::from)
-                .collect(),
-        ),
-        categories_user: Some(vec![CategorySetting {
-            id: "isos".to_owned(),
-            name: "ISOs".to_owned(),
-            extensions: vec!["iso".to_owned()],
-            folder: None,
-        }]),
+        categories_builtin: Some(reversed_builtins()),
+        categories_user: Some(vec![isos()]),
     };
     fixture.engine.patch_settings(&change).await.expect("patch");
     (state, fixture)
