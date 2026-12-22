@@ -541,8 +541,9 @@ User-editable.
 
   `api/builtin-categories.json` holds the same table for clients.
 - **When.** The category is assigned at `job.add` from the name the job
-  then has, again when the probe names the file and reports its media
-  type, and again on a rename. A change to the categories leaves jobs in
+  then has, again when the first probe names the file and reports its
+  media type (a later probe, as when a paused job resumes, leaves it), and
+  again on a rename. A change to the categories leaves jobs in
   the category they have; a job whose category is removed takes the one
   the rules give it then.
 - **By hand.** `job.add` (`options.category`, or an entry's `category`)
@@ -592,8 +593,8 @@ User-editable.
   cannot hold the store for long.
 - Filters combine with the query and with each other: state is any of the
   states given, date is the time added, size is the total size, and a job
-  of unknown size is outside any size bound. Category filters come with
-  categories (F-3.3).
+  of unknown size is outside any size bound. Category is one category's
+  jobs, by its id (F-3.3); an id that names no category is refused.
 - Retention: keep forever / N days / N items; "clear completed" action.
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 

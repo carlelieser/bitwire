@@ -100,7 +100,9 @@ impl Engine {
 
     /// Adds every job or, when one is refused, none. A job whose name is
     /// taken in its folder is numbered. A job's folder is fixed now, so a
-    /// later change to `storage.default_dir` leaves its part file where it is.
+    /// later change to `storage.default_dir` leaves its part file where it
+    /// is, unless category sorting chose it: then it follows the category
+    /// until the file is first named.
     pub async fn add_all(
         &self,
         adds: Vec<impl Into<NewJob>>,
