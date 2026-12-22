@@ -1,5 +1,7 @@
 //! `job.add`: new downloads, and what happens to inputs that already have a job.
 
+mod duplicates;
+
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -18,7 +20,7 @@ use crate::contexts::FIRST_REVISION;
 use crate::edit::valid_name;
 use crate::engine::absolute;
 use crate::request::check_connections;
-use crate::{AppError, Data, Engine, fresh, history, jobs, log, name};
+use crate::{AppError, Engine, fresh, history, jobs, log, name};
 
 /// A new download.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -215,41 +217,6 @@ impl Engine {
             return Err(AppError::Unsupported(add.input.to_string()));
         }
         Ok(())
-    }
-
-    /// Drops repeats within `records`, then refuses, skips, or replaces
-    /// those an existing job has; returns the jobs skipped for.
-    async fn settle_duplicates(
-        &self,
-        records: &mut Vec<JobRecord>,
-        on_duplicate: OnDuplicate,
-    ) -> Result<Vec<JobRecord>, AppError> {
-        let mut seen = HashSet::new();
-        records.retain(|record| seen.insert(record.input.clone()));
-        let mut existing: HashMap<Locator, Vec<JobRecord>> = HashMap::new();
-        for job in self.core.shared.jobs.state.jobs(None).await? {
-            if seen.contains(&job.input) {
-                existing.entry(job.input.clone()).or_default().push(job);
-            }
-        }
-        let matches = records.iter().filter_map(|record| existing.get(&record.input));
-        let first = matches.clone().next().and_then(|jobs| jobs.first());
-        match (on_duplicate, first) {
-            (OnDuplicate::Error, Some(job)) => Err(AppError::Duplicate(job.id)),
-            (OnDuplicate::Skip, Some(_)) => {
-                let skipped = matches.filter_map(|jobs| jobs.first().cloned()).collect();
-                records.retain(|record| !existing.contains_key(&record.input));
-                Ok(skipped)
-            }
-            (OnDuplicate::Replace, Some(_)) => {
-                let replaced: Vec<JobId> = matches.flatten().map(|job| job.id).collect();
-                for id in replaced {
-                    self.remove(id, Data::KeepFinished).await?;
-                }
-                Ok(Vec::new())
-            }
-            _ => Ok(Vec::new()),
-        }
     }
 
     /// Stores the jobs with their sealed contexts; a chosen name is stored
