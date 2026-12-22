@@ -130,6 +130,9 @@ pub struct QueueRecord {
     pub is_paused: bool,
     /// Order among queues; lower is listed first.
     pub position: i64,
+    /// Bytes per second its jobs download at most together; `None` is
+    /// unlimited (F-2.4).
+    pub download_limit: Option<u64>,
 }
 
 /// The volume a job found full and how much more room it needs.

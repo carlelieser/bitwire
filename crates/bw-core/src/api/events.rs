@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::job::{JobState, JobView};
 
 /// The notification methods; `events.subscribe` filters by these names.
-pub const EVENT_KINDS: [&str; 8] = [
+pub const EVENT_KINDS: [&str; 9] = [
     "job.added",
     "job.removed",
     "job.state",
@@ -15,6 +15,7 @@ pub const EVENT_KINDS: [&str; 8] = [
     "job.progress",
     "queue.changed",
     "settings.changed",
+    "engine.limits",
     "events.resync",
 ];
 
@@ -84,6 +85,15 @@ pub struct JobProgress {
     /// hashed so far, out of `completedBytes`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verified_bytes: Option<u64>,
+}
+
+/// `engine.limits`: the engine's limits in effect, sent when they change.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LimitsEvent {
+    pub seq: u64,
+    /// Download bytes per second; absent is unlimited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download: Option<u64>,
 }
 
 /// `events.resync`: events were dropped; re-fetch with `job.list`.

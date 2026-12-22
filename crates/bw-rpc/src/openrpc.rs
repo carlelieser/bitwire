@@ -1,7 +1,7 @@
 //! The OpenRPC document for `api/bitwire-rpc.json` (ARCHITECTURE §9.2).
 
 use bw_core::api::events::{
-    EVENT_KINDS, JobEvent, JobRemovedEvent, JobStateEvent, ProgressEvent, ResyncEvent,
+    EVENT_KINDS, JobEvent, JobRemovedEvent, JobStateEvent, LimitsEvent, ProgressEvent, ResyncEvent,
 };
 use bw_core::api::queue::QueueChangedEvent;
 use bw_core::api::settings::SettingsChangedEvent;
@@ -64,6 +64,7 @@ fn notifications(generator: &mut SchemaGenerator) -> Vec<Value> {
             "settings.changed",
             generator.subschema_for::<SettingsChangedEvent>(),
         ),
+        ("engine.limits", generator.subschema_for::<LimitsEvent>()),
         ("events.resync", generator.subschema_for::<ResyncEvent>()),
     ];
     debug_assert_eq!(schemas.len(), EVENT_KINDS.len());

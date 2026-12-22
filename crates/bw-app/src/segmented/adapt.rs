@@ -76,6 +76,17 @@ impl Adapt {
         Change::Add
     }
 
+    /// Probes upward again from the count it has, as after a limit that
+    /// held the speeds down ends.
+    pub fn probe_again(&mut self, now: Instant) {
+        if self.target < self.max {
+            self.phase = Phase::Probing {
+                baseline: None,
+                changed_at: now,
+            };
+        }
+    }
+
     /// The server pushed back (429, 503): run no more than `running`, and
     /// stop probing.
     pub fn push_back(&mut self, running: usize) {
@@ -142,6 +153,19 @@ mod tests {
         assert_eq!(adapt.target, 5);
         adapt.push_back(0);
         assert_eq!(adapt.target, 1, "at least one connection runs");
+    }
+
+    #[test]
+    fn a_settled_count_probes_again_when_asked() {
+        let (tuning, start) = (Tuning::default(), Instant::now());
+        let mut adapt = Adapt::new(2, 4, start);
+        assert_eq!(adapt.observe(100, later(start, 3), &tuning), Change::Add);
+        assert_eq!(adapt.observe(101, later(start, 6), &tuning), Change::Drop);
+
+        adapt.probe_again(later(start, 10));
+
+        assert_eq!(adapt.observe(101, later(start, 13), &tuning), Change::Add);
+        assert_eq!(adapt.target, 3);
     }
 
     #[test]
