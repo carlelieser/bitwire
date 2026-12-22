@@ -17,7 +17,7 @@ async function open() {
   const { api, calls, transport } = await fakeApi("all");
   render(() => (
     <LiveCategoriesWindow api={api} transport={transport}>
-      <AddDialog api={api} isStandalone initial={LINK} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
+      <AddDialog api={api} transport={transport} isStandalone initial={LINK} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
     </LiveCategoriesWindow>
   ));
   await settleReads();
@@ -109,6 +109,32 @@ describe("Overwrite's words beside a line that rules out replacing", () => {
 
     expect(screen.getByText("Will save as host-limit-only (1).iso")).toBeTruthy();
     expect(screen.queryByText(/goes to the Trash/)).toBeNull();
+  });
+});
+
+describe("a line another download's change may have made stale", () => {
+  const overwrite = () => screen.getByLabelText("Overwrite") as HTMLInputElement;
+  const hint = /^If host-limit-only\.iso exists in .+, it goes to the Trash/;
+
+  it("gives way at once to Overwrite's words when that download is removed, then is asked again", async () => {
+    const { api, calls, user } = await open();
+    await user.type(name(), HELD);
+    await user.click(overwrite());
+    await settled();
+    expect(screen.getByText("Will save as host-limit-only (1).iso")).toBeTruthy();
+    expect(screen.queryByText(hint)).toBeNull();
+    const held = (await api.jobList({})).jobs.find((job) => job.name === HELD);
+    const askedBefore = calls.filter(([method]) => method === "job.previewNames").length;
+
+    await api.jobRemove({ ids: [held?.id ?? ""] });
+    await settleReads();
+
+    expect(screen.queryByText(/^Will save as/)).toBeNull();
+    expect(screen.getByText(hint)).toBeTruthy();
+    await settled();
+    expect(calls.filter(([method]) => method === "job.previewNames").length).toBe(askedBefore + 1);
+    expect(screen.queryByText(/^Will save as/)).toBeNull();
+    expect(screen.getByText(hint)).toBeTruthy();
   });
 });
 

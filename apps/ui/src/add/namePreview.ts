@@ -7,7 +7,8 @@
 import { type Accessor, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 import { EngineError, reasonOf } from "../engine/errors";
-import type { EngineApi, JobPreviewNamesParams, NamePreview } from "../engine/rpc.gen";
+import type { EngineApi, JobPreviewNamesParams, JobStateEvent, NamePreview } from "../engine/rpc.gen";
+import type { EngineNotification, EngineTransport } from "../engine/transport";
 
 /** Typing settles this long before the dialog asks again. */
 export const NAME_DELAY_MS = 300;
@@ -81,12 +82,36 @@ function createAsker(api: EngineApi, isCurrent: (ticket: number) => boolean, set
   };
 }
 
+/** Events after which an answer may be out of date: a job came or went, or changed, its name or folder among the rest, or finished, so its file took its name; or events were lost. */
+function isNameEvent(notification: EngineNotification): boolean {
+  switch (notification.method) {
+    case "job.added":
+    case "job.removed":
+    case "job.updated":
+    case "events.resync":
+      return true;
+    case "job.state":
+      return (notification.params as JobStateEvent).job.state === "complete";
+    default:
+      return false;
+  }
+}
+
+/** A new value at each engine event that can change a name's answer. */
+export function createJobChanges(transport: Pick<EngineTransport, "listen">): Accessor<number> {
+  const [count, setCount] = createSignal(0);
+  onCleanup(transport.listen((notification) => isNameEvent(notification) && setCount((value) => value + 1)));
+  return count;
+}
+
 /**
  * Asks about `question` after a pause, and again when it changes or when
- * `settings` does, whose value is a new one at each change of a setting, such
- * as the policy. An answer to an earlier question is dropped.
+ * `changes` does, whose value is a new one at each change of a setting, such
+ * as the policy, or of the jobs. An answer to an earlier question is dropped,
+ * and none is shown from a change until the next answer, so no row says a
+ * name is safe that a change may have freed.
  */
-export function createNamePreview(api: EngineApi, question: () => JobPreviewNamesParams | undefined, settings: () => unknown): Accessor<NameState> {
+export function createNamePreview(api: EngineApi, question: () => JobPreviewNamesParams | undefined, changes: () => unknown): Accessor<NameState> {
   const [state, setState] = createSignal<NameState>({ kind: "waiting" });
   let timer: ReturnType<typeof setTimeout> | undefined;
   let latest = 0;
@@ -94,7 +119,7 @@ export function createNamePreview(api: EngineApi, question: () => JobPreviewName
   const asked = createMemo(() => JSON.stringify(question() ?? null));
   const ask = createAsker(api, (ticket) => !isDisposed && ticket === latest, setState);
   createEffect(() => {
-    settings();
+    changes();
     const params = JSON.parse(asked()) as JobPreviewNamesParams | null;
     clearTimeout(timer);
     latest += 1;

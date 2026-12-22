@@ -2872,7 +2872,12 @@ name, what the add would do to the name now. The dialog asks the engine
 the typed name, else the name the probe found, the type the probe found, the
 folder, queue, category and Overwrite choice of each, once typing has settled
 for 300 ms; it asks again when any of them changes, when a row is checked or
-unchecked, and when a setting changes (the policy included). It asks one
+unchecked, when a setting changes (the policy included), and when another
+download is added, removed, changed, or completes, or events were lost. From
+such a change until its answer no row shows a line, so Overwrite's words
+show again and no line says a name is safe that the change may have freed;
+an answer the engine set aside for a newer question (another window's, on
+the shared connection) shows nothing and is no failure. It asks one
 question at a time: a change while one is open waits, only the newest
 waiting question is asked once the answer comes, and an answer to a
 question that changes have overtaken is dropped. One question carries at
