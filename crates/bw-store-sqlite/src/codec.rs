@@ -95,9 +95,9 @@ pub fn decode_validator(text: &str) -> Option<Validator> {
     }
 }
 
-/// `{"directory": "...", "maxConnections": 4}`, each
-/// key only when set. Directories arrive as JSON strings over RPC, so they
-/// are UTF-8.
+/// `{"directory": "...", "maxConnections": 4, "downloadLimit": 500000}`,
+/// each key only when set. Directories arrive as JSON strings over RPC, so
+/// they are UTF-8.
 pub fn encode_options(job: &JobRecord) -> String {
     let mut options = serde_json::Map::new();
     if let Some(directory) = &job.directory {
@@ -106,6 +106,9 @@ pub fn encode_options(job: &JobRecord) -> String {
     }
     if let Some(count) = job.max_connections {
         options.insert("maxConnections".to_owned(), serde_json::Value::from(count));
+    }
+    if let Some(limit) = job.download_limit {
+        options.insert("downloadLimit".to_owned(), serde_json::Value::from(limit));
     }
     serde_json::Value::Object(options).to_string()
 }
@@ -117,6 +120,16 @@ pub fn decode_max_connections(text: &str) -> Option<Option<u16>> {
     match options.get("maxConnections") {
         None => Some(None),
         Some(count) => Some(Some(u16::try_from(count.as_u64()?).ok()?)),
+    }
+}
+
+/// The job's own download limit from stored options; `None` when the
+/// JSON is damaged.
+pub fn decode_download_limit(text: &str) -> Option<Option<u64>> {
+    let options: serde_json::Value = serde_json::from_str(text).ok()?;
+    match options.get("downloadLimit") {
+        None => Some(None),
+        Some(limit) => Some(Some(limit.as_u64()?)),
     }
 }
 
