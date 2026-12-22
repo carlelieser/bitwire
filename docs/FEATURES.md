@@ -1422,7 +1422,9 @@ are not updated until scrolled into view.
 
    | Error | Text | Action |
    | --- | --- | --- |
-   | `auth_required` | "The server needs a sign-in." | **Sign in…** (sheet: username, password); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
+   | `auth_required`, `detail: sign_in_needed` or none, with a `challenge` from an origin the link's credentials are sent to | "The server needs a sign-in." | **Sign in…** (the sign-in sheet below); for a plugin with `signInAction`, **Sign in to {plugin}** runs it, then retries |
+   | `auth_required` without a `challenge`, or with one that offers no scheme Bitwire answers (`schemes` empty) | "The server asked for a sign-in that Bitwire can't answer." | — |
+   | `auth_required` with a `challenge` from an origin the link's credentials are never sent to (another site, as after a redirect) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
    | `input_required` | "{plugin} needs more information." | **Answer…** (the plugin's form sheet; `job.answer`) |
    | 404, 410, expired link | "The link no longer works." | **Update link…** (sheet: URL field; `job.refreshSource`) |
    | `checksum_mismatch` | "The file doesn't match its checksum." | **Re-download** |
@@ -1432,10 +1434,45 @@ are not updated until scrolled into view.
    | Credential store unavailable (`detail: credentials_unavailable`) | "Bitwire couldn't reach the system keychain. Unlock it, then retry." | **Retry** |
    | Saved request context unreadable (`detail: credentials_unreadable`) | "This download's saved cookies and headers can't be read." | — |
    | Credentials that may not go where the sign-in was asked (`detail: sign_in_not_sent`) | "Another site asked for a sign-in. This download's credentials only go to its own site." | — |
-   | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Retry**; **Sign in…** once built |
+   | Sign-in refused (`detail: sign_in_rejected`) | "The server refused the sign-in." | **Sign in…** |
    | Proxy sign-in (`detail: proxy_sign_in_needed`) | "The proxy needs a sign-in." | — |
    | `adapter_disabled` | "Paused because {plugin} is turned off." | **Turn on {plugin}** |
    | Any other | The engine's error message | **Retry** |
+
+   **Sign-in sheet** (from **Sign in…**, which opens a sheet and so ends in an
+   ellipsis, where the add dialog's row says "Sign-in required" and its **Sign
+   in** acts in place; a modal sheet titled "Sign in", 480 pt wide). It is offered for `sign_in_needed`, `sign_in_rejected`, and an
+   `auth_required` with no detail, each only when it carries a `challenge`
+   the sheet can answer (nothing else says who asked or how), and only when
+   the origin that asked is one the link's credentials are sent to: the
+   link's own origin, or from an `http` link the same host upgraded to
+   `https`, both on their scheme's default port (the engine's rule, F-2.6
+   "Upgrades"). Any other origin, as after a redirect to another site,
+   shows the `sign_in_not_sent` words with no action: the engine would send
+   what was typed to the link's own site, never to the one that asked, so a
+   client never asks for a password that could not be sent there. It is
+   never offered for `sign_in_not_sent` or `proxy_sign_in_needed`: a
+   proxy's sign-in is not a job's, and credentials the job may not send to
+   the site that asked cannot be fixed by typing them again. It is in the
+   alert of one selected job only, not in the row, the context menu, the
+   palette, or the many-jobs pane, even when several selected jobs failed
+   for the same site and realm; **Retry** stays on the header's row button
+   and in the menu, since an alert holds at most one action.
+
+   | Part | Behavior |
+   | --- | --- |
+   | Who receives it | First, always: "Bitwire will send this to {link origin}.", the origin of the job's link, which is where the engine sends the credentials. When the origin that asked is that link's `https` upgrade, a second line: "{origin} asked for it: the same site over https." The origin that asked is shown only then |
+   | The server's words | The `challenge`'s realm, which the server chooses and so may imitate Bitwire's own text or a site's origin: on a muted line of its own after who receives it, labelled "The site calls this:", in a monospace box, never bold and never inside a sentence; as text, never markup. Every invisible formatting character (Unicode category Cf: bidirectional controls, zero-width characters, word joiner, byte order mark, soft hyphen), control character, and line or paragraph separator is left out, and at most 128 characters are shown; a realm with nothing left shows no line |
+   | Fields | The Advanced section's **Sign-in** field (below, "Advanced"), as the add dialog and the editor show it, kept to the schemes offered: **User name** and **Password** when `basic` or `digest` is offered (a password answers either, the engine picking the strongest); **Token** when `bearer` is offered. When both kinds are offered its segmented choice, "Sign in with", offers **User name and password** (first, and chosen at the start) and **Bearer token**; a kind not offered is not shown, and only the chosen kind is sent. The password and the token are secret fields (DESIGN §4.6), and what is typed is sent as typed, untrimmed, as there. The first field has the focus as the sheet opens |
+   | `http` link | The field's warning, "This link uses http, so anyone on the network could read the sign-in. It is sent only if you choose Allow sending it unencrypted.", shown once, in the sheet's description rather than under the field, and the field's box **Allow sending it unencrypted**, which must be on before **Sign in** is enabled; it sends `allowUnencrypted: true`. While it is off, under the field: "Sign in stays off until “Allow sending it unencrypted” is on." |
+   | **Sign in** | Disabled until the sign-in is whole: a user name and a password, or a token; `Enter` in the user name with no password yet moves to the password, as in the add dialog. It sends `job.update` with `credentials` and, once that is accepted, `job.retry`, as one action. A refused update retries nothing. The sheet closes when both are accepted |
+   | Saved, not restarted | When the update is accepted and the retry is not, the sheet says at its top "The sign-in is saved, but the download wasn't restarted: {reason}. Retry tries it again."; the fields go (the secret is dropped, since it is saved), **Sign in** becomes **Retry**, which sends `job.retry` alone, and **Cancel** becomes **Close**; the focus moves from the fields that go to that message, so `Esc` still closes the sheet. Closed then, the job's alert, which the engine still reports as `sign_in_needed` or `sign_in_rejected`, reads "The sign-in is saved, but the download wasn't restarted." with **Retry** instead, until the job leaves Failed or another job is shown: the job list carries no state for a saved sign-in, so the window keeps this for the alert it opened the sheet from |
+   | Refusals | As the field words them in the add dialog and the editor (below, "Advanced"), by `data.field: credentials` and `data.path`, under the field. A keychain failure (`data.error.detail`) reads "Bitwire couldn't reach the system keychain to keep the sign-in. Unlock it, then try again." or "Bitwire can't keep the sign-in: the system keychain holds its key in a form it can't read." Any other refusal shows the engine's reason in an alert at the top of the sheet. A refusal clears when the sign-in changes |
+   | Refused again | The sheet closes once the update and the retry are accepted. If the server then refuses what was sent, the job fails with `sign_in_rejected` and the alert says "The server refused the sign-in." with **Sign in…** again. Nothing retries or asks again by itself |
+   | Screen reader | The sheet's description, read with its title as it opens, is who receives the sign-in, the line on the `https` upgrade, the server's words, and the warnings. The disabled **Sign in** of an `http` link is described by the message under the checkbox (`aria-describedby`), so the reason it is off is heard |
+   | Request changed | If the job fails again while the sheet is open and the request differs (who receives it, the `https` upgrade that asked, the realm, the kinds offered, or the link's scheme), the sheet shows the new request, clears the password and the token (the user name stays), and says at its top "The site's request for a sign-in changed, so Bitwire cleared the password and token. Check who receives it, then type them again." until a field is edited. The same request reported again changes nothing |
+   | Keyboard | Opens on the first field; `Enter` in a field saves, except while an input method composes; `Esc` closes, giving the focus back to **Sign in…**. After a save, which removes the alert, the focus moves to the detail pane. A sheet whose job is no longer failing this way closes |
+   | Secrets | A saved password or token is never shown back: **Show** reveals only what is being typed. What is typed appears in no URL, title, label, hint, attribute, log, or preview log, and is gone from the page once the sheet closes, its state dropped with it |
 
 2. **Progress**: 6 pt bar; "1.2 GB of 4.7 GB · 26%"; speed and ETA;
    elapsed time. Completed jobs show total time and average speed.
@@ -1629,7 +1666,7 @@ torrents).
 | Situation | Component | Text |
 | --- | --- | --- |
 | Copy (URL, checksum, log) | Toast | "Copied {what}" |
-| Update link or Sign in fails | Field message, error, under the sheet's field | The engine's reason |
+| Update link or Sign in fails | Field message, error, under the sheet's field | The engine's reason; for Sign in the window's words by `data.path` (the sign-in sheet) |
 | Problem alert's action succeeds | None | The alert clears and the state line updates |
 
 - **Accept:** a job failed with `auth_required` shows **Sign in…** and
@@ -1924,6 +1961,87 @@ and **Remove**.
 **Restore built-in categories** resets them. **Add category** opens a
 sheet with name, extensions, folder.
 
+The section has two rows, **Built-in categories** and **Your categories**,
+each listing its setting's categories in their order (F-3.3), read from the
+window's read of the settings, which the shared category list (§5 "Sidebar")
+is made from. A category shows its name, its first six extensions and how many
+more, and its folder (or that it is named after the category inside the
+download folder), with **Edit…** and, for the person's own, **Remove**. The
+built-in row ends with **Restore built-in categories**, behind a confirmation
+(below); the person's with **Add category…**, disabled at 64 with "There can
+be at most 64." There is no control to reorder the person's categories: they
+are matched in the order they were added. **Restore defaults** resets both
+lists.
+
+**Edit…** and **Add category…** open one sheet, 480 pt wide: **Name**,
+**Extensions** (a tag list: Enter or a comma adds what was typed, and Enter in the empty field saves the sheet like Enter in the other fields; a leading dot
+and capitals are dropped and a repeat kept once; a word that is not letters and
+digits, up to 16, is left out and named under the field), and **Folder** (blank,
+or a full path, with **Choose…**). **Save** (**Add** for a new category) is off
+while a name or folder is wrong. The window checks what the engine checks, and
+says it under the field before sending: a name that is not 1 to 64 characters,
+cannot be a folder's name, or that another category has (in NFC, ignoring case,
+across both lists), and a folder that is not a full path, which it says as
+"Enter a full path." and not as a folder that does not exist: a full path is
+one the engine reads as such, so a drive (`C:\Media`) or `\\` on Windows and
+one from the root (`/Volumes/Media`) everywhere else, by the platform the
+window runs on, which is where the engine runs. An extension another
+category lists is allowed, as the engine allows it; the field says which
+categories list it. A new category's id is its name's lowercase letters and
+digits joined by `-`, made unique with `-2`, `-3`, and so on (`category` where
+the name has none). **Remove** reads how many downloads are in the category
+and asks (below); while it reads, the row is busy ("Counting…") and every
+**Remove** is off, so a press cannot start a second read. The read is the
+first page of 1,000, and the question says "More than 1,000" when there is a
+page after it. If it cannot be read the row says why and nothing is asked.
+
+**Refused categories.** A refusal shows under the field of the category it
+names. The engine names the list in `data.field` and the place in `data.path`
+(`categories.user[2].name`), and no rule, so the window words each place from
+its list and field alone: a name, "The engine didn't accept this name. Use 1 to
+64 characters that can name a folder, and no name another category has."; extensions,
+"The engine didn't accept these extensions. Use letters and digits, up to 16
+each, and at most 64."; a folder, "This folder doesn't exist, or Bitwire can't
+write to it."; a list as a whole, "The engine didn't accept your categories.
+There can be at most 64." or "The engine didn't accept the built-in
+categories." A refusal about a category other than the one the sheet is open
+for (the engine checks every folder of the list it is given, so another
+category's folder on an unmounted drive refuses this save) shows on that
+category's row, which stays after the sheet is closed until something changes,
+and in the sheet as an alert that names the category: "Nothing was saved. The
+folder of {name} doesn't exist, or Bitwire can't write to it. Close this sheet
+and fix it in its row." (a name, "The name of {name} isn't one the engine
+accepts."; extensions, "The extensions of {name} aren't ones the engine
+accepts."). The alert does not open that category's sheet, which would drop what
+was typed. A removal the engine refuses keeps its dialog open and says in it,
+as an alert, "{name} was not removed." and the same sentence about the category
+the engine named. One the window has no sentence for shows the engine's message. A list a variable, a flag, or the policy fixes is worded from
+its layer, as for every setting, and its controls are disabled, except that
+**Edit…** reads **View…** and opens the category to be read: a sheet titled "View
+{name}" with the name, every extension (the row shows six), and the folder, none
+of them changeable, "{who fixes the list} Its categories can be read here, not
+changed.", and only **Close**. When the limit note ("There can be at most 64.")
+shows on a fixed list, the line saying who fixes the list follows it in the
+same message.
+
+**Edits that overlap.** Each list is sent whole, so the window sends one change
+of a list at a time: a second change (a removal while a save waits for its
+reply, say) waits for the reply and is made from the list as that reply left
+it, not from the list the person saw when asking. A category's sheet that was
+opened before another window removed the category refuses **Save** with "This
+category was removed elsewhere." in the sheet, and does not add it back. A new
+category whose id was taken in the meantime gets the next free one.
+
+Restoring the built-in categories gives them Bitwire's names back, and the
+engine refuses that while a category of the person's has one of those names
+(it reads the lists together), at that category's entry. The window checks
+first (the dialog table says what it shows); if the engine still refuses, the
+dialog stays open and says, from `data.field` and `data.path` and not from the
+engine's message, "Nothing was restored. {name} in Your categories has the name
+of a built-in category. Rename it first." **Restore defaults** of the section
+empties the person's list along with the built-in one, so it is refused only
+when something fixes that list.
+
 **Privacy**
 
 | Setting | Control | Default | Key |
@@ -2115,12 +2233,23 @@ Fields, top to bottom: Name; Folder (path, **Choose…**); Queue (select);
 Category (select, below); Speed limit (switch, number, unit); Connections (stepper 1–32, empty means
 "Use default ({n})", where {n} is `connections.per_job`); Checksum (as in the
 add dialog); **Advanced**, collapsed: headers (key/value list), cookies,
-username and password (when stored, both read "Saved" and neither is
-prefilled: the engine reports only that credentials are stored, and their
-scheme), user agent, referrer.
+sign-in (below), user agent, referrer.
 
-Until sign-in is built (see [TODO](TODO.md)), Advanced has no username or
-password. Checksum
+**Sign-in** in the editor: when the job has one, the engine reports only its
+kind and whether `http` is allowed (`job.get` `request.credentials`), so the
+fields read "Saved" and cannot be typed in (User name and Password, or Token),
+with **Replace…** and **Remove**, as headers and cookies have them. **Replace…**
+starts empty fields of the same kind, with the same say on `http`, and focus
+in the first. Nothing typed over a saved sign-in sends nothing; **Remove**
+sends `credentials: null` on **Save**. As with the other saved secrets, it is
+read when the sheet opens: no event reports a change of a job's request
+options. A sign-in is typed for one site: when the job's link moves to
+another site while the sheet is open (the link updated elsewhere), a sign-in
+typed before is not sent, the field says "The link changed to {origin}. Type
+the sign-in again to send it there." and **Save** does not offer it until the
+person types it again. Everything else is as in the add dialog's **Sign-in**.
+
+The Checksum field
 holds the one the user gave, written `algorithm:hex`, and **Save** replaces it;
 clearing the field removes it. Checksums from the server or a sidecar file are
 not editable. With several jobs selected only Folder and Queue appear; a field
@@ -2251,7 +2380,9 @@ is deleted.
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
-| Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost." | — | **Keep** / **Restore** |
+| Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them. A category you chose by hand for them is forgotten, and those that sorting put in its folder move to the folder of the category they get."; one: "1 download in it will go to the category its name gives it. A category you chose by hand for it is forgotten, and if sorting put it in its folder, it moves to the folder of the category it gets."; none: "No downloads are in it."; past the first page of 1,000: "More than 1,000 downloads in it will go to the category their names give them." | — | **Keep** / **Remove** |
+| Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
+| Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost."; in Categories, when the person's list is fixed (so it is not emptied) and has such a name, the text above for a fixed list, and **Restore** is off | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
 
 After confirming:
@@ -2465,8 +2596,8 @@ when the dialog opens and kept current from `settings.changed` and
 **Advanced** (per job), in this order: connections, speed limit, custom
 headers (key/value list), cookies, username and password (stored via
 `CredentialPort`), user agent, referrer, and a **Private download** toggle
-(F-7.3). Until sign-in and Private download are built (see [TODO](TODO.md)),
-the section holds connections, speed limit, headers, cookies, user agent, and
+(F-7.3). Until Private download is built (see [TODO](TODO.md)), the section
+holds connections, speed limit, headers, cookies, sign-in, user agent, and
 referrer.
 
 - **Connections:** a stepper, 1–32; empty reads "Use default ({n})" with {n}
@@ -2500,11 +2631,46 @@ referrer.
   masked, with a show/hide button on each.
 - **Cookies:** one masked field, a `Cookie` value such as `name=value;
   name=value`, with the same show/hide button.
+- **Sign-in:** a segmented choice, **User name and password** or **Bearer
+  token**, then User name and Password (masked, with the show/hide button) or
+  Token (masked likewise). Both kinds keep what was typed while the choice
+  moves, and only the chosen kind is sent. Nothing typed sends nothing; a
+  user name and password are sent as typed, untrimmed, and the engine's rules
+  (F-2.6, ARCHITECTURE §9.2) decide what it accepts. The password and token
+  carry `autocomplete="new-password"` and the user name `off`, so the web view
+  does not offer to save them. The sign-in goes with a row's `job.add` entry
+  and not with the probe that follows a pause in typing, which would try
+  half-typed passwords on the server. It goes with `job.probe` only on the
+  person's own action: the row's **Sign in** (**Retry** on a failure that is
+  not a sign-in) and focus leaving the sign-in fields of a row whose probe
+  failed with `auth_required`, once a user name and password, or a token, are
+  typed. Later probes of that row (a header edited) carry it too until it is
+  edited. For an `http` link the field warns
+  "This link uses http, so anyone on the network could read the sign-in. It is
+  sent only if you choose Allow sending it unencrypted." and offers **Allow sending it unencrypted**
+  (`allowUnencrypted`), off by default; without it the engine refuses the
+  sign-in and the row says so. A link that holds its own user name and
+  password (`https://user:pass@host/`) shows "This link holds a user name and
+  password. Bitwire signs in with them unless you type a sign-in here, and
+  keeps them out of the link it saves." under the field; the dialog shows such
+  a link without the login (row name, tooltip, and labels), and the engine
+  moves the login into the job's sealed sign-in. When that link is `http` and
+  no sign-in is typed, the engine sends its login unencrypted whatever the box
+  says, so the field says so in a warning instead: "This link holds a user name
+  and password and uses http, so Bitwire will send them unencrypted, and anyone
+  on the network could read them. Use an https link, or type a sign-in here,
+  and the Allow sending it unencrypted box then decides."; the warning above
+  and the box show once a sign-in is typed. The add dialog's sign-in is a group named "Sign-in"; the
+  http warning and the note about a link's login are the description of its
+  fields, and the warning of the box too. In the editor a saved
+  sign-in reads as described under "Job editor".
 - **User agent** and **Referrer:** plain fields; empty sends Bitwire's own
   user agent and no referrer.
-- Header and cookie values are secrets: they are masked, never filled in by
-  the browser, never written to local storage, and cleared when the dialog
-  closes or the jobs are added.
+- Header, cookie, and sign-in values are secrets: they are masked, never
+  filled in by the browser, never written to local storage, never put in a
+  link, a title, or an accessible name, and cleared when the dialog closes or
+  the jobs are added. A value shown with its show/hide button is masked again
+  in the next row.
 - Each row has its own Advanced section (with several URLs, in the selected
   row's detail panel). A refusal of one of the row's options opens the
   disclosure when it arrives, and so does going to a row that holds one; it
@@ -2526,7 +2692,15 @@ referrer.
   (`data.field`) and, for `job.add`, the row and header (`data.path`, whose
   header index counts the headers sent, so rows left empty do not shift it).
   The message, in the window's words, shows under that field of that row (for
-  a header, under its row); the row reads "Options refused" with "See
+  a header, under its row; for a sign-in, under its user name, password, or
+  token when `data.path` names one (`credentials.userName`, `.password`,
+  `.token`), else under the sign-in as a whole: an `http` link not allowed
+  (the path ends at `credentials`: "This sign-in can't go to an http link
+  unless you choose Allow sending it unencrypted. Choose it, or use an https link."),
+  and a login the link holds that the engine cannot send (`inputs[N]`,
+  `inputs[N].input`, or `input`, worded "The user name or password in this
+  link can't be used. Take them out of the link and type them under
+  Sign-in."); the row reads "Options refused" with "See
   Advanced" below, stays checked, and its **Download** is disabled until the
   field is edited. A refusal of options shared by the whole call (the dialog
   sends none: each row carries its own) shows in the alert at the top.
@@ -2603,8 +2777,8 @@ by the name `/Volumes` lists.
 | Probe failed | Row status, error | Status column; reason on the second line: the HTTP status the server answered with its reason phrase ("404 Not Found"), "Couldn't resolve host", "Certificate not trusted", "keychain unavailable" or "saved cookies unreadable" for the credential store, else the engine's reason | "Failed" | **Retry** in the row | Row unchecked |
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
-| Sign-in required | Row status | Status column; username and password fields expand under the row | "Sign-in required" | **Sign in** (probes again with the credentials) | Row unchecked until signed in |
-| Duplicate of an existing job | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
+| Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
+| Duplicate of an existing job (links are compared without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Name clash on disk | Row status, info | Second line under the name | "Will save as {new name}" | **Overwrite** checkbox in the row's detail panel | — |
 | Folder source | Field message, info | Under the folder field | "From the {category} category", "From each file's category", "From queue {queue}", or "Default folder" | — | — |
 | The engine refuses a row's category (`data.path` `inputs[N].category`) | Row status, error; field message, error, under that row's Category | Status column, with "See Category" on the second line | "Category refused"; "This category no longer exists. Choose another, or Automatic." | — | Row stays checked; Download disabled until the category is chosen again |

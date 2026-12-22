@@ -1,6 +1,7 @@
 // The downloads of the request-options scenario: one with every option
-// saved, one with only headers, one with a cookie, and one with none, so the
-// editor shows what it reads back and how Replace and Remove start.
+// saved, one with only headers, one with a cookie, one with a sign-in of each
+// kind, and one with none, so the editor shows what it reads back and how
+// Replace and Remove start.
 
 import type { RequestView } from "../engine/rpc.gen";
 import { build, type SampleJobs, type Seed } from "./jobs";
@@ -19,6 +20,10 @@ export const SAVE_LOST = "options-keychain-save-lost.iso";
 export const SLOW = "options-slow-read.iso";
 export const RECOVERS = "options-keychain-read-recovers.iso";
 export const FINISHED = "options-finished.iso";
+export const SIGNED_IN = "options-signed-in.iso";
+export const WITH_TOKEN = "options-token-saved.iso";
+export const SIGNED_IN_HTTP = "options-signed-in-http.iso";
+export const PLAIN_HTTP = "options-http.iso";
 
 const VIEWS: Readonly<Record<string, RequestView>> = {
   [EVERYTHING_SAVED]: {
@@ -36,6 +41,9 @@ const VIEWS: Readonly<Record<string, RequestView>> = {
   [SLOW]: { headerNames: ["Authorization"], cookies: { count: 1, names: ["session"] }, userAgent: "Mozilla/5.0 (preview)" },
   [RECOVERS]: { headerNames: ["Authorization"], cookies: { count: 1, names: ["session"] } },
   [FINISHED]: { referrerOrigin: "https://example.com" },
+  [SIGNED_IN]: { credentials: { scheme: "password", allowUnencrypted: false } },
+  [WITH_TOKEN]: { credentials: { scheme: "bearer", allowUnencrypted: false } },
+  [SIGNED_IN_HTTP]: { credentials: { scheme: "password", allowUnencrypted: true } },
 };
 
 const paused = { state: "paused" as const, pausedReason: "user" as const, totalBytes: GB, completedBytes: GB / 5 };
@@ -50,6 +58,10 @@ function seeds(now: number): Seed[] {
     { ...paused, name: READ_LOST },
     { ...paused, name: SAVE_LOCKED },
     { ...paused, name: SAVE_LOST },
+    { ...paused, name: SIGNED_IN },
+    { ...paused, name: WITH_TOKEN },
+    { ...paused, name: SIGNED_IN_HTTP, input: `http://downloads.example.com/${SIGNED_IN_HTTP}` },
+    { ...paused, name: PLAIN_HTTP, input: `http://downloads.example.com/${PLAIN_HTTP}` },
     { name: RUNNING, state: "active", totalBytes: GB, completedBytes: GB / 4, startedAt: now - 30, hasRanges: true, downloadLimit: 750_000 },
   ];
 }

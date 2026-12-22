@@ -7,7 +7,8 @@ import { createUniqueId, Show } from "solid-js";
 import { FieldMessage } from "../components";
 import { RateField } from "../limits/RateField";
 import { isSameRate, type RateDraft } from "../limits/rateDraft";
-import { movedHint, type RequestFieldsProps } from "./AdvancedFields";
+import { movedHint } from "./AdvancedFields";
+import type { RequestFieldsProps } from "./fieldProps";
 import { downloadLimitProblem } from "./model";
 
 const OFF_HINT = "No limit of its own";
