@@ -16,9 +16,11 @@ use bw_core::time::Timestamp;
 use super::state::{commit, job, queue};
 
 const SORTED: QueueId = QueueId::from_parts(8, 1);
+/// The jobs [`seed`] puts in its queue.
+const JOBS: usize = 5;
 
 /// Each order, ascending, as indices of [`sorted_jobs`].
-const ORDERS: [(SortBy, [usize; 5]); 6] = [
+const ORDERS: [(SortBy, [usize; JOBS]); 6] = [
     (SortBy::Id, [0, 1, 2, 3, 4]),
     (SortBy::Added, [2, 4, 0, 1, 3]),
     (SortBy::Name, [1, 2, 0, 4, 3]),
@@ -125,6 +127,7 @@ async fn listed(state: &dyn StatePort, order: JobOrder, limit: usize) -> Vec<Job
     let mut query = in_queue(order, limit);
     let mut ids = Vec::new();
     loop {
+        assert!(ids.len() <= JOBS, "pages never end: {ids:?}");
         let page = state.find_jobs(&query).await.expect("find jobs");
         let Some(last) = page.last() else {
             return ids;
@@ -150,8 +153,14 @@ async fn found_jobs_keep_their_checksums(state: &dyn StatePort, jobs: &[JobRecor
 async fn a_cursor_of_another_order_is_refused(state: &dyn StatePort, jobs: &[JobRecord]) {
     let by = |by, direction| JobOrder { by, direction };
     let cases = [
-        (by(SortBy::Name, Direction::Ascending), by(SortBy::Size, Direction::Ascending)),
-        (by(SortBy::Name, Direction::Ascending), by(SortBy::Name, Direction::Descending)),
+        (
+            by(SortBy::Name, Direction::Ascending),
+            by(SortBy::Size, Direction::Ascending),
+        ),
+        (
+            by(SortBy::Name, Direction::Ascending),
+            by(SortBy::Name, Direction::Descending),
+        ),
         (JobOrder::default(), by(SortBy::Id, Direction::Descending)),
     ];
     for (from, order) in cases {
@@ -159,7 +168,10 @@ async fn a_cursor_of_another_order_is_refused(state: &dyn StatePort, jobs: &[Job
             after: Some(JobCursor::after(&jobs[0], from)),
             ..in_queue(order, 100)
         };
-        let error = state.find_jobs(&query).await.expect_err("a cursor of another order");
+        let error = state
+            .find_jobs(&query)
+            .await
+            .expect_err("a cursor of another order");
         assert_eq!(error.kind, StateErrorKind::InvalidQuery, "{from:?} for {order:?}");
     }
 }

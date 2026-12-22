@@ -7,8 +7,8 @@
 
 mod support;
 
-use bw_core::ids::{JobId, QueueId};
 use bw_core::checksum::{Checksum, ChecksumOrigin, ChecksumScope, Digest};
+use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
 use bw_core::ports::{
@@ -176,10 +176,16 @@ fn order(draw: &mut Draw) -> JobOrder {
     }
 }
 
-/// Every page of `query`, each ending where the next starts.
+/// Every page of `query`, each ending where the next starts; a store
+/// whose keys disagree with the cursor's could page forever, so more
+/// pages than jobs fail.
 async fn pages(state: &dyn StatePort, mut query: JobQuery) -> Vec<Vec<JobId>> {
     let mut pages = Vec::new();
     loop {
+        assert!(
+            pages.len() <= usize::try_from(JOBS).expect("small"),
+            "pages never end"
+        );
         let page = state.find_jobs(&query).await.expect("find jobs");
         let Some(last) = page.last() else {
             return pages;
