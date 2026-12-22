@@ -47,38 +47,44 @@ describe("the name preview", () => {
     dispose();
   });
 
-  it("never lets the answer to an earlier question replace the one to a newer", async () => {
+  it("sends nothing while a question is out, then only the newest, and drops the answer to the older", async () => {
     const engine = gatedEngine();
     const [typed, setTyped] = createSignal("first");
     const { state, dispose } = watched(() => row(typed()), engine.api);
     await vi.advanceTimersByTimeAsync(NAME_DELAY_MS);
     setTyped("second");
     await vi.advanceTimersByTimeAsync(NAME_DELAY_MS);
+    setTyped("third");
+    await vi.advanceTimersByTimeAsync(NAME_DELAY_MS);
+    expect(engine.asked).toEqual([row("first")]);
 
-    engine.answer(1, saveAs("second (1)"));
-    await vi.advanceTimersByTimeAsync(0);
     engine.answer(0, saveAs("first (1)"));
     await vi.advanceTimersByTimeAsync(0);
+    expect(state()).toEqual({ kind: "waiting" });
+    expect(engine.asked).toEqual([row("first"), row("third")]);
 
-    expect(previewOf(state(), "https://files.example/a.zip")).toEqual(saveAs("second (1)"));
+    engine.answer(1, saveAs("third (1)"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(previewOf(state(), "https://files.example/a.zip")).toEqual(saveAs("third (1)"));
     dispose();
   });
 
-  it("shows nothing for a changed question until its answer, and drops one that comes after the change", async () => {
+  it("drops a waiting question the dialog has changed from, and shows nothing for a changed question until its answer", async () => {
     const engine = gatedEngine();
     const [typed, setTyped] = createSignal("first");
     const { state, dispose } = watched(() => row(typed()), engine.api);
     await vi.advanceTimersByTimeAsync(NAME_DELAY_MS);
-    engine.answer(0, saveAs("first (1)"));
-    await vi.advanceTimersByTimeAsync(0);
-
     setTyped("second");
-    expect(state()).toEqual({ kind: "waiting" });
     await vi.advanceTimersByTimeAsync(NAME_DELAY_MS);
     setTyped("third");
-    engine.answer(1, saveAs("second (1)"));
-    await vi.advanceTimersByTimeAsync(0);
+    expect(state()).toEqual({ kind: "waiting" });
 
+    engine.answer(0, saveAs("first (1)"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(engine.asked).toEqual([row("first")]);
+    await vi.advanceTimersByTimeAsync(NAME_DELAY_MS);
+
+    expect(engine.asked).toEqual([row("first"), row("third")]);
     expect(state()).toEqual({ kind: "waiting" });
     dispose();
   });
@@ -107,6 +113,8 @@ describe("the name preview and the settings", () => {
     const [settings, setSettings] = createSignal({});
     const { dispose } = watched(() => row("a"), engine.api, settings);
     await vi.advanceTimersByTimeAsync(NAME_DELAY_MS);
+    engine.answer(0, saveAs("a (1)"));
+    await vi.advanceTimersByTimeAsync(0);
 
     setSettings({});
     await vi.advanceTimersByTimeAsync(NAME_DELAY_MS);

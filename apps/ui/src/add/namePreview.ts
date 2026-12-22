@@ -34,6 +34,48 @@ function answered(params: JobPreviewNamesParams, names: readonly NamePreview[]):
   return { kind: "known", previews };
 }
 
+/** A question and the change of the dialog it was asked for. */
+interface Asked {
+  params: JobPreviewNamesParams;
+  ticket: number;
+}
+
+/**
+ * Sends one question at a time, so previews never pile up on the engine's
+ * connection ahead of an add or a pause: one asked while another is out
+ * waits, the newest replacing any that waits already, and goes when the
+ * answer comes back, unless the dialog changed since.
+ */
+function createAsker(api: EngineApi, isCurrent: (ticket: number) => boolean, setState: (next: NameState) => void) {
+  let isAsking = false;
+  let waiting: Asked | undefined;
+  const send = ({ params, ticket }: Asked) => {
+    isAsking = true;
+    const settle = (next: NameState) => isCurrent(ticket) && setState(next);
+    api
+      .jobPreviewNames(params)
+      .then(
+        (result) => settle(answered(params, result.names)),
+        (error: unknown) => settle({ kind: "unavailable", reason: reasonOf(error) }),
+      )
+      .finally(() => {
+        isAsking = false;
+        const next = waiting;
+        waiting = undefined;
+        if (next !== undefined && isCurrent(next.ticket)) {
+          send(next);
+        }
+      });
+  };
+  return (asked: Asked) => {
+    if (isAsking) {
+      waiting = asked;
+    } else {
+      send(asked);
+    }
+  };
+}
+
 /**
  * Asks about `question` after a pause, and again when it changes or when
  * `settings` does, whose value is a new one at each change of a setting, such
@@ -43,25 +85,23 @@ export function createNamePreview(api: EngineApi, question: () => JobPreviewName
   const [state, setState] = createSignal<NameState>({ kind: "waiting" });
   let timer: ReturnType<typeof setTimeout> | undefined;
   let latest = 0;
+  let isDisposed = false;
   const asked = createMemo(() => JSON.stringify(question() ?? null));
-  const ask = (params: JobPreviewNamesParams) => {
-    const ticket = latest;
-    const settle = (next: NameState) => ticket === latest && setState(next);
-    api.jobPreviewNames(params).then(
-      (result) => settle(answered(params, result.names)),
-      (error: unknown) => settle({ kind: "unavailable", reason: reasonOf(error) }),
-    );
-  };
+  const ask = createAsker(api, (ticket) => !isDisposed && ticket === latest, setState);
   createEffect(() => {
     settings();
     const params = JSON.parse(asked()) as JobPreviewNamesParams | null;
     clearTimeout(timer);
     latest += 1;
+    const ticket = latest;
     setState({ kind: "waiting" });
     if (params !== null) {
-      timer = setTimeout(() => ask(params), NAME_DELAY_MS);
+      timer = setTimeout(() => ask({ params, ticket }), NAME_DELAY_MS);
     }
   });
-  onCleanup(() => clearTimeout(timer));
+  onCleanup(() => {
+    isDisposed = true;
+    clearTimeout(timer);
+  });
   return state;
 }
