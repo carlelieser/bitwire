@@ -43,7 +43,7 @@ fn filled_at(runtime: &Runtime, jobs: u64) -> (tempfile::TempDir, PathBuf, u64) 
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bench.db");
     let store = SqliteStore::open(&path).expect("open");
-    support::fill_with(&store, runtime, jobs, signed);
+    support::fill(&store, runtime, jobs, signed);
     drop(store);
     let connection = Connection::open(&path).expect("raw open");
     connection.execute_batch(TO_SCHEMA_18).expect("to schema 18");
