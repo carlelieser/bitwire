@@ -6,6 +6,7 @@ use bw_core::job::State;
 use bw_core::limit_rules::LimitRefusal;
 use bw_core::path::PathError;
 use bw_core::ports::{AdapterFailure, StateError, StorageError};
+use bw_core::request_rules::RequestRefusal;
 
 /// Why a use case was refused or could not run. `Display` is the reason
 /// alone, for people: the kind travels as the variant, and on the wire as
@@ -24,6 +25,8 @@ pub enum AppError {
     },
     /// The input or folder cannot be downloaded, with the reason.
     InvalidInput(String),
+    /// A request option the job could not send.
+    RequestOption(RequestRefusal),
     /// A speed limit that is not one.
     Limit(LimitRefusal),
     /// A file of this name is already in the folder.
@@ -36,6 +39,9 @@ pub enum AppError {
     Adapter(AdapterFailure),
     Storage(StorageError),
     State(StateError),
+    /// The request context could not be sealed: the credential store is
+    /// unavailable, or the key is missing; the failure's detail says which.
+    Credentials(AdapterFailure),
 }
 
 impl From<LimitRefusal> for AppError {
@@ -69,6 +75,7 @@ impl fmt::Display for AppError {
                 JobState::from(*state).name()
             ),
             Self::InvalidInput(reason) => formatter.write_str(reason),
+            Self::RequestOption(refusal) => write!(formatter, "{refusal}"),
             Self::Limit(refusal) => write!(formatter, "{refusal}"),
             Self::NameTaken(name) => {
                 write!(formatter, "a file named {name} already exists in this folder")
@@ -78,6 +85,7 @@ impl fmt::Display for AppError {
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
+            Self::Credentials(error) => write!(formatter, "{error}"),
         }
     }
 }

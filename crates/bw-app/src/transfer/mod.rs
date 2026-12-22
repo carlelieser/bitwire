@@ -4,29 +4,27 @@
 mod connections;
 mod finish;
 mod host_wait;
+mod probe;
 mod range_checks;
+mod remote;
 
 use std::sync::Arc;
 
-use bw_core::checksum::{ChecksumOrigin, with_added, with_found};
 use bw_core::ids::JobId;
-use bw_core::job::Event;
-use bw_core::ports::{JobRecord, Preallocate, Probe, ProtocolError, ProtocolPort, ResourceRecord};
-use bw_core::request::{RangeRequest, RequestContext, SourceRef};
+use bw_core::ports::{JobRecord, Preallocate, ProtocolPort, ResourceRecord};
+use bw_core::request::RangeRequest;
 use bw_core::segment::initial;
 use tokio::sync::watch;
 
 use crate::actor::{Halt, Stop};
 use crate::bandwidth::Paced;
 use crate::engine::Shared;
-use crate::halt::{no_adapter, protocol_failure, storage_halt};
+use crate::halt::storage_halt;
 use crate::hosts;
-use crate::jobs::Change;
-use crate::log;
 use crate::plan::Plan;
 use crate::progress::Progress;
-use crate::retry::Backoff;
 use crate::segmented::Connections;
+use remote::Remote;
 
 /// A plan with its part file open and its progress tracked.
 struct Prepared {
@@ -54,10 +52,10 @@ impl Attempt<'_> {
         if let Some(plan) = self.downloaded(&job, &previous).await? {
             return self.verify_downloaded(plan, &job.checksums).await;
         }
-        let protocol = self.shared.protocol_for(&job).ok_or_else(no_adapter)?;
-        let probe = self.probe(&*protocol, &source).await?;
+        let remote = self.remote(&job, source).await?;
+        let probe = self.probe(&remote).await?;
         // Held past the transfer, which asks the limiter whether it waited.
-        let paced = self.paced(&job, protocol).await?;
+        let paced = self.paced(&job, Arc::clone(&remote.protocol)).await?;
         let plan = {
             let _naming = self.shared.naming.lock().await;
             let plan = self.plan(&job, previous, &probe).await?;
@@ -70,7 +68,7 @@ impl Attempt<'_> {
             Ok(prefix) => prefix,
             Err(halt) => return Err(self.release(&prepared, halt).await),
         };
-        if let Err(halt) = self.transfer(Arc::clone(&paced), source, &prepared).await {
+        if let Err(halt) = self.transfer(remote, Arc::clone(&paced), &prepared).await {
             prefix.abort();
             return Err(halt);
         }
@@ -85,57 +83,6 @@ impl Attempt<'_> {
         let now = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         self.shared.bandwidth.moved(self.id, now.queue);
         Ok(Arc::new(paced))
-    }
-
-    /// Stores what the probe found and moves the job to `Active`. After a
-    /// mismatch restart, the checksums the file failed stay. A body's
-    /// digest of the whole file stays while `plan` resumes that file,
-    /// which its validator still matches.
-    async fn store_probe(&self, probe: &Probe, plan: &Plan) -> Result<JobRecord, Halt> {
-        let is_resumed = plan.coverage.completed_bytes() > 0;
-        let redirected = probe.redirected_to.as_ref().and_then(log::redirected);
-        let change = Change {
-            event: Event::ProbeSucceeded,
-            command: "probe",
-            edit: |job: &mut JobRecord| {
-                job.mime = probe.mime.as_ref().map(ToString::to_string);
-                job.has_ranges = Some(probe.has_ranges);
-                job.checksums = if job.mismatch_restarts > 0 {
-                    with_added(&job.checksums, &probe.digests)
-                } else if is_resumed {
-                    with_found(&job.checksums, &probe.digests, ChecksumOrigin::Header)
-                } else {
-                    let found = with_found(&job.checksums, &probe.digests, ChecksumOrigin::Header);
-                    with_found(&found, &[], ChecksumOrigin::Body)
-                };
-            },
-            extra: Vec::new(),
-            notes: redirected.into_iter().collect(),
-        };
-        let jobs = &self.shared.jobs;
-        jobs.apply_change(self.id, change).await.map_err(|_| Halt::Gone)
-    }
-
-    /// Probes once the host's quiet period is over, waiting in `Waiting`
-    /// until then. A `Retry-After` reply quiets the host for every job.
-    async fn probe(&mut self, protocol: &dyn ProtocolPort, source: &SourceRef) -> Result<Probe, Halt> {
-        let (caps, clock) = (&self.shared.caps, &*self.shared.jobs.clock);
-        let quiet = hosts::key(&source.locator).map(|host| caps.quiet(&host));
-        if let Some(quiet) = quiet.as_ref().filter(|_| !self.is_quiet_waived) {
-            self.wait_for_host(quiet).await?;
-        }
-        let (context, options) = (
-            RequestContext::default(),
-            self.shared.settings.get().request_options(),
-        );
-        let probe = self
-            .until_stopped(protocol.probe(source, &context, options))
-            .await?;
-        if let (Err(ProtocolError::Failed(failure)), Some(quiet)) = (&probe, &quiet) {
-            let backoff = Backoff::from(&*self.shared.settings.get());
-            quiet.hold_back(failure, clock.now(), &backoff);
-        }
-        probe.map_err(protocol_failure)
     }
 
     /// Opens the part file and tracks it; a fresh start first drops stale bytes.
@@ -170,16 +117,11 @@ impl Attempt<'_> {
 
     /// Fetches every missing range over the job's connections; on a halt,
     /// releases the part.
-    async fn transfer(
-        &mut self,
-        paced: Arc<Paced>,
-        source: SourceRef,
-        prepared: &Prepared,
-    ) -> Result<(), Halt> {
-        let host = hosts::key(&source.locator).filter(|_| prepared.can_split);
+    async fn transfer(&mut self, remote: Remote, paced: Arc<Paced>, prepared: &Prepared) -> Result<(), Halt> {
+        let host = hosts::key(&remote.source.locator).filter(|_| prepared.can_split);
         let open_end = prepared.resource.size.unwrap_or(RangeRequest::OPEN_END);
         let missing = prepared.progress.coverage().missing(open_end);
-        let (fetch, limits) = match self.fetching(paced, source, prepared).await {
+        let (fetch, limits) = match self.fetching(paced, remote, prepared).await {
             Ok(ready) => ready,
             Err(halt) => return Err(self.release(prepared, halt).await),
         };

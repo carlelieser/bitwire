@@ -10,7 +10,9 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::ports::JobRecord;
-use bw_testkit::fakes::{FakeNetEnv, FnvVerifier, MemoryState, MemoryStorage, PausedClock};
+use bw_testkit::fakes::{
+    FakeNetEnv, FnvVerifier, MemoryCredentials, MemoryState, MemoryStorage, PausedClock,
+};
 use tokio::time::Instant;
 
 use super::flowing::Flowing;
@@ -52,6 +54,7 @@ impl Limited {
             events: events.clone(),
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![Arc::new(FnvVerifier::default())],
+            credentials: Arc::new(MemoryCredentials::default()),
         };
         let engine = Engine::start(ports, settings, Layers::default())
             .await

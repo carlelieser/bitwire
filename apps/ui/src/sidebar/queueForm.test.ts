@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { LimitField, LimitRule, QueueView } from "../engine/rpc.gen";
+import type { ErrorField, LimitRule, QueueView } from "../engine/rpc.gen";
 import { EngineError } from "../engine/errors";
 import { canSave, createParams, draftOf, draftProblems, saveFailure, saveRefusal, updateParams } from "./queueForm";
 
@@ -80,7 +80,7 @@ describe("saveFailure", () => {
 
 describe("speed limit", () => {
   const limited = (downloadLimit: number) => queue({ downloadLimit });
-  const refusal = (field: LimitField, rule: LimitRule) => new EngineError({ code: 1104, message: "the engine's own words", data: { kind: "invalid_input", field, rule } });
+  const refusal = (field: ErrorField, rule: LimitRule) => new EngineError({ code: 1104, message: "the engine's own words", data: { kind: "invalid_input", field, rule } });
 
   it("shows the queue's stored limit, and none for a queue without one", () => {
     expect(draftOf(limited(5_000_000)).limit).toEqual({ isOn: true, amount: "5", unit: "MB" });

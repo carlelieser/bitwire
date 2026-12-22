@@ -1,5 +1,5 @@
 use bw_core::ids::{JobId, ResourceId};
-use bw_core::ports::{HostProfile, QueueRecord, ResourceRecord, StateWrite};
+use bw_core::ports::{HostProfile, QueueRecord, ResourceRecord, SealedContext, StateWrite};
 use bw_core::time::Timestamp;
 use bw_core::validator::Validator;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
@@ -10,12 +10,27 @@ use crate::codec::{
 };
 use crate::{checksums, jobs, log};
 
+/// Applies `writes` in one transaction. One that deletes a sealed request
+/// context also empties the WAL, whose older frames still hold it.
 pub fn commit(connection: &mut Connection, writes: Vec<StateWrite>) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
+    let mut erased = 0;
     for write in writes {
+        if let StateWrite::DeleteJob(id) = &write {
+            erased += transaction.execute("DELETE FROM request_ctx WHERE job_id = ?1", [id.to_string()])?;
+        }
         apply(&transaction, write)?;
     }
-    transaction.commit()
+    transaction.commit()?;
+    if erased > 0 {
+        truncate_wal(connection)?;
+    }
+    Ok(())
+}
+
+/// Copies the WAL into the database and empties it.
+pub fn truncate_wal(connection: &Connection) -> rusqlite::Result<()> {
+    connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
 }
 
 fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<()> {
@@ -37,6 +52,7 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         StateWrite::PutChecksums { job, checksums } => {
             checksums::put(transaction, job, &checksums).map(|()| checksums.len())
         }
+        StateWrite::PutRequestContext { job, sealed } => put_request_context(transaction, job, &sealed),
         StateWrite::DeleteJob(id) => transaction.execute("DELETE FROM jobs WHERE id = ?1", [id.to_string()]),
         StateWrite::AppendLog { job, entry } => log::append(transaction, job, &entry).map(|()| 1),
         StateWrite::PutLog { job, entries } => log::put(transaction, job, &entries).map(|()| entries.len()),
@@ -58,6 +74,18 @@ fn apply(transaction: &Transaction<'_>, write: StateWrite) -> rusqlite::Result<(
         ),
     }
     .map(|_| ())
+}
+
+fn put_request_context(
+    transaction: &Transaction<'_>,
+    job: JobId,
+    sealed: &SealedContext,
+) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "INSERT INTO request_ctx (job_id, nonce, ciphertext) VALUES (?1, ?2, ?3)
+         ON CONFLICT (job_id) DO UPDATE SET nonce = excluded.nonce, ciphertext = excluded.ciphertext",
+        params![job.to_string(), sealed.nonce, sealed.ciphertext],
+    )
 }
 
 fn put_resource(transaction: &Transaction<'_>, resource: &ResourceRecord) -> rusqlite::Result<usize> {
@@ -124,6 +152,21 @@ pub fn segment_map(connection: &mut Connection, resource: ResourceId) -> rusqlit
             "SELECT map FROM segment_maps WHERE resource_id = ?1",
             [resource.to_string()],
             |row| row.get(0),
+        )
+        .optional()
+}
+
+pub fn request_context(connection: &mut Connection, job: JobId) -> rusqlite::Result<Option<SealedContext>> {
+    connection
+        .query_row(
+            "SELECT nonce, ciphertext FROM request_ctx WHERE job_id = ?1",
+            [job.to_string()],
+            |row| {
+                Ok(SealedContext {
+                    nonce: row.get(0)?,
+                    ciphertext: row.get(1)?,
+                })
+            },
         )
         .optional()
 }

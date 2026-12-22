@@ -10,6 +10,7 @@ mod caps;
 mod checkpoint;
 mod claims;
 mod commands;
+mod contexts;
 mod disk_full;
 mod edit;
 mod engine;
@@ -50,7 +51,8 @@ use std::time::Duration;
 use bw_core::api::settings::{RemoteChange, UpdateChannel};
 use bw_core::insecure_hosts::InsecureHosts;
 use bw_core::ports::{
-    ClockPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort, VerifyPort,
+    ClockPort, CredentialPort, EventSink, NetEnvPort, Preallocate, ProtocolPort, StatePort, StoragePort,
+    VerifyPort,
 };
 use bw_core::request::RequestOptions;
 
@@ -78,6 +80,8 @@ pub struct Ports {
     pub net_env: Arc<dyn NetEnvPort>,
     /// Checksum algorithms; a checksum none of them computes is not enforced.
     pub verifiers: Vec<Arc<dyn VerifyPort>>,
+    /// Holds the key that seals request contexts at rest.
+    pub credentials: Arc<dyn CredentialPort>,
 }
 
 /// What the clipboard monitor offers until `clipboard.extensions` says otherwise.

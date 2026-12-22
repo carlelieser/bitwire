@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use bw_core::request::SourceRef;
 
+use super::remote::Remote;
 use super::{Attempt, Prepared, stopped};
 use crate::actor::Halt;
 use crate::bandwidth::{Pace, Paced};
@@ -16,16 +17,17 @@ impl Attempt<'_> {
     pub(super) async fn fetching(
         &self,
         paced: Arc<Paced>,
-        source: SourceRef,
+        remote: Remote,
         prepared: &Prepared,
     ) -> Result<(Fetch, Limits), Halt> {
         let range_checks = self.range_checks(prepared).await?;
-        let limits = self.limits(prepared, &source, paced.pace()).await;
+        let limits = self.limits(prepared, &remote.source, paced.pace()).await;
         let fetch = Fetch {
             protocol: paced,
             storage: Arc::clone(&self.shared.storage),
             progress: Arc::clone(&prepared.progress),
-            source,
+            source: remote.source,
+            context: remote.context,
             validator: prepared.resource.validator.clone(),
             size: prepared.resource.size,
             options: self.shared.settings.get().request_options(),

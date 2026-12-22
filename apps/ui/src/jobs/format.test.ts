@@ -71,6 +71,14 @@ describe("state text", () => {
   it("marks failures in danger with what went wrong", () => {
     expect(stateText({ state: "failed", error: { kind: "link_expired" } })).toEqual({ label: "Failed · link expired", tone: "danger" });
   });
+
+  it("words a failure by its detail before its kind", () => {
+    const failed = (detail: "credentials_unavailable" | "credentials_unreadable" | "unresolved_host") => stateText({ state: "failed", error: { kind: "storage", detail } }).label;
+
+    expect(failed("credentials_unavailable")).toBe("Failed · keychain unavailable");
+    expect(failed("credentials_unreadable")).toBe("Failed · saved cookies unreadable");
+    expect(failed("unresolved_host")).toBe("Failed · can't write the file");
+  });
 });
 
 describe("waiting state text", () => {
