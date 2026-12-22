@@ -265,4 +265,19 @@ describe("the Filter popover", () => {
     expect(button().getAttribute("aria-expanded")).toBe("true");
     expect(button().hasAttribute("data-expanded")).toBe(true);
   });
+
+  it("puts the focus in the first field when Clear empties the fields and disables itself", async () => {
+    await mountMainWindow();
+    const user = await openPopover();
+    await user.click(screen.getByRole("checkbox", { name: "Failed" }));
+    const clear = screen.getByRole("button", { name: "Clear" });
+    clear.focus();
+
+    await user.keyboard("{Enter}");
+    await applied();
+
+    expect((clear as HTMLButtonElement).disabled).toBe(true);
+    expect(labelOf(document.activeElement)).toBe("Downloading");
+    expect(screen.getByRole("dialog", { name: "Filter downloads" }).contains(document.activeElement)).toBe(true);
+  });
 });

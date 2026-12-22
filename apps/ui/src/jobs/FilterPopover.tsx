@@ -24,6 +24,13 @@ export function filterLabel(count: number): string {
 
 export function FilterPopover(props: FilterPopoverProps) {
   const [isOpen, setOpen] = createSignal(false);
+  let panel: HTMLDivElement | undefined;
+  /** Clear disables itself once the fields are empty, which would leave the focus nowhere. */
+  const clear = () => {
+    props.onClear();
+    panel?.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)")?.focus();
+
+  };
   const fields = () => ({ filters: props.filters, onChange: props.onChange });
   return (
     <Popover
@@ -39,13 +46,13 @@ export function FilterPopover(props: FilterPopoverProps) {
         </>
       }
     >
-      <div class="filter-panel">
+      <div class="filter-panel" ref={panel}>
         <StateField {...fields()} />
         {props.queues.size > 0 ? <QueueField {...fields()} queues={props.queues} /> : null}
         <DateField {...fields()} problems={props.resolved.problems} />
         <SizeField {...fields()} problems={props.resolved.problems} />
         <div class="filter-footer">
-          <Button disabled={isUnfiltered(props.filters)} onClick={props.onClear}>
+          <Button disabled={isUnfiltered(props.filters)} onClick={clear}>
             Clear
           </Button>
         </div>

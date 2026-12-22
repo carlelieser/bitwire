@@ -1089,7 +1089,8 @@ the code and data.
   region, so it is announced as it appears, and the input that is wrong is
   marked invalid and described by it; of a range that runs backwards both
   inputs are wrong. The engine is never sent a value it would refuse.
-- **Clear** empties every field and is disabled while they are empty. The
+- **Clear** empties every field and is disabled while they are empty; it puts
+  the focus in the first field, as it cannot keep it. The
   fields stay across views and across the engine's restarts, as the search
   text does, and are not kept when the app closes.
 - The list shows the jobs of the sidebar view that the query and the filters
