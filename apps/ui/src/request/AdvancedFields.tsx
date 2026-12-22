@@ -6,24 +6,13 @@
 import { createUniqueId, Show } from "solid-js";
 
 import { FieldMessage, Stepper } from "../components";
+import type { RequestFieldsProps } from "./fieldProps";
 import { HeaderList } from "./HeaderList";
-import { CONNECTIONS, connectionsOf, connectionsProblem, type RequestDraft, type SavedRequest, savedSummary } from "./model";
-import type { OptionField, RequestRefusals } from "./refusal";
+import { CONNECTIONS, connectionsOf, connectionsProblem, savedSummary } from "./model";
 import { SavedChoice } from "./SavedChoice";
 import { SecretInput } from "./SecretInput";
+import { SignInOption } from "./SignInField";
 import "./request.css";
-
-export interface RequestFieldsProps {
-  draft: RequestDraft;
-  /** What the job has saved; absent when adding. */
-  saved?: SavedRequest | undefined;
-  refusals: RequestRefusals;
-  onChange: (change: Partial<RequestDraft>) => void;
-  /** Lets a stale refusal go when its field is edited. */
-  onEdit: (field: OptionField) => void;
-  /** What the job's own limit or connections became elsewhere since the person typed over them, in words. */
-  movedTo?: Partial<Record<"connections" | "downloadLimit", string>>;
-}
 
 /** The quiet hint under a field whose saved value moved after the person typed. */
 export function movedHint(value: string): string {
@@ -71,6 +60,7 @@ export function AdvancedFields(props: RequestFieldsProps) {
     <>
       <HeadersOption {...props} />
       <CookiesOption {...props} />
+      <SignInOption {...props} />
       <TextOption {...props} field="userAgent" label="User agent" placeholder="Bitwire's own" />
       <TextOption {...props} field="referrer" label="Referrer" placeholder="https://example.com/page" />
     </>

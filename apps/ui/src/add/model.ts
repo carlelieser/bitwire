@@ -6,6 +6,7 @@ import { readChecksum, trimEdge } from "../checksum/text";
 import type { AddEntry, AddInput, AddOptions, EngineApi, JobView, OnDuplicate, ProbeResult, PublishedChecksum } from "../engine/rpc.gen";
 import { blankDraft, draftProblem, entryOptions, type RequestDraft } from "../request/model";
 import type { RequestRefusals } from "../request/refusal";
+import { linkWithoutLogin } from "../request/signIn";
 
 /** What the input box held: entries to probe, and lines that aren't inputs. */
 export interface Parsed {
@@ -152,7 +153,7 @@ export function suggestedName(entry: Entry): string {
   }
   const url = URL.parse(entry.input);
   const segment = url?.pathname.split("/").filter((part) => part.length > 0).pop();
-  return segment === undefined ? entry.input : decodeURIComponent(segment);
+  return segment === undefined ? linkWithoutLogin(entry.input) : decodeURIComponent(segment);
 }
 
 /** The name typed for the row, else the suggested one. */
@@ -172,7 +173,7 @@ function nameForRules(entry: Entry): string {
     return found;
   }
   const url = URL.parse(entry.input);
-  return url === null ? entry.input : decodeURIComponent(url.pathname.split("/").pop() ?? "");
+  return url === null ? linkWithoutLogin(entry.input) : decodeURIComponent(url.pathname.split("/").pop() ?? "");
 }
 
 /** The category the rules give the row now: the name the engine will save it under, and the media type its probe reported; none while the probe that names the row is still running. */

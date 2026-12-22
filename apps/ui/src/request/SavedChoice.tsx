@@ -14,7 +14,7 @@ export interface SavedChoiceProps {
 }
 
 /** Where focus goes after a choice, so the keyboard is not left on a button that has gone. */
-const FOCUS_AFTER = { replace: "input", remove: "[data-action='keep']", keep: "[data-action='replace']" } as const;
+const FOCUS_AFTER = { replace: "input:not([type='radio'])", remove: "[data-action='keep']", keep: "[data-action='replace']" } as const;
 
 function ChoiceButton(props: { action: "keep" | "replace" | "remove"; label: string; onClick: () => void }) {
   return (

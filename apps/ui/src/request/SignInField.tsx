@@ -1,0 +1,111 @@
+// The sign-in of the Advanced section (FEATURES §5 "Advanced"): a user name and
+// password or a token, kept out of the page once saved. A saved one shows only
+// that it is set, and is replaced or removed; nothing typed sends nothing.
+
+import { createUniqueId, Show } from "solid-js";
+
+import { Checkbox, FieldMessage, SegmentedControl } from "../components";
+import type { CredentialsScheme } from "../engine/rpc.gen";
+import type { RequestFieldsProps } from "./fieldProps";
+import { SavedChoice } from "./SavedChoice";
+import { SecretInput } from "./SecretInput";
+import { hasLinkLogin, isUnencrypted, replacementOf, type SignInDraft, signInSummary } from "./signIn";
+
+const KINDS: readonly { value: CredentialsScheme; label: string }[] = [
+  { value: "password", label: "User name and password" },
+  { value: "bearer", label: "Bearer token" },
+];
+
+const UNENCRYPTED_WARNING = "This link uses http, so anyone on the network could read the sign-in. It is sent only if you allow it.";
+const LINK_LOGIN_NOTE = "This link holds a user name and password. Bitwire signs in with them unless you type a sign-in here, and keeps them out of the link it saves.";
+
+interface FieldsProps extends RequestFieldsProps {
+  value: SignInDraft;
+  edit: (change: Partial<SignInDraft>) => void;
+}
+
+function UserNameInput(props: FieldsProps & { id: string; messageId: string }) {
+  const isInvalid = () => props.refusals.credentials?.signIn === "userName";
+  return (
+    <div class="bw-field">
+      <label for={props.id}>User name</label>
+      <input
+        id={props.id}
+        class="bw-input request-mono"
+        spellcheck={false}
+        autocomplete="off"
+        aria-invalid={isInvalid()}
+        aria-describedby={isInvalid() ? props.messageId : undefined}
+        value={props.value.userName}
+        onInput={(event) => props.edit({ userName: event.currentTarget.value })}
+      />
+    </div>
+  );
+}
+
+function SecretField(props: FieldsProps & { id: string; messageId: string; part: "password" | "token"; label: string }) {
+  const isInvalid = () => props.refusals.credentials?.signIn === props.part;
+  return (
+    <div class="bw-field">
+      <label for={props.id}>{props.label}</label>
+      <SecretInput
+        id={props.id}
+        label={props.label}
+        autocomplete="new-password"
+        value={props.value[props.part]}
+        isInvalid={isInvalid()}
+        describedBy={isInvalid() ? props.messageId : undefined}
+        onInput={(text) => props.edit({ [props.part]: text })}
+      />
+    </div>
+  );
+}
+
+function Fields(props: FieldsProps) {
+  const id = createUniqueId();
+  const messageId = `${id}-message`;
+  return (
+    <div class="request-signin">
+      <span class="request-label">Sign-in</span>
+      <SegmentedControl label="Sign in with" value={props.value.scheme} options={KINDS} onChange={(scheme) => props.edit({ scheme })} />
+      <Show
+        when={props.value.scheme === "password"}
+        fallback={<SecretField {...props} id={`${id}-token`} messageId={messageId} part="token" label="Token" />}
+      >
+        <UserNameInput {...props} id={`${id}-user`} messageId={messageId} />
+        <SecretField {...props} id={`${id}-password`} messageId={messageId} part="password" label="Password" />
+      </Show>
+      <Show when={isUnencrypted(props.input)}>
+        <FieldMessage id={`${id}-http`} severity="warning" text={UNENCRYPTED_WARNING} />
+        <Checkbox label="Allow sending it unencrypted" isChecked={props.value.allowUnencrypted} onChange={(allowUnencrypted) => props.edit({ allowUnencrypted })} />
+      </Show>
+      <Show when={props.refusals.credentials}>{(refusal) => <FieldMessage id={messageId} severity="danger" text={refusal().text} />}</Show>
+    </div>
+  );
+}
+
+export function SignInOption(props: RequestFieldsProps) {
+  const noteId = createUniqueId();
+  const value = () => (props.draft.signIn.kind === "set" ? props.draft.signIn.value : undefined);
+  const edit = (change: Partial<SignInDraft>) => {
+    props.onChange({ signIn: { kind: "set", value: { ...(value() ?? replacementOf(props.saved?.signIn)), ...change } } });
+    props.onEdit("credentials");
+  };
+  return (
+    <>
+      <SavedChoice
+        label="Sign-in"
+        summary={signInSummary(props.saved?.signIn)}
+        kind={props.draft.signIn.kind}
+        onKeep={() => props.onChange({ signIn: { kind: "keep" } })}
+        onReplace={() => props.onChange({ signIn: { kind: "set", value: replacementOf(props.saved?.signIn) } })}
+        onRemove={() => props.onChange({ signIn: { kind: "clear" } })}
+      >
+        <Show when={value()}>{(shown) => <Fields {...props} value={shown()} edit={edit} />}</Show>
+      </SavedChoice>
+      <Show when={props.input !== undefined && hasLinkLogin(props.input)}>
+        <FieldMessage id={noteId} severity="info" text={LINK_LOGIN_NOTE} />
+      </Show>
+    </>
+  );
+}

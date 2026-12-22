@@ -6,6 +6,7 @@ import { formatSize, type SizeBase, VIEW_LABELS, viewState } from "../jobs/forma
 import { FileIcon } from "../jobs/icons";
 import type { AddForm } from "./form";
 import { entryOptions } from "../request/model";
+import { linkWithoutLogin } from "../request/signIn";
 import { blocksAdding, displayName, hasBadChecksum, hasOptionProblem, type Entry, typeLabel } from "./model";
 
 const CHOICES = [
@@ -31,7 +32,7 @@ function EntryRow(props: { entry: Entry; form: AddForm; sizeBase: SizeBase }) {
     <div class="add-entry" role="listitem" aria-current={props.form.entries().length > 1 && props.form.selected()?.input === props.entry.input} onClick={() => props.form.select(props.entry.input)} onFocusIn={() => props.form.select(props.entry.input)}>
       <input type="checkbox" checked={props.entry.isChecked} aria-label={`Add ${name()}`} onChange={() => props.form.toggle(props.entry.input)} />
       <FileIcon extension={extension()} />
-      <span class="add-entry-name" title={props.entry.input}>
+      <span class="add-entry-name" title={linkWithoutLogin(props.entry.input)}>
         {name()}
       </span>
       <Show when={props.entry.status.kind !== "failed"}>

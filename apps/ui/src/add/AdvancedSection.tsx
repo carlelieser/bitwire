@@ -23,6 +23,7 @@ export function AdvancedSection(props: AdvancedSectionProps) {
   revealOnChange(() => (needsAttention().length === 0 ? "" : `${props.entry.input} ${needsAttention().join()}`), props.state.reveal);
   const fields = () => ({
     draft: props.entry.request,
+    input: props.entry.input,
     refusals: props.entry.refusals,
     onChange: (change: Parameters<AddForm["changeRequest"]>[1]) => props.form.changeRequest(props.entry.input, change),
     onEdit: (field: Parameters<AddForm["edited"]>[1]) => props.form.edited(props.entry.input, field),

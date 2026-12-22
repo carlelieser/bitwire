@@ -67,3 +67,13 @@
 .request-connections .bw-stepper .bw-input {
   width: 128px;
 }
+
+.request-signin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.request-signin .bw-field {
+  margin: 0;
+}
