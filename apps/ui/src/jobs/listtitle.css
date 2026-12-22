@@ -10,11 +10,13 @@
 
 .job-list-title h1 {
   margin: 0;
+  white-space: nowrap;
   font: var(--type-heading-weight) var(--type-heading-size) / var(--type-heading-line) var(--type-heading-family);
 }
 
 .job-list-title .count {
   color: var(--ink-muted);
+  white-space: nowrap;
 }
 
 .empty-state {
@@ -25,10 +27,6 @@
   align-items: center;
   justify-content: center;
   color: var(--ink-muted);
-}
-
-.job-list-title .bw-button {
-  margin-left: auto;
 }
 
 .empty-state .bw-button {

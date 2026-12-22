@@ -25,12 +25,15 @@ export class Simulation {
   private readonly hashed = new Map<string, number>();
   /** Jobs that stay part-way through verifying, so the state can be looked at. */
   private readonly held: ReadonlyMap<string, number>;
+  /** Jobs that change between running and paused on every tick. */
+  private readonly flipping: ReadonlySet<string>;
 
-  constructor(jobs: FakeJobs, bus: EventBus, sample: Pick<SampleJobs, "retrying" | "held">) {
+  constructor(jobs: FakeJobs, bus: EventBus, sample: Pick<SampleJobs, "retrying" | "held" | "flipping">) {
     this.jobs = jobs;
     this.bus = bus;
     this.retrying = new Set(sample.retrying);
     this.held = new Map(sample.held.map((held) => [held.id, held.verifiedBytes]));
+    this.flipping = new Set(sample.flipping);
   }
 
   /** One second passes; `now` is Unix seconds. */
@@ -45,7 +48,9 @@ export class Simulation {
   }
 
   private advance(entry: JobView, now: number, progress: JobProgress[]): void {
-    if (entry.state === "queued" && this.jobs.starting.delete(entry.id)) {
+    if (this.flipping.has(entry.id)) {
+      this.flip(entry, now);
+    } else if (entry.state === "queued" && this.jobs.starting.delete(entry.id)) {
       this.jobs.change(entry.id, { state: "active", startedAt: now });
     } else if (entry.state === "active") {
       this.download(entry, now, progress);
@@ -54,6 +59,14 @@ export class Simulation {
       this.jobs.change(entry.id, { state: "active", retryAt: undefined, startedAt: now });
     } else if (entry.state === "verifying") {
       this.verify(entry, now, progress);
+    }
+  }
+
+  private flip(entry: JobView, now: number): void {
+    if (entry.state === "active") {
+      this.jobs.change(entry.id, { state: "paused", pausedReason: "user", startedAt: undefined });
+    } else {
+      this.jobs.change(entry.id, { state: "active", pausedReason: undefined, startedAt: now });
     }
   }
 

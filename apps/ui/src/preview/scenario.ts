@@ -6,6 +6,7 @@ import { integrityJobs } from "./integrityJobs";
 import { type SampleJobs, sampleJobs } from "./jobs";
 import { logJobs } from "./logJobs";
 import { manyJobs } from "./manyJobs";
+import { BUSY_TICK_MS, busySearchJobs, searchJobs } from "./searchJobs";
 import { requestJobs, requestTabJobs } from "./requestJobs";
 import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
@@ -88,6 +89,9 @@ export const SCENARIOS = {
   "request-options": { ...EVERYTHING, description: "Downloads with request options saved: all of them, headers only, a cookie only, none, one downloading, and four whose keychain fails (`keychain-read-locked`, `-read-lost`, `-save-locked`, `-save-lost` in the name). A link with `needs-cookie` answers 403 until a cookie is given, one with `keychain-locked` or `keychain-unreadable` is refused as an add with a locked or an unreadable-key keychain is.", jobs: requestJobs },
   request: { ...EVERYTHING, description: "The Request tab, with these downloads: `options-all-saved` (every option saved), `options-headers-only`, `options-cookie-only`, `options-none`, `options-while-downloading`, `options-finished` (a referrer, no **Edit…**), `options-slow-read` (every read takes 4 s: the loading line), `options-keychain-read-locked` and `options-keychain-read-lost` (reading the options fails and stays failed), `options-keychain-read-recovers` (a locked keychain: four reads fail, the fifth, **Retry** after the automatic ones, answers), and `options-keychain-save-locked` and `options-keychain-save-lost` (their reads answer; saving in the editor fails).", jobs: requestTabJobs },
   log: { ...EVERYTHING, description: "Logs on the Log tab: every entry kind, 500 entries over three days, evicted earlier entries, an empty log, and one gaining an entry a second.", jobs: logJobs },
+  search: { ...EVERYTHING, description: "Search: 1,200 quarterly reports (a search for \"report\" reads two pages), 6,000 archives (a search for \"archive\" reads six pages, each taking 0.7 s, so the pages are seen arriving) and three running downloads, names with accents, `ß`, strokes, a host written in Unicode (`bücher`), and Chinese, Japanese, and Thai text; a search for \"slow\" answers after 4 s; a query of 17 words or 1,025 bytes is refused. `bitwirePreview.engine.queryReads` lists the reads.", jobs: searchJobs },
+  "search-busy": { ...EVERYTHING, description: "The search scenario with an engine that is never quiet: four downloads change between running and paused ten times a second, so job.state events keep coming. A search reads nothing for them (see `bitwirePreview.engine.queryReads`).", jobs: busySearchJobs, progressEveryMs: BUSY_TICK_MS },
+  "search-reconnects": { ...EVERYTHING, description: "The search scenario, with the engine going away after 10 s and answering the first reconnect.", jobs: searchJobs, connection: { kind: "drops", afterMs: 10_000, recoversOn: 1 } },
   "empty-cleared": { ...EVERYTHING, description: "No downloads left after a cleared history.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null },
   "log-reconnects": { ...EVERYTHING, description: "The log scenario, with the engine going away after 10 s and answering the first reconnect.", jobs: logJobs, connection: { kind: "drops", afterMs: 10_000, recoversOn: 1 } },
   "low-space": { ...EVERYTHING, description: "2 GB free: the add dialog warns for 4.7 GB (a link with `big`).", space: { kind: "free", freeBytes: 2 * GB } },
