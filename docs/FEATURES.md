@@ -2053,8 +2053,10 @@ shows Automatic with the job's category and says "Chosen from the name and
 type of the file."; for one set by hand (`isCategoryChosen`) it shows that
 category and says "Chosen by hand. Choose Automatic to go back to the rules."
 **Save** sends the category chosen, or `null` for Automatic, so the name and
-the media type decide again; for a job set by hand, Automatic shows the
-category the rules would give its name and media type now. A lone finished job
+the media type decide again; for a job set by hand, or once its Name has been
+changed in the sheet (the engine sorts a job again when it is renamed),
+Automatic shows the category the rules would give the name typed and the media
+type now. A lone finished job
 (**Edit…** is listed for one finished job, not for several) opens a sheet with
 this field alone, whose **Save** sends only the category (F-3.3). A refusal
 (`data.field` `category`) shows "This category no longer exists. Choose

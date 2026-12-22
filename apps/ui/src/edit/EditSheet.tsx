@@ -149,13 +149,14 @@ function FolderField(props: { form: EditForm; sheet: EditSheetProps }) {
 function CategoryOption(props: { form: EditForm; job: JobView | undefined }) {
   const { form } = props;
   const items = () => (form.categories().isLoaded ? form.categories().items : undefined);
-  /** What the rules pick: the category the engine reports while it is theirs, else the one this name and type give. */
+  /** What the rules pick: the category the engine reports while it is theirs and the name is as the job has it, else the one the name typed and the type give (a rename sorts it again). */
   const automatic = () => {
     const found = items();
     if (found === undefined || props.job === undefined) {
       return undefined;
     }
-    return props.job.isCategoryChosen ? assignCategory(form.value("name"), props.job.mime, found) : props.job.category;
+    const isSorting = props.job.isCategoryChosen || form.draft().name !== undefined;
+    return isSorting ? assignCategory(form.value("name"), props.job.mime, found) : props.job.category;
   };
   return (
     <CategoryField

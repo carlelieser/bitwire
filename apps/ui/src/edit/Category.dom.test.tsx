@@ -43,6 +43,19 @@ describe("the editor's Category field", () => {
     expect(screen.getByText("Chosen from the name and type of the file.")).toBeTruthy();
   });
 
+  it("follows the name typed for a job the rules sorted, as the engine sorts again when it is renamed, and goes back with the name", async () => {
+    const { user } = await open("holiday-photos.zip");
+    expect(trigger().textContent).toBe("Automatic (Archives)");
+
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "holiday.mp4");
+    expect(trigger().textContent).toBe("Automatic (Video)");
+
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "holiday-photos.zip");
+    expect(trigger().textContent).toBe("Automatic (Archives)");
+  });
+
   it("shows a category chosen by hand, and sends null when it is handed back to the rules", async () => {
     const { calls, job, user } = await open(CHOSEN_BY_HAND);
     expect(trigger().textContent).toBe("Documents");
