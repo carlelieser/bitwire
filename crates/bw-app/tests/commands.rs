@@ -4,6 +4,7 @@ use bw_app::{AddJob, AppError};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
+use bw_core::log::LogEvent;
 use bw_core::ports::{AdapterFailure, Retry};
 use support::{BLOCK, Fixture, GatedProtocol, URL, body, folder};
 
@@ -54,6 +55,8 @@ async fn a_retry_goes_on_from_the_bytes_already_on_disk() {
     fixture.wait_for_state(id, State::Complete).await;
     assert_eq!(first_open_after(&fixture, earlier), 2 * BLOCK);
     assert!(has_the_whole_file(&fixture));
+    let logged = fixture.logged(id).await;
+    assert!(logged.contains(&LogEvent::Retried), "{logged:?}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -84,6 +87,8 @@ async fn a_new_link_replaces_the_expired_one_and_keeps_progress() {
 
     fixture.wait_for_state(id, State::Complete).await;
     assert_eq!(first_open_after(&fixture, earlier), 2 * BLOCK);
+    let logged = fixture.logged(id).await;
+    assert!(logged.contains(&LogEvent::LinkUpdated), "{logged:?}");
 }
 
 #[tokio::test(start_paused = true)]

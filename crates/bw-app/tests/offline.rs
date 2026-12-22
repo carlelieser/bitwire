@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use bw_app::Settings;
 use bw_core::job::{JobErrorKind, State};
+use bw_core::log::LogEvent;
 use bw_core::ports::{AdapterFailure, DomainEvent, Retry};
 use support::quiet_host::{GATE, add, at, complete, requests_to, settings, start_with};
 use support::{BLOCK, Fixture, GatedProtocol, PausedClock, URL};
@@ -59,6 +60,8 @@ async fn an_outage_consumes_no_attempts() {
         "no time is known while the network is down"
     );
     assert_eq!(probes_during, 1, "no request while offline");
+    let logged = fixture.logged(id).await;
+    assert!(logged.contains(&LogEvent::Offline), "{logged:?}");
 }
 
 #[tokio::test(start_paused = true)]

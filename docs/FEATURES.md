@@ -1050,12 +1050,40 @@ A weak algorithm (MD5, SHA-1) carries the word "Weak" under its name in the
 digest longer than 13 digits shows its first 6 and last 6, the whole value in
 its tooltip and in the text screen readers read.
 
-**Log:** the job's events from the `events` table: time (`HH:MM:SS`, date
-headers between days), level icon (info, warning, error), message.
-Toolbar: level toggles and **Copy log** (redacted text). Follows new
-entries while scrolled to the bottom; scrolling up stops following and
-shows **Jump to latest**. When older events were evicted from the ring, the
-first line reads "Earlier entries were removed."
+**Log:** the job's events from the `events` table: time (`HH:MM:SS`, with
+the date when it is not today), level icon (info, warning, error), message.
+Toolbar: level toggles and **Copy log**, which copies the entries the tab
+shows, as they read. Follows new entries while scrolled to the bottom;
+scrolling up stops following and shows **Jump to latest**. When the log's
+bounds dropped older entries (`hasEarlier`), the first line reads "Earlier
+entries were removed." The entry kinds, their bounds, and what they leave
+out are in ARCHITECTURE §8.1; each reads:
+
+| Kind | Message |
+| --- | --- |
+| `added` | "Added" |
+| `started` | "Started" |
+| `redirected` | "Redirected to {to}" |
+| `downloading` | "Downloading {size}, resumable", "Downloading {size}, not resumable"; "size unknown" for {size} without `totalBytes` |
+| `connection_failed` | "A connection failed: {message}. Retrying it."; with `count` above 1, "Connections failed {count} times from {firstAt} to {time}: {message}. Retrying." |
+| `retrying` | "{message}. Retrying at {time}." |
+| `offline` | "Waiting for the network." |
+| `host_busy` | "The server asked to wait until {time}." |
+| `paused` | "Paused", then for a reason other than `user`: "with all downloads", "with its queue", "because the disk is full", "because a plugin is off", "until you answer" |
+| `resumed` | "Resumed" |
+| `verifying` | "Verifying" |
+| `verified` | "Matches its {algorithms} checksum" |
+| `checksum_mismatch` | "Doesn't match its {algorithm} checksum. Downloading again." |
+| `completed` | "Completed" |
+| `failed` | "Failed: {message}", else "Failed"; with `storage`, "Failed: couldn't write {file}: {reason}", where {file} is "the file" without `file` and {reason} by `storage.kind` is "the disk is full" (`no_space`), "Bitwire can't write to this folder" (`permission_denied`), "the folder is gone" (`not_found`), "a file of that name is in the way" (`already_exists`), else {message} |
+| `stopped` | "Bitwire quit. Queued again at the next start." |
+| `interrupted` | "Bitwire stopped while this was running. Queued again." |
+| `retried` | "Retried" |
+| `link_updated` | "Link updated" |
+
+{time} is the entry's `retryAt` for `retrying` and `host_busy`, else its
+time, and {firstAt} the first failure's time; each reads as the time column
+does.
 
 **Request:** read-only method, URL, user agent, referrer, custom headers,
 and cookies (count and names). Cookie values show as `••••` with a **Show**

@@ -3,6 +3,7 @@
 mod changes;
 mod clock;
 mod events;
+mod log;
 mod manual_clock;
 mod net_env;
 mod paused_clock;

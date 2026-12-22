@@ -13,6 +13,9 @@ pub struct GetParams {
     /// Extra parts of the job to return.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub include: Vec<Include>,
+    /// With `include: ["log"]`: only entries whose `seq` is greater.
+    #[serde(default, rename = "logAfter", skip_serializing_if = "Option::is_none")]
+    pub log_after: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -22,6 +25,8 @@ pub enum Include {
     Segments,
     /// The running connections.
     Connections,
+    /// The job's stored events, oldest first.
+    Log,
 }
 
 /// The bytes of a job's file that are written.

@@ -7,6 +7,7 @@ use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
+use crate::log::{JobLog, LogEntry, LoggedEntry};
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -38,6 +39,18 @@ pub trait StatePort: Send + Sync {
     /// Jobs whose name or URL matches every word of `query`, newest first.
     async fn search(&self, query: &str) -> Result<Vec<JobId>, StateError>;
 
+    /// The log of a job that exists, oldest first; with `after`, only
+    /// entries after that `seq`.
+    async fn job_log(&self, job: JobId, after: Option<u64>) -> Result<JobLog, StateError>;
+
+    /// The job with its log as [`StatePort::job_log`] reads it, in one
+    /// read, so no commit lands between the two; `None` for no such job.
+    async fn job_with_log(
+        &self,
+        job: JobId,
+        after: Option<u64>,
+    ) -> Result<Option<(JobRecord, JobLog)>, StateError>;
+
     /// Overwrites what deleted records left behind in the store's files, so
     /// a forgotten job cannot be read back from them (F-7.3).
     async fn purge(&self) -> Result<(), StateError>;
@@ -59,8 +72,20 @@ pub enum StateWrite {
         job: JobId,
         checksums: Vec<Checksum>,
     },
-    /// Removes a job with its resources and segment maps.
+    /// Removes a job with its resources, segment maps, and log.
     DeleteJob(JobId),
+    /// Adds an entry to the job's log, which must exist, and drops the
+    /// oldest rows past the bounds (`ENTRIES_PER_JOB`, `ENTRIES_KEPT`).
+    AppendLog {
+        job: JobId,
+        entry: LogEntry,
+    },
+    /// Puts back entries a removal took, with their `seq`, and drops the
+    /// oldest rows past the bounds.
+    PutLog {
+        job: JobId,
+        entries: Vec<LoggedEntry>,
+    },
     /// Inserts or replaces a resource; its job must exist.
     PutResource(ResourceRecord),
     PutSegmentMap {

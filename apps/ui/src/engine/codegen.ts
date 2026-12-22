@@ -76,6 +76,10 @@ function declaration(name: string, schema: Schema): string {
   if (schema.properties === undefined) {
     return `${comment}export type ${name} = ${typeOf(schema)};\n`;
   }
+  const variants = schema.anyOf ?? schema.oneOf;
+  if (variants !== undefined) {
+    return `${comment}export type ${name} = ${objectBody(schema, "")} & (${variants.map(typeOf).join(" | ")});\n`;
+  }
   return `${comment}export interface ${name} ${objectBody(schema, "")}\n`;
 }
 
