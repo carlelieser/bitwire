@@ -21,6 +21,7 @@ pub struct Limited {
     pub engine: Engine,
     pub protocol: Arc<Flowing>,
     pub storage: Arc<MemoryStorage>,
+    pub state: Arc<MemoryState>,
     events: Arc<Events>,
 }
 
@@ -42,8 +43,9 @@ impl Limited {
     pub async fn start(protocol: Flowing, settings: Settings) -> Self {
         let protocol = Arc::new(protocol);
         let (events, storage) = (Arc::new(Events::default()), storage());
+        let state = Arc::new(MemoryState::default());
         let ports = Ports {
-            state: Arc::new(MemoryState::default()),
+            state: state.clone(),
             storage: storage.clone(),
             protocols: vec![protocol.clone()],
             clock: Arc::new(PausedClock::default()),
@@ -58,6 +60,7 @@ impl Limited {
             engine,
             protocol,
             storage,
+            state,
             events,
         }
     }
