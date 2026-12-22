@@ -12,8 +12,6 @@ use crate::paths::{self, Endpoint};
 pub struct Surroundings {
     /// `BITWIRE_DATA_DIR`: the data and config folders, both in it.
     pub moved: Option<PathBuf>,
-    /// The running program's folder, when a `portable.flag` is in it (F-7.2).
-    pub portable: Option<PathBuf>,
     /// The platform's per-user data folder (`dirs::data_local_dir`).
     pub data_base: Option<PathBuf>,
     /// The platform's per-user config folder (`dirs::config_dir`).
@@ -32,17 +30,11 @@ pub struct Location {
 }
 
 /// Where the engine lives, first match wins: `explicit` (a `--data-dir`
-/// flag), portable mode on Windows and Linux, `BITWIRE_DATA_DIR`, then the
-/// platform's per-user folders. None when nothing gives a folder.
+/// flag), `BITWIRE_DATA_DIR`, then the platform's per-user folders. None
+/// when nothing gives a folder.
 pub fn locate(surroundings: &Surroundings, explicit: Option<&Path>) -> Option<Location> {
-    let portable = surroundings
-        .portable
-        .as_ref()
-        .filter(|_| cfg!(any(windows, target_os = "linux")))
-        .map(|dir| dir.join("data"));
     let in_one = explicit
         .map(Path::to_path_buf)
-        .or(portable)
         .or_else(|| surroundings.moved.clone());
     let (data, config) = match in_one {
         Some(dir) => (dir.clone(), dir),

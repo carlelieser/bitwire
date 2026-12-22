@@ -4,7 +4,6 @@
 //! library and ends as `bitwired` does when that refuses.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 
 use bitwire_desktop::link::{self, Failure, Folders, Reason};
@@ -15,6 +14,8 @@ use bw_engine::{Engine, EngineConfig, NoPolicy, TomlPolicy};
 const DATA_DIR: &str = "BITWIRE_TEST_DATA_DIR";
 const CONFIG_DIR: &str = "BITWIRE_TEST_CONFIG_DIR";
 const POLICY: &str = "BITWIRE_TEST_POLICY";
+/// A notice the stand-in says after its refusal, as `bitwired` does.
+const NOTICE: &str = "BITWIRE_TEST_NOTICE";
 const BAD_FILE: &str = "[connections]\nper_jobs = 2\n";
 
 #[test]
@@ -38,7 +39,11 @@ fn engine() {
                 engine.shutdown().await;
             }
             Err(error) => {
+                eprintln!("{}", error.refused().line());
                 eprintln!("bitwired: {error}");
+                if let Some(notice) = std::env::var_os(NOTICE) {
+                    eprintln!("{}", notice.display());
+                }
                 std::process::exit(i32::from(error.exit_code()));
             }
         }
@@ -52,13 +57,7 @@ fn launcher(dir: &Path, environment: &str) -> PathBuf {
         "#!/bin/sh\n{environment}\nBITWIRE_TEST_DATA_DIR=\"$2\" BITWIRE_TEST_CONFIG_DIR=\"$4\" exec '{}' --exact engine --ignored --test-threads=1 --nocapture\n",
         std::env::current_exe().expect("this test binary").display()
     );
-    let status = Command::new("sh")
-        .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
-        .arg(&script)
-        .arg(text)
-        .status()
-        .expect("spawn sh");
-    assert!(status.success(), "{status}");
+    bw_testkit::executable::write_executable(&script, &text);
     script
 }
 
@@ -90,6 +89,37 @@ async fn an_invalid_config_file_is_an_invalid_configuration_with_the_engines_mes
         failure.cause.contains("connections.per_jobs is not a setting"),
         "{failure}"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_notice_said_after_the_refusal_is_not_taken_for_it() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let path = write_config(&data_dir, BAD_FILE);
+    let notice = format!(
+        "export {NOTICE}='bitwired: notice: /old/config.toml is not read; settings come from /new/config.toml'"
+    );
+
+    let failure = refused(&Folders::in_data(data_dir), &launcher(dir.path(), &notice)).await;
+
+    assert_eq!(failure.reason, Reason::InvalidConfiguration);
+    let cause = format!("Your settings are invalid: {}", path.display());
+    assert!(failure.cause.starts_with(&cause), "{failure}");
+    assert!(!failure.cause.contains("notice"), "{failure}");
+}
+
+// The refusal names a key longer than the stderr the shell keeps.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_reason_still_offers_to_set_the_file_aside() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let path = write_config(&data_dir, &format!("{} = 2\n", "k".repeat(20_000)));
+
+    let failure = refused(&Folders::in_data(data_dir), &launcher(dir.path(), "")).await;
+
+    assert_eq!(failure.reason, Reason::InvalidConfiguration);
+    let cause = format!("Your settings are invalid: {}", path.display());
+    assert!(failure.cause.starts_with(&cause), "{failure}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -137,12 +167,10 @@ async fn another_exit_is_not_an_invalid_configuration() {
 
 #[tokio::test]
 async fn a_database_from_a_newer_version_asks_for_an_update_and_no_restart() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = tempfile::tempdir().expect("temp dir");
     let script = dir.path().join("engine.sh");
-    std::fs::write(&script, format!("#!/bin/sh\nexit {}\n", exit::NEWER_DATABASE)).expect("write script");
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("make it run");
+    let text = format!("#!/bin/sh\nexit {}\n", exit::NEWER_DATABASE);
+    bw_testkit::executable::write_executable(&script, &text);
 
     let failure = refused(&Folders::in_data(dir.path().join("data")), &script).await;
 

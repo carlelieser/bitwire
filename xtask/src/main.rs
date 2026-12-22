@@ -1,3 +1,6 @@
+// A developer's tool: what it reports is for the terminal it runs in.
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 

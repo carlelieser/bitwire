@@ -141,6 +141,19 @@ impl StartError {
             _ => 1,
         }
     }
+
+    /// The refusal as `bitwired` writes it for a client to read: its kind
+    /// by the exit status, and the reason without the kind's words.
+    pub fn refused(&self) -> exit::Refused {
+        let reason = match self {
+            Self::Settings(reason) | Self::Policy(reason) => reason.clone(),
+            other => other.to_string(),
+        };
+        exit::Refused {
+            kind: exit::Refusal::of_status(i32::from(self.exit_code())),
+            reason,
+        }
+    }
 }
 
 impl std::error::Error for StartError {}

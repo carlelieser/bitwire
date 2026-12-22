@@ -32,34 +32,15 @@ fn the_variable_moves_both_folders_into_it() {
 }
 
 #[test]
-fn a_data_dir_flag_wins_over_the_variable_and_portable_mode() {
+fn a_data_dir_flag_wins_over_the_variable() {
     let everything = Surroundings {
         moved: Some("/moved".into()),
-        portable: Some("/stick".into()),
         ..per_user()
     };
 
     let located = folders(locate(&everything, Some(Path::new("/flag"))));
 
     assert_eq!(located, ("/flag".into(), "/flag".into()));
-}
-
-#[test]
-fn portable_mode_keeps_everything_beside_the_program_on_windows_and_linux() {
-    let portable = Surroundings {
-        moved: Some("/moved".into()),
-        portable: Some("/stick".into()),
-        ..per_user()
-    };
-
-    let located = folders(locate(&portable, None));
-
-    if cfg!(any(windows, target_os = "linux")) {
-        let beside = Path::new("/stick").join("data");
-        assert_eq!(located, (beside.clone(), beside));
-    } else {
-        assert_eq!(located, ("/moved".into(), "/moved".into()));
-    }
 }
 
 #[test]
