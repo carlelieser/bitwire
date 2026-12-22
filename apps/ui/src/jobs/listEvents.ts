@@ -122,6 +122,9 @@ export class ListEvents {
     if (id !== null) {
       this.touched.add(id);
     }
+    if (this.retryEpoch !== null && this.retryEpoch !== this.deps.window.epoch) {
+      this.cancel();
+    }
     if (this.retryEpoch !== null) {
       return;
     }

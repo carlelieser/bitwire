@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { RETRY_FIRST_MS } from "../detail/retry";
+import { RETRY_FIRST_MS, RETRY_LAST_MS } from "../detail/retry";
 import { EngineError } from "../engine/errors";
 import type { JobView } from "../engine/rpc.gen";
 import { job } from "../sidebar/fixtures";
@@ -185,5 +185,27 @@ describe("the list window under events", () => {
     expect(checks.every((call) => (call.ids?.length ?? call.limit ?? 0) <= PAGE)).toBe(true);
     const { ids } = await list.engine.jobList({ sort: { by: "name", direction: "ascending" }, fields: "ids", limit: PAGE });
     expect(window.ids().slice(0, PAGE)).toEqual(ids);
+  });
+  it("forgets a failed check's wait when the list is read again, so events after it are checked at the pause", async () => {
+    const list = new GatedList(jobs(5));
+    const { window, scheduler, settle } = await watched(list);
+    const busy = () => new EngineError({ code: -32010, message: "busy", data: { kind: "busy" } });
+    list.failures.push(busy(), busy(), busy(), busy(), busy(), busy());
+    await list.engine.jobUpdate({ id: "j1", name: "n00009.iso" });
+    await settle();
+    for (let wait = RETRY_FIRST_MS; wait < RETRY_LAST_MS; wait *= 2) {
+      await settle(wait);
+    }
+    list.failures.splice(0);
+
+    window.setQuery(listQuery(null, { view: ALL, filters: {}, query: "n0", sort: BY_NAME }));
+    await settle(0);
+    const before = list.calls.length;
+    await list.engine.jobUpdate({ id: "j2", name: "n00008.iso" });
+    await settle();
+
+    expect(list.calls.slice(before).some((call) => call.ids?.includes("j2"))).toBe(true);
+    expect(names(window)).toEqual(["n00003.iso", "n00004.iso", "n00005.iso", "n00008.iso", "n00009.iso"]);
+    expect(scheduler.pending).toBe(0);
   });
 });
