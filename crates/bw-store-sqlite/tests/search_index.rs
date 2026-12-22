@@ -71,8 +71,15 @@ async fn progress_and_state_writes_leave_the_search_index_alone() {
 
     for completed in [100, 600, 1_000] {
         job.completed_bytes = completed;
-        job.state = if completed == 1_000 { State::Complete } else { State::Active };
-        store.commit(vec![StateWrite::put_job(job.clone())]).await.expect("checkpoint");
+        job.state = if completed == 1_000 {
+            State::Complete
+        } else {
+            State::Active
+        };
+        store
+            .commit(vec![StateWrite::put_job(job.clone())])
+            .await
+            .expect("checkpoint");
     }
 
     assert_eq!(index_blocks(&path), indexed);

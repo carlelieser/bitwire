@@ -36,7 +36,9 @@ fn embedded_versions() -> Vec<i64> {
 /// The schema a database is at; 0 for a new one.
 pub fn current_schema(connection: &Connection) -> Result<u32, StateError> {
     let versions = applied_versions(connection)?;
-    Ok(versions.last().map_or(0, |&version| u32::try_from(version).unwrap_or(0)))
+    Ok(versions
+        .last()
+        .map_or(0, |&version| u32::try_from(version).unwrap_or(0)))
 }
 
 fn applied_versions(connection: &Connection) -> Result<Vec<i64>, StateError> {
@@ -61,7 +63,10 @@ fn applied_versions(connection: &Connection) -> Result<Vec<i64>, StateError> {
 
 /// `versions` are exactly 1 to their newest, so none was skipped.
 fn is_contiguous(versions: &[i64]) -> bool {
-    versions.iter().zip(1..).all(|(&version, expected)| version == expected)
+    versions
+        .iter()
+        .zip(1..)
+        .all(|(&version, expected)| version == expected)
 }
 
 /// The schema a database is at, after checking that its applied versions

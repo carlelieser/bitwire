@@ -54,7 +54,8 @@ impl SearchText {
     /// Whether each word starts one of `words`; never for a query without
     /// words.
     pub fn is_found_in(&self, words: &[String]) -> bool {
-        let starts_a_word = |word: &String| words.iter().any(|candidate| candidate.starts_with(word.as_str()));
+        let starts_a_word =
+            |word: &String| words.iter().any(|candidate| candidate.starts_with(word.as_str()));
         !self.words.is_empty() && self.words.iter().all(starts_a_word)
     }
 }

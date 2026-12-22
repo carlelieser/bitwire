@@ -2,8 +2,8 @@
 //! search and filters match (FEATURES F-3.4).
 
 use bw_app::Engine;
-use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
 use bw_core::api::job::{DEFAULT_PAGE, JobView, ListParams, ListResult, MAX_PAGE};
+use bw_core::api::{ErrorData, ErrorField, ErrorKind, RpcError};
 use bw_core::ports::{JobMatch, JobQuery, SizeRange, TimeRange};
 use bw_core::search::{QueryLimit, SearchText};
 use bw_core::time::Timestamp;

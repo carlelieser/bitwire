@@ -87,7 +87,10 @@ async fn a_purged_job_leaves_nothing_in_the_files() {
 
     store.purge().await.expect("purge");
 
-    assert_eq!(store.find_jobs(&searched(secret)).await.expect("find jobs"), Vec::new());
+    assert_eq!(
+        store.find_jobs(&searched(secret)).await.expect("find jobs"),
+        Vec::new()
+    );
     assert!(!contains(&database_bytes(dir.path()), secret));
 }
 

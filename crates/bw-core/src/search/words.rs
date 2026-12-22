@@ -89,7 +89,9 @@ fn distinct(mut words: Vec<String>) -> Vec<String> {
     words.dedup();
     let mut kept: Vec<String> = Vec::with_capacity(words.len());
     for word in words.into_iter().rev() {
-        let is_covered = kept.last().is_some_and(|longer| longer.starts_with(word.as_str()));
+        let is_covered = kept
+            .last()
+            .is_some_and(|longer| longer.starts_with(word.as_str()));
         if !is_covered {
             kept.push(word);
         }
