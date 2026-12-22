@@ -1286,7 +1286,13 @@ Conventions:
   link, dropping secrets, and sending them all agree. The client clears
   cookies and headers with `job.update`, or re-enters them for the new
   site after the refresh; no option sets a credential or answers yet, so
-  a job holding them keeps its link's origin. Refusing, rather than dropping them, matches `job.add`,
+  a job holding them keeps its link's origin. Its refusals come in one
+  order, each checked only once those before it pass: a link no adapter
+  takes (`unsupported_locator`), an unknown job (`not_found`), a job that is not
+  `Failed` (`invalid_state`, before the context is read, so a job in the
+  wrong state never reaches the keychain), the keychain or a row that
+  will not open (`storage`), then secrets bound to another origin
+  (`invalid_input`). Refusing, rather than dropping them, matches `job.add`,
   which refuses secrets that would reach more than one origin instead of
   leaving some inputs without them. The user agent and referrer move with
   the link. The context is sealed again under its next revision, bound to
