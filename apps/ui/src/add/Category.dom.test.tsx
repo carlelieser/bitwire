@@ -78,6 +78,17 @@ describe("the Category field of one row", () => {
     expect(added(calls)?.options?.directory).toBeUndefined();
   });
 
+  it("hands a row back to the rules when Automatic is chosen again, and sends no category", async () => {
+    const { calls, user } = await open(FILM);
+
+    await choose(user, "Documents");
+    await choose(user, "Automatic (Anime)");
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    await settleReads();
+
+    expect(added(calls)?.inputs).toEqual([FILM]);
+  });
+
   it("never replaces a folder the person typed", async () => {
     const { calls, user } = await open(FILM);
     await user.type(folder(), "/tmp/mine");
