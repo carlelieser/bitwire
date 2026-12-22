@@ -13,6 +13,8 @@ export interface CategoryListProps {
   /** What the engine refused about a category the open sheet is not about. */
   problems: readonly Problem[];
   isEditable: boolean;
+  /** The category whose downloads are being counted for its removal; no category can be removed meanwhile. */
+  counting?: string | undefined;
   onEdit: (item: CategoryItem) => void;
   onRemove: (item: CategoryItem) => void;
 }
@@ -28,9 +30,10 @@ export function CategoryList(props: CategoryListProps) {
 }
 
 function CategoryRow(props: CategoryListProps & { item: CategoryItem }) {
+  const isCounting = () => props.counting === props.item.id;
   const problem = () => props.problems.find((found) => found.id === props.item.id)?.text;
   return (
-    <li class="category-item">
+    <li class="category-item" aria-busy={isCounting() ? true : undefined}>
       <div class="category-summary">
         <span class="category-name">{props.item.name}</span>
         <span class="category-detail">{extensionsSummary(props.item.extensions)}</span>
@@ -40,8 +43,8 @@ function CategoryRow(props: CategoryListProps & { item: CategoryItem }) {
         Edit…
       </Button>
       <Show when={!props.item.isBuiltin}>
-        <Button disabled={!props.isEditable} label={`Remove ${props.item.name}`} onClick={() => props.onRemove(props.item)}>
-          Remove
+        <Button disabled={!props.isEditable || props.counting !== undefined} label={`Remove ${props.item.name}`} onClick={() => props.onRemove(props.item)}>
+          {isCounting() ? "Counting…" : "Remove"}
         </Button>
       </Show>
       <Show when={problem()}>{(text) => <FieldMessage id={`category-${props.item.id}-message`} severity="danger" text={text()} />}</Show>

@@ -19,7 +19,7 @@ interface RowsProps {
 function Items(props: RowsProps & { kind: ListKey }) {
   const { editor } = props.state;
   const rowProblems = () => editor.problems().filter((problem) => problem.id !== props.state.editing()?.item?.id);
-  return <CategoryList label={props.label} items={props.state.itemsOf(props.kind)} problems={rowProblems()} isEditable={editor.isEditable(props.kind)} onEdit={(item) => props.state.openSheet({ item })} onRemove={(item) => void props.state.askRemove(item)} />;
+  return <CategoryList label={props.label} items={props.state.itemsOf(props.kind)} problems={rowProblems()} isEditable={editor.isEditable(props.kind)} counting={props.state.counting()} onEdit={(item) => props.state.openSheet({ item })} onRemove={(item) => void props.state.askRemove(item)} />;
 }
 
 const wholeProblem = (state: SectionState, list: ListKey) => state.editor.problems().find((problem) => problem.list === list && problem.id === undefined)?.text;

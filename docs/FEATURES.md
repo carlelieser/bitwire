@@ -1870,7 +1870,10 @@ category lists is allowed, as the engine allows it; the field says which
 categories list it. A new category's id is its name's lowercase letters and
 digits joined by `-`, made unique with `-2`, `-3`, and so on (`category` where
 the name has none). **Remove** reads how many downloads are in the category
-and asks (below); if it cannot be read the row says why and nothing is asked.
+and asks (below); while it reads, the row is busy ("Counting…") and every
+**Remove** is off, so a press cannot start a second read. The read is the
+first page of 1,000, and the question says "More than 1,000" when there is a
+page after it. If it cannot be read the row says why and nothing is asked.
 
 **Refused categories.** A refusal shows under the field of the category it
 names. The engine names the list in `data.field` and the place in `data.path`
@@ -2239,7 +2242,7 @@ is deleted.
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
-| Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them."; one: "1 download in it will go to the category its name gives it."; none: "No downloads are in it." | — | **Keep** / **Remove** |
+| Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them."; one: "1 download in it will go to the category its name gives it."; none: "No downloads are in it."; past the first page of 1,000: "More than 1,000 downloads in it will go to the category their names give them." | — | **Keep** / **Remove** |
 | Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay."; when one of the person's categories has the name of a built-in one's default: "Restore unavailable until you rename {names} in Your categories: it has (they have) the name of a built-in category this would restore." and **Restore** is off; when that list is fixed by a variable, a flag, or the policy: "Restore unavailable: {names} in Your categories has (have) the name of a built-in category this would restore, and that list can't be changed here. {who fixes it}" | — | **Keep** / **Restore** |
 | Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost."; in Categories, when the person's list is fixed (so it is not emptied) and has such a name, the text above for a fixed list, and **Restore** is off | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |

@@ -14,7 +14,8 @@ export function removalBody(target: Removing): string {
     return "No downloads are in it.";
   }
   const rule = target.count === 1 ? "its name gives it" : "their names give them";
-  return `${downloads(target.count)} in it will go to the category ${rule}.`;
+  const many = target.isMore ? `More than ${downloads(target.count)}` : downloads(target.count);
+  return `${many} in it will go to the category ${rule}.`;
 }
 
 export function RemoveDialog(props: { target: Removing; editor: CategoryEditor; onClose: () => void }) {
