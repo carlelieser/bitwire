@@ -96,6 +96,10 @@ describe("isUnfiltered", () => {
     expect(isUnfiltered(NO_FILTERS)).toBe(true);
     expect(isUnfiltered({ ...NO_FILTERS, unit: "GB" })).toBe(true);
     expect(isUnfiltered({ ...NO_FILTERS, minSize: "x" })).toBe(false);
+    const touched: Partial<typeof NO_FILTERS>[] = [{ states: ["failed"] }, { queue: "q1" }, { addedFrom: "2026-03-01" }, { addedTo: "2026-03-01" }, { maxSize: "1" }];
+    for (const change of touched) {
+      expect(isUnfiltered({ ...NO_FILTERS, ...change })).toBe(false);
+    }
   });
 });
 

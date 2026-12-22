@@ -150,7 +150,8 @@ export function resolveFilters(filters: JobFilters, base: SizeBase): ResolvedFil
 
 /** Whether the popover holds nothing: no filter, and no text left in a field. */
 export function isUnfiltered(filters: JobFilters): boolean {
-  return JSON.stringify(filters) === JSON.stringify({ ...NO_FILTERS, unit: filters.unit });
+  const texts = [filters.queue, filters.addedFrom, filters.addedTo, filters.minSize, filters.maxSize];
+  return filters.states.length === 0 && texts.every((text) => text === "");
 }
 
 /** Whether the total size is inside the bounds; a job of unknown size is outside any bound, 0 included. */
