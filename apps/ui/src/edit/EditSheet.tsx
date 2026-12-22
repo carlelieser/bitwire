@@ -1,9 +1,11 @@
-// The edit sheet (FEATURES §5 "Job editor"): name, folder, queue, and
-// checksum of unfinished jobs.
+// The edit sheet (FEATURES §5 "Job editor"): name, folder, queue, category,
+// and checksum of unfinished jobs, and the category of a finished one.
 
 import { createSignal, Show } from "solid-js";
 
 import { createFreeSpace } from "../add/space";
+import { CategoryField } from "../category/CategoryField";
+import { assignCategory } from "../category/match";
 import { ChecksumField } from "../checksum/ChecksumField";
 import { Button, Disclosure, FieldMessage, InlineAlert, Select, Sheet } from "../components";
 import { isComposingKey } from "../components/composition";
@@ -34,8 +36,10 @@ export interface EditSheetProps {
 
 export function EditSheet(props: EditSheetProps) {
   const form = createEditForm(props.api, () => props.jobs, () => props.onClose());
-  const fields = fieldsFor(props.jobs.length);
-  const isChecksumFocused = props.focus === "checksum" && fields.includes("checksum");
+  const opened = fieldsFor(props.jobs);
+  const fields = () => fieldsFor(props.jobs);
+  const isFinishedWhileOpen = () => opened.includes("name") && !fields().includes("name");
+  const isChecksumFocused = props.focus === "checksum" && opened.includes("checksum");
   const fallback = createDefaultConnections(props.api);
   const isRemoved = () => (props.removed ?? []).length > 0;
   const canSave = () => form.canSave() && !isRemoved();
@@ -48,30 +52,49 @@ export function EditSheet(props: EditSheetProps) {
       }
     }
   };
+  /** A finished job's only field is a button that Enter opens; once there is a change to save, Enter saves instead. */
+  const onlyFieldKeyDown = (event: KeyboardEvent) => {
+    const isOnlyField = fields().length === 1 && event.target instanceof HTMLButtonElement && event.target.classList.contains("bw-select");
+    if (event.key === "Enter" && !isComposingKey(event) && isOnlyField && canSave()) {
+      event.preventDefault();
+      event.stopPropagation();
+      void form.submit();
+    }
+  };
   return (
     <Sheet title={title} width={520} isOpen={true} onClose={() => props.onClose()} footer={<Footer form={form} canSave={canSave()} onCancel={() => props.onClose()} />}>
-      <div class="edit-form" onKeyDown={onKeyDown}>
+      <div class="edit-form" onKeyDown={onKeyDown} on:keydown={{ handleEvent: onlyFieldKeyDown, capture: true }}>
+        <Show when={isFinishedWhileOpen()}>
+          <InlineAlert severity="info">{FINISHED_TEXT}</InlineAlert>
+        </Show>
         <Show when={isRemoved()}>
           <InlineAlert severity="warning">{removedText(props.removed?.length ?? 0, props.jobs.length)}</InlineAlert>
         </Show>
         <Show when={form.refused()?.field === "sheet" ? form.refused() : undefined}>{(refused) => <InlineAlert severity="danger">{refused().text}</InlineAlert>}</Show>
-        <Show when={fields.includes("name")}>
+        <Show when={fields().includes("name")}>
           <NameField form={form} isFocused={!isChecksumFocused} />
         </Show>
-        <FolderField form={form} sheet={props} />
-        <QueueField form={form} sheet={props} />
-        <Show when={fields.includes("checksum")}>
+        <Show when={fields().includes("folder")}>
+          <FolderField form={form} sheet={props} />
+          <QueueField form={form} sheet={props} />
+        </Show>
+        <Show when={fields().includes("category")}>
+          <CategoryOption form={form} job={props.jobs[0]} />
+        </Show>
+        <Show when={fields().includes("checksum")}>
           <LimitOption form={form} />
           <ConnectionsOption form={form} fallback={fallback()} />
           <ChecksumField value={form.value("checksum")} hint={movedText(form.moved("checksum"))} refusal={form.refused()?.field === "checksum" ? form.refused()?.text : undefined} onInput={(text) => form.set("checksum", text)} autofocus={isChecksumFocused} />
         </Show>
-        <Show when={fields.includes("checksum")}>
+        <Show when={fields().includes("checksum")}>
           <AdvancedSection form={form} job={props.jobs[0]} />
         </Show>
       </div>
     </Sheet>
   );
 }
+
+const FINISHED_TEXT = "This download finished; only its category can change.";
 
 function removedText(removed: number, total: number): string {
   if (total === 1) {
@@ -85,7 +108,7 @@ function Footer(props: { form: EditForm; canSave: boolean; onCancel: () => void 
     <>
       <Button onClick={() => props.onCancel()}>Cancel</Button>
       <Button variant="primary" disabled={!props.canSave} onClick={() => void props.form.submit()}>
-        {props.form.isSaving() ? "Moving…" : "Save"}
+        {props.form.isSaving() ? (props.form.isMoving() ? "Moving…" : "Saving…") : "Save"}
       </Button>
     </>
   );
@@ -128,6 +151,33 @@ function FolderField(props: { form: EditForm; sheet: EditSheetProps }) {
       <Show when={form.moved("folder")}>{(now) => <FieldMessage id="edit-folder-moved" severity="info" text={movedHint(now())} />}</Show>
       <Show when={warning()}>{(shown) => <InlineAlert severity="warning">{shown()}</InlineAlert>}</Show>
     </div>
+  );
+}
+
+/** The job's category, which follows the job while the sheet is open until it is chosen here. */
+function CategoryOption(props: { form: EditForm; job: JobView | undefined }) {
+  const { form } = props;
+  const items = () => (form.categories().isLoaded ? form.categories().items : undefined);
+  /** The name the rules go by: the one typed while the sheet still has a Name field, else the job's. */
+  const name = () => (props.job !== undefined && fieldsFor([props.job]).includes("name") ? form.value("name") : (props.job?.name ?? ""));
+  /** What the rules pick: the category the engine reports while it is theirs and the name is as the job has it, else the one the name typed and the type give (a rename sorts it again). */
+  const automatic = () => {
+    const found = items();
+    if (found === undefined || props.job === undefined) {
+      return undefined;
+    }
+    const isSorting = props.job.isCategoryChosen || name() !== props.job.name;
+    return isSorting ? assignCategory(name(), props.job.mime, found) : props.job.category;
+  };
+  return (
+    <CategoryField
+      items={items()}
+      failure={form.categories().failure}
+      value={form.value("category")}
+      automatic={automatic()}
+      refusal={form.refused()?.field === "category" ? form.refused()?.text : undefined}
+      onChange={(category) => form.set("category", category)}
+    />
   );
 }
 

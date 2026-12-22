@@ -1,10 +1,13 @@
-// The one live list of categories (`categories.builtin` and `categories.user`),
-// read from the settings and kept current from `settings.changed` and
-// `events.resync`.
+// The one live list of categories (`categories.builtin` and `categories.user`)
+// and how downloads are sorted into folders (`storage.sort_by_category`,
+// `storage.default_dir`), read from the settings and kept current from
+// `settings.changed` and `events.resync`. A window makes one and gives it to
+// everything that shows categories.
 
 import { type Accessor, createSignal, onCleanup } from "solid-js";
 
 import { createBackoff } from "../detail/retry";
+import { reasonOf } from "../engine/errors";
 import type { EngineApi, ResyncEvent, SettingsChangedEvent } from "../engine/rpc.gen";
 import type { EngineNotification, EngineTransport } from "../engine/transport";
 import { categoriesOf, FALLBACK_CATEGORIES, type LiveCategories } from "./list";
@@ -15,7 +18,7 @@ import { categoriesOf, FALLBACK_CATEGORIES, type LiveCategories } from "./list";
  * setting, so a read that was under way when one arrived is dropped, and a
  * change that is not newer than the last one seen is ignored.
  */
-export function createLiveCategories(api: EngineApi, transport: EngineTransport, onFailure: (error: unknown) => void): Accessor<LiveCategories> {
+export function createLiveCategories(api: EngineApi, transport: EngineTransport, onFailure?: (error: unknown) => void): Accessor<LiveCategories> {
   const [categories, setCategories] = createSignal<LiveCategories>(FALLBACK_CATEGORIES);
   let newest = -1;
   let current = 0;
@@ -39,7 +42,8 @@ export function createLiveCategories(api: EngineApi, transport: EngineTransport,
       },
       (error: unknown) => {
         if (isCurrent(mine)) {
-          onFailure(error);
+          onFailure?.(error);
+          setCategories((last) => (last.isLoaded ? last : { ...last, failure: reasonOf(error) }));
           timer = setTimeout(read, nextRetry());
         }
       },

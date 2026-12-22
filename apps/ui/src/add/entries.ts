@@ -2,6 +2,7 @@
 
 import { createSignal, onCleanup } from "solid-js";
 
+import { AUTOMATIC } from "../category/match";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import { blankDraft, type RequestDraft } from "../request/model";
 import { type OptionField, type RequestRefusals, withoutRefusal } from "../request/refusal";
@@ -20,6 +21,12 @@ function entryEdits(update: Update) {
   const choose = (input: string, choice: DuplicateChoice) =>
     update(input, (entry) => (entry.duplicate === undefined ? entry : { ...entry, duplicate: { ...entry.duplicate, choice } }));
   const setName = (input: string, name: string) => update(input, (entry) => ({ ...entry, name }));
+  const setCategory = (input: string, category: string) =>
+    update(input, (entry) => {
+      const { category: _chosen, categoryRefusal: _refused, ...rest } = entry;
+      return category === AUTOMATIC ? rest : { ...rest, category };
+    });
+  const refuseCategory = (input: string, categoryRefusal: string) => update(input, (entry) => ({ ...entry, categoryRefusal }));
   const setChecksum = (input: string, checksum: string) => update(input, (entry) => ({ ...entry, checksum }));
   const usePublished = (input: string) =>
     update(input, (entry) => {
@@ -29,7 +36,7 @@ function entryEdits(update: Update) {
   const setRequest = (input: string, change: Partial<RequestDraft>) => update(input, (entry) => ({ ...entry, request: { ...entry.request, ...change } }));
   /** An edited option's old refusal no longer stands. */
   const edited = (input: string, field: OptionField) => update(input, (entry) => ({ ...entry, refusals: withoutRefusal(entry.refusals, field) }));
-  return { toggle, choose, setName, setChecksum, usePublished, setRequest, edited };
+  return { toggle, choose, setName, setCategory, refuseCategory, setChecksum, usePublished, setRequest, edited };
 }
 
 /** What the dialog does to the list as a whole. */

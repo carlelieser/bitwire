@@ -6,6 +6,7 @@ import { onCleanup } from "solid-js";
 import { createDesktopAlerts } from "../alerts/desktopAlerts";
 import { DropHint } from "../add/DropHint";
 import { createAddFlow } from "../add/flow";
+import { CategoriesProvider } from "../categories/context";
 import { notAppliedNotice } from "../add/notApplied";
 import { toasts } from "../components";
 import type { JobView } from "../engine/rpc.gen";
@@ -87,7 +88,9 @@ export function JobsView(props: JobsViewProps) {
       </ListAndDetails>
       <DropHint isOver={isDropOver} />
       <PaletteHost context={palette} />
-      <JobSheets api={api} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} findJob={findJob} onAdded={added} sizeBase={base} isMac={isMac} />
+      <CategoriesProvider value={data.liveCategories}>
+        <JobSheets api={api} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} findJob={findJob} onAdded={added} sizeBase={base} isMac={isMac} />
+      </CategoriesProvider>
     </>
   );
 }

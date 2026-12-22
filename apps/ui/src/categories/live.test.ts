@@ -29,6 +29,8 @@ const settings = (userNames: string[], builtinName = "Documents"): SettingsView 
   ({
     "categories.builtin": DEFAULT_BUILTIN.map((category) => (category.id === "documents" ? { ...category, name: builtinName } : category)),
     "categories.user": userNames.map((name) => ({ id: name.toLowerCase(), name, extensions: [] })),
+    "storage.sort_by_category": false,
+    "storage.default_dir": "/Downloads",
   }) as unknown as SettingsView;
 
 /** Lets the promise chains of an answered read run; they need microtasks only. */
@@ -99,6 +101,56 @@ describe("the live category list", () => {
   });
 });
 
+describe("the live category list as one list for every window part", () => {
+  it("carries whether downloads are sorted, the download folder, and a category's own folder", async () => {
+    const live = open();
+    const sorted = { ...settings(["Anime"]), "storage.sort_by_category": true, "storage.default_dir": "/Media" } as unknown as SettingsView;
+    sorted["categories.user"] = [{ id: "anime", name: "Anime", extensions: ["mkv"], folder: "/Media/Anime" }];
+
+    live.answers[0]?.succeed(sorted);
+    await flush();
+
+    const read = live.categories();
+    expect([read.isSorting, read.downloadFolder, read.items.at(-1)?.folder]).toEqual([true, "/Media", "/Media/Anime"]);
+  });
+
+  it("takes the first change of a window made after the engine restarted, whose numbers start again", async () => {
+    const before = open();
+    before.send("settings.changed", { seq: 900, settings: settings(["Before"]) });
+    before.dispose();
+
+    const after = open();
+    after.send("settings.changed", { seq: 1, settings: settings(["After"]) });
+
+    expect(after.names().slice(8)).toEqual(["After"]);
+  });
+
+  it("does not let a read that failed after a change replace the change with an error", async () => {
+    const live = open();
+    live.send("settings.changed", { seq: 1, settings: settings(["Changed"]) });
+
+    live.answers[0]?.fail(new Error("not connected"));
+    await flush();
+
+    expect(live.names().slice(8)).toEqual(["Changed"]);
+    expect(live.categories().failure).toBeUndefined();
+    expect(live.failures).toHaveLength(0);
+  });
+
+  it("keeps the settings it has when a later read fails, and reports no failure of the list", async () => {
+    const live = open();
+    live.answers[0]?.succeed(settings(["Work"]));
+    await flush();
+    live.send("events.resync", { seq: 1 });
+
+    live.answers[1]?.fail(new Error("not connected"));
+    await flush();
+
+    expect(live.names().slice(8)).toEqual(["Work"]);
+    expect(live.categories().failure).toBeUndefined();
+  });
+});
+
 describe("the live category list after a failed read", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
@@ -109,6 +161,7 @@ describe("the live category list after a failed read", () => {
     await flush();
     expect(live.failures).toHaveLength(1);
     expect(live.categories().isLoaded).toBe(false);
+    expect(live.categories().failure).toBe("not connected");
 
     vi.advanceTimersByTime(RETRY_FIRST_MS - 1);
     expect(live.answers).toHaveLength(1);
@@ -122,6 +175,7 @@ describe("the live category list after a failed read", () => {
     await flush();
 
     expect(live.names().slice(8)).toEqual(["Work"]);
+    expect(live.categories().failure).toBeUndefined();
     vi.advanceTimersByTime(60_000);
     expect(live.answers).toHaveLength(3);
   });

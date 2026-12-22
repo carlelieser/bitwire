@@ -16,6 +16,14 @@ const BY_WORD: readonly (readonly [string, number | undefined])[] = [
 
 const DEFAULT_SIZE = 700 * MB;
 
+/** The media type a link with a word in it reports, which sorts a name without an extension; any other link reports none that sorts. */
+const TYPE_BY_WORD: readonly (readonly [string, string])[] = [
+  ["by-type-pdf", "application/pdf"],
+  ["by-type-video", "video/x-matroska"],
+];
+
+const UNSORTED_TYPE = "application/octet-stream";
+
 /** The SHA-256 of the empty file, which the fake server publishes. */
 const PUBLISHED_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
@@ -56,7 +64,8 @@ export function probeOf(input: string, isDiscovering = false, options?: RequestP
   }
   const found = BY_WORD.find(([word]) => input.includes(word));
   const size = found === undefined ? DEFAULT_SIZE : found[1];
+  const mime = TYPE_BY_WORD.find(([word]) => input.includes(word))?.[1] ?? UNSORTED_TYPE;
   const suggestedName = URL.parse(input)?.pathname.split("/").filter((part) => part.length > 0).pop();
   const named = suggestedName === undefined ? {} : { suggestedName };
-  return { hasRanges: true, mime: "application/octet-stream", ...(size === undefined ? {} : { size }), ...named, ...published(input, isDiscovering) };
+  return { hasRanges: true, mime, ...(size === undefined ? {} : { size }), ...named, ...published(input, isDiscovering) };
 }
