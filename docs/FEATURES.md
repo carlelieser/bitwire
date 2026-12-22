@@ -398,6 +398,35 @@ RSS/Atom feeds with include/exclude filters; watch folder picks up `.torrent`,
 Per job: headers, cookies, user agent, referrer, HTTP auth (Basic, Digest,
 Bearer), TLS insecure opt-out (explicit, per host).
 
+- **Sign-in.** A job's credentials are a user name and password, or a
+  bearer token, sealed with its other request options
+  ([ARCHITECTURE §5](ARCHITECTURE.md#5-domain-model)). They are sent only
+  once the server answers `401` with a challenge, never before, and only
+  to the origin of the job's own link: never after a redirect to another
+  origin, which an `https` page sending the job to `http` always is. A
+  password answers the strongest scheme offered: Digest (RFC 7616,
+  `qop=auth` or a server without `qop`, SHA-256 before MD5, `-sess`
+  forms too), else Basic; a token answers only Bearer. A source remembers
+  how its origin asked, so its later requests answer at once, a Digest
+  nonce counting its uses (`nc`), and an answer the server calls stale is
+  given once more with the new nonce.
+- **Unencrypted links.** Credentials for an `http` link are refused
+  unless `allowUnencrypted` says the person accepts that anyone on the
+  way can read them (Basic and Bearer send them as they are; Digest
+  hashes the password, but only weakly with MD5). A link that holds its
+  own user name and password (`https://user:pass@host/`) gives them as
+  credentials, which may go over `http` since the link itself gave them;
+  they leave the link the job stores and reports. A `job.refreshSource`
+  link that holds them is refused.
+- **Failure.** A `401` the job has no credentials for, or none it may send
+  there, fails it with `auth_required` and `detail: sign_in_needed`; one
+  that refuses the credentials sent, with `sign_in_rejected`. Both carry
+  `challenge { schemes, realm? }`: the schemes offered that Bitwire
+  answers and the server's realm, its own text cut to 128 characters
+  without control characters, shown and never acted on. A `407` comes
+  from a proxy, which the job's credentials never go to:
+  `proxy_sign_in_needed`, for the proxy settings (F-2.5). After
+  `job.update` gives new credentials, `job.retry` resumes from the part.
 - **Accept:** each option is observable in the test server's request log; credentials are absent from the database and logs (NFR-S2).
 
 ### F-2.7 HTTP/3 — `v0.4` · FR-T6
@@ -1734,8 +1763,9 @@ Fields, top to bottom: Name; Folder (path, **Choose…**); Queue (select);
 Speed limit (switch, number, unit); Connections (stepper 1–32, empty means
 "Use default ({n})", where {n} is `connections.per_job`); Checksum (as in the
 add dialog); **Advanced**, collapsed: headers (key/value list), cookies,
-username and password (the password field reads "Saved" when stored and is
-never prefilled), user agent, referrer.
+username and password (when stored, both read "Saved" and neither is
+prefilled: the engine reports only that credentials are stored, and their
+scheme), user agent, referrer.
 
 Until the per-job speed limit and sign-in are built (see [TODO](TODO.md)), the
 sheet has no Speed limit field and Advanced no username or password. Checksum

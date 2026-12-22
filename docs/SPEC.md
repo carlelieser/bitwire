@@ -105,7 +105,7 @@ Existing download managers tend to fall into one of three traps:
 | **Resource**       | A concrete remote file a job resolves to. A job has one or more resources (e.g. torrent files).  |
 | **Source**         | One way to fetch a resource (a URL, a mirror, a peer swarm). A resource may have many sources.   |
 | **Segment**        | A contiguous byte range of a resource fetched by one connection.                                 |
-| **Request context**| Cookies, headers, referrer, user agent, and credential references attached to a job.             |
+| **Request context**| Cookies, headers, referrer, user agent, and credentials attached to a job.                       |
 | **Port**           | An interface the core defines and depends on (e.g. `ProtocolPort`, `StoragePort`).               |
 | **Adapter**        | An implementation of a port: built-in (native Rust) or plugin-provided (WASM).                   |
 | **Resolver**       | An adapter that turns a locator into resources (e.g. a file-host page into a direct URL).        |
