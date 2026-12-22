@@ -189,19 +189,27 @@ describe("job.list order in the fake engine", () => {
     expect(sizes.slice(firstKnown)).toEqual([...sizes.slice(firstKnown)].sort((left, right) => (left ?? 0) - (right ?? 0)));
   });
 
-  it("sorts states by their place in a job's life and checksums by what they found", async () => {
+  it("sorts states by their place in a job's life", async () => {
     const engine = new FakeEngine(SCENARIOS.all, NOW);
     const states = (await engine.jobList({ sort: { by: "state", direction: "ascending" } })).jobs.map((entry) => entry.state);
     const life = ["queued", "starting", "resolving", "active", "waiting", "paused", "verifying", "post_processing", "failed", "complete"];
-    await engine.jobAdd({ inputs: [{ input: "https://example.com/checked.iso", checksum: `sha256:${"a".repeat(64)}` }] });
-    const found = (await engine.jobList({ sort: { by: "checksum", direction: "ascending" } })).jobs.map((entry) => (entry.checksums ?? []).filter((checksum) => checksum.status !== "ignored"));
-    const rank = (list: readonly { status: string }[]) => (list.length === 0 ? 3 : list.some((checksum) => checksum.status === "mismatch") ? 0 : list.every((checksum) => checksum.status === "verified") ? 2 : 1);
-    const ranks = found.map(rank);
 
     expect(states.map((state) => life.indexOf(state))).toEqual(states.map((state) => life.indexOf(state)).sort((left, right) => left - right));
     expect(new Set(states).size).toBeGreaterThan(2);
-    expect(ranks).toEqual([...ranks].sort((left, right) => left - right));
-    expect(new Set(ranks).size).toBeGreaterThan(1);
+  });
+
+  it("sorts checksums by what they found: a mismatch, unverified, verified, then none", async () => {
+    const engine = new FakeEngine(SCENARIOS.integrity, NOW);
+    const found = [
+      ["failed-checksum-mismatch.iso", "failed-blocks-in-segment-map.iso"],
+      ["unverified-sha256.iso", "verifying-63-percent.iso", "unsupported-plugin-algorithm.iso", "ignored-digest-not-yet-verified.iso", "failed-blocks-paused.iso", "downloads-then-verifies.iso", "downloads-then-mismatches.iso"],
+      ["verified-two-origins.iso", "weak-md5-and-sha1.iso", "ignored-server-digest.iso"],
+      ["no-checksum.iso", "ignored-overreaching-digest.iso"],
+    ];
+    const groupOf = (name: string) => found.findIndex((group) => group.includes(name));
+    const names = (await engine.jobList({ sort: { by: "checksum", direction: "ascending" } })).jobs.map((entry) => entry.name);
+
+    expect(names.map(groupOf)).toEqual(found.flatMap((group, index) => group.map(() => index)));
   });
 
   it("refuses a cursor of the same sort in the other direction", async () => {
