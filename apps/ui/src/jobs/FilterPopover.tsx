@@ -34,7 +34,7 @@ export function FilterPopover(props: FilterPopoverProps) {
       triggerClass={props.resolved.count === 0 ? "bw-button filter-button" : "bw-button filter-button filter-active"}
       trigger={
         <>
-          <ListFilter size={14} stroke-width={1.75} aria-hidden={true} />
+          <ListFilter size={16} stroke-width={1.75} aria-hidden={true} />
           {filterLabel(props.resolved.count)}
         </>
       }

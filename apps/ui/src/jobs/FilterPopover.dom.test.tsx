@@ -253,4 +253,16 @@ describe("the Filter popover", () => {
     expect(popover.isConnected).toBe(false);
     expect(document.activeElement).not.toBe(document.body);
   });
+
+  it("draws its icon at the icon size, and shows that it is expanded while the popover is open", async () => {
+    await mountMainWindow();
+    expect(button().querySelector("svg")?.getAttribute("width")).toBe("16");
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+    expect(button().hasAttribute("data-expanded")).toBe(false);
+
+    await openPopover();
+
+    expect(button().getAttribute("aria-expanded")).toBe("true");
+    expect(button().hasAttribute("data-expanded")).toBe(true);
+  });
 });
