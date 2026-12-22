@@ -76,7 +76,7 @@ describe("the Filter popover's category control", () => {
     expect(control()).toBeTruthy();
   });
 
-  it("keeps a category set before the view changed, which then narrows that view, and goes with Clear", async () => {
+  it("drops a category set before a category view is chosen, as the view is the category, and the view lists all its jobs", async () => {
     const { user } = await open();
     await user.click(control());
     await user.click(screen.getByRole("option", { name: "Audio" }));
@@ -85,13 +85,12 @@ describe("the Filter popover's category control", () => {
     await user.click(sidebarItem("Video"));
     await settleReads();
 
-    expect(button().textContent).toBe("Filter · 1");
-    expect(rowNames()).toEqual([]);
-    await user.click(screen.getByRole("button", { name: "Clear filters" }));
-    await settleReads();
-
     expect(button().textContent).toBe("Filter");
     expect(rowNames().sort()).toEqual(["clip.mp4", "film.mkv"]);
+    await user.click(screen.getAllByRole("button", { name: /^All/ })[0] as HTMLElement);
+    await user.click(button());
+
+    expect(control().textContent).toContain("Any category");
   });
 
   it("leaves the filter when the person's category it names is removed", async () => {

@@ -2,6 +2,7 @@
 // popover holds, as typed, and the `job.list` params it stands for.
 
 import type { JobListParams, JobState, JobView } from "../engine/rpc.gen";
+import type { View } from "../sidebar/views";
 import { type SizeBase, type ViewState, viewState } from "./format";
 
 /** The params a filter narrows `job.list` by; a key is present only when its filter is on. */
@@ -147,6 +148,21 @@ export function resolveFilters(filters: JobFilters, base: SizeBase): ResolvedFil
     count: groups.filter((group) => group !== undefined).length,
     problems: { ...(date.problem === undefined ? {} : { date: date.problem }), ...(size.problem === undefined ? {} : { size: size.problem }) },
   };
+}
+
+/**
+ * The filters once `view` is chosen. A state view is one state and a category
+ * view one category, so the popover has no control for that filter; the one set
+ * before would apply unseen, and goes. Anything else is kept as it is.
+ */
+export function filtersForView(filters: JobFilters, view: View): JobFilters {
+  if (view.kind === "state" && filters.states.length > 0) {
+    return { ...filters, states: [] };
+  }
+  if (view.kind === "category" && filters.category !== "") {
+    return { ...filters, category: "" };
+  }
+  return filters;
 }
 
 /** Whether the popover holds nothing: no filter, and no text left in a field. */

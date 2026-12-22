@@ -886,7 +886,7 @@ Order and contents, top to bottom:
    | Names | The name each category's setting holds, a built-in one's too: the folder is named after it (F-3.3). One list, read from the settings, gives the sidebar, the Filter popover's Category control, the palette's **Go to** rows, and the list's title their names, so a rename shows in all four at once. Rows are told apart by id, so a person's category may take the name a built-in one had |
    | Icons | One icon for each built-in category (DESIGN "Iconography"), and a folder for each of the person's |
    | Counts | The client counts the jobs it holds by their `category`, as it counts states and queues; a job whose category was removed counts in none until the engine hands it the category the rules give |
-   | Selection | A category's view is `category:{id}` and holds the jobs of that category; the query and the filters narrow it as they narrow a state or queue view. The group has no menu, no **+**, and no drag, as the person's categories are managed in Settings; it does not collapse, as no group does |
+   | Selection | A category's view is `category:{id}` and holds the jobs of that category; the query and the filters narrow it as they narrow a state or queue view, except that the view is the category, so choosing it clears a category filter and the Filter popover has no Category control there. The group has no menu, no **+**, and no drag, as the person's categories are managed in Settings; it does not collapse, as no group does |
    | Keys | As the other groups: `↑`/`↓`, `Home` and `End` move focus through every item, and the arrow after the last queue goes to the first category; `Enter` or `Space` chooses |
    | Live | The categories are read from `settings.get` (`categories.builtin` and `categories.user`), follow `settings.changed`, are read again on `events.resync`, and after a failed read in 1 s, then 2 s, doubling up to 30 s, as the Log tab does, so an added, renamed, reordered, or removed category shows at once. A read that began before a change never replaces it, and a change no newer than the last one seen is ignored. A selected category that is removed falls back to All, as a removed queue's view does; a built-in category cannot be removed |
 5. **Tags** — from v1.
@@ -1164,15 +1164,16 @@ the code and data.
   inputs are wrong. The engine is never sent a value it would refuse.
 - **Clear** empties every field and is disabled while they are empty; it puts
   the focus in the first field, as it cannot keep it. The
-  fields stay across views and across the engine's restarts, as the search
+  fields stay across views (but see the State and Category groups below) and across the engine's restarts, as the search
   text does, and are not kept when the app closes.
 - The State group is not shown in a sidebar view that is itself one state
   (Downloading, Queued, Waiting, Paused, Completed, or Failed): its jobs are
-  of that state alone, so a state filter could only keep them all or none. A
-  state filter set before the view was chosen stays in force, is counted on
-  the button, and goes with **Clear**. The Category group is not shown in a
-  category view for the same reason, and a category filter set before stays
-  in force the same way.
+  of that state alone, so a state filter could only keep them all or none. The
+  Category group is not shown in a category view for the same reason. Choosing
+  such a view clears the filter it has no control for, so no filter applies
+  unseen: a state filter leaves when a state view is chosen, and a category
+  filter when a category view is chosen. Every other filter stays, and both
+  come back to be set again in All or a queue view.
 - The list shows the jobs of the sidebar view that the query and the filters
   all let through, so a filter narrows a view and never widens it: a queue
   filter inside another queue's view lists nothing. The client applies the

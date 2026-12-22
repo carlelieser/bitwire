@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
-import { DATE_ORDER_PROBLEM, DATE_PROBLEM, DATE_YEAR_PROBLEM, filterSource, isUnfiltered, NO_FILTERS, NOT_A_SIZE, resolveFilters, SIZE_ORDER_PROBLEM } from "./filters";
+import { ALL } from "../sidebar/views";
+import { DATE_ORDER_PROBLEM, DATE_PROBLEM, DATE_YEAR_PROBLEM, filterSource, filtersForView, isUnfiltered, NO_FILTERS, NOT_A_SIZE, resolveFilters, SIZE_ORDER_PROBLEM } from "./filters";
 
 const resolve = (changes: Partial<typeof NO_FILTERS>, base: 1000 | 1024 = 1000) => resolveFilters({ ...NO_FILTERS, ...changes }, base);
 
@@ -125,5 +126,19 @@ describe("filterSource", () => {
 
   it("is no filter while the fields hold none", () => {
     expect(filterSource(() => NO_FILTERS, 1000)()).toBeNull();
+  });
+});
+
+describe("filtersForView", () => {
+  const set = { ...NO_FILTERS, states: ["failed" as const], category: "audio", queue: "q1", minSize: "5" };
+
+  it("drops the state filter in a state view and the category filter in a category view, and nothing else", () => {
+    expect(filtersForView(set, { kind: "state", state: "paused" })).toEqual({ ...set, states: [] });
+    expect(filtersForView(set, { kind: "category", id: "video" })).toEqual({ ...set, category: "" });
+  });
+
+  it("keeps every filter in All and in a queue view, as the same object", () => {
+    expect(filtersForView(set, ALL)).toBe(set);
+    expect(filtersForView(set, { kind: "queue", id: "q1" })).toBe(set);
   });
 });
