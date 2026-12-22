@@ -101,3 +101,15 @@ describe("the folder the add dialog says rows go to", () => {
     expect(folder().placeholder).toBe("/Users/preview/Downloads");
   });
 });
+
+describe("the Category field when the settings cannot be read", () => {
+  it("is disabled and says why, in the engine's words, and the folder claims no category", async () => {
+    const { calls } = await open(FILM, { fails: "settings.get" });
+
+    expect(screen.getByText("Bitwire couldn't read the categories: the engine is not ready")).toBeTruthy();
+    expect(trigger().hasAttribute("disabled")).toBe(true);
+    expect(trigger().textContent).toBe("Automatic");
+    expect(screen.queryByText(/^From the/)).toBeNull();
+    expect(calls.some(([method]) => method === "settings.get")).toBe(true);
+  });
+});

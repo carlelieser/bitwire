@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 
-import type { JobView } from "../engine/rpc.gen";
+import { EngineApi, type JobView } from "../engine/rpc.gen";
 import { CHOSEN_BY_HAND, FINISHED } from "../preview/categoryFieldJobs";
 import { fakeApi } from "../request/fakeApi";
 import { LiveCategoriesWindow } from "../testing/liveCategories";
@@ -171,5 +171,22 @@ describe("the editor with the settings kept live", () => {
     await settleReads();
 
     expect(trigger().textContent).toBe("Papers");
+  });
+});
+
+describe("the editor when the settings cannot be read", () => {
+  it("disables the field and says why, in the engine's words", async () => {
+    const { api: real, transport } = await fakeApi("category-field");
+    const job = (await real.jobList()).jobs.find((entry) => entry.name === "season-one.mkv") as JobView;
+    const api = new EngineApi({ call: (method, params) => (method === "settings.get" ? Promise.reject(new Error("the engine is not ready")) : transport.call(method, params)) });
+    render(() => (
+      <LiveCategoriesWindow api={api} transport={transport}>
+        <EditSheet api={api} jobs={[job]} queues={new Map()} sizeBase={1000} chooseFolder={async () => null} onClose={() => undefined} />
+      </LiveCategoriesWindow>
+    ));
+    await settleReads();
+
+    expect(screen.getByText("Bitwire couldn't read the categories: the engine is not ready")).toBeTruthy();
+    expect(trigger().hasAttribute("disabled")).toBe(true);
   });
 });
