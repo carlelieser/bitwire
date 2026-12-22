@@ -39,6 +39,9 @@ export function isSignInComplete(draft: SignInDraft): boolean {
 
 export const SAVED_WORD = "Saved";
 
+/** The box that lets a sign-in cross an `http` link, worded alike wherever it or its refusal is said. */
+export const ALLOW_UNENCRYPTED = "Allow sending it unencrypted";
+
 /** What a saved sign-in that may cross an unencrypted link says of it. */
 export const ALLOWED_UNENCRYPTED = "It may be sent over an unencrypted link.";
 
@@ -57,7 +60,7 @@ export function originOf(link: string): string {
 export const LINK_LOGIN_NOTE = "This link holds a user name and password. Bitwire signs in with them unless you type a sign-in here, and keeps them out of the link it saves.";
 
 /** The same, for an `http` link: the engine sends that login unencrypted whatever the box says, since the person wrote it into the link. */
-export const LINK_LOGIN_UNENCRYPTED_NOTE = "This link holds a user name and password and uses http, so Bitwire will send them unencrypted, and anyone on the network could read them. Use an https link, or type a sign-in here: then the box below decides.";
+export const LINK_LOGIN_UNENCRYPTED_NOTE = `This link holds a user name and password and uses http, so Bitwire will send them unencrypted, and anyone on the network could read them. Use an https link, or type a sign-in here: then ${ALLOW_UNENCRYPTED} decides.`;
 
 /** Whether a link holds a user name of its own, with or without a password: the engine moves that login into the job's sign-in, and drops a password that has no user name. */
 export function hasLinkLogin(link: string): boolean {

@@ -12,6 +12,7 @@ import type { RequestFieldsProps } from "./fieldProps";
 import { SavedChoice } from "./SavedChoice";
 import { SecretInput } from "./SecretInput";
 import {
+  ALLOW_UNENCRYPTED,
   ALLOWED_UNENCRYPTED,
   hasLinkLogin,
   isLoginSentUnencrypted,
@@ -28,7 +29,7 @@ const KINDS: readonly { value: CredentialsScheme; label: string }[] = [
   { value: "bearer", label: "Bearer token" },
 ];
 
-const UNENCRYPTED_WARNING = "This link uses http, so anyone on the network could read the sign-in. It is sent only if you allow it.";
+const UNENCRYPTED_WARNING = `This link uses http, so anyone on the network could read the sign-in. It is sent only if you choose ${ALLOW_UNENCRYPTED}.`;
 
 /** The messages that go with the fields, which each field names as its description while they show. */
 interface Messages {
@@ -135,7 +136,7 @@ function Fields(props: Omit<FieldsProps, "messages"> & { noteId: string | undefi
       </Show>
       <Show when={isWarned()}>
         <FieldMessage id={`${id}-http`} severity="warning" text={UNENCRYPTED_WARNING} />
-        <Checkbox label="Allow sending it unencrypted" isChecked={props.value.allowUnencrypted} describedBy={`${id}-http`} onChange={(allowUnencrypted) => props.edit({ allowUnencrypted })} />
+        <Checkbox label={ALLOW_UNENCRYPTED} isChecked={props.value.allowUnencrypted} describedBy={`${id}-http`} onChange={(allowUnencrypted) => props.edit({ allowUnencrypted })} />
       </Show>
       <Show when={props.linkMovedTo}>{(origin) => <FieldMessage id={`${id}-moved`} severity="warning" text={linkMovedText(origin())} />}</Show>
       <Show when={props.refusals.credentials}>{(refusal) => <FieldMessage id={messages().refusal} severity="danger" text={refusal().text} />}</Show>

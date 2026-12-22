@@ -2580,7 +2580,7 @@ referrer.
   typed. Later probes of that row (a header edited) carry it too until it is
   edited. For an `http` link the field warns
   "This link uses http, so anyone on the network could read the sign-in. It is
-  sent only if you allow it." and offers **Allow sending it unencrypted**
+  sent only if you choose Allow sending it unencrypted." and offers **Allow sending it unencrypted**
   (`allowUnencrypted`), off by default; without it the engine refuses the
   sign-in and the row says so. A link that holds its own user name and
   password (`https://user:pass@host/`) shows "This link holds a user name and
@@ -2592,7 +2592,7 @@ referrer.
   says, so the field says so in a warning instead: "This link holds a user name
   and password and uses http, so Bitwire will send them unencrypted, and anyone
   on the network could read them. Use an https link, or type a sign-in here:
-  then the box below decides."; the warning above and the box show once a
+  then Allow sending it unencrypted decides."; the warning above and the box show once a
   sign-in is typed. The add dialog's sign-in is a group named "Sign-in"; the
   http warning and the note about a link's login are the description of its
   fields, and the warning of the box too. In the editor a saved
@@ -2629,7 +2629,7 @@ referrer.
   token when `data.path` names one (`credentials.userName`, `.password`,
   `.token`), else under the sign-in as a whole: an `http` link not allowed
   (the path ends at `credentials`: "This sign-in can't go to an http link
-  unless you allow it. Allow it with the box above, or use an https link."),
+  unless you choose Allow sending it unencrypted. Choose it, or use an https link."),
   and a login the link holds that the engine cannot send (`inputs[N]`,
   `inputs[N].input`, or `input`, worded "The user name or password in this
   link can't be used. Take them out of the link and type them under

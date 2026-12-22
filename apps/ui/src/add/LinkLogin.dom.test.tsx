@@ -27,7 +27,7 @@ describe("an http link that holds its own login", () => {
     await open(PLAIN_WITH_LOGIN);
 
     expect(screen.getByText(/uses http, so Bitwire will send them unencrypted/)).toBeTruthy();
-    expect(screen.queryByText(/It is sent only if you allow it/)).toBeNull();
+    expect(screen.queryByText(/It is sent only if you choose Allow sending it unencrypted/)).toBeNull();
     expect(box()).toBeNull();
     expect(document.body.innerHTML).not.toContain(SECRET);
   });
@@ -38,7 +38,7 @@ describe("an http link that holds its own login", () => {
     await user.type(field("User name"), "bob");
 
     expect(box()).toBeTruthy();
-    expect(screen.getByText(/It is sent only if you allow it/)).toBeTruthy();
+    expect(screen.getByText(/It is sent only if you choose Allow sending it unencrypted/)).toBeTruthy();
     expect(screen.queryByText(/uses http, so Bitwire will send them unencrypted/)).toBeNull();
     expect(screen.getByText(/Bitwire signs in with them unless you type a sign-in here/)).toBeTruthy();
   });

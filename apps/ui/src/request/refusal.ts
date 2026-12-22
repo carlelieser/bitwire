@@ -7,6 +7,7 @@ import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { ErrorField } from "../engine/rpc.gen";
 import { limitRefusal } from "../limits/refusal";
 import { type HeaderRow, isFilled } from "./model";
+import { ALLOW_UNENCRYPTED } from "./signIn";
 
 /** The request options a refusal can name; `ErrorField` also holds the limits' and the download's. */
 export type OptionField = Extract<ErrorField, "headers" | "cookies" | "credentials" | "userAgent" | "referrer" | "maxConnections" | "downloadLimit">;
@@ -104,7 +105,7 @@ export function rowOfSent(rows: readonly HeaderRow[], index: number): number | u
 const FIELD_TEXT: Readonly<Record<Exclude<OptionField, "downloadLimit">, string>> = {
   headers: "These headers can't be used: at most 64, and 64 KiB together with the other options.",
   cookies: "These cookies can't be used: they must be printable ASCII, at most 8 KiB.",
-  credentials: "This sign-in can't go to an http link unless you allow it. Allow it with the box above, or use an https link.",
+  credentials: `This sign-in can't go to an http link unless you choose ${ALLOW_UNENCRYPTED}. Choose it, or use an https link.`,
   userAgent: "This user agent can't be used: it must be printable ASCII, at most 8 KiB.",
   referrer: "This referrer can't be used: it must be an http or https address without a user name or password, at most 8 KiB.",
   maxConnections: "Enter a whole number from 1 to 32.",
