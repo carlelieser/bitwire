@@ -1344,6 +1344,13 @@ the code and data.
 
 - Default order: queue position in queue views (the only order that allows
   drag to reorder); Added, newest first, in every other view.
+- Queue position is one sequence across every job, finished and failed ones
+  included: a job keeps its number when it finishes or fails, and a new job
+  takes the next one. A queue view is that sequence filtered to the queue,
+  so it keeps the jobs' relative order, and sorting by position in All, or
+  across several queues, interleaves the queues and does not group finished
+  jobs after queued ones. A reorder renumbers every job below the move
+  point.
 - Clicking a header sorts ascending, again descending, a third time returns
   to the default. While a column sort is active, drag to reorder is off and
   rows show no drag handle.
@@ -1377,10 +1384,11 @@ the code and data.
   Rows that tie go by id, and descending is the exact reverse of
   ascending, ties included.
 - A list read a page at a time goes on from the last row's sort key, not
-  its position: a job whose key changes between two pages (renamed, or a
-  new state or size) shows where its new key falls on a later page, or not
-  at all if that place was already read, and can show twice when its key
-  moves past the cursor; the window keys rows by id, so it shows a job
+  its position: a job whose key changes between two pages (renamed, a new
+  state or size, or a reorder, which gives every job below the move point
+  a new queue position) shows where its new key falls on a later page, or
+  not at all if that place was already read, and can show twice when its
+  key moves past the cursor; the window keys rows by id, so it shows a job
   once.
 - A row whose job leaves the current view (finishes while viewing
   Downloading) is removed, unless selected; a selected row stays, dimmed,
