@@ -93,6 +93,12 @@ const WORDED_REFUSALS: &[(&str, &str, &str)] = &[
         "soon",
         "expected a duration from 100ms to 1h, such as 30s",
     ),
+    ("history.retention", "40000d", "expected from 1 to 36500 days"),
+    (
+        "history.retention",
+        "soon",
+        "expected forever, a number of days such as 30d, or a number of downloads such as 500 items",
+    ),
     (
         "limits.download",
         "fast",

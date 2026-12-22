@@ -3105,7 +3105,10 @@ CLI never has a list of limits of its own.
   `true` or `false`, text that is not JSON) is refused before the engine
   sees it, with the reason as the hint. A value the engine refuses is worded
   from the refusal's typed data: a speed limit by `data.rule` (the range,
-  the most presets, a size per second); a choice, number, size, or duration
+  the most presets, a size per second); `history.retention` by
+  `data.rule` too (`expected from 1 to 36500 days`, `expected forever, a
+  number of days such as 30d, or a number of downloads such as 500 items`);
+  a choice, number, size, or duration
   by `data.allowed` (`expected one of …`, `expected a whole number from 1
   to 32`, `expected a size from 256KiB to 16MiB`, `expected a duration from
   100ms to 1h`), with sizes, speeds, and durations in units, never bytes;
