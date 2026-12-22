@@ -1,3 +1,4 @@
+import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import type { JobView } from "../engine/rpc.gen";
@@ -33,12 +34,32 @@ describe("createEdit", () => {
   table.load([{ id: "j1", name: "a.iso", state: "paused" } as JobView]);
 
   it("opens on Name for Edit and on Checksum for Add checksum", () => {
-    const edit = createEdit(table);
+    const edit = createEdit(table, () => 0);
     edit.askChecksum(["j1"]);
     expect([edit.focus(), edit.jobs()?.map((job) => job.id)]).toEqual(["checksum", ["j1"]]);
 
     edit.close();
     edit.ask(["j1"]);
     expect(edit.focus()).toBe("name");
+  });
+
+  it("hands over the jobs as the table has them once it is updated, and the last seen of one it lost", () => {
+    createRoot((dispose) => {
+      const live = new JobTable();
+      live.load([{ id: "j1", name: "a.iso", state: "paused" } as JobView, { id: "j2", name: "b.iso", state: "paused" } as JobView]);
+      const [revision, setRevision] = createSignal(0);
+      const edit = createEdit(live, revision);
+      edit.ask(["j1", "j2"]);
+      expect(edit.jobs()?.map((job) => job.name)).toEqual(["a.iso", "b.iso"]);
+
+      live.load([{ id: "j1", name: "renamed.iso", state: "paused" } as JobView]);
+      setRevision(1);
+
+      expect(edit.jobs()?.map((job) => job.name)).toEqual(["renamed.iso", "b.iso"]);
+      expect(edit.gone()).toEqual(["j2"]);
+      edit.close();
+      expect(edit.jobs()).toBeNull();
+      dispose();
+    });
   });
 });

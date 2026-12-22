@@ -9,6 +9,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::ports::Preallocate;
 
+mod categories;
+mod patch;
+
+pub use categories::CategorySetting;
+pub use patch::SettingsPatch;
+
 /// Which releases the desktop app offers (`update.channel`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -140,6 +146,16 @@ pub struct SettingsView {
     pub preallocate: Preallocate,
     #[serde(rename = "storage.default_dir")]
     pub default_dir: String,
+    /// Whether a job with no folder of its own or its queue's goes to its
+    /// category's folder.
+    #[serde(rename = "storage.sort_by_category")]
+    pub sort_by_category: bool,
+    /// The built-in categories, each once, in the order they are matched.
+    #[serde(rename = "categories.builtin")]
+    pub categories_builtin: Vec<CategorySetting>,
+    /// The person's categories, matched before the built-in ones.
+    #[serde(rename = "categories.user")]
+    pub categories_user: Vec<CategorySetting>,
     /// Whether `job.probe` looks for a checksum file published next to the URL.
     #[serde(rename = "checksum.sidecar_discovery")]
     pub sidecar_discovery: bool,
@@ -170,121 +186,6 @@ pub struct SettingsView {
     /// The managed policy, when the machine has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policy: Option<PolicyView>,
-}
-
-/// `settings.patch`: the keys to change. Every value is checked before
-/// any is applied; one invalid value changes nothing.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SettingsPatch {
-    #[serde(
-        rename = "connections.per_job",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub connections_per_job: Option<u16>,
-    #[serde(
-        rename = "connections.per_host",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub connections_per_host: Option<u16>,
-    #[serde(
-        rename = "connections.global",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub connections_global: Option<u16>,
-    #[serde(
-        rename = "connections.min_segment",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub min_segment: Option<String>,
-    #[serde(
-        rename = "connections.read_timeout",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub read_timeout: Option<String>,
-    #[serde(
-        rename = "connections.stall_after",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub stall_after: Option<String>,
-    #[serde(
-        rename = "retry.max_attempts",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub max_attempts: Option<u32>,
-    #[serde(rename = "retry.base", default, skip_serializing_if = "Option::is_none")]
-    pub retry_base: Option<String>,
-    #[serde(rename = "retry.cap", default, skip_serializing_if = "Option::is_none")]
-    pub retry_cap: Option<String>,
-    #[serde(rename = "retry.max_after", default, skip_serializing_if = "Option::is_none")]
-    pub retry_max_after: Option<String>,
-    #[serde(
-        rename = "resume.on_remote_change",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub on_remote_change: Option<RemoteChange>,
-    #[serde(
-        rename = "storage.preallocate",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub preallocate: Option<Preallocate>,
-    #[serde(
-        rename = "storage.default_dir",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub default_dir: Option<String>,
-    #[serde(
-        rename = "checksum.sidecar_discovery",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub sidecar_discovery: Option<bool>,
-    #[serde(
-        rename = "clipboard.enabled",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub clipboard_enabled: Option<bool>,
-    #[serde(
-        rename = "clipboard.extensions",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub clipboard_extensions: Option<Vec<String>>,
-    #[serde(rename = "update.check", default, skip_serializing_if = "Option::is_none")]
-    pub update_check: Option<bool>,
-    #[serde(rename = "update.channel", default, skip_serializing_if = "Option::is_none")]
-    pub update_channel: Option<UpdateChannel>,
-    /// The whole list, replacing the one in effect.
-    #[serde(
-        rename = "tls.insecure_hosts",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub insecure_hosts: Option<Vec<String>>,
-    /// 1KB to 100GB per second, or `null` for unlimited.
-    #[serde(
-        rename = "limits.download",
-        default,
-        deserialize_with = "super::queue::present",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[schemars(extend("x-clearable" = true))]
-    pub download_limit: Option<Option<String>>,
-    /// At most 8 limits, each 1KB to 100GB per second; the whole list,
-    /// replacing the one in effect.
-    #[serde(rename = "limits.presets", default, skip_serializing_if = "Option::is_none")]
-    pub limit_presets: Option<Vec<String>>,
 }
 
 /// `settings.reset`: back to the defaults.

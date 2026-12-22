@@ -19,7 +19,7 @@ use super::request::RequestView;
 use crate::checksum::Algorithm;
 use crate::job::{Failure, State};
 pub use crate::job::{JobState, PauseReason as PausedReason};
-use crate::ports::{FailureDetail, JobRecord};
+use crate::ports::{DiskFull, FailureDetail, JobRecord};
 
 /// A job as clients see it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -42,9 +42,15 @@ pub struct JobView {
     /// Set when `state` is `failed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<JobErrorView>,
-    /// The folder its files go to, fixed when the job was added.
+    /// The folder its files go to, fixed when the job was added; one
+    /// category sorting chose follows the category until the file is named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub directory: Option<String>,
+    /// The id of its category (FEATURES F-3.3).
+    pub category: String,
+    /// The person set the category; otherwise the job's name and media
+    /// type give it.
+    pub is_category_chosen: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_bytes: Option<u64>,
     pub completed_bytes: u64,
@@ -144,6 +150,15 @@ fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
     }
 }
 
+impl DiskFullView {
+    fn new(full: &DiskFull) -> Self {
+        Self {
+            volume: full.volume.clone(),
+            needed_bytes: full.needed_bytes,
+        }
+    }
+}
+
 /// The job's checksums as clients see them; one whose algorithm
 /// `is_supported` refuses shows as unsupported.
 fn checksum_views(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Vec<ChecksumView> {
@@ -165,12 +180,11 @@ impl JobView {
             input: job.input.to_string(),
             state: job.state.into(),
             paused_reason,
-            disk_full: job.disk_full.as_ref().map(|full| DiskFullView {
-                volume: full.volume.clone(),
-                needed_bytes: full.needed_bytes,
-            }),
+            disk_full: job.disk_full.as_ref().map(DiskFullView::new),
             error,
             directory: job.directory.as_ref().map(|folder| folder.display().to_string()),
+            category: job.category.clone(),
+            is_category_chosen: job.is_category_chosen,
             total_bytes: job.total_bytes,
             completed_bytes: job.completed_bytes,
             mime: job.mime.clone(),

@@ -9,6 +9,10 @@ export interface RpcCaller {
  */
 export interface AddEntry {
   /**
+   * Its category's id, in place of the shared one.
+   */
+  category?: string;
+  /**
    * `algorithm:hex`, or bare hex named by its length: 32 digits MD5, 40
    * SHA-1, 64 SHA-256, 128 SHA-512. BLAKE3 needs its prefix.
    */
@@ -43,11 +47,18 @@ export type AddInput = string | AddEntry;
  */
 export interface AddOptions {
   /**
+   * A category's id, set by hand, so the name and media type no longer
+   * change it; absent takes the one they give.
+   */
+  category?: string;
+  /**
    * The `Cookie` header's value, such as `session=abc; theme=dark`.
    */
   cookies?: Secret;
   /**
-   * Absolute folder for the files; defaults to the queue's, then `storage.default_dir`.
+   * Absolute folder for the files; defaults to the queue's, then the
+   * category's while `storage.sort_by_category` is on, then
+   * `storage.default_dir`.
    */
   directory?: string;
   /**
@@ -94,6 +105,32 @@ export interface AddResult {
    * The existing jobs `onDuplicate: "skip"` left in place.
    */
   skipped?: JobView[];
+}
+
+/**
+ * One category: a built-in one, by its fixed id, or one a person made.
+ */
+export interface CategorySetting {
+  /**
+   * Extensions without the dot, matched in any case; at most 64.
+   */
+  extensions?: string[];
+  /**
+   * Absolute; absent puts its jobs in a folder of its name inside
+   * `storage.default_dir`.
+   */
+  folder?: string;
+  /**
+   * Built in: `documents`, `archives`, `audio`, `video`, `images`,
+   * `programs`, `disk_images`, `other`. Made by a person: 1 to 64
+   * lowercase letters, digits, and `-`, starting with a letter or digit.
+   */
+  id: string;
+  /**
+   * 1 to 64 characters that are a folder's name as they are, unlike
+   * any other category's name in NFC and ignoring case.
+   */
+  name: string;
 }
 
 /**
@@ -273,9 +310,10 @@ export interface ErrorData {
    */
   locked?: SettingLocked;
   /**
-   * `invalid_input` with a request option's `field`, or a job's
-   * `downloadLimit`: where in the params the refused value is, such as
-   * `inputs[1].options.headers[0].value`; never the value.
+   * `invalid_input` with a request option's or a category's `field`, or
+   * a job's `downloadLimit`: where in the params the refused value is,
+   * such as `inputs[1].options.headers[0].value` or
+   * `categories.user[2].name`; never the value.
    */
   path?: string;
   /**
@@ -301,7 +339,7 @@ export interface ErrorData {
  * gave it. Each value is named on its own, so fields of other methods and
  * settings join the list as they are, whatever their spelling.
  */
-export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "query";
+export type ErrorField = "download" | "downloadLimit" | "limits.download" | "limits.presets" | "headers" | "cookies" | "userAgent" | "referrer" | "maxConnections" | "query" | "category" | "categories.builtin" | "categories.user";
 
 /**
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
@@ -375,6 +413,10 @@ export interface JobEvent {
  */
 export interface JobFilter {
   /**
+   * Category id.
+   */
+  category?: string;
+  /**
    * Queue id.
    */
   queue?: string;
@@ -439,6 +481,10 @@ export interface JobStateEvent {
  */
 export interface JobView {
   /**
+   * The id of its category (FEATURES F-3.3).
+   */
+  category: string;
+  /**
    * The digests the file must match, in the order they were learned.
    */
   checksums?: ChecksumView[];
@@ -453,7 +499,8 @@ export interface JobView {
    */
   createdAt: number;
   /**
-   * The folder its files go to, fixed when the job was added.
+   * The folder its files go to, fixed when the job was added; one
+   * category sorting chose follows the category until the file is named.
    */
   directory?: string;
   /**
@@ -492,6 +539,11 @@ export interface JobView {
    * The URL, magnet link, or file the job was added with.
    */
   input: string;
+  /**
+   * The person set the category; otherwise the job's name and media
+   * type give it.
+   */
+  isCategoryChosen: boolean;
   /**
    * Only from `job.get` with `include: ["log"]`.
    */
@@ -996,6 +1048,14 @@ export interface SettingsChangedEvent {
  */
 export interface SettingsView {
   /**
+   * The built-in categories, each once, in the order they are matched.
+   */
+  "categories.builtin": CategorySetting[];
+  /**
+   * The person's categories, matched before the built-in ones.
+   */
+  "categories.user": CategorySetting[];
+  /**
    * Whether `job.probe` looks for a checksum file published next to the URL.
    */
   "checksum.sidecar_discovery": boolean;
@@ -1037,6 +1097,11 @@ export interface SettingsView {
   sources: Record<string, SettingSource>;
   "storage.default_dir": string;
   "storage.preallocate": Preallocate;
+  /**
+   * Whether a job with no folder of its own or its queue's goes to its
+   * category's folder.
+   */
+  "storage.sort_by_category": boolean;
   /**
    * Hosts whose certificates are not checked: exact host names or IP
    * addresses in canonical form, sorted.
@@ -1109,6 +1174,10 @@ export interface JobListParams {
    * Only jobs added at or after this, in Unix seconds.
    */
   addedSince?: number;
+  /**
+   * Only jobs in this category.
+   */
+  category?: string;
   /**
    * `nextCursor` from the previous page.
    */
@@ -1236,6 +1305,11 @@ export interface JobRestoreParams {
  * `job.update` params.
  */
 export interface JobUpdateParams {
+  /**
+   * A category's id, set by hand, or `null` for the one the job's name
+   * and media type give. The only change a finished job takes.
+   */
+  category?: string | null;
   /**
    * The file's checksum, written as in `job.add`, or `null` to remove it.
    * Replaces the one given before; checksums from the server stay.
@@ -1443,6 +1517,14 @@ export interface QueueMoveParams {
  * `settings.patch` params.
  */
 export interface SettingsPatchParams {
+  /**
+   * Every built-in category once, replacing the list in effect.
+   */
+  "categories.builtin"?: CategorySetting[];
+  /**
+   * At most 64 categories, replacing the list in effect.
+   */
+  "categories.user"?: CategorySetting[];
   "checksum.sidecar_discovery"?: boolean;
   "clipboard.enabled"?: boolean;
   "clipboard.extensions"?: string[];
@@ -1468,6 +1550,7 @@ export interface SettingsPatchParams {
   "retry.max_attempts"?: number;
   "storage.default_dir"?: string;
   "storage.preallocate"?: Preallocate;
+  "storage.sort_by_category"?: boolean;
   /**
    * The whole list, replacing the one in effect.
    */
