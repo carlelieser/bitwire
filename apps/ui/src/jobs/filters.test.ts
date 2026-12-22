@@ -18,11 +18,13 @@ describe("resolveFilters", () => {
     expect(resolve({ states: ["completed", "paused", "queued", "waiting"] }).params.states).toEqual(["queued", "waiting", "complete", "paused"]);
   });
 
-  it("takes the queue, and counts state, queue, date, and size once each", () => {
-    const filters = resolve({ states: ["failed", "paused"], queue: "q1", addedFrom: "2026-03-01", addedTo: "2026-03-02", minSize: "1", maxSize: "2" });
+  it("takes the queue and the category, and counts state, queue, category, date, and size once each", () => {
+    const filters = resolve({ states: ["failed", "paused"], queue: "q1", category: "audio", addedFrom: "2026-03-01", addedTo: "2026-03-02", minSize: "1", maxSize: "2" });
 
     expect(filters.params.queue).toBe("q1");
-    expect(filters.count).toBe(4);
+    expect(filters.params.category).toBe("audio");
+    expect(filters.count).toBe(5);
+    expect(resolve({ category: "audio" }).count).toBe(1);
     expect(resolve({ addedTo: "2026-03-02" }).count).toBe(1);
   });
 
@@ -96,7 +98,7 @@ describe("isUnfiltered", () => {
     expect(isUnfiltered(NO_FILTERS)).toBe(true);
     expect(isUnfiltered({ ...NO_FILTERS, unit: "GB" })).toBe(true);
     expect(isUnfiltered({ ...NO_FILTERS, minSize: "x" })).toBe(false);
-    const touched: Partial<typeof NO_FILTERS>[] = [{ states: ["failed"] }, { queue: "q1" }, { addedFrom: "2026-03-01" }, { addedTo: "2026-03-01" }, { maxSize: "1" }];
+    const touched: Partial<typeof NO_FILTERS>[] = [{ states: ["failed"] }, { queue: "q1" }, { category: "audio" }, { addedFrom: "2026-03-01" }, { addedTo: "2026-03-01" }, { maxSize: "1" }];
     for (const change of touched) {
       expect(isUnfiltered({ ...NO_FILTERS, ...change })).toBe(false);
     }

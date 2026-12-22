@@ -68,7 +68,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Sidebar **Tags** group | Tags in the engine (v1) | v1 |
 | Empty-state extras: **Set up browser integration** on All, and the retention note on Completed | Browser extension, history retention (F-3.4) | With each feature |
 | Plugin actions in the job context menu and the command palette (PLUGINS §7) and plugin columns in the job list (FEATURES §5 "Job list") | Plugins | v0.2 |
-| The category filter of search (the Filter popover shows no category control until then) | Categories in the engine (F-3.3) | Phase 4 |
 
 ### Settings window
 

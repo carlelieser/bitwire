@@ -36,6 +36,14 @@ function dropGoneQueue(filters: () => JobFilters, set: (filters: JobFilters) => 
   }
 }
 
+/** A category that is gone filters nothing: the engine would refuse it as unknown. */
+function dropGoneCategory(filters: () => JobFilters, set: (filters: JobFilters) => void, known: ReadonlySet<string> | null): void {
+  const { category } = filters();
+  if (category !== "" && known !== null && !known.has(category)) {
+    set({ ...filters(), category: "" });
+  }
+}
+
 export function createJobSearch(data: JobsData, environment: SearchEnvironment) {
   const { text, setText, filters, setFilters } = environment.input;
   const resolved = createMemo(() => resolveFilters(filters(), sizeBase(navigator.platform)));
@@ -50,6 +58,7 @@ export function createJobSearch(data: JobsData, environment: SearchEnvironment) 
   onCleanup(() => (stopListening(), feed.stop()));
   feed.setText(text());
   createEffect(() => dropGoneQueue(filters, setFilters, data.queueNames()));
+  createEffect(() => dropGoneCategory(filters, setFilters, data.isCategoriesLoaded() ? new Set(data.categoryLabels().keys()) : null));
   createEffect(on(environment.isDimmed, (isDimmed) => feed.setConnected(!isDimmed), { defer: true }));
   const query = createMemo(() => state().query);
   const isFiltered = createMemo(() => resolved().count > 0);

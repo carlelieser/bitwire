@@ -1051,7 +1051,7 @@ the code and data.
 | --- | --- | --- |
 | View title | Left | Sidebar item name and job count in secondary text: "All · 1,284" |
 | Search field | Right, 240 pt | `⌘/Ctrl+F` focuses; matches name, URL, host (F-3.4) 150 ms after the last keystroke; `Esc` clears the text, then leaves for the list; `↓` and `Enter` leave for the list |
-| **Filter** button | Right of search | Popover with the F-3.4 filters: state, queue, category, date added, size; label shows the active count ("Filter · 2"). The category filter comes with categories (F-3.3) and is not shown before |
+| **Filter** button | Right of search | Popover with the F-3.4 filters: state, queue, category, date added, size; label shows the active count ("Filter · 2"). The category filter is not shown in a category view |
 | **Add** button (`+`) | Far right | Opens the add dialog |
 
 **Search** (the field and what it shows):
@@ -1133,7 +1133,7 @@ the code and data.
 **Filter** (the button and its popover):
 
 - The button reads "Filter", and "Filter · {n}" with `n` filters in force:
-  state, queue, date added, and size count one each, however many of their
+  state, queue, category, date added, and size count one each, however many of their
   values are set; a filter whose text is wrong (below) does not count, and
   the button takes the accent tint while any is in force. Its popover is the
   app's popover, opening below the button from its right edge, by click,
@@ -1143,14 +1143,16 @@ the code and data.
 - Fields, in order. **State**: a checkbox for each state the sidebar lists,
   where Downloading stands for every state of a running job; none ticked is
   no filter. **Queue**: a select of "Any queue" and each queue, shown only
-  while queues are listed; a queue that goes away leaves the filter. **Date
+  while queues are listed; a queue that goes away leaves the filter.
+  **Category**: a select of "Any category", the built-in categories, and the
+  person's, by the names the sidebar shows; one category's jobs, by its id
+  (F-3.3); a category of the person's that is removed leaves the filter. **Date
   added**: **From** and **To**, date fields, whole days in the person's time
   zone, both included; one alone is open on the other side. **Size**: **At
   least** and **At most**, each an amount (digits with a point or a comma
   for the decimals, ".5" and "5." too, and spaces around it), with one unit, KB, MB, or GB, in
   the base of the Size column; both included, and a job of unknown size is
-  outside any size bound (ARCHITECTURE §9.2). Category is not shown until there are
-  categories.
+  outside any size bound (ARCHITECTURE §9.2).
 - Text that is wrong shows a message under its field and applies nothing of
   that field until it is right: "Enter dates as year, month, and day.",
   "Enter a year with four digits, from 1000 to 9999." (a month that is not
@@ -1168,7 +1170,9 @@ the code and data.
   (Downloading, Queued, Waiting, Paused, Completed, or Failed): its jobs are
   of that state alone, so a state filter could only keep them all or none. A
   state filter set before the view was chosen stays in force, is counted on
-  the button, and goes with **Clear**.
+  the button, and goes with **Clear**. The Category group is not shown in a
+  category view for the same reason, and a category filter set before stays
+  in force the same way.
 - The list shows the jobs of the sidebar view that the query and the filters
   all let through, so a filter narrows a view and never widens it: a queue
   filter inside another queue's view lists nothing. The client applies the
