@@ -119,6 +119,23 @@ impl Shared {
         storage.exists(target).await.map_err(AppError::Storage)
     }
 
+    /// The finished jobs other than `except` whose file is at `target`, as
+    /// its volume compares names, and still theirs.
+    pub(crate) async fn owners(&self, target: &TargetPath, except: JobId) -> Result<Vec<JobId>, AppError> {
+        let folding = self.folding(target).await?;
+        let mut owners = Vec::new();
+        for job in self.jobs.state.jobs(None).await? {
+            let is_owner = job.state == State::Complete && !job.is_file_replaced;
+            if job.id != except
+                && is_owner
+                && folding.is_same(self.target(&job, &job.name)?.as_path(), target.as_path())
+            {
+                owners.push(job.id);
+            }
+        }
+        Ok(owners)
+    }
+
     /// The targets of every job that holds its name, except job `except`,
     /// and of removed jobs while Undo can bring them back.
     async fn claimed_targets(&self, except: Option<JobId>) -> Result<Claims, AppError> {

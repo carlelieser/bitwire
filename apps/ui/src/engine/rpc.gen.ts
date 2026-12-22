@@ -460,6 +460,12 @@ export interface JobView {
    */
   error?: JobErrorView;
   /**
+   * Another job's download replaced this finished job's file: the job no
+   * longer owns the name, so Open, Reveal, and removing it with its data
+   * leave the file alone. Absent when false.
+   */
+  fileReplaced?: boolean;
+  /**
    * Whether the download can resume and run segmented; absent until the
    * source has been probed.
    */

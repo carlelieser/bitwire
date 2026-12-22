@@ -6,7 +6,7 @@ mod support;
 
 use std::sync::Arc;
 
-use bw_app::{AddJob, Settings};
+use bw_app::{AddJob, Data, Settings};
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::locator::Locator;
 use bw_core::path::{ConflictPolicy, TargetPath};
@@ -137,4 +137,46 @@ async fn a_stop_between_the_trash_and_the_move_is_finished_by_the_next_attempt()
         Some(&body()[..])
     );
     assert_eq!(fixture.protocol.opens(), fetched, "the bytes were fetched again");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_finished_job_whose_file_is_replaced_lets_go_of_it() {
+    let fixture = overwriting(MemoryStorage::default()).await;
+    let older = fixture.engine.add(download()).await.expect("add");
+    settled(&fixture, &older).await;
+
+    let newer = fixture.engine.add(download()).await.expect("add");
+    let placed = settled(&fixture, &newer).await;
+    let replaced = fixture.engine.job(older.id).await.expect("job");
+    fixture
+        .engine
+        .remove(older.id, Data::Delete)
+        .await
+        .expect("remove");
+
+    assert_eq!(
+        (placed.name.as_str(), placed.state),
+        ("file.bin", State::Complete)
+    );
+    assert!(replaced.is_file_replaced);
+    assert!(!placed.is_file_replaced);
+    assert_eq!(
+        fixture.storage.file(target().as_path()).as_deref(),
+        Some(&body()[..])
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_finished_job_keeps_its_file_when_the_trash_will_not_take_it() {
+    let fixture = overwriting(MemoryStorage::default()).await;
+    let older = fixture.engine.add(download()).await.expect("add");
+    settled(&fixture, &older).await;
+    fixture.storage.fail_next("trash");
+
+    let newer = fixture.engine.add(download()).await.expect("add");
+    let stopped = settled(&fixture, &newer).await;
+
+    assert_eq!(stopped.state, failed(JobErrorKind::Storage));
+    let kept = fixture.engine.job(older.id).await.expect("job");
+    assert!(!kept.is_file_replaced);
 }

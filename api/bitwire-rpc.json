@@ -1073,6 +1073,10 @@
             ],
             "description": "Set when `state` is `failed`."
           },
+          "fileReplaced": {
+            "description": "Another job's download replaced this finished job's file: the job no\nlonger owns the name, so Open, Reveal, and removing it with its data\nleave the file alone. Absent when false.",
+            "type": "boolean"
+          },
           "hasRanges": {
             "description": "Whether the download can resume and run segmented; absent until the\nsource has been probed.",
             "type": [

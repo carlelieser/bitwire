@@ -3,10 +3,13 @@
 //! mismatch start over once and then fail (ARCHITECTURE §5.1, §7.6).
 
 use bw_core::checksum::{Checksum, ChecksumScope};
+use bw_core::ids::JobId;
 use bw_core::job::{Event, JobErrorKind};
 use bw_core::log::LogEvent;
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{AdapterFailure, JobRecord, Retry, StateWrite, StorageError, StorageErrorKind};
+use bw_core::ports::{
+    AdapterFailure, DomainEvent, JobRecord, Retry, StateWrite, StorageError, StorageErrorKind,
+};
 use bw_core::segment::SegmentMap;
 
 use super::{Attempt, Prepared};
@@ -75,7 +78,7 @@ impl Attempt<'_> {
         let (jobs, progress) = (&self.shared.jobs, &prepared.progress);
         let job = jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         if job.conflict.policy == ConflictPolicy::Overwrite {
-            self.clear(prepared).await?;
+            self.replace(prepared).await?;
         }
         let placed = self
             .shared
@@ -178,6 +181,35 @@ impl Attempt<'_> {
 }
 
 impl Attempt<'_> {
+    /// Takes the job's name from the file there: a finished job that owns
+    /// it lets go first, in a commit of its own, so no moment has two
+    /// owners; it takes the name back when the file stays.
+    async fn replace(&self, prepared: &Prepared) -> Result<(), Halt> {
+        let owners = self.shared.owners(&prepared.target, self.id).await;
+        let owners = owners.map_err(app_failure)?;
+        self.mark_replaced(&owners, true).await?;
+        if let Err(halt) = self.clear(prepared).await {
+            self.mark_replaced(&owners, false).await?;
+            return Err(halt);
+        }
+        Ok(())
+    }
+
+    async fn mark_replaced(&self, owners: &[JobId], is_replaced: bool) -> Result<(), Halt> {
+        if owners.is_empty() {
+            return Ok(());
+        }
+        let jobs = &self.shared.jobs;
+        let mark = |job: &mut JobRecord| job.is_file_replaced = is_replaced;
+        jobs.update_many(owners, mark, Vec::new())
+            .await
+            .map_err(app_failure)?;
+        for &job in owners {
+            jobs.events.publish(DomainEvent::JobUpdated { job });
+        }
+        Ok(())
+    }
+
     /// Moves a file with the job's name to the Trash, so the part can take
     /// its name; a folder there, or a file that will not go, keeps the part
     /// and fails the job. A link goes itself, never what it points to.

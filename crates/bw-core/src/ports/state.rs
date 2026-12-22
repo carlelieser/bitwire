@@ -227,6 +227,9 @@ pub struct JobRecord {
     /// A response gave a `Content-Digest` worth checking, so the next
     /// attempt asks for pieces from its first request.
     pub has_seen_content_digest: bool,
+    /// Another job's download replaced this finished job's file: removing
+    /// it with its data, Open, and Reveal leave the file alone.
+    pub is_file_replaced: bool,
     /// What the job does when a file has its name, fixed when it was added.
     pub conflict: JobConflict,
 }

@@ -757,6 +757,12 @@ or a few bytes.
   part in place, and the next attempt, which finds the name free, places
   the part without fetching it again; a file that takes the name between
   the steps is kept, and the job fails with `file_exists`.
+- A finished job whose file `Overwrite` replaces stops owning the name
+  before the file goes to the Trash, in a commit of its own, so no moment
+  has two owners: the job is marked `fileReplaced` (stored in its options
+  JSON, so no migration), and removing it with its data, **Open**, and
+  **Reveal** leave the new file alone. When the file stays (a folder, or
+  a Trash that will not take it), the mark is taken back.
 - Finalize renames without clobbering under every policy
   (`renameat2(RENAME_NOREPLACE)`, `renamex_np(RENAME_EXCL)`, `MoveFileExW`
   without `MOVEFILE_REPLACE_EXISTING`; `link` + `unlink` where neither

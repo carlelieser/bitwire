@@ -83,6 +83,11 @@ pub struct JobView {
     /// What the job does when a file already has its name, fixed when it
     /// was added unless `job.update` changed it.
     pub conflict: ConflictPolicy,
+    /// Another job's download replaced this finished job's file: the job no
+    /// longer owns the name, so Open, Reveal, and removing it with its data
+    /// leave the file alone. Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub file_replaced: bool,
     /// Only from `job.get` with `include: ["segments"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<SegmentsView>,
@@ -154,6 +159,12 @@ fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
     }
 }
 
+fn checksums(job: &JobRecord, is_supported: impl Fn(&Algorithm) -> bool) -> Vec<ChecksumView> {
+    let checksums = job.checksums.iter();
+    let view = |checksum| ChecksumView::new(checksum, &is_supported, job.ignores_content_digest);
+    checksums.map(view).collect()
+}
+
 impl JobView {
     /// The view of `job`; a checksum whose algorithm `is_supported` refuses
     /// shows as unsupported.
@@ -182,13 +193,10 @@ impl JobView {
                 .map(|at| at.0),
             elapsed_seconds: job.elapsed_seconds,
             position: job.position,
-            checksums: job
-                .checksums
-                .iter()
-                .map(|checksum| ChecksumView::new(checksum, &is_supported, job.ignores_content_digest))
-                .collect(),
+            checksums: checksums(job, is_supported),
             max_connections: job.max_connections,
             conflict: job.conflict.policy,
+            file_replaced: job.is_file_replaced,
             segments: None,
             connections: None,
             request: None,

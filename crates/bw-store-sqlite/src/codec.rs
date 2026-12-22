@@ -96,8 +96,8 @@ pub fn decode_validator(text: &str) -> Option<Validator> {
     }
 }
 
-/// `{"directory": "...", "maxConnections": 4, "conflict": "..."}`, the
-/// first two only when set. Directories arrive as JSON strings over RPC, so
+/// `{"directory": "...", "maxConnections": 4, "conflict": "...",
+/// "fileReplaced": true}`, all but `conflict` only when set. Directories arrive as JSON strings over RPC, so
 /// they are UTF-8.
 pub fn encode_options(job: &JobRecord) -> String {
     let mut options = serde_json::Map::new();
@@ -109,7 +109,20 @@ pub fn encode_options(job: &JobRecord) -> String {
         options.insert("maxConnections".to_owned(), serde_json::Value::from(count));
     }
     options.insert("conflict".to_owned(), encode_conflict(&job.conflict));
+    if job.is_file_replaced {
+        options.insert("fileReplaced".to_owned(), serde_json::Value::Bool(true));
+    }
     serde_json::Value::Object(options).to_string()
+}
+
+/// Whether another job's download replaced the job's file; `None` when the
+/// JSON is damaged.
+pub fn decode_file_replaced(text: &str) -> Option<bool> {
+    let options: serde_json::Value = serde_json::from_str(text).ok()?;
+    match options.get("fileReplaced") {
+        None => Some(false),
+        Some(value) => value.as_bool(),
+    }
 }
 
 /// The job's own connection limit from stored options; `None` when the

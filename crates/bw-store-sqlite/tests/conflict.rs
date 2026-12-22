@@ -1,5 +1,6 @@
 //! A job's stored conflict policy: a value this version does not know never
-//! makes the job unreadable, and saving the job keeps it.
+//! makes the job unreadable, and saving the job keeps it. So is the mark
+//! that another job's download replaced its file.
 
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
@@ -52,6 +53,7 @@ fn job() -> JobRecord {
         max_connections: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
+        is_file_replaced: false,
         conflict: ConflictPolicy::Overwrite.into(),
     }
 }
@@ -114,4 +116,26 @@ async fn a_job_stored_before_jobs_kept_a_policy_keeps_rename() {
     let read = store.job(JOB).await.expect("readable").expect("present");
 
     assert_eq!(read.conflict.policy, ConflictPolicy::Rename);
+}
+
+#[tokio::test]
+async fn a_replaced_file_stays_replaced_and_an_older_row_has_its_file() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let store = SqliteStore::open(&dir.path().join("bitwire.db")).expect("open");
+    let replaced = JobRecord {
+        is_file_replaced: true,
+        ..job()
+    };
+    let writes = vec![StateWrite::PutQueue(queue()), StateWrite::put_job(replaced)];
+    store.commit(writes).await.expect("commit");
+    let read = store.job(JOB).await.expect("readable").expect("present");
+    store
+        .commit(vec![StateWrite::put_job(job())])
+        .await
+        .expect("save");
+
+    let owned = store.job(JOB).await.expect("readable").expect("present");
+
+    assert!(read.is_file_replaced);
+    assert!(!owned.is_file_replaced);
 }

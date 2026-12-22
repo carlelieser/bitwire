@@ -211,6 +211,7 @@ impl Engine {
             max_connections: new.max_connections,
             ignores_content_digest: false,
             has_seen_content_digest: false,
+            is_file_replaced: false,
             conflict: new.conflict.unwrap_or(shared.settings.get().conflict).into(),
         };
         Ok((record, name.map(|_| id)))
