@@ -212,13 +212,14 @@ describe("saving a sign-in", () => {
     expect(methods()).toEqual(["job.update", "job.retry", "job.retry"]);
   });
 
-  it("closes as saved after a failed retry, so the alert does not ask for the sign-in again", async () => {
+  it("keeps the focus in the sheet once the fields go, and closes as saved on Escape, so the alert does not ask for the sign-in again", async () => {
     const { onClose } = await open(PASSWORD_ERROR, { "job.retry": new EngineError({ code: 1102, message: "the queue is stopping" }) });
     await fill("ann", "pw");
     await person().click(screen.getByRole("button", { name: "Sign in" }));
     await settleReads();
 
-    await person().click(screen.getByRole("button", { name: "Close" }));
+    expect(document.activeElement?.textContent).toContain("The sign-in is saved");
+    await person().keyboard("{Escape}");
 
     expect(onClose).toHaveBeenCalledWith(true);
   });

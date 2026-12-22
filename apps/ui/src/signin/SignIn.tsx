@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createUniqueId, type JSX, Show } from "solid-js";
+import { createEffect, createMemo, createUniqueId, type JSX, onMount, Show } from "solid-js";
 
 import { Button, InlineAlert, Sheet, SheetDescription } from "../components";
 import { endSentence } from "../engine/errors";
@@ -50,6 +50,17 @@ function Entry(props: { ask: Ask; form: SignInForm; ids: { warning: string; gate
   );
 }
 
+/** The saved, not restarted state, which takes the focus from the fields it replaces so that the sheet keeps it. */
+function NotRestarted(props: { text: string }): JSX.Element {
+  let box: HTMLDivElement | undefined;
+  onMount(() => box?.focus());
+  return (
+    <div class="signin-notice" tabIndex={-1} ref={box}>
+      <InlineAlert severity="danger">{props.text}</InlineAlert>
+    </div>
+  );
+}
+
 function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
   const form = createSignInForm(props);
   const ids = { warning: createUniqueId(), gate: createUniqueId() };
@@ -70,7 +81,7 @@ function SignInSheet(props: SignInProps & { ask: Ask }): JSX.Element {
       <Show when={form.isChanged()}>
         <InlineAlert severity="warning">{REQUEST_CHANGED}</InlineAlert>
       </Show>
-      <Show when={form.notRestarted()}>{(reason) => <InlineAlert severity="danger">{notRestartedText(reason())}</InlineAlert>}</Show>
+      <Show when={form.notRestarted()}>{(reason) => <NotRestarted text={notRestartedText(reason())} />}</Show>
       <SheetDescription>
         <Receiver ask={props.ask} />
         <Warnings ask={props.ask} id={ids.warning} />
