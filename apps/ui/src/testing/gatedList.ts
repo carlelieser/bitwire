@@ -70,6 +70,9 @@ export class GatedList {
   }
 }
 
+/** More turns than any test's reads take: past them the list is reading without end. */
+const MOST_TURNS = 5_000;
+
 /** One turn of the event loop: every promise already settled has run its handlers by then. */
 const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -79,7 +82,10 @@ const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
  * call held at the shut gate stays held, and time does not move.
  */
 export async function drained(list: { readonly activity: number }, scheduler: ManualScheduler): Promise<void> {
-  for (let before = -1; before !== list.activity + scheduler.ran; ) {
+  for (let turns = 0, before = -1; before !== list.activity + scheduler.ran; turns += 1) {
+    if (turns === MOST_TURNS) {
+      throw new Error(`the list was still reading after ${MOST_TURNS} turns of the event loop`);
+    }
     before = list.activity + scheduler.ran;
     await turn();
     scheduler.advance(0);
