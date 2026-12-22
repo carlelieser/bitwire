@@ -2348,7 +2348,10 @@ when the dialog opens and kept current from `settings.changed` and
   same table (`api/builtin-categories.json`) and the settings' extension lists
   itself; its tests run the engine's cases. The job's own probe sorts it again
   when it runs, so the real category can differ from the preview only where
-  that probe reports another media type or another file name. While the settings are unread, or
+  that probe reports another media type or another file name. While the probe
+  that names a row is still running and no name was typed, the field says
+  **Automatic** alone and nothing is claimed of the row's folder; a refused
+  option keeps the name and type of the last probe that answered. While the settings are unread, or
   could not be read, the field offers only **Automatic**, disabled, and says
   "Bitwire couldn't read the categories: {reason}" under itself.
 - **Sent as.** A category chosen is the entry's own `category` in `job.add`
@@ -2362,7 +2365,10 @@ when the dialog opens and kept current from `settings.changed` and
   placeholder, with "From the {category} category" below. Checked rows whose
   categories differ say "From each file's category" and "Each file's category
   folder". It follows each change of category or name at once. A folder the
-  person typed or picked is never replaced, and says nothing below it. The free
+  person typed or picked is never replaced, and says nothing below it. While
+  the queues are unread, or could not be read, the dialog cannot know that the
+  queue has no folder of its own, which wins over the category's, so it names no
+  category folder. The free
   space is asked of that folder when every checked row goes to the same one.
   With no category sorting the placeholder is the queue's folder, else the
   download folder.
