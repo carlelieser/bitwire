@@ -2580,7 +2580,10 @@ After confirming:
 
 Groups, in order: **Selection** (context-menu actions for the selected
 jobs, when any); **Downloads** (up to 5 jobs matching by name; choosing one
-selects it and opens the detail pane); **Go to** (every sidebar view and
+selects it and opens the detail pane; the engine finds them: `job.list` with the
+trimmed query, `limit` 5, and the sort `added` descending, so the newest five
+matches show, whatever the window holds, by the engine's search (F-3.4) of
+name, URL, and host); **Go to** (every sidebar view and
 Settings section); **Commands** (Add download, Pause all or Resume all, Set
 speed limit to Unlimited or each preset, Theme System/Light/Dark, Density,
 Restart engine, Check for updates); **Plugin actions** (v0.2: plugin
@@ -2866,6 +2869,18 @@ referrer.
   The standalone add window has no toast: it closes, and the same sentence
   is the body of its "Added" notification, or its title when no job was added.
 
+The duplicate status comes from `job.checkDuplicates` (ARCHITECTURE §9.2),
+asked with the rows' links as they are parsed, and again when a row's link
+changes; its `existing` answer gives the job's state for the status text. A `repeat`
+answer is two rows the dialog lists apart that the engine takes for one link
+(they differ only in the login or the way the URL is written): the later row
+shows the info line "Same link as an earlier row" in the place of the
+duplicate line, has no choice, and is left out of the add, which keeps the
+first. The call is `read` scope, so the answer shows
+once the engine is reached; until then the row shows no status and the add
+decides, as it always does. The choice **Skip**, **Add again**, or
+**Replace** is sent as `onDuplicate`.
+
 All checked rows go in one `job.add`, each row's Advanced values as its
 entry's own options (ARCHITECTURE §9.2), so the rows are added together or
 not at all. Rows set to **Add again** or **Replace** cannot share that call,
@@ -2960,7 +2975,7 @@ by the name `/Volumes` lists.
 | Options refused | Row status, error; field message, error, under the field the engine names | Status column, with "See Advanced" on the second line | "Options refused" | — | Row stays checked; Download disabled until the field is edited |
 | An option typed that is not a valid value (connections, speed limit) | Row status, error; field message, error, under the field | Status column, with "See Advanced" on the second line | "Options not valid" | — | Row stays checked; Download disabled until the field is valid |
 | Sign-in required (probe failed with `auth_required`) | Row status | Status column, the server's answer ("401 Unauthorized") on the second line; the row's Advanced section opens on the Sign-in field | "Sign-in required" | **Sign in** (probes again with the typed sign-in, as does focus leaving its fields once whole) | Row unchecked until the probe succeeds with the sign-in, which checks it |
-| Duplicate of an existing job (links are compared without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
+| Duplicate of an existing job (the engine decides, `job.checkDuplicates`: links are compared as it stores them, without the login either holds) | Row status, info | Second line under the name | "Already in downloads ({state})" | Segmented control: **Skip** (default), **Add again**, **Replace** | Skipped rows excluded |
 | Overwrite not yet possible (no name typed) | Field message, info | Under the Overwrite checkbox, which is disabled | "Type the name of the file to replace." | — | — |
 | Overwrite checked | Field message, info | Under the Overwrite checkbox | "If {name} exists in {folder}, it goes to the Trash when the download is complete." ({folder} is the folder the row will be saved to, resolved as in "Folder resolution"; "the folder it is saved to" while that cannot be known); not shown while the row's name line says the name is numbered around another download's or a folder has it, since nothing is then replaced | — | — |
 | Overwrite checked, among several rows | Row note | Under the row in the list, selected or not | "Overwrite is on: an existing {name} is replaced."; not shown while the row's name line says the name is numbered or a folder has it | — | — |

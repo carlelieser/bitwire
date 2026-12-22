@@ -1387,7 +1387,7 @@ the connection's scope, or fails with `version_unsupported`.
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
 | `api`      | `api.hello`                                                                                  | —         | v0.1  |
 | `job`      | `job.get`, `job.list`, `job.probe`                                                           | `read`    | v0.1  |
-| `job`      | `job.counts` (every sidebar count in one read) | `read`    | v0.1  |
+| `job`      | `job.counts` (every sidebar count in one read), `job.checkDuplicates` (which inputs an add treats as duplicates) | `read`    | v0.1  |
 | `job`      | `job.previewNames` (what an add would name each row; tells which files exist, as `fs.*` does) | `admin`   | v0.1  |
 | `job`      | `job.add`, `job.update`, `job.pause`, `job.resume`, `job.retry`, `job.move`, `job.remove`, `job.restore`, `job.refreshSource`, `job.forget` | `control` | v0.1 |
 | `job`      | `job.setFiles` (resource selection and priority)                                             | `control` | v0.3  |
@@ -1733,6 +1733,23 @@ Conventions:
   of 5.5 on 10 cores); counters kept by triggers would make it constant,
   and wait for a measurement that needs them. The sidebar reads again only
   as §9.4 says.
+- `job.checkDuplicates` takes `inputs[]` (1 to 500, as `job.previewNames`;
+  more is `invalid_params` with `data.maxRows` `500`) and answers
+  `duplicates[]`, one for each input in order, each tagged by `kind`:
+  `fresh`, `existing { job, state }` (a job has the input: the first by
+  its place in the list, with its state), or `repeat { of }` (the row at
+  `of`, before this one, has the same input). It is the rule of `job.add`
+  with `onDuplicate` `skip`, `replace`, or `error` (`Engine::settle_duplicates`),
+  asked before the add: links compare as the engine stores them, without
+  the login either holds, and only the first row of a link is kept; with
+  `add` every row is added whatever this says. An input the add refuses
+  (`unsupported_locator`, or a login that could not be sent, with
+  `data.path` `inputs[N]`) refuses the whole call as the add does. The
+  scope is `read`: it says only which jobs exist, as `job.list` does. A
+  job is found by its `input` through the index `jobs_by_input`, so the
+  call and the add read the jobs that have the links, not every job: about
+  0.02 ms for one link and 5 ms for 500 over 100,000 or 1,000,000 jobs
+  (same run).
 - `job.list` with `ids` also serves the totals of a selection: its jobs
   carry state, `totalBytes`, and `completedBytes` (FEATURES §5 "Two or more
   jobs selected"), and 1,000 ids is a call's bound.
