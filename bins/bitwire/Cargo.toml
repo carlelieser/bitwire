@@ -25,12 +25,13 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 
 [dev-dependencies]
 bw-engine.workspace = true
+bw-testkit.workspace = true
 tempfile = "3"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
 
 [target.'cfg(unix)'.dev-dependencies]
-# Which process group the started engine is in.
-rustix = { version = "1", features = ["process"] }
+# Which process group the started engine is in, and what it inherits.
+rustix = { version = "1", features = ["fs", "process"] }
 
 [lints]
 workspace = true
