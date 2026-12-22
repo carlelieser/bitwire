@@ -1,9 +1,9 @@
 //! The one engine session every window shares, and the commands that use it.
 
 use std::process::Child;
+use std::sync::Arc;
 
-use bw_core::api::settings::SettingsView;
-use bw_rpc_client::{Client, ClientError};
+use bw_rpc_client::Client;
 use serde::Serialize;
 use serde_json::Value;
 use tauri::async_runtime::JoinHandle;
@@ -16,6 +16,12 @@ use crate::tray::{self, Tray, face::Link};
 use crate::update;
 use crate::{clipboard, notify, settings_file};
 
+mod calls;
+mod slot;
+
+pub use calls::{call, request, settings};
+pub use slot::{OnClient, Slot};
+
 /// Each engine notification, as `{ method, params }`.
 const ENGINE_EVENT: &str = "engine-event";
 /// A [`Change`] of the session, told to every window.
@@ -25,7 +31,7 @@ const NO_FOLDERS: &str = "Bitwire can't find its folders.";
 pub struct Connection {
     /// Where the engine keeps its data and settings.
     folders: Option<Folders>,
-    session: Mutex<Option<Session>>,
+    session: Slot<Session>,
     /// The engine process this shell started, kept past its session so its
     /// exit is collected once it stops.
     engine: Mutex<Option<Child>>,
@@ -36,7 +42,7 @@ impl Connection {
     pub fn new(folders: Option<Folders>) -> Self {
         Self {
             folders,
-            session: Mutex::default(),
+            session: Slot::default(),
             engine: Mutex::default(),
         }
     }
@@ -47,12 +53,20 @@ impl Connection {
 }
 
 struct Session {
-    client: Client,
+    /// Shared with the calls in flight, which do not hold the session while
+    /// they wait for their replies.
+    client: Arc<Client>,
     info: EngineInfo,
     /// Forwards engine notifications to the windows as `engine-event`.
     events: JoinHandle<()>,
     /// Keeps the tray current.
     tray: JoinHandle<()>,
+}
+
+impl OnClient for Session {
+    fn client(&self) -> &Arc<Client> {
+        &self.client
+    }
 }
 
 impl Drop for Session {
@@ -214,31 +228,6 @@ pub async fn engine_call<R: Runtime>(
     request(&app, &method, params).await
 }
 
-/// Calls a method without parameters whose result does not matter.
-pub async fn call<R: Runtime>(app: &AppHandle<R>, method: &str) -> Result<(), String> {
-    Ok(request(app, method, Value::Null).await.map(drop)?)
-}
-
-pub async fn settings<R: Runtime>(app: &AppHandle<R>) -> Result<SettingsView, String> {
-    let settings = request(app, "settings.get", Value::Null).await?;
-    serde_json::from_value(settings).map_err(|error| format!("The engine's settings make no sense: {error}."))
-}
-
-pub async fn request<R: Runtime>(
-    app: &AppHandle<R>,
-    method: &str,
-    params: Value,
-) -> Result<Value, CallFailure> {
-    let connection = app.state::<Connection>();
-    let mut session = connection.session.lock().await;
-    let open = session.as_mut().ok_or(CallFailure::NotConnected)?;
-    let called = open.client.call(method, params).await;
-    if let Err(ClientError::Io(_)) = &called {
-        close(app, &mut session);
-    }
-    Ok(called?)
-}
-
 pub fn folders() -> Result<Folders, String> {
     Folders::per_user().ok_or_else(|| NO_FOLDERS.to_owned())
 }
@@ -257,7 +246,7 @@ async fn open<R: Runtime>(
     let events = link::open_events(&data_dir).await?;
     *app.state::<Connection>().engine.lock().await = engine;
     **session = Some(Session {
-        client,
+        client: Arc::new(client),
         info: info.clone(),
         events: tauri::async_runtime::spawn(forward(app.clone(), events)),
         tray: tauri::async_runtime::spawn(tray::follow(app.clone(), data_dir)),

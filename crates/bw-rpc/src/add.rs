@@ -1,28 +1,31 @@
 //! `job.add`: one job per input, with the shared options and each entry's
 //! own, all added or none.
 
-use std::path::PathBuf;
-
 use bw_app::{AddJob, Added, Engine, NewJob, check_connections};
+use bw_core::api::RpcError;
 use bw_core::api::add::{AddEntry, AddInput, AddOptions, AddParams, AddResult, NotAdded, NotAddedReason};
 use bw_core::api::request::OptionsChange;
-use bw_core::api::{ErrorKind, RpcError};
 use bw_core::checksum::Checksum;
 use bw_core::limit_rules::{LimitField, LimitRefusal, check_limit};
-use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
 use bw_core::request::RequestContext;
 use bw_core::request_rules::{self, RequestField, RequestRefusal};
 use serde_json::Value;
 
-use crate::errors::{app_error, invalid_params};
-use crate::jobs::{OPTIONS, job_view, locator, published_checksum, user_checksum};
+use crate::errors::invalid_params;
+use crate::jobs::{OPTIONS, job_view, published_checksum, user_checksum};
 use crate::queues::queue_id;
-use crate::request::{app_error_within, limit_refused, refused, request_change, request_context, within};
+use crate::request::{limit_refused, refused, request_change, request_context, within};
 use crate::{Outcome, parse, reply};
 
+mod rows;
+
+use rows::{add_refused, links};
+pub(crate) use rows::{check_categories, directory, supported};
+
 /// Why `overwrite` was refused, without the input.
-const OVERWRITE_NEEDS_NAME: &str = "overwrite needs the file's name, so the file it replaces is known";
+pub(crate) const OVERWRITE_NEEDS_NAME: &str =
+    "overwrite needs the file's name, so the file it replaces is known";
 
 /// Checks every input before adding any, so one bad input adds nothing.
 pub async fn add(engine: &Engine, params: Value) -> Outcome {
@@ -30,9 +33,13 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     if params.inputs.is_empty() {
         return Err(invalid_params("inputs must not be empty"));
     }
-    check_categories(engine, &params)?;
+    let own = params.inputs.iter().map(|input| match input {
+        AddInput::Entry(entry) => entry.category.as_ref(),
+        AddInput::Input(_) => None,
+    });
+    check_categories(engine, params.options.category.as_ref(), own)?;
     let shared = Shared::new(&params.options).map_err(|error| error.within(OPTIONS))?;
-    let directory = directory(&params.options)?;
+    let directory = directory(params.options.directory.as_deref())?;
     let queue = params.options.queue.as_deref().map(queue_id).transpose()?;
     let inputs = links(&params.inputs)?;
     let takes = |index: usize, field| takes_shared(&params.inputs[index], field);
@@ -51,7 +58,7 @@ pub async fn add(engine: &Engine, params: Value) -> Outcome {
     let added = engine
         .add_all(adds, params.on_duplicate)
         .await
-        .map_err(app_error)?;
+        .map_err(|error| add_refused(error, &params.inputs))?;
     reply(&add_result(engine, &added))
 }
 
@@ -77,38 +84,6 @@ fn add_result(engine: &Engine, added: &Added) -> AddResult {
     }
 }
 
-/// Each entry's input, in order, or the first refusal.
-fn links(inputs: &[AddInput]) -> Result<Vec<Locator>, RpcError> {
-    let links = inputs.iter().enumerate();
-    links.map(|(index, input)| link(index, input)).collect()
-}
-
-/// The entry's input, refused at its own path when the login it holds could
-/// not be sent; the engine moves that login into the credentials.
-fn link(index: usize, input: &AddInput) -> Result<Locator, RpcError> {
-    let link = locator(input.input())?;
-    if let Err(refusal) = request_rules::take_login(link.clone()) {
-        let path = match input {
-            AddInput::Input(_) => format!("inputs[{index}]"),
-            AddInput::Entry(_) => format!("inputs[{index}].input"),
-        };
-        return Err(refused(refusal.at(&path)));
-    }
-    Ok(link)
-}
-
-/// The call's folder, which must be absolute.
-fn directory(options: &AddOptions) -> Result<Option<PathBuf>, RpcError> {
-    let directory = options.directory.as_deref().map(PathBuf::from);
-    if directory.as_deref().is_some_and(|folder| !folder.is_absolute()) {
-        return Err(RpcError::new(
-            ErrorKind::InvalidInput,
-            "directory must be an absolute path",
-        ));
-    }
-    Ok(directory)
-}
-
 /// The checksum the user gave and the one `job.probe` found published.
 fn entry_checksums(entry: &AddEntry) -> Result<Vec<Checksum>, RpcError> {
     let user = entry.checksum.as_deref().map(user_checksum).transpose()?;
@@ -122,25 +97,6 @@ fn entry_checksums(entry: &AddEntry) -> Result<Vec<Checksum>, RpcError> {
 
 fn wire_index(index: usize) -> u32 {
     u32::try_from(index).unwrap_or(u32::MAX)
-}
-
-/// Refuses a category that is not one, naming where it was given.
-fn check_categories(engine: &Engine, params: &AddParams) -> Result<(), RpcError> {
-    let shared = params.options.category.iter().map(|id| (OPTIONS.to_owned(), id));
-    let own = params
-        .inputs
-        .iter()
-        .enumerate()
-        .filter_map(|(index, input)| match input {
-            AddInput::Entry(entry) => entry.category.as_ref().map(|id| (format!("inputs[{index}]"), id)),
-            AddInput::Input(_) => None,
-        });
-    for (prefix, id) in shared.chain(own) {
-        engine
-            .check_category(id)
-            .map_err(|error| app_error_within(&prefix, error))?;
-    }
-    Ok(())
 }
 
 /// What every job of one `job.add` takes from its shared options, unless

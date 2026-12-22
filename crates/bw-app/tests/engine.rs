@@ -271,6 +271,6 @@ async fn an_input_no_adapter_handles_is_unsupported() {
         })
         .await;
 
-    assert!(matches!(refused, Err(bw_app::AppError::Unsupported(_))));
+    assert!(matches!(refused, Err(bw_app::AppError::Unsupported { .. })));
     assert!(!fixture.engine.accepts(&file));
 }

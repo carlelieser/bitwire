@@ -8,9 +8,9 @@ import { AddDialog } from "./AddDialog";
 const CAPPED = "https://files.example/limit-capped.iso";
 
 async function open() {
-  const { api } = await fakeApi("request-options");
+  const { api, transport } = await fakeApi("request-options");
   render(() => (
-    <AddDialog api={api} isStandalone={false} initial={CAPPED} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
+    <AddDialog api={api} transport={transport} isStandalone={false} initial={CAPPED} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
   ));
   await settleReads();
   return person();
@@ -69,9 +69,9 @@ describe("an option typed that is not a valid value", () => {
   const SECOND = "https://files.example/second.iso";
 
   async function openTwo() {
-    const { api } = await fakeApi("request-options");
+    const { api, transport } = await fakeApi("request-options");
     render(() => (
-      <AddDialog api={api} isStandalone={false} initial={`${FIRST}\n${SECOND}`} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
+      <AddDialog api={api} transport={transport} isStandalone={false} initial={`${FIRST}\n${SECOND}`} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={() => undefined} chooseFolder={async () => null} />
     ));
     await settleReads();
     return person();

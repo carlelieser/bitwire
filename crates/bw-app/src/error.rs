@@ -51,8 +51,12 @@ pub enum AppError {
     NameTaken(String),
     /// This job already has the input.
     Duplicate(JobId),
-    /// No protocol adapter handles the input.
-    Unsupported(String),
+    /// No protocol adapter handles the input; `row` is its place in an add
+    /// of several.
+    Unsupported {
+        input: String,
+        row: Option<usize>,
+    },
     /// A probe reached the source and failed.
     Adapter(AdapterFailure),
     Storage(StorageError),
@@ -107,7 +111,7 @@ impl fmt::Display for AppError {
                 write!(formatter, "a file named {name} already exists in this folder")
             }
             Self::Duplicate(job) => write!(formatter, "job {job} already downloads this"),
-            Self::Unsupported(input) => write!(formatter, "no adapter downloads {input}"),
+            Self::Unsupported { input, .. } => write!(formatter, "no adapter downloads {input}"),
             Self::Adapter(failure) => write!(formatter, "{failure}"),
             Self::Storage(error) => write!(formatter, "{error}"),
             Self::State(error) => write!(formatter, "{error}"),
@@ -117,3 +121,25 @@ impl fmt::Display for AppError {
 }
 
 impl std::error::Error for AppError {}
+
+impl AppError {
+    /// No protocol adapter handles `input`.
+    pub(crate) fn unsupported(input: &impl fmt::Display) -> Self {
+        Self::Unsupported {
+            input: input.to_string(),
+            row: None,
+        }
+    }
+
+    /// The refusal of the add at `row`, which names the row when it is an
+    /// input no protocol takes.
+    pub(crate) fn at_row(self, row: usize) -> Self {
+        match self {
+            Self::Unsupported { input, .. } => Self::Unsupported {
+                input,
+                row: Some(row),
+            },
+            other => other,
+        }
+    }
+}

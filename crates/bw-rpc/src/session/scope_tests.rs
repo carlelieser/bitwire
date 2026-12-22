@@ -1,0 +1,70 @@
+//! Which scopes may call `job.previewNames`. Every connection is granted
+//! `admin` at `api.hello` until scoped tokens exist, so these drive the
+//! session with each narrower scope directly.
+
+use std::sync::Arc;
+
+use bw_app::{Engine, Layers, Ports, Settings};
+use bw_core::api::{Id, Request, Response, Scope};
+use bw_testkit::fakes::{
+    FakeNetEnv, FnvVerifier, MemoryCredentials, MemoryState, MemoryStorage, PausedClock, RecordingSink,
+};
+use serde_json::json;
+use tokio::sync::{mpsc, watch};
+
+use super::Session;
+use crate::ServerConfig;
+
+/// A session granted `scope`, and what it sends apart from its replies.
+async fn session(scope: Scope) -> (Session, mpsc::Receiver<Vec<u8>>) {
+    let ports = Ports {
+        state: Arc::new(MemoryState::default()),
+        storage: Arc::new(MemoryStorage::default()),
+        protocols: Vec::new(),
+        clock: Arc::new(PausedClock::default()),
+        events: Arc::new(RecordingSink::default()),
+        net_env: Arc::new(FakeNetEnv::default()),
+        verifiers: vec![Arc::new(FnvVerifier::default())],
+        credentials: Arc::new(MemoryCredentials::default()),
+    };
+    let folder = std::env::temp_dir().join("bitwire-rpc-scopes");
+    let engine = Engine::start(ports, Settings::new(folder), Layers::default())
+        .await
+        .expect("engine starts");
+    let (events, _) = tokio::sync::broadcast::channel(1);
+    let config = ServerConfig {
+        token: "token".into(),
+        engine_version: "9.9.9".into(),
+        engine,
+        events: Arc::new(move || events.subscribe()),
+        shutdown: watch::Sender::new(false),
+    };
+    let (outbound, sent) = mpsc::channel(1);
+    let mut session = Session::new(Arc::new(config), outbound);
+    session.scope = Some(scope);
+    (session, sent)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_preview_of_names_needs_admin_as_it_tells_which_files_exist() {
+    let params = json!({ "inputs": [{ "input": "https://example.com/a.bin", "name": "a.bin" }] });
+    let request = Request::new(Id::Number(1), "job.previewNames", params);
+    let message = serde_json::to_vec(&request).expect("request");
+
+    for scope in [Scope::Read, Scope::Control, Scope::Capture] {
+        let response = session(scope).await.0.handle(&message).await.expect("a reply");
+
+        let error = response.error.expect("refused");
+        assert_eq!(error.code, 1002, "under {scope:?}");
+        assert_eq!(error.data, json!({ "kind": "forbidden" }), "under {scope:?}");
+    }
+    let (mut admin, mut sent) = session(Scope::Admin).await;
+    assert!(
+        admin.handle(&message).await.is_none(),
+        "answered apart, not in turn"
+    );
+    let reply = sent.recv().await.expect("a reply");
+    let admitted: Response = serde_json::from_slice(&reply).expect("a response");
+    let refusal = admitted.error.map(|error| error.code);
+    assert_ne!(refusal, Some(1002), "admin was refused the method");
+}

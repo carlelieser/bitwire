@@ -14,6 +14,7 @@ mod fs;
 mod jobs;
 mod list;
 mod listener;
+mod names;
 mod openrpc;
 mod queues;
 mod request;

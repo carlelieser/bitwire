@@ -424,6 +424,11 @@ export interface ErrorData {
    */
   locked?: SettingLocked;
   /**
+   * `invalid_params`: the most rows one `job.previewNames` takes, when
+   * `inputs` held more.
+   */
+  maxRows?: number;
+  /**
    * `invalid_input` with a request option's or a category's `field`, a
    * job's `downloadLimit`, or `data.allowed`: where in the params the
    * refused value is, such as `inputs[1].options.headers[0].value`,
@@ -459,7 +464,7 @@ export type ErrorField = "download" | "downloadLimit" | "limits.download" | "lim
  * Error codes (ARCHITECTURE §9.3): JSON-RPC's reserved codes plus
  * Bitwire's stable ones; `data.kind` repeats [`ErrorKind::name`].
  */
-export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" | "invalid_params" | "internal" | "unauthorized" | "forbidden" | "version_unsupported" | "not_found" | "invalid_state" | "duplicate" | "invalid_input" | "unsupported_locator" | "storage" | "plugin" | "capability_denied" | "busy";
+export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" | "invalid_params" | "internal" | "unauthorized" | "forbidden" | "version_unsupported" | "not_found" | "invalid_state" | "duplicate" | "invalid_input" | "unsupported_locator" | "storage" | "plugin" | "capability_denied" | "busy" | "superseded";
 
 /**
  * What went wrong, beyond the kind, for a client to word the failure
@@ -862,6 +867,29 @@ export type LogEntryView = {
 export type LogLevel = "info" | "warning" | "error";
 
 /**
+ * What an add would do to one row's name.
+ */
+export type NamePreview = {
+  kind: "save_as";
+  name: string;
+  numbered: boolean;
+} | {
+  kind: "replace";
+  name: string;
+} | {
+  kind: "left_out";
+} | {
+  kind: "will_fail";
+  policy: ConflictPolicy;
+} | {
+  kind: "folder_in_the_way";
+} | {
+  kind: "unnamed";
+} | {
+  kind: "invalid_name";
+};
+
+/**
  * An input `job.add` added no job for.
  */
 export interface NotAdded {
@@ -954,6 +982,58 @@ export interface PolicyView {
  * How much a part reserves up front (`storage.preallocate`).
  */
 export type Preallocate = "auto" | "full" | "none";
+
+/**
+ * One row of the add, with what decides its name and its folder.
+ */
+export interface PreviewInput {
+  /**
+   * The row's own category id, in place of the shared one.
+   */
+  category?: string;
+  /**
+   * The row's own policy, in place of the shared one; `overwrite` needs
+   * `name`.
+   */
+  conflict?: ConflictPolicy;
+  /**
+   * The row's URL, magnet link, or absolute file path.
+   */
+  input: string;
+  /**
+   * The media type `job.probe` found, which category sorting places a
+   * file by once its name has no extension the categories know.
+   */
+  mime?: string;
+  /**
+   * The name the person typed, as `job.add` takes it.
+   */
+  name?: string;
+  /**
+   * The name `job.probe` found, taken while the row has no `name`.
+   */
+  suggestedName?: string;
+}
+
+/**
+ * `job.previewNames`'s result.
+ */
+export interface PreviewNamesResult {
+  /**
+   * One answer for each of `inputs`, in order.
+   */
+  names: NamePreview[];
+}
+
+/**
+ * What every row takes unless it has its own, as `job.add`'s options.
+ */
+export interface PreviewOptions {
+  category?: string;
+  conflict?: ConflictPolicy;
+  directory?: string;
+  queue?: string;
+}
 
 /**
  * What a probe's response said: its status and the headers it sent, in order.
@@ -1500,6 +1580,18 @@ export interface JobProbeParams {
 }
 
 /**
+ * `job.previewNames` params.
+ */
+export interface JobPreviewNamesParams {
+  /**
+   * The rows of one add, in order: a row's name is numbered around the
+   * names of the rows before it. At most [`MAX_PREVIEW_ROWS`].
+   */
+  inputs: PreviewInput[];
+  options?: PreviewOptions;
+}
+
+/**
  * `job.add` params.
  */
 export interface JobAddParams {
@@ -1948,6 +2040,13 @@ export class EngineApi {
    */
   jobProbe(params: JobProbeParams): Promise<ProbeResult> {
     return this.caller.call("job.probe", params) as Promise<ProbeResult>;
+  }
+
+  /**
+   * What job.add would do to each row's name now; advice, as nothing is reserved.
+   */
+  jobPreviewNames(params: JobPreviewNamesParams): Promise<PreviewNamesResult> {
+    return this.caller.call("job.previewNames", params) as Promise<PreviewNamesResult>;
   }
 
   /**

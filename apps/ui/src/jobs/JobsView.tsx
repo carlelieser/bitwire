@@ -87,7 +87,7 @@ export function JobsView(props: JobsViewProps) {
       <DropHint isOver={isDropOver} />
       <PaletteHost context={palette} />
       <CategoriesProvider value={data.liveCategories}>
-        <JobSheets api={api} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} findJob={findJob} onAdded={added} sizeBase={base} isMac={isMac} />
+        <JobSheets api={api} transport={props.transport} shell={props.shell} dialogs={dialogs} adder={adder} queueNames={data.queueNames} findJob={findJob} onAdded={added} sizeBase={base} isMac={isMac} />
       </CategoriesProvider>
     </>
   );

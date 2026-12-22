@@ -32,10 +32,11 @@ pub enum ErrorKind {
     Plugin,
     CapabilityDenied,
     Busy,
+    Superseded,
 }
 
 impl ErrorKind {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::ParseError,
         Self::InvalidRequest,
         Self::MethodNotFound,
@@ -53,6 +54,7 @@ impl ErrorKind {
         Self::Plugin,
         Self::CapabilityDenied,
         Self::Busy,
+        Self::Superseded,
     ];
 
     pub fn code(self) -> i64 {
@@ -86,6 +88,7 @@ impl ErrorKind {
             Self::Plugin => (1401, "plugin"),
             Self::CapabilityDenied => (1402, "capability_denied"),
             Self::Busy => (1501, "busy"),
+            Self::Superseded => (1502, "superseded"),
         }
     }
 }
@@ -131,6 +134,10 @@ pub struct ErrorData {
     /// category: what the setting `data.path` names allows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allowed: Option<AllowedValues>,
+    /// `invalid_params`: the most rows one `job.previewNames` takes, when
+    /// `inputs` held more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_rows: Option<u64>,
 }
 
 /// The parameter a refusal is about (`data.field`), by the name the caller
@@ -246,6 +253,7 @@ impl ErrorData {
             query_limit: None,
             locked: None,
             allowed: None,
+            max_rows: None,
         }
     }
 }

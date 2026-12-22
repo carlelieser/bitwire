@@ -27,6 +27,14 @@ impl Claims {
         self.targets.push(target);
     }
 
+    /// Gives up one claim on `target`, as a job does once its plan names
+    /// its file anew.
+    pub(crate) fn release(&mut self, target: &TargetPath) {
+        if let Some(index) = self.targets.iter().position(|held| held == target) {
+            self.targets.swap_remove(index);
+        }
+    }
+
     /// Whether `target`, or its part, is a name a held target or its part
     /// has, as `folding` compares names.
     fn holds(&self, target: &TargetPath, folding: NameFolding) -> bool {
@@ -57,20 +65,46 @@ impl Engine {
         let shared = &self.core.shared;
         let mut claimed = shared.claimed_targets(None).await?;
         for record in records {
-            let wanted = shared.target(record, &record.name)?;
-            let free = shared
-                .first_free(wanted, &claimed, record.conflict.policy)
-                .await?;
-            if let Some(name) = free.as_path().file_name() {
+            let settled = shared.settle_name(&mut claimed, record).await?;
+            if let Some(name) = settled.free.as_path().file_name() {
                 record.name = name.to_string_lossy().into_owned();
             }
-            claimed.insert(free);
         }
         Ok(())
     }
 }
 
+/// A new job's name as the add settles it.
+pub(crate) struct Settled {
+    /// Where the name it asked for would put the file.
+    pub wanted: TargetPath,
+    /// Where it goes: `wanted`, or the first numbered name free of claims.
+    pub free: TargetPath,
+}
+
 impl Shared {
+    /// The targets every job and every removal Undo can undo holds.
+    pub(crate) async fn all_claims(&self) -> Result<Claims, AppError> {
+        self.claimed_targets(None).await
+    }
+
+    /// Settles the name of `record`, a job about to be added, against
+    /// `claims` and the folder's files, and adds the name to `claims` so the
+    /// next job of the add numbers around it. The one rule that decides
+    /// what an add names a file, and what a preview of it says.
+    pub(crate) async fn settle_name(
+        &self,
+        claims: &mut Claims,
+        record: &JobRecord,
+    ) -> Result<Settled, AppError> {
+        let wanted = self.target(record, &record.name)?;
+        let free = self
+            .first_free(wanted.clone(), claims, record.conflict.policy)
+            .await?;
+        claims.insert(free.clone());
+        Ok(Settled { wanted, free })
+    }
+
     /// The first of `name`, `name (1).ext`, ... that no job other than
     /// `job` holds in `job`'s folder, nor a file under `Rename`.
     pub(crate) async fn free_target(&self, job: &JobRecord, name: &str) -> Result<TargetPath, AppError> {
