@@ -12,8 +12,8 @@ use crate::time::Timestamp;
 /// The most entries kept per job; an append past it drops the job's oldest.
 pub const ENTRIES_PER_JOB: u64 = 500;
 
-/// The engine keeps the entries of its newest this many appends, whatever
-/// job they belong to.
+/// The most entries kept in all, whatever job they belong to; an append
+/// past it drops the oldest.
 pub const ENTRIES_KEPT: u64 = 10_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

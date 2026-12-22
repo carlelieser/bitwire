@@ -13,7 +13,7 @@ use super::state::{MAIN, commit, job};
 pub async fn run(state: &dyn StatePort) {
     entries_read_back_in_order(state).await;
     a_job_keeps_only_its_newest_entries(state).await;
-    the_store_keeps_only_the_newest_appends(state).await;
+    the_store_keeps_only_its_newest_rows(state).await;
     entries_leave_with_their_job_and_come_back_with_their_seq(state).await;
     entries_need_their_job(state).await;
 }
@@ -95,29 +95,50 @@ async fn a_job_keeps_only_its_newest_entries(state: &dyn StatePort) {
     commit(state, vec![StateWrite::DeleteJob(id)]).await;
 }
 
-async fn the_store_keeps_only_the_newest_appends(state: &dyn StatePort) {
-    let first = logged(state, 43, 2).await;
+async fn entry_count(state: &dyn StatePort, jobs: &[JobId]) -> usize {
+    let mut count = 0;
+    for job in jobs {
+        count += state.job_log(*job, None).await.expect("log").entries.len();
+    }
+    count
+}
+
+/// A job flooding its log keeps only its newest entries and takes none of
+/// another job's; the store as a whole keeps its newest rows.
+async fn the_store_keeps_only_its_newest_rows(state: &dyn StatePort) {
     let per_job = usize::try_from(ENTRIES_PER_JOB).expect("small bound");
-    let jobs = ENTRIES_KEPT.div_ceil(ENTRIES_PER_JOB);
-    let mut others = Vec::new();
-    for n in 0..jobs {
-        others.push(logged(state, 400 + n, per_job - 1).await);
+    let kept = usize::try_from(ENTRIES_KEPT).expect("small bound");
+    let first = logged(state, 43, 2).await;
+    let flooding = logged(state, 44, kept).await;
+    let quiet = state.job_log(first, None).await.expect("log");
+    assert_eq!(quiet.entries.len(), 3, "a flooding job took another's entries");
+
+    let mut jobs = vec![first, flooding];
+    for n in 0..(kept / per_job - 1) {
+        jobs.push(logged(state, 400 + u64::try_from(n).expect("few"), per_job - 1).await);
     }
 
-    let log = state.job_log(first, None).await.expect("log");
     assert_eq!(
-        log.entries,
-        Vec::new(),
-        "entries older than the newest appends stayed"
+        entry_count(state, &jobs).await,
+        kept,
+        "the store kept more than its bound"
     );
-    let newest = state.job_log(others[others.len() - 1], None).await.expect("log");
-    assert_eq!(newest.entries.len(), per_job, "the newest appends went");
-    let deletes = others.into_iter().chain([first]).map(StateWrite::DeleteJob);
-    commit(state, deletes.collect()).await;
+    let oldest = state.job_log(first, None).await.expect("log");
+    assert_eq!(oldest.entries, Vec::new(), "not the oldest rows dropped");
+    commit(state, vec![StateWrite::DeleteJob(flooding)]).await;
+    jobs.retain(|job| *job != flooding);
+    jobs.push(logged(state, 499, per_job - 1).await);
+    let next_oldest = state.job_log(jobs[1], None).await.expect("log");
+    assert_eq!(
+        next_oldest.entries.len(),
+        per_job,
+        "rows a removed job left counted"
+    );
+    commit(state, jobs.into_iter().map(StateWrite::DeleteJob).collect()).await;
 }
 
 async fn entries_leave_with_their_job_and_come_back_with_their_seq(state: &dyn StatePort) {
-    let id = logged(state, 44, 2).await;
+    let id = logged(state, 47, 2).await;
     let before = state.job_log(id, None).await.expect("log").entries;
     let record = state.job(id).await.expect("job").expect("stored");
 
