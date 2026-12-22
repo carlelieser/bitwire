@@ -240,8 +240,7 @@ fn measure(runtime: &Runtime, jobs: u64, iterations: u32) {
         bench::per_iteration(&format!("store/ids_{name}_{size}k"), iterations, || {
             runtime
                 .block_on(store.list_job_ids(&query))
-                .expect("find ids")
-                .items;
+                .expect("list job ids");
         });
     }
     for (name, filter) in counts(jobs) {
