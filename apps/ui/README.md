@@ -49,9 +49,11 @@ name, moving one to a folder with `read-only` in its path or renaming
 to a path with `missing` or `read-only` in it. Request options given to `job.add`, `job.probe`, and
 `job.update` (shared, or an entry's own) are checked by the engine's rules
 and refused with its words, `data.field`, and `data.path`; shared cookies,
-headers, or referrer that links of two sites would take are refused; the
-fake keeps only what `job.get` with `include: ["request"]` shows (names,
-counts, and the referrer's origin), never a value.
+headers, referrer, or sign-in that links of two sites would take are refused,
+as are a sign-in for an `http` link not allowed over it and a login in a link
+that has a colon in its user name; the fake keeps only what `job.get` with
+`include: ["request"]` shows (names, counts, the referrer's origin, and a
+sign-in's kind and whether `http` is allowed), never a value.
 
 Scenarios (`src/preview/scenario.ts`):
 

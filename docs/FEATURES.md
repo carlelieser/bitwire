@@ -2085,12 +2085,19 @@ Fields, top to bottom: Name; Folder (path, **Choose…**); Queue (select);
 Category (select, below); Speed limit (switch, number, unit); Connections (stepper 1–32, empty means
 "Use default ({n})", where {n} is `connections.per_job`); Checksum (as in the
 add dialog); **Advanced**, collapsed: headers (key/value list), cookies,
-username and password (when stored, both read "Saved" and neither is
-prefilled: the engine reports only that credentials are stored, and their
-scheme), user agent, referrer.
+sign-in (below), user agent, referrer.
 
-Until sign-in is built (see [TODO](TODO.md)), Advanced has no username or
-password. Checksum
+**Sign-in** in the editor: when the job has one, the engine reports only its
+kind and whether `http` is allowed (`job.get` `request.credentials`), so the
+fields read "Saved" and cannot be typed in (User name and Password, or Token),
+with **Replace…** and **Remove**, as headers and cookies have them. **Replace…**
+starts empty fields of the same kind, with the same say on `http`, and focus
+in the first. Nothing typed over a saved sign-in sends nothing; **Remove**
+sends `credentials: null` on **Save**. As with the other saved secrets, it is
+read when the sheet opens: no event reports a change of a job's request
+options. Everything else is as in the add dialog's **Sign-in**.
+
+The Checksum field
 holds the one the user gave, written `algorithm:hex`, and **Save** replaces it;
 clearing the field removes it. Checksums from the server or a sidecar file are
 not editable. With several jobs selected only Folder and Queue appear; a field
@@ -2435,8 +2442,8 @@ when the dialog opens and kept current from `settings.changed` and
 **Advanced** (per job), in this order: connections, speed limit, custom
 headers (key/value list), cookies, username and password (stored via
 `CredentialPort`), user agent, referrer, and a **Private download** toggle
-(F-7.3). Until sign-in and Private download are built (see [TODO](TODO.md)),
-the section holds connections, speed limit, headers, cookies, user agent, and
+(F-7.3). Until Private download is built (see [TODO](TODO.md)), the section
+holds connections, speed limit, headers, cookies, sign-in, user agent, and
 referrer.
 
 - **Connections:** a stepper, 1–32; empty reads "Use default ({n})" with {n}
@@ -2470,11 +2477,32 @@ referrer.
   masked, with a show/hide button on each.
 - **Cookies:** one masked field, a `Cookie` value such as `name=value;
   name=value`, with the same show/hide button.
+- **Sign-in:** a segmented choice, **User name and password** or **Bearer
+  token**, then User name and Password (masked, with the show/hide button) or
+  Token (masked likewise). Both kinds keep what was typed while the choice
+  moves, and only the chosen kind is sent. Nothing typed sends nothing; a
+  user name and password are sent as typed, untrimmed, and the engine's rules
+  (F-2.6, ARCHITECTURE §9.2) decide what it accepts. The password and token
+  carry `autocomplete="new-password"` and the user name `off`, so the web view
+  does not offer to save them. The sign-in goes with a row's `job.add` entry
+  and not with `job.probe`: a probe that ran at every pause in typing would
+  try half-typed passwords on the server. For an `http` link the field warns
+  "This link uses http, so anyone on the network could read the sign-in. It is
+  sent only if you allow it." and offers **Allow sending it unencrypted**
+  (`allowUnencrypted`), off by default; without it the engine refuses the
+  sign-in and the row says so. A link that holds its own user name and
+  password (`https://user:pass@host/`) shows "This link holds a user name and
+  password. Bitwire signs in with them unless you type a sign-in here, and
+  keeps them out of the link it saves." under the field; the dialog shows such
+  a link without the login (row name, tooltip, and labels), and the engine
+  moves the login into the job's sealed sign-in. In the editor a saved
+  sign-in reads as described under "Job editor".
 - **User agent** and **Referrer:** plain fields; empty sends Bitwire's own
   user agent and no referrer.
-- Header and cookie values are secrets: they are masked, never filled in by
-  the browser, never written to local storage, and cleared when the dialog
-  closes or the jobs are added.
+- Header, cookie, and sign-in values are secrets: they are masked, never
+  filled in by the browser, never written to local storage, never put in a
+  link, a title, or an accessible name, and cleared when the dialog closes or
+  the jobs are added.
 - Each row has its own Advanced section (with several URLs, in the selected
   row's detail panel). A refusal of one of the row's options opens the
   disclosure when it arrives, and so does going to a row that holds one; it
@@ -2496,7 +2524,15 @@ referrer.
   (`data.field`) and, for `job.add`, the row and header (`data.path`, whose
   header index counts the headers sent, so rows left empty do not shift it).
   The message, in the window's words, shows under that field of that row (for
-  a header, under its row); the row reads "Options refused" with "See
+  a header, under its row; for a sign-in, under its user name, password, or
+  token when `data.path` names one (`credentials.userName`, `.password`,
+  `.token`), else under the sign-in as a whole: an `http` link not allowed
+  (the path ends at `credentials`: "This sign-in can't go to an http link
+  unless you allow it. Allow it with the box above, or use an https link."),
+  and a login the link holds that the engine cannot send (`inputs[N]`,
+  `inputs[N].input`, or `input`, worded "The user name or password in this
+  link can't be used. Take them out of the link and type them under
+  Sign-in."); the row reads "Options refused" with "See
   Advanced" below, stays checked, and its **Download** is disabled until the
   field is edited. A refusal of options shared by the whole call (the dialog
   sends none: each row carries its own) shows in the alert at the top.
