@@ -1019,7 +1019,8 @@ the count beside the view's name ("12 of 1,284") and no sidebar number. They
 are read when the window opens, and again after the events that change
 one (ARCHITECTURE §9.4): `job.added` and `job.removed`; `job.updated` only
 when its `hasMoved` is true, as it is not for a reorder or a rename that
-keeps the category; `job.state` only when the sidebar group of its
+keeps the category, and is when the first probe's media type or suggested
+name sorts the job into another category; `job.state` only when the sidebar group of its
 `previous` is not the group of the job's state now, as a job going from
 Starting to Active stays in Downloading; and `events.resync` and the
 engine's return. The read waits until those events pause for 150 ms, and

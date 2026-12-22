@@ -1870,7 +1870,9 @@ deltas rather than full snapshots:
   whether the change put it in another queue or category (`job.move` to
   another queue, a removed queue's jobs going to the default queue, a
   category set by hand, a new name that the rules sort into another
-  category, a removed category's jobs sorted again). A reorder, a new name
+  category, a category the first probe's media type or suggested name
+  sorts the job into, a removed category's jobs sorted again; a job that
+  Undo brings back is `job.added`). A reorder, a new name
   that keeps the category, a link's login moved to the job's request
   context, and a file marked replaced leave it false. The event carries
   the job as it is and not where it was, so `hasMoved` is what tells a
