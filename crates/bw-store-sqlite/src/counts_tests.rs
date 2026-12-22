@@ -1,6 +1,6 @@
-//! The plans of the counts and of the lookup by input over 100,000 jobs:
-//! each reads the whole of one index and sorts nothing, where a read of
-//! the table would say `SCAN jobs` alone.
+//! The plans of the counts and of the lookup by input over 100,000 jobs
+//! on the bundled SQLite: each counts from a covering index, which reads
+//! no job row, where a read of the table would say `SCAN jobs` alone.
 
 use rusqlite::Connection;
 
@@ -35,22 +35,18 @@ fn plan(connection: &Connection, sql: &str, values: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn each_count_scans_the_index_of_its_column_not_the_table_over_100k_jobs() {
+fn each_count_reads_a_covering_index_and_no_job_row_over_100k_jobs() {
     let store = SqliteStore::in_memory().expect("open");
     let connection = store.connection.lock().expect("connection");
     filled(&connection);
 
     for (sql, index) in [
-        (BY_STATE, "jobs_by_state_rank"),
+        (BY_STATE, "jobs_by_stored_state"),
         (BY_QUEUE, "jobs_by_queue"),
         (BY_CATEGORY, "jobs_by_category"),
     ] {
-        let lines = plan(&connection, sql, &[]);
-        let [line] = lines.as_slice() else {
-            panic!("one step for {sql}: {lines:?}");
-        };
-        let is_index = line.starts_with("SCAN jobs USING ") && line.ends_with(index);
-        assert!(is_index, "{index} in {lines:?}");
+        let expected = format!("SCAN jobs USING COVERING INDEX {index}");
+        assert_eq!(plan(&connection, sql, &[]), [expected], "{sql}");
     }
 }
 
