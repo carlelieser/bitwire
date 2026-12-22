@@ -78,7 +78,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | General: category folders, open at login, language | Their features | With each feature |
-| Downloads: file conflicts, history retention; only **Look for published checksums** and **Clear completed** are there | Their features | With each feature |
+| Downloads: file conflicts, history retention; only **Look for published checksums** and **Clear completed** are there | History retention; file conflicts wait on nothing | With each feature |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 
@@ -102,7 +102,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 
 | Item | Waiting on | Target |
 | --- | --- | --- |
-| Name-clash messages | Conflict handling | Phase 4 |
+| Name-clash messages | — | Phase 4 |
 | Sign-in for protected links | Credentials | Phase 3 |
 | Drops of `.torrent` and `.metalink` files (the web view cannot pass a file's path), and of links on the macOS menu bar icon | Torrent and metalink adapters; a tray library with drop events | v0.2 |
 
