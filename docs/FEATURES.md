@@ -406,10 +406,12 @@ Bearer), TLS insecure opt-out (explicit, per host).
   origin, which an `https` page sending the job to `http` always is. A
   password answers the strongest scheme offered: Digest (RFC 7616,
   `qop=auth` or a server without `qop`, SHA-256 before MD5, `-sess`
-  forms too), else Basic; a token answers only Bearer. A source remembers
-  how its origin asked, so its later requests answer at once, a Digest
-  nonce counting its uses (`nc`), and an answer the server calls stale is
-  given once more with the new nonce.
+  forms too), else Basic; a token answers only Bearer. A Digest challenge
+  whose realm, nonce, or opaque holds more than 1 KiB is not answered. A
+  source remembers how its origin asked until its attempt ends, so its
+  later requests answer at once, a Digest nonce counting its uses (`nc`),
+  and an answer the server calls stale is given once more with the new
+  nonce.
 - **Unencrypted links.** Credentials for an `http` link are refused
   unless `allowUnencrypted` says the person accepts that anyone on the
   way can read them (Basic and Bearer send them as they are; Digest

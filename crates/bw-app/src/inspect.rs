@@ -45,7 +45,9 @@ impl Engine {
             state: None,
         };
         let options = shared.settings.get().request_options();
-        match protocol.probe(&source, &context, options).await {
+        let probed = protocol.probe(&source, &context, options).await;
+        protocol.release(source.id);
+        match probed {
             Ok(probe) => Ok(probe),
             Err(ProtocolError::Failed(failure)) => Err(AppError::Adapter(failure)),
             Err(ProtocolError::NeedsInput(_)) => {

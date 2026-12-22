@@ -97,6 +97,12 @@ impl Sessions {
         sessions.get(&key(source, url)).cloned()
     }
 
+    /// Forgets every origin's session of `source`, whose attempt ended.
+    pub fn forget(&self, source: SourceId) {
+        let mut sessions = self.by_source.lock().expect("sessions lock");
+        sessions.retain(|(kept, _), _| *kept != source);
+    }
+
     pub fn put(&self, source: SourceId, url: &Url, session: Session) -> Arc<Session> {
         let session = Arc::new(session);
         let mut sessions = self.by_source.lock().expect("sessions lock");

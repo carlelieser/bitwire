@@ -6,6 +6,7 @@
 
 mod support;
 
+use bw_core::ports::{FailureDetail, ProtocolPort};
 use bw_testkit::server::{Scheme, SignIn};
 
 use support::{BODY, password, plain};
@@ -41,4 +42,38 @@ async fn a_server_without_qop_is_answered_as_rfc_2069_asks() {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn a_challenge_past_the_size_bound_is_not_answered() {
+    let signed = plain().await;
+    let sign_in = SignIn {
+        realm: "r".repeat(1025),
+        ..SignIn::new(&[Scheme::DigestSha256], "ann", "right")
+    };
+    signed.server.protect(support::PATH, sign_in);
+
+    let failure = signed.probe_failure(&password("ann", "right")).await;
+
+    assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
+    assert_eq!(signed.authorizations(), [None]);
+}
+
+#[tokio::test]
+async fn a_released_source_forgets_how_its_server_asked() {
+    let signed = plain().await;
+    let sign_in = SignIn {
+        nonce_uses: Some(1),
+        ..SignIn::new(&[Scheme::DigestSha256], "ann", "right")
+    };
+    signed.server.protect(support::PATH, sign_in);
+    let context = password("ann", "right");
+    signed.probe(&context).await;
+
+    signed.http.release(signed.source.id);
+    signed.probe(&context).await;
+
+    let sent = signed.authorizations();
+    assert_eq!(sent.len(), 4);
+    assert_eq!(sent[2], None, "the released source answers only once asked again");
 }

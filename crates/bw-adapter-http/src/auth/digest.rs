@@ -7,6 +7,10 @@ use zeroize::Zeroizing;
 
 use super::challenge::Challenge;
 
+/// The most bytes Bitwire keeps of a server's realm, nonce, or opaque,
+/// which it sends back with every answer.
+const MAX_PARAM_BYTES: usize = 1024;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Algorithm {
     Md5,
@@ -62,8 +66,9 @@ pub(crate) struct DigestChallenge {
 }
 
 impl DigestChallenge {
-    /// `None` for another scheme, an algorithm Bitwire lacks, or a `qop`
-    /// without `auth`.
+    /// `None` for another scheme, an algorithm Bitwire lacks, a `qop`
+    /// without `auth`, or a realm, nonce, or opaque past
+    /// [`MAX_PARAM_BYTES`].
     pub fn read(challenge: &Challenge) -> Option<Self> {
         if challenge.scheme != "digest" {
             return None;
@@ -75,10 +80,14 @@ impl DigestChallenge {
         if !takes_auth {
             return None;
         }
+        let opaque = match challenge.param("opaque") {
+            Some(opaque) => Some(bounded(opaque)?),
+            None => None,
+        };
         Some(Self {
-            realm: challenge.param("realm").unwrap_or_default().to_owned(),
-            nonce: challenge.param("nonce")?.to_owned(),
-            opaque: challenge.param("opaque").map(ToOwned::to_owned),
+            realm: bounded(challenge.param("realm").unwrap_or_default())?,
+            nonce: bounded(challenge.param("nonce")?)?,
+            opaque,
             algorithm,
             has_qop,
             is_stale: challenge
@@ -141,6 +150,10 @@ pub(crate) fn authorization(challenge: &DigestChallenge, answer: &Answer<'_>) ->
         header.push_str(&format!(", opaque={}", quoted(opaque)));
     }
     Zeroizing::new(header)
+}
+
+fn bounded(value: &str) -> Option<String> {
+    (value.len() <= MAX_PARAM_BYTES).then(|| value.to_owned())
 }
 
 fn quoted(text: &str) -> String {

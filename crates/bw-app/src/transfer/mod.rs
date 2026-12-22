@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use bw_core::ids::JobId;
 use bw_core::ports::{JobRecord, Preallocate, ProtocolPort, ResourceRecord};
-use bw_core::request::RangeRequest;
+use bw_core::request::{RangeRequest, SourceRef};
 use bw_core::segment::initial;
 use tokio::sync::watch;
 
@@ -21,7 +21,7 @@ use crate::bandwidth::Paced;
 use crate::engine::Shared;
 use crate::halt::storage_halt;
 use crate::hosts;
-use crate::plan::Plan;
+use crate::plan::{Plan, Previous};
 use crate::progress::Progress;
 use crate::segmented::Connections;
 use remote::Remote;
@@ -46,19 +46,30 @@ pub(crate) struct Attempt<'a> {
 }
 
 impl Attempt<'_> {
+    /// Runs the attempt, then lets the adapter forget what it kept for the
+    /// attempt's source.
     pub async fn run(&mut self) -> Result<(), Halt> {
         let job = self.shared.jobs.get(self.id).await.map_err(|_| Halt::Gone)?;
         let (previous, source) = self.source(&job).await?;
-        if let Some(plan) = self.downloaded(&job, &previous).await? {
+        let source_id = source.id;
+        let outcome = self.fetch(&job, previous, source).await;
+        if let Some(protocol) = self.shared.protocol_for(&job) {
+            protocol.release(source_id);
+        }
+        outcome
+    }
+
+    async fn fetch(&mut self, job: &JobRecord, previous: Previous, source: SourceRef) -> Result<(), Halt> {
+        if let Some(plan) = self.downloaded(job, &previous).await? {
             return self.verify_downloaded(plan, &job.checksums).await;
         }
-        let remote = self.remote(&job, source).await?;
+        let remote = self.remote(job, source).await?;
         let probe = self.probe(&remote).await?;
         // Held past the transfer, which asks the limiter whether it waited.
-        let paced = self.paced(&job, Arc::clone(&remote.protocol)).await?;
+        let paced = self.paced(job, Arc::clone(&remote.protocol)).await?;
         let plan = {
             let _naming = self.shared.naming.lock().await;
-            let plan = self.plan(&job, previous, &probe).await?;
+            let plan = self.plan(job, previous, &probe).await?;
             self.record(&plan).await?;
             plan
         };

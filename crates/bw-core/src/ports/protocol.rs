@@ -8,7 +8,7 @@ use url::Url;
 
 use super::{AdapterFailure, InputForm};
 use crate::checksum::{Algorithm, Checksum, Digest};
-use crate::ids::AdapterId;
+use crate::ids::{AdapterId, SourceId};
 use crate::locator::{Handles, Locator};
 use crate::request::{RangeRequest, RequestContext, RequestOptions, SourceRef, SourceState};
 use crate::time::Timestamp;
@@ -30,6 +30,13 @@ pub trait ProtocolPort: Send + Sync {
     ) -> Result<Probe, ProtocolError>;
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError>;
+
+    /// The attempt or probe that fetched from `source` ended: forget what
+    /// was kept for its later requests, such as how its server asked for a
+    /// sign-in. Nothing by default.
+    fn release(&self, source: SourceId) {
+        let _ = source;
+    }
 }
 
 /// What a probe learned about a source.

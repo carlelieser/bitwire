@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use bw_core::ids::{AdapterId, JobId};
+use bw_core::ids::{AdapterId, JobId, SourceId};
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{ByteStream, ContentDigests, JobRecord, Probe, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
@@ -79,6 +79,10 @@ impl ProtocolPort for Paced {
         options: RequestOptions,
     ) -> Result<Probe, ProtocolError> {
         self.inner.probe(source, context, options).await
+    }
+
+    fn release(&self, source: SourceId) {
+        self.inner.release(source);
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {

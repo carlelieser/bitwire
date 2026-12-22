@@ -22,7 +22,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use url::Url;
 
-use bw_core::ids::AdapterId;
+use bw_core::ids::{AdapterId, SourceId};
 use bw_core::job::JobErrorKind;
 use bw_core::locator::{Handles, Locator};
 use bw_core::ports::{AdapterFailure, ByteStream, ClockPort, Probe, ProtocolError, ProtocolPort, Retry};
@@ -137,6 +137,10 @@ impl ProtocolPort for HttpProtocol {
             redirected_to,
             ..probe::read(&fetched.url, status, headers)
         })
+    }
+
+    fn release(&self, source: SourceId) {
+        self.sessions.forget(source);
     }
 
     async fn open(&self, request: RangeRequest) -> Result<Box<dyn ByteStream>, ProtocolError> {

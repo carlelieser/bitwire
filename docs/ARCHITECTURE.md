@@ -347,6 +347,10 @@ pub trait ProtocolPort: Send + Sync {
 
     async fn open(&self, request: RangeRequest)
         -> Result<Box<dyn ByteStream>, ProtocolError>;
+
+    /// The attempt or probe that used `source` ended: drop what the
+    /// adapter kept for it, such as how its server asked for a sign-in.
+    fn release(&self, source: SourceId) {}
 }
 
 pub struct Probe {
