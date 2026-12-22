@@ -21,17 +21,7 @@ const RETRY_BASE: RangeInclusive<Duration> = Duration::from_millis(100)..=Durati
 const RETRY_CAP: RangeInclusive<Duration> = Duration::from_secs(1)..=Duration::from_secs(86_400);
 const RETRY_MAX_AFTER: RangeInclusive<Duration> = Duration::from_secs(1)..=Duration::from_secs(86_400);
 
-/// How a value is written where every value is text: a variable or a flag.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Kind {
-    Number,
-    Switch,
-    Text,
-    /// Comma-separated; empty text is the empty list.
-    List,
-    /// A list of tables, which text can only write as JSON.
-    Json,
-}
+pub(crate) use bw_core::api::settings::SettingKind as Kind;
 
 pub(crate) struct Key {
     pub name: &'static str,
@@ -247,7 +237,16 @@ pub(crate) fn is_persons_data(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use bw_core::api::settings::SETTING_KINDS;
+
     use super::*;
+
+    #[test]
+    fn the_keys_are_those_the_command_line_writes_as_text() {
+        let keys: Vec<_> = KEYS.iter().map(|key| (key.name, key.kind)).collect();
+
+        assert_eq!(keys, SETTING_KINDS);
+    }
 
     #[test]
     fn only_the_two_category_lists_are_the_persons_data() {

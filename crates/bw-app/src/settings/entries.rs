@@ -4,11 +4,10 @@
 use std::ffi::OsString;
 
 use bw_core::api::settings::variable_of;
-use serde_json::Value;
 
-use super::keys::{KEYS, Key, Kind, key};
+use super::keys::{KEYS, Key, key};
 use super::layers::{ConfigFile, Entry, Origin};
-use super::parse::{Reason, Refusal};
+use super::parse::Refusal;
 use crate::AppError;
 
 pub(super) fn refused(origin: &Origin, name: &str, reason: &str) -> AppError {
@@ -76,30 +75,9 @@ pub(super) fn from_flags(flags: Vec<(String, String)>) -> Result<Vec<Entry>, App
 }
 
 pub(super) fn from_text(key: &'static Key, text: &str, origin: Origin) -> Result<Entry, AppError> {
-    let value = typed(key.kind, text).map_err(|reason| refused(&origin, key.name, &reason))?;
+    let value = key
+        .kind
+        .value_of(text)
+        .map_err(|reason| refused(&origin, key.name, &reason))?;
     Ok(Entry { key, value, origin })
-}
-
-fn typed(kind: Kind, text: &str) -> Result<Value, Reason> {
-    match kind {
-        Kind::Number => text
-            .parse::<u64>()
-            .map(Value::from)
-            .map_err(|_| "must be a whole number".to_owned()),
-        Kind::Switch => text
-            .parse::<bool>()
-            .map(Value::Bool)
-            .map_err(|_| "must be true or false".to_owned()),
-        Kind::Text => Ok(Value::String(text.to_owned())),
-        Kind::List => Ok(list(text)),
-        Kind::Json => serde_json::from_str(text).map_err(|_| "must be JSON".to_owned()),
-    }
-}
-
-/// `a, b` as `["a", "b"]`; blank text is the empty list.
-fn list(text: &str) -> Value {
-    if text.trim().is_empty() {
-        return Value::Array(Vec::new());
-    }
-    text.split(',').map(|item| Value::from(item.trim())).collect()
 }
