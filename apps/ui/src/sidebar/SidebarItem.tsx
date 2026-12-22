@@ -1,4 +1,4 @@
-import { AppWindow, Archive, Disc3, File, FileText, Film, Folder, Image, List, ListOrdered, Music } from "lucide-solid";
+import { AppWindow, Archive, Disc3, File as FileIcon, FileText, Film, Folder, Image as ImageIcon, List, ListOrdered, Music } from "lucide-solid";
 import { type Component, type JSX, Show } from "solid-js";
 
 import { StateIcon } from "../jobs/icons";
@@ -12,10 +12,10 @@ const CATEGORY_ICONS: Readonly<Record<string, Component<{ size: number; "stroke-
   archives: Archive,
   audio: Music,
   video: Film,
-  images: Image,
+  images: ImageIcon,
   programs: AppWindow,
   disk_images: Disc3,
-  other: File,
+  other: FileIcon,
 };
 
 function ViewIcon(props: { view: View }): JSX.Element {
