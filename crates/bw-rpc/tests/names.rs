@@ -83,7 +83,11 @@ async fn rows_are_required() {
 #[tokio::test(start_paused = true)]
 async fn more_rows_than_one_call_takes_are_refused_with_the_most_it_takes() {
     let mut peer = Peer::ready().await;
-    let rows = |count| vec![json!({ "input": URL, "name": "a.pdf" }); count];
+    // Names of their own, so no row is numbered around the others.
+    let rows = |count| {
+        let rows = (0..count).map(|row| json!({ "input": URL, "name": format!("{row}.pdf") }));
+        rows.collect::<Vec<_>>()
+    };
 
     let most = peer
         .call("job.previewNames", json!({ "inputs": rows(500) }))
