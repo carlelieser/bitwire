@@ -1,8 +1,9 @@
 // The Advanced disclosure of one row (FEATURES §5 "Add dialog"): connections,
-// headers, cookies, user agent, referrer.
+// speed limit, headers, cookies, user agent, referrer.
 
 import { Disclosure } from "../components";
 import { AdvancedFields, ConnectionsField } from "../request/AdvancedFields";
+import { DownloadLimitField } from "../request/DownloadLimitField";
 import type { AddForm } from "./form";
 import type { AdvancedState } from "./advanced";
 import type { Entry } from "./model";
@@ -26,6 +27,7 @@ export function AdvancedSection(props: AdvancedSectionProps) {
   return (
     <Disclosure title="Advanced" isOpen={props.state.isOpen() || isRefused()} onToggle={props.state.toggle}>
       <ConnectionsField {...fields()} fallback={props.fallback} />
+      <DownloadLimitField {...fields()} />
       <AdvancedFields {...fields()} />
     </Disclosure>
   );

@@ -3,7 +3,8 @@
 // `job.update`. Header and cookie values are secrets: they live in a draft
 // only while its form is open and are never read back from the engine.
 
-import type { JobUpdateParams, OptionsChange, RequestHeader, RequestParams, RequestView } from "../engine/rpc.gen";
+import type { JobUpdateParams, JobView, OptionsChange, RequestHeader, RequestParams, RequestView } from "../engine/rpc.gen";
+import { checkRate, type RateDraft, rateDraftOf } from "../limits/rateDraft";
 import { wholeNumber } from "../settings/values";
 
 export const CONNECTIONS = { min: 1, max: 32 } as const;
@@ -23,11 +24,13 @@ export interface RequestDraft {
   referrer: string;
   /** Blank means the default, `connections.per_job`. */
   connections: string;
+  /** The job's own download limit; off means none of its own. */
+  downloadLimit: RateDraft;
 }
 
 /** Nothing saved, nothing typed: the add dialog's start. */
 export function blankDraft(): RequestDraft {
-  return { headers: { kind: "set", value: [] }, cookies: { kind: "set", value: "" }, userAgent: "", referrer: "", connections: "" };
+  return { headers: { kind: "set", value: [] }, cookies: { kind: "set", value: "" }, userAgent: "", referrer: "", connections: "", downloadLimit: rateDraftOf(null) };
 }
 
 /** What a job already has, as far as the engine reports it: names and counts, never values. */
@@ -38,16 +41,20 @@ export interface SavedRequest {
   userAgent: string;
   referrer: string;
   maxConnections: number | undefined;
+  /** Bytes per second. */
+  downloadLimit: number | undefined;
 }
 
-export function savedOf(maxConnections: number | undefined, view: RequestView | undefined): SavedRequest {
+/** The job's own limits and what `job.get` reports of its request. */
+export function savedOf(job: Pick<JobView, "maxConnections" | "downloadLimit"> | undefined, view: RequestView | undefined): SavedRequest {
   return {
     headerNames: view?.headerNames ?? [],
     cookieNames: view?.cookies?.names ?? [],
     cookieCount: view?.cookies?.count ?? 0,
     userAgent: view?.userAgent ?? "",
     referrer: view?.referrerOrigin ?? "",
-    maxConnections,
+    maxConnections: job?.maxConnections,
+    downloadLimit: job?.downloadLimit,
   };
 }
 
@@ -68,6 +75,7 @@ export function draftOf(saved: SavedRequest): RequestDraft {
     userAgent: saved.userAgent,
     referrer: saved.referrer,
     connections: saved.maxConnections === undefined ? "" : String(saved.maxConnections),
+    downloadLimit: rateDraftOf(saved.downloadLimit),
   };
 }
 
@@ -92,6 +100,17 @@ export function connectionsOf(text: string): { value: number | undefined } | { p
 export function connectionsProblem(draft: RequestDraft): string | undefined {
   const checked = connectionsOf(draft.connections);
   return "problem" in checked ? checked.problem : undefined;
+}
+
+/** Why the speed limit typed is not one the engine takes; nothing while it is off or valid. */
+export function downloadLimitProblem(draft: RequestDraft): string | undefined {
+  const checked = checkRate(draft.downloadLimit);
+  return "problem" in checked ? checked.problem : undefined;
+}
+
+/** What keeps a draft from being sent: a connection count or a speed that is not one. */
+export function draftProblem(draft: RequestDraft): string | undefined {
+  return connectionsProblem(draft) ?? downloadLimitProblem(draft);
 }
 
 function typed<Value>(change: Change<Value>): Value | undefined {
@@ -124,10 +143,21 @@ function addedConnections(draft: RequestDraft): number | undefined {
   return "value" in checked ? checked.value : undefined;
 }
 
+/** The speed limit of its own typed, in bytes per second, when it is on and valid. */
+function addedDownloadLimit(draft: RequestDraft): number | undefined {
+  const checked = checkRate(draft.downloadLimit);
+  return "value" in checked ? (checked.value ?? undefined) : undefined;
+}
+
 /** The options a row's own `job.add` entry carries: what was typed, which replaces the shared ones for that row alone. */
 export function entryOptions(draft: RequestDraft): OptionsChange | undefined {
   const maxConnections = addedConnections(draft);
-  const options: OptionsChange = { ...requestParams(draft), ...(maxConnections === undefined ? {} : { maxConnections }) };
+  const downloadLimit = addedDownloadLimit(draft);
+  const options: OptionsChange = {
+    ...requestParams(draft),
+    ...(maxConnections === undefined ? {} : { maxConnections }),
+    ...(downloadLimit === undefined ? {} : { downloadLimit }),
+  };
   return Object.keys(options).length === 0 ? undefined : options;
 }
 
@@ -145,6 +175,15 @@ function connectionsChange(draft: RequestDraft, saved: SavedRequest): number | n
     return undefined;
   }
   return checked.value ?? null;
+}
+
+/** The limit to send: the new one, `null` once switched off, nothing when it is what the job has or not yet valid. */
+function downloadLimitChange(draft: RequestDraft, saved: SavedRequest): number | null | undefined {
+  const checked = checkRate(draft.downloadLimit);
+  if (!("value" in checked) || checked.value === (saved.downloadLimit ?? null)) {
+    return undefined;
+  }
+  return checked.value;
 }
 
 function headersChange(change: Change<HeaderRow[]>): RequestHeader[] | undefined {
@@ -170,11 +209,13 @@ export function requestUpdate(draft: RequestDraft, saved: SavedRequest): Omit<Jo
   const userAgent = replaced(draft.userAgent, saved.userAgent);
   const referrer = replaced(draft.referrer, saved.referrer);
   const maxConnections = connectionsChange(draft, saved);
+  const downloadLimit = downloadLimitChange(draft, saved);
   return {
     ...(headers === undefined ? {} : { headers }),
     ...(cookies === undefined ? {} : { cookies }),
     ...(userAgent === undefined ? {} : { userAgent }),
     ...(referrer === undefined ? {} : { referrer }),
     ...(maxConnections === undefined ? {} : { maxConnections }),
+    ...(downloadLimit === undefined ? {} : { downloadLimit }),
   };
 }

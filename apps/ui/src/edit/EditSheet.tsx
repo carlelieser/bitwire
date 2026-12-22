@@ -6,11 +6,13 @@ import { createSignal, Show } from "solid-js";
 import { createFreeSpace } from "../add/space";
 import { ChecksumField } from "../checksum/ChecksumField";
 import { Button, Disclosure, FieldMessage, InlineAlert, Select, Sheet } from "../components";
+import { isComposingKey } from "../components/composition";
 import type { EngineApi, JobView } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
 import { AdvancedFields, ConnectionsField } from "../request/AdvancedFields";
 import { createDefaultConnections } from "../request/defaults";
-import type { OptionField, RequestRefusals } from "../request/refusal";
+import { DownloadLimitField } from "../request/DownloadLimitField";
+import { isOptionField, type RequestRefusals } from "../request/refusal";
 import { createEditForm, type EditForm } from "./form";
 import { fieldsFor, isMixed, remainingBytes, spaceWarning } from "./model";
 import "./edit.css";
@@ -34,7 +36,7 @@ export function EditSheet(props: EditSheetProps) {
   const fallback = createDefaultConnections(props.api);
   const title = props.jobs.length === 1 ? "Edit download" : `Edit ${props.jobs.length} downloads`;
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) {
+    if (event.key === "Enter" && !isComposingKey(event) && !(event.target instanceof HTMLButtonElement)) {
       event.preventDefault();
       void form.submit();
     }
@@ -49,6 +51,7 @@ export function EditSheet(props: EditSheetProps) {
         <FolderField form={form} sheet={props} />
         <QueueField form={form} sheet={props} />
         <Show when={fields.includes("checksum")}>
+          <LimitOption form={form} />
           <ConnectionsOption form={form} fallback={fallback()} />
           <ChecksumField value={form.value("checksum")} refusal={form.refused()?.field === "checksum" ? form.refused()?.text : undefined} onInput={(text) => form.set("checksum", text)} autofocus={isChecksumFocused} />
         </Show>
@@ -130,16 +133,18 @@ function QueueField(props: { form: EditForm; sheet: EditSheetProps }) {
 /** The request options a refusal names, under their fields. */
 function refusalsOf(form: EditForm): RequestRefusals {
   const refused = form.refused();
-  if (refused === undefined || refused.field === "sheet" || !REQUEST_FIELDS.has(refused.field)) {
+  if (refused === undefined || refused.field === "sheet" || !isOptionField(refused.field)) {
     return {};
   }
   return { [refused.field]: { text: refused.text, ...(refused.header === undefined ? {} : { header: refused.header }) } };
 }
 
-const REQUEST_FIELDS: ReadonlySet<string> = new Set<OptionField>(["headers", "cookies", "userAgent", "referrer", "maxConnections"]);
-
 function fieldProps(form: EditForm) {
   return { draft: form.request.draft(), saved: form.request.saved(), refusals: refusalsOf(form), onChange: form.request.change, onEdit: () => undefined };
+}
+
+function LimitOption(props: { form: EditForm }) {
+  return <DownloadLimitField {...fieldProps(props.form)} />;
 }
 
 function ConnectionsOption(props: { form: EditForm; fallback: number | undefined }) {
@@ -150,7 +155,7 @@ function ConnectionsOption(props: { form: EditForm; fallback: number | undefined
 function AdvancedSection(props: { form: EditForm; job: JobView | undefined }) {
   const [isOpen, setOpen] = createSignal(false);
   const { request } = props.form;
-  const isRefused = () => Object.keys(refusalsOf(props.form)).some((field) => field !== "maxConnections");
+  const isRefused = () => Object.keys(refusalsOf(props.form)).some((field) => !IN_FIELDS.has(field));
   const isRunning = () => props.job !== undefined && RUNNING.has(props.job.state);
   return (
     <Disclosure title="Advanced" isOpen={isOpen() || isRefused()} onToggle={setOpen}>
@@ -164,5 +169,8 @@ function AdvancedSection(props: { form: EditForm; job: JobView | undefined }) {
     </Disclosure>
   );
 }
+
+/** The fields the editor shows outside Advanced, so a refusal of them does not open it. */
+const IN_FIELDS: ReadonlySet<string> = new Set(["maxConnections", "downloadLimit"]);
 
 const RUNNING: ReadonlySet<string> = new Set(["starting", "resolving", "active"]);
