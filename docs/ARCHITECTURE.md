@@ -183,7 +183,10 @@ and points the setting at it; the keychain call creates only, failing
 when an entry of that name exists, so no key ever replaces another, and a
 keychain that wrongly reports no key costs only a second key. Opening a
 context never makes a key; a row whose key is missing fails alone.
-An engine that never stores a context never reaches the keychain. Deleting
+An engine that never stores a context never reaches the keychain.
+Keychain calls run one at a time on a thread of their own, and fetches of
+a key already being fetched share that call's result, so a keychain that
+hangs on a system prompt parks that one thread, never the runtime's. Deleting
 a data folder leaves its key in the keychain, unused: no other folder has
 its id, and Bitwire cannot tell the folder is gone, so removing the entry
 is left to the uninstaller or the user. A copied data folder shares its
