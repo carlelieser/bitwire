@@ -36,26 +36,35 @@ describe("Overwrite on a row", () => {
 
 describe("what an add says of the rows it left out", () => {
   it("lists the names of the rows skip left out, two and then a count", () => {
+    const exists = (...names: string[]) => names.map((name) => ({ name, reason: "file_exists" }));
+
     expect(notAddedNotice([])).toBeUndefined();
-    expect(notAddedNotice(["a.zip"])).toBe("Skipped a.zip: a file has this name.");
-    expect(notAddedNotice(["a.zip", "b.zip", "c.zip", "d.zip"])).toBe("Skipped a.zip, b.zip and 2 more: a file has this name.");
+    expect(notAddedNotice(exists("a.zip"))).toBe("Skipped a.zip: a file has this name.");
+    expect(notAddedNotice(exists("a.zip", "b.zip", "c.zip", "d.zip"))).toBe("Skipped a.zip, b.zip and 2 more: a file has this name.");
   });
 
   it("joins it with the notice of options no job took, and says nothing when every row was added", () => {
     const row = (name: string) => named(name);
 
     expect(addNotice({ notAdded: [], notApplied: [] })).toBeUndefined();
-    expect(addNotice({ notAdded: [row("a.zip")], notApplied: [row("b.zip")] })).toBe("Skipped a.zip: a file has this name. Options not applied to b.zip: already in downloads.");
+    expect(addNotice({ notAdded: [{ entry: row("a.zip"), reason: "file_exists" }], notApplied: [row("b.zip")] })).toBe("Skipped a.zip: a file has this name. Options not applied to b.zip: already in downloads.");
+  });
+
+  it("words a reason it does not know neutrally, never as a clash", () => {
+    const left = (name: string, reason: string) => ({ name, reason });
+
+    expect(notAddedNotice([left("a.zip", "quota_reached")])).toBe("a.zip was not added.");
+    expect(notAddedNotice([left("a.zip", "quota_reached"), left("b.zip", "quota_reached"), left("c.zip", "file_exists")])).toBe("a.zip, b.zip were not added. Skipped c.zip: a file has this name.");
   });
 
   it("is built from the engine's notAdded indices, which count the rows of the call", async () => {
-    const result = { jobs: [], notAdded: [{ index: 1, reason: "file_exists" }] };
+    const result = { jobs: [], notAdded: [{ index: 1, reason: "file_exists" }, { index: 2, reason: "quota_reached" }] };
     const api = new EngineApi({ call: () => Promise.resolve(result) });
     const rows = [checking("https://files.example/first.zip"), named("report.pdf"), checking("https://files.example/third.zip")].map((entry, index) => ({ ...entry, input: `${LINK}?${index}` }));
 
     const added = await submit(api, { entries: rows, folder: "", isPaused: false });
 
-    expect(added.notAdded.map((entry) => entry.input)).toEqual([`${LINK}?1`]);
+    expect(added.notAdded.map(({ entry, reason }) => [entry.input, reason])).toEqual([[`${LINK}?1`, "file_exists"], [`${LINK}?2`, "quota_reached"]]);
   });
 });
 

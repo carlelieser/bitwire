@@ -29,8 +29,14 @@ export interface Added {
   jobs: JobView[];
   /** Rows left out as duplicates that carried options: the job they match keeps its own. */
   notApplied: Entry[];
-  /** Rows `skip` left out because a file has the name they chose. */
-  notAdded: Entry[];
+  /** Rows the engine added no job for, each with the reason it gave. */
+  notAdded: NotAddedRow[];
+}
+
+/** A row the engine left out; `reason` is as the engine sent it, which a newer engine may extend. */
+export interface NotAddedRow {
+  entry: Entry;
+  reason: string;
 }
 
 /** The ways of treating a duplicate; each is one call, since `onDuplicate` is the call's. */
@@ -52,7 +58,7 @@ function callOptions(submission: Submission): AddOptions {
 export async function submit(api: EngineApi, submission: Submission): Promise<Added> {
   const jobs: JobView[] = [];
   const notApplied: Entry[] = [];
-  const notAdded: Entry[] = [];
+  const notAdded: NotAddedRow[] = [];
   for (const onDuplicate of DUPLICATE_ORDER) {
     const rows = toAdd(submission.entries).filter((entry) => (entry.duplicate?.choice ?? "skip") === onDuplicate);
     if (rows.length === 0) {
@@ -62,7 +68,7 @@ export async function submit(api: EngineApi, submission: Submission): Promise<Ad
       const result = await api.jobAdd({ inputs: rows.map(addInput), options: callOptions(submission), onDuplicate });
       jobs.push(...result.jobs);
       notApplied.push(...(result.requestOptionsNotApplied ?? []).flatMap((index) => rows[index] ?? []));
-      notAdded.push(...(result.notAdded ?? []).flatMap(({ index }) => rows[index] ?? []));
+      notAdded.push(...(result.notAdded ?? []).flatMap(({ index, reason }) => (rows[index] === undefined ? [] : [{ entry: rows[index], reason }])));
     } catch (error: unknown) {
       throw new AddFailure(error, rows);
     }
