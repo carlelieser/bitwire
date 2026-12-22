@@ -1363,7 +1363,7 @@ the connection's scope, or fails with `version_unsupported`.
 | `engine`   | `engine.diagnostics`, `engine.shutdown`                                                      | `admin`   | v0.1  |
 | `capture`  | `capture.listRecent` (jobs added with the `capture` scope; name, progress, state only), `capture.getSettings` (`capture.min_size`, `capture.site_rules`, add-dialog mode), `capture.setSiteRule` | `capture` | v0.1 |
 | `settings` | `settings.get` (`read`), `settings.patch`, `settings.reset` (`admin`)                        | —         | v0.1  |
-| `history`  | `history.countExpired` (dry run: how many finished downloads a `history.retention` value would remove now) | `read` | v0.1 |
+| `history`  | `history.countExpired` (dry run: how many finished downloads a `history.retention` value would remove now, by the selection the pass acts on, and while the wall clock is watched how many once it is believed: `pending { count, remainingSeconds }`) | `read` | v0.1 |
 | `events`   | `events.subscribe`, `events.unsubscribe`                                                     | `read`    | v0.1  |
 | `rule`     | `rule.test` (dry run: which rule matches a URL)                                              | `read`    | v0.2  |
 | `job`      | `job.answer` (answers for a job paused with `input_required`)                               | `control` | v0.2  |

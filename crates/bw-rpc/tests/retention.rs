@@ -68,7 +68,10 @@ async fn the_count_of_a_value_is_answered_and_its_refusal_is_typed() {
         .call("history.countExpired", json!({ "retention": "0d" }))
         .await;
 
-    assert_eq!(counted, json!({ "count": 0 }));
+    // A first start: the engine watches the clock for an hour before it
+    // ages days by it.
+    let pending = json!({ "count": 0, "remainingSeconds": 3_600 });
+    assert_eq!(counted, json!({ "count": 0, "pending": pending }));
     let range = json!({ "unit": "days", "min": 1, "max": 36_500 });
     let error = response.error.expect("refused");
     assert_eq!(error.data, refusal(json!({ "name": "tooSmall", "range": range })));

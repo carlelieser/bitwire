@@ -4,9 +4,15 @@
 
 mod support;
 
+use std::time::Duration;
+
 use bw_app::AppError;
+use bw_core::api::history::{CountExpiredResult, PendingExpiry};
+use bw_core::job::State;
 use bw_core::retention::{Retention, RetentionRule};
-use support::history::{EVERY, History};
+use support::history::{Begin, DAY, EVERY, History, PAUSE, START};
+
+const HOUR: Duration = Duration::from_secs(3_600);
 
 #[tokio::test(start_paused = true)]
 async fn the_count_is_what_the_value_would_remove_and_nothing_goes() {
@@ -18,16 +24,14 @@ async fn the_count_is_what_the_value_would_remove_and_nothing_goes() {
     ];
     let engine = &history.fixture.engine;
 
-    let counts = [
-        engine.count_expired("30d").await.expect("count"),
-        engine.count_expired("1 item").await.expect("count"),
-        engine.count_expired("2 items").await.expect("count"),
-        engine.count_expired("100d").await.expect("count"),
-        engine.count_expired("forever").await.expect("count"),
-    ];
+    let mut counts = Vec::new();
+    for value in ["30d", "1 item", "2 items", "100d", "forever"] {
+        counts.push(engine.count_expired(value).await.expect("count"));
+    }
     history.pass_after(EVERY).await;
 
-    assert_eq!(counts, [2, 2, 1, 0, 0]);
+    let now = |count| CountExpiredResult { count, pending: None };
+    assert_eq!(counts, [2, 2, 1, 0, 0].map(now));
     for id in ids {
         assert!(history.is_listed(id).await, "{id} stays");
     }
@@ -43,4 +47,82 @@ async fn a_value_that_is_not_a_policy_is_refused_by_its_rule() {
         matches!(refused, Err(AppError::Retention(RetentionRule::NotARetention))),
         "{refused:?}"
     );
+}
+
+/// A start after two weeks off: the wall clock is watched, and days age by
+/// the time last believed meanwhile. The count says what goes now and
+/// what goes once the clock is believed, and the passes remove just that.
+#[tokio::test(start_paused = true)]
+async fn days_count_what_goes_now_and_once_a_watched_clock_is_believed() {
+    let history = History::begin(Begin {
+        seen: Some((START - 14 * DAY).to_string()),
+        ..Begin::new(Retention::Forever)
+    })
+    .await;
+    let by_the_bound = history.seed(State::Complete, Some(START - 22 * DAY)).await;
+    let by_the_clock = history.seed(State::Complete, Some(START - 10 * DAY)).await;
+    let young = history.seed(State::Complete, Some(START - DAY)).await;
+
+    let counted = history.fixture.engine.count_expired("7d").await.expect("count");
+
+    let pending = PendingExpiry {
+        count: 2,
+        remaining_seconds: 3_600,
+    };
+    assert_eq!(
+        counted,
+        CountExpiredResult {
+            count: 1,
+            pending: Some(pending)
+        }
+    );
+    history.clock.advance(PAUSE);
+    history.patch("7d").await;
+    history.finished_pass(PAUSE).await;
+    assert!(!history.is_listed(by_the_bound).await, "goes now");
+    assert!(history.is_listed(by_the_clock).await);
+    history.pass_after(EVERY).await;
+    history.pass_after(EVERY).await;
+    let last_held = history.clock.elapsed() + EVERY;
+    history.clock.advance_to(last_held);
+    history.waits(last_held, HOUR - last_held).await;
+    history.clock.advance_to(HOUR);
+    history.finished_pass(HOUR).await;
+    assert!(!history.is_listed(by_the_clock).await, "goes once believed");
+    assert!(history.is_listed(young).await);
+}
+
+/// Items go by the completion order, so a watched clock holds nothing.
+#[tokio::test(start_paused = true)]
+async fn items_count_what_the_pass_removes_while_a_clock_is_watched() {
+    let history = History::begin(Begin {
+        seen: None,
+        ..Begin::new(Retention::Forever)
+    })
+    .await;
+    let ids = [
+        history.complete(3).await,
+        history.complete(2).await,
+        history.complete(1).await,
+    ];
+
+    let counted = history
+        .fixture
+        .engine
+        .count_expired("2 items")
+        .await
+        .expect("count");
+
+    assert_eq!(
+        counted,
+        CountExpiredResult {
+            count: 1,
+            pending: None
+        }
+    );
+    history.clock.advance(PAUSE);
+    history.patch("2 items").await;
+    history.finished_pass(PAUSE).await;
+    assert!(!history.is_listed(ids[0]).await);
+    assert_eq!(history.listed().await, 2);
 }

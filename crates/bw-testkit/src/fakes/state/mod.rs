@@ -106,6 +106,11 @@ impl StatePort for MemoryState {
         self.read(|data| history::history(&data.jobs, cut))
     }
 
+    async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError> {
+        let counted = self.read(|data| history::history(&data.jobs, cut).len())?;
+        Ok(u64::try_from(counted).unwrap_or(u64::MAX))
+    }
+
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
         self.read(|data| data.contexts.get(&job).cloned())
     }

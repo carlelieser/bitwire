@@ -9,24 +9,48 @@ use rusqlite::{Connection, Row, params};
 
 use crate::codec::{from_sql_int, parsed};
 
+/// The rows of each cut: a list and its count read the same ones.
+macro_rules! aged_before {
+    () => {
+        "FROM jobs WHERE state = 'complete' AND ages_from < ?1 AND completion_seq IS NOT NULL"
+    };
+}
+macro_rules! beyond_newest {
+    () => {
+        "FROM jobs WHERE state = 'complete' AND completion_seq <= (
+             SELECT completion_seq FROM jobs
+             WHERE state = 'complete' AND completion_seq IS NOT NULL
+             ORDER BY completion_seq DESC LIMIT 1 OFFSET ?1)"
+    };
+}
+macro_rules! unaged {
+    () => {
+        "FROM jobs WHERE state = 'complete' AND ages_from IS NULL AND completion_seq IS NOT NULL"
+    };
+}
+
 /// Complete jobs that started to age before `?1`, oldest first.
-pub const AGED_BEFORE: &str = "SELECT id, completion_seq, ages_from FROM jobs
-     WHERE state = 'complete' AND ages_from < ?1 AND completion_seq IS NOT NULL
-     ORDER BY ages_from, id";
+pub const AGED_BEFORE: &str = concat!(
+    "SELECT id, completion_seq, ages_from ",
+    aged_before!(),
+    " ORDER BY ages_from, id"
+);
 
 /// Complete jobs beyond the newest `?1`, oldest first: those that
 /// completed no later than the newest one past the count.
-pub const BEYOND_NEWEST: &str = "SELECT id, completion_seq, ages_from FROM jobs
-     WHERE state = 'complete' AND completion_seq <= (
-         SELECT completion_seq FROM jobs
-         WHERE state = 'complete' AND completion_seq IS NOT NULL
-         ORDER BY completion_seq DESC LIMIT 1 OFFSET ?1)
-     ORDER BY completion_seq";
+pub const BEYOND_NEWEST: &str = concat!(
+    "SELECT id, completion_seq, ages_from ",
+    beyond_newest!(),
+    " ORDER BY completion_seq"
+);
 
 /// Complete jobs that have not started to age, by id.
-pub const UNAGED: &str = "SELECT id, completion_seq, ages_from FROM jobs
-     WHERE state = 'complete' AND ages_from IS NULL AND completion_seq IS NOT NULL
-     ORDER BY id";
+pub const UNAGED: &str = concat!("SELECT id, completion_seq, ages_from ", unaged!(), " ORDER BY id");
+
+/// How many rows each of the three reads.
+pub const COUNT_AGED_BEFORE: &str = concat!("SELECT COUNT(*) ", aged_before!());
+pub const COUNT_BEYOND_NEWEST: &str = concat!("SELECT COUNT(*) ", beyond_newest!());
+pub const COUNT_UNAGED: &str = concat!("SELECT COUNT(*) ", unaged!());
 
 pub(crate) fn history(connection: &Connection, cut: HistoryCut) -> rusqlite::Result<Vec<HistoryEntry>> {
     let (sql, bound) = match cut {
@@ -39,6 +63,20 @@ pub(crate) fn history(connection: &Connection, cut: HistoryCut) -> rusqlite::Res
         Some(bound) => statement.query_map(params![bound], entry)?.collect(),
         None => statement.query_map([], entry)?.collect(),
     }
+}
+
+pub(crate) fn count(connection: &Connection, cut: HistoryCut) -> rusqlite::Result<u64> {
+    let (sql, bound) = match cut {
+        HistoryCut::AgedBefore(at) => (COUNT_AGED_BEFORE, Some(at.0)),
+        HistoryCut::BeyondNewest(count) => (COUNT_BEYOND_NEWEST, Some(i64::from(count))),
+        HistoryCut::Unaged => (COUNT_UNAGED, None),
+    };
+    let mut statement = connection.prepare_cached(sql)?;
+    let counted: i64 = match bound {
+        Some(bound) => statement.query_row(params![bound], |row| row.get(0))?,
+        None => statement.query_row([], |row| row.get(0))?,
+    };
+    Ok(from_sql_int(counted))
 }
 
 fn entry(row: &Row<'_>) -> rusqlite::Result<HistoryEntry> {

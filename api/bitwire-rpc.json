@@ -635,6 +635,17 @@
             "format": "uint64",
             "minimum": 0,
             "type": "integer"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingExpiry"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While the engine watches a wall clock reading it does not believe\nyet (FEATURES F-3.4): what the value would remove once it does."
           }
         },
         "required": [
@@ -2581,6 +2592,28 @@
             "type": "string"
           }
         ]
+      },
+      "PendingExpiry": {
+        "description": "What a `history.retention` value would remove once the wall clock\nreading the engine watches is believed.",
+        "properties": {
+          "count": {
+            "description": "The finished downloads it would have removed in all by then, those\nof `count` among them.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "remainingSeconds": {
+            "description": "The engine's running time still to watch the reading for, in\nseconds; the time the engine is not running does not count.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "remainingSeconds"
+        ],
+        "type": "object"
       },
       "PolicyView": {
         "description": "The managed policy in effect (ARCHITECTURE §12.4), absent when the\nmachine has none.",

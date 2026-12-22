@@ -129,6 +129,10 @@ impl StatePort for SqliteStore {
             .await
     }
 
+    async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError> {
+        self.run(move |connection| history::count(connection, cut)).await
+    }
+
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
         self.run(move |connection| queries::request_context(connection, job))
             .await

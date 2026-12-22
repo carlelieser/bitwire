@@ -36,7 +36,7 @@ async fn pass(engine: &Engine) -> Result<Option<Duration>, AppError> {
         start_ageing(jobs, ageing).await?;
     }
     let policy = policy_in_effect(engine);
-    if let Some(cut) = policy.expired(verdict) {
+    if let Some(cut) = policy.select(verdict).now {
         let expired = jobs.state.history(cut).await?;
         remove_in_batches(engine, policy, &expired).await?;
     }

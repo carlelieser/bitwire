@@ -290,6 +290,11 @@ export interface CountExpiredResult {
    * The finished downloads the value would remove from the history now.
    */
   count: number;
+  /**
+   * While the engine watches a wall clock reading it does not believe
+   * yet (FEATURES F-3.4): what the value would remove once it does.
+   */
+  pending?: PendingExpiry;
 }
 
 /**
@@ -978,6 +983,23 @@ export interface OptionsChange {
  * never resumes a job the user paused individually.
  */
 export type PausedReason = "disk_full" | "adapter_disabled" | "user" | "all" | "queue" | "input_required";
+
+/**
+ * What a `history.retention` value would remove once the wall clock
+ * reading the engine watches is believed.
+ */
+export interface PendingExpiry {
+  /**
+   * The finished downloads it would have removed in all by then, those
+   * of `count` among them.
+   */
+  count: number;
+  /**
+   * The engine's running time still to watch the reading for, in
+   * seconds; the time the engine is not running does not count.
+   */
+  remainingSeconds: number;
+}
 
 /**
  * The managed policy in effect (ARCHITECTURE §12.4), absent when the

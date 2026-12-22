@@ -6,7 +6,7 @@
 use bw_app::{AppError, Engine};
 use bw_core::api::RpcError;
 use bw_core::api::engine::{EngineLimits, SetLimitsParams};
-use bw_core::api::history::{CountExpiredParams, CountExpiredResult};
+use bw_core::api::history::CountExpiredParams;
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams};
 use bw_core::setting_rules::AllowedValues;
 use serde_json::Value;
@@ -66,6 +66,6 @@ pub async fn reset(engine: &Engine, params: Value) -> Outcome {
 
 pub async fn count_expired(engine: &Engine, params: Value) -> Outcome {
     let params: CountExpiredParams = parse(params)?;
-    let count = engine.count_expired(&params.retention).await.map_err(app_error)?;
-    reply(&CountExpiredResult { count })
+    let counted = engine.count_expired(&params.retention).await.map_err(app_error)?;
+    reply(&counted)
 }

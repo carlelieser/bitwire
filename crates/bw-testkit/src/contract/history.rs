@@ -21,6 +21,7 @@ pub async fn run(state: &dyn StatePort) {
     assert_eq!(read.as_ref(), Some(&jobs[0]), "the order and the age read back");
     cut_by_age_is_strict_and_oldest_first(state, &jobs).await;
     cut_by_count_keeps_the_newest(state).await;
+    counts_are_of_the_jobs_listed(state).await;
     let unaged = history(state, HistoryCut::Unaged).await;
     assert_eq!(unaged, vec![entry(&jobs, 704)], "the complete job not yet ageing");
     let deletes = jobs.iter().map(|job| StateWrite::DeleteJob(job.id));
@@ -120,4 +121,21 @@ async fn cut_by_count_keeps_the_newest(state: &dyn StatePort) {
     assert!(order(5).await.is_empty(), "as many as are complete");
     assert!(order(50).await.is_empty());
     assert_eq!(order(0).await, vec![1, 4, 6, 7, 9], "none kept");
+}
+
+async fn counts_are_of_the_jobs_listed(state: &dyn StatePort) {
+    let cuts = [
+        HistoryCut::AgedBefore(Timestamp(301)),
+        HistoryCut::AgedBefore(Timestamp(200)),
+        HistoryCut::AgedBefore(Timestamp(100)),
+        HistoryCut::BeyondNewest(0),
+        HistoryCut::BeyondNewest(2),
+        HistoryCut::BeyondNewest(50),
+        HistoryCut::Unaged,
+    ];
+    for cut in cuts {
+        let listed = history(state, cut).await.len();
+        let counted = state.count_history(cut).await.expect("count");
+        assert_eq!(counted, u64::try_from(listed).expect("small"), "{cut:?}");
+    }
 }

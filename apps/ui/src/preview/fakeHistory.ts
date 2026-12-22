@@ -1,6 +1,7 @@
 // The fake engine's `history.countExpired`: the finished downloads a
 // `history.retention` value would remove, counted as the engine counts them,
-// newest first by completion for a count and by age for days.
+// newest first by completion for a count and by age for days. The fake's
+// clock is always believed, so it never answers `pending`.
 
 import type { CountExpiredResult, JobView } from "../engine/rpc.gen";
 import { refused } from "./refusals";

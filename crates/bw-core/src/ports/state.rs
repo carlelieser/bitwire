@@ -36,6 +36,10 @@ pub trait StatePort: Send + Sync {
     /// order is never picked.
     async fn history(&self, cut: HistoryCut) -> Result<Vec<HistoryEntry>, StateError>;
 
+    /// How many jobs [`StatePort::history`] would hand over for `cut`,
+    /// counted without reading them.
+    async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError>;
+
     /// The job's request context as stored, sealed; `None` when it has none.
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError>;
 

@@ -172,6 +172,10 @@ impl StatePort for GatedState {
         read
     }
 
+    async fn count_history(&self, cut: HistoryCut) -> Result<u64, StateError> {
+        self.inner.count_history(cut).await
+    }
+
     async fn request_context(&self, job: JobId) -> Result<Option<SealedContext>, StateError> {
         self.inner.request_context(job).await
     }

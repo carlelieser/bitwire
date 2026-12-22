@@ -3,6 +3,7 @@
 
 use std::fmt;
 use std::str::FromStr;
+use std::time::Duration;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -47,15 +48,33 @@ impl Retention {
     }
 }
 
+/// Which complete jobs a policy removes under a verdict on the clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Selection {
+    /// Those a pass removes now.
+    pub now: Option<HistoryCut>,
+    /// While a wall clock reading ahead is watched, for days: those that
+    /// go once it is believed, and the running time still to watch it.
+    pub pending: Option<(HistoryCut, Duration)>,
+}
+
 impl Retention {
-    /// Which complete jobs a pass removes under `verdict`. Items go by the
-    /// completion order alone, so no reading of the clock holds them; days
-    /// go by the time `verdict` lets the history age by, if any.
-    pub fn expired(self, verdict: Verdict) -> Option<HistoryCut> {
-        match self {
+    /// What a pass removes under `verdict`, the retention pass and its
+    /// dry run alike. Items go by the completion order alone, so no
+    /// reading of the clock holds them; days go by the time `verdict` lets
+    /// the history age by, if any.
+    pub fn select(self, verdict: Verdict) -> Selection {
+        let now = match self {
             Self::Items(items) => Some(HistoryCut::BeyondNewest(items)),
-            Self::Forever | Self::Days(_) => self.cut(verdict.age_by()?),
-        }
+            Self::Forever | Self::Days(_) => verdict.age_by().and_then(|at| self.cut(at)),
+        };
+        let pending = match (self, verdict) {
+            (Self::Days(_), Verdict::Pending(watch)) => {
+                self.cut(watch.reading).map(|cut| (cut, watch.remaining))
+            }
+            _ => None,
+        };
+        Selection { now, pending }
     }
 }
 

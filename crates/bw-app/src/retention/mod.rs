@@ -8,6 +8,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use bw_core::api::history::{CountExpiredResult, PendingExpiry};
 use bw_core::ids::QueueId;
 use bw_core::retention::Retention;
 
@@ -44,19 +45,27 @@ impl Engine {
         policy_in_effect(self)
     }
 
-    /// How many complete jobs `retention` would remove now, removing none:
-    /// by the time the engine trusts, or the wall clock before it trusts
-    /// one, as the confirmation of a new policy shows it (FEATURES F-3.4).
-    pub async fn count_expired(&self, retention: &str) -> Result<u64, AppError> {
+    /// How many complete jobs `retention` would remove now, removing none,
+    /// by the selection a pass would act on now; and, while a wall clock
+    /// reading is watched, how many once it is believed, for the
+    /// confirmation of a new policy (FEATURES F-3.4).
+    pub async fn count_expired(&self, retention: &str) -> Result<CountExpiredResult, AppError> {
         let policy: Retention = retention.parse().map_err(AppError::Retention)?;
         let jobs = &self.core.shared.jobs;
-        let reading = jobs.reading();
-        let trusted = trust::current(self).await?.stored(reading.at).seen;
-        let Some(cut) = policy.cut(trusted.unwrap_or(reading.wall)) else {
-            return Ok(0);
+        let mut trust = trust::current(self).await?;
+        let selection = policy.select(trust.observe(jobs.reading()));
+        let count = match selection.now {
+            Some(cut) => jobs.state.count_history(cut).await?,
+            None => 0,
         };
-        let expired = jobs.state.history(cut).await?.len();
-        Ok(u64::try_from(expired).unwrap_or(u64::MAX))
+        let pending = match selection.pending {
+            Some((cut, remaining)) => Some(PendingExpiry {
+                count: jobs.state.count_history(cut).await?,
+                remaining_seconds: remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0),
+            }),
+            None => None,
+        };
+        Ok(CountExpiredResult { count, pending })
     }
 
     /// Wakes the pass when the policy is not the one it was.
