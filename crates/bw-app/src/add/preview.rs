@@ -1,14 +1,14 @@
 //! What `job.add` would do to a row's name, asked before the add.
 
 use bw_core::api::names::NamePreview;
-use bw_core::filename::sanitize;
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::JobRecord;
+use bw_core::ports::{JobRecord, Probe};
 
 use super::NewJob;
 use crate::claims::{Claims, Settled};
 use crate::edit::valid_name;
 use crate::engine::Shared;
+use crate::plan::name_to_settle;
 use crate::{AppError, Engine};
 
 /// One row of a preview: the job the add would make, and the name the
@@ -18,61 +18,103 @@ pub struct PreviewRow {
     pub suggested_name: Option<String>,
 }
 
+/// A row once the add has named it, before its probe.
+enum Named {
+    /// What the preview says without a probe: no name to try, a name the
+    /// add refuses, or a row the add leaves out, which holds nothing.
+    Answered(NamePreview),
+    Added {
+        record: JobRecord,
+        settled: Settled,
+        is_chosen: bool,
+        probe: Option<Probe>,
+    },
+}
+
 impl Engine {
-    /// What an add of `rows` would do to each name now, by the rule the add
-    /// applies. It reserves nothing and changes nothing, and a file can
-    /// appear before the add, which decides again. A row is numbered around
-    /// the rows before it that the add would keep.
+    /// What an add of `rows` would do to each name now, by the rules the
+    /// add and then each job's plan apply. It reserves nothing and changes
+    /// nothing, and a file can appear before the add, which decides again.
+    /// The add names every row in order, by its chosen name or its link's;
+    /// each plan then names its file again from its probe around the other
+    /// rows' names, which this takes to happen in row order.
     pub async fn preview_names(&self, rows: Vec<PreviewRow>) -> Result<Vec<NamePreview>, AppError> {
         let shared = &self.core.shared;
         let mut claims = shared.all_claims().await?;
-        let mut previews = Vec::with_capacity(rows.len());
+        let mut named = Vec::with_capacity(rows.len());
         for row in rows {
-            previews.push(self.preview_row(row, &mut claims).await?);
+            named.push(self.name_at_add(row, &mut claims).await?);
+        }
+        let mut previews = Vec::with_capacity(named.len());
+        for row in named {
+            previews.push(shared.name_after_probe(row, &mut claims).await?);
         }
         Ok(previews)
     }
 
-    async fn preview_row(&self, row: PreviewRow, claims: &mut Claims) -> Result<NamePreview, AppError> {
-        let (new, is_chosen) = match named(row) {
-            Ok(named) => named,
-            Err(unnamed) => return Ok(unnamed),
-        };
-        let (record, _) = self.record(new).await?;
+    /// The row as `add_all` names it, its name claimed as `number_taken`
+    /// claims it.
+    async fn name_at_add(&self, row: PreviewRow, claims: &mut Claims) -> Result<Named, AppError> {
+        let is_chosen = row.job.name.is_some();
+        if let Some(typed) = &row.job.name
+            && valid_name(typed).is_err()
+        {
+            return Ok(Named::Answered(NamePreview::InvalidName));
+        }
+        let (mut record, _) = self.record(row.job).await?;
         let shared = &self.core.shared;
         if shared.is_left_out(&record, is_chosen).await? {
-            return Ok(NamePreview::LeftOut);
+            return Ok(Named::Answered(NamePreview::LeftOut));
         }
         let settled = shared.settle_name(claims, &record).await?;
-        shared.name_outcome(&record, &settled).await
+        record.name = file_name(&settled);
+        let probe = (is_chosen || row.suggested_name.is_some()).then(|| Probe {
+            suggested_name: row.suggested_name,
+            ..Probe::default()
+        });
+        Ok(Named::Added {
+            record,
+            settled,
+            is_chosen,
+            probe,
+        })
     }
 }
 
-/// The job with the name the preview tries, and whether the person chose
-/// it; or the answer for a row with no name to try.
-fn named(row: PreviewRow) -> Result<(NewJob, bool), NamePreview> {
-    let mut new = row.job;
-    if let Some(typed) = &new.name {
-        new.name = Some(valid_name(typed).map_err(|_| NamePreview::InvalidName)?);
-        return Ok((new, true));
-    }
-    let suggested = row.suggested_name.as_deref().map(|name| sanitize(name.trim()));
-    new.name = suggested.filter(|name| !name.is_empty());
-    if new.name.is_none() {
-        return Err(NamePreview::Unnamed);
-    }
-    Ok((new, false))
+/// The name a settled target gives its file.
+fn file_name(settled: &Settled) -> String {
+    let name = settled.free.as_path().file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
 }
 
 impl Shared {
+    /// What the row's job ends up named once its plan has named the file,
+    /// giving up the claim it had from the add for the one its plan makes.
+    async fn name_after_probe(&self, row: Named, claims: &mut Claims) -> Result<NamePreview, AppError> {
+        let (record, settled, is_chosen, probe) = match row {
+            Named::Answered(answer) => return Ok(answer),
+            Named::Added { probe: None, .. } => return Ok(NamePreview::Unnamed),
+            Named::Added {
+                record,
+                settled,
+                is_chosen,
+                probe: Some(probe),
+            } => (record, settled, is_chosen, probe),
+        };
+        let stored = is_chosen.then_some(record.name.as_str());
+        let Some(wanted) = name_to_settle(&record, stored, &probe) else {
+            return self.name_outcome(&record, &settled).await;
+        };
+        claims.release(&settled.free);
+        let mut placed = self.placed(&record, &wanted, &probe);
+        placed.name = wanted;
+        let settled = self.settle_name(claims, &placed).await?;
+        self.name_outcome(&placed, &settled).await
+    }
+
     /// What the add does to `record`, whose name settled as `settled`.
     async fn name_outcome(&self, record: &JobRecord, settled: &Settled) -> Result<NamePreview, AppError> {
-        let name = settled
-            .free
-            .as_path()
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let name = file_name(settled);
         if settled.free != settled.wanted {
             return Ok(NamePreview::SaveAs { name, numbered: true });
         }

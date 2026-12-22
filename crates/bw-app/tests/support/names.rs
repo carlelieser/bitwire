@@ -8,7 +8,7 @@ use bw_core::api::names::NamePreview;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_core::path::{ConflictPolicy, NameFolding};
-use bw_core::ports::FailureDetail;
+use bw_core::ports::{FailureDetail, JobRecord};
 use bw_testkit::fakes::MemoryStorage;
 
 use super::{Fixture, GatedProtocol, Setup, URL, folder, settings};
@@ -59,6 +59,15 @@ pub fn named(name: &str) -> NewJob {
         name: Some(name.to_owned()),
         ..add.into()
     }
+}
+
+/// A row of `url` with no typed name, which its probe names.
+pub fn from_link(url: &str) -> NewJob {
+    NewJob::from(AddJob {
+        input: Locator::parse(url).expect("URL"),
+        directory: None,
+        queue: None,
+    })
 }
 
 pub fn row(job: NewJob) -> PreviewRow {
@@ -119,8 +128,8 @@ pub async fn start(scene: Scene, conflict: ConflictPolicy) -> Fixture {
     fixture
 }
 
-/// What the add did to row `position`, wanting `name`, from the job it made
-/// and how that job ended.
+/// What the add did to row `position`, wanting `name`, from the name its
+/// job has once its plan named the file, and how that job ended.
 pub async fn done_to(fixture: &Fixture, added: &Added, row: (usize, &str), files: &[&str]) -> NamePreview {
     let (position, name) = row;
     if added.not_added.contains(&position) {
@@ -128,8 +137,10 @@ pub async fn done_to(fixture: &Fixture, added: &Added, row: (usize, &str), files
     }
     let before = added.not_added.iter().filter(|&&left| left < position).count();
     let job = &added.jobs[position - before];
-    if job.name != name {
-        return numbered(&job.name);
+    let is_named = |job: &JobRecord| job.state.is_terminal() || job.has_ranges.is_some();
+    let planned = fixture.wait_for(job.id, is_named).await;
+    if planned.name != name {
+        return numbered(&planned.name);
     }
     let end = fixture.wait_for(job.id, |job| job.state.is_terminal()).await;
     let is_trashed = files

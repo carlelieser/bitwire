@@ -1488,10 +1488,16 @@ Conventions:
   server gave, or `fail`, and a file there: the job is added and fails with
   `file_exists` before fetching), `folder_in_the_way` (policy `overwrite`,
   a folder there), `unnamed`, and `invalid_name` (a name `job.add` refuses).
-  The answer comes from the one rule the add settles names with
-  (`Shared::settle_name`, [§7.5](#75-disk-io)): rows are settled in order,
-  each against the names of the jobs, the removals Undo holds, and the rows
-  before it that the add would keep, and a row `left_out` holds nothing. The
+  The answer comes from the rules the add and each job's plan settle names
+  with (`Shared::settle_name`, `plan::name_to_settle`, [§7.5](#75-disk-io)),
+  in two passes as they apply them. First each row, in order, claims the
+  name the add gives it, its chosen name or else its link's, numbered
+  around the names of the jobs, the removals Undo holds, and the rows
+  before it; a row `left_out` holds nothing. Then each row whose plan names
+  its file again (one without a chosen name, by its `suggestedName`; one
+  that category sorting places, by its own) gives up that claim and
+  settles the new name around every other claim, in row order, as plans
+  that finish in row order do. The
   call reserves nothing, writes nothing, and takes no lock the add takes. It
   is advice: a file or a job can take the name before the add, which decides
   again, and a client states it so. Duplicates are not looked at. It needs

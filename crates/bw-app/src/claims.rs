@@ -27,6 +27,14 @@ impl Claims {
         self.targets.push(target);
     }
 
+    /// Gives up one claim on `target`, as a job does once its plan names
+    /// its file anew.
+    pub(crate) fn release(&mut self, target: &TargetPath) {
+        if let Some(index) = self.targets.iter().position(|held| held == target) {
+            self.targets.swap_remove(index);
+        }
+    }
+
     /// Whether `target`, or its part, is a name a held target or its part
     /// has, as `folding` compares names.
     fn holds(&self, target: &TargetPath, folding: NameFolding) -> bool {
