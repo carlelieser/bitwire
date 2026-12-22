@@ -3,7 +3,7 @@
 // combination stands for in bytes per second.
 
 import type { ErrorField } from "../engine/rpc.gen";
-import { parseRate } from "./rate";
+import { isBareAmount, parseRate, parseTypedRate } from "./rate";
 import { limitProblem } from "./refusal";
 
 /** The range the engine accepts, in bytes per second (F-2.4). */
@@ -26,9 +26,6 @@ export interface RateDraft {
 /** Turning the switch on starts here: 1 MB/s, the first of the default presets. */
 const FIRST_AMOUNT = "1";
 
-
-/** A number alone, which takes the unit beside it; anything else carries its own, as `500k` does. */
-const AMOUNT = /^(\d+(\.\d+)?|\.\d+)$/;
 
 /** The field for a limit in bytes per second, `null` or absent for none: MB/s from 1 MB/s up when it is whole KB/s, else KB/s. */
 export function rateDraftOf(bytesPerSecond: number | null | undefined): RateDraft {
@@ -54,8 +51,7 @@ export function checkRate(draft: RateDraft): { value: number | null } | { proble
   if (!draft.isOn) {
     return { value: null };
   }
-  const typed = draft.amount.trim();
-  const bytes = parseRate(AMOUNT.test(typed) ? `${typed}${draft.unit}` : typed);
+  const bytes = parseTypedRate(draft.amount, draft.unit);
   const problem = rateProblem(bytes, "downloadLimit");
   return problem === undefined && typeof bytes === "number" ? { value: bytes } : { problem: problem ?? "" };
 }
@@ -63,7 +59,7 @@ export function checkRate(draft: RateDraft): { value: number | null } | { proble
 /** A number typed with a unit of its own (`500k`, `5 MB/s`) as the number and unit the field shows, so the two agree; the draft as it is when it has none or is not a limit. */
 export function settled(draft: RateDraft): RateDraft {
   const checked = checkRate(draft);
-  if (!("value" in checked) || checked.value === null || AMOUNT.test(draft.amount.trim())) {
+  if (!("value" in checked) || checked.value === null || isBareAmount(draft.amount)) {
     return draft;
   }
   return rateDraftOf(checked.value);
