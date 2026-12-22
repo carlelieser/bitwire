@@ -1,13 +1,16 @@
 // The edit sheet (FEATURES §5 "Job editor"): name, folder, queue, and
 // checksum of unfinished jobs.
 
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import { createFreeSpace } from "../add/space";
 import { ChecksumField } from "../checksum/ChecksumField";
-import { Button, FieldMessage, InlineAlert, Select, Sheet } from "../components";
-import type { EngineApi, JobView } from "../engine/rpc.gen";
+import { Button, Disclosure, FieldMessage, InlineAlert, Select, Sheet } from "../components";
+import type { EngineApi, JobView, RequestField } from "../engine/rpc.gen";
 import type { SizeBase } from "../jobs/format";
+import { AdvancedFields, ConnectionsField } from "../request/AdvancedFields";
+import { createDefaultConnections } from "../request/defaults";
+import type { RequestRefusals } from "../request/model";
 import { createEditForm, type EditForm } from "./form";
 import { fieldsFor, isMixed, remainingBytes, spaceWarning } from "./model";
 import "./edit.css";
@@ -28,6 +31,7 @@ export function EditSheet(props: EditSheetProps) {
   const form = createEditForm(props.api, props.jobs, () => props.onClose());
   const fields = fieldsFor(props.jobs.length);
   const isChecksumFocused = props.focus === "checksum" && fields.includes("checksum");
+  const fallback = createDefaultConnections(props.api);
   const title = props.jobs.length === 1 ? "Edit download" : `Edit ${props.jobs.length} downloads`;
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) {
@@ -45,7 +49,11 @@ export function EditSheet(props: EditSheetProps) {
         <FolderField form={form} sheet={props} />
         <QueueField form={form} sheet={props} />
         <Show when={fields.includes("checksum")}>
+          <ConnectionsOption form={form} fallback={fallback()} />
           <ChecksumField value={form.value("checksum")} refusal={form.refused()?.field === "checksum" ? form.refused()?.text : undefined} onInput={(text) => form.set("checksum", text)} autofocus={isChecksumFocused} />
+        </Show>
+        <Show when={fields.includes("checksum")}>
+          <AdvancedSection form={form} job={props.jobs[0]} />
         </Show>
       </div>
     </Sheet>
@@ -118,3 +126,40 @@ function QueueField(props: { form: EditForm; sheet: EditSheetProps }) {
     </div>
   );
 }
+
+/** The request options a refusal names, under their fields. */
+function refusalsOf(form: EditForm): RequestRefusals {
+  const refused = form.refused();
+  return refused === undefined || refused.field === "sheet" || !REQUEST_FIELDS.has(refused.field) ? {} : { [refused.field]: refused.text };
+}
+
+const REQUEST_FIELDS: ReadonlySet<string> = new Set<RequestField>(["headers", "cookies", "userAgent", "referrer", "maxConnections"]);
+
+function fieldProps(form: EditForm) {
+  return { draft: form.request.draft(), saved: form.request.saved(), refusals: refusalsOf(form), onChange: form.request.change, onEdit: () => undefined };
+}
+
+function ConnectionsOption(props: { form: EditForm; fallback: number | undefined }) {
+  return <ConnectionsField {...fieldProps(props.form)} fallback={props.fallback} />;
+}
+
+/** A refusal in an option opens the section, so its message is not hidden. */
+function AdvancedSection(props: { form: EditForm; job: JobView | undefined }) {
+  const [isOpen, setOpen] = createSignal(false);
+  const { request } = props.form;
+  const isRefused = () => Object.keys(refusalsOf(props.form)).some((field) => field !== "maxConnections");
+  const isRunning = () => props.job !== undefined && RUNNING.has(props.job.state);
+  return (
+    <Disclosure title="Advanced" isOpen={isOpen() || isRefused()} onToggle={setOpen}>
+      <Show when={request.failure()}>{(reason) => <InlineAlert severity="danger">{`Bitwire couldn't read this download's saved options: ${reason()}`}</InlineAlert>}</Show>
+      <Show when={request.isLoaded()}>
+        <Show when={isRunning()}>
+          <InlineAlert severity="info">A running download keeps the options it started with; pause and resume it to use the new ones.</InlineAlert>
+        </Show>
+        <AdvancedFields {...fieldProps(props.form)} />
+      </Show>
+    </Disclosure>
+  );
+}
+
+const RUNNING: ReadonlySet<string> = new Set(["starting", "resolving", "active"]);

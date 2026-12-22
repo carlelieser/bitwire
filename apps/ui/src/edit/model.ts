@@ -3,8 +3,9 @@
 import { isAbsoluteFolder } from "../add/model";
 import { MALFORMED_TEXT, readChecksum, trimEdge } from "../checksum/text";
 import { endSentence, engineData, reasonOf } from "../engine/errors";
-import type { EngineApi, JobUpdateParams, JobView } from "../engine/rpc.gen";
+import type { EngineApi, JobUpdateParams, JobView, RequestField } from "../engine/rpc.gen";
 import { formatSize, type SizeBase } from "../jobs/format";
+import { requestRefusal } from "../request/model";
 
 export type Field = "name" | "folder" | "queue" | "checksum";
 
@@ -65,12 +66,15 @@ function changeOf(field: Field, typed: string | undefined, current: string | und
   return field === "checksum" ? checksumChange(typed, current) : changed(typed, current);
 }
 
+/** The request options a one-job edit changes, which go in its call. */
+export type RequestChange = Omit<JobUpdateParams, "id">;
+
 /** The call for each job the draft changes; jobs it leaves alone are skipped. */
-export function updates(jobs: readonly JobView[], draft: Draft): JobUpdateParams[] {
+export function updates(jobs: readonly JobView[], draft: Draft, request: RequestChange = {}): JobUpdateParams[] {
   const fields = fieldsFor(jobs.length);
   const calls = jobs.map((job) => {
     const values = fields.map((field) => [field, changeOf(field, draft[field], PICK[field](job))] as const);
-    const params: JobUpdateParams = { id: job.id };
+    const params: JobUpdateParams = { id: job.id, ...(jobs.length === 1 ? request : {}) };
     for (const [field, value] of values) {
       if (value !== undefined) {
         Object.assign(params, { [PARAM[field]]: value });
@@ -103,7 +107,7 @@ export function touched(draft: Draft): Field[] {
 }
 
 /** A refused check shows under the field it concerns when that is the one field that changed; anything else at the top of the sheet. */
-export type Refusal = { field: Field | "sheet"; text: string };
+export type Refusal = { field: Field | RequestField | "sheet"; text: string };
 
 /** A refused check in the sheet's words: `clause` is how the alert's "{reason}" says it, and `field` the field it concerns when the data says which. */
 type Check = { field?: Field; clause: string };
@@ -123,6 +127,19 @@ function checkRefusal(error: unknown): Check | undefined {
 /** A clause as a field message: its own sentence, capitalized. */
 function asSentence(clause: string): string {
   return endSentence(clause.charAt(0).toUpperCase() + clause.slice(1));
+}
+
+/** What a refused save says: an option under its field in the engine's words, a failure of options alone as such, else as `refusal` words a move. */
+export function saveRefusal(draft: Draft, error: unknown): Refusal {
+  const options = requestRefusal(error);
+  const [field] = Object.keys(options ?? {}) as RequestField[];
+  if (field !== undefined) {
+    return { field, text: options?.[field] ?? reasonOf(error) };
+  }
+  if (touched(draft).length === 0) {
+    return { field: "sheet", text: `Couldn't save the changes: ${endSentence(reasonOf(error))}` };
+  }
+  return refusal(draft, error);
 }
 
 export function refusal(draft: Draft, error: unknown): Refusal {
