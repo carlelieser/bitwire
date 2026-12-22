@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { blankDraft, draftOf, entryOptions, requestParams, requestUpdate, type RequestDraft, savedOf } from "./model";
-import { blankSignIn, hasLinkLogin, isUnencrypted, linkWithoutLogin, replacementOf, signInParams, signInSummary } from "./signIn";
+import { blankSignIn, hasLinkLogin, isUnencrypted, linkWithoutLogin, replacementOf, signInParams } from "./signIn";
 
 const typed = (more: Partial<ReturnType<typeof blankSignIn>>): RequestDraft => ({ ...blankDraft(), signIn: { kind: "set", value: { ...blankSignIn(), ...more } } });
 const none = savedOf(undefined, undefined);
@@ -55,14 +55,6 @@ describe("a sign-in in the draft", () => {
     expect(draftOf(savedPassword).signIn).toEqual({ kind: "keep" });
     expect(draftOf(none).signIn).toEqual({ kind: "set", value: blankSignIn() });
     expect(replacementOf({ scheme: "bearer", allowUnencrypted: true })).toEqual({ ...blankSignIn(), scheme: "bearer", allowUnencrypted: true });
-  });
-});
-
-describe("what a saved sign-in shows", () => {
-  it("is its kind and whether http is allowed, in words, and nothing when there is none", () => {
-    expect(signInSummary(undefined)).toBeUndefined();
-    expect(signInSummary({ scheme: "password", allowUnencrypted: false })).toBe("A user name and password are saved. Neither is shown.");
-    expect(signInSummary({ scheme: "bearer", allowUnencrypted: true })).toBe("A token is saved. It is not shown. It may be sent over an unencrypted link.");
   });
 });
 

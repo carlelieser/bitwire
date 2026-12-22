@@ -32,16 +32,10 @@ export function signInParams(draft: SignInDraft): CredentialsParams | undefined 
   return draft.userName === "" && draft.password === "" ? undefined : { scheme: "password", userName: draft.userName, password: draft.password, ...allow };
 }
 
-const KIND_WORDS: Readonly<Record<CredentialsScheme, string>> = { password: "A user name and password", bearer: "A token" };
+export const SAVED_WORD = "Saved";
 
-/** What a saved sign-in is, in words, without a value: "A user name and password are saved. Neither is shown." */
-export function signInSummary(saved: CredentialsView | undefined): string | undefined {
-  if (saved === undefined) {
-    return undefined;
-  }
-  const words = saved.scheme === "bearer" ? "A token is saved. It is not shown." : `${KIND_WORDS.password} are saved. Neither is shown.`;
-  return saved.allowUnencrypted ? `${words} It may be sent over an unencrypted link.` : words;
-}
+/** What a saved sign-in that may cross an unencrypted link says of it. */
+export const ALLOWED_UNENCRYPTED = "It may be sent over an unencrypted link.";
 
 /** Whether a link is `http`, which carries a sign-in only when the person allows it. */
 export function isUnencrypted(link: string | undefined): boolean {

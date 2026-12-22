@@ -5,7 +5,10 @@ import { type JSX, Show } from "solid-js";
 
 export interface SavedChoiceProps {
   label: string;
+  /** What a saved one reads as; nothing while none is saved. */
   summary: string | undefined;
+  /** In place of the summary's sentence, for a secret shown as fields that read "Saved". */
+  preview?: JSX.Element;
   kind: "keep" | "set" | "clear";
   onKeep: () => void;
   onReplace: () => void;
@@ -39,7 +42,7 @@ export function SavedChoice(props: SavedChoiceProps) {
             <span class="request-saved-label">{props.label}</span>
           </Show>
           <Show when={props.kind === "keep"}>
-            <p class="request-saved-text">{summary()}</p>
+            {props.preview ?? <p class="request-saved-text">{summary()}</p>}
             <div class="request-saved-actions">
               <ChoiceButton action="replace" label="Replace…" onClick={() => choose("replace", props.onReplace)} />
               <ChoiceButton action="remove" label="Remove" onClick={() => choose("remove", props.onRemove)} />

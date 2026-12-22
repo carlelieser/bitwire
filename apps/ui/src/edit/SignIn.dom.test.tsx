@@ -34,12 +34,13 @@ async function replace(user: ReturnType<typeof person>) {
 }
 
 describe("a job that has a sign-in", () => {
-  it("says it is set and shows no field, no value, and no user name", async () => {
+  it("reads Saved in both fields, which cannot be typed in, with no user name and no value", async () => {
     await open(SIGNED_IN);
 
-    expect(screen.getByText("A user name and password are saved. Neither is shown.")).toBeTruthy();
-    expect(screen.queryByLabelText("User name")).toBeNull();
-    expect(screen.queryByLabelText("Password")).toBeNull();
+    for (const label of ["User name", "Password"]) {
+      const saved = field(label);
+      expect([saved.value, saved.disabled, saved.type]).toEqual(["Saved", true, "text"]);
+    }
     expect(press("Replace…")).toBeTruthy();
     expect(press("Remove")).toBeTruthy();
   });
@@ -57,9 +58,11 @@ describe("a job that has a sign-in", () => {
 
   it("replaces it with what is typed, starting in its kind with focus in the first field, and keeps no secret in the page after Save", async () => {
     const { user, calls, job, closed } = await open(WITH_TOKEN);
+    expect(field("Token").value).toBe("Saved");
     await replace(user);
 
     expect(document.activeElement).toBe(field("Token"));
+    expect(field("Token").value).toBe("");
     fireEvent.input(field("Token"), { target: { value: SECRET } });
     expect(document.body.innerHTML).not.toContain(SECRET);
     await user.click(save());
@@ -79,7 +82,7 @@ describe("a job that has a sign-in", () => {
     await user.click(press("Keep saved"));
     settle();
 
-    expect(screen.getByText("A user name and password are saved. Neither is shown.")).toBeTruthy();
+    expect(field("User name").value).toBe("Saved");
     expect(document.activeElement).toBe(press("Replace…"));
     expect(save().disabled).toBe(true);
   });
@@ -107,7 +110,7 @@ describe("a job that has a sign-in", () => {
 
   it("starts a replacement for a sign-in allowed over http with the box ticked", async () => {
     const { user } = await open(SIGNED_IN_HTTP);
-    expect(screen.getByText(/It may be sent over an unencrypted link/)).toBeTruthy();
+    expect(screen.getByText("It may be sent over an unencrypted link.")).toBeTruthy();
 
     await replace(user);
 

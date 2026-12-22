@@ -2,14 +2,14 @@
 // password or a token, kept out of the page once saved. A saved one shows only
 // that it is set, and is replaced or removed; nothing typed sends nothing.
 
-import { createUniqueId, Show } from "solid-js";
+import { createUniqueId, For, Show } from "solid-js";
 
 import { Checkbox, FieldMessage, SegmentedControl } from "../components";
-import type { CredentialsScheme } from "../engine/rpc.gen";
+import type { CredentialsScheme, CredentialsView } from "../engine/rpc.gen";
 import type { RequestFieldsProps } from "./fieldProps";
 import { SavedChoice } from "./SavedChoice";
 import { SecretInput } from "./SecretInput";
-import { hasLinkLogin, isUnencrypted, replacementOf, type SignInDraft, signInSummary } from "./signIn";
+import { ALLOWED_UNENCRYPTED, hasLinkLogin, isUnencrypted, replacementOf, SAVED_WORD, type SignInDraft } from "./signIn";
 
 const KINDS: readonly { value: CredentialsScheme; label: string }[] = [
   { value: "password", label: "User name and password" },
@@ -84,6 +84,27 @@ function Fields(props: FieldsProps) {
   );
 }
 
+/** A saved sign-in as the fields it was typed in, each reading "Saved", for the person to replace or remove. */
+function SavedFields(props: { saved: CredentialsView }) {
+  const id = createUniqueId();
+  const labels = props.saved.scheme === "bearer" ? ["Token"] : ["User name", "Password"];
+  return (
+    <div class="request-signin">
+      <For each={labels}>
+        {(label, index) => (
+          <div class="bw-field">
+            <label for={`${id}-${index()}`}>{label}</label>
+            <input id={`${id}-${index()}`} class="bw-input request-mono" disabled={true} value={SAVED_WORD} />
+          </div>
+        )}
+      </For>
+      <Show when={props.saved.allowUnencrypted}>
+        <FieldMessage id={`${id}-http`} severity="info" text={ALLOWED_UNENCRYPTED} />
+      </Show>
+    </div>
+  );
+}
+
 export function SignInOption(props: RequestFieldsProps) {
   const noteId = createUniqueId();
   const value = () => (props.draft.signIn.kind === "set" ? props.draft.signIn.value : undefined);
@@ -95,7 +116,8 @@ export function SignInOption(props: RequestFieldsProps) {
     <>
       <SavedChoice
         label="Sign-in"
-        summary={signInSummary(props.saved?.signIn)}
+        summary={props.saved?.signIn === undefined ? undefined : SAVED_WORD}
+        preview={props.saved?.signIn === undefined ? undefined : <SavedFields saved={props.saved.signIn} />}
         kind={props.draft.signIn.kind}
         onKeep={() => props.onChange({ signIn: { kind: "keep" } })}
         onReplace={() => props.onChange({ signIn: { kind: "set", value: replacementOf(props.saved?.signIn) } })}
