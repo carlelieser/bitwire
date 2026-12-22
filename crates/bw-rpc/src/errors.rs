@@ -41,7 +41,10 @@ pub fn app_error(error: AppError) -> RpcError {
         AppError::Duplicate(job) => data.job_id = Some(job.to_string()),
         AppError::NameTaken(name) => data.taken_name = Some(name.clone()),
         AppError::Storage(storage) => data.storage = Some(storage.kind),
-        AppError::RequestOption(refusal) => data.field = Some(refusal.field.into()),
+        AppError::RequestOption(refusal) => {
+            data.field = Some(refusal.field.into());
+            data.path = Some(refusal.path.clone());
+        }
         AppError::Locked { key, layer, .. } => {
             data.locked = Some(SettingLocked {
                 key: key.clone(),

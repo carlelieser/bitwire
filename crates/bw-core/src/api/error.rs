@@ -109,6 +109,11 @@ pub struct ErrorData {
     /// `invalid_input`: the parameter that was refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<ErrorField>,
+    /// `invalid_input` with a request option's `field`: where in the params
+    /// the refused value is, such as `inputs[1].options.headers[0].value`;
+    /// never the value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     /// `invalid_input`: the rule the refused speed limit broke.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<LimitRule>,
@@ -146,6 +151,9 @@ pub enum ErrorField {
     /// `job.add`'s `options.referrer`.
     #[serde(rename = "referrer")]
     Referrer,
+    /// `job.add`'s and `job.update`'s `maxConnections`.
+    #[serde(rename = "maxConnections")]
+    MaxConnections,
 }
 
 impl From<RequestField> for ErrorField {
@@ -155,6 +163,7 @@ impl From<RequestField> for ErrorField {
             RequestField::Cookies => Self::Cookies,
             RequestField::UserAgent => Self::UserAgent,
             RequestField::Referrer => Self::Referrer,
+            RequestField::MaxConnections => Self::MaxConnections,
         }
     }
 }
@@ -179,6 +188,7 @@ impl ErrorData {
             taken_name: None,
             storage: None,
             field: None,
+            path: None,
             rule: None,
             locked: None,
         }

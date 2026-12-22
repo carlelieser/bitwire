@@ -3,6 +3,7 @@
 //! Every connection must open with `api.hello`, which checks the session
 //! token and negotiates the API version before any other call is served.
 
+mod add;
 mod catalog;
 mod commands;
 mod errors;
@@ -13,6 +14,7 @@ mod jobs;
 mod listener;
 mod openrpc;
 mod queues;
+mod request;
 mod select;
 mod session;
 mod settings;

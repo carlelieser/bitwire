@@ -27,15 +27,18 @@ use self::key::{KeyId, Keys};
 use self::plain::Plain;
 use crate::AppError;
 
-/// The revision of a context as `job.add` stores it. No call changes a
-/// stored context yet; one that does seals the next revision and opens it
-/// only under that.
+/// The revision of a context as `job.add` stores it. `job.update` seals
+/// the next one and stores it with the job, which opens its row only under
+/// that.
 pub(crate) const FIRST_REVISION: u32 = 0;
 
 pub(crate) struct Contexts {
     keys: Keys,
     sealing: OnceCell<(KeyId, XChaCha20Poly1305)>,
     opening: Mutex<HashMap<KeyId, XChaCha20Poly1305>>,
+    /// Held from opening a stored context to storing its change, so two
+    /// `job.update`s never both start from the same one.
+    pub editing: tokio::sync::Mutex<()>,
 }
 
 impl Contexts {
@@ -44,6 +47,7 @@ impl Contexts {
             keys: Keys { credentials, state },
             sealing: OnceCell::new(),
             opening: Mutex::default(),
+            editing: tokio::sync::Mutex::default(),
         }
     }
 

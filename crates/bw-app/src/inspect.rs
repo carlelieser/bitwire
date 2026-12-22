@@ -4,6 +4,7 @@ use bw_core::ids::{JobId, ResourceId, SourceId};
 use bw_core::locator::Locator;
 use bw_core::ports::{JobRecord, Probe, ProtocolError};
 use bw_core::request::{RequestContext, SourceRef};
+use bw_core::request_rules;
 
 use crate::{AppError, Engine, fresh};
 
@@ -27,8 +28,10 @@ impl Engine {
         self.core.shared.protocol_for_input(input).is_some()
     }
 
-    /// What a download of `input` would be, without adding a job.
-    pub async fn probe(&self, input: Locator) -> Result<Probe, AppError> {
+    /// What a download of `input` would be, without adding a job. The
+    /// probe carries `context`, refused as `job.add` would refuse it.
+    pub async fn probe(&self, input: Locator, context: RequestContext) -> Result<Probe, AppError> {
+        request_rules::check(&context).map_err(AppError::RequestOption)?;
         let shared = &self.core.shared;
         let protocol = shared
             .protocol_for_input(&input)
@@ -41,7 +44,7 @@ impl Engine {
             state: None,
         };
         let options = shared.settings.get().request_options();
-        match protocol.probe(&source, &RequestContext::default(), options).await {
+        match protocol.probe(&source, &context, options).await {
             Ok(probe) => Ok(probe),
             Err(ProtocolError::Failed(failure)) => Err(AppError::Adapter(failure)),
             Err(ProtocolError::NeedsInput(_)) => {
