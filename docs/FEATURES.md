@@ -1845,6 +1845,47 @@ and **Remove**.
 **Restore built-in categories** resets them. **Add category** opens a
 sheet with name, extensions, folder.
 
+The section has two rows, **Built-in categories** and **Your categories**,
+each listing its setting's categories in their order (F-3.3), read from the
+window's read of the settings, which the shared category list (§5 "Sidebar")
+is made from. A category shows its name, its first six extensions and how many
+more, and its folder (or that it is named after the category inside the
+download folder), with **Edit…** and, for the person's own, **Remove**. The
+built-in row ends with **Restore built-in categories**, behind a confirmation
+(below); the person's with **Add category…**, disabled at 64 with "There can
+be at most 64." There is no control to reorder the person's categories: they
+are matched in the order they were added. **Restore defaults** resets both
+lists.
+
+**Edit…** and **Add category…** open one sheet, 480 pt wide: **Name**,
+**Extensions** (a tag list: Enter or a comma adds what was typed; a leading dot
+and capitals are dropped and a repeat kept once; a word that is not letters and
+digits, up to 16, is left out and named under the field), and **Folder** (blank,
+or a full path, with **Choose…**). **Save** (**Add** for a new category) is off
+while a name or folder is wrong. The window checks what the engine checks, and
+says it under the field before sending: a name that is not 1 to 64 characters,
+cannot be a folder's name, or that another category has (in NFC, ignoring case,
+across both lists), and a folder that is not a full path. An extension another
+category lists is allowed, as the engine allows it; the field says which
+categories list it. A new category's id is its name's lowercase letters and
+digits joined by `-`, made unique with `-2`, `-3`, and so on (`category` where
+the name has none). **Remove** reads how many downloads are in the category
+and asks (below); if it cannot be read the row says why and nothing is asked.
+
+**Refused categories.** A refusal shows under the field of the category it
+names. The engine names the list in `data.field` and the place in `data.path`
+(`categories.user[2].name`), and no rule, so the window words each place from
+its list and field alone: a name, "The engine didn't accept this name. Use 1 to
+64 characters that can name a folder, and no name another category has."; extensions,
+"The engine didn't accept these extensions. Use letters and digits, up to 16
+each, and at most 64."; a folder, "This folder doesn't exist, or Bitwire can't
+write to it."; a list as a whole, "The engine didn't accept your categories.
+There can be at most 64." or "The engine didn't accept the built-in
+categories." A refusal about a category other than the one the sheet is open
+for shows on that category's row; one the window has no sentence for shows the
+engine's message. A list a variable, a flag, or the policy fixes is worded from
+its layer, as for every setting, and its controls are disabled.
+
 **Privacy**
 
 | Setting | Control | Default | Key |
@@ -2171,6 +2212,8 @@ is deleted.
 | Re-download | "Download {name} again?" / "Download {n} downloads again?" | "The {size} already downloaded will be discarded." | — | **Keep** / **Download again** |
 | Clear completed | "Clear {n} completed downloads?" | "The files stay on disk." | — | **Keep** / **Clear** |
 | Delete queue | "Delete the queue {name}?" | "Its {n} downloads move to the {default} queue."; one: "Its 1 download moves to the {default} queue."; none: "It has no downloads." ({default} is the Default queue's current name) | — | **Keep** / **Delete queue** |
+| Remove category | "Remove {name}?" | "{n} downloads in it will go to the category their names give them."; one: "1 download in it will go to the category its name gives it."; none: "No downloads are in it." | — | **Keep** / **Remove** |
+| Restore built-in categories | "Restore the built-in categories?" | "Their names, extensions, and folders go back to Bitwire's. Your own categories stay." | — | **Keep** / **Restore** |
 | Restore section defaults | "Restore defaults for {section}?" | "Your changes in this section will be lost." | — | **Keep** / **Restore** |
 | Reset all settings | "Reset all settings?" | "Queues, categories, and downloads are not affected." | — | **Keep** / **Reset** |
 
