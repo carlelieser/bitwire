@@ -4,6 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::path::ConflictPolicy;
 use crate::request::{Credentials, Login, RequestContext, Secret};
 
 /// Cookies, headers, user agent, referrer, and credentials for a request.
@@ -78,7 +79,8 @@ impl From<&CredentialsParams> for Credentials {
     }
 }
 
-/// Request options, connection limit, and download limit, each given one
+/// Request options, connection limit, download limit, and conflict
+/// policy, each given one
 /// in place of the one of the same name: in a `job.add` entry, the shared
 /// one for that job alone. `null`, and for `headers` an empty list, leaves
 /// the job none of it; a field left out keeps the shared one. Cookies,
@@ -130,6 +132,10 @@ pub struct OptionsChange {
     )]
     #[schemars(extend("x-clearable" = true))]
     pub referrer: Option<Option<Secret>>,
+    /// What the job does when a file already has its name, in place of the
+    /// shared policy; `overwrite` needs the job's name to be known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<ConflictPolicy>,
     /// Replaces the shared credentials, or `null` to sign in with none.
     #[serde(
         default,

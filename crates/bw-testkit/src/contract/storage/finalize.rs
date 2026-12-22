@@ -1,9 +1,9 @@
-//! `finalize` follows the conflict policy.
+//! `finalize` follows the conflict policy, and never replaces a file.
 
 use std::path::Path;
 
-use bw_core::path::{ConflictPolicy, numbered};
-use bw_core::ports::{StorageErrorKind, StoragePort};
+use bw_core::path::{ConflictPolicy, TargetPath, numbered};
+use bw_core::ports::{Preallocate, StorageErrorKind, StoragePort};
 
 use super::{part_with, target};
 
@@ -42,13 +42,18 @@ async fn finalize_follows_the_conflict_policy(storage: &dyn StoragePort, root: &
         .await
         .expect("first finalize");
 
-    for policy in [ConflictPolicy::Fail, ConflictPolicy::Skip] {
+    for policy in [
+        ConflictPolicy::Fail,
+        ConflictPolicy::Skip,
+        ConflictPolicy::Overwrite,
+    ] {
         let refused = part_with(storage, &target, b"refused").await;
         let error = storage
             .finalize(refused, policy)
             .await
             .expect_err("a taken target must be refused");
         assert_eq!(error.kind, StorageErrorKind::AlreadyExists, "under {policy:?}");
+        a_refused_part_reopens_with_its_bytes(storage, &target, policy).await;
     }
 
     for n in 1..=2 {
@@ -63,15 +68,22 @@ async fn finalize_follows_the_conflict_policy(storage: &dyn StoragePort, root: &
             "Rename did not take the first free numbered name"
         );
     }
+}
 
-    let replaced = part_with(storage, &target, b"replaced").await;
-    let replaced = storage
-        .finalize(replaced, ConflictPolicy::Overwrite)
+async fn a_refused_part_reopens_with_its_bytes(
+    storage: &dyn StoragePort,
+    target: &TargetPath,
+    policy: ConflictPolicy,
+) {
+    let reopened = storage
+        .prepare(target, None, Preallocate::None)
         .await
-        .expect("overwrite");
+        .expect("prepare after a refused finalize");
+    let bytes = storage.read_at(&reopened, 0..7).await;
     assert_eq!(
-        replaced.as_path(),
-        target.as_path(),
-        "Overwrite did not use the target"
+        bytes.as_deref().ok(),
+        Some(&b"refused"[..]),
+        "a part refused under {policy:?} lost its bytes"
     );
+    storage.discard(reopened).await.expect("discard");
 }

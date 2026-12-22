@@ -28,7 +28,7 @@ use serde_json::json;
 pub fn job(name: &str, state: &str) -> JobView {
     serde_json::from_value(json!({
         "id": format!("id-{name}"), "queue": "q1", "name": name, "input": format!("https://a.example/{name}"),
-        "state": state, "completedBytes": 0, "createdAt": 0,
+        "state": state, "completedBytes": 0, "createdAt": 0, "conflict": "rename",
         "category": "other", "isCategoryChosen": false,
     }))
     .expect("a job")

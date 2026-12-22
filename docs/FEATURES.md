@@ -805,6 +805,36 @@ Free-form tags on jobs; filter and rules can match on tags.
 - Files appear at their final name only when complete and verified.
 - Conflict policy when the name exists: rename (`name (1).ext`, default),
   overwrite, skip, fail. The add dialog warns when the target already exists.
+  Overwrite from the add dialog needs the row's own name: the dialog shows
+  the name it will replace, which a server's suggestion would change; the
+  `storage.conflict` setting also applies to suggested names.
+  A job's policy is fixed when it is added (its own, else the setting as
+  it is then), so changing the setting never changes what a queued or
+  running download does to an existing file.
+  Results: rename saves under the first free numbered name; overwrite
+  replaces the file once the download is complete and verified, by moving
+  the old file to the Trash and then saving the download under its name;
+  it never replaces a folder ("Failed · a folder has this name") and
+  never follows a link to replace what it points to. A finished download
+  whose file is replaced this way no longer owns it: removing it with its
+  file, **Open**, and **Reveal** leave the new file alone. Skip with
+  a name the row gives adds no job when a file has it, and `job.add`
+  lists the row in `notAdded` with reason `file_exists`; when the file is
+  found later, the job fails with `file_exists`, before fetching when it
+  is found after the probe, or as soon as it is seen while fetching, which
+  then stops. Fail adds the job, which fails with `file_exists` before
+  fetching when the file is there before it fetches; a file that appears
+  while it fetches fails it at the end, keeping the download so **Retry**
+  places it once the name is free. Every **Retry** checks the name again.
+  A job stopped this way reads "Failed · skipped, a file has this name"
+  under skip and "Failed · stopped, a file has this name" under fail
+  (detail `conflict_skip`, `conflict_fail`). A name
+  another job holds is numbered under every policy, and a numbered name
+  never lands on an existing file. Names are compared as the folder's
+  volume compares them, so `Report.pdf` clashes with `report.pdf` where
+  case is ignored. A file that appears
+  during the download meets the same policy at finalize
+  ([ARCHITECTURE §7.5](ARCHITECTURE.md#75-disk-io)).
 - OS origin marker applied with the origin URL (NFR-S6); private jobs record no URL.
 - **Accept:** no file exists at the final path at any point before
   verification; each conflict policy yields its documented result; the

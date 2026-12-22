@@ -8,6 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use super::job::JobView;
 use super::request::{CredentialsParams, OptionsChange, RequestHeader, RequestParams};
+use crate::path::ConflictPolicy;
 use crate::request::Secret;
 
 /// `job.add`.
@@ -137,6 +138,25 @@ pub struct AddResult {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub request_options_not_applied: Vec<u32>,
+    /// The inputs that added no job, each with why. Absent when none.
+    #[serde(rename = "notAdded", default, skip_serializing_if = "Vec::is_empty")]
+    pub not_added: Vec<NotAdded>,
+}
+
+/// An input `job.add` added no job for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct NotAdded {
+    /// Its index in `inputs`.
+    pub index: u32,
+    pub reason: NotAddedReason,
+}
+
+/// Why an input added no job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NotAddedReason {
+    /// The entry's own name is a file's, and its policy is `skip`.
+    FileExists,
 }
 
 /// Options shared by every input of one `job.add`. The request options are
@@ -153,6 +173,10 @@ pub struct AddOptions {
     /// Queue id; defaults to the default queue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<String>,
+    /// What each job does when a file already has its name, in place of
+    /// `storage.conflict`; `overwrite` needs the entry's own `name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<ConflictPolicy>,
     /// A category's id, set by hand, so the name and media type no longer
     /// change it; absent takes the one they give.
     #[serde(default, skip_serializing_if = "Option::is_none")]

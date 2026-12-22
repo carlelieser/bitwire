@@ -2,15 +2,16 @@
 // `job.update` check them, each entry's own in place of the shared ones,
 // and kept only as `job.get` shows them, so no value is ever held.
 
-import type { AddEntry, AddInput, AddOptions, ErrorField, OptionsChange, RequestParams, RequestView } from "../engine/rpc.gen";
+import type { AddEntry, AddInput, AddOptions, ConflictPolicy, ErrorField, OptionsChange, RequestParams, RequestView } from "../engine/rpc.gen";
 import { SLOW_REQUEST_MS } from "./jobs";
 import { Refusal, type Values, check, checkCappedLimit, checkConnections, checkDownloadLimit, checkSentTo, referrerOf } from "./requestRules";
 
-/** What one job of a `job.add` takes: its request view and its own limits. */
+/** What one job of a `job.add` takes: its request view, its own limits, and its conflict policy. */
 export interface Planned {
   request?: RequestView;
   maxConnections?: number;
   downloadLimit?: number;
+  conflict?: ConflictPolicy;
 }
 
 /** A job's own limits. */
@@ -169,10 +170,22 @@ export function withoutLogin(entry: AddEntry): AddEntry {
   return { ...entry, input: url.href };
 }
 
-function planned(values: Values, limits: Limits): Planned {
+function planned(values: Values, limits: Limits, conflict: ConflictPolicy | undefined): Planned {
   const request = viewOf(values);
   const { maxConnections, downloadLimit } = limits;
-  return { ...(request === undefined ? {} : { request }), ...(maxConnections === undefined ? {} : { maxConnections }), ...(downloadLimit === undefined ? {} : { downloadLimit }) };
+  return { ...(request === undefined ? {} : { request }), ...(maxConnections === undefined ? {} : { maxConnections }), ...(downloadLimit === undefined ? {} : { downloadLimit }), ...(conflict === undefined ? {} : { conflict }) };
+}
+
+const nameOf = (input: AddInput): string | undefined => (typeof input === "string" ? undefined : input.name);
+
+/** Refuses `overwrite` for an input without its own name, where the `overwrite` is, as the engine does. */
+function checkOverwrite(input: AddInput, index: number, options: AddOptions): void {
+  const own = ownOf(input)?.conflict;
+  if ((own ?? options.conflict) !== "overwrite" || nameOf(input) !== undefined) {
+    return;
+  }
+  const where = own === undefined ? "options" : `inputs[${index}].options`;
+  throw new Refusal("conflict", "conflict", "overwrite needs the file's name, so the file it replaces is known").toError(where);
 }
 
 /** What each input of a `job.add` takes, or the refusal the engine would send for the first it refuses. */
@@ -185,6 +198,7 @@ export function planAdd(inputs: readonly AddInput[], options: AddOptions = {}): 
     checkOrigins(inputs, options);
     return values;
   });
+  inputs.forEach((input, index) => checkOverwrite(input, index, options));
   inputs.forEach((input, index) => checkLinkLogin(inputOf(input), typeof input === "string" ? `inputs[${index}]` : `inputs[${index}].input`));
   return inputs.map((input, index) => {
     const own = ownOf(input);
@@ -206,7 +220,7 @@ export function planAdd(inputs: readonly AddInput[], options: AddOptions = {}): 
       own === undefined
         ? { maxConnections: options.maxConnections, downloadLimit: options.downloadLimit }
         : { maxConnections: replaced(options.maxConnections, own.maxConnections), downloadLimit: replaced(options.downloadLimit, own.downloadLimit) };
-    return planned(signed, limits);
+    return planned(signed, limits, own?.conflict ?? options.conflict);
   });
 }
 
