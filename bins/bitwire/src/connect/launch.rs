@@ -1,15 +1,10 @@
 //! Starting `bitwired` for a data folder and watching whether it ended.
 
-use std::io::{self, Read};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStderr, Command};
-use std::thread::JoinHandle;
 
 use bw_core::location::Location;
-use bw_rpc_client::start;
-
-/// What the engine says before it ends; more is read and dropped.
-const KEPT: u64 = 8 * 1024;
+use bw_rpc_client::start::{Launcher, Parent, Started};
 
 /// Starts an engine for a location.
 #[allow(async_fn_in_trait, reason = "only this crate and its tests implement it")]
@@ -54,16 +49,14 @@ impl Process {
     /// Starts the engine on `location`'s folders, detached from this
     /// terminal, with what it says on stderr kept.
     pub fn spawn(&self, location: &Location) -> io::Result<Engine> {
-        let mut command = start::command(&self.program, &location.data, &location.config)?;
-        detach(&mut command);
-        let mut child = command.spawn()?;
-        let said = child
-            .stderr
-            .take()
-            .map(|stderr| std::thread::spawn(move || keep(stderr)));
+        let launcher = Launcher {
+            program: &self.program,
+            data: &location.data,
+            config: &location.config,
+            parent: Parent::Terminal,
+        };
         Ok(Engine {
-            child,
-            said,
+            started: launcher.spawn()?,
             ended: None,
         })
     }
@@ -84,14 +77,13 @@ impl Launch for Process {
 
 /// A started `bitwired`.
 pub struct Engine {
-    child: Child,
-    said: Option<JoinHandle<io::Result<String>>>,
+    started: Started,
     ended: Option<Exited>,
 }
 
 impl Engine {
     pub fn id(&self) -> u32 {
-        self.child.id()
+        self.started.id()
     }
 
     /// Waits for it to end.
@@ -99,20 +91,18 @@ impl Engine {
         if let Some(ended) = &self.ended {
             return Ok(ended.clone());
         }
-        let status = self.child.wait()?;
+        let status = self.started.wait()?;
         Ok(self.ended(status.code()))
     }
 
     pub fn kill(&mut self) -> io::Result<()> {
-        self.child.kill()?;
-        self.child.wait().map(drop)
+        self.started.kill()
     }
 
     fn ended(&mut self, code: Option<i32>) -> Exited {
-        let said = self.said.take().and_then(|said| said.join().ok()?.ok());
         let ended = Exited {
             code,
-            said: said.unwrap_or_default(),
+            said: self.started.said(),
         };
         self.ended = Some(ended.clone());
         ended
@@ -124,34 +114,7 @@ impl Launched for Engine {
         if let Some(ended) = &self.ended {
             return Ok(Some(ended.clone()));
         }
-        let status = self.child.try_wait()?;
+        let status = self.started.try_wait()?;
         Ok(status.map(|status| self.ended(status.code())))
     }
-}
-
-/// Puts the engine in a process group of its own, so the `Ctrl-C` or
-/// hang-up of the terminal this run was started from, which reach that
-/// terminal's foreground group, do not reach it.
-#[cfg(unix)]
-fn detach(command: &mut Command) {
-    use std::os::unix::process::CommandExt;
-    command.process_group(0);
-}
-
-/// Starts the engine with no console and in a process group of its own,
-/// so closing the console or its `Ctrl-C` do not reach it.
-#[cfg(windows)]
-fn detach(command: &mut Command) {
-    use std::os::windows::process::CommandExt;
-    const DETACHED_PROCESS: u32 = 0x0000_0008;
-    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-    command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-}
-
-/// Keeps reading after `KEPT`, so a chatty engine never blocks on a full pipe.
-fn keep(mut stderr: ChildStderr) -> io::Result<String> {
-    let mut kept = Vec::new();
-    (&mut stderr).take(KEPT).read_to_end(&mut kept)?;
-    io::copy(&mut stderr, &mut io::sink())?;
-    Ok(String::from_utf8_lossy(&kept).into_owned())
 }

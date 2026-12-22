@@ -3,11 +3,13 @@
 //! engine binary.
 #![cfg(unix)]
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use bitwire_desktop::link::{self, Folders};
 use bw_core::paths::{self, Endpoint};
 use bw_engine::{Engine, EngineConfig, NoPolicy};
+use bw_rpc_client::start::{Launcher, Parent};
 use bw_testkit::executable::write_executable;
 
 /// Stands in for an engine that finds the data folder taken once.
@@ -35,18 +37,20 @@ async fn an_engine_that_found_the_folder_taken_is_tried_again() {
 /// listens elsewhere does once it starts.
 struct Relisting {
     listening: Endpoint,
+    program: PathBuf,
 }
 
 impl link::Spawn for Relisting {
     fn spawn(&self, folders: &Folders) -> Result<link::Spawned, String> {
         let record = self.listening.record().expect("a record");
         std::fs::write(paths::endpoint_record(&folders.data), record).expect("write record");
-        let child = std::process::Command::new("sleep")
-            .arg("600")
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .expect("spawn sleep");
-        Ok(link::Spawned::new(child))
+        let launcher = Launcher {
+            program: &self.program,
+            data: &folders.data,
+            config: &folders.config,
+            parent: Parent::App,
+        };
+        Ok(link::Spawned::new(launcher.spawn().expect("spawn the stand-in")))
     }
 }
 
@@ -66,8 +70,11 @@ async fn a_stale_record_is_read_again_while_the_started_engine_comes_up() {
         .expect("a record");
     std::fs::write(paths::endpoint_record(&data_dir), stale).expect("write a stale record");
     let folders = Folders::in_data(data_dir.clone());
+    let program = dir.path().join("engine.sh");
+    write_executable(&program, "#!/bin/sh\nexec sleep 600\n");
     let relisting = Relisting {
         listening: engine.endpoint().clone(),
+        program,
     };
     let pace = link::Pace {
         poll: std::time::Duration::ZERO,
@@ -86,7 +93,6 @@ async fn a_stale_record_is_read_again_while_the_started_engine_comes_up() {
     assert_eq!(info.api_version, 1);
     let mut process = process.expect("the stand-in still runs");
     process.kill().expect("kill the stand-in");
-    process.wait().expect("reap the stand-in");
     engine.shutdown().await;
 }
 

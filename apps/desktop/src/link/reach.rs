@@ -4,7 +4,6 @@
 use std::future::Future;
 use std::io;
 use std::path::Path;
-use std::process::Child;
 use std::time::Duration;
 
 use bw_core::paths::Endpoint;
@@ -24,7 +23,7 @@ pub trait Connect: Sync {
 pub trait Launch: Connect {
     /// A connection to an engine started for the folder, and its process
     /// unless another engine answered.
-    fn start(&self) -> impl Future<Output = Result<(Client, Option<Child>), Failure>> + Send;
+    fn start(&self) -> impl Future<Output = Result<(Client, Option<super::Started>), Failure>> + Send;
 }
 
 /// Starts one engine process for a data folder.
@@ -89,7 +88,7 @@ impl<S: Spawn + ?Sized> Connect for Installed<'_, S> {
 }
 
 impl<S: Spawn + ?Sized> Launch for Installed<'_, S> {
-    async fn start(&self) -> Result<(Client, Option<Child>), Failure> {
+    async fn start(&self) -> Result<(Client, Option<super::Started>), Failure> {
         super::start(self).await
     }
 }

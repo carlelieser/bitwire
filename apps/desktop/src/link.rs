@@ -3,14 +3,14 @@
 //! "couldn't start" screen.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
 use std::time::Duration;
 
 use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::{JobView, ListParams, MAX_PAGE};
 use bw_core::api::{ClientInfo, Request};
 use bw_core::paths::Endpoint;
-use bw_rpc_client::{Client, ClientError, location, read_token, start as starting};
+use bw_rpc_client::start::{self as starting, Launcher, Parent};
+use bw_rpc_client::{Client, ClientError, location, read_token};
 use serde::Serialize;
 
 mod clock;
@@ -20,11 +20,12 @@ mod holder;
 mod reach;
 mod stop;
 
+pub use bw_rpc_client::start::Started;
 pub use clock::TokioClock;
 pub use failure::{Failure, Reason, Spawned};
 pub use folders::Folders;
 pub use reach::{Connect, Installed, Launch, Pace, Recorded, Spawn};
-pub use stop::{EXIT_WITHIN, KILL_AFTER, Stopper, TERMINATE_AFTER, stop, stop_owned};
+pub use stop::{EXIT_WITHIN, KILL_AFTER, Owned, Stopper, TERMINATE_AFTER, stop, stop_owned};
 
 /// Between tries for an engine to listen, or to stop listening.
 const POLL: Duration = Duration::from_millis(100);
@@ -69,7 +70,7 @@ pub async fn open(folders: &Folders, engine: &Path) -> Result<(Client, EngineInf
 pub async fn open_owned(
     folders: &Folders,
     engine: &Path,
-) -> Result<(Client, EngineInfo, Option<Child>), Failure> {
+) -> Result<(Client, EngineInfo, Option<Started>), Failure> {
     let installed = Installed {
         folders,
         engine,
@@ -84,7 +85,7 @@ pub async fn open_owned(
 pub async fn open_through(
     reach: &impl Launch,
     data_dir: &Path,
-) -> Result<(Client, EngineInfo, Option<Child>), Failure> {
+) -> Result<(Client, EngineInfo, Option<Started>), Failure> {
     if let Ok(client) = reach.connect().await {
         match hello(data_dir, client).await {
             Ok((client, info)) => return Ok((client, info, None)),
@@ -193,16 +194,23 @@ async fn hello(data_dir: &Path, mut client: Client) -> Result<(Client, EngineInf
 }
 
 fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
-    let cannot =
-        |error: std::io::Error| format!("Bitwire can't start the engine at {}: {error}.", engine.display());
-    let mut command = starting::command(engine, &folders.data, &folders.config).map_err(cannot)?;
-    hide_console(&mut command);
-    command.spawn().map(Spawned::new).map_err(cannot)
+    let launcher = Launcher {
+        program: engine,
+        data: &folders.data,
+        config: &folders.config,
+        parent: Parent::App,
+    };
+    let started = launcher
+        .spawn()
+        .map_err(|error| format!("Bitwire can't start the engine at {}: {error}.", engine.display()))?;
+    Ok(Spawned::new(started))
 }
 
 /// Waits for the engine to listen where it records it does, reading the
 /// record again at each try: the engine started rewrites it.
-async fn start<S: Spawn + ?Sized>(installed: &Installed<'_, S>) -> Result<(Client, Option<Child>), Failure> {
+async fn start<S: Spawn + ?Sized>(
+    installed: &Installed<'_, S>,
+) -> Result<(Client, Option<Started>), Failure> {
     let Installed {
         folders,
         engine,
@@ -211,9 +219,9 @@ async fn start<S: Spawn + ?Sized>(installed: &Installed<'_, S>) -> Result<(Clien
     let mut process = engine.spawn(folders)?;
     for _ in 0..pace.attempts {
         if let Ok(client) = location::connect(&folders.data).await {
-            return Ok((client, still_running(process.child)));
+            return Ok((client, still_running(process.process)));
         }
-        match process.child.try_wait() {
+        match process.process.try_wait() {
             Ok(Some(status)) if starting::is_started_again(status.code()) => {
                 tokio::time::sleep(pace.restart).await;
                 process = engine.spawn(folders)?;
@@ -227,16 +235,6 @@ async fn start<S: Spawn + ?Sized>(installed: &Installed<'_, S>) -> Result<(Clien
 }
 
 /// The process, unless it already left: then another engine answered.
-fn still_running(mut process: Child) -> Option<Child> {
+fn still_running(mut process: Started) -> Option<Started> {
     matches!(process.try_wait(), Ok(None)).then_some(process)
 }
-
-#[cfg(windows)]
-fn hide_console(command: &mut Command) {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.creation_flags(CREATE_NO_WINDOW);
-}
-
-#[cfg(not(windows))]
-fn hide_console(_command: &mut Command) {}

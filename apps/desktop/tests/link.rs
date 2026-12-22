@@ -2,7 +2,6 @@
 
 use std::io;
 use std::path::Path;
-use std::process::Child;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -135,7 +134,7 @@ impl Connect for Leaving {
 }
 
 impl Launch for Leaving {
-    async fn start(&self) -> Result<(Client, Option<Child>), Failure> {
+    async fn start(&self) -> Result<(Client, Option<link::Started>), Failure> {
         self.starts.fetch_add(1, Ordering::SeqCst);
         let client = Client::connect(&self.started).await;
         let client = client.map_err(|error| Failure::from(error.to_string()))?;
@@ -190,7 +189,7 @@ impl Connect for Listening<'_> {
 }
 
 impl Launch for Listening<'_> {
-    async fn start(&self) -> Result<(Client, Option<Child>), Failure> {
+    async fn start(&self) -> Result<(Client, Option<link::Started>), Failure> {
         self.0.start().await
     }
 }

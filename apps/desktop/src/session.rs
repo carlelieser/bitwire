@@ -1,6 +1,5 @@
 //! The one engine session every window shares, and the commands that use it.
 
-use std::process::Child;
 use std::sync::Arc;
 
 use bw_rpc_client::Client;
@@ -34,7 +33,7 @@ pub struct Connection {
     session: Slot<Session>,
     /// The engine process this shell started, kept past its session so its
     /// exit is collected once it stops.
-    engine: Mutex<Option<Child>>,
+    engine: Mutex<Option<link::Started>>,
 }
 
 impl Connection {
@@ -215,7 +214,8 @@ async fn stop_engine<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let connection = app.state::<Connection>();
     let data_dir = connection.folders()?.data;
     let mut engine = connection.engine.lock().await.take();
-    link::stop_owned(&data_dir, &link::engine_binary(), engine.as_mut()).await
+    let owned = engine.as_mut().map(|engine| engine as &mut dyn link::Owned);
+    link::stop_owned(&data_dir, &link::engine_binary(), owned).await
 }
 
 /// The window words a failure from its values (FEATURES §5 "Engine errors").
