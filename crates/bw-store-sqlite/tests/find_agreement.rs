@@ -7,7 +7,7 @@
 
 mod support;
 
-use bw_core::checksum::{Checksum, ChecksumOrigin, ChecksumScope, Digest};
+use bw_core::checksum::{Algorithm, Checksum, ChecksumOrigin, ChecksumScope, Digest};
 use bw_core::ids::{JobId, QueueId};
 use bw_core::job::{Failure, JobErrorKind, JobState, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
@@ -68,19 +68,23 @@ fn state(draw: &mut Draw) -> State {
     *draw.pick(&states)
 }
 
-/// None, or one or two checksums: unverified, verified, mismatched, or a
-/// piece of the file.
+/// None, or one or two checksums: unverified, verified, mismatched, a
+/// piece of the file, or of an algorithm no verifier computes.
 fn checksums(draw: &mut Draw) -> Vec<Checksum> {
     (0..draw.below(3)).map(|_| checksum(draw)).collect()
 }
 
 fn checksum(draw: &mut Draw) -> Checksum {
+    let unsupported = Algorithm::Other("crc32c".to_owned());
     let mut checksum = Checksum::from_text(&"ab".repeat(32), ChecksumOrigin::User).expect("SHA-256");
-    match draw.below(4) {
+    match draw.below(5) {
         0 => {}
         1 => checksum.actual = Some(checksum.expected.clone()),
         2 => checksum.actual = Some(Digest::from_bytes(vec![0; 32])),
-        _ => checksum.scope = ChecksumScope::Range(0..10),
+        3 => checksum.scope = ChecksumScope::Range(0..10),
+        _ => {
+            checksum = Checksum::whole_file(unsupported, "0a1b2c3d", ChecksumOrigin::User).expect("named");
+        }
     }
     checksum.verified_at = checksum.actual.as_ref().map(|_| Timestamp(9));
     checksum
