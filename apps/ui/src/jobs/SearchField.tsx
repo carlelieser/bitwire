@@ -2,9 +2,9 @@
 // Esc clears it, and ↓ goes on into the results.
 
 import { Search, X } from "lucide-solid";
-import { onCleanup, Show } from "solid-js";
+import { Show } from "solid-js";
 
-import { isDialogShowing } from "../components/dialogShowing";
+import { createFocusShortcut, handleFieldKey } from "./searchKeys";
 import { searchKey } from "./searchText";
 import "./search.css";
 
@@ -21,57 +21,38 @@ export interface SearchFieldProps {
   attach: (input: HTMLInputElement) => void;
 }
 
-/** ⌘/Ctrl+F, unless a dialog is open. */
-function createFocusShortcut(isMac: boolean, focus: () => void) {
-  const onKey = (event: KeyboardEvent) => {
-    const isModifier = isMac ? event.metaKey : event.ctrlKey;
-    if (event.key.toLowerCase() === "f" && isModifier && !event.altKey && !event.shiftKey && !isDialogShowing()) {
-      event.preventDefault();
-      focus();
-    }
-  };
-  document.addEventListener("keydown", onKey);
-  onCleanup(() => document.removeEventListener("keydown", onKey));
+function SearchInput(props: SearchFieldProps) {
+  const actions = { clear: () => props.onInput(""), leave: () => props.onLeave() };
+  return (
+    <input
+      ref={props.attach}
+      type="text"
+      role="searchbox"
+      class="search-input"
+      placeholder="Search"
+      aria-label="Search downloads"
+      aria-keyshortcuts={props.isMac ? "Meta+F" : "Control+F"}
+      aria-describedby={props.describedBy}
+      aria-invalid={props.describedBy === undefined ? undefined : true}
+      autocomplete="off"
+      spellcheck={false}
+      value={props.value}
+      onInput={(event) => props.onInput(event.currentTarget.value)}
+      onKeyDown={(event) => handleFieldKey(event, props.value, actions)}
+    />
+  );
 }
 
 export function SearchField(props: SearchFieldProps) {
   let input: HTMLInputElement | undefined;
-  const focus = () => (input?.focus(), input?.select());
-  createFocusShortcut(props.isMac, focus);
-  const onKeyDown = (event: KeyboardEvent) => {
-    const isEnter = event.key === "ArrowDown" || event.key === "Enter";
-    const isEscape = event.key === "Escape";
-    if (isEscape && props.value !== "") {
-      props.onInput("");
-    } else if (isEscape || isEnter) {
-      props.onLeave();
-    } else {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-  };
+  createFocusShortcut(props.isMac, () => (input?.focus(), input?.select()));
+  const clear = () => (props.onInput(""), input?.focus());
   return (
     <div class="search-field" role="search" data-busy={props.isBusy ? "" : undefined}>
       <Search class="search-icon" size={14} stroke-width={1.75} aria-hidden={true} />
-      <input
-        ref={(element) => (input = element, props.attach(element))}
-        type="text"
-        role="searchbox"
-        class="search-input"
-        placeholder="Search"
-        aria-label="Search downloads"
-        aria-keyshortcuts={props.isMac ? "Meta+F" : "Control+F"}
-        aria-describedby={props.describedBy}
-        aria-invalid={props.describedBy === undefined ? undefined : true}
-        autocomplete="off"
-        spellcheck={false}
-        value={props.value}
-        onInput={(event) => props.onInput(event.currentTarget.value)}
-        onKeyDown={onKeyDown}
-      />
+      <SearchInput {...props} attach={(element) => (input = element, props.attach(element))} />
       <Show when={props.value !== ""} fallback={<kbd class="search-key">{searchKey(props.isMac)}</kbd>}>
-        <button type="button" class="search-clear" aria-label="Clear search field" onClick={() => (props.onInput(""), input?.focus())}>
+        <button type="button" class="search-clear" aria-label="Clear search field" onClick={clear}>
           <X size={14} stroke-width={1.75} aria-hidden={true} />
         </button>
       </Show>

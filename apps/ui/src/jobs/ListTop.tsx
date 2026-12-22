@@ -32,6 +32,10 @@ export function ListTop(props: ListTopProps) {
   const rows = () => (data.refresh.revision(), data.table.size);
   const clear = () => (search.clear(), props.focus.focusField());
   const isShowingResults = () => search.isActive() && search.refusalText() === undefined;
+  const isEmptyViewShown = () => {
+    const isKnown = data.counts() !== null && isEmptyKnown(props.view, data.hasHadJobs());
+    return !search.isActive() && isKnown && rows() === 0;
+  };
   const count = () => titleCount(isShowingResults() ? rows() : undefined, data.viewCount());
   return (
     <>
@@ -51,7 +55,7 @@ export function ListTop(props: ListTopProps) {
       <Show when={search.isActive() && rows() === 0}>
         <SearchEmpty id={RESULT_ID} query={search.query()} refusal={search.refusalText()} onClear={clear} />
       </Show>
-      <Show when={!search.isActive() && data.counts() !== null && isEmptyKnown(props.view, data.hasHadJobs()) && rows() === 0}>
+      <Show when={isEmptyViewShown()}>
         <EmptyState view={props.view} hasPaused={(data.counts()?.states.paused ?? 0) > 0} hasHadJobs={data.hasHadJobs() === true} isMac={props.isMac} onAdd={props.onAdd} onResumeAll={props.onResumeAll} />
       </Show>
     </>
