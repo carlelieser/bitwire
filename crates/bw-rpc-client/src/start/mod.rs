@@ -17,6 +17,7 @@ mod process;
     )
 )]
 mod quote;
+mod wait;
 
 use std::ffi::OsStr;
 use std::io::{self, Read};
@@ -28,6 +29,7 @@ use std::time::Duration;
 use bw_core::exit::Refusal;
 
 pub use error::StartError;
+pub use wait::{Pace, Turn, Wait};
 
 /// How long a client waits before it starts the engine again.
 pub const RESTART_PAUSE: Duration = Duration::from_millis(500);

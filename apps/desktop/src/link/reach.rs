@@ -4,15 +4,12 @@
 use std::future::Future;
 use std::io;
 use std::path::Path;
-use std::time::Duration;
 
 use bw_core::paths::Endpoint;
-use bw_rpc_client::{Client, location, start};
+use bw_rpc_client::start::Pace;
+use bw_rpc_client::{Client, location};
 
-use super::{Failure, Folders, POLL, Spawned};
-
-/// How many tries a freshly started engine gets to listen: 30 s of polls.
-const ATTEMPTS: u32 = 300;
+use super::{Failure, Folders, Spawned};
 
 /// Opens a connection to the engine of a data folder.
 pub trait Connect: Sync {
@@ -50,26 +47,6 @@ pub struct Recorded<'a>(pub &'a Path);
 impl Connect for Recorded<'_> {
     async fn connect(&self) -> io::Result<Client> {
         location::connect(self.0).await
-    }
-}
-
-/// How a started engine is waited for.
-#[derive(Clone, Copy, Debug)]
-pub struct Pace {
-    /// Between tries.
-    pub poll: Duration,
-    pub attempts: u32,
-    /// Before an engine that found the data folder held is started again.
-    pub restart: Duration,
-}
-
-impl Default for Pace {
-    fn default() -> Self {
-        Self {
-            poll: POLL,
-            attempts: ATTEMPTS,
-            restart: start::RESTART_PAUSE,
-        }
     }
 }
 

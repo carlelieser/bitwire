@@ -11,7 +11,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use bw_core::location::Location;
-use bw_rpc_client::{location, start};
+use bw_rpc_client::location;
+use bw_rpc_client::start::Pace;
 
 pub use attempt::Deadlines;
 use attempt::{Missed, attempt};
@@ -23,9 +24,6 @@ use crate::cli::GlobalArgs;
 use crate::exit;
 use crate::failure::Failure;
 
-/// How long a started engine may take to listen: 300 tries, 100 ms apart.
-const ATTEMPTS: u32 = 300;
-const POLL: Duration = Duration::from_millis(100);
 /// FEATURES F-5.2 *Conventions*: a connection and its hello, and each call.
 const DEADLINES: Deadlines = Deadlines {
     connect: Duration::from_secs(5),
@@ -46,12 +44,8 @@ pub trait Connect {
 /// How an engine this run starts is waited for.
 pub struct Start<L> {
     pub launcher: L,
-    /// Between tries.
-    pub poll: Duration,
-    /// Tries after the start before giving up.
-    pub attempts: u32,
-    /// Before an engine that found the data folder held is started again.
-    pub restart: Duration,
+    /// The tries, and the pause before a start again, as the desktop's.
+    pub pace: Pace,
     pub deadlines: Deadlines,
 }
 
@@ -59,9 +53,7 @@ impl Default for Start<Process> {
     fn default() -> Self {
         Self {
             launcher: Process::beside_this_program(),
-            poll: POLL,
-            attempts: ATTEMPTS,
-            restart: start::RESTART_PAUSE,
+            pace: Pace::default(),
             deadlines: DEADLINES,
         }
     }

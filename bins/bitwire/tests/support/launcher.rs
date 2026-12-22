@@ -11,7 +11,7 @@ use bitwire::{Deadlines, Exited, Launch, Launched, LocalEngine, Start};
 use bw_core::exit;
 use bw_core::location::Location;
 use bw_engine::{Engine, EngineConfig, NoPolicy};
-use bw_rpc_client::start::StartError;
+use bw_rpc_client::start::{Pace, StartError};
 use tokio::sync::{Barrier, watch};
 
 use super::{Ran, run_with};
@@ -24,11 +24,14 @@ pub const DEADLINES: Deadlines = Deadlines {
 /// Tries a second apart, and a start again half a second after one that
 /// found the data folder held.
 pub fn start<L: Launch>(launcher: L, attempts: u32) -> Start<L> {
-    Start {
-        launcher,
+    let pace = Pace {
         poll: Duration::from_secs(1),
         attempts,
         restart: Duration::from_millis(500),
+    };
+    Start {
+        launcher,
+        pace,
         deadlines: DEADLINES,
     }
 }
@@ -36,10 +39,40 @@ pub fn start<L: Launch>(launcher: L, attempts: u32) -> Start<L> {
 /// Tries and starts again with no pause between, for tests whose engine
 /// is ready by the time it is tried, so they never wait on the clock.
 pub fn start_now<L: Launch>(launcher: L, attempts: u32) -> Start<L> {
-    Start {
+    let pace = Pace {
         poll: Duration::ZERO,
+        attempts,
         restart: Duration::ZERO,
+    };
+    Start {
+        pace,
         ..start(launcher, attempts)
+    }
+}
+
+/// Counts the launches of `L`.
+pub struct Counted<L> {
+    launcher: L,
+    launches: Mutex<usize>,
+}
+
+impl<L: Launch> Counted<L> {
+    pub fn new(launcher: L) -> Self {
+        Self {
+            launcher,
+            launches: Mutex::new(0),
+        }
+    }
+
+    pub fn launches(&self) -> usize {
+        *self.launches.lock().expect("launches")
+    }
+}
+
+impl<L: Launch> Launch for &Counted<L> {
+    async fn launch(&self, location: &Location) -> Result<Box<dyn Launched>, StartError> {
+        *self.launches.lock().expect("launches") += 1;
+        self.launcher.launch(location).await
     }
 }
 

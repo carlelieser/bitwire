@@ -9,7 +9,7 @@ use bw_core::api::events::SubscribeParams;
 use bw_core::api::job::{JobView, ListParams, MAX_PAGE};
 use bw_core::api::{ClientInfo, Request};
 use bw_core::paths::Endpoint;
-use bw_rpc_client::start::{self as starting, Launcher, Parent};
+use bw_rpc_client::start::{self as starting, Launcher, Parent, Turn, Wait};
 use bw_rpc_client::{Client, ClientError, location, read_token};
 use serde::Serialize;
 
@@ -20,14 +20,15 @@ mod holder;
 mod reach;
 mod stop;
 
+pub use bw_rpc_client::start::Pace;
 pub use bw_rpc_client::start::Started;
 pub use clock::TokioClock;
 pub use failure::{Failure, Reason, Spawned};
 pub use folders::Folders;
-pub use reach::{Connect, Installed, Launch, Pace, Recorded, Spawn};
+pub use reach::{Connect, Installed, Launch, Recorded, Spawn};
 pub use stop::{EXIT_WITHIN, KILL_AFTER, Owned, Stopper, TERMINATE_AFTER, stop, stop_owned};
 
-/// Between tries for an engine to listen, or to stop listening.
+/// Between tries for an engine to stop listening.
 const POLL: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -207,7 +208,9 @@ fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
 }
 
 /// Waits for the engine to listen where it records it does, reading the
-/// record again at each try: the engine started rewrites it.
+/// record again at each try: the engine started rewrites it. Each try
+/// first follows the engine started, as the CLI's does, and the tries and
+/// the pause before a start again are the CLI's ([`Wait`]).
 async fn start<S: Spawn + ?Sized>(
     installed: &Installed<'_, S>,
 ) -> Result<(Client, Option<Started>), Failure> {
@@ -216,22 +219,33 @@ async fn start<S: Spawn + ?Sized>(
         engine,
         pace,
     } = installed;
-    let mut process = engine.spawn(folders)?;
-    for _ in 0..pace.attempts {
+    let mut process = Some(engine.spawn(folders)?);
+    let mut tries = Wait::new(*pace);
+    while let Some(turn) = tries.next().await {
+        process = match process {
+            Some(running) => follow(running, folders, &mut tries)?,
+            None if turn == Turn::StartAgain => Some(engine.spawn(folders)?),
+            None => None,
+        };
         if let Ok(client) = location::connect(&folders.data).await {
-            return Ok((client, still_running(process.process)));
-        }
-        match process.process.try_wait() {
-            Ok(Some(status)) if starting::is_started_again(status.code()) => {
-                tokio::time::sleep(pace.restart).await;
-                process = engine.spawn(folders)?;
-            }
-            Ok(Some(status)) => return Err(process.failure(status, folders)),
-            Err(error) => return Err(format!("Bitwire lost track of the engine: {error}.").into()),
-            Ok(None) => tokio::time::sleep(pace.poll).await,
+            return Ok((client, process.and_then(|running| still_running(running.process))));
         }
     }
     Err("The engine didn't start listening in time.".to_owned().into())
+}
+
+/// The engine started while it runs; none once it found the data folder
+/// held, when the pause before a start again begins.
+fn follow(mut running: Spawned, folders: &Folders, tries: &mut Wait) -> Result<Option<Spawned>, Failure> {
+    match running.process.try_wait() {
+        Ok(None) => Ok(Some(running)),
+        Ok(Some(status)) if starting::is_started_again(status.code()) => {
+            tries.pause();
+            Ok(None)
+        }
+        Ok(Some(status)) => Err(running.failure(status, folders)),
+        Err(error) => Err(format!("Bitwire lost track of the engine: {error}.").into()),
+    }
 }
 
 /// The process, unless it already left: then another engine answered.

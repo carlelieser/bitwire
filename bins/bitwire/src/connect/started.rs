@@ -21,8 +21,8 @@ impl Failure {
         Self::new(exit::ENGINE_UNAVAILABLE, message)
     }
 
-    pub(super) fn not_listening(endpoint: &Endpoint, attempts: u32, poll: Duration) -> Self {
-        let waited = poll.saturating_mul(attempts).as_secs();
+    pub(super) fn not_listening(endpoint: &Endpoint, waited: Duration) -> Self {
+        let waited = waited.as_secs();
         let message = format!(
             "the engine didn't listen at {} within {waited} s",
             shown(endpoint)

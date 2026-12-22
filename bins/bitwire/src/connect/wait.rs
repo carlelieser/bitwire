@@ -4,8 +4,8 @@
 
 use bw_core::location::Location;
 use bw_core::paths::Endpoint;
-use bw_rpc_client::{location, start};
-use tokio::time::Instant;
+use bw_rpc_client::location;
+use bw_rpc_client::start::{self, Turn, Wait};
 
 use super::attempt::{Missed, attempt};
 use super::started::said_besides;
@@ -17,10 +17,9 @@ pub(super) enum Started {
     /// This run started none, or none yet.
     None,
     Running(Box<dyn Launched>),
-    /// Ended because another held the data folder; started again at `again`.
-    Held {
-        again: Instant,
-    },
+    /// Ended because another held the data folder; started again once
+    /// the wait's pause is over.
+    Held,
 }
 
 /// What the last tries met.
@@ -32,17 +31,21 @@ enum Waiting {
 }
 
 impl<L: Launch> LocalEngine<L> {
-    /// Tries until the engine answers, `attempts` times `poll` apart.
+    /// Tries until the engine answers, as the shared [`Wait`] paces it.
     /// Before each try it follows the engine this run started; an engine
     /// that is absent or goes away while this run has started none is
     /// started, unless `--no-spawn` says not to.
     pub(super) async fn wait(&self, at: &Location, mut started: Started) -> Result<Session, Failure> {
+        let mut tries = Wait::new(self.start.pace);
         let mut last = Waiting::Absent;
-        for _ in 0..self.start.attempts {
-            tokio::time::sleep(self.start.poll).await;
-            started = self.follow(at, started).await?;
+        while let Some(turn) = tries.next().await {
+            let was_running = matches!(started, Started::Running(_));
+            started = self.follow(at, started, turn).await?;
+            if was_running && matches!(started, Started::Held) {
+                tries.pause();
+            }
             last = match (&started, last) {
-                (Started::Held { .. }, _) => Waiting::Held,
+                (Started::Held, _) => Waiting::Held,
                 (Started::Running(_), Waiting::Held) => Waiting::Absent,
                 (_, last) => last,
             };
@@ -59,14 +62,14 @@ impl<L: Launch> LocalEngine<L> {
         Err(match last {
             Waiting::Refused(endpoint) => Failure::refused_token(&endpoint),
             Waiting::Held => Failure::held_elsewhere(&at.data, &endpoint),
-            Waiting::Absent => Failure::not_listening(&endpoint, self.start.attempts, self.start.poll),
+            Waiting::Absent => Failure::not_listening(&endpoint, self.start.pace.bound()),
         })
     }
 
     /// Whether the engine this run started has ended, and so is to be
     /// started again: one that found the data folder held is, after the
     /// pause; any other end fails the wait.
-    async fn follow(&self, at: &Location, started: Started) -> Result<Started, Failure> {
+    async fn follow(&self, at: &Location, started: Started, turn: Turn) -> Result<Started, Failure> {
         match started {
             Started::Running(mut engine) => {
                 let exited = engine.exited().map_err(|error| Failure::lost(&error))?;
@@ -77,11 +80,9 @@ impl<L: Launch> LocalEngine<L> {
                 if !start::is_started_again(exited.code) {
                     return Err(Failure::ended(&exited));
                 }
-                Ok(Started::Held {
-                    again: Instant::now() + self.start.restart,
-                })
+                Ok(Started::Held)
             }
-            Started::Held { again } if Instant::now() >= again => self.launch(at).await,
+            Started::Held if turn == Turn::StartAgain => self.launch(at).await,
             other => Ok(other),
         }
     }
