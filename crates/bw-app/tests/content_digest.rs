@@ -12,7 +12,7 @@ use bw_core::checksum::{Checksum, ChecksumScope};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64};
-use support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv, storage};
+use support::served::{EndGates, Fixture, Served, Setup, UNIT, body, both_orders, checksum, fnv, storage};
 use support::within;
 
 fn mismatch() -> State {
@@ -36,58 +36,89 @@ async fn failed_blocks(fixture: &Fixture, id: JobId) -> Vec<std::ops::Range<u64>
     fixture.engine.segments(id).await.expect("segments").failed
 }
 
+/// The bad range's check ends first, and then last.
 #[tokio::test(start_paused = true)]
 async fn a_range_failing_its_content_digest_is_fetched_again_alone() {
-    let protocol = Arc::new(digested(4 * UNIT).await);
-    protocol.wrong_content_at.lock().expect("wrong").push(2 * UNIT);
-    let setup = Setup {
-        connections: 4,
-        ..Setup::new(protocol.clone())
-    };
-    let fixture = Fixture::start(setup).await;
+    let starts = [0, UNIT, 2 * UNIT, 3 * UNIT];
+    for order in [[2 * UNIT, 0, UNIT, 3 * UNIT], [0, UNIT, 3 * UNIT, 2 * UNIT]] {
+        let protocol = Arc::new(Served {
+            end_gates: EndGates::at(&starts),
+            ..digested(4 * UNIT).await
+        });
+        protocol.wrong_content_at.lock().expect("wrong").push(2 * UNIT);
+        let setup = Setup {
+            connections: 4,
+            ..Setup::new(protocol.clone())
+        };
+        let fixture = Fixture::start(setup).await;
 
-    let id = fixture.add().await;
-    let done = fixture.settled(id).await;
+        let id = fixture.add().await;
+        assert!(protocol.end_gates.end_in(&order).await, "{order:?}");
+        let done = fixture.settled(id).await;
 
-    assert_eq!(done.state, State::Complete);
-    let mut opens = protocol.opens();
-    opens.sort_unstable();
-    assert_eq!(
-        opens,
-        [0, UNIT, 2 * UNIT, 2 * UNIT, 3 * UNIT],
-        "only the bad range again"
-    );
-    assert!(done.checksums[0].is_verified(), "the whole file still verified");
-    assert!(failed_blocks(&fixture, id).await.is_empty());
+        assert_eq!(done.state, State::Complete);
+        let mut opens = protocol.opens();
+        opens.sort_unstable();
+        let again = [0, UNIT, 2 * UNIT, 2 * UNIT, 3 * UNIT];
+        assert_eq!(opens, again, "only the bad range again, in {order:?}");
+        assert!(done.checksums[0].is_verified(), "the whole file still verified");
+        assert!(failed_blocks(&fixture, id).await.is_empty());
+    }
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_range_that_keeps_failing_fails_the_job_and_shows_its_blocks() {
-    let protocol = Arc::new(digested(2 * UNIT).await);
+/// Serves 2 units on two connections whose checks end in `order`; the
+/// second range fails its digest twice.
+async fn failing_second_range(order: [u64; 2]) -> (Arc<Served>, Fixture, JobId) {
+    let protocol = Arc::new(Served {
+        end_gates: EndGates::at(&[0, UNIT]),
+        ..digested(2 * UNIT).await
+    });
     protocol.bad_bytes_at.lock().expect("bad").extend([UNIT; 2]);
     let setup = Setup {
         connections: 2,
         ..Setup::new(protocol.clone())
     };
     let fixture = Fixture::start(setup).await;
-
     let id = fixture.add().await;
-    let failed = fixture.settled(id).await;
-
-    assert_eq!(failed.state, mismatch());
-    assert_eq!(failed_blocks(&fixture, id).await, vec![(UNIT..2 * UNIT)]);
-    assert_eq!(
-        fixture.storage.file(&fixture.target()),
-        None,
-        "the file was placed"
-    );
-    let tries = protocol.opens().iter().filter(|at| **at == UNIT).count();
-    assert_eq!(tries, 2, "the first try and one more");
+    assert!(protocol.end_gates.end_in(&order).await, "{order:?}");
+    (protocol, fixture, id)
 }
 
 #[tokio::test(start_paused = true)]
-async fn failed_blocks_outlast_a_restart_and_a_retry_fetches_only_them() {
-    let protocol = Arc::new(digested(2 * UNIT).await);
+async fn a_range_that_keeps_failing_fails_the_job_and_shows_its_blocks() {
+    for order in both_orders(0, UNIT) {
+        let (protocol, fixture, id) = failing_second_range(order).await;
+
+        let failed = fixture.settled(id).await;
+
+        assert_eq!(failed.state, mismatch(), "{order:?}");
+        assert_eq!(failed_blocks(&fixture, id).await, vec![(UNIT..2 * UNIT)]);
+        let placed = fixture.storage.file(&fixture.target());
+        assert_eq!(placed, None, "the file was placed");
+        let tries = protocol.opens().iter().filter(|at| **at == UNIT).count();
+        assert_eq!(tries, 2, "the first try and one more");
+    }
+}
+
+/// The first range is right and the second fails twice. A retry fetches
+/// what passed no check: the failed range alone when the first range's
+/// check ended first, and the first range too when the job failed while
+/// that check was still open, since no byte counts before its check passes.
+#[tokio::test(start_paused = true)]
+async fn failed_blocks_outlast_a_restart_and_a_retry_fetches_what_passed_no_check() {
+    let failed_range_alone: &[u64] = &[UNIT];
+    let both: &[u64] = &[0, UNIT];
+    for (order, refetched) in [([0, UNIT], failed_range_alone), ([UNIT, 0], both)] {
+        restart_after_failed_blocks(order, refetched).await;
+    }
+}
+
+/// Lets the checks end in `order`, then restarts and retries the job.
+async fn restart_after_failed_blocks(order: [u64; 2], refetched: &[u64]) {
+    let protocol = Arc::new(Served {
+        end_gates: EndGates::at(&[0, UNIT]),
+        ..digested(2 * UNIT).await
+    });
     protocol.bad_bytes_at.lock().expect("bad").extend([UNIT; 2]);
     let (state, storage) = (Arc::default(), storage());
     let setup = |protocol: &Arc<Served>| Setup {
@@ -98,6 +129,7 @@ async fn failed_blocks_outlast_a_restart_and_a_retry_fetches_only_them() {
     };
     let first = Fixture::start(setup(&protocol)).await;
     let id = first.add().await;
+    assert!(protocol.end_gates.end_in(&order).await, "{order:?}");
     assert_eq!(first.settled(id).await.state, mismatch());
     first.engine.stop().await;
     let again = Fixture::start(setup(&protocol)).await;
@@ -112,39 +144,40 @@ async fn failed_blocks_outlast_a_restart_and_a_retry_fetches_only_them() {
     let done = again.settled(id).await;
 
     assert_eq!(done.state, State::Complete);
-    assert_eq!(
-        protocol.opens()[opened_before..],
-        [UNIT],
-        "the failed range alone"
-    );
+    let mut opened = protocol.opens()[opened_before..].to_vec();
+    opened.sort_unstable();
+    assert_eq!(opened, refetched, "checks ended in {order:?}");
     let placed = again.storage.file(&again.target());
     assert_eq!(placed.as_deref(), Some(&body(2 * UNIT)[..]));
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_redownload_forgets_the_failed_blocks() {
-    let protocol = Arc::new(digested(2 * UNIT).await);
-    protocol.bad_bytes_at.lock().expect("bad").extend([UNIT; 2]);
-    let setup = Setup {
-        connections: 2,
-        ..Setup::new(protocol.clone())
-    };
-    let fixture = Fixture::start(setup).await;
-    let id = fixture.add().await;
-    assert_eq!(fixture.settled(id).await.state, mismatch());
+    for order in both_orders(0, UNIT) {
+        let (_, fixture, id) = failing_second_range(order).await;
+        assert_eq!(fixture.settled(id).await.state, mismatch(), "{order:?}");
 
-    fixture.engine.retry(id, true).await.expect("re-download");
+        fixture.engine.retry(id, true).await.expect("re-download");
 
-    assert!(failed_blocks(&fixture, id).await.is_empty());
-    assert_eq!(fixture.settled(id).await.state, State::Complete);
+        assert!(failed_blocks(&fixture, id).await.is_empty());
+        assert_eq!(fixture.settled(id).await.state, State::Complete);
+    }
 }
 
-/// The first range fails its digest, and its second fetch is held.
+/// The first range fails its digest, before and after the second range's
+/// check ends, and its second fetch is held.
 #[tokio::test(start_paused = true)]
 async fn a_job_paused_while_a_failed_range_is_fetched_again_resumes_to_a_verified_file() {
+    for order in both_orders(0, UNIT) {
+        paused_while_fetched_again(order).await;
+    }
+}
+
+async fn paused_while_fetched_again(order: [u64; 2]) {
     let protocol = Arc::new(Served {
         gate_at: UNIT / 2,
         gate_downloads_from: 1,
+        end_gates: EndGates::at(&[0, UNIT]),
         ..digested(2 * UNIT).await
     });
     protocol.wrong_content_at.lock().expect("wrong").push(0);
@@ -154,6 +187,7 @@ async fn a_job_paused_while_a_failed_range_is_fetched_again_resumes_to_a_verifie
     };
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
+    assert!(protocol.end_gates.end_in(&order).await, "{order:?}");
     let mut reached = protocol.reached.subscribe();
     assert!(within(reached.wait_for(|is_held| *is_held)).await.is_some());
     let mut count = fixture.events.count.subscribe();

@@ -12,6 +12,7 @@ pub mod held;
 pub mod held_reads;
 pub mod quiet_host;
 pub mod served;
+mod served_ends;
 mod served_faults;
 mod served_stream;
 mod streams;

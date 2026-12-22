@@ -10,6 +10,8 @@ use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, ProtocolError, 
 use bytes::Bytes;
 use tokio::sync::watch;
 
+use super::served_ends::EndGate;
+
 /// A link that drops every `every` bytes it carries, whichever stream
 /// carries them.
 #[derive(Debug)]
@@ -56,6 +58,7 @@ pub struct Stream {
     pub fail_at: u64,
     pub digests: Option<ContentDigests>,
     pub dropping: Arc<Dropping>,
+    pub end_gate: Option<EndGate>,
 }
 
 fn reset() -> ProtocolError {
@@ -76,16 +79,26 @@ impl ByteStream for Stream {
                 std::future::pending::<()>().await;
             }
         }
+        if self.bytes.len() == 1
+            && let Some(gate) = self.end_gate.take()
+        {
+            gate.wait().await;
+        }
         let allowance = self.dropping.allowance();
         if self.at >= self.fail_at || allowance == 0 {
             return Err(reset());
         }
         let until_gate = self.gate_at.saturating_sub(self.at).max(1);
         let until_failure = self.fail_at.saturating_sub(self.at);
+        let before_end_gate = match self.end_gate {
+            Some(_) => self.bytes.len() - 1,
+            None => usize::MAX,
+        };
         let length = (64 * 1024)
             .min(self.bytes.len())
             .min(until_gate as usize)
             .min(until_failure as usize)
+            .min(before_end_gate)
             .min(usize::try_from(allowance).unwrap_or(usize::MAX));
         self.at += length as u64;
         self.dropping.carried(length as u64);

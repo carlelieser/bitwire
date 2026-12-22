@@ -658,7 +658,8 @@ implementations where available.
   they arrive, but none of them counts as complete, in memory or in any
   checkpoint, until the check passes. A response that ends sooner, for
   any reason (pause, stop, crash, a failed connection, a racer that took
-  its segment's last bytes, a slow connection replaced), leaves its bytes
+  its segment's last bytes, a slow connection replaced, another range
+  failing the job while its check still hashes), leaves its bytes
   to be fetched again: within the attempt they go back in line, once any
   write to them has landed; a later attempt finds them missing. Each
   connection counts only the bytes it wrote itself, after its own

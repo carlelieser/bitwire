@@ -11,7 +11,7 @@ use std::sync::Arc;
 use bw_core::checksum::{ChecksumScope, Digest};
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64};
-use support::served::{Fixture, Served, Setup, UNIT, body, checksum, fnv};
+use support::served::{EndGates, Fixture, Served, Setup, UNIT, body, both_orders, checksum, fnv};
 
 fn mismatch() -> State {
     State::Failed(Failure {
@@ -29,11 +29,14 @@ fn digested(len: u64, whole: Digest) -> Served {
     }
 }
 
-/// The first two downloads from byte 0 each arrive with another bad byte.
-async fn failing_twice(connections: usize) {
+/// The first two downloads from byte 0 each arrive with another bad byte,
+/// on one connection for each range of `order`, whose checks end in it.
+async fn failing_twice(order: &[u64]) {
+    let connections = order.len();
     let len = 4 * UNIT * connections as u64;
     let protocol = Arc::new(Served {
         corrupt_downloads: 2,
+        end_gates: EndGates::at(order),
         ..digested(len, fnv(&body(len)).await)
     });
     let setup = Setup {
@@ -42,10 +45,11 @@ async fn failing_twice(connections: usize) {
     };
     let fixture = Fixture::start(setup).await;
     let id = fixture.add().await;
+    assert!(protocol.end_gates.end_in(order).await, "{order:?}");
 
     let failed = fixture.settled(id).await;
 
-    assert_eq!(failed.state, mismatch(), "{connections} connections");
+    assert_eq!(failed.state, mismatch(), "checks ended in {order:?}");
     let tries = protocol.opens().iter().filter(|at| **at == 0).count();
     assert_eq!(
         tries, 2,
@@ -64,12 +68,14 @@ async fn failing_twice(connections: usize) {
 
 #[tokio::test(start_paused = true)]
 async fn a_range_failing_again_with_other_bytes_fails_the_job_on_one_connection() {
-    failing_twice(1).await;
+    failing_twice(&[0]).await;
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_range_failing_again_with_other_bytes_fails_the_job_on_two_connections() {
-    failing_twice(2).await;
+    for order in both_orders(0, 4 * UNIT) {
+        failing_twice(&order).await;
+    }
 }
 
 /// The server's digest of the first range is wrong twice, and the same

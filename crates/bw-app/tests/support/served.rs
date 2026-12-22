@@ -20,6 +20,7 @@ use bytes::Bytes;
 use tokio::sync::watch;
 
 pub use super::counting::Counting;
+pub use super::served_ends::{EndGates, both_orders};
 pub use super::served_faults::BUSY_FOR;
 pub use super::served_stream::Dropping;
 use super::served_stream::Stream;
@@ -128,6 +129,8 @@ pub struct Served {
     pub busy_for: std::time::Duration,
     /// Every request, on Tokio's clock, with where its range starts.
     pub requested: Mutex<Vec<(tokio::time::Instant, u64)>>,
+    /// Streams from these starts hold their last byte until released.
+    pub end_gates: EndGates,
 }
 
 impl Served {
@@ -164,6 +167,7 @@ impl Served {
             busy_at: Mutex::new(Vec::new()),
             busy_for: BUSY_FOR,
             requested: Mutex::new(Vec::new()),
+            end_gates: EndGates::default(),
         }
     }
 
@@ -256,13 +260,10 @@ impl ProtocolPort for Served {
             gate_at,
             gate: self.gate.subscribe(),
             reached: Arc::clone(&self.reached),
-            fail_at: if range.start < self.fail_at {
-                self.fail_at
-            } else {
-                u64::MAX
-            },
+            fail_at: self.fails_at(range.start),
             digests,
             dropping: Arc::clone(&self.dropping),
+            end_gate: self.end_gates.gate(range.start),
         };
         Ok(Box::new(stream))
     }
