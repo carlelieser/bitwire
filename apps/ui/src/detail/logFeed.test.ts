@@ -182,7 +182,7 @@ describe("watchLog", () => {
     });
     const unhandled: unknown[] = [];
     const hear = (reason: unknown) => void unhandled.push(reason);
-    process.once("unhandledRejection", hear);
+    (globalThis as unknown as { process: { once: (event: string, listener: (reason: unknown) => void) => void } }).process.once("unhandledRejection", hear);
     const stop = watchLog(fake.api, { id: "j1", everyMs: 250 }, heard);
     fake.waiting[0]?.resolve({ log: log(1, 1) });
     await vi.advanceTimersByTimeAsync(250);

@@ -1090,7 +1090,12 @@ refreshes (4 Hz) while the job downloads and the window shows, and once on
 each state change, asking with `logAfter` only for entries after the last
 it holds, and replacing its newest entry by a merged connection failure as
 ARCHITECTURE §9.2 says; it keeps at most the newest 500 and reads nothing
-while it is not the selected tab. Each entry opens with a date header when it is the first
+while it is not the selected tab, while the engine is away, or because the
+window hid. Until the first read answers the list says "Loading the log."
+and is marked busy. A read that fails shows "Bitwire couldn't load the
+log: {reason}" and is tried again after 1 s, then 2 s, doubling up to 30 s,
+and at once when the engine connection returns, whatever the job does; the
+alert goes with the next read that answers. Each entry opens with a date header when it is the first
 shown of its day; the header is the localized date. A time inside a message
 that is not today names its date. Level toggles are buttons that are
 pressed while their level shows, all three at first; with none shown or no
@@ -1099,9 +1104,12 @@ yet."; a log with no entry that lost earlier ones shows only "Earlier entries
 were removed." **Copy log** copies what is shown, a line each: date, time, level,
 message, with "Earlier entries were removed." first when it is shown, and
 confirms "Copied log". The list is a scrollable region reachable by `Tab`;
-a status region announces new entries (the level and message, or their count
-and the latest). An entry whose kind this version does not know reads "An
-event this version doesn't know".
+a status region announces new entries at the levels shown when they arrive
+(the level and message, or their count and the latest), at most once every
+2 s, so entries that come in between are announced together; showing or
+hiding a level announces nothing. An entry whose kind this version does not
+know reads "An event this version doesn't know", counts in **Copy log**, and
+is not announced.
 
 **Request:** read-only method, URL, user agent, referrer, custom headers,
 and cookies (count and names). Cookie values show as `••••` with a **Show**

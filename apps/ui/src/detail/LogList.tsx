@@ -21,6 +21,8 @@ export interface LogListProps {
   emptyText: string | undefined;
   /** What a screen reader hears of the entries that just arrived. */
   announcement: string;
+  /** The first read has not answered. */
+  isBusy: boolean;
 }
 
 export function LogList(props: LogListProps) {
@@ -39,7 +41,7 @@ export function LogList(props: LogListProps) {
   };
   return (
     <div class="log-frame">
-      <div ref={scroller} class="log-scroll" role="region" aria-label="Log entries" tabIndex={0} onScroll={() => follower.scrolled()}>
+      <div ref={scroller} class="log-scroll" role="region" aria-label="Log entries" aria-busy={props.isBusy} tabIndex={0} onScroll={() => follower.scrolled()}>
         <Show when={props.hasEarlier || props.entries.length > 0}>
           <ol class="log-list">
             <Show when={props.hasEarlier}>
