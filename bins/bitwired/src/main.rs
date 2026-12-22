@@ -3,7 +3,7 @@
 //! `bitwired [--data-dir <path>] [--config-dir <path>] [--download-dir <path>] [--set <key>=<value>]...`
 //! starts the engine, prints where it listens, and runs until interrupted
 //! or terminated. Its folders are `--data-dir`, else as ARCHITECTURE §8.2
-//! has them (portable mode, `BITWIRE_DATA_DIR`, the platform's). `config.toml`
+//! has them (`BITWIRE_DATA_DIR`, else the platform's). `config.toml`
 //! is read from `--config-dir`, else from the data folder when it holds
 //! both, else from the platform's config folder. Each `--set` sets one setting over `config.toml`, the
 //! stored settings, and `BITWIRE_*` variables. A refused start exits with

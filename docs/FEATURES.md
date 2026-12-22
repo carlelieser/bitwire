@@ -3003,9 +3003,9 @@ CLI never has a list of limits of its own.
   its output in nothing; the commands that color (`ls`, `get`, `watch`)
   follow them. Without
   `--data-dir` the CLI finds the engine where `bitwired` and the desktop
-  app do (ARCHITECTURE §8.2: portable mode, then `BITWIRE_DATA_DIR`, then
-  the per-user folders); `--data-dir` is an explicit override of all three
-  that picks the engine of that data folder.
+  app do (ARCHITECTURE §8.2: `BITWIRE_DATA_DIR`, then the per-user
+  folders; portable mode joins them with F-7.2); `--data-dir` is an
+  explicit override of both that picks the engine of that data folder.
 
 `--help` groups commands as Downloads (`add`, `get`, `ls`, `show`),
 Control (`pause`, `resume`, `retry`, `rm`, `mv`, `limit`), Organize

@@ -1291,14 +1291,17 @@ job, though none is written yet.
 | Windows  | `%APPDATA%\Bitwire` (config), `%LOCALAPPDATA%\Bitwire` (data) | Known Folder `Downloads` | `\\.\pipe\bitwire-<hash of data_dir>` |
 | Linux, FreeBSD | `$XDG_CONFIG_HOME/bitwire`, `$XDG_DATA_HOME/bitwire` | XDG `DOWNLOAD` dir | `$XDG_RUNTIME_DIR/bitwire/rpc-<hash of data_dir>.sock`, else `<data_dir>/rpc.sock` |
 
-In portable mode (F-7.2, Windows and Linux) every folder above is
-`<binary dir>/data`; the endpoint follows that folder by the rule above.
+Portable mode (F-7.2, Windows and Linux, not built) will make every folder
+above `<binary dir>/data`, with the endpoint following that folder by the
+rule above. Until its file vault is built (§12.3), a `portable.flag` beside
+the program is not read and changes nothing: data in the program's folder
+with secrets in the OS keychain would leave a key behind on every host.
 
 `bitwired`, the desktop app, and the CLI find the folders the same way
 (`bw_core::location`), first match wins: a `--data-dir` flag (`bitwired`
 and the CLI; an explicit override that puts data and config in that
-folder), a `portable.flag` beside the program, `BITWIRE_DATA_DIR` (data and
-config both in it), then the platform's per-user folders above. A relative
+folder), `BITWIRE_DATA_DIR` (data and config both in it), then the
+platform's per-user folders above. A relative
 `--data-dir` or `BITWIRE_DATA_DIR` is read against the working folder of
 the program that reads it. A client starts the engine with both folders
 as flags and with the data folder, which it creates, as the engine's
