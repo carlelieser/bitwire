@@ -996,7 +996,8 @@ export interface PendingExpiry {
   count: number;
   /**
    * The engine's running time still to watch the reading for, in
-   * seconds; the time the engine is not running does not count.
+   * whole seconds rounded up; the time the engine is not running does
+   * not count.
    */
   remainingSeconds: number;
 }
@@ -1519,7 +1520,7 @@ export type SortDirection = "ascending" | "descending";
 /**
  * What `job.list` sorts by (FEATURES §5 "Sorting and order").
  */
-export type SortField = "added" | "name" | "size" | "state" | "checksum";
+export type SortField = "added" | "name" | "size" | "state" | "checksum" | "position";
 
 /**
  * What went wrong on disk; `NoSpace` pauses jobs with `disk_full`.

@@ -72,7 +72,7 @@ export class FakeEngine implements EngineMethods {
   private answerSignIns(): void {
     for (const [id, error] of this.signIns.takeFailures()) {
       this.jobs.starting.delete(id);
-      this.jobs.change(id, { state: "failed", error, position: undefined });
+      this.jobs.change(id, { state: "failed", error });
     }
   }
 

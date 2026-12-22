@@ -98,7 +98,13 @@ not work. Seeding and scheduler windows (F-3.5) are work once built.
   not accepted is closed. An app that finds no endpoint, or whose
   connection closes or breaks before `api.hello` is answered, starts a new
   engine, which exits with 3 while the old one still holds `engine.lock`,
-  and starts it again until it holds the lock. A hello the engine answers
+  and starts it again until it holds the lock. The CLI and the desktop
+  wait by one rule (`bw_rpc_client::start::Wait`): a try every 100 ms
+  for 30 s, each first following the engine started, and a start again
+  500 ms after one that exited 3, the pause counted among those tries,
+  so the wait never passes 30 s. The CLI reads a connection closed
+  before the hello is answered as an engine on its way out, and starts
+  one after the same pause. A hello the engine answers
   with a refusal (a wrong token, no common API version) is an error, not
   a reason to start another. The desktop's event connection, opened while
   its call connection holds the engine, reads a connection closed before
@@ -1206,7 +1212,7 @@ implementations where available.
 | Table           | Purpose                                               |
 | --------------- | ----------------------------------------------------- |
 | `queues`        | Queue definitions and policies                        |
-| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, the job's place in the order jobs completed in (`completion_seq`, which only grows and never follows the clock: the last place handed out is the engine mark `history.completions`, written in the batch that completes the job, so a removed job's place is never handed out again) and when it started to age in the history (`ages_from`, the trusted time as it completed, never later than it nor earlier than `history.highest`, and `NULL` until one is trusted; rows from before schema v19 are placed in the order they were stored and left `NULL`, so they start ageing at the first trusted pass; FEATURES F-3.4) beside `completed_at`, the wall time it completed as people are shown it: both are stored because retention must not go by a wall clock that was wrong, and the display must not show a time the clock never read; two partial indexes over complete jobs, on the order and on the age, serve the retention pass, which reads only a job's id, order, and age, and only of the jobs past the policy, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, time added, size, name, checksum), so a page is read from its cursor on; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4). A list (`job.list`) reads its page through the same walk one job past its limit, to learn whether more follow, and its cursor holds the key the store sorted its last job at; a page of ids alone (`fields: "ids"`) runs the same rounds, reading `id` and the order's column rather than the job rows and their checksums. A list with `ids` never walks and runs no probe: it reads the named rows by their primary key, in key order when listed by id and otherwise sorted in the order asked, so it reads about as many rows as it names |
+| `jobs`          | Job rows, state, options (JSON), tags, meta, timestamps, the job's place in the order jobs completed in (`completion_seq`, which only grows and never follows the clock: the last place handed out is the engine mark `history.completions`, written in the batch that completes the job, so a removed job's place is never handed out again) and when it started to age in the history (`ages_from`, the trusted time as it completed, never later than it nor earlier than `history.highest`, and `NULL` until one is trusted; rows from before schema v19 are placed in the order they were stored and left `NULL`, so they start ageing at the first trusted pass; FEATURES F-3.4) beside `completed_at`, the wall time it completed as people are shown it: both are stored because retention must not go by a wall clock that was wrong, and the display must not show a time the clock never read; two partial indexes over complete jobs, on the order and on the age, serve the retention pass, which reads only a job's id, order, and age, and only of the jobs past the policy, whether the job ignores `Content-Digest` (§7.6), and its category, whether the person set it, and whether its folder still follows it (FEATURES F-3.3); a row a migration left without a category gets one from the built-in rules as the store opens, and reads as those rules sort it should it still have none; `state_name` (the state without its details), `state_rank` (its place in a job's life, as `JobState::rank`), and `size_key` (the total size, -1 when unknown) are generated columns; `name_key` (the name as it sorts, through the SQL function `bw_sort_name`) and `checksum_key` (what the job's checksums found, as `checksum_rank`) are kept by triggers on `jobs` and `checksums`, so no write leaves them stale. A change to how names fold for sorting ships a migration that fills `name_key` again. Each filter and sort of the job list has an index ending in `id` (state, state then time added, state rank, queue, time added, size, name, checksum, and `jobs_by_position` from schema v2), so a page is read from its cursor on; filters that keep 2,000 jobs or fewer read their own index and sort what they keep. Ones that keep more walk the order's index, testing each job, in rounds of 4,000 jobs and then four times the last; before each next round the page counts its matches past the cursor up to that round's length, and when they are no more it reads them through their own index and sorts them instead. A page of a walk reads each round's first `n` index entries twice, to find its boundary and then to read its rows (`n` is 4,000, then 16,000, then 64,000); before each next round it counts the page's matches up to that round's length and one more (`n`+1 rows). A page that sorts reads its `M` matches twice more, once to count them and once to sort them: from the cursor where the order's column lets the filters' index seek it (id; time added or size when the filters bound it), otherwise from the index's start, so a match before the cursor is read again each time. A page that sorts after its first round reads at most `P` + 8,000 + 2`M` rows, `P` being the probe's, which reads the filters' index until it has 2,001 matches (none for a page whose filter index holds the order); each further round adds 3`n`+1. Every read of a search first reads all its matches from `jobs_fts`, so a search sorts them after its first round: it reads `P` + 8,000 rows and then the jobs it sorts (FEATURES F-3.4). A list (`job.list`) reads its page through the same walk one job past its limit, to learn whether more follow, and its cursor holds the key the store sorted its last job at; a page of ids alone (`fields: "ids"`) runs the same rounds, reading `id` and the order's column rather than the job rows and their checksums. A list with `ids` never walks and runs no probe: it reads the named rows by their primary key, in key order when listed by id and otherwise sorted in the order asked, so it reads about as many rows as it names |
 | `jobs_fts`      | Contentless FTS5 index of each job's search words (FEATURES F-3.4), space-separated, so the `ascii` tokenizer splits only where the engine did; triggers write it through the SQL function `bw_search_words`, which the store registers on its connection. A change to that rule ships a migration that indexes every job again. A `job.list` with `ids` reads the named rows by id and tests each query word against `bw_search_words` of the row, the words the index holds, as FTS5 merges a prefix term's whole doclist even for one rowid |
 | `resources`     | Resource metadata and validators                      |
 | `sources`       | Sources and health stats                              |
@@ -1297,20 +1303,48 @@ job, though none is written yet.
 | Windows  | `%APPDATA%\Bitwire` (config), `%LOCALAPPDATA%\Bitwire` (data) | Known Folder `Downloads` | `\\.\pipe\bitwire-<hash of data_dir>` |
 | Linux, FreeBSD | `$XDG_CONFIG_HOME/bitwire`, `$XDG_DATA_HOME/bitwire` | XDG `DOWNLOAD` dir | `$XDG_RUNTIME_DIR/bitwire/rpc-<hash of data_dir>.sock`, else `<data_dir>/rpc.sock` |
 
-In portable mode (F-7.2, Windows and Linux) every folder above is
-`<binary dir>/data`; the endpoint follows that folder by the rule above.
+Portable mode (F-7.2, Windows and Linux, not built) will make every folder
+above `<binary dir>/data`, with the endpoint following that folder by the
+rule above. Until its file vault is built (§12.3), a `portable.flag` beside
+the program is not read and changes nothing: data in the program's folder
+with secrets in the OS keychain would leave a key behind on every host.
 
 `bitwired`, the desktop app, and the CLI find the folders the same way
 (`bw_core::location`), first match wins: a `--data-dir` flag (`bitwired`
 and the CLI; an explicit override that puts data and config in that
-folder), a `portable.flag` beside the program, `BITWIRE_DATA_DIR` (data and
-config both in it), then the platform's per-user folders above. A running
+folder), `BITWIRE_DATA_DIR` (data and config both in it), then the
+platform's per-user folders above. A relative
+`--data-dir` or `BITWIRE_DATA_DIR` is read against the working folder of
+the program that reads it. A client starts the engine with both folders
+as flags and with the data folder, which it creates, as the engine's
+working folder, so a detached engine never holds the folder the client
+was run from, such as one on a removable drive. The engine inherits
+only its three standard streams, null input and output and a stderr pipe
+the client reads, so a pipe given to the client, such as a shell's or a
+fourth one from Node, ends when the client does. On Windows the client
+starts it with `CreateProcessW` and a handle list
+(`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`) naming those three handles, the
+arguments quoted as the C runtime reads them back, and a bare program
+name looked up on `PATH` only, never in the working folder. On Unix,
+between fork and exec, the engine's process marks every descriptor above
+2 close-on-exec, with async-signal-safe calls only: on Linux (5.11 and
+later) and FreeBSD (13.1 and later) one
+`close_range(3, ~0, CLOSE_RANGE_CLOEXEC)`; where that is refused, Linux
+marks the descriptors `/proc/self/fd` listed before the fork, and
+FreeBSD, whose `/dev/fd` lists only 0 to 2 without fdescfs, every number
+below the descriptor limit; macOS and other systems mark those `/dev/fd`
+lists. Where no listing can be read, every number below the limit (at
+most 2^20) is marked, so the start never fails for it. Descriptors are
+marked rather than closed, as std reports a failed exec through one. A running
 engine records the endpoint it listens on in `<data_dir>/rpc.endpoint`
 (`socket <path>` or `pipe <name>`, owner-only), and a client connects there
 before trying the endpoint it would compute, so a client whose environment
 is not the engine's (an ssh session without `XDG_RUNTIME_DIR`, say) still
 finds the engine. A record left by an engine that has stopped is refused by
-the system on connect, as a missing socket is, and the next engine replaces it.
+the system on connect, as a missing socket is; the client then tries the
+endpoint it would compute, and the next engine replaces the record. A
+client waiting for an engine it started reads the record again at each
+try, as that engine may listen where the old record did not say.
 
 `config.toml` lives in the config folder. `bitwired --config-dir <path>` sets
 it; with `--data-dir` alone it is `<data_dir>/config.toml`, so tests and
@@ -1645,7 +1679,11 @@ Conventions:
   so it costs as its matches do, not as the history does (FEATURES
   F-3.4). `sort` is
   `{ by, direction }`, `by` one of `added`, `name`, `size`, `state`,
-  `checksum` and `direction` `ascending` or `descending` (FEATURES §5 "Sorting and
+  `checksum`, `position` (the job's place in the one sequence every job holds,
+  finished and failed ones too, which a queue view lists by and a queue
+  starts its jobs in: sorting by it in All or across queues interleaves
+  them, and `job.move` renumbers every job below the move point) and `direction`
+  `ascending` or `descending` (FEATURES §5 "Sorting and
   order"); without it jobs go by id, oldest first. The cursor is opaque: in
   the default order it stays the last job's id; sorted, it holds the sort
   and its direction, the last job's id, and the key the store sorted it at, as stored, so a page starts after that
@@ -1656,8 +1694,9 @@ Conventions:
   where that job or key would sort. The store refuses a cursor of another order too, but `job.list`
   decodes one only in the order it reads, so that refusal never reaches a
   client. A job
-  whose state or sort key changes between pages may move into or out of a
-  view (FEATURES §5). The page asked for without a cursor or `ids` carries `total`,
+  whose state or sort key changes between pages, or whose position a
+  reorder (`job.move`) changed, may move into or out of a view or be
+  skipped or repeated (FEATURES §5). The page asked for without a cursor or `ids` carries `total`,
   how many jobs the query and filters match in all, read in one store
   transaction with the page so the two agree; later pages leave it out, so
   each costs a page. `fields: "ids"` answers with `ids`,
@@ -1940,6 +1979,16 @@ Summary only; full contract in [PLUGINS.md](PLUGINS.md).
   (default 5 × 10 MB). Secrets and cookies are redacted by type, not by regex.
 - `engine.diagnostics` RPC returns a redacted bundle for bug reports.
 - Prometheus endpoint (`/metrics`) in remote mode.
+- Engine and library code never prints: its stderr may be a pipe whose
+  reader, the `bitwire` that started it, has ended. What it must say goes
+  to `Engine::warnings()`, which the process running the engine writes
+  without failing (`bitwired` drops a line nobody reads). The workspace
+  lints deny `clippy::print_stdout`, `clippy::print_stderr`, and
+  `clippy::dbg_macro` in every crate, binaries included, outside test
+  functions and `#[cfg(test)]` code (`clippy.toml`); the binaries write
+  through handles they own. Three crates allow them in their crate root:
+  `bw-testkit`, which runs only in tests and benchmarks; `xtask`; and the
+  desktop app, whose own stderr takes what its window cannot show.
 
 ### 12.3 Security
 
@@ -2040,6 +2089,22 @@ is the empty list.
 | `plugins.registry_url`, `plugins.registry_keys` | official registry | Index location and trusted keys |
 | `remote.enabled`, `remote.listen` | `false`, `"127.0.0.1:8617"` | Remote mode                         |
 | `experimental.<flag>`          | `false`       | Feature flags ([FEATURES §8](FEATURES.md#8-feature-flags)) |
+
+**A refused start.** `bitwired` that refuses to start ends with a
+`bw_core::exit` status, and the first line it writes on stderr is the
+marked one, `bitwired: refused: {"kind": …, "reason": …}`: the kind
+(`already_running`, `newer_database`, `invalid_settings`,
+`invalid_policy`, or none) and the reason only, such as the file or
+variable and the rule it breaks. Its own `bitwired: <reason>` line and
+its notices, such as a `config.toml` it does not read, come after. The
+line is JSON, so a line break in the reason is escaped and the reason
+never starts a line of its own; a reason longer than 1,024 characters is
+cut there and ends with `…`, so the line stays within the 8 KiB of
+stderr a client keeps. A client that started the engine reads the
+refusal from the first line only, and only when it is the marked one,
+and words it itself; no other line is ever taken for the refusal (the CLI
+shows them with `-v`). A kind a client does not know is read as an
+unknown refusal, with its reason kept.
 
 #### Managed policy
 

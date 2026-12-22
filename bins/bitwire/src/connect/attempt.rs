@@ -26,19 +26,15 @@ pub(super) enum Missed {
     /// An engine listens but refused the token read, or wrote none yet:
     /// one that is starting, or that rotated the token since.
     Refused(Endpoint),
+    /// The connection closed or broke before the engine answered the
+    /// hello: the engine was on its way out.
+    Gone,
     /// A failure trying again does not mend.
     Failed(Failure),
 }
 
 pub(super) async fn attempt(at: &Location, deadlines: Deadlines) -> Result<Session, Missed> {
-    let endpoint = location::endpoint(&at.data);
-    let connected = tokio::time::timeout(deadlines.connect, Client::connect(&endpoint)).await;
-    let mut client = match connected {
-        Ok(Ok(client)) => client,
-        Ok(Err(error)) if is_absent(&error) => return Err(Missed::Absent),
-        Ok(Err(error)) => return Err(Missed::Failed(unreachable(&endpoint, &error))),
-        Err(_) => return Err(Missed::Failed(silent(&endpoint, deadlines.connect))),
-    };
+    let (mut client, endpoint) = connected(at, deadlines.connect).await?;
     let token = match read_token(&at.data) {
         Ok(token) => token,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Missed::Refused(endpoint)),
@@ -50,7 +46,7 @@ pub(super) async fn attempt(at: &Location, deadlines: Deadlines) -> Result<Sessi
         Ok(Err(ClientError::Rpc(rpc))) if rpc.kind() == Some(ErrorKind::Unauthorized) => {
             Err(Missed::Refused(endpoint))
         }
-        Ok(Err(ClientError::Io(_))) => Err(Missed::Refused(endpoint)),
+        Ok(Err(ClientError::Io(_))) => Err(Missed::Gone),
         Ok(Err(error)) => Err(Missed::Failed(error.into())),
         Err(_) => Err(Missed::Failed(silent(&endpoint, deadlines.connect))),
     }
@@ -63,12 +59,18 @@ fn me() -> ClientInfo {
     }
 }
 
-/// No engine listens: its socket is gone, or nothing accepts on it.
-fn is_absent(error: &io::Error) -> bool {
-    matches!(
-        error.kind(),
-        io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-    )
+/// A connection on the first endpoint the engine may listen on where one
+/// does, read afresh each try, as a started engine rewrites the record.
+async fn connected(at: &Location, within: Duration) -> Result<(Client, Endpoint), Missed> {
+    for endpoint in location::endpoints(&at.data) {
+        match tokio::time::timeout(within, Client::connect(&endpoint)).await {
+            Ok(Ok(client)) => return Ok((client, endpoint)),
+            Ok(Err(error)) if location::is_absent(&error) => {}
+            Ok(Err(error)) => return Err(Missed::Failed(unreachable(&endpoint, &error))),
+            Err(_) => return Err(Missed::Failed(silent(&endpoint, within))),
+        }
+    }
+    Err(Missed::Absent)
 }
 
 pub(super) fn shown(endpoint: &Endpoint) -> String {

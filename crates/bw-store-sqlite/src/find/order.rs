@@ -21,6 +21,7 @@ pub fn column(by: SortBy) -> &'static str {
         SortBy::Size => "size_key",
         SortBy::State => "state_rank",
         SortBy::Checksum => "checksum_key",
+        SortBy::Position => "position",
     }
 }
 
@@ -147,6 +148,7 @@ pub fn key(by: SortBy, row: &Row<'_>, at: usize) -> rusqlite::Result<SortKey> {
             SortKey::State(state)
         }
         SortBy::Checksum => SortKey::Checksum(row.get(at)?),
+        SortBy::Position => SortKey::Position(row.get(at)?),
     })
 }
 
@@ -158,5 +160,6 @@ fn value(key: &SortKey) -> Option<Value> {
         SortKey::Size(size) => Some(Value::Integer(size.map_or(-1, to_sql_int))),
         SortKey::State(state) => Some(Value::Integer(i64::from(state.rank()))),
         SortKey::Checksum(rank) => Some(Value::Integer(i64::from(*rank))),
+        SortKey::Position(position) => Some(Value::Integer(*position)),
     }
 }

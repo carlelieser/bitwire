@@ -89,12 +89,13 @@ pub(super) fn assert_reads(plan: &[(String, bool)], index: &str, is_sorted_by_in
 /// alone orders it.
 type Case = (JobMatch, JobOrder, &'static str, bool);
 
-const ORDERS: [(SortBy, &str); 5] = [
+const ORDERS: [(SortBy, &str); 6] = [
     (SortBy::Added, "jobs_by_added"),
     (SortBy::Name, "jobs_by_name"),
     (SortBy::Size, "jobs_by_size"),
     (SortBy::State, "jobs_by_state_rank"),
     (SortBy::Checksum, "jobs_by_checksum"),
+    (SortBy::Position, "jobs_by_position"),
 ];
 
 /// Filters that keep few jobs read their index; ones held in order by

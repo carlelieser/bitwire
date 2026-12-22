@@ -1455,6 +1455,13 @@ the code and data.
 
 - Default order: queue position in queue views (the only order that allows
   drag to reorder); Added, newest first, in every other view.
+- Queue position is one sequence across every job, finished and failed ones
+  included: a job keeps its number when it finishes or fails, and a new job
+  takes the next one. A queue view is that sequence filtered to the queue,
+  so it keeps the jobs' relative order, and sorting by position in All, or
+  across several queues, interleaves the queues and does not group finished
+  jobs after queued ones. A reorder renumbers every job below the move
+  point.
 - Clicking a header sorts ascending, again descending, a third time returns
   to the default. While a column sort is active, drag to reorder is off and
   rows show no drag handle.
@@ -1469,7 +1476,8 @@ the code and data.
 - Sorting by Speed, ETA, or Progress orders rows once, when the header is
   clicked; live values do not move rows. Clicking the header again re-sorts.
 - The engine sorts by Added, Name, Size, State, and Checksum, the values
-  it stores (`job.list` `sort`, ARCHITECTURE §9.2). Progress, Speed, ETA, and Connections change live and only the
+  it stores, and by queue position, a queue view's default order
+  (`job.list` `sort`, ARCHITECTURE §9.2). Progress, Speed, ETA, and Connections change live and only the
   window holds them, so it orders those itself, and that order covers only
   the rows it has loaded. Name ignores case and accents, folded as search
   words are (F-3.4), then compares by code point. State goes by where the
@@ -1483,10 +1491,11 @@ the code and data.
   Rows that tie go by id, and descending is the exact reverse of
   ascending, ties included.
 - A list read a page at a time goes on from the last row's sort key, not
-  its position: a job whose key changes between two pages (renamed, or a
-  new state or size) shows where its new key falls on a later page, or not
-  at all if that place was already read, and can show twice when its key
-  moves past the cursor; the window keys rows by id, so it shows a job
+  its position: a job whose key changes between two pages (renamed, a new
+  state or size, or a reorder, which gives every job below the move point
+  a new queue position) shows where its new key falls on a later page, or
+  not at all if that place was already read, and can show twice when its
+  key moves past the cursor; the window keys rows by id, so it shows a job
   once.
 - A row whose job leaves the current view (finishes while viewing
   Downloading) is removed, unless selected; a selected row stays, dimmed,
@@ -3113,7 +3122,7 @@ bitwire config set connections.per_job 12
 | Units | Output uses IEC units (`4.4 GiB`, `24.3 MiB/s`) so scripts read exact values. Input: `K`, `M`, `G` decimal; `Ki`, `Mi`, `Gi` binary; rates per second |
 | Job references | Full ULID or a unique prefix of at least 4 characters; an ambiguous prefix exits `2` listing the candidates |
 | Errors | `error: {message}`, optionally followed by `hint: {fix}` |
-| Engine unavailable | The CLI starts the engine unless `--no-spawn`. With `--no-spawn` and no engine: `error: Bitwire engine isn't running.` / `hint: run the command without --no-spawn to start it.`, exit `3`. An engine the CLI started that ends before it listens ends the wait at once: `error: the engine didn't start: {the reason it gave on stderr}`, or its exit status's meaning (ARCHITECTURE §12.4, F-5.1 *Engine connection*) when it gave none, with a hint by that status (invalid settings: correct the setting it names; managed policy: ask the administrator; newer data: update Bitwire), exit `3`. One that ends because another engine holds the data folder is no failure: the CLI keeps trying that one, and if it never listens says `error: an engine holds {data folder} but does not listen at {endpoint}`, exit `3` |
+| Engine unavailable | The CLI starts the engine unless `--no-spawn`. With `--no-spawn` and no engine: `error: Bitwire engine isn't running.` / `hint: run the command without --no-spawn to start it.`, exit `3`. An engine the CLI cannot start: with no such program, `error: Bitwire can't start the engine: {program}: {reason}` / `hint: install bitwired beside bitwire or on the PATH.`; with a data folder it cannot create, `error: Bitwire can't create the engine's data folder {folder}: {reason}` / `hint: pass --data-dir with a folder you may write to.`; with any other refusal of the system, such as a program that may not be run, the error line alone; exit `3`. An engine the CLI started that ends before it listens ends the wait at once: `error: the engine didn't start: {its kind's meaning}: {the reason it marked on stderr}` (ARCHITECTURE §12.4 *A refused start*), or its exit status's meaning (F-5.1 *Engine connection*) when it marked none; what else it said, such as a notice, is shown with `-v` as `bitwire: the engine said: {line}`; with a hint by that status (invalid settings: correct the setting it names; managed policy: ask the administrator; newer data: update Bitwire), exit `3`. One that ends because another engine holds the data folder (exit `3`), and an engine that closes the connection before it answers the hello, are no failure: that engine is still starting or on its way out (ARCHITECTURE §2), so the CLI keeps trying the endpoint and starts the engine again 500 ms after each such end, until one holds the lock and listens; if the wait ends while another still holds the folder it says `error: an engine holds {data folder} but does not listen at {endpoint}`, exit `3` |
 | Waiting for the engine | An engine the CLI started is tried every 100 ms for up to 30 s. A connection and its hello may take 5 s, and each call 30 s; past either the command ends with `error: {what} got no answer within {n} s`, exit `3`. An engine that refuses the token the CLI read is tried again, as it may have just rotated it; a token the CLI may not read is `error: Bitwire can't read the engine's access token {path}: {reason}`, exit `3`, never "isn't running" |
 | Confirmations | On a TTY: `{question} [y/N]`, default No. Off a TTY without `--yes`: `error: refusing to {action} without --yes`, exit `2` |
 | Partial failure | One `error:` line per failed job, then `{Verb} {k} of {n}.`, exit `1` |
@@ -3190,9 +3199,9 @@ CLI never has a list of limits of its own.
   its output in nothing; the commands that color (`ls`, `get`, `watch`)
   follow them. Without
   `--data-dir` the CLI finds the engine where `bitwired` and the desktop
-  app do (ARCHITECTURE §8.2: portable mode, then `BITWIRE_DATA_DIR`, then
-  the per-user folders); `--data-dir` is an explicit override of all three
-  that picks the engine of that data folder.
+  app do (ARCHITECTURE §8.2: `BITWIRE_DATA_DIR`, then the per-user
+  folders; portable mode joins them with F-7.2); `--data-dir` is an
+  explicit override of both that picks the engine of that data folder.
 
 `--help` groups commands as Downloads (`add`, `get`, `ls`, `show`),
 Control (`pause`, `resume`, `retry`, `rm`, `mv`, `limit`), Organize

@@ -12,13 +12,14 @@ use rusqlite::Connection;
 use super::fixture::{COMMON_QUEUE, RARE_QUEUE, by, category, filled, first_page, queue, states, text};
 use crate::{SqliteStore, jobs};
 
-const SORTS: [SortBy; 6] = [
+const SORTS: [SortBy; 7] = [
     SortBy::Id,
     SortBy::Added,
     SortBy::Name,
     SortBy::Size,
     SortBy::State,
     SortBy::Checksum,
+    SortBy::Position,
 ];
 
 /// A common state, queue, and category in every order both ways, two

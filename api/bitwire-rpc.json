@@ -2603,7 +2603,7 @@
             "type": "integer"
           },
           "remainingSeconds": {
-            "description": "The engine's running time still to watch the reading for, in\nseconds; the time the engine is not running does not count.",
+            "description": "The engine's running time still to watch the reading for, in\nwhole seconds rounded up; the time the engine is not running does\nnot count.",
             "format": "uint64",
             "minimum": 0,
             "type": "integer"
@@ -3732,6 +3732,11 @@
           {
             "const": "checksum",
             "description": "What the job's checksums found: a mismatch, unverified, verified,\nthen none.",
+            "type": "string"
+          },
+          {
+            "const": "position",
+            "description": "The place in the queues' order, as `position`: a queue starts its\nlowest first.",
             "type": "string"
           }
         ]

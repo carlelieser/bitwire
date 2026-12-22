@@ -52,6 +52,7 @@ fn record(case: &Value) -> JobRecord {
     record.id = case["id"].as_str().expect("id").parse().expect("a job id");
     record.created_at = Timestamp(case["addedAt"].as_i64().expect("addedAt"));
     record.total_bytes = case["totalBytes"].as_u64();
+    record.position = case["position"].as_i64().expect("position");
     record.state = state_of(&case["state"]);
     record.checksums = listed(&case["checksums"]).iter().map(checksum).collect();
     record.ignores_content_digest = record
@@ -107,6 +108,7 @@ fn order(sort: &Value) -> JobOrder {
         "size" => SortBy::Size,
         "state" => SortBy::State,
         "checksum" => SortBy::Checksum,
+        "position" => SortBy::Position,
         other => panic!("no sort {other}"),
     };
     let direction = match sort["direction"].as_str().expect("direction") {

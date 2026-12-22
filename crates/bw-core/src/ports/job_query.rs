@@ -67,6 +67,9 @@ pub enum SortBy {
     /// What the job's checksums found: a mismatch, then unverified, then
     /// verified, then none ([`checksum_rank`]).
     Checksum,
+    /// The job's place in the queues' order, lowest first: a queue starts
+    /// its jobs in it (F-3.1).
+    Position,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -95,6 +98,7 @@ pub enum SortKey {
     State(JobState),
     /// A [`checksum_rank`].
     Checksum(u8),
+    Position(i64),
 }
 
 impl SortKey {
@@ -106,6 +110,7 @@ impl SortKey {
             SortBy::Size => Self::Size(job.total_bytes),
             SortBy::State => Self::State(JobState::from(job.state)),
             SortBy::Checksum => Self::Checksum(checksum_rank(job)),
+            SortBy::Position => Self::Position(job.position),
         }
     }
 
@@ -117,6 +122,7 @@ impl SortKey {
             Self::Size(_) => SortBy::Size,
             Self::State(_) => SortBy::State,
             Self::Checksum(_) => SortBy::Checksum,
+            Self::Position(_) => SortBy::Position,
         }
     }
 
@@ -129,6 +135,7 @@ impl SortKey {
             (Self::Size(left), Self::Size(right)) => Some(left.cmp(right)),
             (Self::State(left), Self::State(right)) => Some(left.rank().cmp(&right.rank())),
             (Self::Checksum(left), Self::Checksum(right)) => Some(left.cmp(right)),
+            (Self::Position(left), Self::Position(right)) => Some(left.cmp(right)),
             _ => None,
         }
     }
