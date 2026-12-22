@@ -21,6 +21,13 @@
               "string",
               "null"
             ]
+          },
+          "publishedChecksum": {
+            "description": "A checksum `job.probe` found published next to the URL, written as\n`checksum` is; kept with the sidecar file as its origin.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -131,6 +138,11 @@
             "const": "unsupported",
             "description": "No verifier computes the algorithm, so the checksum is not enforced.",
             "type": "string"
+          },
+          {
+            "const": "ignored",
+            "description": "A piece's digest from the server that the bytes failed twice, hashing\nthe same both times: the digest is wrong, so the job stopped\nchecking `Content-Digest`; whole-file checksums still apply.",
+            "type": "string"
           }
         ]
       },
@@ -157,6 +169,20 @@
           },
           "origin": {
             "$ref": "#/components/schemas/ChecksumOriginView"
+          },
+          "range": {
+            "description": "`[start, end)` of the bytes a piece checksum covers, such as the\n`Content-Digest` of one response; absent for the whole file.",
+            "items": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/ChecksumStatus"
@@ -1521,6 +1547,17 @@
               "null"
             ]
           },
+          "publishedChecksum": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishedChecksum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A checksum found in a sidecar file next to the URL; looked for only\nwhile `checksum.sidecar_discovery` is on."
+          },
           "size": {
             "format": "uint64",
             "minimum": 0,
@@ -1559,6 +1596,24 @@
         "required": [
           "seq",
           "jobs"
+        ],
+        "type": "object"
+      },
+      "PublishedChecksum": {
+        "description": "A checksum published next to a download.",
+        "properties": {
+          "checksum": {
+            "description": "`algorithm:hex`, as `job.add` takes it in `publishedChecksum`.",
+            "type": "string"
+          },
+          "url": {
+            "description": "The sidecar file it was read from.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checksum",
+          "url"
         ],
         "type": "object"
       },
@@ -1778,6 +1833,20 @@
             },
             "type": "array"
           },
+          "failed": {
+            "description": "`[start, end)` of blocks whose bytes failed a per-chunk checksum and\nare not written again yet, in order, not touching; never complete.",
+            "items": {
+              "items": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
           "size": {
             "description": "Absent while the size is unknown.",
             "format": "uint64",
@@ -1863,6 +1932,10 @@
       "SettingsView": {
         "description": "Every engine setting in effect; also the `settings.changed` payload.",
         "properties": {
+          "checksum.sidecar_discovery": {
+            "description": "Whether `job.probe` looks for a checksum file published next to the URL.",
+            "type": "boolean"
+          },
           "clipboard.enabled": {
             "description": "Whether the desktop app watches the clipboard for links to offer.",
             "type": "boolean"
@@ -1975,6 +2048,7 @@
           "resume.on_remote_change",
           "storage.preallocate",
           "storage.default_dir",
+          "checksum.sidecar_discovery",
           "clipboard.enabled",
           "clipboard.extensions",
           "update.check",
@@ -3028,6 +3102,16 @@
       "name": "settings.patch",
       "paramStructure": "by-name",
       "params": [
+        {
+          "name": "checksum.sidecar_discovery",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
         {
           "name": "clipboard.enabled",
           "required": false,

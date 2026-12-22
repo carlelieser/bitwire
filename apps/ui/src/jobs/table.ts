@@ -4,6 +4,7 @@
 import type { JobProgress, JobStateEvent, JobView } from "../engine/rpc.gen";
 import type { EngineNotification } from "../engine/transport";
 import { ALL, isInView, type View } from "../sidebar/views";
+import { checksumStatusRank, listChecksumStatus } from "./checksumStatus";
 import { percent, secondsLeft, viewState } from "./format";
 
 export interface Row {
@@ -16,7 +17,7 @@ export interface Row {
   verifiedBytes?: number;
 }
 
-export type SortKey = "name" | "size" | "progress" | "speed" | "eta" | "state" | "added" | "connections";
+export type SortKey = "name" | "size" | "progress" | "speed" | "eta" | "state" | "added" | "connections" | "checksum";
 export type Direction = "ascending" | "descending";
 
 export interface Sort {
@@ -51,6 +52,7 @@ const KEYS: Record<SortKey, (row: Row) => number | string | undefined> = {
   state: (row) => viewState(row.job.state),
   added: (row) => row.job.createdAt,
   connections: (row) => row.connections,
+  checksum: (row) => checksumStatusRank(listChecksumStatus(row.job.checksums)),
 };
 
 function comparer(sort: Sort): Compare {

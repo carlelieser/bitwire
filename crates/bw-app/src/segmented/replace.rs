@@ -121,24 +121,18 @@ impl Connections {
     /// once the connection's last write has landed.
     pub(super) fn retire(&mut self, id: Id) {
         let link = &self.links[&id];
-        let (segment, retries) = (Arc::clone(&link.segment), link.retries);
+        let segment = Arc::clone(&link.segment);
         let range = segment.take_rest();
         if !range.is_empty() {
-            let first = segment.first;
-            let pending = Pending {
-                range,
-                retries,
-                first,
-            };
+            let pending = Pending::of(link, range);
             let segment = Arc::clone(&segment);
             self.handovers.push(Handover { segment, pending });
         }
         self.retire_segment(&segment);
     }
 
-    /// Queues each retired range whose segment has no write in flight. Its
-    /// next connection reports progress from where the segment began, so
-    /// the block holding the cut is marked, and only bytes on disk count.
+    /// Queues each retired range whose segment has no write in flight, so
+    /// no two connections write the same bytes.
     pub(super) fn hand_over(&mut self) {
         let (ready, waiting) = std::mem::take(&mut self.handovers)
             .into_iter()
@@ -149,6 +143,8 @@ impl Connections {
     }
 
     /// Every other connection on a finished or retired segment ends soon.
+    /// The claims of responses they will not finish checking are fetched
+    /// again, once their writes have landed.
     pub(super) fn retire_segment(&mut self, segment: &Arc<Segment>) {
         let sharing = self
             .links
@@ -156,6 +152,11 @@ impl Connections {
             .filter(|link| Arc::ptr_eq(&link.segment, segment));
         for link in sharing {
             link.is_retired = true;
+            let unchecked = link.read.take_unchecked().into_iter();
+            self.handovers.extend(unchecked.map(|range| Handover {
+                segment: Arc::clone(segment),
+                pending: Pending::of(link, range),
+            }));
         }
     }
 }

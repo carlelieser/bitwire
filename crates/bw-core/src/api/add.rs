@@ -42,7 +42,7 @@ impl From<&str> for AddInput {
 
 /// An input with the options only its own job takes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AddEntry {
     pub input: String,
     /// The file's name, instead of the one the server suggests.
@@ -52,6 +52,10 @@ pub struct AddEntry {
     /// SHA-1, 64 SHA-256, 128 SHA-512. BLAKE3 needs its prefix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checksum: Option<String>,
+    /// A checksum `job.probe` found published next to the URL, written as
+    /// `checksum` is; kept with the sidecar file as its origin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_checksum: Option<String>,
 }
 
 /// What `job.add` does with an input an existing job already has. An input

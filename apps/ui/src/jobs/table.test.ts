@@ -106,6 +106,15 @@ describe("JobTable", () => {
     expect(table.ids()).toEqual(["j3", "j1", "j2"]);
   });
 
+  it("sorts checksum mismatches first and jobs without a checksum last", () => {
+    const sum = (status: "verified" | "mismatch") => [{ algorithm: "sha256", expected: "00", isWeak: false, origin: "user" as const, status }];
+    const table = new JobTable();
+    table.load([job("j1", { checksums: sum("verified") }), job("j2"), job("j3", { checksums: sum("mismatch") })]);
+
+    table.setSort({ key: "checksum", direction: "ascending" });
+    expect(table.ids()).toEqual(["j3", "j1", "j2"]);
+  });
+
   it("finds the job an input was added with, however the URL is typed", () => {
     const table = new JobTable();
     table.load([job("j1")]);

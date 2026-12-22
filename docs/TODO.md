@@ -34,7 +34,7 @@ has decided yet.
 | --- | --- | --- |
 | The palette's speed-limit commands (**Set speed limit**, `limit 5`) | — | Phase 3 |
 | Send cookies and custom headers with downloads | Encrypted request-context storage | Phase 3 |
-| The rest of checksum verification (F-4.1): `Content-Digest` checked on each `206`, with the bad chunk fetched again and its source demoted; the obsolete `Digest` and `Content-MD5` headers; sidecar discovery (`checksum.sidecar_discovery`) with **Use published checksum** in the add dialog; and the checksum status column in the job list | — | Phase 4 |
+| Demote the source of a chunk that fails its `Content-Digest` | Multi-source jobs (F-2.2) | Unscheduled |
 | Replace the `trash` crate: 5.4.2 (December 2026) is its last release, and an advisory for that would fail `cargo deny` | A maintained library, or our own code | Unscheduled |
 | Skip host-profile writes for private jobs | Private jobs | Unscheduled |
 
@@ -80,7 +80,7 @@ Running downloads keep the settings they started with, except speed limits, whic
 | Item | Waiting on | Target |
 | --- | --- | --- |
 | General: category folders, open at login, language | Their features | With each feature |
-| Downloads: file conflicts, checksum discovery, history retention; only **Clear completed** is there | Their features | With each feature |
+| Downloads: file conflicts, history retention; only **Look for published checksums** and **Clear completed** are there | Their features | With each feature |
 | Advanced: idle exit, diagnostics, experimental flags | Their features | With each feature |
 | Sections for Proxies, Browser, Categories, Privacy, and Plugins | Their features | With each feature |
 
@@ -115,7 +115,6 @@ Running downloads keep the settings they started with, except speed limits, whic
 | --- | --- | --- |
 | Request tab | `include`: `request` | Unscheduled |
 | Sources tab | Source data in the API | Unscheduled |
-| Failed blocks in the segment map | Per-chunk checksums (`Content-Digest` on each `206`, F-4.1) | Phase 4 |
 | Post-processing rows | Post-processing (F-4.4) | v0.2 |
 | **Sign in…** for `auth_required`; it offers Retry today | Credentials | Phase 3 |
 | **Answer…** and **Turn on {plugin}** | Plugins | v0.2 |

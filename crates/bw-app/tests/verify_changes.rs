@@ -11,7 +11,7 @@ use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::ports::VerifyPort;
 use bw_testkit::fakes::{FNV1A_32, FNV1A_64, FnvVerifier};
-use support::served::{Counting, Fixture, MIB, Served, Setup, body, checksum, fnv};
+use support::served::{Counting, Fixture, Served, Setup, UNIT, body, checksum, fnv};
 
 async fn digest(algorithm: &Algorithm, bytes: &[u8]) -> Digest {
     let mut hasher = FnvVerifier::default().hasher(algorithm).await.expect("fnv");
@@ -43,7 +43,7 @@ async fn holding_verification(protocol: Arc<Served>) -> Fixture {
 
 #[tokio::test(start_paused = true)]
 async fn a_checksum_added_while_verifying_is_checked_before_the_file_is_placed() {
-    let body = body(MIB);
+    let body = body(UNIT);
     let server = checksum(FNV1A_64.clone(), fnv(&body).await);
     let protocol = Arc::new(Served::new(body.clone(), vec![server]));
     let fixture = holding_verification(protocol.clone()).await;
@@ -80,7 +80,7 @@ async fn a_checksum_added_while_verifying_is_checked_before_the_file_is_placed()
 
 #[tokio::test(start_paused = true)]
 async fn a_checksum_corrected_while_verifying_places_the_file_without_a_restart() {
-    let body = body(MIB);
+    let body = body(UNIT);
     let protocol = Arc::new(Served::new(body.clone(), Vec::new()));
     let fixture = holding_verification(protocol.clone()).await;
     let wrong = Digest::from_bytes(vec![0; 8]);
@@ -103,9 +103,9 @@ async fn a_checksum_corrected_while_verifying_places_the_file_without_a_restart(
 
 #[tokio::test(start_paused = true)]
 async fn a_checksum_in_another_algorithm_set_during_the_download_is_hashed_from_the_start() {
-    let body = body(MIB);
+    let body = body(UNIT);
     let protocol = Arc::new(Served {
-        gate_at: MIB / 2,
+        gate_at: UNIT / 2,
         ..Served::new(body.clone(), Vec::new())
     });
     let verifier = Arc::new(Counting::default());
@@ -130,7 +130,7 @@ async fn a_checksum_in_another_algorithm_set_during_the_download_is_hashed_from_
     );
     assert_eq!(
         *verifier.hashed.borrow(),
-        MIB,
+        UNIT,
         "the file was not hashed once with the new algorithm"
     );
 }

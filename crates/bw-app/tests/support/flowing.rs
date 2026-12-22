@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use bw_core::ids::AdapterId;
 use bw_core::locator::{Handles, Locator};
-use bw_core::ports::{AdapterFailure, ByteStream, Probe, ProtocolError, ProtocolPort};
+use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, Probe, ProtocolError, ProtocolPort};
 use bw_core::request::{RangeRequest, RequestContext, RequestOptions, SourceRef};
 use bw_core::validator::Validator;
 use bytes::Bytes;
@@ -18,6 +18,7 @@ use tokio::sync::watch;
 
 use super::served::body;
 use super::within;
+use url::Url;
 
 const CHUNK: usize = 4 * 1024;
 
@@ -240,5 +241,12 @@ impl ByteStream for Stream {
         self.delivered
             .send_modify(|delivered| *delivered += chunk.len() as u64);
         Ok(Some(chunk))
+    }
+    fn content_digests(&self) -> Option<&ContentDigests> {
+        None
+    }
+
+    fn answered_by(&self) -> Option<&Url> {
+        None
     }
 }

@@ -59,6 +59,24 @@ describe("checksum", () => {
   });
 });
 
+describe("published checksum", () => {
+  const URL_A = "https://a.example/a.iso";
+  const PUBLISHED = { checksum: `sha256:${"c".repeat(64)}`, url: "https://a.example/a.iso.sha256" };
+
+  it("fills the field with the checksum the probe found, and with nothing when there is none", async () => {
+    const api = new EngineApi({ call: () => Promise.resolve({ hasRanges: true, publishedChecksum: PUBLISHED }) });
+    const form = createRoot(() => createAddForm(api, URL_A, () => undefined));
+    const bare = formWith(URL_A);
+    await Promise.resolve();
+
+    form.usePublished(URL_A);
+    bare.usePublished(URL_A);
+
+    expect(form.entries()[0]?.checksum).toBe(PUBLISHED.checksum);
+    expect(bare.entries()[0]?.checksum).toBeUndefined();
+  });
+});
+
 describe("chooseFolder", () => {
   it("puts the picked folder in the field, starting from the current one", async () => {
     const form = openForm();

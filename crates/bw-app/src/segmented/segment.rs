@@ -1,17 +1,15 @@
 //! One range being fetched. Connections claim its bytes in order; a split
 //! or a replacement takes from its end.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use bw_core::segment::split;
 
 #[derive(Debug)]
 pub(super) struct Segment {
-    /// Where the segment began; bytes from here on are written in order.
-    pub first: u64,
     claims: Mutex<Claims>,
     is_raced: AtomicBool,
 }
@@ -22,27 +20,61 @@ struct Claims {
     rest: Range<u64>,
     /// Starts of claims whose write has not finished.
     writing: BTreeSet<u64>,
+    /// Where each connection's hold ends: a split leaves the bytes before
+    /// it to that connection, asked for in a response that may be under a
+    /// content check.
+    holds: BTreeMap<u64, u64>,
+    next_holder: u64,
+}
+
+/// The bytes one connection keeps from a split; given up when dropped.
+#[derive(Debug)]
+pub(super) struct Hold {
+    segment: Arc<Segment>,
+    holder: u64,
+}
+
+impl Hold {
+    /// Keeps the bytes before `end` from a split.
+    pub fn keep(&self, end: u64) {
+        self.segment.lock().holds.insert(self.holder, end);
+    }
+
+    pub fn release(&self) {
+        self.segment.lock().holds.remove(&self.holder);
+    }
+
+    /// Where the bytes it keeps from a split end, if it keeps any.
+    pub fn kept(&self) -> Option<u64> {
+        self.segment.lock().holds.get(&self.holder).copied()
+    }
+
+    /// The segment whose bytes it keeps.
+    pub fn segment(&self) -> &Arc<Segment> {
+        &self.segment
+    }
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        // A poisoned lock already ends the transfer.
+        if let Ok(mut claims) = self.segment.claims.lock() {
+            claims.holds.remove(&self.holder);
+        }
+    }
 }
 
 impl Segment {
     pub fn new(range: Range<u64>) -> Self {
         let claims = Claims {
-            rest: range.clone(),
+            rest: range,
             writing: BTreeSet::new(),
+            holds: BTreeMap::new(),
+            next_holder: 0,
         };
         Self {
-            first: range.start,
             claims: Mutex::new(claims),
             is_raced: AtomicBool::new(false),
-        }
-    }
-
-    /// The rest of a segment whose bytes from `first` up to `range` are
-    /// written, so progress spans the whole segment.
-    pub fn resumed(first: u64, range: Range<u64>) -> Self {
-        Self {
-            first,
-            ..Self::new(range)
         }
     }
 
@@ -77,19 +109,34 @@ impl Segment {
         !self.lock().writing.is_empty()
     }
 
-    /// Records a claim as written; returns how far from `first` every byte
-    /// is written.
-    pub fn written(&self, claimed: &Range<u64>) -> u64 {
-        let mut claims = self.lock();
-        claims.writing.remove(&claimed.start);
-        claims.writing.first().copied().unwrap_or(claims.rest.start)
+    /// Records a claim's write as over, whether or not it landed.
+    pub fn finished(&self, claimed: &Range<u64>) {
+        self.lock().writing.remove(&claimed.start);
     }
 
-    /// Gives away the second half of what is left, if both halves are big enough.
+    /// How much is left past every connection's hold, for a split.
+    pub fn free(&self) -> u64 {
+        let free = self.lock().free();
+        free.end - free.start
+    }
+
+    /// A hold for one more connection on the segment, keeping nothing yet.
+    pub fn hold(self: &Arc<Self>) -> Hold {
+        let mut claims = self.lock();
+        let holder = claims.next_holder;
+        claims.next_holder += 1;
+        Hold {
+            segment: Arc::clone(self),
+            holder,
+        }
+    }
+
+    /// Gives away the second half of what is left past every connection's
+    /// hold, if both halves are big enough.
     pub fn give_away(&self, min_segment: u64) -> Option<Range<u64>> {
         let mut claims = self.lock();
-        let (keep, give) = split(&claims.rest, min_segment)?;
-        claims.rest = keep;
+        let (_, give) = split(&claims.free(), min_segment)?;
+        claims.rest.end = give.start;
         Some(give)
     }
 
@@ -104,6 +151,14 @@ impl Segment {
     /// Marks the segment raced; false if it already was.
     pub fn start_race(&self) -> bool {
         !self.is_raced.swap(true, Ordering::Relaxed)
+    }
+}
+
+impl Claims {
+    /// What is left past every hold.
+    fn free(&self) -> Range<u64> {
+        let held = self.holds.values().max().copied().unwrap_or(self.rest.start);
+        held.clamp(self.rest.start, self.rest.end)..self.rest.end
     }
 }
 
@@ -127,17 +182,41 @@ mod tests {
     }
 
     #[test]
-    fn written_reaches_only_as_far_as_the_first_unfinished_write() {
+    fn a_segment_is_writing_until_every_claim_finished() {
         let segment = Segment::new(0..100);
         let first = segment.claim(0, 40);
         let second = segment.claim(40, 40);
 
-        assert_eq!(
-            segment.written(&second),
-            0,
-            "the first claim is still being written"
-        );
-        assert_eq!(segment.written(&first), 80);
+        segment.finished(&second);
+        assert!(segment.is_writing(), "the first claim is still being written");
+        segment.finished(&first);
+        assert!(!segment.is_writing());
+    }
+
+    const BLOCK: u64 = 64 * 1024;
+
+    #[test]
+    fn a_split_leaves_the_held_bytes() {
+        let segment = Arc::new(Segment::new(0..8 * BLOCK));
+        let hold = segment.hold();
+        hold.keep(6 * BLOCK);
+
+        assert_eq!(segment.give_away(BLOCK), Some(7 * BLOCK..8 * BLOCK));
+        assert_eq!(segment.remaining(), 0..7 * BLOCK);
+    }
+
+    #[test]
+    fn a_connection_giving_up_its_hold_leaves_the_others() {
+        let segment = Arc::new(Segment::new(0..8 * BLOCK));
+        let checked = segment.hold();
+        checked.keep(6 * BLOCK);
+        let racer = segment.hold();
+        racer.keep(2 * BLOCK);
+
+        racer.release();
+        assert_eq!(segment.give_away(BLOCK), Some(7 * BLOCK..8 * BLOCK));
+        drop(checked);
+        assert_eq!(segment.give_away(BLOCK), Some(3 * BLOCK..7 * BLOCK));
     }
 
     #[test]

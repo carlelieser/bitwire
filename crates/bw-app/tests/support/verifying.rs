@@ -3,18 +3,18 @@
 
 use std::sync::Arc;
 
-use bw_app::{AddJob, Engine, Layers, NewJob, Ports, Settings};
+use bw_app::{AddJob, Engine, Layers, NewJob, Ports, Settings, Tuning};
 use bw_core::checksum::Checksum;
 use bw_core::ids::JobId;
 use bw_core::locator::Locator;
 use bw_core::log::LogEvent;
-use bw_core::ports::{DomainEvent, EventSink, JobRecord};
+use bw_core::ports::{DomainEvent, EventSink, JobRecord, VerifyPort};
 use bw_testkit::fakes::{FakeNetEnv, MemoryState, MemoryStorage, PausedClock};
 use tokio::sync::watch;
 
 use super::counting::Counting;
 use super::held_reads::HeldReads;
-use super::served::Served;
+use super::served::{HASH_CHUNK, Served, UNIT};
 use super::{URL, folder, within};
 
 /// Keeps every event and wakes waiters on each.
@@ -50,6 +50,12 @@ pub struct Setup {
     pub connections: usize,
     /// Reads of the part from here on wait for [`HeldReads::release`].
     pub hold_reads_from: u64,
+    /// The most a request asks for once responses give content digests.
+    pub piece: u64,
+    /// `retry.max_attempts`.
+    pub max_attempts: u32,
+    /// The download limit in bytes per second, when there is one.
+    pub download_limit: Option<u64>,
 }
 
 impl Setup {
@@ -61,7 +67,25 @@ impl Setup {
             protocol,
             connections: 1,
             hold_reads_from: u64::MAX,
+            piece: Tuning::default().checked_piece,
+            max_attempts: super::settings().max_attempts,
+            download_limit: None,
         }
+    }
+}
+
+fn settings(connections: usize, piece: u64, max_attempts: u32) -> Settings {
+    let defaults = super::settings();
+    Settings {
+        connections_per_job: connections,
+        min_segment: UNIT,
+        max_attempts,
+        tuning: Tuning {
+            hash_chunk: HASH_CHUNK,
+            checked_piece: piece,
+            ..defaults.tuning
+        },
+        ..defaults
     }
 }
 
@@ -77,13 +101,16 @@ impl Fixture {
         Self::start_verifying(setup, Arc::new(Counting::default())).await
     }
 
-    pub async fn start_verifying(setup: Setup, verifier: Arc<Counting>) -> Self {
+    pub async fn start_verifying(setup: Setup, verifier: Arc<dyn VerifyPort>) -> Self {
         let Setup {
             state,
             storage,
             protocol,
             connections,
             hold_reads_from,
+            piece,
+            max_attempts,
+            download_limit,
         } = setup;
         let events = Arc::new(Events::default());
         let reads = Arc::new(HeldReads::new(storage.clone()));
@@ -97,13 +124,13 @@ impl Fixture {
             net_env: Arc::new(FakeNetEnv::default()),
             verifiers: vec![verifier],
         };
-        let settings = Settings {
-            connections_per_job: connections,
-            ..super::settings()
-        };
+        let settings = settings(connections, piece, max_attempts);
         let engine = Engine::start(ports, settings, Layers::default())
             .await
             .expect("engine starts");
+        if download_limit.is_some() {
+            engine.set_download_limit(download_limit).await.expect("limit");
+        }
         Self {
             engine,
             events,
@@ -126,7 +153,7 @@ impl Fixture {
         let new = NewJob {
             job,
             name: None,
-            checksum,
+            checksums: checksum.into_iter().collect(),
         };
         self.engine.add(new).await.expect("add").id
     }

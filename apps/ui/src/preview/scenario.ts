@@ -9,7 +9,7 @@ import { manyJobs } from "./manyJobs";
 import type { UpdateStatus } from "../update/status";
 import { sampleQueues } from "./queues";
 import type { UndoPlan } from "./fakeUndo";
-import { sampleSettings, withInsecureHosts, withLimits } from "./settings";
+import { sampleSettings, withInsecureHosts, withLimits, withSidecarDiscovery } from "./settings";
 import type { DesktopPlan } from "./fakeDesktop";
 import type { QueueView, SettingsView } from "../engine/rpc.gen";
 
@@ -66,7 +66,17 @@ const watching = () => ({ ...sampleSettings(), "clipboard.enabled": true });
 export const SCENARIOS = {
   all: EVERYTHING,
   empty: { ...EVERYTHING, description: "First run: no downloads, and none ever added.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null, hasHadJobs: false },
-  integrity: { ...EVERYTHING, description: "Checksums in every state: unverified, verifying 63%, verified, mismatch, unsupported, weak, none; two downloads go on to verify. A digest ending in dead never matches.", jobs: integrityJobs },
+  integrity: {
+    ...EVERYTHING,
+    description: "Checksums in every state: unverified, verifying 63%, verified, mismatch, unsupported, weak, none; blocks that failed a Content-Digest; two downloads go on to verify. A digest ending in dead never matches.",
+    jobs: integrityJobs,
+  },
+  "published-checksums": {
+    ...EVERYTHING,
+    description: "Checksum discovery is on: a link with `published` in it has a .sha256 file beside it, which the add dialog offers.",
+    jobs: integrityJobs,
+    settings: withSidecarDiscovery,
+  },
   log: { ...EVERYTHING, description: "Logs on the Log tab: every entry kind, 500 entries over three days, evicted earlier entries, an empty log, and one gaining an entry a second.", jobs: logJobs },
   "empty-cleared": { ...EVERYTHING, description: "No downloads left after a cleared history.", jobs: () => ({ jobs: [], retrying: [], held: [] }), leftOver: null },
   "log-reconnects": { ...EVERYTHING, description: "The log scenario, with the engine going away after 10 s and answering the first reconnect.", jobs: logJobs, connection: { kind: "drops", afterMs: 10_000, recoversOn: 1 } },

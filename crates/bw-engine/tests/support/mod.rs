@@ -1,0 +1,127 @@
+//! An engine over the real HTTP adapter, file storage, and SHA-256
+//! verifier, serving one file from a [`FaultServer`]. Its clock moves only
+//! when the test moves it.
+#![allow(dead_code, reason = "each test file uses a different part")]
+
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
+
+use bw_adapter_digest::DigestVerifier;
+use bw_adapter_fs::FsStorage;
+use bw_adapter_http::HttpProtocol;
+use bw_app::{AddJob, Engine, Layers, NewJob, Ports, Settings};
+use bw_core::checksum::Checksum;
+use bw_core::ids::JobId;
+use bw_core::job::State;
+use bw_core::locator::Locator;
+use bw_core::time::Timestamp;
+use bw_testkit::fakes::{FakeNetEnv, ManualClock, MemoryState, RecordingSink};
+use bw_testkit::server::{DigestField, FaultServer, Resource};
+use sha2::Digest;
+
+pub const PATH: &str = "/files/data.bin";
+/// Under two minimum segments, so one connection fetches it all.
+pub const SIZE: u64 = 1024 * 1024;
+
+pub struct Download {
+    pub server: FaultServer,
+    pub clock: Arc<ManualClock>,
+    pub engine: Engine,
+    pub body: Vec<u8>,
+    pub folder: tempfile::TempDir,
+}
+
+impl Download {
+    pub async fn start(settings: impl FnOnce(Settings) -> Settings) -> Self {
+        Self::serving(
+            vec![DigestField::ReprDigest, DigestField::ContentDigest],
+            settings,
+        )
+        .await
+    }
+
+    /// An engine on defaults changed by `settings`, and a file served with
+    /// the `digests` fields.
+    pub async fn serving(digests: Vec<DigestField>, settings: impl FnOnce(Settings) -> Settings) -> Self {
+        let server = FaultServer::start().await;
+        let body: Vec<u8> = (0..SIZE).map(|index| (index % 251) as u8).collect();
+        let resource = Resource {
+            digests,
+            ..Resource::new(body.clone())
+        };
+        server.serve(PATH, resource);
+        let clock = Arc::new(ManualClock::new(Timestamp(1_700_000_000)));
+        let folder = tempfile::tempdir().expect("temp dir");
+        let ports = Ports {
+            state: Arc::new(MemoryState::default()),
+            storage: Arc::new(FsStorage::new()),
+            protocols: vec![Arc::new(HttpProtocol::new(clock.clone()).expect("client builds"))],
+            clock: clock.clone(),
+            events: Arc::new(RecordingSink::default()),
+            net_env: Arc::new(FakeNetEnv::default()),
+            verifiers: vec![Arc::new(DigestVerifier::default())],
+        };
+        let settings = settings(Settings {
+            checkpoint_interval: Duration::from_secs(3_600),
+            ..Settings::new(folder.path().to_owned())
+        });
+        let engine = Engine::start(ports, settings, Layers::default())
+            .await
+            .expect("engine starts");
+        Self {
+            server,
+            clock,
+            engine,
+            body,
+            folder,
+        }
+    }
+
+    pub fn locator(&self, path: &str) -> Locator {
+        Locator::Url(self.server.url(path))
+    }
+
+    pub async fn add(&self, checksum: Checksum) -> JobId {
+        let job = AddJob {
+            input: self.locator(PATH),
+            directory: None,
+            queue: None,
+        };
+        let new = NewJob {
+            checksums: vec![checksum],
+            ..job.into()
+        };
+        self.engine.add(new).await.expect("add").id
+    }
+
+    pub async fn state(&self, id: JobId) -> State {
+        self.engine.job(id).await.expect("job").state
+    }
+
+    pub fn ranges_asked(&self) -> Vec<Option<String>> {
+        let requests = self.server.requests().into_iter();
+        requests.map(|request| request.range).collect()
+    }
+}
+
+/// Lets the engine and the server run until `condition` holds. Nothing
+/// here moves the clock, so how long this takes changes no outcome.
+pub async fn until<F: Future<Output = bool>>(condition: impl Fn() -> F) {
+    while !condition().await {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// The paths the server was asked for, in order.
+pub fn paths(server: &FaultServer) -> Vec<String> {
+    let requests = server.requests().into_iter();
+    requests.map(|request| request.path).collect()
+}
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
