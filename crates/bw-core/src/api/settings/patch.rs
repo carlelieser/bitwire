@@ -101,7 +101,11 @@ pub struct SettingsPatch {
     pub sidecar_discovery: Option<bool>,
     /// `"forever"`, `"<N>d"` for 1 to 36500 days, or `"<N> items"` for 1 to
     /// 1000000 of the newest finished downloads.
-    #[serde(rename = "history.retention", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "history.retention",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub history_retention: Option<String>,
     #[serde(
         rename = "clipboard.enabled",
