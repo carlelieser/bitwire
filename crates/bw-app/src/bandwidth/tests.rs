@@ -45,6 +45,10 @@ impl ClockPort for CountingClock {
         self.inner.wall()
     }
 
+    fn since_boot(&self) -> Duration {
+        self.inner.since_boot()
+    }
+
     async fn sleep(&self, duration: Duration) {
         self.sleeps.send_modify(|count| *count += 1);
         self.inner.sleep(duration).await;

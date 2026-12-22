@@ -40,6 +40,10 @@ impl ClockPort for Skewed {
         Timestamp(self.inner.wall().0 + self.skew.load(Ordering::SeqCst))
     }
 
+    fn since_boot(&self) -> Duration {
+        self.inner.since_boot()
+    }
+
     async fn sleep(&self, duration: Duration) {
         self.inner.sleep(duration).await;
     }
