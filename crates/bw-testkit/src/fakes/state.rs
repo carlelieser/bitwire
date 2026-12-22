@@ -231,6 +231,17 @@ impl StatePort for MemoryState {
         self.read(|data| data.log.of_job(job, after))
     }
 
+    async fn job_with_log(
+        &self,
+        job: JobId,
+        after: Option<u64>,
+    ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
+        self.read(|data| {
+            let record = data.jobs.iter().find(|record| record.id == job).cloned();
+            record.map(|record| (record, data.log.of_job(job, after)))
+        })
+    }
+
     async fn purge(&self) -> Result<(), StateError> {
         Ok(())
     }

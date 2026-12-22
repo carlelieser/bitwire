@@ -138,11 +138,35 @@ async fn a_job_and_its_log_are_read_as_one_change_left_them() {
     let (job, log) = read.await.expect("read").expect("job and log");
     resumed.await.expect("resume").expect("resumed");
     let last = log.entries.last().expect("entries").entry.event.clone();
-    assert!(matches!(job.state, State::Paused { .. }), "{:?}", job.state);
-    assert!(
-        matches!(last, LogEvent::Paused { .. }),
-        "the log ran ahead of the job: {last:?}"
-    );
+    let is_paused = matches!(job.state, State::Paused { .. });
+    let logs_paused = matches!(last, LogEvent::Paused { .. });
+    assert_eq!(is_paused, logs_paused, "{:?} with {last:?} last", job.state);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_checkpoint_goes_ahead_while_a_log_read_waits() {
+    let memory = Arc::new(MemoryState::default());
+    let held = Arc::new(FaultyState::holding_log_reads(memory.clone()));
+    let setup = Setup {
+        state: memory,
+        settings: Settings {
+            checkpoint_interval: Duration::from_secs(1),
+            ..settings()
+        },
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_over(setup, GatedProtocol::gated_at(2 * BLOCK), held.clone()).await;
+    let id = fixture.engine.add(add()).await.expect("add").id;
+    fixture.wait_for_state(id, State::Active).await;
+    let engine = fixture.engine.clone();
+    let read = tokio::spawn(async move { engine.job_and_log(id, None).await });
+    idle().await;
+
+    let stored = fixture.wait_for(id, |job| job.completed_bytes >= 2 * BLOCK).await;
+
+    held.open_log_reads();
+    read.await.expect("read").expect("job and log");
+    assert!(stored.completed_bytes >= 2 * BLOCK);
 }
 
 #[tokio::test(start_paused = true)]

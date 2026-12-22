@@ -18,6 +18,7 @@ pub async fn run(state: &dyn StatePort) {
     repeated_connection_failures_become_one_entry(state).await;
     entries_leave_with_their_job_and_come_back_with_their_seq(state).await;
     entries_need_their_job(state).await;
+    a_job_reads_back_with_its_log(state).await;
 }
 
 fn entry(at: i64, event: LogEvent) -> LogEntry {
@@ -252,4 +253,29 @@ async fn entries_need_their_job(state: &dyn StatePort) {
         .expect_err("an entry for no job");
 
     assert_eq!(error.kind, StateErrorKind::MissingParent);
+}
+
+async fn a_job_reads_back_with_its_log(state: &dyn StatePort) {
+    let id = logged(state, 49, 2).await;
+    let after = Some(state.job_log(id, None).await.expect("log").entries[0].seq);
+
+    let (job, log) = state
+        .job_with_log(id, after)
+        .await
+        .expect("read")
+        .expect("the job");
+
+    assert_eq!(
+        Some(job),
+        state.job(id).await.expect("job"),
+        "another job came back"
+    );
+    assert_eq!(
+        log,
+        state.job_log(id, after).await.expect("log"),
+        "another log came back"
+    );
+    commit(state, vec![StateWrite::DeleteJob(id)]).await;
+    let gone = state.job_with_log(id, None).await.expect("read");
+    assert_eq!(gone, None, "a removed job came back");
 }

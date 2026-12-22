@@ -56,12 +56,11 @@ impl Jobs {
     }
 
     /// The job and its log as one change left them, never between a
-    /// change and its entry.
+    /// change and its entry: a change stores both in one batch, and the
+    /// store reads both at once.
     pub async fn with_log(&self, id: JobId, after: Option<u64>) -> Result<(JobRecord, JobLog), AppError> {
-        let _guard = self.lock.lock().await;
-        let job = self.get(id).await?;
-        let log = self.state.job_log(id, after).await?;
-        Ok((job, log))
+        let read = self.state.job_with_log(id, after).await?;
+        read.ok_or(AppError::UnknownJob(id))
     }
 
     /// Moves the job through `event`, stores it, and publishes the change.

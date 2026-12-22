@@ -129,6 +129,15 @@ impl StatePort for SqliteStore {
             .await
     }
 
+    async fn job_with_log(
+        &self,
+        job: JobId,
+        after: Option<u64>,
+    ) -> Result<Option<(JobRecord, JobLog)>, StateError> {
+        self.run(move |connection| log::with_job(connection, job, after))
+            .await
+    }
+
     async fn purge(&self) -> Result<(), StateError> {
         self.run(queries::purge).await
     }
