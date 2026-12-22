@@ -13,11 +13,14 @@ use bw_core::scheduler::holds_slot;
 use bw_core::time::Timestamp;
 use tokio::sync::Mutex;
 
+use crate::progress::Progress;
 use crate::{AppError, log};
 
 mod arrange;
+mod running;
 
 pub use arrange::Placement;
+use running::{Running, Waiting};
 
 /// A state change with the edits and writes that go with it.
 pub(crate) struct Change<F> {
@@ -34,6 +37,7 @@ pub(crate) struct Jobs {
     pub events: Arc<dyn EventSink>,
     pub clock: Arc<dyn ClockPort>,
     lock: Mutex<()>,
+    running: Running,
 }
 
 impl Jobs {
@@ -43,6 +47,7 @@ impl Jobs {
             events,
             clock,
             lock: Mutex::new(()),
+            running: Running::default(),
         }
     }
 
@@ -101,18 +106,24 @@ impl Jobs {
         let at = self.clock.wall();
         stamp(&mut job, previous, at);
         let logged = log::transition(change.event, previous, &job);
+        let waiting = Waiting::take(self.progress(id));
         let mut writes = change.extra;
         writes.extend(stored(&job, &before));
+        writes.extend(waiting.writes(id));
         let notes = change.notes.into_iter().chain(logged);
         writes.extend(notes.map(|event| log::note(id, at, event)));
-        self.state.commit(writes).await?;
+        if let Err(error) = self.state.commit(writes).await {
+            waiting.restore();
+            return Err(error.into());
+        }
         if previous != current {
-            self.events.publish(DomainEvent::JobState {
+            let changed = DomainEvent::JobState {
                 job: id,
                 previous,
                 current,
                 at,
-            });
+            };
+            self.events.publish(changed);
         }
         Ok(job)
     }
@@ -160,18 +171,29 @@ impl Jobs {
     /// Stores each job's completed bytes, with its segment map when it has
     /// one and the log entries its connections noted, in one transaction.
     /// Jobs removed meanwhile are skipped.
-    pub async fn checkpoint(&self, entries: Vec<(JobId, u64, Vec<StateWrite>)>) -> Result<(), AppError> {
+    pub async fn checkpoint(
+        &self,
+        entries: Vec<(Arc<Progress>, u64, Vec<StateWrite>)>,
+    ) -> Result<(), AppError> {
         let _guard = self.lock.lock().await;
         let mut writes = Vec::new();
-        for (id, completed_bytes, extra) in entries {
-            let Some(mut job) = self.state.job(id).await? else {
+        let mut taken = Vec::new();
+        for (progress, completed_bytes, extra) in entries {
+            let Some(mut job) = self.state.job(progress.job).await? else {
                 continue;
             };
             job.completed_bytes = completed_bytes;
             writes.push(StateWrite::put_job(job));
             writes.extend(extra);
+            let waiting = Waiting::take(Some(Arc::clone(&progress)));
+            writes.extend(waiting.writes(progress.job));
+            taken.push(waiting);
         }
-        self.state.commit(writes).await.map_err(AppError::from)
+        let stored = self.state.commit(writes).await;
+        if stored.is_err() {
+            taken.into_iter().for_each(Waiting::restore);
+        }
+        stored.map_err(AppError::from)
     }
 
     /// Stores a write that does not touch a job's row, such as `DeleteJob`.

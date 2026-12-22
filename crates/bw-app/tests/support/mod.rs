@@ -13,6 +13,7 @@ pub mod held;
 pub mod held_reads;
 pub mod quiet_host;
 pub mod served;
+pub mod splitting;
 mod streams;
 pub mod verifying;
 mod wait;

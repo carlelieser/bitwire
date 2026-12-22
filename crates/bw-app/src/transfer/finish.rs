@@ -40,7 +40,7 @@ impl Attempt<'_> {
             return Err(self.release(prepared, Halt::from(failure)).await);
         }
         let checkpointer = &self.shared.checkpointer;
-        checkpointer.untrack(self.id).await;
+        checkpointer.untrack(&self.shared.jobs, self.id).await;
         if let Err(error) = checkpointer.checkpoint_one(self.shared, progress).await {
             prefix.abort();
             return Err(self.release(prepared, storage_halt(error)).await);

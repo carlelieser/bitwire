@@ -9,39 +9,25 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use bw_app::{AddJob, AppError, Data, Settings, Tuning};
+use bw_app::{AppError, Data, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
-use bw_core::locator::Locator;
 use bw_core::log::{LogEvent, LogLevel};
 use bw_core::ports::{AdapterFailure, ClockPort, Retry, StatePort};
 use bw_core::time::Timestamp;
 use bw_testkit::fakes::MemoryState;
 use support::faulty_state::FaultyState;
-use support::{BLOCK, Break, Fixture, GatedProtocol, PausedClock, Setup, URL, idle, settings};
+use support::splitting::{CHUNK, MIDWAY, add, reset, splitting_setup};
+use support::{BLOCK, Fixture, GatedProtocol, PausedClock, Setup, idle, settings};
 
 const NOW: i64 = 5_000;
-/// Halfway through the second block.
-const MIDWAY: u64 = BLOCK + BLOCK / 2;
-/// The gated protocol's chunk size.
-const CHUNK: u64 = 4 * 1024;
-
-fn add() -> AddJob {
-    AddJob {
-        input: Locator::parse(URL).expect("fixture URL"),
-        directory: None,
-        queue: None,
-    }
-}
-
 fn busy() -> AdapterFailure {
     let retry = Retry::TransientAfter(Duration::from_secs(30));
     AdapterFailure::new(JobErrorKind::HttpStatus, retry, "HTTP 503")
 }
 
 async fn events(fixture: &Fixture, id: JobId) -> Vec<LogEvent> {
-    let log = fixture.engine.log(id, None).await.expect("log");
-    log.entries.into_iter().map(|logged| logged.entry.event).collect()
+    fixture.logged(id).await
 }
 
 #[tokio::test(start_paused = true)]
@@ -71,36 +57,6 @@ async fn a_waiting_job_logs_why_and_until_when_at_the_clock_time() {
     assert_eq!(last.event, retrying);
     assert_eq!(last.event.level(), LogLevel::Warning);
     assert!(log.entries.iter().all(|logged| logged.entry.at.0 == NOW));
-}
-
-/// Four connections over single-block ranges; the last block's stream
-/// waits before its last chunk, and checkpoints come only as a transfer
-/// stops or ends.
-fn splitting_setup(state: Arc<MemoryState>) -> Setup {
-    Setup {
-        state,
-        settings: Settings {
-            connections_per_job: 4,
-            min_segment: BLOCK,
-            checkpoint_interval: Duration::from_secs(86_400),
-            tuning: Tuning {
-                slow_for: Duration::MAX,
-                endgame_permille: 0,
-                ..Tuning::default()
-            },
-            ..settings()
-        },
-        ..Setup::default()
-    }
-}
-
-fn reset() -> Break {
-    let failure = AdapterFailure::new(JobErrorKind::Network, Retry::Transient, "reset");
-    Break {
-        offset: MIDWAY,
-        times: 1,
-        failure,
-    }
 }
 
 #[tokio::test(start_paused = true)]
