@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+
+import { FakeEngine } from "./engine";
+import { SCENARIOS } from "./scenario";
+
+const NOW = 1_800_000_000;
+const SITE = "https://files.example.org/a.zip";
+const SAME_SITE = "https://files.example.org/b.zip";
+const OTHER_SITE = "https://other.example.org/c.zip";
+
+const engine = () => new FakeEngine(SCENARIOS.empty, NOW);
+
+describe("request options in the fake engine", () => {
+  it("gives each entry its own options in place of the shared ones and shows only names", async () => {
+    const fake = engine();
+    const shared = { headers: [{ name: "X-Shared", value: "s3cret" }], userAgent: "Shared/1", maxConnections: 2, referrer: "https://files.example.org/private?sig=1" };
+    const inputs = [SITE, { input: OTHER_SITE, options: { headers: [], referrer: null, cookies: "b=1; c=2" } }, { input: SAME_SITE, options: { userAgent: null, maxConnections: 4 } }];
+
+    const added = await fake.jobAdd({ inputs, options: shared });
+
+    const views = await Promise.all(added.jobs.map(async (job) => fake.jobGet({ id: job.id, include: ["request"] })));
+    expect(views.map((view) => [view.request, view.maxConnections])).toEqual([
+      [{ userAgent: "Shared/1", referrerOrigin: "https://files.example.org", headerNames: ["X-Shared"] }, 2],
+      [{ userAgent: "Shared/1", cookies: { count: 2, names: ["b", "c"] } }, 2],
+      [{ referrerOrigin: "https://files.example.org", headerNames: ["X-Shared"] }, 4],
+    ]);
+    expect(JSON.stringify(views)).not.toMatch(/s3cret|private|b=1/);
+  });
+
+  it("refuses one bad entry with the engine's words and path and adds nothing", async () => {
+    const fake = engine();
+    const inputs = [SITE, { input: SAME_SITE, options: { headers: [{ name: "X-Token", value: "t0ken\n" }] } }];
+
+    await expect(fake.jobAdd({ inputs })).rejects.toMatchObject({
+      code: 1104,
+      message: "the X-Token header may hold only printable ASCII characters",
+      data: { kind: "invalid_input", field: "headers", path: "inputs[1].options.headers[0].value" },
+    });
+    expect((await fake.jobList()).jobs).toEqual([]);
+  });
+
+  it("refuses shared cookies that two sites would take, unless the other site replaces them", async () => {
+    const fake = engine();
+    const options = { cookies: "bank=1" };
+
+    await expect(fake.jobAdd({ inputs: [SITE, OTHER_SITE], options })).rejects.toMatchObject({
+      message: "the shared cookies would reach more than one site; give each input its own",
+      data: { kind: "invalid_input", field: "cookies", path: "options.cookies" },
+    });
+    const added = await fake.jobAdd({ inputs: [SITE, { input: OTHER_SITE, options: { cookies: null } }], options });
+    expect(added.jobs).toHaveLength(2);
+  });
+
+  it("lists a skipped input with options as not applied", async () => {
+    const fake = engine();
+    await fake.jobAdd({ inputs: [SITE] });
+
+    const added = await fake.jobAdd({ inputs: [OTHER_SITE, { input: SITE, options: { cookies: "a=1" } }], onDuplicate: "skip" });
+
+    expect(added.requestOptionsNotApplied).toEqual([1]);
+  });
+
+  it("replaces and clears options with job.update and refuses as the engine does", async () => {
+    const fake = engine();
+    const [job] = (await fake.jobAdd({ inputs: [SITE], options: { cookies: "a=1", userAgent: "Agent/1" } })).jobs;
+    const id = job?.id ?? "";
+
+    await fake.jobUpdate({ id, cookies: null, headers: [{ name: "Authorization", value: "Bearer x" }], maxConnections: 8 });
+
+    const view = await fake.jobGet({ id, include: ["request"] });
+    expect([view.request, view.maxConnections]).toEqual([{ userAgent: "Agent/1", headerNames: ["Authorization"] }, 8]);
+    await expect(fake.jobUpdate({ id, maxConnections: 33 })).rejects.toMatchObject({
+      message: "connections must be 1 to 32",
+      data: { kind: "invalid_input", field: "maxConnections", path: "maxConnections" },
+    });
+    await expect(fake.jobProbe({ input: SITE, options: { referrer: "ftp://example.org/" } })).rejects.toMatchObject({
+      message: "the referrer must be an http or https URL",
+      data: { kind: "invalid_input", field: "referrer", path: "options.referrer" },
+    });
+  });
+});
