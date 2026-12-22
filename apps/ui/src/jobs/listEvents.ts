@@ -80,11 +80,11 @@ export class ListEvents {
     }
   }
 
-  /** Lost events read the list again around the view. */
+  /** Lost events read the list again around the view; the jobs touched before are checked once it is read. */
   resync(): void {
     this.cancel();
-    this.touched.clear();
     this.deps.window.reload();
+    this.touch(null);
   }
 
   stop(): void {
@@ -182,7 +182,7 @@ export class ListEvents {
   private settle(running: Running, touched: readonly string[], found: Parameters<typeof applyCheck>[2]): void {
     const window = this.deps.window;
     if (running.epoch !== window.epoch) {
-      return;
+      return this.requeue(running, touched);
     }
     this.backoff = createBackoff();
     window.noteCheck(null);
@@ -194,13 +194,18 @@ export class ListEvents {
   }
 
   private failed(running: Running, touched: readonly string[], error: unknown): void {
+    this.requeue(running, touched);
     if (running.epoch !== this.deps.window.epoch) {
       return;
     }
-    touched.filter((id) => !running.removed.has(id)).forEach((id) => this.touched.add(id));
     this.deps.window.noteCheck(error);
     this.retryEpoch = running.epoch;
     this.cancelPause = this.deps.scheduler.after(this.backoff(), () => void this.check());
+  }
+
+  /** A check's jobs, but those removed meanwhile, are checked again: it failed, or the list was read again under it. */
+  private requeue(running: Running, touched: readonly string[]): void {
+    touched.filter((id) => !running.removed.has(id)).forEach((id) => this.touched.add(id));
   }
 
   /** After a check: one that fell due meanwhile runs now, and jobs to check again wait for the pause. */

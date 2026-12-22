@@ -92,4 +92,35 @@ describe("the list window read again after lost events", () => {
     await expectEngineOrder(list, window, drain);
     expect(window.total).toBe(2_999);
   });
+
+  it("checks a job touched before lost events once the list is read again, though its row stays as read", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, settle, drain } = await watched(list, MIDDLE);
+
+    await list.engine.jobUpdate({ id: "j500", name: "n01050x.iso" });
+    list.engine.bus.emit("events.resync", {});
+    await drain();
+    await settle();
+
+    expect(window.ids().indexOf("j500")).toBe(1_049);
+    await expectEngineOrder(list, window, drain);
+  });
+
+  it("checks again the jobs of a check that lost events cut short", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, settle, drain } = await watched(list, MIDDLE);
+    list.isShut = true;
+    await list.engine.jobUpdate({ id: "j500", name: "n01050x.iso" });
+    await settle();
+    expect(list.held).toBe(1);
+
+    list.engine.bus.emit("events.resync", {});
+    list.isShut = false;
+    list.answer();
+    await drain();
+    await settle();
+
+    expect(window.ids().indexOf("j500")).toBe(1_049);
+    await expectEngineOrder(list, window, drain);
+  });
 });
