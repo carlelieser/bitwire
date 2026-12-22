@@ -4,6 +4,7 @@
 import { For, Show } from "solid-js";
 
 import { Button } from "../components";
+import { isComposingKey } from "../components/composition";
 import { RateField } from "../limits/RateField";
 import { formatRate } from "../limits/rate";
 import { settingRate } from "../limits/rateDraft";
@@ -73,7 +74,7 @@ function PresetList(props: { editor: PresetEditor; label: string }) {
 function AddPreset(props: { editor: PresetEditor; messageId: string }) {
   const editor = () => props.editor;
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Enter" && !event.isComposing) {
+    if (event.key === "Enter" && !isComposingKey(event)) {
       event.preventDefault();
       void editor().add();
     }

@@ -17,6 +17,7 @@ function Host() {
     showView: () => undefined,
     openSettings: () => Promise.resolve(),
     add: () => setAdding(true),
+    searchDownloads: () => undefined,
     pauseAll: () => Promise.resolve(),
     resumeAll: () => Promise.resolve(),
     patchSettings: () => undefined,

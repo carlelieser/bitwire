@@ -5,6 +5,7 @@
 import { For, Show } from "solid-js";
 
 import { Button, ConfirmDialog, InlineAlert } from "../components";
+import { isComposingKey } from "../components/composition";
 import type { EngineSettingsStore } from "./engine";
 import { createHostEditor, fromFile, type HostEditor, INSECURE_HOSTS, RISK } from "./hosts";
 import { Row } from "./Row";
@@ -62,7 +63,7 @@ function AddHost(props: { editor: HostEditor }) {
   // The confirmation takes the focus at once; without this, the same Enter
   // would press its Cancel button.
   const askOnEnter = (event: KeyboardEvent) => {
-    if (event.key === "Enter" && !event.isComposing) {
+    if (event.key === "Enter" && !isComposingKey(event)) {
       event.preventDefault();
       editor().ask();
     }
