@@ -47,6 +47,20 @@ impl Tree {
         rates.min().map(piece)
     }
 
+    /// What `job` gets when every job under each limited bucket above it
+    /// takes an even share, in bytes per second; `None` without a limit.
+    pub fn share(&self, job: JobId) -> Option<u64> {
+        let shares = self.levels(job).filter_map(|level| {
+            let rate = self.bucket(level)?.rate()?.get();
+            let under = self.jobs.values().filter(|member| match level {
+                Level::Global => true,
+                Level::Queue(queue) => member.queue == queue,
+            });
+            Some(rate / (under.count() as u64).max(1))
+        });
+        shares.min()
+    }
+
     pub fn bucket(&self, level: Level) -> Option<&Bucket> {
         match level {
             Level::Global => Some(&self.global),

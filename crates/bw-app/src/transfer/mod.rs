@@ -183,7 +183,8 @@ impl Attempt<'_> {
         };
         let now = self.shared.jobs.clock.now();
         let mut connections = Connections::new(fetch, &limits, now);
-        connections.start(initial(&missing, limits.start, limits.min_segment), now);
+        let count = connections.allowed();
+        connections.start(initial(&missing, count, limits.min_segment), now);
         let (outcome, settled) = self.run_connections(connections).await;
         // A count learned under a limit says nothing about the host.
         if let Some(host) = host.filter(|_| pace.waits() == 0) {

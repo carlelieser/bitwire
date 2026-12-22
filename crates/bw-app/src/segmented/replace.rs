@@ -72,6 +72,17 @@ impl Connections {
             .map(|(id, _)| *id)
     }
 
+    /// Retires the slowest connections beyond what the limit leaves room
+    /// for; their ranges go to the others.
+    pub(super) fn trim(&mut self) {
+        while self.running() > self.allowed() {
+            let Some(id) = self.slowest() else {
+                return;
+            };
+            self.retire(id);
+        }
+    }
+
     /// Retires connections under `slow_percent` of the median speed for
     /// `slow_for`; their ranges go to new connections.
     pub(super) fn replace_slow(&mut self, now: Instant) {

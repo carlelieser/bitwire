@@ -556,9 +556,8 @@ or a few bytes.
 
 - **Pieces.** A chunk passes a piece at a time: a quarter second of the
   tightest rate above the job, but no more than 64 KiB or a millisecond of
-  that rate, whichever is larger, since a wait lasts whole milliseconds; so
-  a connection under 1 KB/s still receives four times a second and does
-  not show as stalled. An idle bucket keeps credit for one piece or 20 ms
+  that rate, whichever is larger, since a wait lasts whole milliseconds.
+  An idle bucket keeps credit for one piece or 20 ms
   of its rate, whichever is larger, so a wait that ends late loses nothing
   and the full range up to 100 GB/s holds.
 - **Fairness.** A job's connections take turns, one piece each, and a
@@ -578,9 +577,15 @@ or a few bytes.
   piece. What a job paid or reserved and will not pass goes back to the
   bucket when its attempt ends, a read waiting for it is dropped with it,
   or the job leaves the bucket's queue, so the next reservation gets it.
-- **Connections.** While a piece of the job waits for the limiter its
-  speeds are the limit's, so no connection is replaced as slow, the
-  endgame races none, and the adaptive count holds.
+- **Connections.** Under a limit a job runs no more connections than its
+  share keeps receiving: its share is each limited bucket's rate split
+  evenly among the jobs under it, the smallest of these, and each
+  connection receives a piece at least every half of
+  `connections.stall_after`, so none shows as stalled; at least one runs.
+  While a piece of the job waits for the limiter its speeds are the
+  limit's, so no connection is replaced as slow, the endgame races none,
+  and the adaptive count holds; once no piece waits the count probes
+  upward again ([§7.2](#72-segmentation)).
 - **No limit.** Unlimited levels short-circuit; with no limit anywhere a
   chunk passes without taking a lock.
 - **Learning.** An attempt that waited for the limiter does not store its

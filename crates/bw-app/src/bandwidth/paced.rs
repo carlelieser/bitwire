@@ -2,6 +2,7 @@
 //! Probes are not paced: they read no body.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use bw_core::ids::{AdapterId, JobId};
@@ -30,6 +31,12 @@ impl Pace {
     /// How many times a piece of the job waited for the limiter.
     pub fn waits(&self) -> u64 {
         self.bandwidth.waits(self.job)
+    }
+
+    /// Under a limit, the most connections the job runs so each still
+    /// receives a piece every `every`; `None` without a limit.
+    pub fn most_connections(&self, every: Duration) -> Option<usize> {
+        self.bandwidth.most_connections(self.job, every)
     }
 }
 

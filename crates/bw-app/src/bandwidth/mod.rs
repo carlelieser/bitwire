@@ -13,7 +13,7 @@ mod turns;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bw_core::bandwidth::Bucket;
 use bw_core::ids::{JobId, QueueId};
@@ -83,6 +83,18 @@ impl Bandwidth {
     /// bucket.
     fn waits(&self, job: JobId) -> u64 {
         self.lock().jobs.get(&job).map_or(0, |member| member.waits)
+    }
+
+    /// The most connections `job` runs under a limit so each receives a
+    /// piece every `every` from its share; at least one.
+    fn most_connections(&self, job: JobId, every: Duration) -> Option<usize> {
+        if !self.is_limited.load(Ordering::Acquire) {
+            return None;
+        }
+        let tree = self.lock();
+        let (share, piece) = (tree.share(job)?, tree.piece(job)?);
+        let pieces = u128::from(share) * every.as_millis() / (1_000 * u128::from(piece));
+        Some(usize::try_from(pieces).unwrap_or(usize::MAX).max(1))
     }
 
     /// Counts the rate changes; what was paid under another count is void.

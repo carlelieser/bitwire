@@ -126,6 +126,8 @@ pub(crate) struct Connections {
     /// it waited in the sample before.
     waits: u64,
     is_paced: bool,
+    /// The most connections the limit leaves room for, as of the last sample.
+    paced_cap: Option<usize>,
 }
 
 impl Connections {
@@ -151,6 +153,7 @@ impl Connections {
             pace: limits.pace.clone(),
             waits: limits.pace.waits(),
             is_paced: false,
+            paced_cap: limits.pace.most_connections(limits.stall_after / 2),
         }
     }
 
@@ -170,6 +173,13 @@ impl Connections {
     /// The connection count the job settled on.
     pub fn target(&self) -> usize {
         self.adapt.target
+    }
+
+    /// The connections it runs: its count, but no more than the limit
+    /// leaves room for.
+    pub fn allowed(&self) -> usize {
+        self.paced_cap
+            .map_or(self.adapt.target, |cap| cap.min(self.adapt.target))
     }
 
     /// The next connection to end, permit to arrive, or backoff or quiet
@@ -212,7 +222,7 @@ impl Connections {
     /// has since dropped.
     fn on_permitted(&mut self, permit: Permit, now: Instant) {
         self.acquiring = None;
-        let has_room = self.running() < self.adapt.target;
+        let has_room = self.running() < self.allowed();
         if has_room && !self.is_quiet(now) && self.open_next(permit, now) {
             self.fill(now);
         }

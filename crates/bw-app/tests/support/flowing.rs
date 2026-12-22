@@ -73,6 +73,14 @@ impl Flowing {
         self
     }
 
+    /// Once `streams` streams were opened in all, within paused time's
+    /// patience.
+    pub async fn opened(&self, streams: usize) {
+        let mut opened = self.opened.subscribe();
+        let reached = within(opened.wait_for(|count| *count >= streams)).await;
+        assert!(reached.is_some(), "{streams} streams were never opened");
+    }
+
     pub fn body(&self, url: &str) -> Bytes {
         self.bodies[url].bytes.clone()
     }
