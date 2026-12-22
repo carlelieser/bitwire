@@ -47,6 +47,12 @@ export function isUnencrypted(link: string | undefined): boolean {
   return link !== undefined && URL.parse(link)?.protocol === "http:";
 }
 
+/** The site a link goes to (scheme, host, and port); a link that has none is its own. */
+export function originOf(link: string): string {
+  const origin = URL.parse(link)?.origin;
+  return origin === undefined || origin === "null" ? link : origin;
+}
+
 /** What the field says of a link that holds its own login. */
 export const LINK_LOGIN_NOTE = "This link holds a user name and password. Bitwire signs in with them unless you type a sign-in here, and keeps them out of the link it saves.";
 

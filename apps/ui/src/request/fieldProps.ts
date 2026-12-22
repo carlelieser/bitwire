@@ -11,6 +11,8 @@ export interface RequestFieldsProps {
   /** The link the options go with: only its scheme is read, to tell whether a sign-in would cross the network unencrypted. */
   input?: string | undefined;
   onChange: (change: Partial<RequestDraft>) => void;
+  /** The site the link moved to since the sign-in was typed, which it was not typed for. */
+  linkMovedTo?: string | undefined;
   /** Focus left the sign-in fields. */
   onSignInDone?: () => void;
   /** Lets a stale refusal go when its field is edited. */

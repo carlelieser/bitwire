@@ -2176,7 +2176,11 @@ starts empty fields of the same kind, with the same say on `http`, and focus
 in the first. Nothing typed over a saved sign-in sends nothing; **Remove**
 sends `credentials: null` on **Save**. As with the other saved secrets, it is
 read when the sheet opens: no event reports a change of a job's request
-options. Everything else is as in the add dialog's **Sign-in**.
+options. A sign-in is typed for one site: when the job's link moves to
+another site while the sheet is open (the link updated elsewhere), a sign-in
+typed before is not sent, the field says "The link changed to {origin}. Type
+the sign-in again to send it there." and **Save** does not offer it until the
+person types it again. Everything else is as in the add dialog's **Sign-in**.
 
 The Checksum field
 holds the one the user gave, written `algorithm:hex`, and **Save** replaces it;

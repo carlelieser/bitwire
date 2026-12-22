@@ -211,7 +211,7 @@ function refusalsOf(form: EditForm): RequestRefusals {
 
 function fieldProps(form: EditForm, input?: string) {
   const movedTo = { connections: form.request.moved("connections"), downloadLimit: form.request.moved("downloadLimit") };
-  return { draft: form.request.draft(), input, saved: form.request.saved(), refusals: refusalsOf(form), movedTo, onChange: form.request.change, onEdit: () => undefined };
+  return { draft: form.request.draft(), input, saved: form.request.saved(), refusals: refusalsOf(form), movedTo, linkMovedTo: form.request.linkMovedTo(), onChange: form.request.change, onEdit: () => undefined };
 }
 
 function movedText(value: string | undefined): string | undefined {

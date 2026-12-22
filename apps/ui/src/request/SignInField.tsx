@@ -37,6 +37,13 @@ interface Messages {
   warning: string | undefined;
   /** The note about a login the link holds, while it shows. */
   note: string | undefined;
+  /** The message that the link moved, while it shows. */
+  moved: string | undefined;
+}
+
+/** What the field says once the job's link moved to another site than the one the sign-in was typed for. */
+export function linkMovedText(origin: string): string {
+  return `The link changed to ${origin}. Type the sign-in again to send it there.`;
 }
 
 interface FieldsProps extends RequestFieldsProps {
@@ -49,7 +56,7 @@ interface FieldsProps extends RequestFieldsProps {
 
 /** What describes a field: its refusal when it is the one refused, the http warning, and the note. */
 function descriptionOf(messages: Messages, isInvalid: boolean): string | undefined {
-  return describedBy(isInvalid ? messages.refusal : undefined, messages.warning, messages.note);
+  return describedBy(isInvalid ? messages.refusal : undefined, messages.warning, messages.note, messages.moved);
 }
 
 function UserNameInput(props: FieldsProps & { id: string; passwordId: string }) {
@@ -101,7 +108,12 @@ function SecretField(props: FieldsProps & { id: string; part: "password" | "toke
 function Fields(props: Omit<FieldsProps, "messages"> & { noteId: string | undefined }) {
   const id = createUniqueId();
   const isWarned = () => isUnencrypted(props.input) && !isLoginSentUnencrypted(props.input, props.value);
-  const messages = (): Messages => ({ refusal: `${id}-message`, warning: isWarned() ? `${id}-http` : undefined, note: props.noteId });
+  const messages = (): Messages => ({
+    refusal: `${id}-message`,
+    warning: isWarned() ? `${id}-http` : undefined,
+    note: props.noteId,
+    moved: props.linkMovedTo === undefined ? undefined : `${id}-moved`,
+  });
   const fields = () => ({ ...props, messages: messages() });
   return (
     <div
@@ -125,6 +137,7 @@ function Fields(props: Omit<FieldsProps, "messages"> & { noteId: string | undefi
         <FieldMessage id={`${id}-http`} severity="warning" text={UNENCRYPTED_WARNING} />
         <Checkbox label="Allow sending it unencrypted" isChecked={props.value.allowUnencrypted} describedBy={`${id}-http`} onChange={(allowUnencrypted) => props.edit({ allowUnencrypted })} />
       </Show>
+      <Show when={props.linkMovedTo}>{(origin) => <FieldMessage id={`${id}-moved`} severity="warning" text={linkMovedText(origin())} />}</Show>
       <Show when={props.refusals.credentials}>{(refusal) => <FieldMessage id={messages().refusal} severity="danger" text={refusal().text} />}</Show>
     </div>
   );
