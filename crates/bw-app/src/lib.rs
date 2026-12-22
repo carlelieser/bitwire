@@ -12,6 +12,7 @@ mod claims;
 mod commands;
 mod contexts;
 mod disk_full;
+mod duplicates;
 mod edit;
 mod engine;
 mod error;
