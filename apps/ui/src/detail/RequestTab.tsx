@@ -28,16 +28,17 @@ export function RequestTab(props: RequestTabProps) {
   let tab!: HTMLDivElement;
   const job = () => props.row.job;
   const live = createRequest(props.api, () => props.row, { isVisible: createVisibility(), isConnected: () => props.isConnected });
+  /** What is shown is what the last read answered: none of it beside an alert that says that read failed. */
   const rows = () => {
     const request = live.request();
-    return request === undefined ? [] : requestRows(job(), request);
+    return request === undefined || live.failure() !== undefined ? [] : requestRows(job(), request);
   };
   /** A finished download can't be edited, and an edit needs the engine. */
   const canEdit = () => job().state !== "complete" && props.isConnected;
   const isLoading = () => !live.isLoaded() && live.failure() === undefined;
   createEffect(on(live.recoveries, () => settleFocus(tab), { defer: true }));
   return (
-    <div ref={tab} class="request-tab" tabIndex={-1}>
+    <div ref={tab} class="request-tab" tabIndex={-1} aria-busy={isLoading()}>
       <Show when={live.failure()}>
         <InlineAlert severity="danger" action={{ label: "Retry", onClick: live.retry, isBusy: live.isRetrying() }}>
           <Show when={live.failureRun()} keyed>
@@ -46,9 +47,7 @@ export function RequestTab(props: RequestTabProps) {
         </InlineAlert>
       </Show>
       <Show when={isLoading()}>
-        <p class="detail-muted" role="status">
-          {LOADING}
-        </p>
+        <p class="detail-muted">{LOADING}</p>
       </Show>
       <Show when={rows().length > 0}>
         <dl class="detail-list request-tab-list">
@@ -65,14 +64,16 @@ export function RequestTab(props: RequestTabProps) {
           </For>
         </dl>
       </Show>
-      <div class="request-tab-actions">
-        <Show when={rows().length > 0}>
-          <Button onClick={() => void copyText(requestText(rows()), "request")}>Copy request</Button>
-        </Show>
-        <Show when={canEdit()}>
-          <Button onClick={props.onEdit}>Edit…</Button>
-        </Show>
-      </div>
+      <Show when={rows().length > 0 || canEdit()}>
+        <div class="request-tab-actions">
+          <Show when={rows().length > 0}>
+            <Button onClick={() => void copyText(requestText(rows()), "request")}>Copy request</Button>
+          </Show>
+          <Show when={canEdit()}>
+            <Button onClick={props.onEdit}>Edit…</Button>
+          </Show>
+        </div>
+      </Show>
     </div>
   );
 }

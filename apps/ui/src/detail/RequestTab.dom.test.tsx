@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
 import { Tabs } from "../components";
+import { toasts } from "../components/toasts";
 import { EngineApi, type JobView, type RequestView } from "../engine/rpc.gen";
 import { refused } from "../preview/refusals";
 import type { Row } from "../jobs/table";
@@ -96,10 +97,12 @@ describe("request tab", () => {
   it("says it is loading until the first read answers", async () => {
     const fake = engine({ j1: SAVED });
     render(() => <Pane api={fake.api} row={() => rowOf(paused())} />);
-    expect(screen.getByText("Loading the request.")).toBeTruthy();
+    const tab = screen.getByText("Loading the request.").parentElement;
+    expect(tab?.getAttribute("aria-busy")).toBe("true");
 
     await settleReads();
 
+    expect(tab?.getAttribute("aria-busy")).toBe("false");
     expect(screen.queryByText("Loading the request.")).toBeNull();
     expect(screen.getByText("Mozilla/5.0")).toBeTruthy();
   });
@@ -213,22 +216,60 @@ describe("request tab", () => {
 
   it("offers no Edit… for a finished download or while the engine is away", async () => {
     const fake = engine({ j1: SAVED });
-    const [finished, setFinished] = createSignal(true);
-    render(() => <Pane api={fake.api} row={() => rowOf(job("j1", { state: finished() ? "complete" : "paused" }))} isConnected={true} />);
+    const [state, setState] = createSignal<JobView["state"]>("complete");
+    const [isConnected, setConnected] = createSignal(true);
+    render(() => <Pane api={fake.api} row={() => rowOf(job("j1", { state: state() }))} isConnected={isConnected()} />);
     await settleReads();
     expect(screen.queryByRole("button", { name: "Edit…" })).toBeNull();
     expect(screen.getByRole("button", { name: "Copy request" })).toBeTruthy();
-    setFinished(false);
+
+    setState("paused");
     await settleReads();
+    expect(screen.getByRole("button", { name: "Edit…" })).toBeTruthy();
+
+    setConnected(false);
+    await settleReads();
+    expect(screen.queryByRole("button", { name: "Edit…" })).toBeNull();
+  });
+
+  it("leaves no empty row of actions when it has none to offer", async () => {
+    const fake = engine({ j1: SAVED });
+    fake.keychain.failure = "credentials_unreadable";
+    render(() => <Pane api={fake.api} row={() => rowOf(job("j1", { state: "complete" }))} />);
+    await settleReads();
+
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(document.querySelector(".request-tab-actions")).toBeNull();
+  });
+
+  it("shows no row of the last read, nor Copy request, beside the alert of a read that failed", async () => {
+    const fake = engine({ j1: SAVED });
+    const [row, setRow] = createSignal(rowOf(paused()));
+    render(() => <Pane api={fake.api} row={row} />);
+    await settleReads();
+    expect(screen.getByText("Mozilla/5.0")).toBeTruthy();
+
+    fake.keychain.failure = "credentials_unreadable";
+    setRow({ ...rowOf(paused()), revision: 1 });
+    await settleReads();
+
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("Mozilla/5.0")).toBeNull();
+    expect(screen.queryByText("Link")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy request" })).toBeNull();
     expect(screen.getByRole("button", { name: "Edit…" })).toBeTruthy();
   });
 
-  it("offers no Edit… while the engine is away", async () => {
+  it("says why it could not copy the request, in the words of the copy failure", async () => {
+    const user = person();
     const fake = engine({ j1: SAVED });
-    render(() => <Pane api={fake.api} row={() => rowOf(paused())} isConnected={false} />);
+    render(() => <Pane api={fake.api} row={() => rowOf(paused())} />);
     await settleReads();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("the document is not focused"));
 
-    expect(screen.queryByRole("button", { name: "Edit…" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Copy request" }));
+
+    expect(toasts.items.map((toast) => toast.message)).toContain("Couldn't copy the request: the document is not focused");
   });
 });
 

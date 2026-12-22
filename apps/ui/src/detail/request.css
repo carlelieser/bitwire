@@ -25,7 +25,3 @@
   display: flex;
   gap: var(--space-2);
 }
-
-.request-tab-actions:empty {
-  display: none;
-}
