@@ -68,6 +68,8 @@ describe("a link", () => {
   it("holds a login when it has a user name or a password, which are left out of what is shown", () => {
     expect(hasLinkLogin("https://ann:pw@a.example/x")).toBe(true);
     expect(hasLinkLogin("https://a.example/x")).toBe(false);
+    expect(hasLinkLogin("https://ann@a.example/x")).toBe(true);
+    expect(hasLinkLogin("https://:pw@a.example/x")).toBe(false);
     expect(linkWithoutLogin("https://ann:pw@a.example/x?y=1")).toBe("https://a.example/x?y=1");
     expect(linkWithoutLogin("/Volumes/x/file.iso")).toBe("/Volumes/x/file.iso");
   });

@@ -53,10 +53,10 @@ export const LINK_LOGIN_NOTE = "This link holds a user name and password. Bitwir
 /** The same, for an `http` link: the engine sends that login unencrypted whatever the box says, since the person wrote it into the link. */
 export const LINK_LOGIN_UNENCRYPTED_NOTE = "This link holds a user name and password and uses http, so Bitwire will send them unencrypted, and anyone on the network could read them. Use an https link, or type a sign-in here: then the box below decides.";
 
-/** Whether a link holds a user name or password of its own, which the engine moves into the job's sign-in. */
+/** Whether a link holds a user name of its own, with or without a password: the engine moves that login into the job's sign-in, and drops a password that has no user name. */
 export function hasLinkLogin(link: string): boolean {
   const url = URL.parse(link);
-  return url !== null && (url.username !== "" || url.password !== "");
+  return url !== null && url.username !== "";
 }
 
 /** The link as it may be shown: without the user name and password it holds. */
