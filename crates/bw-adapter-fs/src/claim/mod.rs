@@ -47,9 +47,19 @@ pub(crate) fn holder(path: &Path, part: &Path) -> io::Result<Holder> {
     }
 }
 
-/// Whether a file holds `path`; a claim whose part is gone does not.
+/// Whether anything holds `path`, a link that points nowhere included; a
+/// claim whose part is gone does not.
 pub(crate) fn is_held(path: &Path) -> io::Result<bool> {
-    Ok(path.try_exists()? && !is_orphaned(path)?)
+    Ok(is_there(path)? && !is_orphaned(path)?)
+}
+
+/// Whether `path` names anything, without following a link.
+fn is_there(path: &Path) -> io::Result<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// Whether `path` is a claim whose part is gone. The claim is read again

@@ -728,7 +728,9 @@ or a few bytes.
   name (`name (1).ext` on) skips every file and every other job's name
   under every policy. Names are compared as the target volume compares
   them (`StoragePort::name_folding`), so a downloading `report.pdf` and a
-  new `Report.pdf` are one name on a volume that ignores case. A job's
+  new `Report.pdf` are one name on a volume that ignores case. Anything
+  at a name holds it, a link included, even one that points nowhere: the
+  check never follows a link. A job's
   name also holds its part's, `<name>.bwpart`: no job takes another's
   part name, nor a name whose part name another job holds, and a name
   whose part name a file already has is numbered, so a new job never
