@@ -2239,6 +2239,12 @@ referrer.
   probes again once typing in them settles (300 ms, as for the URL field). A
   row whose probe failed and then succeeds is checked again; a row the person
   unchecked stays unchecked.
+  A row removed from the text is not probed for an edit it was waiting on,
+  and an edit to an option the probe does not carry (connections, speed limit)
+  never probes: clearing the engine's refusal of one restores the row as the
+  last probe found it. A refusal from `job.add` stands until its field is
+  edited, whatever a probe that started earlier, or was waiting out its
+  pause, answers.
 - The engine refuses an option in `job.probe` and `job.add` alike, naming it
   (`data.field`) and, for `job.add`, the row and header (`data.path`, whose
   header index counts the headers sent, so rows left empty do not shift it).

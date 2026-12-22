@@ -1,13 +1,14 @@
 // Probing the add dialog's entries: each answer is applied to its row, an
 // answer to an older probe of the same row is ignored, and options that change
-// what a probe sends probe the row again once typing settles.
+// what a probe sends probe the row again once typing settles. A row that is
+// gone or that the engine has refused since is not probed for what came before.
 
 import { onCleanup } from "solid-js";
 
 import type { EngineApi } from "../engine/rpc.gen";
 import { blankDraft, requestParams, typedHeaders } from "../request/model";
 import { placeOf, refusalAt } from "../request/refusal";
-import { type Entry, probed } from "./model";
+import { type Entry, probed, refusedStatus } from "./model";
 import { probeFailure } from "./probeFailure";
 
 /** Typing settles this long before the dialog probes what changed. */
@@ -18,12 +19,19 @@ export type Update = (input: string, change: (entry: Entry) => Entry) => void;
 /** A failed probe: the refusal of an option stays on the row, whose own the probe's `options` are; any other failure fails it. */
 function failedProbe(entry: Entry, error: unknown): Entry {
   const place = placeOf(error);
-  return place === undefined ? probed(entry, { kind: "failed", reason: probeFailure(error) }) : { ...probed(entry, { kind: "refused" }), refusals: refusalAt({ ...place, scope: "own" }, typedHeaders(entry.request)) };
+  return place === undefined ? probed(entry, { kind: "failed", reason: probeFailure(error) }) : { ...probed(entry, refusedStatus(entry)), refusals: refusalAt({ ...place, scope: "own" }, typedHeaders(entry.request)) };
 }
 
 export function createProber(api: EngineApi, entries: () => readonly Entry[], update: Update) {
   /** The probe each input is waiting on. */
   const latest = new Map<string, number>();
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Forgets what is waiting or in flight for a row, so no answer or timer of the past reaches it. */
+  const cancel = (input: string) => {
+    clearTimeout(timers.get(input));
+    timers.delete(input);
+    latest.set(input, (latest.get(input) ?? 0) + 1);
+  };
   const probe = (input: string) => {
     const run = (latest.get(input) ?? 0) + 1;
     latest.set(input, run);
@@ -35,11 +43,10 @@ export function createProber(api: EngineApi, entries: () => readonly Entry[], up
       (error: unknown) => isLatest() && update(input, (entry) => failedProbe(entry, error)),
     );
   };
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const reprobe = (input: string) => {
     clearTimeout(timers.get(input));
     timers.set(input, setTimeout(() => probe(input), PROBE_DELAY_MS));
   };
   onCleanup(() => timers.forEach((pending) => clearTimeout(pending)));
-  return { probe, reprobe };
+  return { probe, reprobe, cancel };
 }

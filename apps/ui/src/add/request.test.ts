@@ -220,7 +220,7 @@ describe("adding with options", () => {
     expect(form.selected()?.refusals.headers).toEqual({ text: "Header 3's value can't be used: it must be printable ASCII, at most 8 KiB.", header: { row: 2, part: "value" } });
   });
 
-  it("lets a row refused at add time go ahead once the field is edited, by checking it again", async () => {
+  it("lets a row refused at add time go ahead once the field is edited", async () => {
     const refuse = refusing("job.add", { field: "maxConnections", path: "inputs[0].options.maxConnections" });
     const { form } = await open([LINK], refuse);
     form.changeRequest(LINK, { connections: "6" });

@@ -28,7 +28,7 @@ export type Status =
   | { kind: "checking" }
   | { kind: "ready"; probe: ProbeResult }
   /** The engine refused an Advanced option; the refusal is on the entry, under its field. */
-  | { kind: "refused" }
+  | { kind: "refused"; /** What the probe found before the refusal, kept so clearing it needs no new probe. */ probe?: ProbeResult }
   | { kind: "failed"; reason: string };
 
 /** What to do with an input that is already a job. */
@@ -112,6 +112,12 @@ export function addInput(entry: Entry): AddInput {
     return entry.input;
   }
   return { input: entry.input, ...(name === "" ? {} : { name }), ...checksum, ...(options === undefined ? {} : { options }) };
+}
+
+/** The refusal's status for a row: it keeps the probe's answer the row had. */
+export function refusedStatus(entry: Entry): Status {
+  const probe = entry.status.kind === "ready" || entry.status.kind === "refused" ? entry.status.probe : undefined;
+  return probe === undefined ? { kind: "refused" } : { kind: "refused", probe };
 }
 
 /** A failed probe unchecks its row (FEATURES §5 "Probe failed"); a later probe that succeeds checks it again. */
