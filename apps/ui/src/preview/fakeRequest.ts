@@ -154,17 +154,17 @@ export function updatedView(current: RequestView | undefined, change: OptionsCha
   return Object.keys(shown).length === 0 ? undefined : shown;
 }
 
-/** Jobs whose first read of their request options answers late, as a keychain that takes a while does. */
+/** Jobs whose reads of their request options answer late, as a keychain that takes a while does. */
 export class SlowRequestReads {
-  private readonly slow: Set<string>;
+  private readonly slow: ReadonlySet<string>;
 
   constructor(ids: readonly string[] = []) {
     this.slow = new Set(ids);
   }
 
-  /** Answers when the options can be read: the first time takes `SLOW_REQUEST_MS` for a slow job. */
+  /** Answers when the options can be read: `SLOW_REQUEST_MS` for a slow job, on each visit to it. */
   async ready(id: string): Promise<void> {
-    if (this.slow.delete(id)) {
+    if (this.slow.has(id)) {
       await new Promise((resolve) => setTimeout(resolve, SLOW_REQUEST_MS));
     }
   }

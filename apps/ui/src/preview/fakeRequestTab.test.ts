@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FakeEngine } from "./engine";
 import { SLOW_REQUEST_MS } from "./jobs";
-import { FINISHED, NO_OPTIONS, EVERYTHING_SAVED, READ_LOCKED, SLOW } from "./requestJobs";
+import readme from "../../README.md?raw";
+import { FINISHED, NO_OPTIONS, EVERYTHING_SAVED, READ_LOCKED, RECOVERS, SLOW } from "./requestJobs";
+import { READS_BEFORE_RECOVERY } from "./fakeKeychain";
 import { SCENARIOS } from "./scenario";
 
 async function request() {
@@ -29,17 +31,39 @@ describe("the request scenario", () => {
     expect(jobs.find((entry) => entry.name === FINISHED)?.state).toBe("complete");
   });
 
-  it("answers the first read of a slow job late and the next at once", async () => {
+  it("answers every read of a slow job late, on each visit", async () => {
     const { read } = await request();
     const answered = vi.fn();
 
-    void read(SLOW).then(answered);
-    await vi.advanceTimersByTimeAsync(SLOW_REQUEST_MS - 1);
-    expect(answered).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(answered).toHaveBeenCalledTimes(1);
+    for (const visit of [1, 2]) {
+      void read(SLOW).then(answered);
+      await vi.advanceTimersByTimeAsync(SLOW_REQUEST_MS - 1);
+      expect(answered).toHaveBeenCalledTimes(visit - 1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(answered).toHaveBeenCalledTimes(visit);
+    }
+  });
 
-    await expect(read(SLOW)).resolves.toMatchObject({ name: SLOW });
+  it("fails the reads of a locked keychain that opens, then answers, and fails the next visit again", async () => {
+    const { read } = await request();
+
+    for (const visit of [1, 2]) {
+      for (let failed = 0; failed < READS_BEFORE_RECOVERY; failed += 1) {
+        await expect(read(RECOVERS)).rejects.toMatchObject({ data: { error: { detail: "credentials_unavailable" } } });
+      }
+      await expect(read(RECOVERS), `visit ${visit}`).resolves.toMatchObject({ name: RECOVERS });
+    }
+  });
+
+  it("names every job it seeds, in its description and in the README", async () => {
+    const { jobs } = await request();
+    const row = readme.split("\n").find((line) => line.startsWith("| `request` |")) ?? "";
+
+    for (const { name } of jobs.filter((entry) => entry.name.startsWith("options-"))) {
+      const word = name.replace(/\.iso$/, "");
+      expect(SCENARIOS.request.description, name).toContain(word);
+      expect(row, name).toContain(word);
+    }
   });
 
   it("fails reading as the keychain does", async () => {

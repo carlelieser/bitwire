@@ -2,7 +2,7 @@
 
 import type { AddEntry, AddResult, ChecksumView, JobAddParams, JobFilter, JobGetParams, JobListParams, JobMoveParams, JobProbeParams, JobView, ListResult, OptionsChange, ProbeResult, RequestView } from "../engine/rpc.gen";
 import type { EventBus } from "./events";
-import { checkKeychain, checkKeychainAdd } from "./fakeKeychain";
+import { checkKeychain, checkKeychainAdd, RecoveringKeychain } from "./fakeKeychain";
 import { cleared, givenChecksums, withoutFailedPieces, withUser } from "./fakeChecksums";
 import { detailOf } from "./jobs";
 import { placed } from "./order";
@@ -31,6 +31,7 @@ export class FakeJobs {
   private readonly jobs = new Map<string, JobView>();
   /** What each job's requests carry, as `job.get` shows it; never a value. */
   private readonly requests = new Map<string, RequestView>();
+  private readonly recovering = new RecoveringKeychain();
   private readonly bus: EventBus;
   private readonly defaultQueue: string;
   private nextId: number;
@@ -80,6 +81,7 @@ export class FakeJobs {
     }
     if (params.include.includes("request")) {
       checkKeychain(entry, "read");
+      this.recovering.check(entry);
     }
     const request = params.include.includes("request") ? { request: this.requests.get(entry.id) ?? {} } : {};
     return { ...entry, ...detailOf(entry), ...request };

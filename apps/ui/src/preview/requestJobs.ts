@@ -16,7 +16,8 @@ export const READ_LOCKED = "options-keychain-read-locked.iso";
 export const READ_LOST = "options-keychain-read-lost.iso";
 export const SAVE_LOCKED = "options-keychain-save-locked.iso";
 export const SAVE_LOST = "options-keychain-save-lost.iso";
-export const SLOW = "options-slow-first-read.iso";
+export const SLOW = "options-slow-read.iso";
+export const RECOVERS = "options-keychain-read-recovers.iso";
 export const FINISHED = "options-finished.iso";
 
 const VIEWS: Readonly<Record<string, RequestView>> = {
@@ -33,6 +34,7 @@ const VIEWS: Readonly<Record<string, RequestView>> = {
   [SAVE_LOST]: { cookies: { count: 1, names: ["session"] } },
   [RUNNING]: { headerNames: ["X-Token"] },
   [SLOW]: { headerNames: ["Authorization"], cookies: { count: 1, names: ["session"] }, userAgent: "Mozilla/5.0 (preview)" },
+  [RECOVERS]: { headerNames: ["Authorization"], cookies: { count: 1, names: ["session"] } },
   [FINISHED]: { referrerOrigin: "https://example.com" },
 };
 
@@ -62,10 +64,10 @@ export function requestJobs(now: number): SampleJobs {
   return sample(seeds(now), now);
 }
 
-/** The Request tab's downloads: the options' ones, a finished one, which has no **Edit…**, and one whose first read is slow. */
+/** The Request tab's downloads: the options' ones, a finished one, which has no **Edit…**, one whose reads are slow, and one whose locked keychain opens. */
 export function requestTabJobs(now: number): SampleJobs {
   const finished = { name: FINISHED, state: "complete" as const, totalBytes: GB, completedBytes: GB, completedAt: now - 60, elapsedSeconds: 90 };
-  const jobs = sample([...seeds(now), { ...paused, name: SLOW }, finished], now);
+  const jobs = sample([...seeds(now), { ...paused, name: SLOW }, { ...paused, name: RECOVERS }, finished], now);
   const slow = jobs.jobs.find((entry) => entry.name === SLOW)?.id;
   return { ...jobs, slowRequests: slow === undefined ? [] : [slow] };
 }
