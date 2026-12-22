@@ -6,10 +6,11 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, ByteStream, ProtocolError, Retry};
+use bw_core::ports::{AdapterFailure, ByteStream, ContentDigests, ProtocolError, Retry};
 use bw_testkit::fakes::Changes;
 use bytes::Bytes;
 use tokio::sync::watch;
+use url::Url;
 
 const CHUNK: usize = 4 * 1024;
 
@@ -110,5 +111,12 @@ impl ByteStream for GatedStream {
         let end = (start + CHUNK).min(usize::try_from(self.end).expect("small"));
         self.position = end as u64;
         Ok(Some(self.body.slice(start..end)))
+    }
+    fn content_digests(&self) -> Option<&ContentDigests> {
+        None
+    }
+
+    fn answered_by(&self) -> Option<&Url> {
+        None
     }
 }
