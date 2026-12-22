@@ -7,6 +7,17 @@ use bw_store_sqlite::{SqliteStore, current_schema, latest_schema};
 use bw_testkit::contract;
 use rusqlite::Connection;
 
+fn main_queue() -> QueueRecord {
+    QueueRecord {
+        id: QueueId::from_parts(1, 1),
+        name: "Main".into(),
+        max_active: 3,
+        directory: None,
+        is_paused: false,
+        position: 0,
+    }
+}
+
 #[tokio::test]
 async fn in_memory_store_meets_the_contract() {
     contract::state::run(&SqliteStore::in_memory().expect("open")).await;
@@ -22,14 +33,7 @@ async fn file_store_meets_the_contract() {
 async fn data_survives_reopening() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("bitwire.db");
-    let queue = QueueRecord {
-        id: QueueId::from_parts(1, 1),
-        name: "Main".into(),
-        max_active: 3,
-        directory: None,
-        is_paused: false,
-        position: 0,
-    };
+    let queue = main_queue();
     let store = SqliteStore::open(&path).expect("open");
     store
         .commit(vec![StateWrite::PutQueue(queue.clone())])
@@ -141,14 +145,7 @@ fn queued(queue: QueueId, secret: &str) -> JobRecord {
 async fn a_purged_job_leaves_nothing_in_the_files() {
     let dir = tempfile::tempdir().expect("temp dir");
     let store = SqliteStore::open(&dir.path().join("bitwire.db")).expect("open");
-    let queue = QueueRecord {
-        id: QueueId::from_parts(1, 1),
-        name: "Main".into(),
-        max_active: 3,
-        directory: None,
-        is_paused: false,
-        position: 0,
-    };
+    let queue = main_queue();
     let secret = "private-holiday-photos";
     let job = queued(queue.id, secret);
     let writes = vec![StateWrite::PutQueue(queue), StateWrite::put_job(job.clone())];
