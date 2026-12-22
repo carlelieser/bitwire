@@ -1,9 +1,9 @@
-//! History search and filters over 10,000 and 100,000 jobs on an on-disk
-//! database (FEATURES F-3.4: under 100 ms over 100k rows). Each lookup
-//! reads one `job.list` page of 101 jobs.
+//! History search and filters over 100,000 and 1,000,000 jobs on an
+//! on-disk database (FEATURES F-3.4: under 100 ms over 100k rows). Each
+//! lookup reads one `job.list` page of 101 jobs.
 
 use bw_core::ids::{JobId, QueueId};
-use bw_core::job::{JobState, State};
+use bw_core::job::{JobState, PauseReason, State};
 use bw_core::locator::Locator;
 use bw_core::ports::{
     JobMatch, JobQuery, JobRecord, QueueRecord, SizeRange, StatePort, StateWrite, TimeRange,
@@ -22,11 +22,23 @@ const WORDS: [&str; 10] = [
 ];
 const HOSTS: [&str; 7] = ["releases", "cdn", "mirror", "files", "media", "dl", "static"];
 const STATES: [State; 4] = [State::Complete, State::Complete, State::Complete, State::Queued];
+/// The newest jobs, the only ones paused.
+const PAUSED_AT_END: u64 = 50;
 const BATCH: u64 = 1_000;
 const PAGE: usize = 101;
 const FIRST_ADDED: i64 = 1_700_000_000;
 
-fn job(n: u64) -> JobRecord {
+fn state(n: u64, jobs: u64) -> State {
+    if n >= jobs - PAUSED_AT_END {
+        return State::Paused {
+            reason: PauseReason::User,
+            resume_step: None,
+        };
+    }
+    STATES[usize::try_from(n % 4).expect("small")]
+}
+
+fn job(n: u64, jobs: u64) -> JobRecord {
     let word = WORDS[usize::try_from(n % 10).expect("small")];
     let host = HOSTS[usize::try_from(n % 7).expect("small")];
     let url = format!("https://{host}.example.com/files/{word}/{n}.iso");
@@ -35,7 +47,7 @@ fn job(n: u64) -> JobRecord {
         queue: if n.is_multiple_of(1_000) { RARE } else { MAIN },
         name: format!("{word}-{n}.iso"),
         input: Locator::parse(&url).expect("URL"),
-        state: STATES[usize::try_from(n % 4).expect("small")],
+        state: state(n, jobs),
         directory: None,
         total_bytes: (!n.is_multiple_of(13)).then_some((n % 1_000) * 1_000_000),
         completed_bytes: 0,
@@ -79,7 +91,7 @@ fn fill(store: &SqliteStore, runtime: &Runtime, jobs: u64) {
     runtime.block_on(store.commit(queues)).expect("queues");
     for start in (0..jobs).step_by(usize::try_from(BATCH).expect("small")) {
         let writes = (start..start + BATCH)
-            .map(|n| StateWrite::put_job(job(n)))
+            .map(|n| StateWrite::put_job(job(n, jobs)))
             .collect();
         runtime.block_on(store.commit(writes)).expect("jobs");
     }
@@ -109,7 +121,37 @@ fn filtered(jobs: u64) -> JobMatch {
     }
 }
 
-fn lookups(jobs: u64) -> Vec<(&'static str, JobMatch)> {
+/// The word every job has, queued, added in the newest hundredth.
+fn every_word_narrowed(jobs: u64) -> JobMatch {
+    let newest = FIRST_ADDED + i64::try_from(jobs - jobs / 100).expect("small") * 60;
+    JobMatch {
+        states: vec![JobState::Queued],
+        added: TimeRange {
+            since: Some(Timestamp(newest)),
+            before: None,
+        },
+        ..text("example")
+    }
+}
+
+fn first_page(filter: JobMatch) -> JobQuery {
+    JobQuery {
+        filter,
+        after: None,
+        limit: PAGE,
+    }
+}
+
+/// The page that starts nine tenths of the way through the jobs.
+fn deep(filter: JobMatch, jobs: u64) -> JobQuery {
+    let n = jobs - jobs / 10;
+    JobQuery {
+        after: Some(job(n, jobs).id),
+        ..first_page(filter)
+    }
+}
+
+fn lookups(jobs: u64) -> Vec<(&'static str, JobQuery)> {
     let rare = JobMatch {
         queue: Some(RARE),
         ..JobMatch::default()
@@ -118,30 +160,34 @@ fn lookups(jobs: u64) -> Vec<(&'static str, JobMatch)> {
         states: vec![JobState::Queued],
         ..text("photos")
     };
+    let paused = JobMatch {
+        states: vec![JobState::Paused],
+        ..JobMatch::default()
+    };
     vec![
-        ("all", JobMatch::default()),
-        ("word", text("ubuntu")),
-        ("two_words", text("mirror ubun")),
-        ("one_letter", text("u")),
-        ("one_job", text(&(jobs / 2).to_string())),
-        ("no_match", text("zzz")),
-        ("filters", filtered(jobs)),
-        ("rare_queue", rare),
-        ("word_and_state", word_and_state),
+        ("all", first_page(JobMatch::default())),
+        ("word", first_page(text("ubuntu"))),
+        ("two_words", first_page(text("mirror ubun"))),
+        ("one_letter", first_page(text("u"))),
+        ("one_job", first_page(text(&(jobs / 2).to_string()))),
+        ("no_match", first_page(text("zzz"))),
+        ("every_word", first_page(text("example"))),
+        ("every_word_narrowed", first_page(every_word_narrowed(jobs))),
+        ("filters", first_page(filtered(jobs))),
+        ("rare_queue", first_page(rare)),
+        ("rare_state_at_end", first_page(paused)),
+        ("word_and_state", first_page(word_and_state)),
+        ("deep_cursor", deep(JobMatch::default(), jobs)),
+        ("every_word_deep_cursor", deep(text("example"), jobs)),
     ]
 }
 
-fn measure(runtime: &Runtime, jobs: u64) {
+fn measure(runtime: &Runtime, jobs: u64, iterations: u32) {
     let dir = tempfile::tempdir().expect("temp dir");
     let store = SqliteStore::open(&dir.path().join("bench.db")).expect("open");
     fill(&store, runtime, jobs);
-    for (name, filter) in lookups(jobs) {
-        let query = JobQuery {
-            filter,
-            after: None,
-            limit: PAGE,
-        };
-        bench::per_iteration(&format!("store/find_{name}_{}k", jobs / 1_000), 20, || {
+    for (name, query) in lookups(jobs) {
+        bench::per_iteration(&format!("store/find_{name}_{}k", jobs / 1_000), iterations, || {
             runtime.block_on(store.find_jobs(&query)).expect("find");
         });
     }
@@ -151,6 +197,6 @@ fn main() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .build()
         .expect("runtime");
-    measure(&runtime, 10_000);
-    measure(&runtime, 100_000);
+    measure(&runtime, 100_000, 10);
+    measure(&runtime, 1_000_000, 2);
 }
