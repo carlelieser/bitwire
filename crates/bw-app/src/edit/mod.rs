@@ -13,6 +13,7 @@ use bw_core::ids::{JobId, QueueId};
 use bw_core::job::State;
 use bw_core::path::ConflictPolicy;
 use bw_core::ports::{DomainEvent, JobRecord};
+use bw_core::request_rules::{RequestField, RequestRefusal};
 
 use crate::engine::absolute;
 use crate::jobs::Placement;
@@ -60,6 +61,9 @@ impl Engine {
         }
         self.check_place(&job, &change).await?;
         let name = change.name.as_deref().map(valid_name).transpose()?;
+        if change.conflict == Some(ConflictPolicy::Overwrite) && name.is_none() {
+            self.refuse_unnamed(&job).await?;
+        }
         change.request.check().map_err(AppError::RequestOption)?;
         check_connections(change.max_connections.flatten()).map_err(AppError::RequestOption)?;
         let options = Options {
@@ -131,6 +135,18 @@ impl Engine {
         };
         jobs.update(id, change, writes).await?;
         jobs.events.publish(DomainEvent::JobUpdated { job: id });
+        Ok(())
+    }
+
+    /// Refuses `overwrite` for a job whose name the server may still
+    /// change: the job editor shows the name a file is replaced under.
+    async fn refuse_unnamed(&self, job: &JobRecord) -> Result<(), AppError> {
+        let resources = self.core.shared.jobs.state.resources(job.id).await?;
+        if resources.is_empty() {
+            let reason = "overwrite needs the file's name, so the file it replaces is known";
+            let refusal = RequestRefusal::new(RequestField::Conflict, reason);
+            return Err(AppError::RequestOption(refusal));
+        }
         Ok(())
     }
 

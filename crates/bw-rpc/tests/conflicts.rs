@@ -144,3 +144,42 @@ async fn an_unknown_policy_is_invalid_params_wherever_it_is_given() {
     }
     assert_eq!(peer.ok("job.list", json!({})).await["jobs"], json!([]));
 }
+
+#[tokio::test(start_paused = true)]
+async fn overwrite_without_the_files_own_name_is_refused_where_it_is_given() {
+    let mut peer = Peer::ready().await;
+    let own = json!({ "inputs": [{ "input": URL, "options": { "conflict": "overwrite" } }] });
+    let shared = json!({ "inputs": [URL], "options": { "conflict": "overwrite" } });
+    let refusals = [(own, "inputs[0].options.conflict"), (shared, "options.conflict")];
+
+    for (params, path) in refusals {
+        let error = peer.call("job.add", params).await.error.expect("refused");
+
+        assert_eq!(error.code, 1104);
+        assert_eq!(
+            error.data,
+            json!({ "kind": "invalid_input", "field": "conflict", "path": path })
+        );
+    }
+    assert_eq!(peer.ok("job.list", json!({})).await["jobs"], json!([]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn job_update_refuses_overwrite_until_the_name_is_known() {
+    let (mut peer, _queue) = with_a_file_of_its_name().await;
+    let id = peer.ok("job.add", json!({ "inputs": [URL] })).await["jobs"][0]["id"].clone();
+
+    let refused = peer
+        .call("job.update", json!({ "id": id, "conflict": "overwrite" }))
+        .await
+        .error
+        .expect("refused");
+    let named = json!({ "id": id, "conflict": "overwrite", "name": "other.bin" });
+    let updated = peer.ok("job.update", named).await;
+
+    assert_eq!(
+        refused.data,
+        json!({ "kind": "invalid_input", "field": "conflict", "path": "conflict" })
+    );
+    assert_eq!(updated["conflict"], "overwrite");
+}

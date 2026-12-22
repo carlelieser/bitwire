@@ -18,6 +18,9 @@ use crate::queues::queue_id;
 use crate::request::{refused, request_change, request_context};
 use crate::{Outcome, parse, reply};
 
+/// Why `overwrite` was refused, without the input.
+const OVERWRITE_NEEDS_NAME: &str = "overwrite needs the file's name, so the file it replaces is known";
+
 /// Checks every input before adding any, so one bad input adds nothing.
 pub async fn add(engine: &Engine, params: Value) -> Outcome {
     let params: AddParams = parse(params)?;
@@ -138,6 +141,9 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
             entry_checksums(entry).map_err(EntryError::Other)?,
         ),
     };
+    if own.conflict == Some(ConflictPolicy::Overwrite) && name.is_none() {
+        return Err(unnamed_overwrite(input));
+    }
     Ok(NewJob {
         job,
         name,
@@ -146,6 +152,18 @@ fn new_job(job: AddJob, input: &AddInput, shared: &Shared) -> Result<NewJob, Ent
         context: own.context,
         max_connections: own.max_connections,
     })
+}
+
+/// The refusal of `overwrite` for an input without its own name: the add
+/// dialog shows the name a file is replaced under, which a server's
+/// suggestion would change. The path is where the `overwrite` is.
+fn unnamed_overwrite(input: &AddInput) -> EntryError {
+    let refusal = RequestRefusal::new(RequestField::Conflict, OVERWRITE_NEEDS_NAME);
+    let is_own = input.own_options().is_some_and(|own| own.conflict.is_some());
+    if is_own {
+        return EntryError::Option(refusal);
+    }
+    EntryError::Other(refused(refusal.within(OPTIONS)))
 }
 
 /// The shared options with an entry's own in place of those of the same

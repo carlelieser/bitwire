@@ -662,6 +662,9 @@ Free-form tags on jobs; filter and rules can match on tags.
 - Files appear at their final name only when complete and verified.
 - Conflict policy when the name exists: rename (`name (1).ext`, default),
   overwrite, skip, fail. The add dialog warns when the target already exists.
+  Overwrite from the add dialog needs the row's own name: the dialog shows
+  the name it will replace, which a server's suggestion would change; the
+  `storage.conflict` setting also applies to suggested names.
   A job's policy is fixed when it is added (its own, else the setting as
   it is then), so changing the setting never changes what a queued or
   running download does to an existing file.

@@ -1238,6 +1238,15 @@ Conventions:
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored.
+- `conflict: "overwrite"`, an entry's own or the shared one, is accepted
+  only for an entry with its own `name`, so the file it replaces is the one
+  the add dialog shows; otherwise it is `invalid_input` with `data.field`
+  `conflict` and `data.path` where the `overwrite` is
+  (`inputs[0].options.conflict`, or `options.conflict`). `job.update`
+  takes it once the job's name is known (the job was added with its name
+  or has been probed) or with `name` in the same update, else `data.path`
+  `conflict`. `storage.conflict: "overwrite"` applies to names the server
+  suggests.
 - A refused request option or connection limit is `invalid_input` with
   `data.field` and `data.path`, where the refused value is in the params:
   `options.headers[1].value` for `job.add` and `job.probe`,
