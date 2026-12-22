@@ -6,7 +6,7 @@ use bw_core::api::engine::{EngineLimits, SetLimitsParams};
 use bw_core::api::settings::{SettingsPatch, SettingsResetParams};
 use serde_json::Value;
 
-use crate::jobs::app_error;
+use crate::errors::app_error;
 use crate::{Outcome, parse, reply};
 
 pub fn get(engine: &Engine) -> Outcome {
