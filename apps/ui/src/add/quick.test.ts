@@ -10,7 +10,7 @@ import { routeToAdd, singleLink } from "./quick";
 const LINK = "https://a.example/big.iso";
 
 function job(id: string, name: string): JobView {
-  return { id, queue: "q1", name, input: LINK, state: "queued", completedBytes: 0, createdAt: 0 };
+  return { id, queue: "q1", name, input: LINK, state: "queued", completedBytes: 0, createdAt: 0, conflict: "rename" };
 }
 
 function queue(id: string, isDefault = false): QueueView {

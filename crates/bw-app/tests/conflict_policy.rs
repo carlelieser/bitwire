@@ -161,7 +161,7 @@ async fn a_jobs_own_policy_outranks_the_setting() {
     let done = settled(&fixture, &job).await;
 
     assert_eq!((done.name.as_str(), done.state), ("file.bin", State::Complete));
-    assert_eq!(done.conflict, Some(ConflictPolicy::Overwrite));
+    assert_eq!(done.conflict.policy, ConflictPolicy::Overwrite);
     assert_eq!(file(&fixture, "file.bin").as_deref(), Some(&body()[..]));
 }
 
@@ -180,4 +180,24 @@ async fn a_patched_setting_applies_to_jobs_without_their_own() {
     let done = settled(&fixture, &job).await;
 
     assert_eq!((job.name.as_str(), done.state), ("file.bin", file_exists()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_keeps_the_policy_it_was_added_under_when_the_setting_changes() {
+    let fixture = under(ConflictPolicy::Rename, GatedProtocol::gated_at(2 * BLOCK)).await;
+    let job = fixture.engine.add(download()).await.expect("add");
+    fixture.wait_for(job.id, |job| job.completed_bytes >= BLOCK).await;
+    let change = SettingsPatch {
+        conflict: Some(ConflictPolicy::Fail),
+        ..SettingsPatch::default()
+    };
+    fixture.engine.patch_settings(&change).await.expect("patch");
+    put_theirs(&fixture);
+
+    fixture.protocol.release();
+
+    let done = fixture.wait_for_state(job.id, State::Complete).await;
+    assert_eq!(done.name, "file (1).bin");
+    assert_eq!(done.conflict.policy, ConflictPolicy::Rename);
+    assert_eq!(file(&fixture, "file.bin").as_deref(), Some(THEIRS));
 }

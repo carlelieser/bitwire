@@ -39,8 +39,8 @@ pub struct NewJob {
     /// What the user says the file's digest is, and one published next to
     /// it, each with its origin.
     pub checksums: Vec<Checksum>,
-    /// What the job does when a file has its name; `None` follows
-    /// `storage.conflict`.
+    /// What the job does when a file has its name; `None` takes
+    /// `storage.conflict` as it is now, and the job keeps it.
     pub conflict: Option<ConflictPolicy>,
     /// What its requests carry; stored sealed, and only when not empty.
     pub context: RequestContext,
@@ -195,7 +195,7 @@ impl Engine {
             max_connections: new.max_connections,
             ignores_content_digest: false,
             has_seen_content_digest: false,
-            conflict: new.conflict,
+            conflict: new.conflict.unwrap_or(shared.settings.get().conflict).into(),
         };
         Ok((record, name.map(|_| id)))
     }

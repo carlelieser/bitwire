@@ -11,7 +11,7 @@ use bw_core::checksum::Digest;
 use bw_core::job::{Failure, JobErrorKind, PauseReason, State, StepIndex};
 use bw_core::locator::Locator;
 use bw_core::path::ConflictPolicy;
-use bw_core::ports::{HostProfile, JobRecord, QueueRecord, StateError, StateErrorKind};
+use bw_core::ports::{HostProfile, JobConflict, JobRecord, QueueRecord, StateError, StateErrorKind};
 use bw_core::time::Timestamp;
 use bw_core::validator::{InfoHash, Validator};
 use rusqlite::Row;
@@ -96,9 +96,9 @@ pub fn decode_validator(text: &str) -> Option<Validator> {
     }
 }
 
-/// `{"directory": "...", "maxConnections": 4, "conflict": "..."}`, each
-/// key only when set. Directories arrive as JSON strings over RPC, so they
-/// are UTF-8.
+/// `{"directory": "...", "maxConnections": 4, "conflict": "..."}`, the
+/// first two only when set. Directories arrive as JSON strings over RPC, so
+/// they are UTF-8.
 pub fn encode_options(job: &JobRecord) -> String {
     let mut options = serde_json::Map::new();
     if let Some(directory) = &job.directory {
@@ -108,10 +108,8 @@ pub fn encode_options(job: &JobRecord) -> String {
     if let Some(count) = job.max_connections {
         options.insert("maxConnections".to_owned(), serde_json::Value::from(count));
     }
-    if let Some(conflict) = job.conflict {
-        let value = serde_json::to_value(conflict).expect("a conflict policy is a JSON string");
-        options.insert("conflict".to_owned(), value);
-    }
+    let conflict = serde_json::to_value(job.conflict.policy).expect("a conflict policy is a JSON string");
+    options.insert("conflict".to_owned(), conflict);
     serde_json::Value::Object(options).to_string()
 }
 
@@ -125,13 +123,17 @@ pub fn decode_max_connections(text: &str) -> Option<Option<u16>> {
     }
 }
 
-/// The conflict policy from stored options; `None` when the JSON is damaged.
-pub fn decode_conflict(text: &str) -> Option<Option<ConflictPolicy>> {
+/// The conflict policy from stored options; `None` when the JSON is
+/// damaged. A job stored before jobs kept their policy was always placed
+/// under `Rename`, so it keeps that.
+pub fn decode_conflict(text: &str) -> Option<JobConflict> {
     let options: serde_json::Value = serde_json::from_str(text).ok()?;
-    match options.get("conflict") {
-        None => Some(None),
-        Some(conflict) => serde_json::from_value(conflict.clone()).ok().map(Some),
-    }
+    let Some(conflict) = options.get("conflict") else {
+        return Some(ConflictPolicy::Rename.into());
+    };
+    serde_json::from_value::<ConflictPolicy>(conflict.clone())
+        .ok()
+        .map(JobConflict::from)
 }
 
 /// The directory from stored options; `None` when the JSON is damaged.

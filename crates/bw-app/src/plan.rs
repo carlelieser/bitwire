@@ -131,7 +131,7 @@ impl Attempt<'_> {
 
     /// Fails a job under `Skip` whose name a file has, before it fetches.
     async fn refuse_skipped(&self, job: &JobRecord, target: &TargetPath) -> Result<(), Halt> {
-        if self.shared.conflict(job) != ConflictPolicy::Skip {
+        if job.conflict.policy != ConflictPolicy::Skip {
             return Ok(());
         }
         let is_taken = self.shared.storage.exists(target).await.map_err(storage_halt)?;

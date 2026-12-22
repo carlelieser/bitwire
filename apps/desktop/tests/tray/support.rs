@@ -12,7 +12,7 @@ pub const NOW: i64 = 1_000_000;
 pub fn job(id: &str, state: &str, more: Value) -> Value {
     let mut job = json!({
         "id": id, "queue": "main", "name": format!("{id}.zip"), "input": "https://example.com/a",
-        "state": state, "completedBytes": 0, "createdAt": 1, "directory": "/downloads",
+        "state": state, "completedBytes": 0, "createdAt": 1, "conflict": "rename", "directory": "/downloads",
     });
     job.as_object_mut()
         .expect("object")

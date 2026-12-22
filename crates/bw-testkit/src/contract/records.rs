@@ -162,10 +162,10 @@ async fn a_conflict_policy_reads_back(state: &dyn StatePort) {
         ConflictPolicy::Skip,
         ConflictPolicy::Fail,
     ];
-    for conflict in policies.map(Some).into_iter().chain([None]) {
+    for conflict in policies {
         let mut record = job(36, MAIN, "chosen.iso", "https://example.com/chosen.iso");
         record.directory = Some(std::env::temp_dir().join("chosen"));
-        record.conflict = conflict;
+        record.conflict = conflict.into();
         commit(state, vec![StateWrite::put_job(record.clone())]).await;
 
         let stored = state.job(record.id).await.expect("job");

@@ -210,7 +210,7 @@ fn active_job(queue: bw_core::ids::QueueId) -> JobRecord {
         max_connections: None,
         ignores_content_digest: false,
         has_seen_content_digest: false,
-        conflict: None,
+        conflict: Default::default(),
     }
 }
 

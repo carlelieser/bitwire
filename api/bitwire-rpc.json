@@ -996,6 +996,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "conflict": {
+            "$ref": "#/components/schemas/ConflictPolicy",
+            "description": "What the job does when a file already has its name, fixed when it\nwas added unless `job.update` changed it."
+          },
           "connections": {
             "description": "Only from `job.get` with `include: [\"connections\"]`.",
             "items": {
@@ -1188,7 +1192,8 @@
           "input",
           "state",
           "completedBytes",
-          "createdAt"
+          "createdAt",
+          "conflict"
         ],
         "type": "object"
       },

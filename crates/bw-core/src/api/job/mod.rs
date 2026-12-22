@@ -20,7 +20,8 @@ use super::commands::{ConnectionView, SegmentsView};
 use super::request::RequestView;
 use crate::checksum::Algorithm;
 use crate::job::{Failure, State};
-use crate::ports::{FailureDetail, JobRecord};
+use crate::path::ConflictPolicy;
+use crate::ports::{DiskFull, FailureDetail, JobRecord};
 
 /// A job as clients see it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -79,6 +80,9 @@ pub struct JobView {
     /// The job's own connection limit; absent when it uses `connections.per_job`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_connections: Option<u16>,
+    /// What the job does when a file already has its name, fixed when it
+    /// was added unless `job.update` changed it.
+    pub conflict: ConflictPolicy,
     /// Only from `job.get` with `include: ["segments"]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<SegmentsView>,
@@ -125,6 +129,15 @@ pub struct DiskFullView {
     pub needed_bytes: Option<u64>,
 }
 
+impl From<&DiskFull> for DiskFullView {
+    fn from(full: &DiskFull) -> Self {
+        Self {
+            volume: full.volume.clone(),
+            needed_bytes: full.needed_bytes,
+        }
+    }
+}
+
 /// Why a paused job waits, or what a failed one failed with.
 fn reason(job: &JobRecord) -> (Option<PausedReason>, Option<JobErrorView>) {
     match job.state {
@@ -153,10 +166,7 @@ impl JobView {
             input: job.input.to_string(),
             state: job.state.into(),
             paused_reason,
-            disk_full: job.disk_full.as_ref().map(|full| DiskFullView {
-                volume: full.volume.clone(),
-                needed_bytes: full.needed_bytes,
-            }),
+            disk_full: job.disk_full.as_ref().map(DiskFullView::from),
             error,
             directory: job.directory.as_ref().map(|folder| folder.display().to_string()),
             total_bytes: job.total_bytes,
@@ -178,6 +188,7 @@ impl JobView {
                 .map(|checksum| ChecksumView::new(checksum, &is_supported, job.ignores_content_digest))
                 .collect(),
             max_connections: job.max_connections,
+            conflict: job.conflict.policy,
             segments: None,
             connections: None,
             request: None,

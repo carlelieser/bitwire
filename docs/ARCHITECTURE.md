@@ -700,8 +700,12 @@ or a few bytes.
 - The part file is synced before each checkpoint commit (`fdatasync` on
   Linux, `fsync` on macOS and FreeBSD, `FlushFileBuffers` on Windows), so the
   persisted segment map never claims bytes the OS has not accepted as durable.
-- A job's conflict policy is its own from `job.add`, else
-  `storage.conflict` as it is when the policy is applied. Two jobs never
+- A job's conflict policy is fixed when it is added: its own from
+  `job.add`, else `storage.conflict` as it is then. It is stored with the
+  job, so a later change to the setting never changes what a queued or
+  running job does to an existing file; only `job.update` changes it. A
+  job stored before jobs kept their policy keeps `Rename`, under which it
+  was always placed. Two jobs never
   share a name: a name another job holds is numbered under every policy.
   A name a file has is numbered at add, and again after the probe, only
   under `Rename`. Under `Skip`, each attempt checks the name after the

@@ -124,7 +124,7 @@ impl Engine {
                 job.max_connections = count;
             }
             if let Some(policy) = conflict {
-                job.conflict = Some(policy);
+                job.conflict = policy.into();
             }
             if let Some(next) = revision {
                 job.context_revision = next;

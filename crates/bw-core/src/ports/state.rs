@@ -227,9 +227,22 @@ pub struct JobRecord {
     /// A response gave a `Content-Digest` worth checking, so the next
     /// attempt asks for pieces from its first request.
     pub has_seen_content_digest: bool,
-    /// What the job does when a file has its name; `None` follows
-    /// `storage.conflict`.
-    pub conflict: Option<ConflictPolicy>,
+    /// What the job does when a file has its name, fixed when it was added.
+    pub conflict: JobConflict,
+}
+
+/// The conflict policy a job keeps from `job.add`, its own or
+/// `storage.conflict` as it was then, so a later change to the setting
+/// never changes what the job does to an existing file (ARCHITECTURE §7.5).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct JobConflict {
+    pub policy: ConflictPolicy,
+}
+
+impl From<ConflictPolicy> for JobConflict {
+    fn from(policy: ConflictPolicy) -> Self {
+        Self { policy }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

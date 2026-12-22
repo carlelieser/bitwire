@@ -21,7 +21,7 @@ fn path_in(folder: &TempDir) -> PathBuf {
 fn job(id: &str, state: &str) -> JobView {
     serde_json::from_value(json!({
         "id": id, "queue": "main", "name": format!("{id}.zip"), "input": "https://example.com/a",
-        "state": state, "completedBytes": 0, "createdAt": 1, "directory": "/downloads",
+        "state": state, "completedBytes": 0, "createdAt": 1, "conflict": "rename", "directory": "/downloads",
     }))
     .expect("job")
 }

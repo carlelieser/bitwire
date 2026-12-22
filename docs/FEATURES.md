@@ -662,6 +662,9 @@ Free-form tags on jobs; filter and rules can match on tags.
 - Files appear at their final name only when complete and verified.
 - Conflict policy when the name exists: rename (`name (1).ext`, default),
   overwrite, skip, fail. The add dialog warns when the target already exists.
+  A job's policy is fixed when it is added (its own, else the setting as
+  it is then), so changing the setting never changes what a queued or
+  running download does to an existing file.
   Results: rename saves under the first free numbered name; overwrite
   replaces the file once the download is complete and verified; skip
   fetches nothing and fails the job with `file_exists`; fail downloads,

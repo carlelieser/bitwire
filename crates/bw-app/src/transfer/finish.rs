@@ -76,7 +76,7 @@ impl Attempt<'_> {
         let placed = self
             .shared
             .storage
-            .finalize(progress.part, self.shared.conflict(&job))
+            .finalize(progress.part, job.conflict.policy)
             .await
             .map_err(not_placed)?;
         let final_name = placed

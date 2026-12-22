@@ -426,6 +426,11 @@ export interface JobView {
   completedAt?: number;
   completedBytes: number;
   /**
+   * What the job does when a file already has its name, fixed when it
+   * was added unless `job.update` changed it.
+   */
+  conflict: ConflictPolicy;
+  /**
    * Only from `job.get` with `include: ["connections"]`.
    */
   connections?: ConnectionView[];
