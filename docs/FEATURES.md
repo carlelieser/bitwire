@@ -979,41 +979,70 @@ the code and data.
 | Element | Placement | Behavior |
 | --- | --- | --- |
 | View title | Left | Sidebar item name and job count in secondary text: "All · 1,284" |
-| Search field | Right, 240 pt | `⌘/Ctrl+F` focuses; matches name, URL, host (F-3.4) 150 ms after the last keystroke; `Esc` clears |
+| Search field | Right, 240 pt | `⌘/Ctrl+F` focuses; matches name, URL, host (F-3.4) 150 ms after the last keystroke; `Esc` clears the text, then leaves for the list; `↓` and `Enter` leave for the list |
 | **Filter** button | Right of search | Popover with the F-3.4 filters: state, queue, category, date added, size; label shows the active count ("Filter · 2") |
 | **Add** button (`+`) | Far right | Opens the add dialog |
 
-**Search** (the field and what it shows; the Filter popover and the palette's
-"Search downloads for…" row are not built yet):
+**Search** (the field and what it shows):
 
 - The field's placeholder is "Search". While empty it shows its shortcut
   (`⌘F` or `Ctrl+F`) at its right end; once it holds text that is a **×**
   button, "Clear search field", which empties the field and keeps the focus
   in it. `⌘/Ctrl+F` focuses the field and selects its text, from anywhere in
-  the window and not while a sheet or dialog is open.
-- `Esc` in a field that holds text clears it and keeps the focus; `Esc` in an
+  the window and not while a sheet or dialog is open; the key is found by its
+  place on the keyboard, so a layout of another script has it too.
+- `Esc` in a field that holds text clears it and keeps the focus. `Esc` in an
   empty field, `↓`, and `Enter` go on to the list, selecting its first row
   when nothing is selected, so the list's keys (selection and keyboard,
-  context menu, detail pane) work on the results as on the whole list.
+  context menu, detail pane) work on the results as on the whole list. While
+  an input method composes, those keys are its own and the field leaves them
+  alone. When the first rows of the search have not come yet, the field
+  waits for them and then goes on; the wait ends if the text changes or the
+  focus leaves the field.
 - The text is trimmed and sent as the `job.list` `query`, which the engine
-  alone interprets (F-3.4); a text that is empty after trimming is no query
-  and shows the whole list at once. The query is read 150 ms after the last
-  keystroke, every page of the answer, and replaces the list: the rows are
-  the jobs of the sidebar view that the query found, in the list's order. The
-  field's text stays across views and across the engine's restarts.
-- While an answer is awaited the list keeps what it shows, dimmed, and the
-  field's icon pulses. An answer to a query that is no longer the field's is
-  dropped.
+  alone interprets (F-3.4); a text that is empty after trimming, or holds
+  only characters that draw nothing (a zero-width space), is no query and
+  shows the whole list at once.
+- The list shows only the jobs of the sidebar view that the query found, in
+  the list's order, and the rows only ever belong to the field's text: from
+  the keystroke that changes it until the first page of its answer comes
+  (also when the window has just reconnected), the list is empty and says
+  "Searching…". Selection, select-all, **Delete**, the context menu, and the
+  bulk actions therefore act on matches alone. The field's text stays across
+  views and across the engine's restarts.
+- Reading: the query is read once the typing has paused for 150 ms, and at
+  the latest 1 s after the first keystroke or event of a run, so steady
+  events cannot starve it. The answer is read a page at a time and each page
+  shows as it arrives: the first rows show after one read of a page once the
+  pause is over (the UI's latency target), and until the last page is in the
+  count says "still reading", the field's icon pulses, and the grid is marked
+  busy. A query that is superseded, or a read the engine's going away cuts
+  off, stops at its next page boundary. The field's text, when it changes,
+  starts a new answer and drops what the old one read.
+- Events keep the answer current without reading all of it (ARCHITECTURE
+  §9.2). A removed job leaves the matches with no read. A job's state change
+  reads nothing: the query matches name, URL, and host only. An update (or a
+  state change that carries one) that changes a job's name or input reads
+  the second the job was added in, to see whether it matches now. An added
+  job reads the jobs added since it, which join the matches. Lost events
+  (`events.resync`), the engine's return, and more than eight renamed jobs
+  at once read the whole answer again; while that is read the rows already
+  shown stay until the last page replaces them. Progress reads nothing.
+  Rows shown stay current from events as always.
+- A read that fails shows "Bitwire couldn't search your downloads: {reason}"
+  in a banner. If the query had results they stay, and the banner says "The
+  list shows the results from before."; if not, the list says "Nothing is
+  listed because the search did not finish. It is tried again on its own.",
+  never "No results". It is tried again after 1 s, then 2 s, doubling up to
+  30 s, and events during that wait do not shorten it. While the engine is
+  away nothing is read and the list keeps its last rows, dimmed; the search
+  is read in full when it returns.
 - The count beside the view's name reads "12 of 1,284": the matches in the
-  view, against all of its jobs.
-- Rows shown stay current from events as always. Who matches is read again,
-  150 ms after the last of them, when a job is added, updated, changes
-  state, or is removed, and when events were lost; progress does not change
-  who matches and reads nothing. A read that fails leaves the results as
-  they were, shows "Bitwire couldn't search your downloads: {reason}" in a
-  banner above the list, and is tried again after 1 s, then 2 s, doubling up
-  to 30 s. While the engine is away nothing is read and the list keeps its
-  last results, dimmed; the search is read again when it returns.
+  view, against all of its jobs; a selected job kept on screen after it
+  stopped matching is not counted. While the answer is not in, the count is
+  the view's jobs alone.
+- A polite live region says "{n} results", "1 result", or "No results" once
+  the answer is read; a refusal keeps its alert.
 - A new query starts with nothing selected. Clearing the search keeps the
   selection. Rows cannot be dragged or moved by key while the list is
   searched.
@@ -1021,8 +1050,9 @@ the code and data.
   where the list was, with **Clear search**, "That search has too many
   words. A search uses at most 16 words." or "That search is too long. A
   search holds at most 1,024 bytes of text.", built from `data.queryLimit`.
-  The field is marked invalid until the text changes. The count then reads
-  the view's jobs alone.
+  The field is marked invalid until the text changes, and the query is not
+  sent again for an event or the engine's return, only when its text
+  changes. The count then reads the view's jobs alone.
 - A search that finds nothing shows "No results for "{query}"" with
   **Clear search**, which empties the field and puts the focus in it
   (Empty states).
