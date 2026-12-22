@@ -28,7 +28,8 @@ async fn the_tray_follows_what_the_engine_says_of_its_limits() {
     let app = app(&desk, &running.data_dir);
     let mut events = link::open_events(&running.data_dir).await.expect("events");
     connect(&app).await;
-    let tray = app.state::<Tray>();
+    // Not the app's own, which its connection keeps current by itself.
+    let tray = Tray::default();
 
     let patch = json!({ "limits.download": "5MB", "limits.presets": ["2MB", "7MB"] });
     session::request(app.handle(), "settings.patch", patch)
