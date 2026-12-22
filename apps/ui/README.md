@@ -7,7 +7,7 @@ in this folder.
 | --- | --- |
 | `pnpm dev` | Vite dev server on port 1420, for the desktop shell |
 | `pnpm check` | Type-check, including the preview |
-| `pnpm test` | Unit tests |
+| `pnpm test` | Unit tests, and the DOM tests (see Testing components) |
 | `pnpm build` | Type-check and production build into `dist/` |
 | `pnpm preview:fake` | Browser preview over a fake engine, on port 1421 or the next free one |
 | `pnpm gen:rpc` | Regenerate `src/engine/rpc.gen.ts` from `api/bitwire-rpc.json` |
@@ -142,3 +142,31 @@ in `docs/TODO.md`. The figures are not a CI gate.
 The refresh that runs four times a second used to redraw every visible row; it
 cost about 5 ms of script in a scrolling page. It now redraws only the rows whose
 job changed (`src/jobs/rowSignals.ts`) and costs about 1.7 ms.
+
+## Testing components
+
+`pnpm test` runs two vitest projects (`vite.config.ts`). `*.test.ts` files run in
+node and test pure code: models, reducers, formatting. `*.dom.test.tsx` files
+run in jsdom and render a component with `@solidjs/testing-library`. The split
+is by file name, so a pure test never pays for a DOM, and a test that needs one
+cannot forget to ask for it.
+
+A test belongs in the DOM environment when what it checks exists only once a
+component is rendered: the order Tab moves focus, where focus goes after a
+dialog closes, what a tab unmounts, an effect that reruns when a prop changes.
+It does not when the behaviour is a function of its inputs: move that logic out
+of the component (as `queueForm.ts` is out of `QueueSheet.tsx`) and test it in
+node. jsdom does no layout, so scrolling, sizes, and CSS are not testable there;
+render those in the preview.
+
+To write one, name the file `Thing.dom.test.tsx` next to `Thing.tsx`, render a
+small host with `render(() => ...)` (give a dialog a trigger button, a tab a
+parent holding the signal), and drive it with `person()` from `src/testing/user.ts`,
+which is `user-event` set up for the fake clock. Query as a user would: by role,
+label, and text, and assert on `document.activeElement` or what is in the
+document. What a test rendered is unmounted after it.
+
+Time is fake in every DOM test (`src/testing/dom.ts`). Never wait on the clock:
+a component that defers work to the next task (a sheet focusing its first field,
+a dialog giving focus back) is run with `settle()`, which advances the fake
+clock by nothing more than that task. No `sleep`, no `waitFor`, no real timers.
