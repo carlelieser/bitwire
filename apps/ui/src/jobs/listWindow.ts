@@ -157,14 +157,14 @@ export class ListWindow {
    */
   reload(): void {
     const id = this.held.ids()[this.range.first];
-    const from = this.reader.pages.checkpointAt(this.range.first);
+    const from = this.reader.pages.checkpointAt(this.range.first, (each) => this.held.indexOf(each));
     if (id === undefined || from === undefined) {
       return this.restart(id === undefined ? null : { id, until: this.range.last + LOOKAHEAD }, true);
     }
     this.restart({ id, until: this.range.last + LOOKAHEAD }, true, from);
   }
 
-  /** Reads again from the top through the row the view was on, as when the engine no longer takes a cursor. */
+  /** Reads again from the top through the row the view was on, as when the engine no longer takes a cursor or a read again lost where it began. */
   private rebuild(): void {
     const id = this.held.ids()[this.range.first];
     this.restart(id === undefined ? null : { id, until: Math.max(this.held.length, this.range.last + 1) }, true);

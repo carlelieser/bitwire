@@ -217,6 +217,26 @@ describe("the list window", () => {
     expect(window.total).toBe(3_005);
   });
 
+  it("reads again from where the view's page began, though rows came above it since that page was read", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, drain } = opened(list);
+    window.setQuery(query());
+    window.show(1_500, 1_520);
+    await drain();
+    await list.engine.jobAdd({ inputs: [1, 2, 3, 4, 5].map((at) => ({ input: `https://example.com/new-${at}.iso` })) });
+    window.reload();
+    await drain();
+
+    window.reload();
+    await drain();
+    window.reach(window.total ?? 0);
+    await drain();
+
+    expect(window.ids()).toEqual(await engineOrder(list));
+    expect(window.total).toBe(3_005);
+    expect(window.ids().at(-1)).toBe("j1");
+  });
+
   it("reads the order through an index a key goes to, though no row there is in view", async () => {
     const list = new GatedList(jobs(5_000));
     const { window, drain } = opened(list);
