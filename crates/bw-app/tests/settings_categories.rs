@@ -4,13 +4,16 @@
 
 mod support;
 
+use std::sync::Arc;
+
 use bw_app::{AddJob, AppError, Layers, NewJob};
 use bw_core::api::settings::{CategorySetting, SettingsPatch};
 use bw_core::category::{CategoryField, builtin_defaults};
 use bw_core::locator::Locator;
 use bw_core::ports::ManagedPolicy;
 use serde_json::json;
-use support::{BLOCK, Fixture, GatedProtocol, Setup};
+use bw_testkit::fakes::MemoryStorage;
+use support::{BLOCK, Fixture, GatedProtocol, Setup, folder};
 
 const UBUNTU: &str = "https://example.com/ubuntu.iso";
 
@@ -151,4 +154,37 @@ async fn a_category_taken_away_hands_its_jobs_back_to_the_rules() {
             ("disk_images", false)
         );
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_category_folder_that_cannot_take_files_is_refused_with_its_place() {
+    let locked = folder().join("locked");
+    let storage = MemoryStorage::default()
+        .with_folder(folder())
+        .with_read_only_folder(&locked);
+    let setup = Setup {
+        storage: Arc::new(storage),
+        ..Setup::default()
+    };
+    let fixture = Fixture::start_with(setup, GatedProtocol::gated_at(BLOCK)).await;
+
+    for (missing_or_locked, reason) in [
+        (folder().join("missing"), "is not an existing folder"),
+        (locked, "is not writable"),
+    ] {
+        let elsewhere = CategorySetting {
+            folder: Some(missing_or_locked.display().to_string()),
+            ..isos("ISOs")
+        };
+        let refused = fixture.engine.patch_settings(&user(vec![elsewhere])).await;
+
+        let Err(AppError::Category(refusal)) = refused else {
+            panic!("{refused:?}");
+        };
+        assert_eq!(
+            (refusal.field, refusal.path.as_str(), refusal.reason.as_str()),
+            (CategoryField::User, "categories.user[0].folder", reason)
+        );
+    }
+    assert!(fixture.engine.settings().categories_user.is_empty());
 }

@@ -106,6 +106,7 @@ impl LiveSettings {
         if patch.default_dir.is_some() {
             usable_folder(storage, &next.default_dir).await?;
         }
+        categories::usable_folders(storage, patch, &next.categories).await?;
         self.apply(jobs, (next, self.layers.sources(&next_stored)), writes(changes))
             .await?;
         *stored = next_stored;

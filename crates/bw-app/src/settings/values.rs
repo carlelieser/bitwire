@@ -53,15 +53,23 @@ pub(crate) fn view(settings: &Settings, sources: SettingSources) -> SettingsView
 
 /// Refuses a folder that is missing or cannot be written to.
 pub(crate) async fn usable_folder(storage: &dyn StoragePort, folder: &Path) -> Result<(), AppError> {
+    match folder_problem(storage, folder).await? {
+        Some(reason) => Err(invalid("storage.default_dir", reason)),
+        None => Ok(()),
+    }
+}
+
+/// Why `folder` cannot take downloads: it is missing or cannot be written
+/// to; `None` when it can.
+pub(crate) async fn folder_problem(storage: &dyn StoragePort, folder: &Path) -> Result<Option<&'static str>, AppError> {
     let Err(error) = storage.check_folder(folder).await else {
-        return Ok(());
+        return Ok(None);
     };
-    let reason = match error.kind {
-        StorageErrorKind::NotFound => "is not an existing folder",
-        StorageErrorKind::PermissionDenied => "is not writable",
-        _ => return Err(AppError::Storage(error)),
-    };
-    Err(invalid("storage.default_dir", reason))
+    match error.kind {
+        StorageErrorKind::NotFound => Ok(Some("is not an existing folder")),
+        StorageErrorKind::PermissionDenied => Ok(Some("is not writable")),
+        _ => Err(AppError::Storage(error)),
+    }
 }
 
 pub(crate) fn invalid(key: &str, reason: &str) -> AppError {

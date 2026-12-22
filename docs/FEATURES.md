@@ -533,7 +533,10 @@ User-editable.
   nor a rename changes it, until `job.update` sets `category: null`. A
   finished job takes a new category, and no other change.
 - **Folder.** A category's folder is its own, else a folder of its name
-  inside `storage.default_dir`. With `storage.sort_by_category` on, a job
+  inside `storage.default_dir`. A folder of its own must exist and be
+  writable when the setting is changed, as `storage.default_dir` must;
+  otherwise the change is refused at its place
+  (`categories.user[2].folder`). With `storage.sort_by_category` on, a job
   added with no folder of its own and none from its queue goes to its
   category's folder; until the file is first named after the probe, the
   folder follows the category, so a file the probe shows to be a PDF goes

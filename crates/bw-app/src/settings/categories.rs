@@ -3,11 +3,14 @@
 
 use std::collections::HashSet;
 
-use bw_core::api::settings::CategorySetting;
-use bw_core::category::{Category, CategoryField, CategoryRefusal, builtin_ids, is_builtin};
+use bw_core::api::settings::{CategorySetting, SettingsPatch};
+use bw_core::category::{Categories, Category, CategoryField, CategoryRefusal, builtin_ids, is_builtin};
+use bw_core::ports::StoragePort;
 use serde_json::Value;
 
 use super::parse::{Refusal, extensions, folder};
+use super::values::folder_problem;
+use crate::AppError;
 
 const MAX_NAME_CHARS: usize = 64;
 const MAX_USER_CATEGORIES: usize = 64;
@@ -31,12 +34,39 @@ const USER: List = List {
 
 impl List {
     fn refused(self, place: &str, reason: impl Into<String>) -> Refusal {
-        Refusal::Category(CategoryRefusal {
+        Refusal::Category(self.refusal(place, reason))
+    }
+
+    fn refusal(self, place: &str, reason: impl Into<String>) -> CategoryRefusal {
+        CategoryRefusal {
             field: self.field,
             path: format!("{}{place}", self.key),
             reason: reason.into(),
-        })
+        }
     }
+}
+
+/// Refuses a folder of a list `patch` sets, as `next` reads it, that is
+/// missing or cannot be written to, as `storage.default_dir` is refused.
+pub(super) async fn usable_folders(
+    storage: &dyn StoragePort,
+    patch: &SettingsPatch,
+    next: &Categories,
+) -> Result<(), AppError> {
+    let lists = [
+        (BUILTIN, patch.categories_builtin.is_some(), &next.builtin),
+        (USER, patch.categories_user.is_some(), &next.user),
+    ];
+    for (list, is_patched, categories) in lists {
+        let folders = categories.iter().map(|category| category.folder.as_deref());
+        for (index, folder) in folders.enumerate().filter(|_| is_patched) {
+            let Some(folder) = folder else { continue };
+            if let Some(reason) = folder_problem(storage, folder).await? {
+                return Err(AppError::Category(list.refusal(&format!("[{index}].folder"), reason)));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Every built-in category once, in the order given.
