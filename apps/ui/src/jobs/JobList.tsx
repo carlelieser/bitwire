@@ -69,12 +69,10 @@ export interface JobListProps {
   reorder: RowMoves;
 }
 
-/** Scroll position, viewport height, and the rows they put in view: every index up to the list's extent, with the id read for it if any. */
-function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (width: number) => void) {
-  const [scrollTop, setScrollTop] = createSignal(0);
-  const [height, setHeight] = createSignal(0);
-  let viewport: HTMLDivElement | undefined;
+/** The viewport's height and width, as it is resized. */
+function observeSize(element: () => HTMLDivElement | undefined, setHeight: (height: number) => void, onWidth: (width: number) => void) {
   onMount(() => {
+    const viewport = element();
     const observer = new ResizeObserver(() => {
       setHeight(viewport?.clientHeight ?? 0);
       onWidth(viewport?.clientWidth ?? 0);
@@ -84,18 +82,30 @@ function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (w
     }
     onCleanup(() => observer.disconnect());
   });
-  const extent = () => Math.max(list.total() ?? 0, list.ids().length);
+}
+
+/** The rows in view, told to the list as they change, and those drawn: every index up to the list's extent, with the id read for it if any. */
+function createRowsInView(list: ListRows, place: { scrollTop: Accessor<number>; height: Accessor<number>; rowHeight: Accessor<number> }) {
   const inView = createMemo(() => {
-    const first = Math.floor(scrollTop() / rowHeight());
-    return { first, last: Math.max(first, Math.ceil((scrollTop() + height()) / rowHeight()) - 1) };
+    const first = Math.floor(place.scrollTop() / place.rowHeight());
+    return { first, last: Math.max(first, Math.ceil((place.scrollTop() + place.height()) / place.rowHeight()) - 1) };
   }, undefined, { equals: (left, right) => left.first === right.first && left.last === right.last });
   createEffect(() => list.show(inView().first, inView().last));
-  const visible = createMemo(() => {
+  return createMemo(() => {
     const ids = list.ids();
     const first = Math.max(0, inView().first - OVERSCAN);
     const last = Math.min(ids.length, inView().last + 1 + OVERSCAN);
     return ids.slice(first, last).map((id, offset) => ({ id, index: first + offset }));
   });
+}
+
+/** Scroll position, viewport height, and the rows they put in view. */
+function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (width: number) => void) {
+  const [scrollTop, setScrollTop] = createSignal(0);
+  const [height, setHeight] = createSignal(0);
+  let viewport: HTMLDivElement | undefined;
+  observeSize(() => viewport, setHeight, onWidth);
+  const visible = createRowsInView(list, { scrollTop, height, rowHeight });
   const scrollTo = (top: number) => {
     if (viewport !== undefined) {
       viewport.scrollTop = top;
@@ -104,12 +114,10 @@ function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (w
   };
   /** Scrolls the least distance that brings row `index` into view. */
   const reveal = (index: number) => {
-    if (viewport === undefined || index < 0) {
-      return;
+    if (viewport !== undefined && index >= 0) {
+      const top = index * rowHeight();
+      scrollTo(Math.min(Math.max(viewport.scrollTop, top + rowHeight() - viewport.clientHeight), top));
     }
-    const top = index * rowHeight();
-    const bottom = top + rowHeight() - viewport.clientHeight;
-    scrollTo(Math.min(Math.max(viewport.scrollTop, bottom), top));
   };
   createEffect(() => {
     const anchor = list.anchorIndex();
@@ -118,10 +126,9 @@ function createViewport(list: ListRows, rowHeight: Accessor<number>, onWidth: (w
       list.clearAnchor();
     }
   });
-  const attach = (element: HTMLDivElement) => (viewport = element);
-  const onScroll = () => setScrollTop(viewport?.scrollTop ?? 0);
+  const extent = () => Math.max(list.total() ?? 0, list.ids().length);
   const pageRows = () => Math.max(1, Math.floor(height() / rowHeight()) - 1);
-  return { visible, extent, reveal, toTop: () => scrollTo(0), attach, onScroll, pageRows };
+  return { visible, extent, reveal, toTop: () => scrollTo(0), attach: (element: HTMLDivElement) => (viewport = element), onScroll: () => setScrollTop(viewport?.scrollTop ?? 0), pageRows };
 }
 
 interface Pointer {
