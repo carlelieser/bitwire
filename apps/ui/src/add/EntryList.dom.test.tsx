@@ -47,4 +47,23 @@ describe("the entry list", () => {
     expect(form.entries().find((entry) => entry.input === OTHER)?.status.kind).toBe("refused");
     expect(screen.queryByText("Checksum not recognized")).toBeNull();
   });
+
+  it("names an option that is not valid even when the probe found no size", async () => {
+    const { api } = await fakeApi("request-options");
+    const link = "https://files.example/unknown-size.iso";
+    let form: ReturnType<typeof createAddForm> | undefined;
+    render(() => {
+      form = createAddForm(api, link, () => undefined);
+      return <EntryList form={form} sizeBase={1000} />;
+    });
+    await settleReads();
+    expect(screen.getByText("Size unknown")).toBeTruthy();
+
+    form?.changeRequest(link, { connections: "many" });
+    await settleReads();
+
+    expect(screen.getByText("Options not valid")).toBeTruthy();
+    expect(screen.getByText("See Advanced")).toBeTruthy();
+    expect(screen.queryByText("Size unknown")).toBeNull();
+  });
 });

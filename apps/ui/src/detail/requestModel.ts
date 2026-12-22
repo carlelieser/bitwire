@@ -2,6 +2,7 @@
 // names and counts, never a value (ARCHITECTURE §9.2), worded as the editor words them.
 
 import type { JobView, RequestView } from "../engine/rpc.gen";
+import { formatRate } from "../limits/rate";
 import { savedOf, savedSummary } from "../request/model";
 
 export interface RequestRow {
@@ -34,6 +35,11 @@ export function withoutUserinfo(link: string): string {
   return url.href;
 }
 
+/** The job's own limit as the app writes a speed it only shows: "5 MB/s", "100 GB/s", or "None" when it has none. */
+function limitText(bytesPerSecond: number | undefined): string {
+  return bytesPerSecond === undefined ? "None" : formatRate(bytesPerSecond);
+}
+
 /** The tab's rows for a job and what `job.get` reported of its options. */
 export function requestRows(job: Pick<JobView, "input" | "maxConnections" | "downloadLimit">, view: RequestView): RequestRow[] {
   const saved = savedOf(job, view);
@@ -44,6 +50,7 @@ export function requestRows(job: Pick<JobView, "input" | "maxConnections" | "dow
     plain("Headers", savedSummary("header", saved.headerNames, saved.headerNames.length) ?? "None"),
     plain("Cookies", savedSummary("cookie", saved.cookieNames, saved.cookieCount) ?? "None"),
     plain("Connections", saved.maxConnections === undefined ? "Default" : String(saved.maxConnections)),
+    plain("Speed limit", limitText(saved.downloadLimit)),
   ];
 }
 

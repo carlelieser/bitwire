@@ -7,7 +7,7 @@ import { createUniqueId, Show } from "solid-js";
 import { FieldMessage } from "../components";
 import { RateField } from "../limits/RateField";
 import { isSameRate, type RateDraft } from "../limits/rateDraft";
-import type { RequestFieldsProps } from "./AdvancedFields";
+import { movedHint, type RequestFieldsProps } from "./AdvancedFields";
 import { downloadLimitProblem } from "./model";
 
 const OFF_HINT = "No limit of its own";
@@ -17,7 +17,8 @@ export function DownloadLimitField(props: RequestFieldsProps) {
   const id = createUniqueId();
   const limit = () => props.draft.downloadLimit;
   const problem = () => props.refusals.downloadLimit?.text ?? downloadLimitProblem(props.draft);
-  const hint = () => (limit().isOn ? ON_HINT : OFF_HINT);
+  const moved = () => props.movedTo?.downloadLimit;
+  const hint = () => (moved() === undefined ? (limit().isOn ? ON_HINT : OFF_HINT) : movedHint(moved() ?? ""));
   /** Leaving the number without typing is not a change, so a refusal stays. */
   const change = (next: RateDraft) => {
     if (!isSameRate(next, limit())) {

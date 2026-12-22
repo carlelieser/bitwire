@@ -63,6 +63,7 @@ Bitwire is a download manager people leave running for hours. The interface is a
 
 - Hover: `surface-2` behind rows and ghost buttons; primary buttons darken to `accent-hover`.
 - Focus: a 2px solid `focus-ring` at 2px offset on every focusable element, shown for keyboard focus (`:focus-visible`). It holds at least 3:1 on every surface in both themes.
+- Input methods: a key pressed while an input method composes, including the `Enter` that commits it (Safari delivers it with key code 229), belongs to the method. No field acts on it: not to add, apply, send, or step.
 - Disabled: `ink-disabled` text, no hover, `border` instead of `border-control`. Prefer hiding actions that do not apply (F-5.1 context menu rule) over disabling them.
 - Selected rows: `surface-selected`, text stays `ink`.
 
@@ -211,7 +212,7 @@ The consumer provides the job (name, size, progress, speed, ETA, state and detai
 The four in-app feedback components from F-5.1 *Feedback components*: inline alert, field message, toast, and (by reference) row status. OS notifications are the system's.
 
 - **Inline alert**: `radius-md`, padding `space-2` × `space-3`, 16px icon, text, at most one action as an underlined link-button. Error `danger` on `danger-subtle` with `role="alert"`; warning `warning` on `warning-subtle` and info `accent-ink` on `accent-subtle`, both `role="status"`. Never dismissible; it lasts while its condition holds.
-- **Field message**: `caption` style, `space-1` under the field, linked by `aria-describedby`. Error in `danger` with the field's border switched to `danger` and `aria-invalid`; info in `ink-muted`; warning in `warning`, for a setting that is on but cannot work, without changing the field's border.
+- **Field message**: `caption` style, `space-1` under the field, linked by `aria-describedby`. Error in `danger` with the field's border switched to `danger` and `aria-invalid`, and `role="alert"`, so it is read when it appears and when its words change (info and warning are plain text); where a switch turns on a number and unit, the group carries the `aria-describedby` too, so the message is read from the switch; info in `ink-muted`; warning in `warning`, for a setting that is on but cannot work, without changing the field's border.
 - **Toast**: `surface-1`, `shadow-popover`, `radius-md`, 320–360px wide, bottom-center of the window, one optional action in `accent-ink`. 5 s, paused on hover or focus; `role="status"`.
 
 The consumer provides the severity, the exact text from the screen's spec, and the action. Do not use a toast for anything about the surface the person is looking at.
