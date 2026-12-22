@@ -513,6 +513,7 @@ export type LogEntryView = {
 } | {
   kind: "completed";
 } | {
+  detail?: FailureDetail;
   error: JobErrorKind;
   kind: "failed";
   message?: string;

@@ -1269,8 +1269,18 @@
             "type": "object"
           },
           {
-            "description": "`message` is the reason alone; a failure on disk adds `storage`.",
+            "description": "`message` is the reason alone; a failure on disk adds `storage`, and\none a client words itself adds `detail`.",
             "properties": {
+              "detail": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/FailureDetail"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "error": {
                 "$ref": "#/components/schemas/JobErrorKind"
               },

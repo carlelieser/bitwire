@@ -775,7 +775,7 @@ job, though none is written yet.
 | `verified` | info | The file matched | `algorithms` |
 | `checksum_mismatch` | warning | The first mismatch; the download starts over | `algorithm` |
 | `completed` | info | Complete | — |
-| `failed` | error | Failed | `error` (a job error kind), `message?`, `storage?` |
+| `failed` | error | Failed | `error` (a job error kind), `message?`, `storage?`, `detail?` (`credentials_unavailable`, `credentials_unreadable`, as on the job) |
 | `stopped` | info | The engine stopped cleanly while the job ran; the next start queues it again | — |
 | `interrupted` | warning | The engine started after a run that ended without stopping the job, as in a crash; the job is queued again | — |
 | `retried` | info | `job.retry` | — |

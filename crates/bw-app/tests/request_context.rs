@@ -11,6 +11,7 @@ use bw_app::{AddJob, AppError, Data, NewJob};
 use bw_core::ids::JobId;
 use bw_core::job::{Failure, JobErrorKind, State};
 use bw_core::locator::Locator;
+use bw_core::log::LogEvent;
 use bw_core::ports::{FailureDetail, JobRecord, StatePort};
 use bw_core::request::{RequestContext, Secret};
 use bw_core::request_rules::RequestField;
@@ -176,6 +177,18 @@ async fn a_locked_keychain_fails_the_attempt_until_a_retry_after_unlocking() {
         "{failed:?}"
     );
     assert_eq!(fixture.protocol.opens(), Vec::new(), "nothing was fetched");
+    let log = fixture.state.job_log(id, None).await.expect("log").entries;
+    let last = log.last().map(|logged| &logged.entry.event);
+    assert!(
+        matches!(
+            last,
+            Some(LogEvent::Failed {
+                detail: Some(FailureDetail::CredentialsUnavailable),
+                ..
+            })
+        ),
+        "{last:?}"
+    );
 
     fixture.credentials.set_unavailable(false);
     fixture.engine.retry(id, false).await.expect("retry");
