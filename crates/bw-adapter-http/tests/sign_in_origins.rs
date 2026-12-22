@@ -81,3 +81,21 @@ async fn credentials_go_over_http_only_when_allowed() {
     let allowed: RequestContext = password("ann", "right");
     signed.probe(&allowed).await;
 }
+
+#[tokio::test]
+async fn an_http_link_moved_to_https_on_another_port_carries_no_credentials() {
+    let plain = FaultServer::start().await;
+    let secure = serving(FaultServer::start_tls().await).await;
+    plain.protect("/go", ann());
+    plain.redirect("/go", Redirect::new(302, secure.url(PATH).as_str()));
+    secure.protect(PATH, ann());
+    let roots = secure.root_certificate().into_iter().collect();
+    let start = plain.url("/go");
+    let signed = Signed::starting_at(plain, start, roots);
+
+    let failure = signed.probe_failure(&password("ann", "right")).await;
+
+    assert_eq!(failure.detail, Some(FailureDetail::SignInNeeded));
+    assert!(signed.authorizations()[1].is_some(), "the link's own origin is signed in to");
+    assert_eq!(authorizations(&secure), [None]);
+}

@@ -20,7 +20,7 @@ use crate::request::{Referrer, RequestContext};
 mod credentials;
 mod values;
 
-pub use self::credentials::{check_sent_to, take_login};
+pub use self::credentials::{check_sent_to, may_send_to, take_login};
 
 /// The per-job option a refusal is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

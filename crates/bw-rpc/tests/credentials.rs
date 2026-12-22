@@ -99,7 +99,8 @@ async fn a_link_login_moves_into_the_credentials_and_out_of_the_link() {
     let view = request_view(&mut peer, &id).await;
     assert_eq!(
         view,
-        json!({ "credentials": { "scheme": "password", "allowUnencrypted": true } })
+        json!({ "credentials": { "scheme": "password", "allowUnencrypted": false } }),
+        "an https link's login never goes over http"
     );
     assert_hidden("job.list", &peer.ok("job.list", json!({})).await);
     let refresh = json!({ "id": id, "input": link });

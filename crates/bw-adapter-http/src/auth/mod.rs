@@ -17,6 +17,7 @@ use zeroize::Zeroizing;
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{AdapterFailure, AuthChallenge, AuthScheme, FailureDetail, Retry};
 use bw_core::request::{Credentials, Login};
+use bw_core::request_rules;
 
 use self::challenge::Challenge;
 use self::digest::DigestChallenge;
@@ -72,13 +73,11 @@ pub(crate) fn answer(
     Ok((value, next))
 }
 
-/// The job's credentials when they may go to `url`: its own origin, over
-/// `https` unless the person allowed `http`.
+/// The job's credentials when they may go to `url` from the job's own
+/// link ([`request_rules::may_send_to`]).
 fn sendable<'a>(plan: &RequestPlan<'a>, url: &Url) -> Option<&'a Credentials> {
     let credentials = plan.context.credentials.as_ref()?;
-    let is_own_origin = url.origin() == plan.url.origin();
-    let is_encrypted = url.scheme() == "https" || credentials.can_send_unencrypted;
-    (is_own_origin && is_encrypted).then_some(credentials)
+    request_rules::may_send_to(credentials, plan.url, url).then_some(credentials)
 }
 
 /// The failure for a `407`, which only a proxy sends: the job's

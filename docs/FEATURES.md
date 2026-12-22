@@ -415,9 +415,13 @@ Bearer), TLS insecure opt-out (explicit, per host).
   way can read them (Basic and Bearer send them as they are; Digest
   hashes the password, but only weakly with MD5). A link that holds its
   own user name and password (`https://user:pass@host/`) gives them as
-  credentials, which may go over `http` since the link itself gave them;
-  they leave the link the job stores and reports. A `job.refreshSource`
-  link that holds them is refused.
+  credentials, which may go over `http` only when the link itself is
+  `http`; they leave the link the job stores and reports. A
+  `job.refreshSource` link that holds them is refused.
+- **Upgrades.** Credentials of an `http` link also go where a redirect
+  only upgrades it: `https` on the same host, both on their scheme's
+  default port (`http://host/` to `https://host/`). No other origin gets
+  them, nor a port that is not the scheme's default.
 - **Failure.** A `401` the job has no credentials for, or none it may send
   there, fails it with `auth_required` and `detail: sign_in_needed`; one
   that refuses the credentials sent, with `sign_in_rejected`. Both carry
