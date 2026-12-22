@@ -5,19 +5,17 @@
 import { createEffect, createSignal, on } from "solid-js";
 
 import { parseRate } from "../limits/rate";
-import { RATE_RANGE, rateSetting } from "../limits/rateDraft";
+import { rateProblem, rateSetting } from "../limits/rateDraft";
 import type { EngineSettingsStore } from "./engine";
 import type { Checked } from "./values";
 
 export const PRESETS = "limits.presets";
 
-const PRESET_PROBLEM = "Enter a speed from 1 KB/s to 100 GB/s, such as 5 or 500k.";
-
 /** The preset text to send for what was typed, or why it is not a limit. */
 export function presetEntry(text: string): Checked<string> {
   const bytes = parseRate(text);
-  const isInRange = typeof bytes === "number" && bytes >= RATE_RANGE.min && bytes <= RATE_RANGE.max;
-  return isInRange ? { value: rateSetting(bytes) } : { problem: PRESET_PROBLEM };
+  const problem = rateProblem(bytes, "limits.presets");
+  return problem === undefined && typeof bytes === "number" ? { value: rateSetting(bytes) } : { problem: problem ?? "" };
 }
 
 /** The list to send after adding `preset`; the engine sorts it and drops a repeat. */

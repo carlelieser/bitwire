@@ -2,7 +2,9 @@
 // (FEATURES §5): a switch, a number, and KB/s or MB/s, and what each
 // combination stands for in bytes per second.
 
+import type { LimitField } from "../engine/rpc.gen";
 import { parseRate } from "./rate";
+import { limitProblem } from "./refusal";
 
 /** The range the engine accepts, in bytes per second (F-2.4). */
 export const RATE_RANGE = { min: 1_000, max: 100_000_000_000 } as const;
@@ -24,7 +26,6 @@ export interface RateDraft {
 /** Turning the switch on starts here: 1 MB/s, the first of the default presets. */
 const FIRST_AMOUNT = "1";
 
-export const RATE_PROBLEM = "Enter a speed from 1 KB/s to 100 GB/s.";
 
 const AMOUNT = /^(\d+(\.\d+)?|\.\d+)$/;
 
@@ -54,8 +55,17 @@ export function checkRate(draft: RateDraft): { value: number | null } | { proble
   }
   const typed = draft.amount.trim();
   const bytes = AMOUNT.test(typed) ? parseRate(`${typed}${draft.unit}`) : undefined;
-  const isInRange = typeof bytes === "number" && bytes >= RATE_RANGE.min && bytes <= RATE_RANGE.max;
-  return isInRange ? { value: bytes } : { problem: RATE_PROBLEM };
+  const problem = rateProblem(bytes, "downloadLimit");
+  return problem === undefined && typeof bytes === "number" ? { value: bytes } : { problem: problem ?? "" };
+}
+
+/** Why `bytes`, as parsed from what was typed, is not a limit the engine takes; `undefined` when it is one. */
+export function rateProblem(bytes: number | null | undefined, field: LimitField): string | undefined {
+  if (typeof bytes !== "number") {
+    return limitProblem(field, { name: "notARate" });
+  }
+  const isInRange = bytes >= RATE_RANGE.min && bytes <= RATE_RANGE.max;
+  return isInRange ? undefined : limitProblem(field, { name: "outOfRange", ...RATE_RANGE });
 }
 
 const SETTING_UNITS: readonly (readonly [string, number])[] = [

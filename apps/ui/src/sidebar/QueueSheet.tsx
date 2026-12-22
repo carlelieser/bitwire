@@ -2,12 +2,11 @@
 
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { reasonOf } from "../engine/errors";
 import { Button, FieldMessage, InlineAlert, Sheet, Stepper } from "../components";
 import type { QueueView } from "../engine/rpc.gen";
 import { RateField } from "../limits/RateField";
 import { isSameRate, type RateDraft } from "../limits/rateDraft";
-import { canSave, CONCURRENCY, concurrencyValue, type DraftProblems, draftOf, draftProblems, isLimitRefusal, type QueueDraft, saveFailure } from "./queueForm";
+import { canSave, CONCURRENCY, concurrencyValue, type DraftProblems, draftOf, draftProblems, type QueueDraft, saveFailure, saveRefusal } from "./queueForm";
 
 export interface QueueSheetProps {
   /** Absent for a new queue. */
@@ -45,8 +44,8 @@ function createSheetState(props: QueueSheetProps) {
       await props.save(props.queue, draft());
       props.onClose();
     } catch (error: unknown) {
-      const refusal = isLimitRefusal(error, props.queue, draft()) ? setLimitRefusal : setFailure;
-      refusal(reasonOf(error));
+      const refusal = saveRefusal(error);
+      (refusal.field === "limit" ? setLimitRefusal : setFailure)(refusal.text);
     } finally {
       setSaving(false);
     }

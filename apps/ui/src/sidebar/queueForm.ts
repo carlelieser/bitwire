@@ -2,8 +2,9 @@
 // folder, and speed limit, checked as the engine checks them.
 
 import { isAbsoluteFolder } from "../add/model";
-import { endSentence, engineData } from "../engine/errors";
+import { endSentence, engineData, reasonOf } from "../engine/errors";
 import type { QueueCreateParams, QueueUpdateParams, QueueView } from "../engine/rpc.gen";
+import { limitRefusal } from "../limits/refusal";
 import { checkRate, type RateDraft, rateDraftOf } from "../limits/rateDraft";
 import { wholeNumber } from "../settings/values";
 
@@ -104,17 +105,13 @@ export function updateParams(queue: QueueView, draft: QueueDraft): QueueUpdatePa
   };
 }
 
-/**
- * Whether an engine refusal of this save is the speed limit's: the sheet
- * checks the other fields itself, so `invalid_input` for a save that changed
- * only the limit can be nothing else.
- */
-export function isLimitRefusal(error: unknown, queue: QueueView | undefined, draft: QueueDraft): boolean {
-  if (queue === undefined || engineData(error)?.kind !== "invalid_input") {
-    return false;
+/** Where a refused save is shown: the limit field for a refused queue limit, the sheet otherwise. */
+export function saveRefusal(error: unknown): { field: "limit" | "sheet"; text: string } {
+  const text = limitRefusal(error);
+  if (text !== undefined && engineData(error)?.field === "downloadLimit") {
+    return { field: "limit", text };
   }
-  const changed = Object.keys(updateParams(queue, draft)).filter((key) => key !== "id");
-  return changed.length === 1 && changed[0] === "downloadLimit";
+  return { field: "sheet", text: text ?? reasonOf(error) };
 }
 
 /** The sheet's alert when the engine refuses the save: "Bitwire couldn't save the queue: {reason}." */

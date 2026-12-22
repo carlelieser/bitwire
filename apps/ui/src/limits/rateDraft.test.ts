@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkRate, RATE_PROBLEM, rateDraftOf, rateSetting, settingRate, withSwitch } from "./rateDraft";
+import { checkRate, rateDraftOf, rateSetting, settingRate, withSwitch } from "./rateDraft";
 
 describe("rateDraftOf", () => {
   it("is off with no limit", () => {
@@ -43,13 +43,13 @@ describe("checkRate", () => {
     expect(checkRate(on("1", "KB"))).toEqual({ value: 1_000 });
     expect(checkRate(on("100000"))).toEqual({ value: 100_000_000_000 });
     for (const [amount, unit] of [["0.9", "KB"], ["0", "MB"], ["100001", "MB"]] as const) {
-      expect(checkRate(on(amount, unit))).toEqual({ problem: RATE_PROBLEM });
+      expect(checkRate(on(amount, unit))).toEqual({ problem: "Enter a speed from 1 KB/s to 100 GB/s." });
     }
   });
 
   it("refuses text that is not a number", () => {
     for (const amount of ["", "  ", "five", "-1", "1e3", "5MB", "1,5", "1."]) {
-      expect(checkRate(on(amount))).toEqual({ problem: "Enter a speed from 1 KB/s to 100 GB/s." });
+      expect(checkRate(on(amount))).toEqual({ problem: "Enter a speed such as 5 or 500k." });
     }
   });
 });

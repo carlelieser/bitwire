@@ -37,8 +37,11 @@ describe("presetEntry", () => {
   });
 
   it("says what a preset is when the text is not one or is out of range", () => {
-    for (const text of ["", "off", "fast", "0", "0.5k", "101g"]) {
-      expect(presetEntry(text)).toEqual({ problem: "Enter a speed from 1 KB/s to 100 GB/s, such as 5 or 500k." });
+    for (const text of ["", "off", "fast"]) {
+      expect(presetEntry(text)).toEqual({ problem: "Enter a preset such as 5 or 500k." });
+    }
+    for (const text of ["0", "0.5k", "101g"]) {
+      expect(presetEntry(text)).toEqual({ problem: "Each preset must be from 1 KB/s to 100 GB/s." });
     }
   });
 
@@ -64,13 +67,13 @@ describe("the presets list", () => {
     expect(editor.problem()).toBeUndefined();
   });
 
-  it("shows the engine's reason for a ninth preset and keeps the eight", async () => {
+  it("words the refusal of a ninth preset from its rule and keeps the eight", async () => {
     const { editor } = await subject("limits-stored");
     editor.setText("3");
 
     await editor.add();
 
-    expect(editor.problem()).toBe("limits.presets must have at most 8 limits");
+    expect(editor.problem()).toBe("Keep at most 8 presets.");
     expect(editor.presets()).toHaveLength(8);
     expect(editor.text()).toBe("3");
   });
@@ -82,7 +85,7 @@ describe("the presets list", () => {
     await editor.add();
 
     expect(patches).toEqual([]);
-    expect(editor.problem()).toBe("Enter a speed from 1 KB/s to 100 GB/s, such as 5 or 500k.");
+    expect(editor.problem()).toBe("Enter a preset such as 5 or 500k.");
     editor.setText("fast!");
     expect(editor.problem()).toBeUndefined();
   });

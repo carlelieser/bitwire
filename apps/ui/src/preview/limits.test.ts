@@ -19,9 +19,9 @@ describe("the fake engine's limits", () => {
     const engine = start();
     const nine = ["1MB", "2MB", "3MB", "4MB", "5MB", "6MB", "7MB", "8MB", "9MB"];
 
-    await expect(engine.settingsPatch({ "limits.presets": nine })).rejects.toMatchObject({ message: "limits.presets must have at most 8 limits", data: { kind: "invalid_input" } });
-    await expect(engine.settingsPatch({ "limits.presets": ["999B"] })).rejects.toMatchObject({ message: "limits.presets must be from 1KB to 100GB per second" });
-    await expect(engine.settingsPatch({ "limits.presets": ["fast"] })).rejects.toMatchObject({ message: 'limits.presets is not a limit per second such as "5MB" or "500KB"' });
+    await expect(engine.settingsPatch({ "limits.presets": nine })).rejects.toMatchObject({ data: { kind: "invalid_input", field: "limits.presets", rule: { name: "tooManyPresets", max: 8 } } });
+    await expect(engine.settingsPatch({ "limits.presets": ["999B"] })).rejects.toMatchObject({ data: { kind: "invalid_input", field: "limits.presets", rule: { name: "outOfRange", min: 1_000, max: 100_000_000_000 } } });
+    await expect(engine.settingsPatch({ "limits.presets": ["fast"] })).rejects.toMatchObject({ data: { kind: "invalid_input", field: "limits.presets", rule: { name: "notARate" } } });
     expect((await engine.settingsGet())["limits.presets"]).toEqual(["1MB", "5MB", "10MB"]);
   });
 
@@ -32,7 +32,7 @@ describe("the fake engine's limits", () => {
     expect((await engine.settingsPatch({ "limits.download": "unlimited" }))["limits.download"]).toBeUndefined();
     await engine.settingsPatch({ "limits.download": "5MB" });
     expect((await engine.settingsPatch({ "limits.download": null }))["limits.download"]).toBeUndefined();
-    await expect(engine.settingsPatch({ "limits.download": "101GB" })).rejects.toMatchObject({ message: "limits.download must be from 1KB to 100GB per second" });
+    await expect(engine.settingsPatch({ "limits.download": "101GB" })).rejects.toMatchObject({ data: { kind: "invalid_input", field: "limits.download", rule: { name: "outOfRange", min: 1_000, max: 100_000_000_000 } } });
   });
 
   it("resets the limit and the presets to their defaults", async () => {
@@ -55,8 +55,8 @@ describe("the fake engine's limits", () => {
     expect(created.downloadLimit).toBe(2_000_000);
     expect((await engine.queueUpdate({ id: created.id, downloadLimit: 3_000_000 })).downloadLimit).toBe(3_000_000);
     expect((await engine.queueUpdate({ id: created.id, downloadLimit: null })).downloadLimit).toBeUndefined();
-    await expect(engine.queueUpdate({ id: QUEUE_DEFAULT, downloadLimit: 999 })).rejects.toMatchObject({ data: { kind: "invalid_input" }, message: "a speed limit of 999 bytes per second is outside 1KB to 100GB per second" });
-    await expect(engine.queueCreate({ name: "Fast", maxActive: 1, downloadLimit: 100_000_000_001 })).rejects.toMatchObject({ data: { kind: "invalid_input" } });
+    await expect(engine.queueUpdate({ id: QUEUE_DEFAULT, downloadLimit: 999 })).rejects.toMatchObject({ data: { kind: "invalid_input", field: "downloadLimit", rule: { name: "outOfRange", min: 1_000, max: 100_000_000_000 } } });
+    await expect(engine.queueCreate({ name: "Fast", maxActive: 1, downloadLimit: 100_000_000_001 })).rejects.toMatchObject({ data: { kind: "invalid_input", field: "downloadLimit" } });
   });
 
   it("starts two queues with limits of their own", async () => {

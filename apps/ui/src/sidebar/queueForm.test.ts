@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { QueueView } from "../engine/rpc.gen";
+import type { LimitField, LimitRule, QueueView } from "../engine/rpc.gen";
 import { EngineError } from "../engine/errors";
-import { canSave, createParams, draftOf, draftProblems, isLimitRefusal, saveFailure, updateParams } from "./queueForm";
+import { canSave, createParams, draftOf, draftProblems, saveFailure, saveRefusal, updateParams } from "./queueForm";
 
 const folder = "/Users/me/Nightly";
 
@@ -80,7 +80,7 @@ describe("saveFailure", () => {
 
 describe("speed limit", () => {
   const limited = (downloadLimit: number) => queue({ downloadLimit });
-  const refusal = (kind: "invalid_input" | "not_found") => new EngineError({ code: 1104, message: "a speed limit is outside 1KB to 100GB per second", data: { kind } });
+  const refusal = (field: LimitField, rule: LimitRule) => new EngineError({ code: 1104, message: "the engine's own words", data: { kind: "invalid_input", field, rule } });
 
   it("shows the queue's stored limit, and none for a queue without one", () => {
     expect(draftOf(limited(5_000_000)).limit).toEqual({ isOn: true, amount: "5", unit: "MB" });
@@ -108,21 +108,26 @@ describe("speed limit", () => {
     const withLimit = (amount: string, unit: "KB" | "MB" = "MB") => draftProblems({ ...blank, limit: { isOn: true, amount, unit } }, others);
 
     expect(withLimit("5").limit).toBeUndefined();
-    for (const [amount, unit] of [["", "MB"], ["abc", "MB"], ["0.5", "KB"], ["100001", "MB"]] as const) {
-      expect(withLimit(amount, unit).limit).toBe("Enter a speed from 1 KB/s to 100 GB/s.");
+    for (const [amount, unit, problem] of [["", "MB", "such as 5 or 500k."], ["abc", "MB", "such as 5 or 500k."], ["0.5", "KB", "from 1 KB/s to 100 GB/s."], ["100001", "MB", "from 1 KB/s to 100 GB/s."]] as const) {
+      expect(withLimit(amount, unit).limit).toBe(`Enter a speed ${problem}`);
       expect(canSave(withLimit(amount, unit))).toBe(false);
     }
     expect(canSave(draftProblems({ ...blank, limit: { isOn: false, amount: "abc", unit: "MB" } }, others))).toBe(true);
   });
 
-  it("puts the engine's refusal under the limit when the limit alone was sent", () => {
-    const current = limited(5_000_000);
-    const changed = { ...blank, limit: { isOn: true, amount: "10", unit: "MB" } as const };
+  it("words a refused queue limit from its field and rule, under the limit field", () => {
+    const outOfRange = { name: "outOfRange", min: 1_000, max: 100_000_000_000 } as const;
+    expect(saveRefusal(refusal("downloadLimit", outOfRange))).toEqual({ field: "limit", text: "Enter a speed from 1 KB/s to 100 GB/s." });
+    expect(saveRefusal(refusal("downloadLimit", { name: "notARate" }))).toEqual({ field: "limit", text: "Enter a speed such as 5 or 500k." });
+  });
 
-    expect(isLimitRefusal(refusal("invalid_input"), current, changed)).toBe(true);
-    expect(isLimitRefusal(refusal("invalid_input"), current, { ...changed, name: "Night" })).toBe(false);
-    expect(isLimitRefusal(refusal("invalid_input"), undefined, changed)).toBe(false);
-    expect(isLimitRefusal(refusal("not_found"), current, changed)).toBe(false);
-    expect(isLimitRefusal(new Error("closed"), current, changed)).toBe(false);
+  it("routes by the refusal's field, not by which control changed", () => {
+    expect(saveRefusal(refusal("limits.download", { name: "notARate" })).field).toBe("sheet");
+  });
+
+  it("falls back to the engine's message for a refusal it has no wording for", () => {
+    const unknown = new EngineError({ code: 1104, message: "name is taken", data: { kind: "invalid_input" } });
+    expect(saveRefusal(unknown)).toEqual({ field: "sheet", text: "name is taken" });
+    expect(saveRefusal(new Error("closed"))).toEqual({ field: "sheet", text: "closed" });
   });
 });
