@@ -120,15 +120,16 @@ fn shown(endpoint: bw_core::paths::Endpoint) -> String {
 }
 
 /// What `bitwired` says when it refuses `connections.per_job` in
-/// `/x/config.toml`, after a notice about a file it does not read.
+/// `/x/config.toml`: the marked line, then the refusal and a notice about
+/// a file it does not read for a person.
 fn refused_settings() -> String {
     let refused = bw_core::exit::Refused {
         kind: Some(bw_core::exit::Refusal::InvalidSettings),
         reason: "/x/config.toml: connections.per_job must be from 1 to 32".into(),
     };
     format!(
-        "bitwired: notice: /d/config.toml is not read; settings come from /x/config.toml\n\
-         bitwired: invalid settings: /x/config.toml: connections.per_job must be from 1 to 32\n{}\n",
+        "{}\nbitwired: invalid settings: /x/config.toml: connections.per_job must be from 1 to 32\n\
+         bitwired: notice: /d/config.toml is not read; settings come from /x/config.toml\n",
         refused.line()
     )
 }
@@ -160,8 +161,8 @@ async fn what_else_the_engine_said_is_shown_with_verbose() {
     let ran = tokio::time::timeout(BOUND, get_verbose(&dir.path().join("data"), refusing)).await;
 
     let ran = ran.expect("the run ends by its own deadlines");
-    let notes = "bitwire: the engine said: notice: /d/config.toml is not read; settings come from /x/config.toml\n\
-         bitwire: the engine said: invalid settings: /x/config.toml: connections.per_job must be from 1 to 32\n";
+    let notes = "bitwire: the engine said: invalid settings: /x/config.toml: connections.per_job must be from 1 to 32\n\
+         bitwire: the engine said: notice: /d/config.toml is not read; settings come from /x/config.toml\n";
     assert_eq!((ran.code, ran.err), (3, format!("{notes}{REFUSED_SETTINGS}")));
 }
 

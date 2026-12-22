@@ -54,7 +54,7 @@ impl Failure {
     /// The engine this run started ended before it listened: worded from
     /// the refusal it marked, else from its exit status.
     pub(super) fn ended(exited: &Exited) -> Self {
-        let marked = Refused::find(&exited.said);
+        let (marked, _) = Refused::read(&exited.said);
         let refusal = match &marked {
             Some(refused) => refused.kind,
             None => exited.code.and_then(Refusal::of_status),
@@ -75,13 +75,13 @@ impl Failure {
 }
 
 /// What else the engine said, each line as `-v` shows it: its notices
-/// and warnings, never the refusal.
+/// and warnings, never the refusal it opened with.
 pub(super) fn said_besides(exited: &Exited) -> impl Iterator<Item = String> + '_ {
-    exited
-        .said
+    let (_, besides) = Refused::read(&exited.said);
+    besides
         .lines()
         .map(str::trim_end)
-        .filter(|line| !line.is_empty() && Refused::find(line).is_none())
+        .filter(|line| !line.is_empty())
         .map(|line| {
             format!(
                 "the engine said: {}",
@@ -96,6 +96,7 @@ fn meaning(refusal: Option<Refusal>) -> &'static str {
         Some(Refusal::NewerDatabase) => "its data was written by a newer Bitwire",
         Some(Refusal::InvalidSettings) => "it refused its settings",
         Some(Refusal::InvalidPolicy) => "the managed policy can't be applied",
+        Some(Refusal::Unknown) => "it refused to start",
         None => "it stopped",
     }
 }
@@ -105,7 +106,7 @@ fn fix(refusal: Option<Refusal>) -> Option<&'static str> {
         Refusal::NewerDatabase => Some("update Bitwire."),
         Refusal::InvalidSettings => Some("correct the setting it names, then run the command again."),
         Refusal::InvalidPolicy => Some("ask your administrator to fix the managed policy."),
-        Refusal::AlreadyRunning => None,
+        Refusal::AlreadyRunning | Refusal::Unknown => None,
     }
 }
 

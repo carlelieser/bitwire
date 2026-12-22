@@ -86,7 +86,7 @@ impl Spawned {
             return format!("The engine stopped while starting ({status}).").into();
         }
         let said = self.said.and_then(|said| said.join().ok()?.ok());
-        let refused = said.as_deref().and_then(Refused::find);
+        let refused = said.and_then(|said| Refused::read(&said).0);
         if is_policy {
             return policy_failure(refused, status);
         }

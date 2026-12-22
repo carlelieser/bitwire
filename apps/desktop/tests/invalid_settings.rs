@@ -14,6 +14,8 @@ use bw_engine::{Engine, EngineConfig, NoPolicy, TomlPolicy};
 const DATA_DIR: &str = "BITWIRE_TEST_DATA_DIR";
 const CONFIG_DIR: &str = "BITWIRE_TEST_CONFIG_DIR";
 const POLICY: &str = "BITWIRE_TEST_POLICY";
+/// A notice the stand-in says after its refusal, as `bitwired` does.
+const NOTICE: &str = "BITWIRE_TEST_NOTICE";
 const BAD_FILE: &str = "[connections]\nper_jobs = 2\n";
 
 #[test]
@@ -37,8 +39,11 @@ fn engine() {
                 engine.shutdown().await;
             }
             Err(error) => {
-                eprintln!("bitwired: {error}");
                 eprintln!("{}", error.refused().line());
+                eprintln!("bitwired: {error}");
+                if let Some(notice) = std::env::var_os(NOTICE) {
+                    eprintln!("{}", notice.display());
+                }
                 std::process::exit(i32::from(error.exit_code()));
             }
         }
@@ -87,14 +92,30 @@ async fn an_invalid_config_file_is_an_invalid_configuration_with_the_engines_mes
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_notice_said_before_the_refusal_is_not_taken_for_it() {
+async fn a_notice_said_after_the_refusal_is_not_taken_for_it() {
     let dir = tempfile::tempdir().expect("temp dir");
     let data_dir = dir.path().join("data");
     let path = write_config(&data_dir, BAD_FILE);
-    let notice =
-        "echo 'bitwired: notice: /old/config.toml is not read; settings come from /new/config.toml' >&2";
+    let notice = format!(
+        "export {NOTICE}='bitwired: notice: /old/config.toml is not read; settings come from /new/config.toml'"
+    );
 
-    let failure = refused(&Folders::in_data(data_dir), &launcher(dir.path(), notice)).await;
+    let failure = refused(&Folders::in_data(data_dir), &launcher(dir.path(), &notice)).await;
+
+    assert_eq!(failure.reason, Reason::InvalidConfiguration);
+    let cause = format!("Your settings are invalid: {}", path.display());
+    assert!(failure.cause.starts_with(&cause), "{failure}");
+    assert!(!failure.cause.contains("notice"), "{failure}");
+}
+
+// The refusal names a key longer than the stderr the shell keeps.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_reason_still_offers_to_set_the_file_aside() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data_dir = dir.path().join("data");
+    let path = write_config(&data_dir, &format!("{} = 2\n", "k".repeat(20_000)));
+
+    let failure = refused(&Folders::in_data(data_dir), &launcher(dir.path(), "")).await;
 
     assert_eq!(failure.reason, Reason::InvalidConfiguration);
     let cause = format!("Your settings are invalid: {}", path.display());

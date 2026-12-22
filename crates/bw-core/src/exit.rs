@@ -1,11 +1,15 @@
 //! How `bitwired` ends when it refuses to start, so the shell can tell why
-//! without reading what it printed, and the one line it prints for a
+//! without reading what it printed, and the line it prints first for a
 //! client to read the refusal by.
 
 use serde::{Deserialize, Serialize};
 
 /// What starts the line [`Refused`] is written on.
 const MARK: &str = "bitwired: refused: ";
+/// The longest reason the marked line holds, in characters; a longer one is
+/// cut there and ends with `…`. Encoded, at most 6 bytes a character, the
+/// line stays within the 8 KiB of stderr a client keeps.
+pub const REASON_CAP: usize = 1024;
 
 /// Another engine holds the data folder.
 pub const ALREADY_RUNNING: u8 = 3;
@@ -27,6 +31,9 @@ pub enum Refusal {
     NewerDatabase,
     InvalidSettings,
     InvalidPolicy,
+    /// A kind a newer `bitwired` writes that this version does not know.
+    #[serde(other)]
+    Unknown,
 }
 
 impl Refusal {
@@ -43,8 +50,9 @@ impl Refusal {
     }
 }
 
-/// Why `bitwired` refused to start, as it says on stderr among its notices
-/// and warnings: one marked line a client finds without reading the others.
+/// Why `bitwired` refused to start: the line it writes first on stderr,
+/// before its notices and warnings, so a client reads it by its place and
+/// never takes another line for it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Refused {
     /// None for a refusal no exit status tells apart.
@@ -54,17 +62,34 @@ pub struct Refused {
 }
 
 impl Refused {
-    /// The marked line, without its line break.
+    /// The marked line, without its line break: one line whatever the
+    /// reason holds, as the encoding escapes its line breaks, with the
+    /// reason cut to [`REASON_CAP`].
     pub fn line(&self) -> String {
-        let fields = serde_json::to_string(self).expect("a refusal always encodes");
+        let capped = Self {
+            kind: self.kind,
+            reason: capped(&self.reason),
+        };
+        let fields = serde_json::to_string(&capped).expect("a refusal always encodes");
         format!("{MARK}{fields}")
     }
 
-    /// The refusal among the lines `bitwired` said; none when no line is one.
-    pub fn find(said: &str) -> Option<Self> {
-        said.lines()
-            .filter_map(|line| line.trim_end().strip_prefix(MARK))
-            .find_map(|fields| serde_json::from_str(fields).ok())
+    /// The refusal `said` opens with, and what it said after it; none, and
+    /// all of `said`, when its first line is not the marked one.
+    pub fn read(said: &str) -> (Option<Self>, &str) {
+        let (first, rest) = said.split_once('\n').unwrap_or((said, ""));
+        let fields = first.trim_end().strip_prefix(MARK);
+        match fields.and_then(|fields| serde_json::from_str(fields).ok()) {
+            Some(refused) => (Some(refused), rest),
+            None => (None, said),
+        }
+    }
+}
+
+fn capped(reason: &str) -> String {
+    match reason.char_indices().nth(REASON_CAP) {
+        Some((end, _)) => format!("{}…", &reason[..end]),
+        None => reason.to_owned(),
     }
 }
 
@@ -82,18 +107,63 @@ mod tests {
         assert_eq!(Refusal::of_status(-1), None);
     }
 
-    #[test]
-    fn a_refusal_is_found_by_its_mark_among_other_lines() {
-        let refused = Refused {
+    fn settings(reason: &str) -> Refused {
+        Refused {
             kind: Some(Refusal::InvalidSettings),
-            reason: "config.toml: line 1\n  per_jobs is not a setting".into(),
-        };
-        let said = format!(
-            "bitwired: notice: /a/config.toml is not read\n{}\nbitwired: warning: x\n",
+            reason: reason.into(),
+        }
+    }
+
+    #[test]
+    fn a_refusal_is_read_from_the_first_line_only() {
+        let refused = settings("config.toml: line 1\n  per_jobs is not a setting");
+        let said = format!("{}\nbitwired: warning: x\n", refused.line());
+        let late = format!(
+            "bitwired: notice: /a/config.toml is not read\n{}\n",
             refused.line()
         );
 
-        assert_eq!(Refused::find(&said), Some(refused));
-        assert_eq!(Refused::find("bitwired: invalid settings: x\n"), None);
+        assert_eq!(Refused::read(&said), (Some(refused), "bitwired: warning: x\n"));
+        assert_eq!(Refused::read(&late), (None, late.as_str()));
+        assert_eq!(Refused::read("bitwired: invalid settings: x\n").0, None);
+    }
+
+    #[test]
+    fn a_reason_that_holds_a_marked_line_stays_inside_its_own() {
+        let forged = Refused {
+            kind: Some(Refusal::NewerDatabase),
+            reason: "forged".into(),
+        };
+        let refused = settings(&format!("x\n{}\n", forged.line()));
+        let said = format!(
+            "{}\nbitwired: invalid settings: {}\n",
+            refused.line(),
+            refused.reason
+        );
+
+        assert!(!refused.line().contains('\n'), "{}", refused.line());
+        assert_eq!(Refused::read(&said).0, Some(refused));
+    }
+
+    #[test]
+    fn a_long_reason_is_cut_so_its_line_stays_within_what_a_client_keeps() {
+        let refused = settings(&"\u{1}".repeat(100_000));
+
+        let line = refused.line();
+
+        assert!(line.len() <= 8 * 1024, "{} bytes", line.len());
+        let read = Refused::read(&line).0.expect("the line reads back");
+        assert_eq!(read.kind, Some(Refusal::InvalidSettings));
+        assert_eq!(read.reason, format!("{}…", "\u{1}".repeat(REASON_CAP)));
+    }
+
+    #[test]
+    fn a_kind_this_version_does_not_know_keeps_its_reason() {
+        let said = "bitwired: refused: {\"kind\":\"disk_full\",\"reason\":\"/d: no space\"}\n";
+
+        let read = Refused::read(said).0.expect("a refusal");
+
+        assert_eq!(read.kind, Some(Refusal::Unknown));
+        assert_eq!(read.reason, "/d: no space");
     }
 }

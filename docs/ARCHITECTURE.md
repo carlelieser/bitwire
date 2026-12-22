@@ -2058,14 +2058,20 @@ is the empty list.
 | `experimental.<flag>`          | `false`       | Feature flags ([FEATURES §8](FEATURES.md#8-feature-flags)) |
 
 **A refused start.** `bitwired` that refuses to start ends with a
-`bw_core::exit` status and, after its own `bitwired: <reason>` line,
-writes one marked line on stderr, `bitwired: refused: {"kind": …,
-"reason": …}`: the kind (`already_running`, `newer_database`,
-`invalid_settings`, `invalid_policy`, or none) and the reason only, such
-as the file or variable and the rule it breaks. A client that started the
-engine reads the refusal from that line alone and words it itself; its
-notices and warnings, such as a `config.toml` it does not read, are never
-taken for the refusal (the CLI shows them with `-v`).
+`bw_core::exit` status, and the first line it writes on stderr is the
+marked one, `bitwired: refused: {"kind": …, "reason": …}`: the kind
+(`already_running`, `newer_database`, `invalid_settings`,
+`invalid_policy`, or none) and the reason only, such as the file or
+variable and the rule it breaks. Its own `bitwired: <reason>` line and
+its notices, such as a `config.toml` it does not read, come after. The
+line is JSON, so a line break in the reason is escaped and the reason
+never starts a line of its own; a reason longer than 1,024 characters is
+cut there and ends with `…`, so the line stays within the 8 KiB of
+stderr a client keeps. A client that started the engine reads the
+refusal from the first line only, and only when it is the marked one,
+and words it itself; no other line is ever taken for the refusal (the CLI
+shows them with `-v`). A kind a client does not know is read as an
+unknown refusal, with its reason kept.
 
 #### Managed policy
 

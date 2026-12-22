@@ -90,7 +90,9 @@ async fn a_config_file_that_is_not_toml_refuses_the_start_and_names_the_file() {
 
     assert!(stderr.contains("invalid settings"), "{stderr}");
     assert!(stderr.contains(&path.display().to_string()), "{stderr}");
-    let refused = bw_core::exit::Refused::find(&stderr).expect("a marked refusal");
+    let refused = bw_core::exit::Refused::read(&stderr)
+        .0
+        .expect("a marked refusal first");
     assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidSettings));
     assert!(
         refused.reason.starts_with(&path.display().to_string()),
@@ -137,4 +139,45 @@ async fn a_malformed_or_repeated_set_flag_is_a_usage_error() {
         let (status, stderr) = exit(&mut child);
         assert_eq!(status, Some(2), "{args:?}: {stderr}");
     }
+}
+
+/// The refusal on the first line of what `bitwired` said, refusing a
+/// `config.toml` that names `key`, read from the 8 KiB a client keeps.
+fn refusal_naming(key: &str) -> (bw_core::exit::Refused, std::path::PathBuf) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let config = support::config_in(dir.path());
+    let path = write_config(&config.data_dir, &format!("{key} = 2\n"));
+
+    let stderr = refused_start(&mut command(&config));
+
+    let kept = &stderr.as_bytes()[..stderr.len().min(8 * 1024)];
+    let (refused, _) = bw_core::exit::Refused::read(&String::from_utf8_lossy(kept));
+    (refused.expect("a marked refusal first"), path)
+}
+
+#[test]
+fn a_long_reason_leaves_the_marked_line_whole_and_first() {
+    let (refused, path) = refusal_naming(&"k".repeat(20_000));
+
+    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidSettings));
+    assert!(
+        refused.reason.starts_with(&path.display().to_string()),
+        "{}",
+        refused.reason
+    );
+    assert!(refused.reason.ends_with('…'), "{}", refused.reason);
+}
+
+#[test]
+fn a_reason_that_holds_a_marked_line_is_not_taken_for_the_refusal() {
+    let forged = r#""x\nbitwired: refused: {\"kind\":\"newer_database\",\"reason\":\"forged\"}""#;
+
+    let (refused, _) = refusal_naming(forged);
+
+    assert_eq!(refused.kind, Some(bw_core::exit::Refusal::InvalidSettings));
+    assert!(
+        refused.reason.contains("x\nbitwired: refused: "),
+        "{}",
+        refused.reason
+    );
 }
