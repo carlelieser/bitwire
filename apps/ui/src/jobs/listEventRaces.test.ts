@@ -119,4 +119,46 @@ describe("the list window's checks against what lands meanwhile", () => {
     expect(shown).not.toEqual(byName);
     expect(window.ids()).toEqual(shown);
   });
+
+  it("does not put back a touched job removed after its check found its place", async () => {
+    const list = new GatedList(jobs(3_000));
+    const { window, scheduler, drain } = await watched(list, { first: 2_400, last: 2_420 });
+    list.isShut = true;
+    await list.engine.jobUpdate({ id: "j2000", name: "n02500x.iso" });
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+    while (list.calls.at(-1)?.ids !== undefined) {
+      list.answer(1);
+      await drain();
+    }
+
+    await list.engine.jobRemove({ ids: ["j2000"] });
+    list.isShut = false;
+    list.answer();
+    await drain();
+
+    expect(window.ids()).not.toContain("j2000");
+    expect(window.total).toBe(2_999);
+    await expectEngineOrder(list, window, drain);
+  });
+
+  it("places a touched job again when the job it was to follow is removed after its check found the place", async () => {
+    const list = new GatedList(jobs(30));
+    const { window, scheduler, drain } = await watched(list);
+    list.isShut = true;
+    await list.engine.jobUpdate({ id: "j5", name: "n00009x.iso" });
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+    list.answer(1);
+    await drain();
+
+    await list.engine.jobRemove({ ids: ["j9"] });
+    list.isShut = false;
+    list.answer();
+    scheduler.advance(EVENT_PAUSE_MS);
+    await drain();
+
+    expect(window.ids().slice(0, 9)).toEqual(["j1", "j2", "j3", "j4", "j6", "j7", "j8", "j5", "j10"]);
+    await expectEngineOrder(list, window, drain);
+  });
 });
