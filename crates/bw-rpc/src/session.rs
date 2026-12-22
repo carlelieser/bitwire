@@ -12,6 +12,12 @@ use tokio::task::JoinHandle;
 use crate::feed::Feed;
 use crate::{Outcome, ServerConfig, add, catalog, commands, fs, jobs, list, parse, queues, reply, settings};
 
+mod apart;
+#[cfg(test)]
+mod scope_tests;
+
+use apart::{APART, Apart};
+
 /// One connection's state: unauthenticated until `api.hello` succeeds.
 pub struct Session {
     config: Arc<ServerConfig>,
@@ -19,11 +25,13 @@ pub struct Session {
     outbound: mpsc::Sender<Vec<u8>>,
     subscriptions: HashMap<u64, JoinHandle<()>>,
     next_subscription: u64,
+    apart: Apart,
 }
 
 impl Session {
     pub fn new(config: Arc<ServerConfig>, outbound: mpsc::Sender<Vec<u8>>) -> Self {
         Self {
+            apart: Apart::new(Arc::clone(&config), outbound.clone()),
             config,
             scope: None,
             outbound,
@@ -48,12 +56,23 @@ impl Session {
                 ));
             }
         };
+        if self.is_apart(&request) {
+            return self.apart.answer(request);
+        }
         let outcome = self.dispatch(&request).await;
-        let id = request.id?;
-        Some(match outcome {
-            Ok(result) => Response::success(Some(id), result),
-            Err(error) => Response::failure(Some(id), error),
-        })
+        Some(respond(request.id?, outcome))
+    }
+
+    /// Whether `request` is a call, allowed on this connection, to a method
+    /// answered apart; anything else is refused or answered in turn.
+    fn is_apart(&self, request: &Request) -> bool {
+        let is_call = request.id.is_some() && request.jsonrpc == "2.0";
+        let method = catalog::find(&request.method).filter(|method| APART.contains(&method.name));
+        let is_allowed = self
+            .scope
+            .zip(method)
+            .is_some_and(|(scope, method)| catalog::allows(scope, method));
+        is_call && is_allowed
     }
 
     async fn dispatch(&mut self, request: &Request) -> Outcome {
@@ -195,6 +214,13 @@ impl Drop for Session {
         for task in self.subscriptions.values() {
             task.abort();
         }
+    }
+}
+
+fn respond(id: Id, outcome: Outcome) -> Response {
+    match outcome {
+        Ok(result) => Response::success(Some(id), result),
+        Err(error) => Response::failure(Some(id), error),
     }
 }
 

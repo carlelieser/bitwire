@@ -13,6 +13,7 @@ pub mod fs;
 mod hello;
 pub mod history;
 pub mod job;
+pub mod names;
 pub mod queue;
 pub mod remove;
 pub mod request;

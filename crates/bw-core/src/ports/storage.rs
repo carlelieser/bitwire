@@ -50,6 +50,9 @@ pub trait StoragePort: Send + Sync {
     async fn restore(&self, trashed: &str, file: &TargetPath) -> Result<(), StorageError>;
     /// Whether a finished file already has the name `file`; parts do not count.
     async fn exists(&self, file: &TargetPath) -> Result<bool, StorageError>;
+    /// Whether the name `file` is a folder, which no policy replaces. A
+    /// link is not followed, so a link to a folder is not one.
+    async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError>;
     /// How the volume holding `folder` compares names, so two jobs never
     /// take names it holds as one. A folder that does not exist yet is
     /// judged by the nearest one above it.

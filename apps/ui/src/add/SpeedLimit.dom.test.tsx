@@ -10,10 +10,10 @@ const FIRST = "https://files.example/first.iso";
 const CAPPED = "https://files.example/limit-capped.iso";
 
 async function open() {
-  const { api, calls } = await fakeApi("request-options");
+  const { api, calls, transport } = await fakeApi("request-options");
   const added: JobView[][] = [];
   render(() => (
-    <AddDialog api={api} isStandalone={false} initial={`${FIRST}\n${CAPPED}`} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={(jobs) => added.push(jobs)} chooseFolder={async () => null} />
+    <AddDialog api={api} transport={transport} isStandalone={false} initial={`${FIRST}\n${CAPPED}`} findJob={() => undefined} sizeBase={1000} isMac={false} onClose={() => undefined} onAdded={(jobs) => added.push(jobs)} chooseFolder={async () => null} />
   ));
   await settleReads();
   return { user: person(), calls, added };

@@ -109,6 +109,10 @@ impl StoragePort for HeldStorage {
         self.inner.exists(file).await
     }
 
+    async fn is_folder(&self, file: &TargetPath) -> Result<bool, StorageError> {
+        self.inner.is_folder(file).await
+    }
+
     async fn name_folding(&self, folder: &Path) -> Result<NameFolding, StorageError> {
         self.inner.name_folding(folder).await
     }

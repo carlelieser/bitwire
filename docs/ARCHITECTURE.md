@@ -1353,6 +1353,7 @@ the connection's scope, or fails with `version_unsupported`.
 | ---------- | -------------------------------------------------------------------------------------------- | --------- | ----- |
 | `api`      | `api.hello`                                                                                  | —         | v0.1  |
 | `job`      | `job.get`, `job.list`, `job.probe`                                                           | `read`    | v0.1  |
+| `job`      | `job.previewNames` (what an add would name each row; tells which files exist, as `fs.*` does) | `admin`   | v0.1  |
 | `job`      | `job.add`, `job.update`, `job.pause`, `job.resume`, `job.retry`, `job.move`, `job.remove`, `job.restore`, `job.refreshSource`, `job.forget` | `control` | v0.1 |
 | `job`      | `job.setFiles` (resource selection and priority)                                             | `control` | v0.3  |
 | `queue`    | `queue.list`                                                                                 | `read`    | v0.1  |
@@ -1479,6 +1480,19 @@ Conventions:
   headers reach one origin only, as above. `requestOptionsNotApplied`
   lists, by index in `inputs`, the inputs left out as duplicates whose
   options, shared or their own, no job took.
+- `job.add` refuses a batch with several faults for the first one found
+  in this order, each stage over every row before the next stage starts:
+  (1) the call: `inputs` empty, categories (shared, then each row's),
+  the shared options, the folder, the queue id; (2) each row's link, in
+  row order (unparseable, or a login it may not send), then the shared
+  secrets' single origin; (3) each row's own options, in row order: its
+  request options, the secrets it may not send to its input, its
+  checksums, `overwrite` without a name; (4) the engine's check of each
+  row, in row order: its name, its input (`unsupported_locator` with
+  `data.path` `inputs[N]`, or `inputs[N].input` for an entry), its
+  category, its queue (`not_found`); (5) duplicates under
+  `onDuplicate: "error"`. So a row's checksum or `overwrite` is refused
+  before any row's unsupported input.
 - `notAdded` lists the other inputs that added no job, as
   `{ index, reason }`: reason `file_exists` for an entry with its own
   `name` and policy `skip` whose name a file already has
@@ -1486,6 +1500,65 @@ Conventions:
 - `job.probe` takes the same request options under `options`, checked and
   sent as `job.add` sends them, bound to the probed input's origin, and
   never stored.
+- `job.previewNames` answers, before an add, what `job.add` would do to
+  each row's name under the policy and choices it would be given. It is a
+  sibling of `job.probe` and not an extension of it: a probe asks a
+  server about one input and takes no folder, while the answer here depends
+  on the folder, the category, the policy, the other jobs, and the rows
+  before it, and none on a server. It takes `inputs[]`, each
+  `{ input, name?, suggestedName?, mime?, category?, conflict? }`, and shared
+  `options` `{ directory?, queue?, conflict?, category? }`, which `job.add`
+  reads as it reads its own. `name` is the typed name, which the add takes
+  as chosen; a row without one is judged by `suggestedName`, the name
+  `job.probe` found, as the job is after its probe, and with neither the
+  answer is `unnamed`. `mime` is the media type `job.probe` reported: with
+  category sorting on, a job's plan places its file by it once the name has
+  no extension a category knows, and the preview places the row so.
+  `conflict: "overwrite"` is refused for a row without
+  `name` exactly where and as `job.add` refuses it. A row's other problems
+  are refused as `job.add` refuses them, with the whole call: an unknown
+  category is `invalid_input` with `data.path` `inputs[N].category` or
+  `options.category`, an input no protocol takes is `unsupported_locator`
+  with `data.path` `inputs[N].input` (`job.add` gives the same path, or
+  `inputs[N]` for a plain string), and a queue that is gone is
+  `not_found`. One call takes at most 500 rows; more is `invalid_params`
+  with `data.maxRows` `500`, so one question holds the volume for a bounded
+  time. The result is `names[]`,
+  one for each input, in order, each tagged by `kind` and with no sentence in
+  it: `save_as { name, numbered }` (`numbered` when a file, another job, or an
+  earlier row has the name asked for), `replace { name }` (policy `overwrite`
+  and a file there), `left_out` (policy `skip`, name chosen, file there: the
+  add lists it in `notAdded`), `will_fail { policy }` (`skip` with a name the
+  server gave, or `fail`, and a file there: the job is added and fails with
+  `file_exists` before fetching), `folder_in_the_way` (policy `overwrite`,
+  a folder there), `unnamed`, and `invalid_name` (a name `job.add` refuses).
+  The answer comes from the rules the add and each job's plan settle names
+  with (`Shared::settle_name`, `plan::name_to_settle`, [§7.5](#75-disk-io)),
+  in two passes as they apply them. First each row, in order, claims the
+  name the add gives it, its chosen name or else its link's, numbered
+  around the names of the jobs, the removals Undo holds, and the rows
+  before it; a row `left_out` holds nothing. Then each row whose plan names
+  its file again (one without a chosen name, by its `suggestedName`; one
+  that category sorting places, by its own) gives up that claim and
+  settles the new name around every other claim, in row order, as plans
+  that finish in row order do. The
+  call reserves nothing, writes nothing, and takes no lock the add takes. It
+  is advice: a file or a job can take the name before the add, which decides
+  again, and a client states it so. Duplicates are not looked at. It is
+  the one call answered apart from the rest of its connection: the server
+  answers it on a task of its own, so its checks of the disk, which no
+  timeout bounds (the engine has no storage timeout), hold up no
+  `job.add`, Pause, or other call made after it on the same connection;
+  its response may come after theirs, matched by id as JSON-RPC allows.
+  A connection runs one preview at a time, and at most one more waits for
+  it: a preview sent while one runs waits, and one sent while another
+  waits takes its place, and the one replaced is answered at once with
+  `superseded` (1502), in turn with the connection's other replies, having
+  checked nothing. A client sends its next question once the last is
+  answered, and treats `superseded` as no answer, never as a failure. It needs
+  `admin`, like `fs.freeSpace` and `fs.listDirs`: whether a row would be
+  numbered, replaced, or fail tells whether a file or folder exists at any
+  absolute path the caller names.
 - `conflict: "overwrite"`, an entry's own or the shared one, is accepted
   only for an entry with its own `name`, so the file it replaces is the one
   the add dialog shows; otherwise it is `invalid_input` with `data.field`
@@ -1649,6 +1722,7 @@ but never quotes a value, as params may hold cookies and tokens.
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
+| 1502 | `superseded`          | A newer call of the same kind on the connection replaced this one before it ran (`job.previewNames`) |
 
 A failed job carries `error { kind, message, detail?, challenge?, source_id? }` with one of:
 `network`, `http_status`, `tls`, `auth_required`, `link_expired`,
@@ -1693,6 +1767,15 @@ deltas rather than full snapshots:
 - Subscribers declare filters (queue, job ids, event kinds). A slow
   subscriber's buffer is bounded (1,024 events); on overflow it receives
   `events.resync` and must re-fetch with `job.list`.
+- The Rust client (`bw-rpc-client`) reads replies and notifications on one
+  task and queues at most 1,024 notifications. Once the queue is full it
+  stops reading the connection until the consumer takes one, so a stalled
+  consumer slows the engine's writes and the engine's bound above applies.
+  Replies do not flow past a full queue: a call that waits while it is
+  full, on that connection, closes it, and the call and every later one
+  fail (`Protocol`) instead of waiting; the consumer still reads the queued
+  notifications, then the same failure. A connection that carries events
+  keeps reading them, or makes its calls on another connection.
 
 ### 9.5 Remote mode and aria2 shim (v0.4)
 

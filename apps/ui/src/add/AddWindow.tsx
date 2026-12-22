@@ -61,6 +61,7 @@ function StandaloneDialog(props: AddWindowProps) {
       <CategoriesProvider value={categories}>
       <AddDialog
           api={api}
+          transport={props.transport}
           isStandalone
           initial={added.initial() ?? ""}
           arrival={added.arrival}

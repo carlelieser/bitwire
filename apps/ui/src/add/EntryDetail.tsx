@@ -12,6 +12,8 @@ import { publishedLabel } from "../checksum/published";
 import { Button, Checkbox, FieldMessage } from "../components";
 import type { AdvancedState } from "./advanced";
 import { AdvancedSection } from "./AdvancedSection";
+import { isReplaceRuledOut } from "./nameClash";
+import { type NameState, previewOf } from "./namePreview";
 import type { AddForm } from "./form";
 import { automaticCategory, canOverwrite, canUsePublished, type Entry, isOverwritten, isPublishedInUse, publishedChecksum, suggestedName, typedName } from "./model";
 
@@ -27,6 +29,8 @@ export type Destination = (entry: Entry) => string | undefined;
 
 interface EntryNameProps extends EntryFieldProps {
   destination: Destination;
+  /** What the engine said of each row's name; absent where nothing asks. */
+  names?: Accessor<NameState> | undefined;
 }
 
 export function EntryName(props: EntryNameProps) {
@@ -53,7 +57,8 @@ function EntryOverwrite(props: EntryNameProps) {
       return "Type the name of the file to replace.";
     }
     const folder = props.destination(props.entry) ?? "the folder it is saved to";
-    return isOverwritten(props.entry) ? `If ${typedName(props.entry)} exists in ${folder}, it goes to the Trash when the download is complete.` : undefined;
+    const preview = props.names === undefined ? undefined : previewOf(props.names(), props.entry.input);
+    return isOverwritten(props.entry) && !isReplaceRuledOut(preview) ? `If ${typedName(props.entry)} exists in ${folder}, it goes to the Trash when the download is complete.` : undefined;
   };
   return (
     <>
@@ -133,7 +138,7 @@ export function EntryAdvanced(props: EntryFieldProps & { state: AdvancedState; f
 export function EntryDetail(props: EntryNameProps & { categories: Accessor<LiveCategories>; state: AdvancedState; fallback: number | undefined }) {
   return (
     <div class="add-detail" role="group" aria-label={`Name, category, and checksum of ${suggestedName(props.entry)}`}>
-      <EntryName form={props.form} entry={props.entry} destination={props.destination} />
+      <EntryName form={props.form} entry={props.entry} destination={props.destination} names={props.names} />
       <EntryCategory form={props.form} entry={props.entry} categories={props.categories} />
       <EntryChecksum form={props.form} entry={props.entry} />
       <EntryAdvanced {...props} />

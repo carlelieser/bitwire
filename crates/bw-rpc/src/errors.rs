@@ -25,7 +25,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         | AppError::Setting(_)
         | AppError::NameTaken(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
-        AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
+        AppError::Unsupported { .. } => ErrorKind::UnsupportedLocator,
         AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
         AppError::State(_) => ErrorKind::Internal,
     }

@@ -30,7 +30,7 @@ export class FakeJobs {
   private readonly requests = new Map<string, RequestView>();
   private readonly recovering = new RecoveringKeychain();
   private readonly bus: EventBus;
-  private readonly defaultQueue: string;
+  readonly defaultQueue: string;
   private nextId: number;
   private readonly firstNewId: number;
   /** Jobs that start downloading on the next tick. */

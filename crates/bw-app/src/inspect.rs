@@ -37,7 +37,7 @@ impl Engine {
         let shared = &self.core.shared;
         let protocol = shared
             .protocol_for_input(&input)
-            .ok_or_else(|| AppError::Unsupported(input.to_string()))?;
+            .ok_or_else(|| AppError::unsupported(&input))?;
         let clock = &*shared.jobs.clock;
         let source = SourceRef {
             id: fresh::id(clock, SourceId::from_parts),

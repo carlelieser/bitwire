@@ -1,18 +1,17 @@
 //! A client for the engine's local JSON-RPC interface, used by the CLI,
 //! the native-messaging host, and tests.
 
-use std::collections::VecDeque;
 use std::fmt;
 use std::io;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
-use bw_core::api::{
-    API_VERSION, ClientInfo, HelloParams, HelloResult, Id, Request, Response, RpcError, frame_header,
-    frame_len,
-};
+use bw_core::api::{API_VERSION, ClientInfo, HelloParams, HelloResult, Id, Request, RpcError, frame_header};
 use bw_core::paths::{self, Endpoint};
 
 mod events;
+mod inbox;
 pub mod location;
 mod methods;
 
@@ -20,7 +19,11 @@ pub use events::Event;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, WriteHalf};
+use tokio::sync::{Mutex, mpsc};
+use tokio::task::JoinHandle;
+
+use inbox::Inbox;
 
 #[derive(Debug)]
 pub enum ClientError {
@@ -55,22 +58,29 @@ trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
 
+/// A connection to the engine. Calls may be made at once from several
+/// tasks: each waits for the reply with its own id, so a slow call does not
+/// hold up one made after it, as the engine answers some calls apart from
+/// the rest (ARCHITECTURE §9.2). At most 1,024 notifications wait to be
+/// read; a consumer that falls further behind slows the connection, and
+/// a call made then fails with the connection rather than wait.
 pub struct Client {
-    stream: Box<dyn Stream>,
-    next_id: i64,
-    /// Notifications that arrived while waiting for a response.
-    notifications: VecDeque<Request>,
+    writer: Mutex<WriteHalf<Box<dyn Stream>>>,
+    inbox: Arc<Inbox>,
+    notifications: mpsc::Receiver<Request>,
+    reading: JoinHandle<()>,
+    next_id: AtomicI64,
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.reading.abort();
+    }
 }
 
 /// Reads the session token the engine wrote to its data folder.
 pub fn read_token(data_dir: &Path) -> io::Result<String> {
     Ok(std::fs::read_to_string(paths::token(data_dir))?.trim().to_owned())
-}
-
-/// A message from the engine: a response or a notification.
-enum Incoming {
-    Response(Response),
-    Notification(Request),
 }
 
 impl Client {
@@ -79,11 +89,20 @@ impl Client {
     }
 
     /// A client on an already-open connection, such as an in-memory pipe.
+    /// Reads the connection on a task of its own, so it must be made
+    /// inside a Tokio runtime.
     pub fn over(stream: impl AsyncRead + AsyncWrite + Unpin + Send + 'static) -> Self {
+        let stream: Box<dyn Stream> = Box::new(stream);
+        let (reader, writer) = tokio::io::split(stream);
+        let inbox = Arc::new(Inbox::default());
+        let (notified, notifications) = mpsc::channel(inbox::QUEUED_NOTIFICATIONS);
+        let reading = tokio::spawn(inbox::read_all(reader, Arc::clone(&inbox), notified));
         Self {
-            stream: Box::new(stream),
-            next_id: 0,
-            notifications: VecDeque::new(),
+            writer: Mutex::new(writer),
+            inbox,
+            notifications,
+            reading,
+            next_id: AtomicI64::new(0),
         }
     }
 
@@ -99,7 +118,7 @@ impl Client {
 
     /// One call with typed params and result.
     pub async fn request<P: Serialize, R: DeserializeOwned>(
-        &mut self,
+        &self,
         method: &str,
         params: &P,
     ) -> Result<R, ClientError> {
@@ -109,23 +128,14 @@ impl Client {
         serde_json::from_value(result).map_err(|error| ClientError::Protocol(error.to_string()))
     }
 
-    pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, ClientError> {
-        self.next_id += 1;
-        let id = Id::Number(self.next_id);
-        let request =
-            serde_json::to_vec(&Request::new(id.clone(), method, params)).map_err(io::Error::other)?;
-        let header =
-            frame_header(request.len()).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        self.stream.write_all(&header).await?;
-        self.stream.write_all(&request).await?;
-        self.stream.flush().await?;
-        let response = self.response().await?;
-        if response.id.as_ref() != Some(&id) {
-            return Err(ClientError::Protocol(format!(
-                "expected a reply to {id:?}, got {:?}",
-                response.id
-            )));
+    pub async fn call(&self, method: &str, params: Value) -> Result<Value, ClientError> {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        let reply = self.inbox.expect(id)?;
+        if let Err(error) = self.send(Request::new(Id::Number(id), method, params)).await {
+            self.inbox.forget(id);
+            return Err(error);
         }
+        let response = reply.await.map_err(|_| inbox::gone())??;
         match (response.result, response.error) {
             (_, Some(error)) => Err(ClientError::Rpc(error)),
             (Some(result), None) => Ok(result),
@@ -133,43 +143,21 @@ impl Client {
         }
     }
 
+    async fn send(&self, request: Request) -> Result<(), ClientError> {
+        let request = serde_json::to_vec(&request).map_err(io::Error::other)?;
+        let header =
+            frame_header(request.len()).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        let mut writer = self.writer.lock().await;
+        writer.write_all(&header).await?;
+        writer.write_all(&request).await?;
+        writer.flush().await?;
+        Ok(())
+    }
+
     /// The next notification, waiting for one if none is queued.
     pub async fn notification(&mut self) -> Result<Request, ClientError> {
-        if let Some(notification) = self.notifications.pop_front() {
-            return Ok(notification);
-        }
-        match self.receive().await? {
-            Incoming::Notification(notification) => Ok(notification),
-            Incoming::Response(response) => Err(ClientError::Protocol(format!(
-                "unexpected reply to {:?}",
-                response.id
-            ))),
-        }
-    }
-
-    async fn response(&mut self) -> Result<Response, ClientError> {
-        loop {
-            match self.receive().await? {
-                Incoming::Response(response) => return Ok(response),
-                Incoming::Notification(notification) => self.notifications.push_back(notification),
-            }
-        }
-    }
-
-    async fn receive(&mut self) -> Result<Incoming, ClientError> {
-        let mut header = [0; 4];
-        self.stream.read_exact(&mut header).await?;
-        let len = frame_len(header).map_err(|error| ClientError::Protocol(error.to_string()))?;
-        let mut body = vec![0; len];
-        self.stream.read_exact(&mut body).await?;
-        let message: Value =
-            serde_json::from_slice(&body).map_err(|error| ClientError::Protocol(error.to_string()))?;
-        let incoming = if message.get("method").is_some() {
-            serde_json::from_value(message).map(Incoming::Notification)
-        } else {
-            serde_json::from_value(message).map(Incoming::Response)
-        };
-        incoming.map_err(|error| ClientError::Protocol(error.to_string()))
+        let next = self.notifications.recv().await;
+        next.ok_or_else(|| self.inbox.why_closed())
     }
 }
 

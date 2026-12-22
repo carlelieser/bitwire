@@ -16,6 +16,7 @@ pub mod held_reads;
 pub mod history;
 pub mod idle;
 pub mod limited;
+pub mod names;
 pub mod quiet_host;
 mod records;
 pub mod served;
