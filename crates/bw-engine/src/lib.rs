@@ -85,6 +85,9 @@ pub enum StartError {
     /// A settings layer holds a value this engine refuses, `config.toml` is
     /// not TOML, or the managed policy cannot be read; the reason names where.
     Settings(String),
+    /// The managed policy cannot be read or holds a value the engine
+    /// refuses; the reason names where.
+    Policy(String),
     /// An adapter or the application engine could not start.
     Setup(String),
 }
@@ -102,6 +105,7 @@ impl std::fmt::Display for StartError {
             }
             Self::State(error) => write!(formatter, "could not open engine state: {error}"),
             Self::Settings(reason) => write!(formatter, "invalid settings: {reason}"),
+            Self::Policy(reason) => write!(formatter, "managed policy: {reason}"),
             Self::Setup(reason) => write!(formatter, "could not start the engine: {reason}"),
         }
     }
@@ -113,6 +117,7 @@ impl StartError {
         match self {
             Self::AlreadyRunning(_) => exit::ALREADY_RUNNING,
             Self::Settings(_) => exit::INVALID_SETTINGS,
+            Self::Policy(_) => exit::INVALID_POLICY,
             Self::State(error) if error.kind == StateErrorKind::NewerSchema => exit::NEWER_DATABASE,
             _ => 1,
         }

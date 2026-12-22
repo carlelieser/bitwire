@@ -199,7 +199,11 @@ fn apply(settings: &mut Settings, entry: &Entry) -> Result<(), AppError> {
 }
 
 pub(super) fn refused(origin: &Origin, name: &str, reason: &str) -> AppError {
-    AppError::InvalidInput(format!("{origin}: {name} {reason}"))
+    let message = format!("{origin}: {name} {reason}");
+    match origin {
+        Origin::Policy(_) => AppError::InvalidPolicy(message),
+        _ => AppError::InvalidInput(message),
+    }
 }
 
 fn from_file(file: ConfigFile) -> Result<Vec<Entry>, AppError> {

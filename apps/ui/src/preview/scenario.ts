@@ -146,6 +146,15 @@ export const SCENARIOS = {
     description: "The engine refuses an invalid config.toml.",
     connection: { kind: "refused", cause: "config.toml line 4: unknown key.", reason: "invalidConfiguration" },
   },
+  "start-failed-policy": {
+    ...EVERYTHING,
+    description: "The organization's managed policy cannot be applied, so the engine does not start: the cause points to an administrator and only Restart engine is offered.",
+    connection: {
+      kind: "refused",
+      cause: "Your organization's policy for Bitwire can't be applied: /etc/bitwire/policy.toml: connections.per_job must be 1 to 32. Contact your administrator.",
+      reason: "invalidPolicy",
+    },
+  },
   "limit-custom": { ...EVERYTHING, description: "The engine's download limit is 3 MB/s, which is no preset: the status bar says so, and the custom value starts from it.", settings: withDownloadLimit("3MB", { layer: "stored" }) },
   "limit-fixed": {
     ...EVERYTHING,

@@ -28,7 +28,7 @@ fn read_policy(config: &EngineConfig) -> Result<Option<ManagedPolicy>, StartErro
     config
         .policy
         .read()
-        .map_err(|error| StartError::Settings(error.to_string()))
+        .map_err(|error| StartError::Policy(error.to_string()))
 }
 
 /// No file is no layer; a file that is not TOML refuses the start.

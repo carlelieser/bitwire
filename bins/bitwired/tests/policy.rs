@@ -97,11 +97,11 @@ async fn a_policy_that_is_not_toml_refuses_the_start_and_names_the_file() {
 
     let error = refusal(config(folder.path())).await;
 
-    let StartError::Settings(reason) = &error else {
+    let StartError::Policy(reason) = &error else {
         panic!("refused for another reason: {error}");
     };
     assert!(reason.contains("policy.toml"), "{reason}");
-    assert_eq!(error.exit_code(), exit::INVALID_SETTINGS);
+    assert_eq!(error.exit_code(), exit::INVALID_POLICY);
 }
 
 #[tokio::test]
@@ -130,7 +130,7 @@ async fn a_policy_value_a_setting_refuses_refuses_the_start_naming_the_key() {
 
     let error = refusal(config(folder.path())).await;
 
-    let StartError::Settings(reason) = &error else {
+    let StartError::Policy(reason) = &error else {
         panic!("refused for another reason: {error}");
     };
     assert!(reason.contains("connections.per_job"), "{reason}");

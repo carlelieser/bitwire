@@ -209,7 +209,7 @@ async fn refusal(values: Value) -> String {
         ..Layers::default()
     };
     match start(layers, Arc::default()).await {
-        Err(AppError::InvalidInput(reason)) => reason,
+        Err(AppError::InvalidPolicy(reason)) => reason,
         Err(other) => panic!("refused for another reason: {other}"),
         Ok(_) => panic!("started"),
     }

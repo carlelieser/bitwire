@@ -1514,8 +1514,9 @@ and leaves it as the policy sets it. A policy is read at start only, as
 `config.toml` is: a change applies after the engine restarts. A policy that
 exists and cannot be read (not TOML, not a property list, a value of
 another type), or that names a value its key refuses, refuses the start
-with the reason naming the file or key and the exit status of any invalid
-setting; the engine never runs without a policy that is there, since that
+with the reason naming the file or key, and the exit status 79, which the
+shell tells apart from an invalid setting (78) to say that an administrator
+must act; the engine never runs without a policy that is there, since that
 would lift what it locks.
 
 A policy key this version has no setting for does not refuse the start: a

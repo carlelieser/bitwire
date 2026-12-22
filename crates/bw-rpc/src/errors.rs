@@ -16,6 +16,7 @@ fn error_kind(error: &AppError) -> ErrorKind {
         AppError::Duplicate(_) => ErrorKind::Duplicate,
         AppError::NotAllowed { .. } => ErrorKind::InvalidState,
         AppError::InvalidInput(_)
+        | AppError::InvalidPolicy(_)
         | AppError::RequestOption(_)
         | AppError::Locked { .. }
         | AppError::Limit(_)
