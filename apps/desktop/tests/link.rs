@@ -60,7 +60,7 @@ async fn says_why_when_the_engine_cannot_be_started() {
     assert!(
         error
             .cause
-            .starts_with("Bitwire can't start the engine at no-such-engine"),
+            .starts_with("Bitwire can't start the engine: no-such-engine: "),
         "{error}"
     );
 }

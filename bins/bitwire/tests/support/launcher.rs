@@ -10,7 +10,8 @@ use std::time::Duration;
 use bitwire::{Deadlines, Exited, Launch, Launched, LocalEngine, Start};
 use bw_core::exit;
 use bw_core::location::Location;
-use bw_engine::{Engine, EngineConfig, NoPolicy, StartError};
+use bw_engine::{Engine, EngineConfig, NoPolicy};
+use bw_rpc_client::start::StartError;
 use tokio::sync::{Barrier, watch};
 
 use super::{Ran, run_with};
@@ -113,7 +114,7 @@ impl InProcess {
 }
 
 impl Launch for InProcess {
-    async fn launch(&self, location: &Location) -> io::Result<Box<dyn Launched>> {
+    async fn launch(&self, location: &Location) -> Result<Box<dyn Launched>, StartError> {
         if let Some(together) = &self.together {
             together.wait().await;
         }
@@ -131,7 +132,7 @@ impl Launch for InProcess {
 }
 
 impl InProcess {
-    async fn refused(&self, error: &StartError) -> Ended {
+    async fn refused(&self, error: &bw_engine::StartError) -> Ended {
         let ended = Exited {
             code: Some(i32::from(error.exit_code())),
             said: format!("bitwired: {error}\n"),
@@ -147,18 +148,22 @@ impl InProcess {
     }
 }
 
-/// A launcher that starts nothing, or fails, or whose engine ended at once.
+/// A launcher that starts nothing, or finds no program, or whose engine
+/// ended at once.
 pub enum Scripted {
     Nothing,
-    Fails(io::ErrorKind, &'static str),
+    Missing(&'static str),
     Ends(Exited),
 }
 
 impl Launch for Scripted {
-    async fn launch(&self, _location: &Location) -> io::Result<Box<dyn Launched>> {
+    async fn launch(&self, _location: &Location) -> Result<Box<dyn Launched>, StartError> {
         match self {
             Self::Nothing => Ok(Box::new(Running)),
-            Self::Fails(kind, message) => Err(io::Error::new(*kind, *message)),
+            Self::Missing(program) => Err(StartError::Missing {
+                program: program.into(),
+                error: io::Error::new(io::ErrorKind::NotFound, "not found"),
+            }),
             Self::Ends(exited) => Ok(Box::new(Ended(exited.clone()))),
         }
     }
@@ -191,7 +196,7 @@ impl HeldOnce {
 }
 
 impl Launch for &HeldOnce {
-    async fn launch(&self, location: &Location) -> io::Result<Box<dyn Launched>> {
+    async fn launch(&self, location: &Location) -> Result<Box<dyn Launched>, StartError> {
         *self.launches.lock().expect("launches") += 1;
         let Some(holder) = self.holder.lock().expect("holder").take() else {
             return self.engine.launch(location).await;

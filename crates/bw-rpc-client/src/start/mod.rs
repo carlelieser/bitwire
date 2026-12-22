@@ -3,6 +3,7 @@
 //! starting or by one on its way out, and only a new start tells which, so
 //! the client starts it again after a pause until it holds the lock.
 
+mod error;
 #[cfg(unix)]
 mod inherit;
 #[cfg_attr(unix, path = "process/unix.rs")]
@@ -25,6 +26,8 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use bw_core::exit::Refusal;
+
+pub use error::StartError;
 
 /// How long a client waits before it starts the engine again.
 pub const RESTART_PAUSE: Duration = Duration::from_millis(500);
@@ -64,9 +67,14 @@ impl Launcher<'_> {
     /// removable drive: nothing on its stdin and stdout, its stderr kept
     /// for the client to read why it did not start, and nothing else of
     /// this process's open files or pipes.
-    pub fn spawn(&self) -> io::Result<Started> {
-        create_data_folder(self.data)?;
-        let (process, stderr) = process::spawn(self)?;
+    pub fn spawn(&self) -> Result<Started, StartError> {
+        create_data_folder(self.data).map_err(|error| StartError::DataFolder {
+            folder: self.data.to_owned(),
+            error,
+        })?;
+        let spawned = process::spawn(self);
+        let (process, stderr) =
+            spawned.map_err(|error| StartError::spawning(self.program.to_owned(), error))?;
         let said = std::thread::spawn(move || keep(stderr));
         Ok(Started {
             process,
@@ -123,9 +131,7 @@ fn create_data_folder(data: &Path) -> io::Result<()> {
     folder.recursive(true);
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
-    folder
-        .create(data)
-        .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", data.display())))
+    folder.create(data)
 }
 
 fn keep(mut stderr: impl Read) -> io::Result<String> {

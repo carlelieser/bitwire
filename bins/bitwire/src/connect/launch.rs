@@ -4,12 +4,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use bw_core::location::Location;
-use bw_rpc_client::start::{Launcher, Parent, Started};
+use bw_rpc_client::start::{Launcher, Parent, StartError, Started};
 
 /// Starts an engine for a location.
 #[allow(async_fn_in_trait, reason = "only this crate and its tests implement it")]
 pub trait Launch {
-    async fn launch(&self, location: &Location) -> io::Result<Box<dyn Launched>>;
+    async fn launch(&self, location: &Location) -> Result<Box<dyn Launched>, StartError>;
 }
 
 /// An engine this run started.
@@ -48,7 +48,7 @@ impl Process {
 
     /// Starts the engine on `location`'s folders, detached from this
     /// terminal, with what it says on stderr kept.
-    pub fn spawn(&self, location: &Location) -> io::Result<Engine> {
+    pub fn spawn(&self, location: &Location) -> Result<Engine, StartError> {
         let launcher = Launcher {
             program: &self.program,
             data: &location.data,
@@ -67,11 +67,8 @@ impl Process {
 }
 
 impl Launch for Process {
-    async fn launch(&self, location: &Location) -> io::Result<Box<dyn Launched>> {
-        let engine = self
-            .spawn(location)
-            .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", self.program.display())))?;
-        Ok(Box::new(engine))
+    async fn launch(&self, location: &Location) -> Result<Box<dyn Launched>, StartError> {
+        Ok(Box::new(self.spawn(location)?))
     }
 }
 

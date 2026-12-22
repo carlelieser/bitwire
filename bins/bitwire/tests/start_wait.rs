@@ -3,7 +3,6 @@
 
 mod support;
 
-use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -217,6 +216,7 @@ mod a_real_process {
 
     use bitwire::{Launch, Launched, Process};
     use bw_core::location::Location;
+    use bw_rpc_client::start::StartError;
 
     use super::*;
 
@@ -232,9 +232,9 @@ mod a_real_process {
     struct Ended(Process);
 
     impl Launch for Ended {
-        async fn launch(&self, location: &Location) -> io::Result<Box<dyn Launched>> {
+        async fn launch(&self, location: &Location) -> Result<Box<dyn Launched>, StartError> {
             let mut engine = self.0.spawn(location)?;
-            engine.wait()?;
+            engine.wait().expect("wait for the stand-in");
             Ok(Box::new(engine))
         }
     }

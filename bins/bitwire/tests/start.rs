@@ -4,8 +4,6 @@
 
 mod support;
 
-use std::io;
-
 use support::launcher::{HeldOnce, InProcess, Scripted, get, start_now};
 
 #[tokio::test]
@@ -23,7 +21,7 @@ async fn an_engine_the_launcher_starts_is_connected() {
 #[tokio::test]
 async fn a_launcher_that_fails_exits_3_with_the_reason() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let fails = Scripted::Fails(io::ErrorKind::NotFound, "bitwired: not found");
+    let fails = Scripted::Missing("bitwired");
 
     let ran = get(&dir.path().join("data"), start_now(fails, 3)).await;
 
@@ -122,4 +120,69 @@ async fn an_engine_that_closes_the_connection_unanswered_is_replaced_by_a_starte
     assert_eq!((ran.code, ran.out.as_str(), ran.err.as_str()), (0, "8\n", ""));
     assert_eq!(launcher.started(), 1);
     launcher.stop().await;
+}
+
+/// The first line of what a run that could not start `program` said, and
+/// its hint.
+async fn not_started(data: &std::path::Path, program: std::path::PathBuf) -> (String, String) {
+    let ran = get(data, start_now(bitwire::Process::new(program), 3)).await;
+    assert_eq!((ran.code, ran.out.as_str()), (3, ""), "{}", ran.err);
+    let (error, hint) = ran.err.split_once('\n').expect("an error line");
+    (error.to_owned(), hint.to_owned())
+}
+
+#[tokio::test]
+async fn a_program_that_is_not_there_is_to_be_installed() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let program = dir.path().join("bitwired");
+
+    let (error, hint) = not_started(&dir.path().join("data"), program.clone()).await;
+
+    let expected = format!("error: Bitwire can't start the engine: {}: ", program.display());
+    assert!(error.starts_with(&expected), "{error}");
+    assert_eq!(hint, "hint: install bitwired beside bitwire or on the PATH.\n");
+}
+
+#[cfg(unix)]
+mod refused_by_the_system {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_data_folder_that_cannot_be_created_is_named_with_its_own_hint() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let closed = dir.path().join("closed");
+        std::fs::create_dir(&closed).expect("create folder");
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).expect("chmod");
+        let program = dir.path().join("bitwired");
+        bw_testkit::executable::write_executable(&program, "#!/bin/sh\nexit 0\n");
+        let data = closed.join("data");
+
+        let (error, hint) = not_started(&data, program).await;
+
+        let expected = format!(
+            "error: Bitwire can't create the engine's data folder {}: ",
+            data.display()
+        );
+        assert!(
+            error.starts_with(&expected),
+            "a user that may write anywhere runs this test: {error}"
+        );
+        assert_eq!(hint, "hint: pass --data-dir with a folder you may write to.\n");
+    }
+
+    #[tokio::test]
+    async fn a_program_that_may_not_be_run_is_not_to_be_installed() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let program = dir.path().join("bitwired");
+        bw_testkit::executable::write_executable(&program, "#!/bin/sh\nexit 0\n");
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+
+        let (error, hint) = not_started(&dir.path().join("data"), program.clone()).await;
+
+        let expected = format!("error: Bitwire can't start the engine: {}: ", program.display());
+        assert!(error.starts_with(&expected), "{error}");
+        assert_eq!(hint, "", "no hint to install what is there");
+    }
 }

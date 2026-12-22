@@ -202,7 +202,7 @@ fn spawn(folders: &Folders, engine: &Path) -> Result<Spawned, String> {
     };
     let started = launcher
         .spawn()
-        .map_err(|error| format!("Bitwire can't start the engine at {}: {error}.", engine.display()))?;
+        .map_err(|error| format!("Bitwire can't start the engine: {error}."))?;
     Ok(Spawned::new(started))
 }
 

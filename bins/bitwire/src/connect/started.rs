@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use bw_core::exit::{Refusal, Refused};
 use bw_core::paths::Endpoint;
+use bw_rpc_client::start::StartError;
 
 use super::attempt::shown;
 use super::launch::Exited;
@@ -38,12 +39,17 @@ impl Failure {
         Self::new(exit::ENGINE_UNAVAILABLE, message).hint("stop that engine, then run the command again.")
     }
 
-    pub(super) fn not_started(error: &io::Error) -> Self {
-        Self::new(
-            exit::ENGINE_UNAVAILABLE,
-            format!("Bitwire can't start the engine: {error}"),
-        )
-        .hint("install bitwired beside bitwire or on the PATH.")
+    pub(super) fn not_started(error: &StartError) -> Self {
+        let unavailable = |message: String| Self::new(exit::ENGINE_UNAVAILABLE, message);
+        match error {
+            StartError::Missing { .. } => unavailable(format!("Bitwire can't start the engine: {error}"))
+                .hint("install bitwired beside bitwire or on the PATH."),
+            StartError::DataFolder { .. } => {
+                unavailable(format!("Bitwire can't create the engine's data folder {error}"))
+                    .hint("pass --data-dir with a folder you may write to.")
+            }
+            StartError::Refused { .. } => unavailable(format!("Bitwire can't start the engine: {error}")),
+        }
     }
 
     pub(super) fn lost(error: &io::Error) -> Self {
