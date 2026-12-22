@@ -46,7 +46,10 @@ async fn a_new_link_on_another_origin_is_refused_while_secrets_are_saved() {
     let Err(AppError::RequestOption(refusal)) = refused else {
         panic!("not refused as an option: {refused:?}");
     };
-    assert_eq!((refusal.field, refusal.path.as_str()), (RequestField::Cookies, "cookies"));
+    assert_eq!(
+        (refusal.field, refusal.path.as_str()),
+        (RequestField::Cookies, "cookies")
+    );
     for secret in ["c00k1e-s3cret", "t0ken-s3cret"] {
         assert!(!refusal.reason.contains(secret), "{}", refusal.reason);
     }
@@ -85,7 +88,10 @@ async fn cleared_secrets_let_the_link_move_and_none_reach_the_new_origin() {
     let is_plain = |request: &_| carries_no_secret(request) && request.header("user-agent") == Some(AGENT);
     assert!(fetched.iter().all(is_plain), "{fetched:?}");
     assert!(!stored.holds(&first), "the row with the secrets is still on disk");
-    assert!(!stored.holds(&cleared), "the row bound to the old link is still on disk");
+    assert!(
+        !stored.holds(&cleared),
+        "the row bound to the old link is still on disk"
+    );
     for plain in [COOKIE, TOKEN] {
         assert!(!stored.holds(plain.as_bytes()));
     }

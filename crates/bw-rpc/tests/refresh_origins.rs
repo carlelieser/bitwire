@@ -39,7 +39,11 @@ async fn a_link_on_another_origin_is_refused_while_secrets_are_saved() {
         let id = failed_with(&mut peer, options).await;
 
         let refresh = json!({ "id": id, "input": OTHER_SITE });
-        let error = peer.call("job.refreshSource", refresh).await.error.expect("refused");
+        let error = peer
+            .call("job.refreshSource", refresh)
+            .await
+            .error
+            .expect("refused");
 
         assert_eq!(error.code, 1104);
         let data = json!({ "kind": "invalid_input", "field": field, "path": field });
@@ -55,8 +59,7 @@ async fn cleared_secrets_let_the_link_move_with_the_user_agent() {
     let mut peer = Peer::ready().await;
     let options = json!({ "cookies": COOKIE, "userAgent": "Mozilla/5.0" });
     let id = failed_with(&mut peer, options).await;
-    peer.ok("job.update", json!({ "id": id, "cookies": null }))
-        .await;
+    peer.ok("job.update", json!({ "id": id, "cookies": null })).await;
 
     let refresh = json!({ "id": id, "input": OTHER_SITE });
     let refreshed = peer.ok("job.refreshSource", refresh).await;

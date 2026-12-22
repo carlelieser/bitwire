@@ -132,7 +132,15 @@ impl Engine {
         job: &JobRecord,
         input: &Locator,
     ) -> Result<Option<(u32, StateWrite)>, AppError> {
-        if self.core.shared.jobs.state.request_context(job.id).await?.is_none() {
+        if self
+            .core
+            .shared
+            .jobs
+            .state
+            .request_context(job.id)
+            .await?
+            .is_none()
+        {
             return Ok(None);
         }
         let context = self.stored_context(job).await?;
@@ -148,7 +156,11 @@ impl Engine {
     /// job in the same commit, and the write that stores `context`: sealed
     /// under that revision and a fresh nonce, bound to the job's link, or
     /// the row removed once nothing is left.
-    async fn resealed(&self, job: &JobRecord, context: &RequestContext) -> Result<(u32, StateWrite), AppError> {
+    async fn resealed(
+        &self,
+        job: &JobRecord,
+        context: &RequestContext,
+    ) -> Result<(u32, StateWrite), AppError> {
         let revision = job.context_revision.checked_add(1).ok_or_else(|| {
             AppError::InvalidInput("the job's request options cannot change again".to_owned())
         })?;

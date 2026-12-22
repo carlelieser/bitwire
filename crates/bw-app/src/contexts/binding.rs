@@ -20,10 +20,15 @@ impl Contexts {
         if context.origin.is_some() || !context.holds_secrets() {
             return Ok(context);
         }
-        let read = self.keys.state.job_with_log(job.id, None).await.map_err(|error| {
-            let message = format!("the log of job {} cannot be read: {error}", job.id);
-            AdapterFailure::new(JobErrorKind::Storage, Retry::Fatal, message)
-        })?;
+        let read = self
+            .keys
+            .state
+            .job_with_log(job.id, None)
+            .await
+            .map_err(|error| {
+                let message = format!("the log of job {} cannot be read: {error}", job.id);
+                AdapterFailure::new(JobErrorKind::Storage, Retry::Fatal, message)
+            })?;
         if read.is_some_and(|(_, log)| is_link_unchanged(&log)) {
             return Ok(context.bound_to(&job.input));
         }

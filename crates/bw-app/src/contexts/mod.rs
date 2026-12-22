@@ -14,7 +14,8 @@ use std::sync::{Arc, Mutex};
 
 use bw_core::job::JobErrorKind;
 use bw_core::ports::{
-    AdapterFailure, JobRecord, CredentialError, CredentialPort, FailureDetail, Retry, SealedContext, StatePort,
+    AdapterFailure, CredentialError, CredentialPort, FailureDetail, JobRecord, Retry, SealedContext,
+    StatePort,
 };
 use bw_core::request::RequestContext;
 use chacha20poly1305::aead::{Aead, Generate, Payload};
@@ -83,7 +84,11 @@ impl Contexts {
     /// context that cannot be read back because its key is gone or the row
     /// was altered, each fail the job with `storage` and their own detail.
     /// Its secrets are bound as [`binding`] says.
-    pub async fn open(&self, job: &JobRecord, sealed: &SealedContext) -> Result<RequestContext, AdapterFailure> {
+    pub async fn open(
+        &self,
+        job: &JobRecord,
+        sealed: &SealedContext,
+    ) -> Result<RequestContext, AdapterFailure> {
         let (header, ciphertext) = Header::split(&sealed.ciphertext).map_err(|unknown| match unknown {
             Unknown::Damaged => unreadable("it is damaged"),
             Unknown::Newer => unreadable("a newer Bitwire saved it"),

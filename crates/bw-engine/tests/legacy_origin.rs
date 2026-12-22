@@ -9,9 +9,7 @@ use bw_app::AppError;
 use bw_core::job::State;
 use bw_core::locator::Locator;
 use bw_testkit::server::{FaultServer, Resource};
-use support::stored::{
-    EXPIRED, FRESH, Stored, asked, carries_no_secret, carries_secrets, user_agent,
-};
+use support::stored::{EXPIRED, FRESH, Stored, asked, carries_no_secret, carries_secrets, user_agent};
 
 /// Cookies and a header, as a Bitwire that kept no origin sealed them.
 const OLDER_PLAIN: &[u8] =
@@ -34,7 +32,10 @@ async fn an_older_row_on_a_link_that_never_moved_is_bound_to_it() {
     assert!(fetched.iter().all(carries_secrets), "{fetched:?}");
     let fresh = Locator::Url(elsewhere.url(FRESH));
     let refreshed = stored.engine.refresh_source(id, fresh).await;
-    assert!(matches!(refreshed, Err(AppError::RequestOption(_))), "{refreshed:?}");
+    assert!(
+        matches!(refreshed, Err(AppError::RequestOption(_))),
+        "{refreshed:?}"
+    );
     stored.engine.stop().await;
 }
 

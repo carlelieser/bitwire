@@ -162,7 +162,10 @@ impl Stored {
         aad.extend_from_slice(&header);
         aad.extend_from_slice(id.to_string().as_bytes());
         let nonce = XNonce::from([9; 24]);
-        let payload = Payload { msg: plain, aad: &aad };
+        let payload = Payload {
+            msg: plain,
+            aad: &aad,
+        };
         let mut ciphertext = header;
         ciphertext.extend(cipher.encrypt(&nonce, payload).expect("seals"));
         SealedContext {
