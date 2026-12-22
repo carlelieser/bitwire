@@ -1141,6 +1141,19 @@ reads "Bitwire — ↓ 24.3 MB/s · 3 active".
 6. **Speed limit ▸**: **Unlimited**, the presets from Settings → Limits,
    **Custom…** (small window with a number field and KB/s or MB/s);
    the active choice is checked.
+   A preset reads as a rate, "5 MB/s": decimal units, the largest that holds it,
+   at most two decimals ("1.05 MB/s"). **Custom…** is the one checked while the
+   limit in effect is none of the presets. The menu follows `settings.get` and
+   `settings.changed`, so a limit set elsewhere shows at once, and its items
+   cannot be chosen while the engine is away. A choice calls `engine.setLimits`;
+   a refusal shows as the shell's other failures do, over the main window.
+   **Custom…** opens a window of its own, 360 pt wide and 230 pt high, in front,
+   one at a time. It holds a number field, taking decimals, and a KB/s or MB/s
+   choice, starting from the limit in effect; **Set limit** or Enter applies it
+   and closes the window, **Cancel** or Esc closes it. What is not a number is
+   refused under the field before anything is sent, and a value the engine
+   refuses, such as one outside 1 KB/s to 100 GB/s or one a variable fixes,
+   shows its message there, as sent.
 7. **Recent downloads ▸**: the last 5 completed jobs as "{name} · 12 min
    ago", each with a submenu **Open**, **Reveal**; then **Show all**
    (Completed view).

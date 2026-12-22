@@ -368,3 +368,27 @@ describe("undo", () => {
     expect((await engine.jobRemove({ ids: [running?.id ?? ""] })).undo).toBeUndefined();
   });
 });
+
+describe("engine.setLimits", () => {
+  it("sets the engine's limit and tells of the settings", async () => {
+    const { engine, events } = start();
+
+    await engine.engineSetLimits({ download: 5_000_000 });
+    await engine.engineSetLimits({});
+
+    expect((await engine.settingsGet())["limits.download"]).toBeUndefined();
+    expect(events.map((event) => [event.method, (event.params as { settings: { "limits.download"?: string } }).settings["limits.download"]])).toEqual([["settings.changed", "5MB"], ["settings.changed", undefined]]);
+  });
+
+  it.each([999, 100_000_000_001])("refuses %i as the engine does", async (rate) => {
+    const { engine } = start();
+
+    await expect(engine.engineSetLimits({ download: rate })).rejects.toMatchObject({ data: { kind: "invalid_input" }, message: `a speed limit of ${rate} bytes per second is outside 1KB to 100GB per second` });
+  });
+
+  it("refuses a change while a variable fixes the limit", async () => {
+    const engine = new FakeEngine(SCENARIOS["limit-fixed"], NOW);
+
+    await expect(engine.engineSetLimits({ download: 5_000_000 })).rejects.toMatchObject({ data: { kind: "invalid_input" } });
+  });
+});

@@ -27,7 +27,7 @@ with these query parameters:
 
 | Parameter | Values | Default |
 | --- | --- | --- |
-| `window` | `main`, `settings`, `add` (the standalone add window; resize the tab to 640 px wide to see it as the desktop does) | the list of scenarios |
+| `window` | `main`, `settings`, `add` (the standalone add window; resize the tab to 640 px wide to see it as the desktop does), `limit` (the tray's **Custom…** window; 360 by 230 px) | the list of scenarios |
 | `scenario` | see below | `all` |
 | `theme` | `light`, `dark`, `system` | `light` |
 | `density` | `comfortable`, `compact` | `comfortable` |
@@ -65,6 +65,8 @@ Scenarios (`src/preview/scenario.ts`):
 | `engine-reconnects` | The engine goes away after 3 s and answers the second reconnect |
 | `insecure-hosts-none`, `insecure-hosts-file`, `insecure-hosts-variable` | Settings > Advanced with no host skipping certificate checks, hosts from `config.toml`, and hosts a variable fixes |
 | `start-failed`, `start-failed-config`, `start-failed-newer` | The engine does not start; the second adds the default-settings action; the third says the data is newer, offers only **Check for updates**, and the check finds an update |
+| `limit-custom` | The engine's download limit is 3 MB/s, which is no preset: the status bar says so and the speed limit window starts from it |
+| `limit-fixed` | A variable fixes the download limit at 2 MB/s, so every change is refused: the speed limit window, the status bar popover, and the palette show the engine's message |
 | `clipboard-on` | The clipboard monitor on, with its extension list |
 | `clipboard-blocked`, `clipboard-focused-only`, `clipboard-unreadable` | The monitor on where the system refuses every look, shows the clipboard to a focused window only, or can't be asked |
 | `notifications-denied`, `notifications-unknown`, `notifications-unreported`, `notifications-screen-only`, `notifications-unreadable` | The Notifications section where the system has turned notifications off, has not been asked, does not say (Linux), answers them only on the screen (Windows, run as administrator), or can't be asked |

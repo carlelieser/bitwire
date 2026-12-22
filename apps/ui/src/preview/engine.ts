@@ -22,6 +22,8 @@ function rateText(bytesPerSecond: number): string {
   const unit = units.find(([size]) => bytesPerSecond % size === 0);
   return unit === undefined ? `${bytesPerSecond}B` : `${bytesPerSecond / unit[0]}${unit[1]}`;
 }
+const MIN_RATE = 1_000;
+const MAX_RATE = 100_000_000_000;
 const VOLUME = "Macintosh HD";
 
 export class FakeEngine implements EngineMethods {
@@ -62,6 +64,9 @@ export class FakeEngine implements EngineMethods {
   engineShutdown = async (): Promise<null> => null;
   engineSetLimits: EngineApi["engineSetLimits"] = async (params = {}) => {
     const download = params.download ?? undefined;
+    if (download !== undefined && (download < MIN_RATE || download > MAX_RATE)) {
+      throw refused({ kind: "invalid_input" }, `a speed limit of ${download} bytes per second is outside 1KB to 100GB per second`);
+    }
     this.settings.patch({ "limits.download": download === undefined ? null : rateText(download) });
     return download === undefined ? {} : { download };
   };

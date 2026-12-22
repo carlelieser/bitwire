@@ -1,6 +1,6 @@
 //! Draws the menu `face` describes, and names its actions.
 
-use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Wry};
 
 use super::face::{Action, COMPLETED_VIEW, DOWNLOADING_VIEW, Entry, FAILED_VIEW};
@@ -14,6 +14,7 @@ pub struct Drawn {
 
 enum Item {
     Plain(MenuItem<Wry>),
+    Check(CheckMenuItem<Wry>),
     Submenu(Submenu<Wry>, Vec<Item>),
     Separator(PredefinedMenuItem<Wry>),
 }
@@ -60,6 +61,21 @@ fn draw(app: &AppHandle, entry: &Entry) -> tauri::Result<Item> {
                 None::<&str>,
             )?)
         }
+        Entry::Check {
+            text,
+            action,
+            is_checked,
+        } => {
+            let id = action.as_ref().map_or_else(String::new, name);
+            Item::Check(CheckMenuItem::with_id(
+                app,
+                id,
+                literal(text),
+                action.is_some(),
+                *is_checked,
+                None::<&str>,
+            )?)
+        }
         Entry::Submenu { text, entries } => {
             let items = entries
                 .iter()
@@ -79,6 +95,7 @@ fn as_items(items: &[Item]) -> Vec<&dyn IsMenuItem<Wry>> {
         .iter()
         .map(|item| match item {
             Item::Plain(item) => item as &dyn IsMenuItem<Wry>,
+            Item::Check(item) => item,
             Item::Submenu(submenu, _) => submenu,
             Item::Separator(separator) => separator,
         })
@@ -90,6 +107,13 @@ fn rewrite(items: &[Item], old: &[Entry], new: &[Entry]) -> tauri::Result<()> {
         match (item, old, new) {
             (Item::Plain(item), Entry::Item { text: old, .. }, Entry::Item { text, .. }) if old != text => {
                 item.set_text(literal(text))?;
+            }
+            // A click checks the item by itself, whatever the engine says.
+            (Item::Check(item), Entry::Check { text: old, .. }, Entry::Check { text, is_checked, .. }) => {
+                if old != text {
+                    item.set_text(literal(text))?;
+                }
+                item.set_checked(*is_checked)?;
             }
             (
                 Item::Submenu(submenu, items),
@@ -115,6 +139,7 @@ fn is_same_shape(left: &[Entry], right: &[Entry]) -> bool {
     left.len() == right.len()
         && left.iter().zip(right).all(|pair| match pair {
             (Entry::Item { action: left, .. }, Entry::Item { action: right, .. }) => left == right,
+            (Entry::Check { action: left, .. }, Entry::Check { action: right, .. }) => left == right,
             (Entry::Submenu { entries: left, .. }, Entry::Submenu { entries: right, .. }) => {
                 is_same_shape(left, right)
             }
@@ -140,6 +165,9 @@ fn name(action: &Action) -> String {
         Action::OpenFile(id) => format!("open:{id}"),
         Action::RevealFile(id) => format!("reveal:{id}"),
         Action::Settings => crate::settings_window::LABEL.into(),
+        Action::SetLimit(None) => "limit:off".into(),
+        Action::SetLimit(Some(rate)) => format!("limit:{rate}"),
+        Action::CustomLimit => "limit-custom".into(),
         Action::RestartEngine => "restart-engine".into(),
         Action::Quit => "quit".into(),
         Action::StopAndQuit => "stop-and-quit".into(),
@@ -155,6 +183,10 @@ pub fn parse(name: &str) -> Option<Action> {
         return match kind {
             "job" => Some(Action::ShowJob(id)),
             "view" => VIEWS.into_iter().find(|key| *key == id).map(Action::ShowView),
+            "limit" => match id.as_str() {
+                "off" => Some(Action::SetLimit(None)),
+                _ => id.parse().ok().map(|rate| Action::SetLimit(Some(rate))),
+            },
             "open" => Some(Action::OpenFile(id)),
             "reveal" => Some(Action::RevealFile(id)),
             _ => None,
@@ -166,6 +198,7 @@ pub fn parse(name: &str) -> Option<Action> {
         Action::PauseAll,
         Action::ResumeAll,
         Action::Settings,
+        Action::CustomLimit,
         Action::RestartEngine,
         Action::Quit,
         Action::StopAndQuit,
@@ -192,6 +225,9 @@ mod tests {
             Action::OpenFile(id()),
             Action::RevealFile(id()),
             Action::Settings,
+            Action::SetLimit(None),
+            Action::SetLimit(Some(5_000_000)),
+            Action::CustomLimit,
             Action::RestartEngine,
             Action::Quit,
             Action::StopAndQuit,
@@ -199,5 +235,6 @@ mod tests {
             assert_eq!(parse(&name(&action)), Some(action));
         }
         assert_eq!(parse("copy"), None);
+        assert_eq!(parse("limit:fast"), None);
     }
 }

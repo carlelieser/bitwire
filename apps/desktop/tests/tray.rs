@@ -1,9 +1,11 @@
 //! What the tray shows, from the engine events it receives.
 
 use bitwire_desktop::tray::face::{
-    Action, COMPLETED_VIEW, DOWNLOADING_VIEW, Entry, FAILED_VIEW, Face, Glyph, Link, Mood, Progress, face,
+    Action, COMPLETED_VIEW, DOWNLOADING_VIEW, Engine, Entry, FAILED_VIEW, Face, Glyph, Link, Mood, Progress,
+    face,
 };
 use bitwire_desktop::tray::jobs::{Applied, Jobs};
+use bitwire_desktop::tray::limits::Limits;
 use bitwire_desktop::tray::text;
 use bw_core::api::Request;
 use bw_core::api::job::JobView;
@@ -44,8 +46,12 @@ fn state(jobs: &mut Jobs, previous: &str, job: &Value) {
     assert_eq!(send(jobs, "job.state", params), Applied::Done);
 }
 
+fn engine<'a>(link: Link, limits: &'a Limits) -> Engine<'a> {
+    Engine { link, limits }
+}
+
 fn shown(jobs: &Jobs) -> Face {
-    face(jobs, Link::Connected, NOW)
+    face(jobs, &engine(Link::Connected, &Limits::default()), NOW)
 }
 
 /// Top-level lines, "-" for separators, "x" before what can't be chosen.
@@ -58,6 +64,7 @@ fn lines(face: &Face) -> Vec<String> {
                 action: Some(_),
             } => text.clone(),
             Entry::Item { text, action: None } => format!("x {text}"),
+            Entry::Check { text, .. } => text.clone(),
             Entry::Submenu { text, .. } => format!("{text} >"),
             Entry::Separator => "-".into(),
         })
@@ -83,6 +90,7 @@ fn rests_when_nothing_downloads() {
             "-",
             "Add download…",
             "x Pause all",
+            "Speed limit >",
             "Recent downloads >",
             "-",
             "Open Bitwire",
@@ -224,7 +232,7 @@ fn lists_the_latest_finished_downloads() {
     let Some(Entry::Submenu { entries, .. }) = face
         .menu
         .iter()
-        .find(|entry| matches!(entry, Entry::Submenu { .. }))
+        .find(|entry| matches!(entry, Entry::Submenu { text, .. } if text == "Recent downloads"))
     else {
         panic!("no submenu");
     };
@@ -249,7 +257,11 @@ fn lists_the_latest_finished_downloads() {
 
 #[test]
 fn offers_a_restart_once_the_engine_stopped() {
-    let face = face(&jobs(&[job("one", "active", json!({}))]), Link::Stopped, NOW);
+    let face = face(
+        &jobs(&[job("one", "active", json!({}))]),
+        &engine(Link::Stopped, &Limits::default()),
+        NOW,
+    );
 
     assert_eq!(face.glyph, Glyph::Disconnected);
     assert_eq!(lines(&face)[..3], ["x The engine stopped", "Restart engine", "-"]);
@@ -291,7 +303,7 @@ fn opens_the_views_its_items_name() {
     let Some(Entry::Submenu { entries, .. }) = face
         .menu
         .iter()
-        .find(|entry| matches!(entry, Entry::Submenu { .. }))
+        .find(|entry| matches!(entry, Entry::Submenu { text, .. } if text == "Recent downloads"))
     else {
         panic!("no submenu");
     };

@@ -3,7 +3,7 @@
 import { DENSITIES, THEMES, type ClientSettings } from "../settings/client";
 import { SCENARIO_NAMES, type ScenarioName } from "./scenario";
 
-export type PreviewWindow = "main" | "settings" | "add";
+export type PreviewWindow = "main" | "settings" | "add" | "limit";
 
 export interface PreviewQuery {
   /** `undefined` shows the list of scenarios and windows. */
@@ -37,7 +37,7 @@ export function parseQuery(search: string): PreviewQuery {
   const params = new URLSearchParams(search);
   const given = params.get("window");
   return {
-    window: given === null ? undefined : choice<PreviewWindow>(params, "window", ["main", "settings", "add"], "main"),
+    window: given === null ? undefined : choice<PreviewWindow>(params, "window", ["main", "settings", "add", "limit"], "main"),
     scenario: choice(params, "scenario", SCENARIO_NAMES, "all"),
     theme: choice(params, "theme", THEMES, "light"),
     density: choice(params, "density", DENSITIES, "comfortable"),

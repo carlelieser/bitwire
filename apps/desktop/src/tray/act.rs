@@ -2,11 +2,12 @@
 
 use std::path::PathBuf;
 
+use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use super::face::Action;
 use super::{Tray, menu};
-use crate::{add, complaint, job_file, session, settings_window, window};
+use crate::{add, complaint, job_file, limit_window, session, settings_window, window};
 
 /// Asks the main window to select the job with this id.
 const SHOW_JOB: &str = "show-job";
@@ -48,6 +49,9 @@ async fn act<R: Runtime>(app: &AppHandle<R>, action: Action) -> Result<(), Strin
         }
         Action::Settings => settings_window::open(app)
             .map_err(|error| format!("Bitwire can't open the settings: {error}."))?,
+        Action::SetLimit(limit) => set_limit(app, limit).await?,
+        Action::CustomLimit => limit_window::open(app)
+            .map_err(|error| format!("Bitwire can't open the speed limit window: {error}."))?,
         Action::RestartEngine => drop(session::restart(app).await?),
         Action::Quit => app.exit(0),
         Action::StopAndQuit => {
@@ -70,4 +74,12 @@ fn existing_file<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<PathBuf, St
         .finished(id)
         .ok_or("That download is no longer in the list.")?;
     job_file::existing(&job)
+}
+
+/// The menu has checked the item already; the tray looks again either way, so
+/// the check shows what the engine did.
+async fn set_limit<R: Runtime>(app: &AppHandle<R>, limit: Option<u64>) -> Result<(), String> {
+    let set = session::request(app, "engine.setLimits", json!({ "download": limit })).await;
+    app.state::<Tray>().refresh();
+    set.map(drop).map_err(Into::into)
 }
