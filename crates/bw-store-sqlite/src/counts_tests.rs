@@ -64,3 +64,20 @@ fn a_lookup_by_input_searches_its_index_and_without_it_scans_every_job() {
     assert_eq!(indexed, ["SEARCH jobs USING INDEX jobs_by_input (input=?)"]);
     assert_eq!(unindexed, ["SCAN jobs"]);
 }
+
+#[test]
+fn the_input_index_holds_the_input_alone() {
+    let store = SqliteStore::in_memory().expect("open");
+    let connection = store.connection.lock().expect("connection");
+
+    let mut statement = connection
+        .prepare("SELECT name FROM pragma_index_info('jobs_by_input') ORDER BY seqno")
+        .expect("index info");
+    let columns: Vec<String> = statement
+        .query_map([], |row| row.get(0))
+        .expect("columns")
+        .map(|column| column.expect("column"))
+        .collect();
+
+    assert_eq!(columns, ["input"], "a lookup sorts its few jobs itself");
+}

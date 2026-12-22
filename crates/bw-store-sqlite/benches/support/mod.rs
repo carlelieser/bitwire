@@ -91,6 +91,11 @@ fn queue(id: QueueId, name: &str) -> QueueRecord {
 }
 
 pub fn fill(store: &SqliteStore, runtime: &Runtime, jobs: u64) {
+    fill_with(store, runtime, jobs, |job| job);
+}
+
+/// Fills as [`fill`], each job shaped by `shape` first.
+pub fn fill_with(store: &SqliteStore, runtime: &Runtime, jobs: u64, shape: impl Fn(JobRecord) -> JobRecord) {
     let queues = vec![
         StateWrite::PutQueue(queue(MAIN, "Main")),
         StateWrite::PutQueue(queue(RARE, "Rare")),
@@ -98,7 +103,7 @@ pub fn fill(store: &SqliteStore, runtime: &Runtime, jobs: u64) {
     runtime.block_on(store.commit(queues)).expect("queues");
     for start in (0..jobs).step_by(usize::try_from(BATCH).expect("small")) {
         let writes = (start..start + BATCH)
-            .map(|n| StateWrite::put_job(job(n, jobs)))
+            .map(|n| StateWrite::put_job(shape(job(n, jobs))))
             .collect();
         runtime.block_on(store.commit(writes)).expect("jobs");
     }

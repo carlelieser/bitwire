@@ -1201,6 +1201,19 @@ implementations where available.
   startup after the backup copy. A list page holds the store's single
   connection for its whole read, about 26 ms at worst at 100,000 jobs, so
   an engine commit waits that long.
+- Schema v19 adds an index of the input (`jobs_by_input`, on the input
+  alone: a lookup reads the few jobs of one link and sorts them itself, so
+  an `id` after it only costs space) and one of the stored state, to
+  databases of 100,000 and 1,000,000 jobs whose links are about 200 bytes
+  long. At 1,000,000 jobs the database is 939 MB at schema 18; the index
+  of the input adds 216 MB (23%) and that of the state 17 MB (2%), 232 MB
+  (25%) together. At 100,000 jobs they add 22 MB (23%) and 1 MB, to 93 MB.
+  The migration, backup copy included, takes 0.4 s at 100,000 jobs and 3.8
+  s at 1,000,000 (store benchmark `migrate`, release build, macOS, 10
+  cores shared with other builds, load average 5.3 when it began). An
+  index of the input being under a quarter of the database, a stored hash
+  of the input, which would be smaller, is not kept: it would be a column
+  that every write of a job's link must also write.
 - The engine refuses to start on a newer schema than it knows. A downgraded
   engine that finds a matching backup offers to restore it
   (`bitwired --restore-backup`); part files then resume from the older map.
