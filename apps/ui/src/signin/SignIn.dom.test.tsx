@@ -196,15 +196,32 @@ describe("saving a sign-in", () => {
     expect(screen.getByLabelText("User name").getAttribute("aria-invalid")).toBe("false");
   });
 
-  it("says the sign-in is saved when only the retry failed, and sends the update again, not a second retry loop", async () => {
-    const { methods } = await open(PASSWORD_ERROR, { "job.retry": new EngineError({ code: 1102, message: "x" }) });
+  it("says the sign-in is saved and the download not restarted when only the retry failed, and offers only the retry", async () => {
+    const { methods } = await open(PASSWORD_ERROR, { "job.retry": new EngineError({ code: 1102, message: "the queue is stopping" }) });
     await fill("ann", "pw");
 
     await person().click(screen.getByRole("button", { name: "Sign in" }));
     await settleReads();
 
-    expect(screen.getByRole("alert").textContent).toContain("saved the sign-in but couldn't retry");
-    expect(methods()).toEqual(["job.update", "job.retry"]);
+    expect(screen.getByRole("alert").textContent).toBe("The sign-in is saved, but the download wasn't restarted: the queue is stopping. Retry tries it again.");
+    expect(screen.queryByLabelText("User name")).toBeNull();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
+    await person().click(screen.getByRole("button", { name: "Retry" }));
+    await settleReads();
+    expect(methods()).toEqual(["job.update", "job.retry", "job.retry"]);
   });
+
+  it("closes as saved after a failed retry, so the alert does not ask for the sign-in again", async () => {
+    const { onClose } = await open(PASSWORD_ERROR, { "job.retry": new EngineError({ code: 1102, message: "the queue is stopping" }) });
+    await fill("ann", "pw");
+    await person().click(screen.getByRole("button", { name: "Sign in" }));
+    await settleReads();
+
+    await person().click(screen.getByRole("button", { name: "Close" }));
+
+    expect(onClose).toHaveBeenCalledWith(true);
+  });
+
 });
 

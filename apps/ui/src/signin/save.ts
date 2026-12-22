@@ -1,24 +1,30 @@
 // Saving a sign-in is one action for the person: the credentials go to the
-// job, then the job is retried. A refused update retries nothing.
+// job, then the job is retried. A refused update retries nothing; a failed
+// retry leaves the credentials saved, and only the retry is tried again.
 
 import { reasonOf } from "../engine/errors";
 import type { CredentialsParams, EngineApi } from "../engine/rpc.gen";
 import { type CredentialRefusal, refusalOf } from "./credentialRefusal";
 
-/** What the retry's own failure says: the credentials are kept, the job is not running. */
-const NOT_RETRIED = "Bitwire saved the sign-in but couldn't retry the download. Use Retry to try again.";
+/** Where a save got to: both steps, the update refused, or saved with the download not restarted. */
+export type SaveOutcome = { step: "restarted" } | { step: "refused"; refusal: CredentialRefusal } | { step: "notRestarted"; reason: string };
 
-/** Sends the credentials and then retries the job; the refusal that stopped it, or `undefined` when both were accepted. */
-export async function saveSignIn(api: EngineApi, id: string, credentials: CredentialsParams): Promise<CredentialRefusal | undefined> {
-  try {
-    await api.jobUpdate({ id, credentials });
-  } catch (error: unknown) {
-    return refusalOf(error);
-  }
+/** Retries a job whose credentials are saved. */
+export async function restart(api: EngineApi, id: string): Promise<SaveOutcome> {
   try {
     await api.jobRetry({ ids: [id] });
   } catch (error: unknown) {
-    return { text: `${NOT_RETRIED} ${reasonOf(error)}` };
+    return { step: "notRestarted", reason: reasonOf(error) };
   }
-  return undefined;
+  return { step: "restarted" };
+}
+
+/** Sends the credentials and then retries the job. */
+export async function saveSignIn(api: EngineApi, id: string, credentials: CredentialsParams): Promise<SaveOutcome> {
+  try {
+    await api.jobUpdate({ id, credentials });
+  } catch (error: unknown) {
+    return { step: "refused", refusal: refusalOf(error) };
+  }
+  return restart(api, id);
 }

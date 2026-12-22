@@ -2,11 +2,15 @@
 // holds a verdict on the credentials the job was given, never the credentials.
 // A password or token of `wrong` is refused by the server; any other is taken.
 
-import type { CredentialsParams, JobErrorView } from "../engine/rpc.gen";
+import type { CredentialsParams, JobErrorView, JobView } from "../engine/rpc.gen";
 import { maySendTo, originOf } from "../signin/origins";
+import { refused } from "./refusals";
 
 /** The credentials the fake server refuses. */
 export const REFUSED_SECRET = "wrong";
+
+/** A job with this in its name refuses its first retry once it has credentials, as a busy engine might. */
+export const REFUSES_RETRY = "retry-refused-once";
 
 type Verdict = "accepted" | "refused";
 
@@ -19,6 +23,16 @@ export class FakeSignIns {
   private readonly verdicts = new Map<string, Verdict>();
   /** What a started retry fails with, until its job runs. */
   private readonly failures = new Map<string, JobErrorView>();
+  private readonly refusedRetries = new Set<string>();
+
+  /** Refuses the retry of `entries` when one of them is a first retry to refuse. */
+  checkRetry(entries: readonly JobView[]): void {
+    const first = entries.find((entry) => entry.name.includes(REFUSES_RETRY) && this.verdicts.has(entry.id) && !this.refusedRetries.has(entry.id));
+    if (first !== undefined) {
+      this.refusedRetries.add(first.id);
+      throw refused({ kind: "busy" }, "the engine is busy writing its database");
+    }
+  }
 
   /** `job.update`'s credentials: kept as a verdict, or removed with `null`. */
   keep(id: string, credentials: CredentialsParams | null | undefined): void {

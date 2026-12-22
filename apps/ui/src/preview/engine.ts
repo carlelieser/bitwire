@@ -136,6 +136,7 @@ export class FakeEngine implements EngineMethods {
     return updated;
   };
   jobRetry: EngineApi["jobRetry"] = async (params = {}) => {
+    this.signIns.checkRetry(this.jobs.select(params));
     for (const entry of this.jobs.select(params).filter((each) => each.state === "failed" && isSignInRequest(each.error))) {
       this.signIns.attempt(entry.id, entry.error as JobErrorView, entry.input);
     }

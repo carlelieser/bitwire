@@ -2,6 +2,7 @@ import { render, screen } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
+import { EngineError } from "../engine/errors";
 import type { EngineApi, JobErrorView, JobView } from "../engine/rpc.gen";
 import { asked, failedJob, recordingEngine, rowOf, signInError } from "../testing/signIn";
 import { person, settle, settleReads } from "../testing/user";
@@ -114,6 +115,25 @@ describe("Sign in… in the problem alert", () => {
     expect(actionNames()).toEqual(["Sign in…"]);
     expect(document.querySelector(".bw-sheet")).toBeNull();
     expect(engine.methods()).toEqual(["job.update", "job.retry"]);
+  });
+
+  it("says the sign-in is saved, and offers Retry, when the sheet closes after saving it without restarting the download", async () => {
+    const engine = recordingEngine({ "job.retry": new EngineError({ code: 1102, message: "the queue is stopping" }) });
+    const onCommand = vi.fn();
+    render(() => <Overview api={engine.api} row={rowOf(failedJob(signInError("sign_in_needed")))} detail={undefined} queueName={undefined} sizeBase={1000} isDisabled={false} onCommand={onCommand} />);
+    await person().click(screen.getByRole("button", { name: "Sign in…" }));
+    await settleReads();
+    settle();
+    await person().type(screen.getByLabelText("User name"), "ann");
+    await person().keyboard("{Enter}");
+    await settleReads();
+
+    await person().keyboard("{Escape}");
+    await settleReads();
+
+    expect(screen.getByRole("alert").textContent).toContain("The sign-in is saved, but the download wasn't restarted.");
+    await person().click(screen.getByRole("button", { name: "Retry" }));
+    expect(onCommand).toHaveBeenCalledWith("retry");
   });
 
   it("closes the sheet when the job moves on without it", async () => {

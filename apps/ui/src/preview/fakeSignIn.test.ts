@@ -51,6 +51,16 @@ describe("a retried sign-in in the fake engine", () => {
     expect(detail((await retry()).error)).toBe("sign_in_rejected");
   });
 
+  it("refuses the first retry of the job named for it once it has credentials, and takes the next", async () => {
+    const { fake, id } = await setup(SIGN_IN_NAMES.retryRefused);
+    await fake.jobUpdate({ id, credentials: PASSWORD("right") });
+
+    await expect(fake.jobRetry({ ids: [id] })).rejects.toMatchObject({ data: { kind: "busy" } });
+    await fake.jobRetry({ ids: [id] });
+    fake.tick(NOW + 1);
+    expect((await fake.jobGet({ id })).state).toBe("active");
+  });
+
   it("takes a token as it takes a password", async () => {
     const { fake, id, retry } = await setup(SIGN_IN_NAMES.token);
     await fake.jobUpdate({ id, credentials: { scheme: "bearer", token: REFUSED_SECRET } });

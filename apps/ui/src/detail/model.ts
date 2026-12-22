@@ -21,6 +21,9 @@ const PAUSED: Partial<Record<string, Problem>> = {
   input_required: { text: "The download needs more information." },
 };
 
+/** A sign-in saved from the sheet whose retry failed: the failure the job still reports is answered, the retry is what is left. */
+export const SIGN_IN_SAVED: Problem = { text: "The sign-in is saved, but the download wasn't restarted.", action: RETRY };
+
 const NOT_SENT: Problem = { text: "Another site asked for a sign-in. This download's credentials only go to its own site." };
 
 /** Failures with words and a fix of their own; any other shows the engine's message. */
