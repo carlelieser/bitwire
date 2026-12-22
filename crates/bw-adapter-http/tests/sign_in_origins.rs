@@ -114,7 +114,11 @@ async fn credentials_bound_to_another_origin_are_not_sent_to_the_link() {
 
     let probed = signed
         .http
-        .probe(&signed.source, &bound_elsewhere, bw_core::request::RequestOptions::default())
+        .probe(
+            &signed.source,
+            &bound_elsewhere,
+            bw_core::request::RequestOptions::default(),
+        )
         .await;
 
     let failure = support::failure(probed.expect_err("not signed in"));

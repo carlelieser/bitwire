@@ -246,11 +246,18 @@ async fn a_login_in_the_stored_link_keeps_a_refresh_on_its_origin() {
     assert!(opened.engine.job(JOB).await.expect("job").input.has_login());
     credentials.set_unavailable(false);
     let same = bw_core::locator::Locator::Url(server.url(PATH));
-    opened.engine.refresh_source(JOB, same).await.expect("the same site");
+    opened
+        .engine
+        .refresh_source(JOB, same)
+        .await
+        .expect("the same site");
     assert_eq!(opened.ended().await, State::Complete);
     assert!(!opened.engine.job(JOB).await.expect("job").input.has_login());
     let sent = server.requests().pop().expect("a request");
-    assert!(sent.header("authorization").is_some(), "the login moved and signs in");
+    assert!(
+        sent.header("authorization").is_some(),
+        "the login moved and signs in"
+    );
     assert!(elsewhere.requests().is_empty(), "the other site is never asked");
     opened.engine.stop().await;
     assert_not_stored(data.path());
