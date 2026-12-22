@@ -277,6 +277,8 @@ pub enum StateErrorKind {
     /// A stored value no longer decodes; the store is damaged.
     Corrupt,
     /// A read no store can answer: a page after a cursor of another order.
+    /// `job.list` decodes a cursor in the order it reads, so this never
+    /// answers a client; met, it is the engine's bug and reported as one.
     InvalidQuery,
     Io,
 }

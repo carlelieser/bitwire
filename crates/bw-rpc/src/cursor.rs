@@ -24,6 +24,9 @@ pub fn encode(last: &JobCursor, order: JobOrder) -> String {
     format!("{}.{}.{key}", prefix(order), last.id)
 }
 
+/// The cursor `text` names in `order`. Its key is of `order.by` and its
+/// direction `order.direction`, so the store never finds it of another
+/// order; text of another order is refused here instead.
 pub fn decode(text: &str, order: JobOrder) -> Result<JobCursor, RpcError> {
     let sorted: Vec<&str> = text.splitn(4, '.').collect();
     let [by, direction, id, key] = sorted[..] else {
