@@ -5,11 +5,12 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 
 use bitwire_desktop::link::{self, Failure, Folders, Reason};
 use bitwire_desktop::settings_file;
 use bw_core::{exit, paths};
-use bw_engine::{Engine, EngineConfig};
+use bw_engine::{Engine, EngineConfig, NoPolicy};
 
 const DATA_DIR: &str = "BITWIRE_TEST_DATA_DIR";
 const CONFIG_DIR: &str = "BITWIRE_TEST_CONFIG_DIR";
@@ -23,7 +24,7 @@ fn engine() {
     };
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
     runtime.block_on(async {
-        let mut config = EngineConfig::for_data_dir(data_dir.into());
+        let mut config = EngineConfig::for_data_dir(data_dir.into()).with_policy(Arc::new(NoPolicy));
         if let Some(config_dir) = std::env::var_os(CONFIG_DIR) {
             config.config_dir = config_dir.into();
         }

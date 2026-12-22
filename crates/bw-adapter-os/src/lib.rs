@@ -8,4 +8,4 @@ pub use keychain::Keychain;
 pub use net_env::{OsNetEnv, Routes, SystemRoutes};
 #[cfg(windows)]
 pub use policy::WindowsPolicy;
-pub use policy::{OsPolicy, PlistPolicy, RegistryValue, TomlPolicy, from_registry};
+pub use policy::{NoPolicy, OsPolicy, PlistPolicy, RegistryValue, TomlPolicy, from_registry};

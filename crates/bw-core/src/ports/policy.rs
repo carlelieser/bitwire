@@ -27,7 +27,7 @@ impl fmt::Display for PolicyError {
 impl std::error::Error for PolicyError {}
 
 /// Where the machine's managed policy lives, read once as the engine starts.
-pub trait PolicyPort: Send + Sync {
+pub trait PolicyPort: Send + Sync + fmt::Debug {
     /// `None` when the machine has no policy; an error when it has one that
     /// cannot be read, which the engine does not start without.
     fn read(&self) -> Result<Option<ManagedPolicy>, PolicyError>;

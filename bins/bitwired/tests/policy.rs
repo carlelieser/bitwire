@@ -3,18 +3,19 @@
 //! start.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use bw_core::api::ClientInfo;
 use bw_core::api::settings::{SettingLayer, SettingsView};
 use bw_core::exit;
-use bw_engine::{Engine, EngineConfig, PolicyLocation, StartError};
+use bw_engine::{Engine, EngineConfig, NoPolicy, StartError, TomlPolicy};
 use bw_rpc_client::{Client, read_token};
 
 fn config(folder: &Path) -> EngineConfig {
-    let mut config = EngineConfig::for_data_dir(folder.join("data"));
+    let policy = Arc::new(TomlPolicy::new(folder.join("policy.toml")));
+    let mut config = EngineConfig::for_data_dir(folder.join("data")).with_policy(policy);
     config.download_dir = folder.join("downloads");
     config.config_dir = folder.join("config");
-    config.policy = PolicyLocation::File(folder.join("policy.toml"));
     config
 }
 
@@ -82,7 +83,7 @@ async fn an_unmanaged_engine_reads_no_policy_though_a_file_is_there() {
     let folder = tempfile::tempdir().expect("temp dir");
     std::fs::write(folder.path().join("policy.toml"), "[connections]\nper_job = 6\n").expect("policy");
     let mut config = config(folder.path());
-    config.policy = PolicyLocation::Unmanaged;
+    config.policy = Arc::new(NoPolicy);
 
     let settings = settings_of(&config).await;
 

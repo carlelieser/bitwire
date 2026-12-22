@@ -14,16 +14,18 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use bw_adapter_os::OsPolicy;
+pub use bw_adapter_os::{NoPolicy, TomlPolicy};
 use bw_core::exit;
 use bw_core::paths::{self, Endpoint};
-use bw_core::ports::{StateError, StateErrorKind};
+use bw_core::ports::{PolicyPort, StateError, StateErrorKind};
 use bw_rpc::{Listener, ServerConfig};
 use bw_store_sqlite::SqliteStore;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 /// Where an engine keeps its files and listens.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct EngineConfig {
     pub data_dir: PathBuf,
     pub endpoint: Endpoint,
@@ -33,26 +35,14 @@ pub struct EngineConfig {
     pub config_dir: PathBuf,
     /// `--set <key>=<value>`, the settings layer under the managed policy.
     pub settings_flags: Vec<(String, String)>,
-    /// Where the managed policy is read from.
-    pub policy: PolicyLocation,
-}
-
-/// Where the managed policy that locks settings is read from (ARCHITECTURE
-/// §12.4).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum PolicyLocation {
-    /// No policy: the engine reads none.
-    #[default]
-    Unmanaged,
-    /// The machine's own: a file, managed preferences, or the registry.
-    System,
-    /// A TOML file shaped like `config.toml`, for tests.
-    File(PathBuf),
+    /// Where the managed policy is read from (ARCHITECTURE §12.4): the
+    /// machine's own unless replaced.
+    pub policy: Arc<dyn PolicyPort>,
 }
 
 impl EngineConfig {
     /// An engine using `data_dir`, listening where clients look for it,
-    /// with its `config.toml` there too.
+    /// with its `config.toml` there too, under the machine's managed policy.
     pub fn for_data_dir(data_dir: PathBuf) -> Self {
         let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
         let endpoint = paths::endpoint(&data_dir, runtime_dir.as_deref());
@@ -63,15 +53,21 @@ impl EngineConfig {
             endpoint,
             download_dir,
             settings_flags: Vec::new(),
-            policy: PolicyLocation::Unmanaged,
+            policy: Arc::new(OsPolicy::system()),
         }
+    }
+
+    /// The same engine reading its managed policy from `policy`.
+    #[must_use]
+    pub fn with_policy(mut self, policy: Arc<dyn PolicyPort>) -> Self {
+        self.policy = policy;
+        self
     }
 
     /// The platform's per-user locations (ARCHITECTURE §8.2).
     pub fn default_location() -> Option<Self> {
         let mut config = Self::for_data_dir(paths::data_dir(&dirs::data_local_dir()?));
         config.config_dir = paths::config_dir(&dirs::config_dir()?);
-        config.policy = PolicyLocation::System;
         Some(config)
     }
 }

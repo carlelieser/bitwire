@@ -15,7 +15,18 @@ pub use registry::{RegistryValue, from_registry};
 #[cfg(windows)]
 pub use registry::WindowsPolicy;
 
+/// A machine with no managed policy.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoPolicy;
+
+impl PolicyPort for NoPolicy {
+    fn read(&self) -> Result<Option<ManagedPolicy>, PolicyError> {
+        Ok(None)
+    }
+}
+
 /// The policy of the system the engine runs on.
+#[derive(Debug)]
 pub struct OsPolicy {
     reader: Box<dyn PolicyPort>,
 }
