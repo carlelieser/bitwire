@@ -7,6 +7,7 @@ use crate::checksum::Checksum;
 use crate::ids::{JobId, QueueId, ResourceId};
 use crate::job::State;
 use crate::locator::Locator;
+use crate::ports::FailureDetail;
 use crate::time::Timestamp;
 use crate::validator::Validator;
 
@@ -153,6 +154,8 @@ pub struct JobRecord {
     /// What the engine said about the failure the job is in; `None` in
     /// any other state, or when the failure came without a message.
     pub error_message: Option<String>,
+    /// What the failure the job is in was, beyond its kind, when known.
+    pub error_detail: Option<FailureDetail>,
     /// What a `disk_full` pause ran into; `None` in any other state, or
     /// when the volume could not be read.
     pub disk_full: Option<DiskFull>,

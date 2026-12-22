@@ -106,6 +106,10 @@ export class FakeJobs {
     if (unsupported !== undefined) {
       throw refused({ kind: "unsupported_locator" }, `no adapter downloads ${unsupported.input}`);
     }
+    if (entries.some((entry) => entry.input.includes("keychain-locked"))) {
+      const error = { kind: "storage", detail: "credentials_unavailable" } as const;
+      throw refused({ kind: "storage", error }, "the credential store could not be reached: User interaction is not allowed.");
+    }
     for (const entry of entries) {
       const existing = this.all().find((job) => job.input === entry.input);
       if (existing === undefined || policy === "add") {

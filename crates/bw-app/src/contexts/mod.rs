@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use bw_core::ids::JobId;
 use bw_core::job::JobErrorKind;
-use bw_core::ports::{AdapterFailure, CredentialError, CredentialPort, Retry, SealedContext};
+use bw_core::ports::{AdapterFailure, CredentialError, CredentialPort, FailureDetail, Retry, SealedContext};
 use bw_core::request::RequestContext;
 use chacha20poly1305::aead::{Aead, Generate, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
@@ -50,10 +50,11 @@ impl Contexts {
         })
     }
 
-    /// The job's context. One that cannot be read back, because the key is
-    /// gone or the row was altered, fails the job with `auth_required`.
+    /// The job's context. A credential store that cannot be reached, and a
+    /// context that cannot be read back because the key is gone or the row
+    /// was altered, each fail the job with `storage` and their own detail.
     pub async fn open(&self, job: JobId, sealed: &SealedContext) -> Result<RequestContext, AdapterFailure> {
-        let cipher = self.cipher().await.map_err(|error| unreadable(&error))?;
+        let cipher = self.cipher().await?;
         let nonce =
             XNonce::try_from(sealed.nonce.as_slice()).map_err(|_| unreadable("its nonce is damaged"))?;
         let aad = job.to_string();
@@ -70,17 +71,29 @@ impl Contexts {
             .ok_or_else(|| unreadable("its referrer is damaged"))
     }
 
-    async fn cipher(&self) -> Result<&XChaCha20Poly1305, CredentialError> {
+    async fn cipher(&self) -> Result<&XChaCha20Poly1305, AdapterFailure> {
         self.cipher
             .get_or_try_init(|| key::load_or_make(&*self.credentials))
             .await
     }
 }
 
-fn unreadable(reason: impl std::fmt::Display) -> AdapterFailure {
+/// The credential store refused or could not be reached; the job can be
+/// retried once it is unlocked.
+fn unavailable(error: &CredentialError) -> AdapterFailure {
     AdapterFailure::new(
-        JobErrorKind::AuthRequired,
+        JobErrorKind::Storage,
         Retry::Fatal,
-        format!("the job's saved cookies and headers cannot be read: {reason}"),
+        format!("the credential store could not be reached: {}", error.message),
     )
+    .with_detail(FailureDetail::CredentialsUnavailable)
+}
+
+fn unreadable(reason: &str) -> AdapterFailure {
+    AdapterFailure::new(
+        JobErrorKind::Storage,
+        Retry::Fatal,
+        format!("the saved request context cannot be read: {reason}"),
+    )
+    .with_detail(FailureDetail::CredentialsUnreadable)
 }

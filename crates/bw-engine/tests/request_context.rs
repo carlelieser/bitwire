@@ -2,8 +2,8 @@
 //! database file: its cookie and headers reach the origin they were given
 //! for on the probe and every range, never the origin a redirect leads to;
 //! nothing on disk holds them in plain text; and after a restart the key
-//! in the keychain opens them, while a lost key fails the job with
-//! `auth_required`. The clock never moves.
+//! in the keychain opens them, while a lost key fails the job as an
+//! unreadable context. The clock never moves.
 
 use std::future::Future;
 use std::path::Path;
@@ -15,7 +15,7 @@ use bw_app::{AddJob, Engine, Layers, NewJob, Ports, Settings};
 use bw_core::ids::JobId;
 use bw_core::job::{JobErrorKind, State};
 use bw_core::locator::Locator;
-use bw_core::ports::StatePort;
+use bw_core::ports::{FailureDetail, JobRecord, StatePort};
 use bw_core::request::{RequestContext, Secret};
 use bw_core::request_rules::referrer;
 use bw_core::time::Timestamp;
@@ -175,7 +175,7 @@ async fn secrets_reach_only_their_origin_and_are_never_stored_in_plain_text() {
 
 /// Adds a job while its queue is paused, restarts the engine, with the
 /// keychain emptied when `is_key_lost`, and lets the job run.
-async fn run_after_restart(is_key_lost: bool) -> (State, Vec<Recorded>) {
+async fn run_after_restart(is_key_lost: bool) -> (JobRecord, Vec<Recorded>) {
     let server = FaultServer::start().await;
     server.serve(PATH, Resource::new(BODY));
     let setup = Setup::new();
@@ -190,16 +190,17 @@ async fn run_after_restart(is_key_lost: bool) -> (State, Vec<Recorded>) {
 
     let second = setup.engine().await;
     second.resume_queue(queue).await.expect("resume");
-    let state = ended(&second, id).await;
+    ended(&second, id).await;
+    let job = second.job(id).await.expect("job");
     second.stop().await;
-    (state, server.requests())
+    (job, server.requests())
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_kept_key_opens_the_context_after_a_restart() {
-    let (state, requests) = run_after_restart(false).await;
+    let (job, requests) = run_after_restart(false).await;
 
-    assert_eq!(state, State::Complete);
+    assert_eq!(job.state, State::Complete);
     assert!(!requests.is_empty());
     assert!(
         requests
@@ -209,12 +210,13 @@ async fn the_kept_key_opens_the_context_after_a_restart() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_lost_key_fails_the_job_with_auth_required_before_any_request() {
-    let (state, requests) = run_after_restart(true).await;
+async fn a_lost_key_fails_the_job_as_unreadable_before_any_request() {
+    let (job, requests) = run_after_restart(true).await;
 
-    let State::Failed(failure) = state else {
-        panic!("the job did not fail: {state:?}");
+    let State::Failed(failure) = job.state else {
+        panic!("the job did not fail: {job:?}");
     };
-    assert_eq!(failure.kind, JobErrorKind::AuthRequired);
+    assert_eq!(failure.kind, JobErrorKind::Storage);
+    assert_eq!(job.error_detail, Some(FailureDetail::CredentialsUnreadable));
     assert_eq!(requests, Vec::new(), "nothing was sent without the context");
 }

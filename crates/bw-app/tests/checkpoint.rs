@@ -83,6 +83,7 @@ fn active_job(queue: QueueId) -> JobRecord {
         created_at: Timestamp(1),
         completed_at: None,
         error_message: None,
+        error_detail: None,
         disk_full: None,
         mime: None,
         has_ranges: None,

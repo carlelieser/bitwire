@@ -160,10 +160,13 @@ reaches the keychain, and held in the OS keychain through `CredentialPort`
 `Bitwire` and the name `request-context-key`, one key per OS user. Rows are
 deleted when the job is removed or forgotten; while `job.restore` can bring
 a removed job back, the engine holds its sealed row in memory with it. If
-the key is lost, or the keychain cannot be read when an attempt starts,
-contexts are unreadable and affected jobs fail with `auth_required` before
-any request is sent. A `job.add` whose context the keychain cannot seal adds
-nothing and fails with `internal`.
+the keychain cannot be reached when an attempt starts, the job fails with
+`storage` and `detail: credentials_unavailable` before any request is sent,
+and **Retry** runs it once the keychain is available; if the key is lost or
+the row does not open, it fails the same way with
+`credentials_unreadable` ([§9.3](#93-errors)). A `job.add` whose context
+the keychain cannot seal adds nothing and fails with `storage` and the same
+`data.error.detail`.
 
 ### 5.1 Job state machine
 
@@ -827,16 +830,23 @@ refusals apart by `code` and `data`, never by the message;
 | 1103 | `duplicate`           | Input matches an existing job (`data.jobId`)         |
 | 1104 | `invalid_input`       | Unparseable URL, pattern, option, or setting; a file name already in the folder (`data.takenName`); a probe that reached the source and failed (`data.error.kind`, a job error kind; `data.error.status`, the HTTP status it answered; `data.error.detail`: `unresolved_host`, `untrusted_certificate`); a refused request option (`data.field`: `headers`, `cookies`, `userAgent`, `referrer`) |
 | 1201 | `unsupported_locator` | No adapter handles the input                         |
-| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`) |
+| 1301 | `storage`             | Target not writable or out of space (`data.storage`: `no_space`, `permission_denied`, `not_found`, `already_exists`, `unknown_part`, `other`); request options the credential store could not keep (`data.error.kind` `storage`, `data.error.detail`: `credentials_unavailable` when the store is locked, refused, or missing; `credentials_unreadable` when the key is missing or malformed) |
 | 1401 | `plugin`              | Plugin fault or rejected package                     |
 | 1402 | `capability_denied`   | Plugin lacks a required capability                   |
 | 1501 | `busy`                | Engine is shutting down or migrating                 |
 
-A failed job carries `error { kind, message, source_id? }` with one of:
+A failed job carries `error { kind, message, detail?, source_id? }` with one of:
 `network`, `http_status`, `tls`, `auth_required`, `link_expired`,
 `remote_changed`, `no_source`, `checksum_mismatch`, `storage`,
 `signature_invalid`, `post_process`, `archive_password`,
 `archive_incomplete`, `scan_rejected`, `plugin_fault`, `host_key_unknown`.
+`detail` says what the failure was beyond its kind, when the engine could
+tell: `unresolved_host`, `untrusted_certificate`, and for `storage`,
+`credentials_unavailable` (the credential store was locked, refused, or
+missing; **Retry** runs the job once it is available) or
+`credentials_unreadable` (the request-context key is missing or malformed,
+or the job's saved context does not open with it). Neither is
+`auth_required`, which means the server asked for a sign-in.
 
 ### 9.4 Events
 

@@ -481,6 +481,16 @@
             "const": "untrusted_certificate",
             "description": "The server's certificate does not chain to a trusted root.",
             "type": "string"
+          },
+          {
+            "const": "credentials_unavailable",
+            "description": "The credential store is locked, refused access, or missing; the job\ncan run once it is available again.",
+            "type": "string"
+          },
+          {
+            "const": "credentials_unreadable",
+            "description": "The key that seals request contexts is missing or malformed, or the\njob's saved context does not open with it.",
+            "type": "string"
           }
         ]
       },
@@ -540,6 +550,17 @@
       },
       "JobErrorView": {
         "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FailureDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What went wrong beyond the kind, when the engine could tell."
+          },
           "kind": {
             "description": "A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).",
             "type": "string"

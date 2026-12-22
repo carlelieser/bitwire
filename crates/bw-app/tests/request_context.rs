@@ -7,11 +7,12 @@ mod support;
 use bw_app::{AddJob, AppError, Data, NewJob};
 use bw_core::ids::JobId;
 use bw_core::job::State;
+use bw_core::job::{Failure, JobErrorKind};
 use bw_core::locator::Locator;
-use bw_core::ports::StatePort;
+use bw_core::ports::{FailureDetail, StatePort};
 use bw_core::request::{RequestContext, Secret};
 use bw_core::request_rules::RequestField;
-use support::{Fixture, GatedProtocol, URL};
+use support::{Fixture, GatedProtocol, Setup, URL};
 
 const KEY: &str = "request-context-key";
 
@@ -63,10 +64,11 @@ async fn without_the_keychain_a_job_with_a_context_is_not_added() {
 
     let refused = fixture.engine.add(with_cookies("session=hunter2")).await;
 
-    let Err(AppError::Credentials(error)) = refused else {
+    let Err(AppError::Credentials(failure)) = refused else {
         panic!("added without the keychain: {refused:?}");
     };
-    assert!(!error.to_string().contains("hunter2"), "{error}");
+    assert_eq!(failure.detail, Some(FailureDetail::CredentialsUnavailable));
+    assert!(!failure.message.contains("hunter2"), "{failure}");
     assert_eq!(fixture.engine.jobs().await.expect("jobs"), Vec::new());
     fixture
         .engine
@@ -111,4 +113,58 @@ async fn undo_brings_the_context_back_with_its_job() {
     fixture.engine.restore(removal).await.expect("restore");
 
     assert_eq!(stored(&fixture, id).await, Some(before));
+}
+
+/// An engine on `fixture`'s state and keychain, as after a restart: it has
+/// not read the key yet.
+async fn restarted(fixture: Fixture) -> Fixture {
+    fixture.engine.stop().await;
+    let setup = Setup {
+        state: fixture.state.clone(),
+        credentials: fixture.credentials.clone(),
+        ..Setup::default()
+    };
+    Fixture::start_with(setup, GatedProtocol::held()).await
+}
+
+/// Adds a job with a context to a paused queue, then restarts the engine.
+async fn waiting_after_restart() -> (Fixture, JobId) {
+    let fixture = Fixture::start(GatedProtocol::held()).await;
+    let queue = fixture.engine.default_queue();
+    fixture.engine.pause_queue(queue).await.expect("pause");
+    let id = fixture
+        .engine
+        .add(with_cookies("session=abc"))
+        .await
+        .expect("add")
+        .id;
+    (restarted(fixture).await, id)
+}
+
+fn failed_with(job: &bw_core::ports::JobRecord, detail: FailureDetail) -> bool {
+    let kind = JobErrorKind::Storage;
+    let is_failed = matches!(job.state, State::Failed(Failure { kind: failed, .. }) if failed == kind);
+    is_failed && job.error_detail == Some(detail)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_locked_keychain_fails_the_attempt_until_a_retry_after_unlocking() {
+    let (fixture, id) = waiting_after_restart().await;
+    fixture.credentials.set_unavailable(true);
+
+    let queue = fixture.engine.default_queue();
+    fixture.engine.resume_queue(queue).await.expect("resume");
+    let failed = fixture
+        .wait_for(id, |job| matches!(job.state, State::Failed(_)))
+        .await;
+    assert!(
+        failed_with(&failed, FailureDetail::CredentialsUnavailable),
+        "{failed:?}"
+    );
+    assert_eq!(fixture.protocol.opens(), Vec::new(), "nothing was fetched");
+
+    fixture.credentials.set_unavailable(false);
+    fixture.engine.retry(id, false).await.expect("retry");
+    let running = fixture.wait_for_state(id, State::Active).await;
+    assert_eq!(running.error_detail, None);
 }

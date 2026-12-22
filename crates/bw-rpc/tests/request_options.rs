@@ -86,3 +86,26 @@ async fn a_refused_option_names_its_field_and_adds_nothing() {
     let listed = peer.ok("job.list", json!({})).await;
     assert_eq!(listed["jobs"], json!([]));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_locked_keychain_refuses_the_add_as_unavailable_credentials() {
+    let mut peer = Peer::ready().await;
+    peer.credentials.set_unavailable(true);
+
+    let response = peer
+        .call("job.add", json!({ "inputs": [URL], "options": options() }))
+        .await;
+
+    let error = response.error.expect("refused");
+    assert_eq!(error.code, 1301);
+    assert_eq!(
+        error.data,
+        json!({
+            "kind": "storage",
+            "error": { "kind": "storage", "detail": "credentials_unavailable" },
+        })
+    );
+    assert_hidden("the refusal", &json!(error.message));
+    let listed = peer.ok("job.list", json!({})).await;
+    assert_eq!(listed["jobs"], json!([]));
+}

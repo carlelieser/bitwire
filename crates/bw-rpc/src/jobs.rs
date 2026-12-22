@@ -254,12 +254,12 @@ pub fn app_error(error: AppError) -> RpcError {
         | AppError::NameTaken(_)
         | AppError::Adapter(_) => ErrorKind::InvalidInput,
         AppError::Unsupported(_) => ErrorKind::UnsupportedLocator,
-        AppError::Storage(_) => ErrorKind::Storage,
-        AppError::State(_) | AppError::Credentials(_) => ErrorKind::Internal,
+        AppError::Storage(_) | AppError::Credentials(_) => ErrorKind::Storage,
+        AppError::State(_) => ErrorKind::Internal,
     };
     let mut data = ErrorData::of(kind);
     match &error {
-        AppError::Adapter(failure) => {
+        AppError::Adapter(failure) | AppError::Credentials(failure) => {
             data.error = Some(ErrorCause {
                 kind: failure.kind,
                 status: failure.status,

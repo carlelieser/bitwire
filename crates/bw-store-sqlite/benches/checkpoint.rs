@@ -27,6 +27,7 @@ fn job(completed_bytes: u64) -> JobRecord {
         created_at: Timestamp(1_700_000_000),
         completed_at: None,
         error_message: None,
+        error_detail: None,
         disk_full: None,
         mime: None,
         has_ranges: None,

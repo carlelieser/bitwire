@@ -41,7 +41,7 @@ const STATUS_PHRASES: Readonly<Record<number, string>> = {
   511: "Network Authentication Required",
 };
 
-const DETAILS: Readonly<Record<FailureDetail, string>> = {
+const DETAILS: Readonly<Partial<Record<FailureDetail, string>>> = {
   unresolved_host: "Couldn't resolve host",
   untrusted_certificate: "Certificate not trusted",
 };
@@ -49,8 +49,9 @@ const DETAILS: Readonly<Record<FailureDetail, string>> = {
 /** The second line of a failed row. */
 export function probeFailure(error: unknown): string {
   const cause = engineData(error)?.error;
-  if (cause?.detail !== undefined) {
-    return DETAILS[cause.detail];
+  const worded = cause?.detail === undefined ? undefined : DETAILS[cause.detail];
+  if (worded !== undefined) {
+    return worded;
   }
   const phrase = cause?.status === undefined ? undefined : STATUS_PHRASES[cause.status];
   return phrase === undefined ? reasonOf(error) : `${cause?.status} ${phrase}`;

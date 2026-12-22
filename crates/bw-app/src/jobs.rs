@@ -85,6 +85,7 @@ impl Jobs {
         })?;
         if previous != current {
             job.error_message = None;
+            job.error_detail = None;
             job.disk_full = None;
             job.retry_at = None;
         }

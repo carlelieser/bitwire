@@ -29,6 +29,36 @@ pub enum FailureDetail {
     UnresolvedHost,
     /// The server's certificate does not chain to a trusted root.
     UntrustedCertificate,
+    /// The credential store is locked, refused access, or missing; the job
+    /// can run once it is available again.
+    CredentialsUnavailable,
+    /// The key that seals request contexts is missing or malformed, or the
+    /// job's saved context does not open with it.
+    CredentialsUnreadable,
+}
+
+impl FailureDetail {
+    pub const ALL: [Self; 4] = [
+        Self::UnresolvedHost,
+        Self::UntrustedCertificate,
+        Self::CredentialsUnavailable,
+        Self::CredentialsUnreadable,
+    ];
+
+    /// The wire name used by the RPC API.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::UnresolvedHost => "unresolved_host",
+            Self::UntrustedCertificate => "untrusted_certificate",
+            Self::CredentialsUnavailable => "credentials_unavailable",
+            Self::CredentialsUnreadable => "credentials_unreadable",
+        }
+    }
+
+    /// The detail with this wire name.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|detail| detail.name() == name)
+    }
 }
 
 /// An adapter error: what the job fails with if retries run out, and how to retry.

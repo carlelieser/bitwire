@@ -231,7 +231,7 @@ export type ErrorKind = "parse_error" | "invalid_request" | "method_not_found" |
  * What went wrong, beyond the kind, for a client to word the failure
  * itself (FEATURES §5 "Engine errors").
  */
-export type FailureDetail = "unresolved_host" | "untrusted_certificate";
+export type FailureDetail = "unresolved_host" | "untrusted_certificate" | "credentials_unavailable" | "credentials_unreadable";
 
 export interface FreeSpaceResult {
   freeBytes: number;
@@ -249,6 +249,10 @@ export type Include = "segments" | "connections";
 export type JobErrorKind = "network" | "http_status" | "tls" | "auth_required" | "link_expired" | "remote_changed" | "no_source" | "checksum_mismatch" | "storage" | "signature_invalid" | "post_process" | "archive_password" | "archive_incomplete" | "scan_rejected" | "plugin_fault" | "host_key_unknown";
 
 export interface JobErrorView {
+  /**
+   * What went wrong beyond the kind, when the engine could tell.
+   */
+  detail?: FailureDetail;
   /**
    * A job error kind such as `network` or `link_expired` (ARCHITECTURE §9.3).
    */
