@@ -206,12 +206,12 @@ function refusalsOf(form: EditForm): RequestRefusals {
   if (refused === undefined || refused.field === "sheet" || !isOptionField(refused.field)) {
     return {};
   }
-  return { [refused.field]: { text: refused.text, ...(refused.header === undefined ? {} : { header: refused.header }) } };
+  return { [refused.field]: { text: refused.text, ...(refused.header === undefined ? {} : { header: refused.header }), ...(refused.signIn === undefined ? {} : { signIn: refused.signIn }) } };
 }
 
-function fieldProps(form: EditForm) {
+function fieldProps(form: EditForm, input?: string) {
   const movedTo = { connections: form.request.moved("connections"), downloadLimit: form.request.moved("downloadLimit") };
-  return { draft: form.request.draft(), saved: form.request.saved(), refusals: refusalsOf(form), movedTo, onChange: form.request.change, onEdit: () => undefined };
+  return { draft: form.request.draft(), input, saved: form.request.saved(), refusals: refusalsOf(form), movedTo, onChange: form.request.change, onEdit: () => undefined };
 }
 
 function movedText(value: string | undefined): string | undefined {
@@ -240,7 +240,7 @@ function AdvancedSection(props: { form: EditForm; job: JobView | undefined }) {
         <Show when={isRunning()}>
           <InlineAlert severity="info">A running download keeps the options it started with; pause and resume it to use the new ones.</InlineAlert>
         </Show>
-        <AdvancedFields {...fieldProps(props.form)} />
+        <AdvancedFields {...fieldProps(props.form, props.job?.input)} />
       </Show>
     </Disclosure>
   );
