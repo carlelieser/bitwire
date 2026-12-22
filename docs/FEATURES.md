@@ -529,10 +529,11 @@ User-editable.
   words matches nothing. A query holds at most 1 KiB of text and 16 search
   words, a gram counting as one, once repeated words and words that start
   another of its words are dropped; a longer one is refused, so one search
-  cannot hold the store for long. Filters combine with the query and with each other: state
-  is any of the states given, date is the time added, size is the total size,
-  and a job of unknown size is outside any size bound. Results keep the job
-  list's order, oldest first. Category filters come with categories (F-3.3).
+  cannot hold the store for long.
+- Filters combine with the query and with each other: state is any of the
+  states given, date is the time added, size is the total size, and a job
+  of unknown size is outside any size bound. Category filters come with
+  categories (F-3.3).
 - Retention: keep forever / N days / N items; "clear completed" action.
 - **Accept:** search over 100k history rows returns in < 100 ms; rows past the retention policy are gone within one hour.
 
